@@ -155,6 +155,9 @@ text sizes and reads at 5:1 (7:1 with Increase Contrast): ouro-ui-core's
 [component claims](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/components.md), each proven by a
 named test here (`Tests/OuroHXTests/ClaimCoverageTests.swift`). The DocC article "Components" has the details.
 
+For authoring and reviewing SwiftUI, see the [SwiftUI guide](docs/swiftui/README.md) and
+[agent skill](docs/swiftui/SKILL.md).
+
 Building your own control instead? The tokens are in the environment:
 
 ```swift

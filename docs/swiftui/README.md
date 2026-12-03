@@ -1,0 +1,66 @@
+# Writing SwiftUI for Ouro
+
+Use this guide with [AGENTS.md](../../AGENTS.md), core's [component claims](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/components.md),
+and [Ouro Feel](../ouro-feel/README.md). Core's proposed [motion and craft standard](https://github.com/ourostack/ouro-ui-core/pull/154)
+is still in review; its rules below are not evidence that an existing component conforms.
+The [agent skill](SKILL.md) turns this guide into a working checklist.
+
+## Structure and state
+
+- Start with an Ouro component when it fits. Follow its web name, palette, contrast and claim coverage; do not edit
+  generated tokens. Keep platform-independent behavior and new tokens in core, released and pinned here as AGENTS.md
+  describes. Respect the package's iOS 18 and macOS 15 floors and SDK availability fences.
+- Keep `body` a description of the current state. Extract a subview when it has its own identity, state, accessibility
+  boundary or a meaningful responsibility, not merely to shorten a file. Prefer concrete value types and typed
+  `ViewBuilder` composition to unnecessary `AnyView` or protocol and class hierarchies.
+- Give each piece of state one owner. Use private `@State` for view-owned state, `@Binding` for a child's edits to
+  its parent's state, and environment values for shared context. Model mutually exclusive states with an enum. Use
+  stable model IDs in collections so updates preserve identity, focus and local state.
+- Keep UI state on the main actor; isolate UI-facing model mutations explicitly when the compiler does not infer
+  isolation. Do not assume `async` moves CPU work off the main actor. Measure expensive work, move it to an
+  appropriate isolated service, and send safe values across isolation boundaries.
+- Prefer `.task(id:)` for work tied to a view and `async let` or task groups for scoped parallel work. For a task
+  created by an action, give its owner a cancellation strategy. Cancellation is cooperative: handle a cancelled
+  sleep or request, check cancellation before publishing a result, and revalidate assumptions after `await`. Do not
+  use detached tasks or unchecked sendability to silence isolation errors. `LoadingMetricsTests` checks both the
+  completed and cancelled skeleton delay (`Tests/OuroHXTests/ComponentTests.swift`).
+
+## Motion and interaction
+
+- Motion must explain a change, maintain context or acknowledge an action. Instant keyboard input and its usable
+  result must not wait for an animation. Move a container and its content together; do not use completion as the
+  only path to a committed action.
+- Choose an existing role from `OuroMotion` and the released `OuroTokens.Duration` and `OuroTokens.Ease` rather
+  than introducing per-view timing values. `OuroMotion.step` exposes choices for tests
+  (`Tests/OuroHXTests/MotionAndHapticsTests.swift`). The existing native spring roles are platform choices, not
+  newly released shared spring presets: core's draft says additional shared presets require web-first release and
+  parity. Do not describe a native spring as identical to a CSS curve.
+- Track a drag directly, without easing the finger's position; use the release position and velocity to settle.
+  Retarget from the current visible state and test reversal and interruption. Choose an appropriate existing
+  `OuroMotion` spring where it fits; a new cross-platform spring begins in core, not a local token.
+- Read `accessibilityReduceMotion` or use the Ouro helpers. Remove travel, scale and bounce under Reduce Motion;
+  an immediate result or a restrained opacity change must preserve the same content, focus and action. A fade
+  applied to an offset or scale does **not** make that movement accessible: choose the reduced geometry too.
+  Test settings changing while a view is present as well as the initial setting.
+
+## Accessibility and performance
+
+- Prefer semantic controls (`Button`, `Toggle`, text fields) to a gesture on a decorative view. Give controls
+  meaningful labels, values, traits and hints where needed; hide decoration, preserve focus, and make the same
+  action available to VoiceOver and keyboard users. Check large Dynamic Type, narrow windows, light and dark,
+  Increase Contrast and touch targets. Component palette and claim tests and the gallery accessibility audits
+  are described in [AGENTS.md](../../AGENTS.md#components).
+- Keep repeated body evaluation cheap: avoid synchronous I/O, decoding and costly sorting in `body`; compute or
+  cache at an appropriate model boundary. Use stable IDs and lazy containers for genuinely large collections.
+  Measure on the target renderer with Instruments and `FeelHitches`; do not assume a modifier is cheap or
+  compositor-backed. Prefer opacity and transforms for motion, then verify the rendered result and clipping.
+- Run the relevant component claims, snapshots and gallery UI tests for component changes. In apps, run Ouro Feel
+  on every primary screen and supported posture. Use its film and stillness checks for the behavior they actually
+  sample, and inspect interruption, keyboard immediacy, reduced motion and visual quality separately where no
+  check proves them. Never raise a budget or skip a failing test to make the change pass.
+
+## Prior art
+
+Borrowed ideas, expressed for Ouro's package and toolchain: [write-swift](https://github.com/emilkowalski/skills/blob/f2a50de0df80919bea4a498af1c7d2b38bce5ebf/skills/write-swift/SKILL.md)
+(MIT), especially value modeling, actor isolation, structured tasks, cancellation and measurement. Its generic
+library naming and toolchain defaults do not override Ouro's names, deployment floors or package settings.

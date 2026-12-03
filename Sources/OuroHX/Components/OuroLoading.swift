@@ -53,6 +53,15 @@ public enum OuroLoadingMetrics {
     /// list, as web.
     public static func breathes(shimmer: Bool, reduceMotion: Bool) -> Bool { shimmer && !reduceMotion }
 
+    static func waitForBreathe(for delay: Duration) async -> Bool {
+        do {
+            try await Task.sleep(for: delay)
+            return !Task.isCancelled
+        } catch {
+            return false
+        }
+    }
+
     /// A text line's height for each text style, so a line of placeholder is a line of the words it stands for.
     public static func lineHeight(_ font: Font.TextStyle) -> CGFloat {
         switch font {
@@ -162,7 +171,8 @@ public struct OuroSkeleton: View {
         .accessibilityLabel(Text(label))
         .task(id: OuroLoadingMetrics.breathes(shimmer: shimmer, reduceMotion: reduceMotion)) {
             guard OuroLoadingMetrics.breathes(shimmer: shimmer, reduceMotion: reduceMotion) else { breathing = false; return }
-            try? await Task.sleep(for: .seconds(OuroLoadingMetrics.breatheDelay))
+            guard await OuroLoadingMetrics.waitForBreathe(for: .seconds(OuroLoadingMetrics.breatheDelay)),
+                  !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: OuroLoadingMetrics.breatheDuration / 2).repeatForever(autoreverses: true)) { breathing = true }
         }
     }

@@ -568,6 +568,13 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(OuroLoadingMetrics.breatheDelay >= 1)
     }
 
+    @Test func skeletonDelayDoesNotStartAfterCancellation() async {
+        #expect(await OuroLoadingMetrics.waitForBreathe(for: .zero))
+        let task = Task { await OuroLoadingMetrics.waitForBreathe(for: .seconds(60)) }
+        task.cancel()
+        #expect(!(await task.value))
+    }
+
     /// Core claim `name.spoken`: a bar's value is a whole percentage, clamped, or "Loading" while unknown.
     @Test func aBarSaysHowFarAlong() {
         #expect(OuroLoadingMetrics.valueText(3, min: 0, max: 8) == 0.375.formatted(.percent.precision(.fractionLength(0))))

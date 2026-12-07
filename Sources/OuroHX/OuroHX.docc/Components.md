@@ -53,6 +53,12 @@ struct SettingsScreen: View {
 | `TextField` | ``OuroTextField`` | A labelled field for a line of text. Its label stays above it and names it (`hideLabel` keeps the name and hides the words); a description, an error that says what is wrong, `required`; `type` (`text`, `email`, `password`, `tel`, `url`, `search`) sets the keyboard and autofill, and `password` adds a show button; `clearable`; `outline` or `plain`; `md` (44 points) or `lg` (56). A date or time is SwiftUI's `DatePicker`. |
 | `SegmentedControl` | ``OuroSegmentedControl`` | Two to five equal segments with a thumb that slides to the pressed one, for switching how a view shows its content. 44 points to touch; stacks at the accessibility sizes; a selection haptic. |
 | `Checkbox` | ``OuroCheckbox`` | A box and what checking it means, with `description`, `error`, `required` and `indeterminate` (a dash, "Mixed"). The whole row is a 44-point target; the box fills, then the tick draws, or fades under Reduce Motion. ``OuroCheckboxMark`` is the box alone, for a row an app lays out itself. |
+| `Field` | ``OuroField`` | A label above that stays, a description, your control and an error under it, for a control that is not a text field (a stepper, a `DatePicker`). VoiceOver names the control by the label (with required), then reads its error and description as its hint. |
+| `Switch` | ``OuroSwitch`` | A setting that takes effect at once, its label to the right, with `description`, `error`, `required` and `hideLabel`. A 52 by 32 track to touch (40 by 24 with a pointer) in a 44-point row; the thumb springs across and stretches while pressed; a light tap to feel. VoiceOver hears the label, "On" or "Off", as a toggle. |
+| `Select` | ``OuroSelect`` | A labelled list of ``OuroSelectOption``s that opens as the system's menu from a box drawn like ``OuroTextField``'s, with a `placeholder` for no choice yet, `description`, `error` and `required`. VoiceOver hears the label, the choice (or "No selection") and the hint. |
+| `Tabs` | ``OuroTabs`` | Tabs that switch the panel beneath in place, a line sliding to the selected one, 44 points to touch, arrows, Home and End on a keyboard (skipping disabled tabs). VoiceOver finds a tab bar of selectable tabs that say their place ("Tab 2 of 3"). |
+| `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and it is modal to VoiceOver. Fades and grows over `slow`; only fades under Reduce Motion. |
+| `ConfirmDialog` | ``OuroConfirmDialog`` | A question that names its action, with Cancel focused first, presented with `.ouroConfirmDialog`. An outside press does not close it; `onConfirm` may be async, showing progress, closing on success and staying open on failure; a destructive `tone` warns with a haptic. |
 | `Skeleton` | ``OuroSkeleton`` | The outline of what is loading, in its place: `rect`, `text` (lines, the last shorter), `circle`, `row` (an ``OuroItem``'s height) or `card`. Holds still for a second, then breathes; still under Reduce Motion. VoiceOver hears one "Loading". |
 | `Spinner` | ``OuroSpinner`` | The system's activity indicator at web's sizes (16, 20, 32 points), named by what it waits for. |
 | `Progress` | ``OuroProgress`` | How far along some work is: a label, a value from `min` to `max` (`nil` while unknown, which slides, or pulses under Reduce Motion), `showValue`, a tone. VoiceOver hears the label and the percentage. |
@@ -272,6 +278,24 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroCheckboxPressStyle``
 - ``OuroCheckboxPalette``
 - ``OuroChoiceMetrics``
+- ``OuroField``
+- ``OuroFieldMetrics``
+- ``OuroSwitch``
+- ``OuroSwitchPalette``
+- ``OuroSwitchMetrics``
+- ``OuroSelect``
+- ``OuroSelectOption``
+- ``OuroSelectMetrics``
+
+### Tabs and dialogs
+
+- ``OuroTabs``
+- ``OuroTab``
+- ``OuroTabsPalette``
+- ``OuroTabsMetrics``
+- ``OuroDialog``
+- ``OuroConfirmDialog``
+- ``OuroDialogMetrics``
 
 ### Loading
 

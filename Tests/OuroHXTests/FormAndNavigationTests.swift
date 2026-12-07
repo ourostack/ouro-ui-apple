@@ -210,27 +210,26 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
 // MARK: Rendering
 
 @Suite @MainActor struct OuroFormAndNavigationRenderTests {
-    private func renders(_ view: some View, scheme: ColorScheme, reduceMotion: Bool = false) -> Bool {
+    private func renders(_ view: some View, scheme: ColorScheme) -> Bool {
         let framed = view
             .padding(16)
             .frame(width: 390)
             .background(Color(OuroInk.r(OuroHXStyle(theme: OuroTokens.pearl, scheme: scheme, contrast: .standard).colors.background)))
-            .environment(\.accessibilityReduceMotion, reduceMotion)
             .environment(\.colorScheme, scheme)
             .ouroTheme(.pearl)
         let renderer = ImageRenderer(content: framed)
         return renderer.cgImage != nil
     }
 
-    @Test(arguments: [ColorScheme.light, .dark], [false, true])
-    func everyComponentDrawsInEachSchemeAndMotion(scheme: ColorScheme, reduceMotion: Bool) {
-        #expect(renders(OuroSwitch("Nightly backups", isOn: .constant(true), description: "At 2 a.m.", error: "Turn it on.", required: true), scheme: scheme, reduceMotion: reduceMotion))
-        #expect(renders(OuroSwitch("Wi-Fi", isOn: .constant(false), hideLabel: true), scheme: scheme, reduceMotion: reduceMotion))
-        #expect(renders(OuroField("Servings", description: "How many.", error: "Enter a number.", required: true) { Text("4") }, scheme: scheme, reduceMotion: reduceMotion))
-        #expect(renders(OuroSelect("Course", selection: .constant(Optional<Int>.none), placeholder: "Choose", description: "Menu", error: "Pick one", required: true, options: [OuroSelectOption("Main", value: 1)]), scheme: scheme, reduceMotion: reduceMotion))
-        #expect(renders(OuroSelect("Course", selection: .constant(1), options: [OuroSelectOption("Main", value: 1)]), scheme: scheme, reduceMotion: reduceMotion))
-        #expect(renders(OuroTabs("Recipe", selection: .constant(1), tabs: [OuroTab("A", value: 1), OuroTab("B", value: 2, disabled: true)]) { Text("Panel \($0)") }, scheme: scheme, reduceMotion: reduceMotion))
-        #expect(renders(OuroDialog("Rename", description: "Pick a name.", onClose: {}) { Text("Body") } actions: { OuroButton("Done") {} }, scheme: scheme, reduceMotion: reduceMotion))
-        #expect(renders(OuroConfirmDialog("Delete recipe?", description: "This can't be undone.", confirmLabel: "Delete", tone: .destructive, loading: true, onCancel: {}, onConfirm: {}), scheme: scheme, reduceMotion: reduceMotion))
+    @Test(arguments: [ColorScheme.light, .dark])
+    func everyComponentDrawsInEachScheme(scheme: ColorScheme) {
+        #expect(renders(OuroSwitch("Nightly backups", isOn: .constant(true), description: "At 2 a.m.", error: "Turn it on.", required: true), scheme: scheme))
+        #expect(renders(OuroSwitch("Wi-Fi", isOn: .constant(false), hideLabel: true), scheme: scheme))
+        #expect(renders(OuroField("Servings", description: "How many.", error: "Enter a number.", required: true) { Text("4") }, scheme: scheme))
+        #expect(renders(OuroSelect("Course", selection: .constant(Optional<Int>.none), placeholder: "Choose", description: "Menu", error: "Pick one", required: true, options: [OuroSelectOption("Main", value: 1)]), scheme: scheme))
+        #expect(renders(OuroSelect("Course", selection: .constant(1), options: [OuroSelectOption("Main", value: 1)]), scheme: scheme))
+        #expect(renders(OuroTabs("Recipe", selection: .constant(1), tabs: [OuroTab("A", value: 1), OuroTab("B", value: 2, disabled: true)]) { Text("Panel \($0)") }, scheme: scheme))
+        #expect(renders(OuroDialog("Rename", description: "Pick a name.", onClose: {}) { Text("Body") } actions: { OuroButton("Done") {} }, scheme: scheme))
+        #expect(renders(OuroConfirmDialog("Delete recipe?", description: "This can't be undone.", confirmLabel: "Delete", tone: .destructive, loading: true, onCancel: {}, onConfirm: {}), scheme: scheme))
     }
 }

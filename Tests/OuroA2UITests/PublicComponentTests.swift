@@ -61,7 +61,9 @@ import Testing
     @Test func aPublicComponentOfTheSameNameIsTheOneDrawn() throws {
         let views = try Self.publicViews()
         #expect(views.contains("OuroCard") && views.contains("OuroButton"), "read no public views from Sources/OuroHX")
-        for name in Self.catalog where views.contains("Ouro\(name)") {
+        // The catalog's `Select` shows a short list at once (a segmented control); `OuroSelect` is a menu, for a longer one.
+        let drawnDifferently: Set<String> = ["Select"]
+        for name in Self.catalog where views.contains("Ouro\(name)") && !drawnDifferently.contains(name) {
             #expect(Self.drawnWith[name] == "Ouro\(name)", "Ouro HX has Ouro\(name), so the surface must draw \(name) with it")
         }
         for type in Self.drawnWith.values {

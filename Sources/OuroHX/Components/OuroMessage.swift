@@ -117,7 +117,7 @@ private struct OuroMessageRowLayout: Layout {
             : bounds.minX
         subview.place(
             at: CGPoint(x: OuroMessageMetrics.snap(x, scale: scale), y: OuroMessageMetrics.snap(bounds.minY, scale: scale)),
-            proposal: ProposedViewSize(width: width, height: bounds.height)
+            proposal: ProposedViewSize(width: width, height: nil)
         )
     }
 }
@@ -151,6 +151,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var scale
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(
         role: OuroMessageRole = .assistant,
@@ -181,6 +182,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                     .font(.footnote)
                     .foregroundStyle(Color(palette.system))
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .accessibilityElement(children: .combine)
             case .user:
@@ -188,6 +190,8 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                     content
                         .font(.body)
                         .foregroundStyle(Color(palette.userLabel))
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Color(palette.userFill), in: RoundedRectangle(cornerRadius: theme.radius(.xl), style: .continuous))
@@ -197,11 +201,15 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                     if continued {
                         Color.clear.frame(width: OuroAvatarMetrics.side(OuroMessageMetrics.avatarSize))
                     } else {
-                        OuroAvatar(name: name, url: imageURL, shape: name == nil ? .agent : .circle, size: OuroMessageMetrics.avatarSize)
+                        OuroAvatar(name: name, url: imageURL, alt: "", shape: name == nil ? .agent : .circle, size: OuroMessageMetrics.avatarSize)
                             .accessibilityHidden(true)
                     }
                     column(palette, alignment: .leading) {
-                        content.font(.body).foregroundStyle(Color(palette.body))
+                        content
+                            .font(.body)
+                            .foregroundStyle(Color(palette.body))
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
@@ -212,12 +220,26 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     private func column(_ palette: OuroMessagePalette, alignment: HorizontalAlignment, @ViewBuilder body: () -> some View) -> some View {
         VStack(alignment: alignment, spacing: 4) {
             if !continued, let byline = OuroMessageMetrics.byline(name: name, time: time) {
-                HStack(spacing: 6) {
-                    if let name, !name.isEmpty { Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Color(palette.name)) }
-                    if let time, !time.isEmpty { Text(time).font(.caption).foregroundStyle(Color(palette.meta)) }
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: alignment, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                layout {
+                    if let name, !name.isEmpty {
+                        Text(name)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Color(palette.name))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let time, !time.isEmpty {
+                        Text(time)
+                            .font(.caption)
+                            .foregroundStyle(Color(palette.meta))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(byline))
+                .accessibilityAddTraits(.isStaticText)
             }
             body()
             if streaming { typing(palette) }

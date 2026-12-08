@@ -30,8 +30,20 @@ struct FormsPage: View {
                 OuroSelectOption("Vegetarian", value: "vegetarian"),
                 OuroSelectOption("Vegan", value: "vegan"),
             ])
+            // UIKit's native Stepper draws 32-point buttons, under the 44-point touch target the gallery proves, so
+            // OuroField wraps 44-point OuroButtons here instead.
             OuroField("Servings", description: "How many people it feeds.", required: true) {
-                Stepper("\(servings)", value: $servings, in: 1...24)
+                HStack(spacing: 12) {
+                    Text("\(servings)")
+                        .font(.body.monospacedDigit())
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    OuroButton("−", variant: .outline, size: .sm) { servings = max(1, servings - 1) }
+                        .accessibilityLabel("Decrease servings")
+                    OuroButton("+", variant: .outline, size: .sm) { servings = min(24, servings + 1) }
+                        .accessibilityLabel("Increase servings")
+                }
+                .accessibilityElement(children: .contain)
             }
         }
     }

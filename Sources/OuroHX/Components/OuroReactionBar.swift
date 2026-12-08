@@ -106,7 +106,11 @@ private struct OuroReactionFlow: Layout {
         var frames: [CGRect] = []
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            let measured = subview.sizeThatFits(.unspecified)
+            let size = CGSize(
+                width: OuroMessageMetrics.snapUp(measured.width, scale: scale),
+                height: OuroMessageMetrics.snapUp(measured.height, scale: scale)
+            )
             if x > 0 && x + size.width > width {
                 x = 0
                 y += rowHeight + spacing
@@ -193,14 +197,19 @@ public struct OuroReactionBar: View {
 
     private func face(_ reaction: OuroReaction, _ palette: OuroReactionBarPalette) -> some View {
         HStack(spacing: 4) {
-            Text(reaction.emoji).font(.body).accessibilityHidden(true)
+            Text(reaction.emoji)
+                .font(.body)
+                .fixedSize()
+                .accessibilityHidden(true)
             if reaction.count > 0 {
                 Text("\(reaction.count)")
                     .font(.footnote.weight(.medium).monospacedDigit())
                     .foregroundStyle(Color(reaction.mine ? palette.mineLabel : palette.label))
+                    .fixedSize()
             }
         }
         .padding(.horizontal, 10)
+        .padding(.vertical, 4)
         .frame(minHeight: OuroReactionBarMetrics.pillHeight)
         .background(Color(reaction.mine ? palette.mineFill : palette.fill), in: Capsule(style: .continuous))
         .overlay { Capsule(style: .continuous).strokeBorder(Color(reaction.mine ? palette.mineEdge : palette.edge), lineWidth: reaction.mine ? 1.5 : 1) }
@@ -216,18 +225,19 @@ public struct OuroReactionBar: View {
                 onReact(reaction.key)
             } label: {
                 face(reaction, palette)
-                    .frame(minHeight: OuroReactionBarMetrics.targetHeight(.current))
+                    .frame(minWidth: OuroReactionBarMetrics.targetHeight(.current), minHeight: OuroReactionBarMetrics.targetHeight(.current))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
             .help(disabledReason ?? reaction.tooltip ?? reaction.name)
             .accessibilityLabel(Text(OuroReactionBarMetrics.name(reaction, readOnly: false)))
             .accessibilityHint(Text(disabledReason ?? ""))
-            .accessibilityAddTraits(reaction.mine ? [.isToggle, .isSelected] : .isToggle)
+            .accessibilityAddTraits(reaction.mine ? .isSelected : [])
         } else {
             face(reaction, palette)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(OuroReactionBarMetrics.name(reaction, readOnly: true, mineLabel: mineLabel)))
+                .accessibilityAddTraits(.isStaticText)
         }
     }
 

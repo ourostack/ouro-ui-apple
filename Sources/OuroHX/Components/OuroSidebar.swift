@@ -120,6 +120,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(
         _ label: String,
@@ -149,6 +150,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
                                 Text(title)
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(Color(palette.heading))
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .padding(.horizontal, 12)
                                     .padding(.bottom, 4)
                                     .accessibilityAddTraits(.isHeader)
@@ -189,20 +191,33 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
                 selection = item.id
             }
         } label: {
-            HStack(spacing: 10) {
+            HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 10) {
                 if let image = item.systemImage {
-                    Image(systemName: image).frame(width: 22).accessibilityHidden(true)
+                    Image(systemName: image)
+                        .frame(minWidth: 22)
+                        .accessibilityHidden(true)
                 }
                 if !rail {
-                    Text(item.label).font(.body).lineLimit(1)
-                    Spacer(minLength: 4)
-                    if let badge = item.badge {
-                        Text(badge)
-                            .font(.caption.weight(.medium).monospacedDigit())
-                            .foregroundStyle(Color(palette.badgeLabel))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(Color(palette.badgeFill), in: Capsule(style: .continuous))
+                    if typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(item.label)
+                                .font(.body)
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            if let badge = item.badge {
+                                sidebarBadge(badge, palette)
+                            }
+                        }
+                        Spacer(minLength: 4)
+                    } else {
+                        Text(item.label)
+                            .font(.body)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        if let badge = item.badge {
+                            sidebarBadge(badge, palette)
+                        }
                     }
                     if nested {
                         Image(systemName: "chevron.right")
@@ -215,6 +230,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
             .foregroundStyle(Color(current ? palette.currentLabel : palette.label))
             .padding(.leading, 12 + CGFloat(depth) * OuroSidebarMetrics.indent)
             .padding(.trailing, 12)
+            .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: OuroSidebarMetrics.rowHeight(.current), alignment: rail ? .center : .leading)
             .background {
                 RoundedRectangle(cornerRadius: theme.radius(.md), style: .continuous)
@@ -224,7 +240,8 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
                 if current {
                     Capsule(style: .continuous)
                         .fill(Color(palette.bar))
-                        .frame(width: OuroSidebarMetrics.barWidth, height: OuroSidebarMetrics.rowHeight(.current) - 16)
+                        .frame(width: OuroSidebarMetrics.barWidth)
+                        .padding(.vertical, 8)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: theme.radius(.md), style: .continuous))
@@ -237,6 +254,16 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
         .accessibilityValue(Text(current ? OuroSidebarMetrics.currentValue : nested ? (expanded ? "Expanded" : "Collapsed") : ""))
         .accessibilityAddTraits(current ? .isSelected : [])
         .help(rail ? item.label : "")
+    }
+
+    private func sidebarBadge(_ badge: String, _ palette: OuroSidebarPalette) -> some View {
+        Text(badge)
+            .font(.caption.weight(.medium).monospacedDigit())
+            .foregroundStyle(Color(palette.badgeLabel))
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
+            .background(Color(palette.badgeFill), in: Capsule(style: .continuous))
     }
 
     private func collapseButton(_ collapsed: Binding<Bool>, _ palette: OuroSidebarPalette) -> some View {

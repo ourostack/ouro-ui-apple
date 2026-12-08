@@ -130,7 +130,8 @@ public struct OuroSelect<Value: Hashable>: View {
                     Text(OuroSelectMetrics.shown(selection, options: options, placeholder: placeholder))
                         .font(.body)
                         .foregroundStyle(Color(chosen ? palette.text : palette.placeholder))
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.footnote.weight(.semibold))
@@ -138,6 +139,7 @@ public struct OuroSelect<Value: Hashable>: View {
                         .accessibilityHidden(true)
                 }
                 .padding(.horizontal, OuroTextFieldMetrics.horizontalPadding)
+                .padding(.vertical, 8)
                 .frame(minHeight: OuroSelectMetrics.minimumHeight)
                 .background(shape.fill(Color(palette.surface)))
                 .overlay { shape.strokeBorder(Color(invalid ? palette.invalidEdge : palette.edge), lineWidth: invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth) }

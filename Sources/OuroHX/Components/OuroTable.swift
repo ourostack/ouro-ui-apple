@@ -250,7 +250,11 @@ public struct OuroTable<Row: Identifiable>: View {
             }
         }
         .padding(.horizontal, OuroTableMetrics.cellPadding)
-        .frame(minHeight: OuroTableMetrics.rowHeight(dense: dense, input: .current), alignment: column.align.frame)
+        .frame(
+            minWidth: column.sortable ? OuroTableMetrics.rowHeight(dense: false, input: .current) : nil,
+            minHeight: OuroTableMetrics.rowHeight(dense: dense, input: .current),
+            alignment: column.align.frame
+        )
         .frame(maxWidth: .infinity, alignment: column.align.frame)
         if column.sortable {
             Button { press(column) } label: { label.contentShape(Rectangle()) }

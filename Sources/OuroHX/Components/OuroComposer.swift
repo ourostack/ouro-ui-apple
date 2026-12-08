@@ -168,7 +168,10 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
                 button(palette)
             }
             if let reason = sendDisabledReason {
-                Text(reason).font(.caption).foregroundStyle(Color(palette.reason))
+                Text(reason)
+                    .font(.caption)
+                    .foregroundStyle(Color(palette.reason))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, OuroComposerMetrics.padding)

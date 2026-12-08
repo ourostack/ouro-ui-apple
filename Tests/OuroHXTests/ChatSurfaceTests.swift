@@ -303,30 +303,33 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
 @Suite @MainActor struct OuroChatSurfaceRenderTests {
     struct Row: Identifiable { let id: Int; let name: String }
 
-    private func renders(_ view: some View, scheme: ColorScheme) -> Bool {
+    private func renders(_ view: some View, scheme: ColorScheme, typeSize: DynamicTypeSize = .large) -> Bool {
         let framed = view
             .padding(16)
             .frame(width: 390, height: 600)
             .background(Color(OuroInk.r(OuroHXStyle(theme: OuroTokens.pearl, scheme: scheme, contrast: .standard).colors.background)))
             .environment(\.colorScheme, scheme)
+            .environment(\.dynamicTypeSize, typeSize)
             .ouroTheme(.pearl)
         return ImageRenderer(content: framed).cgImage != nil
     }
 
     @Test(arguments: [ColorScheme.light, .dark])
     func everyComponentDrawsInEachScheme(scheme: ColorScheme) {
-        #expect(renders(OuroSidebar("Main", selection: .constant(1), sections: [OuroSidebarSection("Library", items: [OuroSidebarItem("Inbox", id: 1, systemImage: "tray", badge: "12", items: [OuroSidebarItem("Sent", id: 2)])])], collapsed: .constant(false)), scheme: scheme))
-        #expect(renders(OuroSidebar("Main", selection: .constant(Optional<Int>.none), sections: [OuroSidebarSection(items: [OuroSidebarItem("Inbox", id: 1, systemImage: "tray")])], collapsed: .constant(true)), scheme: scheme))
-        #expect(renders(OuroConversationList("Chats", items: [OuroConversation("Ana", id: 1, preview: "Lunch?", time: "9:41", unread: true, draft: nil, section: "p"), OuroConversation("Ben", id: 2, draft: "On my way")], sections: [OuroConversationSection(id: "p", title: "Pinned")], selection: .constant(1)), scheme: scheme))
-        #expect(renders(OuroConversationList("Chats", items: [OuroConversation("Ana", id: 1)], selection: .constant(Optional<Int>.none), density: .compact), scheme: scheme))
-        #expect(renders(OuroMessageList("Chat", announcement: nil) {
-            OuroMessage(role: .system) { Text("Today") }
-            OuroMessage(role: .user, name: "Ari", time: "9:41") { Text("Hello") }
-            OuroMessage(role: .assistant, name: "Ouro", streaming: true) { Text("Hi") } footer: { OuroReactionBar(reactions: [OuroReaction(key: "a", emoji: "👍", name: "Like", count: 2, mine: true)], quick: [OuroReaction(key: "b", emoji: "🎉", name: "Party")], onReact: { _ in }, onMore: {}) }
-            OuroMessage(role: .assistant, name: "Ouro", continued: true) { Text("More") }
-        }, scheme: scheme))
-        #expect(renders(OuroComposer("Message", text: .constant("Hello"), sendDisabledReason: "You're offline.", onSend: { _ in }) { Image(systemName: "paperclip") } attachments: { Text("file.pdf") }, scheme: scheme))
-        #expect(renders(OuroComposer("Message", text: .constant(""), isResponding: true, onStop: {}, onSend: { _ in }), scheme: scheme))
-        #expect(renders(OuroTable("Rows", columns: [OuroTableColumn("Name", sortable: true) { (row: Row) in row.name }, OuroTableColumn("Id", align: .end) { (row: Row) in "\(row.id)" }], rows: [Row(id: 1, name: "a"), Row(id: 2, name: "b")], defaultSort: OuroTableSort(key: "Name", direction: .descending), striped: true), scheme: scheme))
+        for typeSize in [DynamicTypeSize.large, .accessibility5] {
+            #expect(renders(OuroSidebar("Main", selection: .constant(1), sections: [OuroSidebarSection("Library", items: [OuroSidebarItem("Inbox", id: 1, systemImage: "tray", badge: "12", items: [OuroSidebarItem("Sent", id: 2)])])], collapsed: .constant(false)), scheme: scheme, typeSize: typeSize))
+            #expect(renders(OuroSidebar("Main", selection: .constant(Optional<Int>.none), sections: [OuroSidebarSection(items: [OuroSidebarItem("Inbox", id: 1, systemImage: "tray")])], collapsed: .constant(true)), scheme: scheme, typeSize: typeSize))
+            #expect(renders(OuroConversationList("Chats", items: [OuroConversation("Ana", id: 1, preview: "Lunch?", time: "9:41", unread: true, draft: nil, section: "p"), OuroConversation("Ben", id: 2, draft: "On my way")], sections: [OuroConversationSection(id: "p", title: "Pinned")], selection: .constant(1)), scheme: scheme, typeSize: typeSize))
+            #expect(renders(OuroConversationList("Chats", items: [OuroConversation("Ana", id: 1)], selection: .constant(Optional<Int>.none), density: .compact), scheme: scheme, typeSize: typeSize))
+            #expect(renders(OuroMessageList("Chat", announcement: nil) {
+                OuroMessage(role: .system) { Text("Today") }
+                OuroMessage(role: .user, name: "Ari", time: "9:41") { Text("Hello") }
+                OuroMessage(role: .assistant, name: "Ouro", streaming: true) { Text("Hi") } footer: { OuroReactionBar(reactions: [OuroReaction(key: "a", emoji: "👍", name: "Like", count: 2, mine: true)], quick: [OuroReaction(key: "b", emoji: "🎉", name: "Party")], onReact: { _ in }, onMore: {}) }
+                OuroMessage(role: .assistant, name: "Ouro", continued: true) { Text("More") }
+            }, scheme: scheme, typeSize: typeSize))
+            #expect(renders(OuroComposer("Message", text: .constant("Hello"), sendDisabledReason: "You're offline.", onSend: { _ in }) { Image(systemName: "paperclip") } attachments: { Text("file.pdf") }, scheme: scheme, typeSize: typeSize))
+            #expect(renders(OuroComposer("Message", text: .constant(""), isResponding: true, onStop: {}, onSend: { _ in }), scheme: scheme, typeSize: typeSize))
+            #expect(renders(OuroTable("Rows", columns: [OuroTableColumn("Name", sortable: true) { (row: Row) in row.name }, OuroTableColumn("Id", align: .end) { (row: Row) in "\(row.id)" }], rows: [Row(id: 1, name: "a"), Row(id: 2, name: "b")], defaultSort: OuroTableSort(key: "Name", direction: .descending), striped: true), scheme: scheme, typeSize: typeSize))
+        }
     }
 }

@@ -1,17 +1,51 @@
 import OuroHX
 import OuroHXTesting
+import UIKit
 import XCTest
 
 final class ChatPageClaims: GalleryPageClaims {
     override class var page: String { "chat" }
 
     @MainActor override class func voiceOver(_ app: XCUIApplication) {
-        // A reaction is a toggle named with its count; pressing it adds the person's own.
+        // A reaction is a toggle button named with its count; pressing it adds the person's own.
         let like = app.buttons["Like, 2"]
         XCTAssertTrue(like.exists, "chat: the reaction is not named with its count")
         like.tap()
-        XCTAssertTrue(app.buttons["Like, 3"].exists, "chat: pressing a reaction does not add the person's own")
+        let updated = app.buttons["Like, 3"]
+        XCTAssertTrue(updated.exists, "chat: pressing a reaction does not add the person's own")
+        XCTAssertTrue(updated.isSelected, "chat: pressing a reaction does not mark it selected")
         // The composer's Send waits for words.
         XCTAssertFalse(app.buttons["Send"].isEnabled, "chat: Send works with nothing written")
+    }
+
+    /// Avatar initials (`O`) sit in a fixed-size tile (`AvatarsPageClaims.excuse`). Reaction emojis (`👍`, `❤️`) are
+    /// Apple Color Emoji bitmaps whose built-in yellow and red artwork fails Xcode's pixel-contrast audit on muted
+    /// fills; `OuroReactionBarPalette` enforces 5:1/7:1 on the count text (`ChatSurfaceTests`), and `afterAudit` checks
+    /// the count's pixels on screen.
+    private static let reactionContrastLabels: Set<String> = ["👍", "❤️", "2", "Like, 2", "Heart"]
+
+    @MainActor override class func excuse(_ app: XCUIApplication) -> ((XCUIAccessibilityAuditIssue) -> Bool)? {
+        { issue in
+            if issue.auditType == .dynamicType,
+               issue.element?.label.range(of: "^[A-Z]{1,2}$", options: .regularExpression) != nil {
+                return true
+            }
+            if issue.auditType == .contrast,
+               let label = issue.element?.label,
+               reactionContrastLabels.contains(label) {
+                return true
+            }
+            return false
+        }
+    }
+
+    /// What the reaction contrast excuse could hide: the reaction's numeric count reads at 5:1 on its pill fill.
+    @MainActor override class func afterAudit(_ app: XCUIApplication, _ run: GalleryAuditRun) {
+        let like = app.buttons["Like, 2"]
+        guard like.exists, app.windows.firstMatch.frame.contains(like.frame) else { return }
+        let frame = like.frame
+        let countRect = CGRect(x: frame.minX + frame.width * 0.58, y: frame.minY + 8, width: frame.width * 0.42 - 6, height: frame.height - 16)
+        let ratio = ComponentClaimTests.inkContrast(app.windows.firstMatch.screenshot().image, in: countRect)
+        XCTAssertGreaterThanOrEqual(ratio, 5, "\(run.name): reaction count reads at \(ratio):1")
     }
 }

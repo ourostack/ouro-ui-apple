@@ -180,6 +180,7 @@ public struct OuroConversationList<ID: Hashable>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(
         _ label: String,
@@ -251,7 +252,9 @@ public struct OuroConversationList<ID: Hashable>: View {
                     .font(.caption2.weight(.semibold))
                     .rotationEffect(.degrees(isClosed ? 0 : 90))
                     .accessibilityHidden(true)
-                Text(section.title).font(.caption.weight(.semibold))
+                Text(section.title)
+                    .font(.caption.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(Color(palette.heading))
@@ -272,21 +275,46 @@ public struct OuroConversationList<ID: Hashable>: View {
         return Button {
             selection = item.id
         } label: {
-            HStack(spacing: 12) {
-                OuroAvatar(name: item.title, url: item.imageURL, size: OuroConversationListMetrics.avatarSize(density), presence: item.presence)
+            HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 12) {
+                OuroAvatar(name: item.title, url: item.imageURL, alt: "", size: OuroConversationListMetrics.avatarSize(density), presence: item.presence)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if typeSize.isAccessibilitySize {
                         Text(item.title)
                             .font(.body.weight(item.unread ? .bold : .medium))
                             .foregroundStyle(Color(palette.title))
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        if let time = item.time {
-                            Text(time).font(.caption).foregroundStyle(Color(palette.secondary)).lineLimit(1)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if item.time != nil || item.unread {
+                            HStack(spacing: 8) {
+                                if let time = item.time {
+                                    Text(time)
+                                        .font(.caption)
+                                        .foregroundStyle(Color(palette.secondary))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                if item.unread {
+                                    Circle().fill(Color(palette.dot)).frame(width: OuroConversationListMetrics.dotSide, height: OuroConversationListMetrics.dotSide)
+                                }
+                            }
                         }
-                        if item.unread {
-                            Circle().fill(Color(palette.dot)).frame(width: OuroConversationListMetrics.dotSide, height: OuroConversationListMetrics.dotSide)
+                    } else {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(item.title)
+                                .font(.body.weight(item.unread ? .bold : .medium))
+                                .foregroundStyle(Color(palette.title))
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 4)
+                            if let time = item.time {
+                                Text(time)
+                                    .font(.caption)
+                                    .foregroundStyle(Color(palette.secondary))
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            if item.unread {
+                                Circle().fill(Color(palette.dot)).frame(width: OuroConversationListMetrics.dotSide, height: OuroConversationListMetrics.dotSide)
+                            }
                         }
                     }
                     if !compact { previewLine(item, palette) }
@@ -318,9 +346,14 @@ public struct OuroConversationList<ID: Hashable>: View {
         if let draft = item.draft, !draft.isEmpty {
             (Text(draftLabel + " ").foregroundStyle(Color(palette.draft)) + Text(draft).foregroundStyle(Color(palette.secondary)))
                 .font(.subheadline)
-                .lineLimit(1)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         } else if let preview = item.preview, !preview.isEmpty {
-            Text(preview).font(.subheadline).foregroundStyle(Color(palette.secondary)).lineLimit(1)
+            Text(preview)
+                .font(.subheadline)
+                .foregroundStyle(Color(palette.secondary))
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

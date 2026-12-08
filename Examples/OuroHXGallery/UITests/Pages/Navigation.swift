@@ -13,4 +13,10 @@ final class NavigationPageClaims: GalleryPageClaims {
         ben.tap()
         XCTAssertTrue(ben.isSelected, "navigation: pressing a conversation does not open it")
     }
+
+    /// Conversation rows draw `OuroAvatar` initials (`AL`, `BO`, `CP`) in a fixed-size tile (see
+    /// `AvatarsPageClaims.excuse`). VoiceOver never reads them; the row button carries the full spoken name.
+    @MainActor override class func excuse(_ app: XCUIApplication) -> ((XCUIAccessibilityAuditIssue) -> Bool)? {
+        { issue in issue.auditType == .dynamicType && (issue.element.map { $0.label.range(of: "^[A-Z]{1,2}$", options: .regularExpression) != nil } ?? false) }
+    }
 }

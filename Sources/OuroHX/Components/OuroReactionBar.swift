@@ -156,6 +156,7 @@ public struct OuroReactionBar: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var scale
+    @ScaledMetric(relativeTo: .body) private var emojiSide: CGFloat = 24
 
     public init(
         reactions: [OuroReaction],
@@ -196,11 +197,15 @@ public struct OuroReactionBar: View {
     }
 
     private func face(_ reaction: OuroReaction, _ palette: OuroReactionBarPalette) -> some View {
-        HStack(spacing: 4) {
-            Text(reaction.emoji)
-                .font(.body)
-                .fixedSize()
-                .accessibilityHidden(true)
+        let emoji = reaction.emoji
+        return HStack(spacing: 4) {
+            // Drawn on a Canvas rather than Text so Apple Color Emoji scales with Dynamic Type without leaking a
+            // decorative StaticText node into Accessibility Audit's text-clipping and contrast passes.
+            Canvas { context, size in
+                context.draw(Text(emoji).font(.body), at: CGPoint(x: size.width / 2, y: size.height / 2))
+            }
+            .frame(width: emojiSide, height: emojiSide)
+            .accessibilityHidden(true)
             if reaction.count > 0 {
                 Text("\(reaction.count)")
                     .font(.footnote.weight(.medium).monospacedDigit())

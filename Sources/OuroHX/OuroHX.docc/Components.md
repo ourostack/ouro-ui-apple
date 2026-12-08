@@ -57,6 +57,13 @@ struct SettingsScreen: View {
 | `Switch` | ``OuroSwitch`` | A setting that takes effect at once, its label to the right, with `description`, `error`, `required` and `hideLabel`. A 52 by 32 track to touch (40 by 24 with a pointer) in a 44-point row; the thumb springs across and stretches while pressed; a light tap to feel. VoiceOver hears the label, "On" or "Off", as a toggle. |
 | `Select` | ``OuroSelect`` | A labelled list of ``OuroSelectOption``s that opens as the system's menu from a box drawn like ``OuroTextField``'s, with a `placeholder` for no choice yet, `description`, `error` and `required`. VoiceOver hears the label, the choice (or "No selection") and the hint. |
 | `Tabs` | ``OuroTabs`` | Tabs that switch the panel beneath in place, a line sliding to the selected one, 44 points to touch, arrows, Home and End on a keyboard (skipping disabled tabs). VoiceOver finds a tab bar of selectable tabs that say their place ("Tab 2 of 3"). |
+| `Sidebar` | ``OuroSidebar`` | The column of links down the side of an app, in sections, the current page marked with a fill and a bar at the start edge (distinct from hover and press), badges read after the label ("Inbox, 12"), one level of nested items, and a collapse to a rail of icons. 44 points to touch; VoiceOver hears "Current page". |
+| `ConversationList` | ``OuroConversationList`` | Conversations to choose from: avatar, title, time and a line of the latest message, an unread dot and bold title, a draft, sections that open and close, the open row marked. Up, Down, Home and End move between rows. VoiceOver hears "Ana Lind, unread, 9:41 AM, Lunch?". |
+| `Message` | ``OuroMessage`` | One message: the person's own at the end in the primary colour, a reply at the start on the page with its avatar, a centred system note. `streaming` pulses three dots (a still ellipsis under Reduce Motion); text and edges land on whole pixels; mirrors in right-to-left. |
+| `MessageList` | ``OuroMessageList`` | A labelled, scrolling conversation that opens at the newest message, follows new text while the reader is at the end, and otherwise shows "Jump to latest". `announcement` is read once, politely. |
+| `Composer` | ``OuroComposer`` | A message box that grows from one line, in one frame with one focus ring inside it. Return sends, Shift+Return starts a line (or Command+Return sends); Send becomes Stop while a reply is written; `sendDisabledReason` says why sending is off; slots for actions and attachments. |
+| `ReactionBar` | ``OuroReactionBar`` | Reaction pills with counts, the person's own tinted and selected, quick reactions and "Add reaction". A toggle to VoiceOver ("Like, 3"), a selection tick and "Added Like" announced; read-only without `onReact`. |
+| `Table` | ``OuroTable`` | A caption, column headers and rows that scroll sideways in their own region. A sortable header sorts ascending then reverses, and says "Sorted ascending" to VoiceOver; numbers sort as numbers; `striped`, `dense`, `hideCaption`. |
 | `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and it is modal to VoiceOver. Fades and grows over `slow`; only fades under Reduce Motion. |
 | `ConfirmDialog` | ``OuroConfirmDialog`` | A question that names its action, with Cancel focused first, presented with `.ouroConfirmDialog`. An outside press does not close it; `onConfirm` may be async, showing progress, closing on success and staying open on failure; a destructive `tone` warns with a haptic. |
 | `Skeleton` | ``OuroSkeleton`` | The outline of what is loading, in its place: `rect`, `text` (lines, the last shorter), `circle`, `row` (an ``OuroItem``'s height) or `card`. Holds still for a second, then breathes; still under Reduce Motion. VoiceOver hears one "Loading". |
@@ -296,6 +303,41 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroDialog``
 - ``OuroConfirmDialog``
 - ``OuroDialogMetrics``
+
+### Chat, navigation and data
+
+- ``OuroSidebar``
+- ``OuroSidebarItem``
+- ``OuroSidebarSection``
+- ``OuroSidebarPalette``
+- ``OuroSidebarMetrics``
+- ``OuroConversationList``
+- ``OuroConversation``
+- ``OuroConversationSection``
+- ``OuroConversationDensity``
+- ``OuroConversationListPalette``
+- ``OuroConversationListMetrics``
+- ``OuroMessage``
+- ``OuroMessageRole``
+- ``OuroMessageList``
+- ``OuroMessagePalette``
+- ``OuroMessageMetrics``
+- ``OuroComposer``
+- ``OuroComposerSendKey``
+- ``OuroComposerReturnAction``
+- ``OuroComposerPalette``
+- ``OuroComposerMetrics``
+- ``OuroReactionBar``
+- ``OuroReaction``
+- ``OuroReactionBarPalette``
+- ``OuroReactionBarMetrics``
+- ``OuroTable``
+- ``OuroTableColumn``
+- ``OuroTableSort``
+- ``OuroTableAlignment``
+- ``OuroSortDirection``
+- ``OuroTablePalette``
+- ``OuroTableMetrics``
 
 ### Loading
 

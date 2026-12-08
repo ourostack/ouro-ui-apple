@@ -36,8 +36,9 @@ public struct OuroComposerPalette: Sendable {
         reason = placeholder
         frame = OuroColor.push(OuroInk.r(c.border), against: page, to: graphic)
         ring = OuroColor.push(OuroInk.r(c.ring), against: page, to: graphic)
-        sendFill = OuroColor.push(OuroInk.r(c.primary), against: page, to: graphic)
-        sendLabel = OuroInk.readable(OuroInk.r(c.primaryForeground), on: sendFill, style)
+        let solid = OuroButtonPalette(tone: .primary, variant: .solid, style: style)
+        sendFill = solid.fill ?? solid.surface
+        sendLabel = solid.label
         stopFill = OuroInk.readable(OuroInk.r(c.foreground), on: page, style)
         stopLabel = OuroInk.readable(OuroInk.r(c.background), on: stopFill, style)
     }

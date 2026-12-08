@@ -30,8 +30,9 @@ public struct OuroMessagePalette: Sendable {
         let page = OuroInk.r(c.background)
         let graphic = style.contrast == .increased ? OuroColor.increasedLineContrast : 3
         surface = page
-        userFill = OuroInk.r(c.primary)
-        userLabel = OuroInk.readable(OuroInk.r(c.primaryForeground), on: userFill, style)
+        let solid = OuroButtonPalette(tone: .primary, variant: .solid, style: style)
+        userFill = solid.fill ?? solid.surface
+        userLabel = solid.label
         body = OuroInk.readable(OuroInk.r(c.foreground), on: page, style)
         name = body
         meta = OuroInk.readable(OuroInk.r(c.mutedForeground), on: page, style)

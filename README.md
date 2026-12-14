@@ -116,7 +116,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | Product | For | What it has |
 |---|---|---|
 | `OuroHX` | your app | the components: `OuroButton` (solid, soft, outline, plain, glass; rounded or pill), `OuroBadge` (solid, soft, outline), `OuroCard` (outline or plain), `OuroItem` and `OuroItemGroup` (rows and lists of them), `OuroTextField` (a labelled field with its keyboard, autofill, error and show password), `OuroSegmentedControl` (one of a few views, 44 points to touch), `OuroCheckbox` (checked, not or mixed), `OuroField`, `OuroSwitch`, `OuroSelect` (a labelled control with its description and error, an on-and-off setting, a menu of choices), `OuroTabs` (panels switched in place), `OuroDialog` and `OuroConfirmDialog` (`.ouroDialog` and `.ouroConfirmDialog` over a scrim), `OuroSidebar` and `OuroConversationList` (where you are and what is open), `OuroMessage`, `OuroMessageList`, `OuroComposer` and `OuroReactionBar` (a chat, down to Send and Stop), `OuroTable` (sortable data), `OuroSeparator` (a line, with words in it or not), `OuroDescriptionList` (terms and their details), `OuroAvatar` (a picture or initials in a hue that matches web's, with presence), `OuroSkeleton`, `OuroSpinner` and `OuroProgress` (loading, known and unknown), `OuroPageHeader` (a page's or section's title, eyebrow, description, actions and picture), `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus` (saved, saving, offline, not saved, with Retry), `.ouroSheet`, and toasts (`.ouroToaster()` at the root, then `@Environment(\.ouroToast)`), `.ouroImmersiveControls` (a top and a bottom bar over a page, photo or video that never moves for them, in the bands beside the camera and over the home indicator); `.ouroTheme(.pearl)`, `ouroColors` and radii in the environment; `OuroColor` (contrast, increased contrast, adaptive colours); `OuroMotion` (core's spring and curves, polite under Reduce Motion); `OuroHaptics` (one named table of moments); `OuroFoldPosture` and `OuroFoldReader` (tabletop, book, closed) |
-| `OuroHXTesting` | your tests | `OuroSnapshot` (light, dark, increased contrast), `ouroAccessibilityAudit`, `OuroDuoHinge` (fold the Duo simulator from a UI test) |
+| `OuroHXTesting` | your tests | `OuroSnapshot` (light, dark, increased contrast), `ouroAccessibilityAudit`, `OuroDuoHinge` (fold the Duo simulator from a UI test), `OuroSameTree` (core's theme rule: compare the accessibility tree you read under each theme, scheme and contrast setting) |
 | `OuroAX` | your app | `OuroAX.Outcome` and `OuroAX.Problem` (web's `ax-outcome` and `ax-problem`, field for field), exit codes, entity queries with fuzzy matching, `OuroAXOutcomeIntent`, `OuroAXPackage` |
 | `OuroAXTesting` | your tests | Siri evaluation wordings and pass rates; the App Intents X-ray's checks, reports and Siri scenario sets (`AXXray`) |
 | `ouro-ax-xray` | you and CI | X-rays a built app's App Intents against Ouro AX for Apple's claims: `swift run ouro-ax-xray --app path/to/App.app --out report` |
@@ -286,7 +286,11 @@ and [2026-11-18-composed-tree-updates.md](https://github.com/ourostack/ouro-ui-c
 `Examples/OuroHXGallery` shows every token of every theme in light, dark and increased contrast, and every component
 on a page of its own. Its UI tests (`OuroHXGalleryUITests`) prove the component claims on the running app:
 `performAccessibilityAudit` on each component page at the default and the largest accessibility text size, in light and
-dark, plus 44-point frames, VoiceOver names and the close controls.
+dark, plus 44-point frames, VoiceOver names and the close controls. `testEveryPageReadsTheSameTreeInEveryTheme` proves
+core's theme rule (`theme.same-tree`): it launches each page once with `-settings 1`, switches it through core's 14
+settings (every theme in light and dark, then Pearl with Increase Contrast in both), and fails when a node's role, name, states,
+custom actions or place in the focus order differs from Pearl in light's (`OuroSameTree`, the port of core's
+comparison).
 
 Each component's page is one file in `Sources/Pages/` and its claims are one file in `UITests/Pages/`; each registers
 itself, so a new component adds two files and edits no shared list. `python3 -I scripts/ui-shards.py check` fails when

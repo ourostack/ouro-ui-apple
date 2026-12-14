@@ -45,7 +45,12 @@ Meerkat mode: look around first. Before you design or build something new (a com
   every theme.
 - Behaviour is core's [component claims](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/components.md),
   vendored as `Sources/OuroHXTesting/Resources/components.claims.json`. A new claim starts in core. Every claim needs
-  a named Swift test, listed in `Tests/OuroHXTests/ClaimCoverageTests.swift`, which fails on a claim with none.
+  a named Swift test, listed in `Tests/OuroHXTests/ClaimCoverageTests.swift`, which fails on a claim with none. A test
+  for a claim core has merged but not yet released goes in its `ahead` list until the claim set that holds it is vendored.
+- A theme, the colour scheme and Increase Contrast change only how a component looks: never pick a view, its words,
+  role, states, actions or focus order by them (core's `theme.same-tree`). The gallery's
+  `testEveryPageReadsTheSameTreeInEveryTheme` reads every page's VoiceOver tree under core's 14 settings and fails on
+  any difference `OuroSameTree` finds.
 - A component change runs the unit tests, the snapshots (`__Snapshots__/macOS-<major>`) and the gallery UI tests
   (README, "The gallery"), and adds its page to the gallery: one file in `Examples/OuroHXGallery/Sources/Pages/`
   (a `GalleryComponentPage` subclass) and one in `UITests/Pages/` (a `GalleryPageClaims` subclass with its VoiceOver

@@ -1,8 +1,12 @@
 @_spi(OuroMotionClock) import OuroHX
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// Launch arguments pick what to show, so screenshots and UI tests need no taps: `-theme abyss -page pairs`,
-/// `-page sheet -open 1` (opens the sheet, or sends the sample toasts), `-scheme dark`, `-banner 1` (``GalleryBanner``).
+/// `-page sheet -open 1` (opens the sheet, or sends the sample toasts), `-scheme dark`, `-banner 1` (``GalleryBanner``),
+/// `-settings 1` (switch theme, scheme and contrast without a relaunch, ``GalleryLook``).
 @main
 struct GalleryApp: App {
     init() { GalleryBanner.start() }
@@ -10,10 +14,93 @@ struct GalleryApp: App {
     var body: some Scene {
         WindowGroup {
             GalleryScreen(
-                theme: OuroThemeName(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .pearl,
+                look: GalleryLook.shared,
                 page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
             )
-            .preferredColorScheme(UserDefaults.standard.string(forKey: "scheme") == "dark" ? .dark : UserDefaults.standard.string(forKey: "scheme") == "light" ? .light : nil)
+        }
+    }
+}
+
+/// The gallery's theme, colour scheme and Increase Contrast. `-theme` and `-scheme` set them at launch, and the theme
+/// menu changes the theme. With `-settings 1`, a UI test posts a ``GallerySetting``'s Darwin notification to switch to
+/// that setting without a relaunch, so it can read one launch of a page under every setting core lists.
+@MainActor @Observable final class GalleryLook {
+    static let shared = GalleryLook()
+    var theme: OuroThemeName
+    /// Nil follows the system.
+    var scheme: ColorScheme?
+    /// Launched with `-settings 1`: a UI test switches the setting, and each ``GallerySettingMarker`` shows it.
+    let switching: Bool
+
+    private init() {
+        let defaults = UserDefaults.standard
+        switching = defaults.bool(forKey: "settings")
+        theme = OuroThemeName(rawValue: defaults.string(forKey: "theme") ?? "") ?? .pearl
+        let launched: ColorScheme? = switch defaults.string(forKey: "scheme") {
+        case "dark": .dark
+        case "light": .light
+        default: nil
+        }
+        // With `-settings 1` the scheme is the scene's (``apply(_:)``), from the first frame: a sheet presented while
+        // the page prefers a scheme keeps it.
+        scheme = switching ? nil : launched
+        guard switching else { return }
+        for setting in GallerySetting.all {
+            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+                                            gallerySettingPosted, setting.notification as CFString, nil, .deliverImmediately)
+        }
+    }
+
+    /// Switches the whole gallery, sheets and toasts included, to `setting`.
+    func apply(_ setting: GallerySetting) {
+        theme = setting.theme
+        #if os(iOS)
+        // Dark Mode and Increase Contrast as the system sets them, for the whole scene, so a sheet follows them too:
+        // `.preferredColorScheme` sets only "the nearest enclosing presentation, like a popover, a sheet, or a window"
+        // (SwiftUI's documentation), and a sheet over the page is a presentation of its own. SwiftUI reads them as
+        // `colorScheme` and `colorSchemeContrast`.
+        scheme = nil
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.traitOverrides.userInterfaceStyle = setting.dark ? .dark : .light
+            if setting.increasedContrast {
+                scene.traitOverrides.accessibilityContrast = .high
+            } else {
+                scene.traitOverrides.remove(UITraitAccessibilityContrast.self)
+            }
+        }
+        #else
+        scheme = setting.dark ? .dark : .light
+        #endif
+    }
+}
+
+/// With `-settings 1`, the setting this view is drawn in, as it reads it from its environment (`pearl-dark-contrast`),
+/// for the same-tree test to wait for after a switch: one in the page's header, and one in each surface the gallery
+/// presents over the page, such as a sheet, which hides the header from accessibility. The test leaves it out of what
+/// it reads, as it does all of the gallery's own chrome (identifiers starting `gallery.`). Without `-settings 1`, nothing.
+struct GallerySettingMarker: View {
+    @Environment(\.ouroTheme) private var theme
+    @Environment(\.ouroColors) private var colors
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if GalleryLook.shared.switching {
+            Text(GallerySetting(theme: theme.name, dark: scheme == .dark, increasedContrast: contrast == .increased).name)
+                .font(.caption)
+                .foregroundStyle(colors.mutedForeground)
+                .accessibilityIdentifier("gallery.drawn")
+        }
+    }
+}
+
+/// A ``GallerySetting``'s notification arrived. Not main-actor code: Darwin notifications may arrive on any thread, so
+/// the callback hops to the main queue itself, as the clock's does.
+private let gallerySettingPosted: CFNotificationCallback = { _, _, name, _, _ in
+    guard let posted = name?.rawValue as String? else { return }
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+            if let setting = GallerySetting.all.first(where: { $0.notification == posted }) { GalleryLook.shared.apply(setting) }
         }
     }
 }
@@ -59,7 +146,7 @@ enum GalleryPage: Hashable, Identifiable {
 }
 
 struct GalleryScreen: View {
-    @State var theme: OuroThemeName
+    let look: GalleryLook
     @State var page: GalleryPage
     @StateObject private var probe = FrameProbe()
 
@@ -67,7 +154,7 @@ struct GalleryScreen: View {
         // As an app would: the fold reader around the pages, so a sheet held as a tabletop rests below the fold
         // (FoldPostureTests, on an iPhone Duo).
         OuroFoldReader { posture, _ in
-            ThemedPage(theme: theme, page: $page, pickTheme: { theme = $0 })
+            ThemedPage(theme: look.theme, page: $page, pickTheme: { look.theme = $0 })
                 .modifier(FoldPane(posture: posture))
                 .overlay { if FoldProbe.isOn { GeometryReader { FoldProbe(posture: posture, origin: $0.frame(in: .global).origin) } } }
         }
@@ -76,7 +163,8 @@ struct GalleryScreen: View {
             }
             .overlay(alignment: .bottomLeading) { if let clock = GalleryClock.shared { ClockCount(clock: clock) } }
             .ouroToaster()
-            .ouroTheme(theme)
+            .ouroTheme(look.theme)
+            .preferredColorScheme(look.scheme)
             .task {
                 // With `-demo` too, the probe times the demo on its own: it starts a second after the page appears,
                 // past launch's own first frames and half a second before the demo's first move, and shows its result
@@ -157,6 +245,9 @@ private struct ThemedPage: View {
             Text("\(scheme == .dark ? "Dark" : "Light")\(contrast == .increased ? ", increased contrast" : "") · ouro-ui-core v0.14.0")
                 .font(.subheadline)
                 .foregroundStyle(colors.mutedForeground)
+                // The gallery's chrome, which names the setting: the same-tree test leaves it out.
+                .accessibilityIdentifier("gallery.scheme")
+            GallerySettingMarker()
         }
         .padding(.top, 8)
     }

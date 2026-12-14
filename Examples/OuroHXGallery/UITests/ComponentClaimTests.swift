@@ -13,7 +13,7 @@ final class ComponentClaimTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    private func launch(_ page: String, open: Bool = true, size: String? = nil, scheme: String = "light", extra: [String] = []) -> XCUIApplication {
+    func launch(_ page: String, open: Bool = true, size: String? = nil, scheme: String = "light", extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-theme", "pearl", "-page", page, "-open", open ? "1" : "0", "-scheme", scheme] + extra
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }

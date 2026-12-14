@@ -60,7 +60,10 @@ SUITES = {
             2: {"tests": {"ComponentClaimTests/testASheetKeepsTheFocusedFieldInSightRatherThanItsEnd": 90.6,
                           "ComponentClaimTests/testAnEmptyStatesActionSpansTheWidthAtAccessibilitySizes": 45.5},
                 "pages": {"sheet": 119.3}},
-            3: {"tests": {"ComponentClaimTests/testEveryControlIs44Points": 38.5},
+            3: {"tests": {"ComponentClaimTests/testEveryControlIs44Points": 38.5,
+                          # Not measured on CI yet: 22 pages under 14 settings took 364.2 s on a local iPhone simulator
+                          # (Xcode 27.2), where testVoiceOverLabels took 240.2 s and main's run 48090231710 took 252.7 s.
+                          "ComponentClaimTests/testEveryPageReadsTheSameTreeInEveryTheme": 364.2},
                 # cards: not measured yet; banners' time, a page of the same size, until a run measures it.
                 "pages": {"toasts": 94.6, "buttons": 78.8, "cards": 35.0}},
             4: {"tests": {"ComponentClaimTests/testVoiceOverLabels": 36.6,

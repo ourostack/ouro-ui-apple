@@ -44,6 +44,9 @@ struct SheetsPage: View {
                     // Settings' hairline between rows, not after the last.
                     if name != "Party food" { Divider() }
                 }
+                // With `-settings 1`, the setting the sheet is drawn in, for the same-tree test: the sheet hides the
+                // page's header, and its marker, from accessibility.
+                GallerySettingMarker()
             }
         } footer: {
             OuroButton("Save", fullWidth: true) {

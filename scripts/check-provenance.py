@@ -6,8 +6,9 @@ ouro-ui-core's release at coreTag publishes, both in its dist-manifest.json and 
     python3 -I scripts/check-provenance.py --offline  # local hashes only
 
 A second section, "tree", pins files core keeps in its repository rather than in a release asset (A2UI's catalogs and
-conformance cases, the HX component specs): each local path maps to its path in ouro-ui-core at the section's coreTag,
-or at the file's own coreTag when it has one, and the check compares the SHA-256 with the file at that tag.
+conformance cases, the HX component specs, the same-tree cases): each local path maps to its path in ouro-ui-core at the
+section's coreTag, or at the file's own coreTag when it has one, and the check compares the SHA-256 with the file at
+that tag. A file no release has yet is pinned at the core commit that merged it, until a release tag holds it.
 
 Exit codes: 0 ok, 1 error (the check could not run), 2 usage, 3 findings (a hash differs).
 """

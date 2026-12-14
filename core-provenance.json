@@ -162,6 +162,11 @@
         "from": "standard/hx/components/text-field.spec.json",
         "coreTag": "v0.13.1",
         "sha256": "afb911bd7e1cefcd2acadc19eed9378b972da12987b90a627c04113e4fbe991f"
+      },
+      "Tests/OuroHXTests/Specs/same-tree.cases.json": {
+        "from": "standard/hx/same-tree.cases.json",
+        "coreTag": "5d477403ed16d6e19b071d3b03185a84898a2667",
+        "sha256": "da47122747da45caab6d093aa7971713c0097c4b30d2ff4a76ce7265a2e44bc4"
       }
     }
   }

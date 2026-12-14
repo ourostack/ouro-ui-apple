@@ -1,6 +1,6 @@
 # ``OuroHXTesting``
 
-Test helpers for apps that use Ouro HX: snapshots, accessibility audits and the iPhone Duo hinge.
+Test helpers for apps that use Ouro HX: snapshots, accessibility audits, core's same-tree and same-screen rules, and the iPhone Duo hinge.
 
 ## Overview
 
@@ -14,6 +14,7 @@ Test helpers for apps that use Ouro HX: snapshots, accessibility audits and the 
   core's 14 settings (every theme in light and dark, then Pearl with increased contrast in both) and it says, in core's
   words, where a reading differs from Pearl in light's. It ports core's `src/same-tree.mts` and passes core's cases; the
   gallery's `testEveryPageReadsTheSameTreeInEveryTheme` runs it on every component page.
+- ``OuroSameScreen`` is ouro-ui-core's same-screen rule: a native screen reads as its web version. Run one of core's journeys (`OuroSameScreen/journeyFile(named:)`), read the screen after every step as a ``OuroSameScreen/Reading``, and ``OuroSameScreen/sameScreenProblems(web:native:allow:today:)`` says, in core's words, each difference from web's reading that the journey doesn't write down as a convention or a gap. It ports core's `src/same-screen.mts` and passes core's cases; the gallery's `testTheListJourneyIsReadAfterEveryStep` runs the list journey.
 - ``OuroDuoHinge`` folds and opens the iPhone Duo simulator from a UI test. A Mac job runs
   `swift run ouro-devicehub serve "$DIR"` and the test gets `TEST_RUNNER_OURO_DUO_POSTURE_DIR=$DIR`.
 
@@ -25,4 +26,5 @@ Gatefold each carried.
 - ``OuroSnapshot``
 - ``OuroHXClaims``
 - ``OuroSameTree``
+- ``OuroSameScreen``
 - ``OuroDuoHinge``

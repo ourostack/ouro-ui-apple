@@ -62,6 +62,10 @@ SUITES = {
                           "ComponentClaimTests/testEscapeClosesTheSheetTheDialogsAndTheSelect": 51.3,
                           "ComponentClaimTests/testTabAndShiftTabWalkTheFieldsInReadingOrder": 31.1,
                           "ComponentClaimTests/testTheSheetAndTheDialogsReadTheirSpecsFocusOrder": 35.3,
+                          # Core's list journey, which presses Tab, Enter and Shift+Tab. Not measured on CI yet: 29 s
+                          # on an iPhone 17 Pro simulator (iOS 26.5, Xcode 27.2). A 13-inch iPad simulator took 484 s
+                          # on a Mac under a load average near 60, 458 s of it waiting for SpringBoard before the first key.
+                          "ComponentClaimTests/testTheListJourneyIsReadAfterEveryStep": 29.2,
                           # Skips before iOS 27 (190 to 203 s with VoiceOver on an iOS 27.2 simulator).
                           "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0},
                 "pages": {}},

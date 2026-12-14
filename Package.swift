@@ -44,8 +44,9 @@ let package = Package(
         .target(
             name: "OuroHXTesting",
             dependencies: ["OuroHX", "OuroDeviceHub"],
-            // Ouro HX's component claims, vendored from ouro-ui-core and pinned in core-provenance.json.
-            resources: [.copy("Resources/components.claims.json")],
+            // Ouro HX's component claims and same-screen journeys, vendored from ouro-ui-core and pinned in
+            // core-provenance.json.
+            resources: [.copy("Resources/components.claims.json"), .copy("Resources/Journeys")],
             swiftSettings: strict
         ),
         // Drives Xcode's Device Hub through accessibility (macOS only). Shared by OuroHXTesting and ouro-devicehub.

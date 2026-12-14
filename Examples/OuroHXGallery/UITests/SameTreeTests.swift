@@ -156,6 +156,20 @@ struct GalleryTreeReader {
         return node
     }
 
+    /// Whether VoiceOver moves to `e`, an accessibility element (`XC_kAXXCAttributeIsElement`), and its traits: what
+    /// the same-screen reading (`GallerySameScreenReader`) needs of a node beyond XCUITest's public API.
+    func element(_ e: XCUIElementSnapshot) throws -> (isElement: Bool, traits: UIAccessibilityTraits) {
+        guard let object = e as? NSObject, let traits = object.value(forKey: "traits") as? NSNumber,
+              let element = object.value(forKey: "accessibilityElement") as AnyObject? else {
+            throw Unreadable(description: "an XCUIElementSnapshot no longer has its traits or its accessibility element. Fix: read them where this Xcode keeps them.")
+        }
+        var error: NSError?
+        guard let read = attributes(client, selector, element, [Self.elementAttribute] as NSArray, &error) else {
+            throw Unreadable(description: "XCUITest's accessibility client read nothing for \(e.elementType.rawValue) \"\(e.label)\": \(String(describing: error))")
+        }
+        return ((read[Self.elementAttribute] as? NSNumber)?.boolValue == true, UIAccessibilityTraits(rawValue: traits.uint64Value))
+    }
+
     /// The gallery's own chrome, a keyboard, and the system's scroll bars: not a component's.
     static func leftOut(_ e: XCUIElementSnapshot) -> Bool {
         e.identifier.hasPrefix("gallery.") || e.elementType == .keyboard

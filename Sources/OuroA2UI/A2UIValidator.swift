@@ -65,9 +65,14 @@ extension A2UI {
     }
 
     /// Every problem in a stream of A2UI messages against a catalog: the envelope, each component and its props,
-    /// every child id resolving, one root per surface, no cycles, and the action rules. Empty means it renders.
+    /// every child id resolving, one root per surface, no cycles, and the action rules; then, for a stream that has
+    /// none, each surface's tree within ``maxDepth`` components deep, ``maxNodes`` nodes and ``maxSize`` of data as it
+    /// resolves. A stream nested more than ``ComposedTree/maxNesting`` lists and objects deep has that one problem.
+    /// Empty means it renders.
     public static func validate(_ messages: A2UIJSON, catalog cat: A2UICatalog) -> [A2UIProblem] {
         guard let list = messages.array else { return [A2UIProblem(path: "", message: "Send a list of A2UI messages.")] }
+        // Checked first, as core checks it, so a stream nested past it has that one problem (ouro-ui-core#205).
+        if let nested = ComposedTree.tooNestedAt(messages) { return [A2UIProblem(path: nested, message: ComposedTree.tooNested(nested).message)] }
         var problems: [A2UIProblem] = []
         var surfaces = Ordered<Ordered<(comp: A2UIObject, path: String)>>()
         for (i, m) in list.enumerated() {
@@ -115,7 +120,15 @@ extension A2UI {
                 continue
             }
             if key == "updateDataModel" {
-                if let path = body["path"], !(path.string.map { $0.isEmpty || A2UI.isDataPointer($0) } ?? false) {
+                let pointer = body["path"] ?? .string("")
+                if let p = pointer.string, p.isEmpty || A2UI.isDataPointer(p) {
+                    // The value lands one level deeper for each segment of its pointer, so the data model stays within
+                    // ComposedTree.maxNesting.
+                    if let value = body["value"],
+                       let deep = ComposedTree.writeTooNested(p, value, pointerAt: "\(at)/updateDataModel/path", valueAt: "\(at)/updateDataModel/value") {
+                        problems.append(A2UIProblem(surfaceId: surfaceId, path: deep.path, message: deep.message))
+                    }
+                } else {
                     problems.append(A2UIProblem(surfaceId: surfaceId, path: "\(at)/updateDataModel/path", message: "path is a JSON pointer starting with /."))
                 }
                 if body["value"] == nil { problems.append(A2UIProblem(surfaceId: surfaceId, path: "\(at)/updateDataModel/value", message: "updateDataModel needs value (null deletes).")) }
@@ -148,16 +161,40 @@ extension A2UI {
                 }
             }
             var seen = Set<String>()
+            var deep = false
             func visit(_ id: String, _ stack: [String]) {
                 if stack.contains(id) {
                     problems.append(A2UIProblem(surfaceId: surfaceId, path: byId[id]!.path, message: "The tree loops: \((stack + [id]).joined(separator: " > "))."))
                     return
                 }
                 guard !seen.contains(id), let entry = byId[id] else { return }
+                // The first component past maxDepth is reported, once a surface, and the walk goes no deeper.
+                if stack.count >= maxDepth {
+                    if !deep { problems.append(A2UIProblem(surfaceId: surfaceId, path: entry.path, message: deepAt(id))) }
+                    deep = true
+                    return
+                }
                 for (child, _) in childRefs(entry.comp, path: "") { visit(child, stack + [id]) }
                 seen.insert(id)
             }
             if byId["root"] != nil { visit("root", []) }
+        }
+        if !problems.isEmpty { return problems }
+        // The tree each surface resolves to, with the data as the stream leaves it: a child two components share resolves
+        // under each, so it can go deeper than the walk above counts, and a template over a list resolves once per item.
+        var applied = Ordered<A2UISurfaceState>()
+        apply(list, to: &applied)
+        for (surfaceId, s) in applied.pairs {
+            do throws(A2UIPastLimit) {
+                _ = try resolveWithinLimits(s, catalog: cat, label: nil)
+            } catch {
+                switch error {
+                case .tooDeep(let id):
+                    problems.append(A2UIProblem(surfaceId: surfaceId, path: surfaces[surfaceId]?[id]?.path ?? "", message: deepAt(id)))
+                case .tooBig(let rest):
+                    problems.append(A2UIProblem(surfaceId: surfaceId, path: "", message: "Surface \(surfaceId) \(rest)"))
+                }
+            }
         }
         return problems
     }
@@ -264,16 +301,16 @@ private struct Walk {
     /// Every pointer a component names (a binding or a template's path) that would reach an object's prototype in
     /// JavaScript. Core's `unsafePointers`.
     mutating func unsafePointers(_ v: A2UIJSON, _ path: String) {
-        if let a = v.array {
-            for (i, x) in a.enumerated() { unsafePointers(x, "\(path)/\(i)") }
-            return
+        // The walk keeps its own stack, so a component as deep as ComposedTree.maxNesting lets it go is walked on any
+        // thread's stack. Its keys go into the path as they are, as core writes them.
+        v.walk { value, _, route in
+            guard let o = value.object else { return true }
+            let pointer = isBinding(value) ? o["@path"]?.string : o["componentId"]?.string != nil ? o["path"]?.string : nil
+            if let pointer, !A2UI.isSafePointer(pointer) {
+                fail(route().reduce(path) { "\($0)/\($1)" }, "\(stringify(.string(pointer))) points into the data model, never through __proto__, constructor or prototype.")
+            }
+            return true
         }
-        guard let o = v.object else { return }
-        let pointer = isBinding(v) ? o["@path"]?.string : o["componentId"]?.string != nil ? o["path"]?.string : nil
-        if let pointer, !A2UI.isSafePointer(pointer) {
-            fail(path, "\(stringify(.string(pointer))) points into the data model, never through __proto__, constructor or prototype.")
-        }
-        for (k, x) in o.pairs { unsafePointers(x, "\(path)/\(k)") }
     }
 
     mutating func checkComponent(_ c: A2UIJSON, path: String) {

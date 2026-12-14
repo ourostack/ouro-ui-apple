@@ -2,8 +2,9 @@ import Foundation
 @testable import OuroA2UI
 import Testing
 
-/// Core's conformance cases (ouro-ui-core v0.19.0, `standard/hx/a2ui/conformance`): each stream must resolve to the
-/// case's `expect`, byte for byte as core's reference resolver writes it: every surface's tree, or every problem.
+/// Core's conformance cases (`standard/hx/a2ui/conformance`, each pinned in `core-provenance.json`'s `tree`): each
+/// stream must resolve to the case's `expect`, byte for byte as core's reference resolver writes it: every surface's
+/// tree, or every problem.
 @Suite struct ConformanceTests {
     static let root = Bundle.module.url(forResource: "Conformance", withExtension: nil)!
 
@@ -24,7 +25,7 @@ import Testing
     }
 
     @Test func everyCaseIsHere() {
-        #expect(Self.cases.count == 13)
+        #expect(Self.cases.count == 19)
     }
 
     @Test(arguments: cases) func resolvesToExpect(_ name: String) throws {

@@ -18,8 +18,8 @@ claims differ (each component registers both from its own files: `Sources/Pages/
 bundle and fails when the shard ran other tests than its plan or audited other pages, so a shard can never pass by
 running nothing.
 
-The gallery's accessibility audit (406 s) is split by page through its OURO_AUDIT_PAGES filter: each shard with pages runs it
-with only its own pages, and together they cover every page.
+The gallery's accessibility audit (1607 s on an iPhone simulator in main's run 49307608163) is split by page through its
+OURO_AUDIT_PAGES filter: each shard with pages runs it with only its own pages, and together they cover every page.
 
 Seconds come from result bundles of a real CI run, named beside each suite's plan; a test's time varies by up to
 half again between runs on hosted runners, so rebalance only when a shard runs much longer than the others across
@@ -65,25 +65,27 @@ SUITES = {
                           # Skips before iOS 27 (190 to 203 s with VoiceOver on an iOS 27.2 simulator).
                           "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0},
                 "pages": {}},
-            2: {"tests": {"ComponentClaimTests/testASheetKeepsTheFocusedFieldInSightRatherThanItsEnd": 90.6,
-                          "ComponentClaimTests/testAnEmptyStatesActionSpansTheWidthAtAccessibilitySizes": 45.5},
-                "pages": {"sheet": 119.3}},
-            3: {"tests": {"ComponentClaimTests/testEveryControlIs44Points": 38.5,
-                          # Not measured on CI yet: 22 pages under 14 settings took 364.2 s on a local iPhone simulator
-                          # (Xcode 27.2), where testVoiceOverLabels took 240.2 s and main's run 48090231710 took 252.7 s.
-                          "ComponentClaimTests/testEveryPageReadsTheSameTreeInEveryTheme": 364.2},
-                # cards: not measured yet; banners' time, a page of the same size, until a run measures it.
-                "pages": {"toasts": 94.6, "buttons": 78.8, "cards": 35.0}},
-            4: {"tests": {"ComponentClaimTests/testVoiceOverLabels": 36.6,
-                          "ComponentClaimTests/testCloseControlsClose": 27.8,
-                          "ComponentClaimTests/testAToastShowsAboveASheet": 20.3,
-                          "ComponentClaimTests/testATallSheetOpensAtItsTopAtTheLargestSize": 17.5,
-                          "ComponentClaimTests/testAToastWithAnActionWaits": 16.6,
-                          "FeelTests/testAToastStackArrivesWithoutJumpsGhostsOrALongSettle": 11.0,
-                          # Not measured yet: a launch, the notification prompt, a banner's few seconds and one audit.
-                          "ComponentClaimTests/testTheAuditWaitsOutASystemBanner": 30.0},
+            # Shards 2 to 4 rebalanced on main's run 49307608163 (iPhone): shard 2 ran its tests in 440 s, shard 3 in
+            # 1118 s and the catch-all in 1712 s, 1045 s of them auditing 19 pages. That run's catch-all lost its first
+            # launch to a simulator timeout, and its retry ran past the job's 60 minutes. Moved here, with that run's
+            # seconds: testVoiceOverLabels and six audit pages to shard 2, two pages to shard 3.
+            2: {"tests": {"ComponentClaimTests/testASheetKeepsTheFocusedFieldInSightRatherThanItsEnd": 149.2,
+                          "ComponentClaimTests/testAnEmptyStatesActionSpansTheWidthAtAccessibilitySizes": 150.3,
+                          "ComponentClaimTests/testVoiceOverLabels": 223.5},
+                "pages": {"sheet": 140.3, "loading": 69.1, "chat": 65.9, "avatars": 65.7, "immersive": 60.8,
+                          "choices": 59.0, "items": 56.5}},
+            3: {"tests": {"ComponentClaimTests/testEveryControlIs44Points": 253.5,
+                          "ComponentClaimTests/testEveryPageReadsTheSameTreeInEveryTheme": 442.5},
+                # toasts, buttons and cards took 422 s together in that run; the figure for each is older.
+                "pages": {"toasts": 94.6, "buttons": 78.8, "cards": 35.0, "forms": 54.8, "navigation": 53.7}},
+            4: {"tests": {"ComponentClaimTests/testCloseControlsClose": 38.3,
+                          "ComponentClaimTests/testAToastShowsAboveASheet": 17.3,
+                          "ComponentClaimTests/testATallSheetOpensAtItsTopAtTheLargestSize": 16.1,
+                          "ComponentClaimTests/testAToastWithAnActionWaits": 21.2,
+                          "FeelTests/testAToastStackArrivesWithoutJumpsGhostsOrALongSettle": 8.4,
+                          "ComponentClaimTests/testTheAuditWaitsOutASystemBanner": 20.7},
                 # The catch-all: it also audits every page no other shard names (UNMEASURED_PAGE seconds each in `plan`).
-                "pages": {"empty": 39.2, "banners": 35.0}},
+                "pages": {"empty": 50.9, "banners": 68.9}},
         },
     },
     "feel": {

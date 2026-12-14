@@ -6,7 +6,8 @@ name: Mac gallery presses
 # only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
 #
 # Not a required check, so a path filter is fine here: a required job must skip with a job-level `if:` (AGENTS.md).
-# GitHub's free macos-26 runner; a pull request never waits for it.
+# GitHub's free macos-26 runner; a pull request never waits for it. It also runs when scripts/install-xcodegen.sh
+# changes, so a pull request that moves XcodeGen generates and builds the gallery before main does.
 on:
   pull_request:
     paths:
@@ -14,6 +15,7 @@ on:
       - "Sources/OuroHX/**"
       - "Package.swift"
       - "Package.resolved"
+      - "scripts/install-xcodegen.sh"
       - ".github/workflows/gallery-mac-presses.yml"
   push:
     branches: [main]
@@ -22,6 +24,7 @@ on:
       - "Sources/OuroHX/**"
       - "Package.swift"
       - "Package.resolved"
+      - "scripts/install-xcodegen.sh"
       - ".github/workflows/gallery-mac-presses.yml"
   workflow_dispatch:
 
@@ -46,13 +49,14 @@ jobs:
           set -eu
           defaults write -g AppleKeyboardUIMode -int 2
           defaults read -g AppleKeyboardUIMode
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Press the generated button by pointer, keyboard and the accessibility tree
         env:
           # The Space test runs only when the lane says keyboard navigation is on; elsewhere it skips.
           TEST_RUNNER_OURO_KEYBOARD_NAVIGATION: "1"
         run: |
           set -u
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroHXGallery && xcodegen generate)
           mkdir -p .build
           status=0

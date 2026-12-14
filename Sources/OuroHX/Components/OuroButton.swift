@@ -210,6 +210,10 @@ public struct OuroButtonStyle: ButtonStyle {
     public var size: OuroButtonSize
     public var shape: OuroButtonShape
     public var fullWidth: Bool
+    /// Set by ``OuroButton/init(name:tone:variant:size:shape:fullWidth:role:loading:loadingLabel:haptic:action:label:)``,
+    /// whose label may show only an icon: drawn as web draws an icon-only button, with no padding at its sides and at
+    /// least as wide as it is tall.
+    var iconOnly = false
 
     public init(_ variant: OuroButtonVariant = .solid, tone: OuroTone = .primary, size: OuroButtonSize = .md, shape: OuroButtonShape = .rounded, fullWidth: Bool = false) {
         self.variant = variant
@@ -251,6 +255,8 @@ public struct OuroButtonStyle: ButtonStyle {
             let pressed = heldPress ?? configuration.isPressed
             let visual = style.size.visualHeight(on: .current, target: touchTarget)
             let pressable = style.size.minimumHeight(on: .current, target: touchTarget)
+            // The narrowest the target may be: 44 points on a touch screen (46 inside a sheet), 24 with a pointer.
+            let targetWidth = OuroInput.current == .touch ? max(touchTarget, OuroButtonSize.minimumTarget(on: .touch)) : OuroButtonSize.minimumTarget(on: .pointer)
             // A pill is a capsule at every height, its ends half the height it is drawn (taller at large text sizes),
             // up to 44 points: a label wrapped onto several lines becomes a rounded rectangle, not an oval. Circular
             // ends, a true capsule: a continuous corner at half the height reads slightly square.
@@ -264,10 +270,11 @@ public struct OuroButtonStyle: ButtonStyle {
                 // Wraps instead of truncating at every text size (core claim `text.reflows`).
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Color(palette.label))
-                .padding(.horizontal, style.size.horizontalPadding(for: style.variant))
+                // An icon-only button has no padding at its sides, as on web: its height sets its width, below.
+                .padding(.horizontal, style.iconOnly ? 0 : style.size.horizontalPadding(for: style.variant))
                 .padding(.vertical, 7)
                 .frame(maxWidth: style.fullWidth || fillsWidth ? .infinity : nil, minHeight: visual)
-                .frame(minWidth: OuroInput.current == .touch ? max(touchTarget, OuroButtonSize.minimumTarget(on: .touch)) : OuroButtonSize.minimumTarget(on: .pointer))
+                .modifier(DrawnWidth(iconOnly: style.iconOnly, targetWidth: targetWidth))
                 // The shade fades in on its own curve, as web's does, not on the press spring below.
                 .background {
                     background(palette, shape: shape, pressed: pressed)
@@ -279,7 +286,9 @@ public struct OuroButtonStyle: ButtonStyle {
                 // Springs both ways, critically damped, landing where web's 160 ms ease out does; a spring picks up
                 // from wherever the press had got to rather than restarting.
                 .animation(OuroMotion.animation(pressed ? .pressIn : .pressOut, reduceMotion: reduceMotion), value: pressed)
-                // The target reaches past a small capsule to the full 44 points, and the hit area is the whole of it.
+                // The target reaches past a small capsule to the full 44 points, and past an icon's square drawn
+                // narrower than that, and the hit area is the whole of it.
+                .modifier(IconOnlyTarget(iconOnly: style.iconOnly, targetWidth: targetWidth))
                 .padding(.vertical, max(0, (pressable - visual) / 2))
                 .contentShape(Rectangle())
         }
@@ -297,6 +306,48 @@ public struct OuroButtonStyle: ButtonStyle {
             } else {
                 shape.fill(layer)
             }
+        }
+    }
+
+    /// How wide a button is drawn. A button with words is at least the target's width. An icon-only button is at least
+    /// as wide as it is tall, as web's `min-w-(--ouro-button-h)` makes it
+    /// ([button.tsx](https://github.com/ourostack/ouro-ui/blob/f348f042225d49dedf2fd15ac771394476c5c4e0/registry/ouro/components/ouro/button/button.tsx#L360-L366)),
+    /// so an icon sits in a square, or a circle where the corners are half the height. Its target reaches past that
+    /// square instead (`IconOnlyTarget`), so a small one is still drawn square inside a 44-point target.
+    private struct DrawnWidth: ViewModifier {
+        let iconOnly: Bool
+        let targetWidth: CGFloat
+
+        func body(content: Content) -> some View {
+            if iconOnly {
+                AtLeastAsWideAsTall { content }
+            } else {
+                content.frame(minWidth: targetWidth)
+            }
+        }
+    }
+
+    /// An icon-only button's target: at least `targetWidth` wide, centred on the square drawn inside it.
+    private struct IconOnlyTarget: ViewModifier {
+        let iconOnly: Bool
+        let targetWidth: CGFloat
+
+        func body(content: Content) -> some View {
+            if iconOnly { content.frame(minWidth: targetWidth) } else { content }
+        }
+    }
+
+    /// Lays its one subview out at least as wide as it is tall, at whatever height the text size makes it, and a
+    /// subview wider than that keeps its width: web's height is a floor for the width, never the width.
+    private struct AtLeastAsWideAsTall: Layout {
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            guard let label = subviews.first else { return .zero }
+            let size = label.sizeThatFits(proposal)
+            return CGSize(width: max(size.width, size.height), height: size.height)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: ProposedViewSize(bounds.size))
         }
     }
 
@@ -424,9 +475,10 @@ extension ButtonStyle where Self == OuroButtonStyle {
 /// ```
 ///
 /// Its VoiceOver label is its title, with the button trait; a button with a label of its own, which may show no words,
-/// is named by `name`. A title or name that breaks Ouro HX's accessible-name rule (``OuroAccessibleName``) fails an
-/// assertion in a debug build. `loading` shows a spinner in place of the label, keeps the width, disables the button
-/// and has VoiceOver say `loadingLabel`. `haptic` plays a moment on every press.
+/// is named by `name`, and drawn as web's icon-only button is: no padding at its sides, and at least as wide as it is
+/// tall. A title or name that breaks Ouro HX's accessible-name rule (``OuroAccessibleName``) fails an assertion in a
+/// debug build. `loading` shows a spinner in place of the label, keeps the width, disables the button and has
+/// VoiceOver say `loadingLabel`. `haptic` plays a moment on every press.
 public struct OuroButton<Label: View>: View {
     private let action: () -> Void
     private let label: Label
@@ -445,6 +497,13 @@ public struct OuroButton<Label: View>: View {
     /// words, such as a symbol, so the name is required: a few words saying what it does ("Close" for ×). When the label
     /// shows words, the name starts with them, in their order, so a person using voice control can say what they see
     /// (WCAG 2.5.3). A name that breaks Ouro HX's accessible-name rule fails an assertion in a debug build.
+    ///
+    /// It is drawn as web draws an icon-only button: no padding at its sides, and at least as wide as it is tall at every
+    /// size, shape and text size. A symbol sits in a square, or in a circle where the corners are half the height: a
+    /// `pill`, or a theme whose controls are capsules, such as Cookbook. A label wider than the height keeps its own
+    /// width. A small one is drawn 34 points square on a touch screen, and its target still reaches 44 points each way.
+    /// For words, use ``init(_:tone:variant:size:shape:fullWidth:role:loading:loadingLabel:haptic:action:)``, which pads
+    /// them.
     public init(
         name: String,
         tone: OuroTone = .primary,
@@ -460,7 +519,9 @@ public struct OuroButton<Label: View>: View {
         @ViewBuilder label: () -> Label
     ) {
         OuroAccessibleName.check(name, as: "OuroButton's name")
-        self.init(named: name, style: OuroButtonStyle(variant, tone: tone, size: size, shape: shape, fullWidth: fullWidth), role: role,
+        var style = OuroButtonStyle(variant, tone: tone, size: size, shape: shape, fullWidth: fullWidth)
+        style.iconOnly = true
+        self.init(named: name, style: style, role: role,
                   loading: loading, loadingLabel: loadingLabel, haptic: haptic, action: action, label: label())
     }
 

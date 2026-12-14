@@ -11,7 +11,7 @@ final class ButtonsPageClaims: GalleryPageClaims {
             XCTAssertTrue(app.buttons[name].firstMatch.exists, "buttons: no button named \"\(name)\"")
         }
         // An icon-only button is named by the name it was built with, never by its symbol (core claim `name.well-formed`).
-        for name in ["Share recipe", "Close"] {
+        for name in ["New recipe", "Share recipe", "Edit recipe", "Like recipe", "Close"] {
             XCTAssertTrue(app.buttons[name].firstMatch.exists, "buttons: no icon-only button named \"\(name)\"")
         }
         XCTAssertFalse(app.buttons["Share"].exists, "buttons: an icon-only button is read by its symbol's name")

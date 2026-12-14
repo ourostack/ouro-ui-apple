@@ -3,7 +3,7 @@ import Foundation
 import Testing
 
 /// Core's `runProblems`, `carryRun`, `fluidReads` and `updateBetween` through ``OuroFluid``, the functions core's Fluid
-/// cases don't replay. Each expectation is what core's engine (ouro-ui-core v1.15.0's `ouro-fluid.js`) gives.
+/// cases don't replay. Each expectation is what core's engine (ouro-ui-core v1.15.2's `ouro-fluid.js`) gives.
 @Suite struct FluidBindingTests {
     static func catalog() throws -> A2UICatalog {
         try A2UICatalog(json: FluidConformanceTests.load(FluidConformanceTests.root.appending(path: "recipe.catalog.json")))

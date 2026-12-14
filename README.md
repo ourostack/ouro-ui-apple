@@ -292,7 +292,7 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
                 onWrite: { pointer, value in if let next = try? lowered.write(value, at: pointer, run: run) { run = next } })
 ```
 
-`FluidConformanceTests` replays core's five Fluid cases through it, and `FluidBindingTests` checks the functions the cases don't replay (`runProblems`, `carryRun`, `fluidReads`, `updateBetween`). The cases and their catalog are vendored in `Tests/OuroA2UITests/Fluid` and pinned in `core-provenance.json`'s `tree`; the script is core v1.15.0's release asset `ouro-fluid.js`, pinned in its `assets` by tag and hash, and `sh scripts/fetch-fluid-engine.sh` downloads it again and keeps it only when the hash matches.
+`FluidConformanceTests` replays core's five Fluid cases through it, and `FluidBindingTests` checks the functions the cases don't replay (`runProblems`, `carryRun`, `fluidReads`, `updateBetween`). The cases and their catalog are vendored in `Tests/OuroA2UITests/Fluid` and pinned in `core-provenance.json`'s `tree`; the script is core v1.15.2's release asset `ouro-fluid.js`, pinned in its `assets` by tag and hash, and `sh scripts/fetch-fluid-engine.sh` downloads it again and keeps it only when the hash matches.
 
 ## The gallery
 

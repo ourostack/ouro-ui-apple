@@ -64,11 +64,29 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "6.0"
         TEST_TARGET_NAME: OuroHXGallery
+  # The Mac gallery's UI test: one generated button pressed by a pointer, the keyboard and the accessibility tree
+  # (ActionPressTests, which the iOS target runs too), in .github/workflows/gallery-mac-presses.yml.
+  OuroHXGalleryMacUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources: [UITests/ActionPressTests.swift]
+    dependencies:
+      - target: OuroHXGalleryMac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.hx.gallery.mac.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        TEST_TARGET_NAME: OuroHXGalleryMac
+        CODE_SIGN_IDENTITY: "-"
 schemes:
   OuroHXGalleryMac:
     build:
       targets:
         OuroHXGalleryMac: all
+    test:
+      targets: [OuroHXGalleryMacUITests]
   OuroHXGallery:
     build:
       targets:

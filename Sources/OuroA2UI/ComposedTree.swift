@@ -441,6 +441,15 @@ public struct PersonPress: Sendable, Equatable {
     public let sourceComponentId: String
     /// True for a consequential action the person confirmed.
     public let confirmed: Bool
+    /// How the press arrived, when the renderer knows, for the app's record of the call; nil when it doesn't say. Every
+    /// origin sends the same action and input.
+    public let origin: A2UIPressOrigin?
+
+    init(action: String, input: A2UIObject, consent: String, label: String, sourceComponentId: String, confirmed: Bool,
+         origin: A2UIPressOrigin? = nil) {
+        (self.action, self.input, self.consent, self.label) = (action, input, consent, label)
+        (self.sourceComponentId, self.confirmed, self.origin) = (sourceComponentId, confirmed, origin)
+    }
 
     /// The press a button makes, or nil when it makes none: a person-only button hands the person to the app's own
     /// screen, and a consequential one asks only after the person confirms. An input bound to a field the person fills
@@ -458,6 +467,23 @@ public struct PersonPress: Sendable, Equatable {
         if press == A2UIPress.confirm.rawValue, !confirmed { return nil }
         return PersonPress(action: button.text("action"), input: button.props["input"]?.object ?? A2UIObject(), consent: button.text("consent"),
                            label: button.text("label"), sourceComponentId: button.id, confirmed: press == A2UIPress.confirm.rawValue)
+    }
+
+    /// ``of(_:confirmed:data:)``, saying how the press arrived: the same action and input from every origin, and the
+    /// origin for the app's record. Core's `personPress(button, confirmed, data, origin)`.
+    public static func of(_ button: ComposedNode, confirmed: Bool = false, data: A2UIJSON, origin: A2UIPressOrigin) -> PersonPress? {
+        of(button, confirmed: confirmed, data: data).map { $0.arrived(by: origin) }
+    }
+
+    /// ``of(_:confirmed:)``, saying how the press arrived.
+    public static func of(_ button: ComposedNode, confirmed: Bool = false, origin: A2UIPressOrigin) -> PersonPress? {
+        of(button, confirmed: confirmed).map { $0.arrived(by: origin) }
+    }
+
+    /// This press, arrived by `origin`.
+    func arrived(by origin: A2UIPressOrigin) -> PersonPress {
+        PersonPress(action: action, input: input, consent: consent, label: label, sourceComponentId: sourceComponentId,
+                    confirmed: confirmed, origin: origin)
     }
 }
 

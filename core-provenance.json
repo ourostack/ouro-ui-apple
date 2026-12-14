@@ -140,8 +140,13 @@
       },
       "Tests/OuroHXTests/Specs/button.spec.json": {
         "from": "standard/hx/components/button.spec.json",
-        "coreTag": "v0.13.1",
-        "sha256": "8e7e7d6357268e204f32194462f8f949763be0fd0cf84138458c31ed35565cd9"
+        "coreTag": "0a2ec9eee5e17e57edcbe5dac6474f6140561560",
+        "sha256": "4844fda0d9ce4d6ad537315df12b9b81abd208095030860bfd9f6ab7de5b1f81"
+      },
+      "Examples/OuroHXGallery/Sources/Actions/OuroActions.swift": {
+        "from": "test/fixtures/actions/generated/OuroActions.swift",
+        "coreTag": "0a2ec9eee5e17e57edcbe5dac6474f6140561560",
+        "sha256": "5ca7484a8854d7a88f74bec46313823aa84a43b18868deef88e42458aafa8b5b"
       },
       "Tests/OuroHXTests/Specs/card.spec.json": {
         "from": "standard/hx/components/card.spec.json",

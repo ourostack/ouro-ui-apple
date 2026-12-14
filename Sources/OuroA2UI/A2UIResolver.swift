@@ -430,11 +430,19 @@ extension A2UI {
         PersonPress.of(button, confirmed: confirmed).map { actionMessage(surfaceId: surfaceId, press: $0, timestamp: timestamp) }
     }
 
+    /// ``actionMessage(surfaceId:button:timestamp:confirmed:)``, saying how the press arrived: the same message from
+    /// every origin, with the origin in `metadata.extensions`. Core's `actionMessage({ ..., origin })`.
+    public static func actionMessage(surfaceId: String, button: A2UINode, timestamp: String, confirmed: Bool = false,
+                                     origin: A2UIPressOrigin) -> A2UIJSON? {
+        PersonPress.of(button, confirmed: confirmed, origin: origin).map { actionMessage(surfaceId: surfaceId, press: $0, timestamp: timestamp) }
+    }
+
     /// A press wrapped in A2UI's `action` message: named after the action, the prepared input as its context, and in
-    /// `metadata.extensions` the consent class and that the person pressed it.
+    /// `metadata.extensions` the consent class, that the person pressed it and, when the press says, how it arrived.
     public static func actionMessage(surfaceId: String, press: PersonPress, timestamp: String) -> A2UIJSON {
         var ext: A2UIObject = ["consent": .string(press.consent), "by": .string("person")]
         if press.confirmed { ext["confirmed"] = .bool(true) }
+        if let origin = press.origin { ext["origin"] = .string(origin.rawValue) }
         return .object([
             "version": .string(version),
             "action": .object([

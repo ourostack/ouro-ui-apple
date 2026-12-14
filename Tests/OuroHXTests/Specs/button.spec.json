@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "button",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "summary": "A control a person presses to do one thing, such as Add to list or Place order.",
   "role": "control",
   "properties": [
@@ -75,7 +75,7 @@
   "events": [
     {
       "name": "press",
-      "description": "A person pressed it: a click, a tap, Enter or Space while focused, or an accessibility Invoke."
+      "description": "A person pressed it: a click, a tap, Enter or Space while focused, or an accessibility Invoke. With an action, every press calls it with the same input, and the call's record says how the press arrived: pointer, keyboard or assistive-technology (the action model's PRESS_ORIGINS). An origin is a hint, not proof that a person acted: a program can also click, send keys or invoke the control through the accessibility API."
     }
   ],
   "states": [
@@ -126,8 +126,9 @@
     "name": "Its words, or the action's label.",
     "keyboard": "Tab focuses it; Enter and Space press it.",
     "web": "<button> (or <a> with href), named by its text; aria-busy while busy.",
-    "apple": "A SwiftUI Button (Button(intent:) with an action), with the button trait.",
-    "windows": "UI Automation ControlType.Button with the Invoke pattern, named by its words; AutomationId action.<id> with an action."
+    "apple": "A SwiftUI Button, with the button trait. With an action, the generated <Action>Button: its action and its accessibility action each call <Action>Action.press with the same input and how the press arrived.",
+    "windows": "UI Automation ControlType.Button with the Invoke pattern, named by its words; AutomationId action.<id> with an action.",
+    "android": "Compose semantics with Role.Button, an OnClick action and focus, named by its words; Modifier.ouroAction tags it action <id>;<consent> with an action."
   },
   "cases": [
     {
@@ -182,11 +183,15 @@
     "apple": {
       "type": "OuroButton",
       "deviations": [
-        "Adds a glass variant (Liquid Glass) and a pill or rounded shape; neither exists on other platforms yet."
+        "Adds a glass variant (Liquid Glass) and a pill or rounded shape; neither exists on other platforms yet.",
+        "Outside macOS, a hardware keyboard's press records pointer, because SwiftUI's Button action doesn't say what pressed it; on macOS the key event that fired it records keyboard (OuroPressOrigin.ofButtonAction in the generated OuroActions.swift, checked by apple/actions-check)."
       ]
     },
     "windows": {
       "type": "Ouro.UI.Windows.OuroButton, a templated WinUI Button"
+    },
+    "android": {
+      "type": "bot.ouro.ui.hx.OuroButton, in Jetpack Compose (ourostack/ouro-ui-android)"
     }
   }
 }

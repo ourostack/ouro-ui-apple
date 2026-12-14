@@ -31,6 +31,34 @@ import Testing
         #expect(PersonPress.of(order, confirmed: true) == nil, "a person-only button never presses")
     }
 
+    /// A press without its origin: core's `{ origin, ...rest }`.
+    static func withoutOrigin(_ p: PersonPress) -> PersonPress {
+        PersonPress(action: p.action, input: p.input, consent: p.consent, label: p.label, sourceComponentId: p.sourceComponentId, confirmed: p.confirmed)
+    }
+
+    /// Core's "a press may say how it arrived; every origin sends the same action and input, and an unknown origin is
+    /// refused" (`test/composed.test.mts`). Swift's type refuses an unknown origin: there is no case for it.
+    @Test func aPressMaySayHowItArrivedAndEveryOriginSendsTheSameActionAndInput() throws {
+        #expect(A2UIPressOrigin.allCases.map(\.rawValue) == ["pointer", "keyboard", "assistive-technology"], "core's PRESS_ORIGINS, in order")
+        let root = try Self.buttons()
+        let shop = try #require(root.children.first { $0.text("action") == "add_recipe_to_shopping_list" })
+        let plain = try #require(PersonPress.of(shop))
+        #expect(plain.origin == nil, "a renderer that doesn't know leaves it out")
+        for origin in A2UIPressOrigin.allCases {
+            let press = try #require(PersonPress.of(shop, origin: origin))
+            #expect(press.origin == origin)
+            #expect(Self.withoutOrigin(press) == plain, "the same action, input, consent and label as a press that doesn't say")
+            #expect(PersonPress.of(shop, data: .object(A2UIObject()), origin: origin) == press, "and the same with the data model")
+        }
+        let share = try #require(root.children.first { $0.text("press") == "confirm" })
+        let confirmed = try #require(PersonPress.of(share, confirmed: true, origin: .assistiveTechnology))
+        #expect(confirmed.origin == .assistiveTechnology && Self.withoutOrigin(confirmed) == PersonPress.of(share, confirmed: true))
+        #expect(PersonPress.of(share, origin: .keyboard) == nil, "a consequential button presses only after the person confirms, by any origin")
+        #expect(A2UIPressOrigin(rawValue: "voice") == nil, "an origin is one of core's three")
+        let order = try #require(root.children.first { $0.text("press") == "handoff" })
+        #expect(PersonPress.of(order, confirmed: true, origin: .pointer) == nil, "a person-only button still sends nothing")
+    }
+
     @Test func a2uisActionMessageIsThePressWrapped() throws {
         let root = try Self.buttons()
         for button in root.children {

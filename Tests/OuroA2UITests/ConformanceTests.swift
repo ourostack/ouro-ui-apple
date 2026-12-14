@@ -88,4 +88,34 @@ import Testing
         let order = try #require(byPress["handoff"]?.first)
         #expect(A2UI.actionMessage(surfaceId: "buttons", button: order, timestamp: "t", confirmed: true) == nil)
     }
+
+    /// Core's "a pressed button's action message says how the press arrived, and every origin sends the same action and
+    /// input" (`test/a2ui.test.mts`), on the same case and buttons: `action-buttons.json`'s `shop` and `share`.
+    @Test func aPressedButtonsMessageSaysHowThePressArrived() throws {
+        let c = try Self.load("cases/action-buttons.json")
+        let catalog = try A2UICatalog(json: Self.load("recipe.catalog.json"))
+        guard case .success(let surfaces) = A2UI.resolve(c["messages"]!, catalog: catalog), let root = surfaces.first?.1 else {
+            Issue.record("action-buttons.json didn't resolve")
+            return
+        }
+        let shop = try #require(root.children.first { $0.id == "shop" })
+        let share = try #require(root.children.first { $0.id == "share" })
+        let sent = try A2UIPressOrigin.allCases.map { origin in
+            try #require(A2UI.actionMessage(surfaceId: "buttons", button: shop, timestamp: "t", origin: origin)?["action"]?.object)
+        }
+        func extensionOf(_ action: A2UIObject) -> A2UIObject? { action["metadata"]?["extensions"]?[A2UI.actionExtensionKey]?.object }
+        func withoutMetadata(_ action: A2UIObject) -> A2UIObject {
+            var rest = action
+            rest["metadata"] = nil
+            return rest
+        }
+        for action in sent {
+            #expect(withoutMetadata(action) == withoutMetadata(sent[0]), "the same action, input and label from every origin")
+            #expect(extensionOf(action)?.keys == ["consent", "by", "origin"])
+        }
+        #expect(sent.map { extensionOf($0)?["origin"]?.string } == ["pointer", "keyboard", "assistive-technology"])
+        let confirmed = try #require(A2UI.actionMessage(surfaceId: "b", button: share, timestamp: "t", confirmed: true, origin: .keyboard))
+        #expect(confirmed["action"]?["metadata"]?.serialized
+                == #"{"extensions":{"bot_ouroboros_action":{"consent":"consequential","by":"person","confirmed":true,"origin":"keyboard"}}}"#)
+    }
 }

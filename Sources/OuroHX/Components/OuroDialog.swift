@@ -40,7 +40,9 @@ public enum OuroDialogMetrics {
 ///
 /// Present one with ``SwiftUI/View/ouroDialog(_:isPresented:description:dismissOnOutsidePress:closeLabel:content:actions:)``;
 /// draw it yourself only to place it in your own container. It is a modal to VoiceOver: the title heads it, and the
-/// rest of the screen is out of reach while it is open.
+/// rest of the screen is out of reach while it is open. Its close button, drawn in the top corner, comes last in the
+/// order VoiceOver reads, after the content and the actions, and Escape presses it (core's `focus.order` and
+/// `keyboard.operable`), unless a dialog presented inside this one is open.
 public struct OuroDialog<Content: View, Actions: View>: View {
     let title: String
     let description: String?
@@ -55,6 +57,8 @@ public struct OuroDialog<Content: View, Actions: View>: View {
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
+    /// Whether a dialog presented inside this one is open, which then takes Escape.
+    @State private var innerOpen = false
 
     public init(
         _ title: String,
@@ -107,6 +111,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .multilineTextAlignment(.leading)
+        .onPreferenceChange(OuroDialogOpenKey.self) { [innerOpen = $innerOpen] in innerOpen.wrappedValue = $0 }
         .padding(OuroDialogMetrics.padding)
         .frame(maxWidth: OuroDialogMetrics.maxWidth)
         .background(shape.fill(Color(palette.surface)))
@@ -122,6 +127,10 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                 }
                 .buttonStyle(.ouroPress)
                 .accessibilityLabel(Text(closeLabel))
+                // Escape, or Command-period, closes it wherever focus is, or with none.
+                .keyboardShortcut(innerOpen ? nil : .cancelAction)
+                // Drawn in the corner, read last: after the content and the actions, as web's is.
+                .accessibilitySortPriority(-1)
             }
         }
         .shadow(color: .black.opacity(scheme == .dark ? 0.5 : 0.2), radius: 24, y: 8)
@@ -176,6 +185,8 @@ public struct OuroConfirmDialog: View {
             // Cancel first in reading order, the confirm last: at the bottom when they stack, nearest the thumb.
             OuroButton(cancelLabel, tone: .secondary, variant: .outline, action: onCancel)
                 .focused($cancelFocused)
+                // Escape, or Command-period, cancels wherever focus is, or with none.
+                .keyboardShortcut(.cancelAction)
             OuroButton(confirmLabel, tone: tone, loading: loading, loadingLabel: "\(confirmLabel), in progress", action: onConfirm)
         }
         // Cancel has focus when the dialog opens, so Return never confirms by accident.
@@ -190,6 +201,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     let dialog: Dialog
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var focusReturn = OuroFocusReturn()
 
     func body(content: Content) -> some View {
         content
@@ -210,8 +222,14 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
                     .zIndex(1)
                     .onKeyPress(.escape) { isPresented = false; return .handled }
                     .accessibilityAction(.escape) { isPresented = false }
+                    // However it closed, focus goes back to what opened it, once it has gone.
+                    .onDisappear { focusReturn.restore() }
                 }
             }
+            .onChange(of: isPresented) { _, open in if open { focusReturn.remember() } }
+            // Tells a sheet or a dialog around this view that a dialog is open, so it leaves Escape to the dialog.
+            // Merged with any dialog presented deeper in this view's content.
+            .transformPreference(OuroDialogOpenKey.self) { [isPresented] open in open = open || isPresented }
             .animation(OuroDialogMetrics.motion(reduceMotion: reduceMotion).animation, value: isPresented)
             .sensoryFeedback(trigger: isPresented) { old, new in new && !old ? haptic?.sensoryFeedback : nil }
     }
@@ -219,7 +237,8 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
 
 extension View {
     /// Presents a dialog over this view: a scrim, the dialog centred on it, and Escape (the Mac's, a keyboard's and
-    /// VoiceOver's two-finger scrub) closing it. `content` is what the person has to do; `actions` are its buttons,
+    /// VoiceOver's two-finger scrub) closing it. When it closes, however it closes, VoiceOver goes back to the control
+    /// that opened it. `content` is what the person has to do; `actions` are its buttons,
     /// which close the dialog themselves by setting `isPresented` to false. An outside press closes it too, unless
     /// `dismissOnOutsidePress` is false. Put it on your app's root view so the scrim covers the screen. For a
     /// question that only needs yes or no, use ``ouroConfirmDialog(_:isPresented:description:confirmLabel:cancelLabel:tone:onConfirm:)``.

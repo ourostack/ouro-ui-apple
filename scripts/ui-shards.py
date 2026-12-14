@@ -55,7 +55,15 @@ SUITES = {
         # little else, and runs no audit pages.
         "shards": {
             1: {"tests": {"ComponentClaimTests/testASheetWithTheKeyboardUpKeepsItsFieldAndActionInSight": 272.5,
-                          "ComponentClaimTests/testAnEmptyStatesSymbolSitsAboveItsTitle": 24.8},
+                          "ComponentClaimTests/testAnEmptyStatesSymbolSitsAboveItsTitle": 24.8,
+                          # Not measured on CI yet: an iPhone 17 Pro and an iPad simulator (iOS 27.2) took 47 to 51 s,
+                          # 22 to 31 s and 34 to 35 s. They press hardware keys, so they sit here, where XCTest runs
+                          # them by name after the software keyboard's tests, and in no shard with audit pages.
+                          "ComponentClaimTests/testEscapeClosesTheSheetTheDialogsAndTheSelect": 51.3,
+                          "ComponentClaimTests/testTabAndShiftTabWalkTheFieldsInReadingOrder": 31.1,
+                          "ComponentClaimTests/testTheSheetAndTheDialogsReadTheirSpecsFocusOrder": 35.3,
+                          # Skips before iOS 27 (190 to 203 s with VoiceOver on an iOS 27.2 simulator).
+                          "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0},
                 "pages": {}},
             2: {"tests": {"ComponentClaimTests/testASheetKeepsTheFocusedFieldInSightRatherThanItsEnd": 90.6,
                           "ComponentClaimTests/testAnEmptyStatesActionSpansTheWidthAtAccessibilitySizes": 45.5},

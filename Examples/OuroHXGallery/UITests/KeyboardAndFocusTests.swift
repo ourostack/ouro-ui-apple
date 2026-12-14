@@ -10,12 +10,15 @@ import XCTest
 extension ComponentClaimTests {
     /// Claim keyboard.operable: Escape closes what it opened. With a hardware keyboard and nothing focused, Escape
     /// closes the sheet, the dialog, the confirm dialog without running its action, and the select's menu without
-    /// choosing (`pressEscape`).
+    /// choosing (`pressEscape`). Each opens in a launch of its own, so one left open fails alone and the rest still run.
+    /// While each surface is open, one button has its Close's or Cancel's name: the shortcut that takes Command-period
+    /// (`ouroCommandPeriod`) adds none a test can find.
     func testEscapeClosesTheSheetTheDialogsAndTheSelect() {
         var app = launch("sheet", open: false)
         app.buttons["sheet.open"].tap()
         let close = app.buttons[OuroSheetMetrics.closeIdentifier]
         XCTAssertTrue(close.waitForExistence(timeout: 5), "sheet: \"Save to cookbook\" did not open it")
+        Self.expectOneButton(named: "Close", in: app, "sheet")
         Self.pressEscape(app)
         XCTAssertTrue(close.waitForNonExistence(timeout: Self.closeBudget), "sheet: Escape did not close it")
         app.terminate()
@@ -23,10 +26,15 @@ extension ComponentClaimTests {
         app = launch("dialogs", open: false)
         app.buttons["Rename recipe"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "dialog: \"Rename recipe\" did not open it")
+        Self.expectOneButton(named: "Close", in: app, "dialog")
         Self.pressEscape(app)
         XCTAssertTrue(app.buttons["Done"].waitForNonExistence(timeout: Self.closeBudget), "dialog: Escape did not close it")
+        app.terminate()
+
+        app = launch("dialogs", open: false)
         app.buttons["Delete recipe"].tap()
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "confirm dialog: \"Delete recipe\" did not open it")
+        Self.expectOneButton(named: "Cancel", in: app, "confirm dialog")
         Self.pressEscape(app)
         XCTAssertTrue(app.buttons["Cancel"].waitForNonExistence(timeout: Self.closeBudget), "confirm dialog: Escape did not close it")
         XCTAssertFalse(app.staticTexts["Recipe deleted."].exists, "confirm dialog: Escape ran its action")
@@ -45,11 +53,19 @@ extension ComponentClaimTests {
         app.terminate()
     }
 
-    /// Presses Escape as Command-period. XCUITest's own Escape key (`typeKey(.escape)`) never reached the app on an
-    /// iOS 27.2 simulator: it closed neither a sheet whose Close answers Escape nor iOS's own menu, and Command-period
-    /// closed both, the sheet through its Escape shortcut (`.cancelAction`).
+    /// Presses Escape as Command-period, the key Apple's guidelines give to cancel beside Escape. XCUITest's own Escape
+    /// (`typeKey(.escape)`) never reached the app on iOS 26.5 and 27.2 simulators: it closed neither a sheet nor iOS's own
+    /// menu, and Command-period closed both. OuroHX's sheet and dialogs answer Command-period with a shortcut of their own
+    /// (`ouroCommandPeriod`): on GitHub's macOS 26 runner, Command-period never reached a dialog's Escape shortcut.
     static func pressEscape(_ app: XCUIApplication) {
         app.typeKey(".", modifierFlags: .command)
+    }
+
+    /// Fails unless exactly one button in `app` is named `name`. The button that takes Command-period, when it was hidden
+    /// only from VoiceOver, made a dialog's `app.buttons["Close"]` match two (iOS 26.5 and 27.2 simulators).
+    static func expectOneButton(named name: String, in app: XCUIApplication, _ context: String, file: StaticString = #filePath, line: UInt = #line) {
+        let count = app.buttons.matching(NSPredicate(format: "label == %@", name)).count
+        XCTAssertEqual(count, 1, "\(context): \(count) buttons are named \"\(name)\"", file: file, line: line)
     }
 
     /// Claim focus.order: the controls of each spec case the gallery draws, in the order VoiceOver moves through them

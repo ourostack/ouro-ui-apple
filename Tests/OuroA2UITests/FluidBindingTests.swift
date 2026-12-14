@@ -40,7 +40,7 @@ import Testing
         let kept = try A2UIJSON.parse(#"{"values":{"picked":3,"stray":true},"stack":[{"view":"nope"}]}"#)
         #expect(f.runProblems(kept).map(\.path) == ["/stack/0", "/values/stray", "/values/picked"])
         let empty = try A2UIJSON.parse(#"{"values":{},"stack":[]}"#)
-        #expect(Self.refused { _ = try f.reads(data: .object(A2UIObject()), run: empty, now: 0) } == ["/run/stack", "/run/values/picked"])
+        #expect(Self.refused { () throws(ComposedTreeProblems) in _ = try f.reads(data: .object(A2UIObject()), run: empty, now: 0) } == ["/run/stack", "/run/values/picked"])
     }
 
     @Test func aReadResolvesItsInputFromTheRun() throws {
@@ -66,6 +66,6 @@ import Testing
         #expect(try fluid.updateBetween(second, third).serialized == #"{"data":[{"path":"/@","value":{"query":"lem","picked":null}}]}"#)
         let elsewhere = OuroFluid.Render(tree: ComposedNode(id: "elsewhere", component: second.tree.component, props: second.tree.props, children: second.tree.children),
                                          data: second.data, wakeAt: nil)
-        #expect(Self.refused { _ = try fluid.updateBetween(first, elsewhere) } == ["/nextTree/id"])
+        #expect(Self.refused { () throws(ComposedTreeProblems) in _ = try fluid.updateBetween(first, elsewhere) } == ["/nextTree/id"])
     }
 }

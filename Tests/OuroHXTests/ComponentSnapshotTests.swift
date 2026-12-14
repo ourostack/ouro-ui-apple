@@ -23,13 +23,13 @@ import Testing
 
     static let width: CGFloat = 390
 
-    private func check(_ name: String, _ mode: Mode, height: CGFloat? = nil, input: Bool = false, @ViewBuilder _ view: () -> some View) throws {
+    private func check(_ name: String, _ mode: Mode, height: CGFloat? = nil, input: Bool = false, tolerance: Double = 0.002, @ViewBuilder _ view: () -> some View) throws {
         let framed = view()
             .padding(16)
             .frame(width: Self.width, height: height, alignment: .top)
             .background(Color(OuroInk.r(OuroHXStyle(theme: OuroTokens.pearl, scheme: mode.appearance.scheme, contrast: mode.appearance.contrast).colors.background)))
             .ouroTheme(.pearl)
-        let result = try OuroSnapshot.verify(framed, named: "\(name)-\(mode.rawValue)", in: Self.directory, appearance: mode.appearance, tolerance: 0.002, ignoringUnrenderedInput: input)
+        let result = try OuroSnapshot.verify(framed, named: "\(name)-\(mode.rawValue)", in: Self.directory, appearance: mode.appearance, tolerance: tolerance, ignoringUnrenderedInput: input)
         #expect(result == .matched || result == .recorded, "\(name) \(mode): \(result); see \(Self.directory.path)")
     }
 
@@ -61,6 +61,42 @@ import Testing
                     // ImageRenderer draws no Liquid Glass (nor what is on it), so the glass variant is proven in the
                     // gallery captures and UI tests instead.
                     OuroButton("Pill", variant: .outline, shape: .pill) {}
+                }
+            }
+        }
+    }
+
+    /// Icon-only buttons (`OuroButton(name:…)`) in every theme, each on its own page: small, medium and large, soft,
+    /// outline and the pill. No padding at their sides and at least as wide as they are tall, so a symbol sits in a
+    /// square, or a circle where the corners are half the height, as on web (#320). These are the Mac's pointer sizes
+    /// (28, 32 and 40 points tall), where every theme's corner but Brass's and Chart's reaches half the height. Glass is
+    /// drawn by the gallery; ImageRenderer has none. `IconOnlyButtonTests` measures the same buttons exactly.
+    ///
+    /// Abyss's primary is outside sRGB (its red resolves to -0.14), and from one process to the next ImageRenderer blends
+    /// its antialiased edges either in extended range or clamped first, which run came before deciding which: ten
+    /// recordings on macOS 27 gave two renders per mode, at most 0.233% of the pixels apart (increased contrast). So this
+    /// snapshot allows 0.5%; every icon button drawn 1 point wider moved 6.4% of them.
+    @Test(arguments: Mode.allCases) func buttonIconOnly(_ mode: Mode) throws {
+        try check("button-icon-only", mode, tolerance: 0.005) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(OuroThemeName.allCases, id: \.self) { name in
+                    let colors = OuroHXStyle(theme: OuroTokens.theme(name), scheme: mode.appearance.scheme, contrast: mode.appearance.contrast).colors
+                    HStack(spacing: 8) {
+                        Text(name.rawValue.capitalized)
+                            .font(.caption)
+                            .foregroundStyle(Color(OuroInk.r(colors.foreground)))
+                            .frame(width: 58, alignment: .leading)
+                        OuroButton(name: "Add", size: .sm) {} label: { Image(systemName: "plus") }
+                        OuroButton(name: "Add") {} label: { Image(systemName: "plus") }
+                        OuroButton(name: "Add", size: .lg) {} label: { Image(systemName: "plus") }
+                        OuroButton(name: "Like", variant: .soft) {} label: { Image(systemName: "heart") }
+                        OuroButton(name: "Share", variant: .outline) {} label: { Image(systemName: "square.and.arrow.up") }
+                        OuroButton(name: "Close", variant: .outline, shape: .pill) {} label: { Image(systemName: "xmark") }
+                        OuroButton(name: "Delete", tone: .destructive, variant: .soft, shape: .pill) {} label: { Image(systemName: "trash") }
+                    }
+                    .padding(6)
+                    .background(Color(OuroInk.r(colors.background)), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .ouroTheme(name)
                 }
             }
         }

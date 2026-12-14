@@ -22,6 +22,8 @@ struct ButtonsPage: View {
             if demo == "shape" {
                 OuroButton("Save recipe") {}.accessibilityIdentifier("button.shape")
             }
+            // `-demo icons`: the icon-only row first, on screen at launch, for ButtonShapeShotsTests to measure and shoot.
+            if demo == "icons" { iconOnly }
             OuroButton("Save recipe", systemImage: "checkmark", fullWidth: true, haptic: .finished) { presses += 1 }
                 .accessibilityIdentifier("button.primary")
                 .environment(\.ouroHeldPress, held)
@@ -61,13 +63,7 @@ struct ButtonsPage: View {
                 OuroButton("Unavailable", variant: .outline) {}.disabled(true)
                 OuroButton("Publish") {}.disabled(true)
             }
-            // A button that shows only a symbol takes its name as a parameter it can't be built without (core claim
-            // `name.well-formed`), and VoiceOver and Voice Control use it.
-            Text("Icon only").font(.headline).accessibilityAddTraits(.isHeader)
-            FlowRow {
-                OuroButton(name: "Share recipe", variant: .outline) {} label: { Image(systemName: "square.and.arrow.up") }
-                OuroButton(name: "Close", variant: .plain) {} label: { Image(systemName: "xmark") }
-            }
+            if demo != "icons" { iconOnly }
         }
         .task {
             // `-demo press` on the gallery's clock (`-clock 1`): ButtonFramesTests films the primary button one 0.05 s
@@ -77,6 +73,27 @@ struct ButtonsPage: View {
             held = false
             clock.after(0.05) { held = true }
             clock.after(0.45) { held = false }
+        }
+    }
+
+    /// A button that shows only a symbol takes its name as a parameter it can't be built without (core claim
+    /// `name.well-formed`), and VoiceOver and Voice Control use it. It is drawn as web draws one: no padding at its
+    /// sides, and at least as wide as it is tall, so its symbol sits in a square, or in a circle where the corners are
+    /// half the height (#320). One of each size and shape: the small one is drawn 34 points square on a touch screen,
+    /// inside a 44-point target.
+    @ViewBuilder private var iconOnly: some View {
+        Text("Icon only").font(.headline).accessibilityAddTraits(.isHeader)
+        FlowRow {
+            OuroButton(name: "New recipe", size: .sm) {} label: { Image(systemName: "plus") }
+                .accessibilityIdentifier("button.icon.small")
+            OuroButton(name: "Share recipe", variant: .outline) {} label: { Image(systemName: "square.and.arrow.up") }
+                .accessibilityIdentifier("button.icon.medium")
+            OuroButton(name: "Edit recipe", variant: .soft, size: .lg) {} label: { Image(systemName: "pencil") }
+                .accessibilityIdentifier("button.icon.large")
+            OuroButton(name: "Like recipe", variant: .soft, shape: .pill) {} label: { Image(systemName: "heart") }
+                .accessibilityIdentifier("button.icon.pill")
+            OuroButton(name: "Close", variant: .plain) {} label: { Image(systemName: "xmark") }
+                .accessibilityIdentifier("button.icon.plain")
         }
     }
 }

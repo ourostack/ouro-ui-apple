@@ -70,7 +70,7 @@ jobs:
       - name: Tools
         working-directory: tooling
         run: |
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          scripts/install-xcodegen.sh
           swift build -c release --product ouro-ax-xray
       - id: signing
         if: inputs.platform == 'macos'

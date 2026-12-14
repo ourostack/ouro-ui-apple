@@ -63,10 +63,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Build the gallery and its UI tests
         run: |
           set -o pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery \
             -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
@@ -166,10 +167,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Build the macOS gallery
         run: |
           set -o pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
             -destination 'platform=macOS' -derivedDataPath .build/mac CODE_SIGN_IDENTITY=- 2>&1 | tail -60

@@ -290,10 +290,11 @@ jobs:
             -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
       - name: DocC
         run: sh scripts/docc.sh .build/docc
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Build the gallery app
         run: |
           set -o pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
@@ -331,10 +332,11 @@ jobs:
           set -eu
           xcode="$(xcodebuild -version | tr -s ' \n' '-' | sed 's/-$//; s/^Xcode-//; s/-Build-version-/-/')"
           echo "artifact=gallery-tests-$GITHUB_SHA-xcode-$xcode-attempt-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Build the gallery and its UI tests once
         run: |
           set -o pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery \
             -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
@@ -367,10 +369,11 @@ jobs:
       - uses: actions/checkout@v4
       - name: A simulator, booting while the build runs
         run: python3 -I scripts/ci-simulator.py start ouro-hx-motion
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Build the gallery for Release
         run: |
           set -o pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
             -destination "id=$UDID" -derivedDataPath .build/gallery-release CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
@@ -669,10 +672,11 @@ jobs:
           set -eu
           python3 -I scripts/ci-simulator.py --selftest
           python3 -I scripts/ci-simulator.py start ouro-hx-duo
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Build the gallery, its UI tests and ouro-devicehub
         run: |
           set -eo pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/duo CODE_SIGNING_ALLOWED=NO \
@@ -763,7 +767,7 @@ jobs:
       - name: Tools
         run: |
           xcodebuild -version
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          scripts/install-xcodegen.sh
           swift build -c release --product ouro-ax-xray
       - id: signing
         if: matrix.platform == 'macos'
@@ -885,10 +889,11 @@ jobs:
           set -eu
           xcode="$(xcodebuild -version | tr -s ' \n' '-' | sed 's/-$//; s/^Xcode-//; s/-Build-version-/-/')"
           echo "artifact=feel-tests-$GITHUB_SHA-xcode-$xcode-attempt-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
       - name: Build the fixture and its UI tests once
         run: |
           set -o pipefail
-          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           (cd Examples/OuroFeelFixture && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture \
             -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \

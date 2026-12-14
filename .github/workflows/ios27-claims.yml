@@ -47,11 +47,12 @@ jobs:
         timeout-minutes: 16
         run: python3 -I scripts/ci-simulator.py wait ouro-hx-ios27 240
       - name: Component claims
-        # 70 minutes: on v0.9.0 (run 43727736949) the claims took 40 minutes for ten of the eleven, the audit alone 18,
-        # and the step's old 40-minute limit stopped the last (testVoiceOverLabels) before it finished. Run 46116571169
-        # took 42 for twelve; the five added since, the same-tree test (#317) and the keyboard and focus tests (#312),
-        # took 11 more on a local iOS 27.2 iPhone 17 Pro simulator.
-        timeout-minutes: 70
+        # 88 minutes, inside the job's 95. Run 49407417479 on a02f5a2 passed 17 of the 18 claims and failed none;
+        # testVoiceOverLabels, the last, had started but had no result when the old 70-minute limit stopped it at
+        # 23:33:18Z (#352). The accessibility audit alone took 1,860 s there, and the 13 gallery pages added since
+        # v1.12.1 (#306, #307) grew the walk. A 40-minute limit stopped testVoiceOverLabels the same way on v0.9.0 (run
+        # 43727736949).
+        timeout-minutes: 88
         run: sh scripts/ios27-claims.sh "$UDID" .build/ios27-claims.txt
       - name: Keep the log
         if: always()

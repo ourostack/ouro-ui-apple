@@ -232,6 +232,16 @@
         "from": "standard/hx/same-tree.cases.json",
         "coreTag": "5d477403ed16d6e19b071d3b03185a84898a2667",
         "sha256": "da47122747da45caab6d093aa7971713c0097c4b30d2ff4a76ce7265a2e44bc4"
+      },
+      "Sources/OuroHXTesting/Resources/Journeys/list.journey.json": {
+        "from": "standard/hx/journeys/list.journey.json",
+        "coreTag": "65555f64b7a5db528dd4abb10d88d35c6a239615",
+        "sha256": "ec273d3b882f2c11a4f504e35fa0d36e0a324e5679fd60d3fcfc792e04af6320"
+      },
+      "Tests/OuroHXTests/Specs/same-screen.cases.json": {
+        "from": "standard/hx/same-screen.cases.json",
+        "coreTag": "65555f64b7a5db528dd4abb10d88d35c6a239615",
+        "sha256": "12b47a68e3180b57525d763c9de9be2a63fa1351e53a77e3560c5019f403fd7b"
       }
     }
   }

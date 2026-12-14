@@ -13,10 +13,16 @@ struct GalleryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            GalleryScreen(
-                look: GalleryLook.shared,
-                page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
-            )
+            if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
+                GalleryJourneyScreen(journey: journey)
+                    .ouroTheme(GalleryLook.shared.theme)
+                    .preferredColorScheme(GalleryLook.shared.scheme)
+            } else {
+                GalleryScreen(
+                    look: GalleryLook.shared,
+                    page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
+                )
+            }
         }
     }
 }

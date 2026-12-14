@@ -125,6 +125,7 @@ public struct OuroBanner<Action: View>: View {
         isPresented: Bool = true,
         @ViewBuilder action: () -> Action
     ) {
+        if onDismiss != nil { OuroAccessibleName.check(dismissLabel, as: "OuroBanner's dismissLabel") }
         self.isPresented = isPresented
         self.title = title
         self.description = description

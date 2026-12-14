@@ -117,6 +117,7 @@ public struct OuroSyncStatus: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(_ state: OuroSyncState, labels: OuroSyncStatusLabels = OuroSyncStatusLabels(), onRetry: (() -> Void)? = nil) {
+        if onRetry != nil { OuroAccessibleName.check(labels.retry, as: "OuroSyncStatus's retry label") }
         self.state = state
         self.labels = labels
         self.onRetry = onRetry

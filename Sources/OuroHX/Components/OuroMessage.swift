@@ -295,6 +295,8 @@ public struct OuroMessageList<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(_ label: String, announcement: String? = nil, jumpLabel: String = OuroMessageMetrics.jumpLabel, @ViewBuilder content: () -> Content) {
+        OuroAccessibleName.check(label, as: "OuroMessageList's label")
+        OuroAccessibleName.check(jumpLabel, as: "OuroMessageList's jumpLabel")
         self.label = label
         self.announcement = announcement
         self.jumpLabel = jumpLabel

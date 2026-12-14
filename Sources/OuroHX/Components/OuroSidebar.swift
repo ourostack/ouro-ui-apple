@@ -11,6 +11,7 @@ public struct OuroSidebarItem<ID: Hashable>: Identifiable {
     public let items: [OuroSidebarItem<ID>]
 
     public init(_ label: String, id: ID, systemImage: String? = nil, badge: String? = nil, disabled: Bool = false, items: [OuroSidebarItem<ID>] = []) {
+        OuroAccessibleName.check(label, as: "OuroSidebarItem's label")
         self.id = id
         self.label = label
         self.systemImage = systemImage
@@ -27,6 +28,7 @@ public struct OuroSidebarSection<ID: Hashable>: Identifiable {
     public var id: String { label ?? "" }
 
     public init(_ label: String? = nil, items: [OuroSidebarItem<ID>]) {
+        if let label { OuroAccessibleName.check(label, as: "OuroSidebarSection's label") }
         self.label = label
         self.items = items
     }
@@ -129,6 +131,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
         collapsed: Binding<Bool>? = nil,
         @ViewBuilder header: () -> Header
     ) {
+        OuroAccessibleName.check(label, as: "OuroSidebar's label")
         self.label = label
         self._selection = selection
         self.sections = sections

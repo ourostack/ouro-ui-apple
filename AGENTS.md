@@ -47,6 +47,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
   vendored as `Sources/OuroHXTesting/Resources/components.claims.json`. A new claim starts in core. Every claim needs
   a named Swift test, listed in `Tests/OuroHXTests/ClaimCoverageTests.swift`, which fails on a claim with none. A test
   for a claim core has merged but not yet released goes in its `ahead` list until the claim set that holds it is vendored.
+- A component checks every name it speaks for a control, a picture or an option where it is built, with `OuroAccessibleName.check(_:visible:as:)` (core's `name.well-formed`), so a debug build stops on a bad one. A control that can show no words takes its name as a required parameter, never an optional one (`OuroButton(name:…)`). A new component does the same, and `Tests/OuroHXTests/ComponentNameTests.swift` builds it with a bad name. Decision: `docs/decisions/2026-12-14-accessible-names.md`.
 - A theme, the colour scheme and Increase Contrast change only how a component looks: never pick a view, its words,
   role, states, actions or focus order by them (core's `theme.same-tree`). The gallery's
   `testEveryPageReadsTheSameTreeInEveryTheme` reads every page's VoiceOver tree under core's 14 settings and fails on

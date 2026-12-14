@@ -10,6 +10,11 @@ final class ButtonsPageClaims: GalleryPageClaims {
         for name in ["Save recipe", "Primary", "Destructive", "Glass pill", "Small", "Unavailable"] {
             XCTAssertTrue(app.buttons[name].firstMatch.exists, "buttons: no button named \"\(name)\"")
         }
+        // An icon-only button is named by the name it was built with, never by its symbol (core claim `name.well-formed`).
+        for name in ["Share recipe", "Close"] {
+            XCTAssertTrue(app.buttons[name].firstMatch.exists, "buttons: no icon-only button named \"\(name)\"")
+        }
+        XCTAssertFalse(app.buttons["Share"].exists, "buttons: an icon-only button is read by its symbol's name")
     }
 
     /// The audit misreads words on Liquid Glass: on the gallery's glass row it reported white "Primary" on near-black

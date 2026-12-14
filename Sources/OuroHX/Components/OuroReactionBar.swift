@@ -15,6 +15,7 @@ public struct OuroReaction: Identifiable, Hashable, Sendable {
     public var id: String { key }
 
     public init(key: String, emoji: String, name: String? = nil, count: Int = 0, mine: Bool = false, tooltip: String? = nil) {
+        OuroAccessibleName.check(name ?? key, as: "OuroReaction's name")
         self.key = key
         self.emoji = emoji
         self.name = name ?? key
@@ -169,6 +170,8 @@ public struct OuroReactionBar: View {
         onMore: (() -> Void)? = nil,
         moreOpen: Bool = false
     ) {
+        OuroAccessibleName.check(label, as: "OuroReactionBar's label")
+        if onReact != nil, onMore != nil { OuroAccessibleName.check(moreLabel, as: "OuroReactionBar's moreLabel") }
         self.reactions = reactions
         self.quick = quick
         self.label = label

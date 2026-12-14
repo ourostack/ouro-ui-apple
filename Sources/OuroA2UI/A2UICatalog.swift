@@ -172,12 +172,14 @@ public struct A2UICatalog: Sendable {
             throw A2UICatalogError(description: "not an A2UI catalog: it has no catalogId or components. Fix: pass a catalog ouro-a2ui wrote.")
         }
         catalogID = id
+        let raw = json["metadata"]?["extensions"]?[A2UI.extensionKey]?["actions"]?.object ?? A2UIObject()
+        // Each action's label and each field's label is a well-formed name, checked before the components, as core does.
+        if let problem = Self.labelProblem(catalog: id, actions: raw) { throw problem }
         components = try comps.keys.map { name in
             let spec = name == "ActionButton" ? A2UI.actionButton : A2UI.components.first(where: { $0.0 == name })?.1
             guard let spec else { throw A2UICatalogError(description: "catalog \(id): component \(name) is not Ouro HX's. Fix: regenerate it with ouro-a2ui catalog.") }
             return (name, spec)
         }
-        let raw = json["metadata"]?["extensions"]?[A2UI.extensionKey]?["actions"]?.object ?? A2UIObject()
         actions = raw.pairs.map { id, a in
             let fields = (a["input"]?.object?.pairs ?? []).map { name, f in
                 A2UICatalogAction.Field(name: name, label: f["label"]?.string ?? name, kind: f["kind"]?.string ?? "string",

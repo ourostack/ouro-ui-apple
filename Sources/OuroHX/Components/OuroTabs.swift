@@ -8,6 +8,7 @@ public struct OuroTab<Value: Hashable>: Identifiable {
     public var id: Value { value }
 
     public init(_ label: String, value: Value, disabled: Bool = false) {
+        OuroAccessibleName.check(label, as: "OuroTab's label")
         self.value = value
         self.label = label
         self.disabled = disabled
@@ -103,6 +104,7 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
     @Environment(\.isEnabled) private var isEnabled
 
     public init(_ label: String, selection: Binding<Value>, tabs: [OuroTab<Value>], @ViewBuilder panel: @escaping (Value) -> Panel) {
+        OuroAccessibleName.check(label, as: "OuroTabs' label")
         self.label = label
         self._selection = selection
         self.tabs = tabs

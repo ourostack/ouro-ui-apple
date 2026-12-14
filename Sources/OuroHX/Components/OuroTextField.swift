@@ -161,6 +161,28 @@ public struct OuroTextField: View {
         clearable: Bool = false,
         onSubmit: (() -> Void)? = nil
     ) {
+        self.init(label, named: nil, text: text, placeholder: placeholder, description: description, error: error, type: type, variant: variant,
+                  size: size, required: required, hideLabel: hideLabel, clearable: clearable, onSubmit: onSubmit)
+    }
+
+    /// A field named by `name` in place of its label, as an agent-composed one's `@label` names it: the label is then
+    /// only the words it shows, which the name includes (core's check of a composed tree, `name.well-formed`).
+    package init(
+        _ label: String,
+        named name: String?,
+        text: Binding<String>,
+        placeholder: String? = nil,
+        description: String? = nil,
+        error: String? = nil,
+        type: OuroTextFieldType = OuroTextFieldMetrics.defaultType,
+        variant: OuroTextFieldVariant = OuroTextFieldMetrics.defaultVariant,
+        size: OuroTextFieldSize = OuroTextFieldMetrics.defaultSize,
+        required: Bool = false,
+        hideLabel: Bool = false,
+        clearable: Bool = false,
+        onSubmit: (() -> Void)? = nil
+    ) {
+        OuroAccessibleName.check(name ?? label, visible: name == nil ? nil : label, as: name == nil ? "OuroTextField's label" : "OuroTextField's name")
         self.label = label
         self._text = text
         self.placeholder = placeholder

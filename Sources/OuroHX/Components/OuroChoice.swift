@@ -137,6 +137,7 @@ public struct OuroSegment<Value: Hashable>: Identifiable {
     public var id: Value { value }
 
     public init(_ label: String, value: Value, disabled: Bool = false) {
+        OuroAccessibleName.check(label, as: "OuroSegment's label")
         self.label = label
         self.value = value
         self.disabled = disabled
@@ -197,6 +198,13 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
     @Environment(\.isEnabled) private var isEnabled
 
     public init(_ label: String, selection: Binding<Value>, hideLabel: Bool = false, fullWidth: Bool = false, items: [OuroSegment<Value>]) {
+        self.init(label, named: nil, selection: selection, hideLabel: hideLabel, fullWidth: fullWidth, items: items)
+    }
+
+    /// A segmented control named by `name` in place of its label, as an agent-composed one's `@label` names it: the label is then
+    /// only the words it shows, which the name includes (core's check of a composed tree, `name.well-formed`).
+    package init(_ label: String, named name: String?, selection: Binding<Value>, hideLabel: Bool = false, fullWidth: Bool = false, items: [OuroSegment<Value>]) {
+        OuroAccessibleName.check(name ?? label, visible: name == nil ? nil : label, as: name == nil ? "OuroSegmentedControl's label" : "OuroSegmentedControl's name")
         self.label = label
         self._selection = selection
         self.items = items
@@ -340,6 +348,13 @@ public struct OuroCheckbox: View {
     @Environment(\.isEnabled) private var isEnabled
 
     public init(_ label: String, isOn: Binding<Bool>, description: String? = nil, error: String? = nil, required: Bool = false, indeterminate: Bool = false, hideLabel: Bool = false) {
+        self.init(label, named: nil, isOn: isOn, description: description, error: error, required: required, indeterminate: indeterminate, hideLabel: hideLabel)
+    }
+
+    /// A checkbox named by `name` in place of its label, as an agent-composed one's `@label` names it: the label is then
+    /// only the words it shows, which the name includes (core's check of a composed tree, `name.well-formed`).
+    package init(_ label: String, named name: String?, isOn: Binding<Bool>, description: String? = nil, error: String? = nil, required: Bool = false, indeterminate: Bool = false, hideLabel: Bool = false) {
+        OuroAccessibleName.check(name ?? label, visible: name == nil ? nil : label, as: name == nil ? "OuroCheckbox's label" : "OuroCheckbox's name")
         self.label = label
         self._isOn = isOn
         self.description = description

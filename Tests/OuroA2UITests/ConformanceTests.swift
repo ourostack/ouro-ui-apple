@@ -25,7 +25,7 @@ import Testing
     }
 
     @Test func everyCaseIsHere() {
-        #expect(Self.cases.count == 19)
+        #expect(Self.cases.count == 21)
     }
 
     @Test(arguments: cases) func resolvesToExpect(_ name: String) throws {

@@ -30,6 +30,7 @@ public struct OuroConversation<ID: Hashable>: Identifiable {
         section: String? = nil,
         presence: OuroAvatarPresence? = nil
     ) {
+        OuroAccessibleName.check(title, as: "OuroConversation's title")
         self.id = id
         self.title = title
         self.preview = preview
@@ -49,6 +50,7 @@ public struct OuroConversationSection: Identifiable, Sendable {
     public let title: String
 
     public init(id: String, title: String) {
+        OuroAccessibleName.check(title, as: "OuroConversationSection's title")
         self.id = id
         self.title = title
     }
@@ -190,6 +192,7 @@ public struct OuroConversationList<ID: Hashable>: View {
         density: OuroConversationDensity = .comfortable,
         draftLabel: String = OuroConversationListMetrics.defaultDraftLabel
     ) {
+        OuroAccessibleName.check(label, as: "OuroConversationList's label")
         self.label = label
         self.items = items
         self.sections = sections

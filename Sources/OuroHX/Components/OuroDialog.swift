@@ -64,6 +64,8 @@ public struct OuroDialog<Content: View, Actions: View>: View {
         @ViewBuilder content: () -> Content,
         @ViewBuilder actions: () -> Actions
     ) {
+        OuroAccessibleName.check(title, as: "OuroDialog's title")
+        if onClose != nil { OuroAccessibleName.check(closeLabel, as: "OuroDialog's closeLabel") }
         self.title = title
         self.description = description
         self.onClose = onClose
@@ -154,6 +156,9 @@ public struct OuroConfirmDialog: View {
         onCancel: @escaping () -> Void,
         onConfirm: @escaping () -> Void
     ) {
+        OuroAccessibleName.check(title, as: "OuroConfirmDialog's title")
+        OuroAccessibleName.check(confirmLabel, as: "OuroConfirmDialog's confirmLabel")
+        OuroAccessibleName.check(cancelLabel, as: "OuroConfirmDialog's cancelLabel")
         self.title = title
         self.description = description
         self.confirmLabel = confirmLabel

@@ -44,7 +44,7 @@ import Testing
     /// A button with an input bound to `/recipe` in a recipe-catalog surface whose data model is `dataModel`.
     static func boundToData(_ dataModel: String) throws -> ComposedNode {
         let id = try app.catalogID
-        let messages = try A2UIJSON.parse(#"[{"version":"1.0","createSurface":{"surfaceId":"s","catalogId":"\#(id)","dataModel":\#(dataModel),"components":[{"id":"root","component":"Card","children":["share"]},{"id":"share","component":"ActionButton","action":"share_recipe","input":{"recipe":{"@path":"/recipe"},"with":"sam@example.com"},"@accessibility":{"label":"Share it"}}]}}]"#)
+        let messages = try A2UIJSON.parse(#"[{"version":"1.0","createSurface":{"surfaceId":"s","catalogId":"\#(id)","dataModel":\#(dataModel),"components":[{"id":"root","component":"Card","children":["share"]},{"id":"share","component":"ActionButton","action":"share_recipe","input":{"recipe":{"@path":"/recipe"},"with":"sam@example.com"},"@accessibility":{"label":"Share recipe with Sam"}}]}}]"#)
         guard case .success(let surfaces) = A2UI.resolve(messages, catalog: try app), let root = surfaces.first?.1 else { throw A2UIProblems(problems: []) }
         return try #require(root.children.first)
     }

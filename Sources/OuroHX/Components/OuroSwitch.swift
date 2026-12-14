@@ -101,6 +101,7 @@ public struct OuroSwitch: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(_ label: String, isOn: Binding<Bool>, description: String? = nil, error: String? = nil, required: Bool = false, hideLabel: Bool = false) {
+        OuroAccessibleName.check(label, as: "OuroSwitch's label")
         self.label = label
         self._isOn = isOn
         self.description = description

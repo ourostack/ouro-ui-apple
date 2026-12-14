@@ -174,7 +174,9 @@ extension View {
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder footer: @escaping () -> Footer
     ) -> some View {
-        modifier(OuroSheetModifier(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, sheetContent: content, footer: footer))
+        OuroAccessibleName.check(title, as: "ouroSheet's title")
+        OuroAccessibleName.check(closeLabel, as: "ouroSheet's closeLabel")
+        return modifier(OuroSheetModifier(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, sheetContent: content, footer: footer))
     }
 
     /// A sheet with no actions row.

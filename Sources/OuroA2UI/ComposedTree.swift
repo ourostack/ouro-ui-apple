@@ -150,9 +150,10 @@ private let buttonProps = ["action", "label", "consent", "press", "input", "conf
 
 extension ComposedTree {
     /// Every problem in a composed tree against a catalog: each component is the catalog's, each prop is resolved and
-    /// of its kind, and each ActionButton is exactly what the catalog says its action's button is, so no adapter and no
-    /// sender can relabel a button or loosen its consent. A tree nested more than ``maxNesting`` lists and objects
-    /// deep has that one problem. Empty means it renders. Core's `validateTree`.
+    /// of its kind, each name is well formed (Ouro HX's accessible-name rule, `OuroAccessibleName` in OuroHX), and each
+    /// ActionButton is exactly what the catalog says its action's button is, so no adapter and no sender can relabel a
+    /// button or loosen its consent. A tree nested more than ``maxNesting`` lists and objects deep has that one problem.
+    /// Empty means it renders. Core's `validateTree`.
     public static func validate(_ tree: A2UIJSON, catalog cat: A2UICatalog, path: String = "") -> [ComposedTreeProblem] {
         // Checked first, as core checks it, so a tree nested past it has that one problem.
         if let nested = tooNestedAt(tree, path) { return [tooNested(nested)] }
@@ -182,6 +183,7 @@ extension ComposedTree {
                 }
                 checkProp(p, v, "\(at)/props/\(p.name)", fail)
             }
+            nameProblems(name, props, at) { fail($0, $1) }
             if name == "ActionButton" {
                 let id = props["action"]?.string
                 if let id, let a = cat.action(id) {

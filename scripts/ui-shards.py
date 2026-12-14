@@ -56,12 +56,12 @@ SUITES = {
         "shards": {
             1: {"tests": {"ComponentClaimTests/testASheetWithTheKeyboardUpKeepsItsFieldAndActionInSight": 272.5,
                           "ComponentClaimTests/testAnEmptyStatesSymbolSitsAboveItsTitle": 24.8,
-                          # Not measured on CI yet: an iPhone 17 Pro and an iPad simulator (iOS 27.2) took 47 to 51 s,
-                          # 22 to 31 s and 34 to 35 s. They press hardware keys, so they sit here, where XCTest runs
-                          # them by name after the software keyboard's tests, and in no shard with audit pages.
-                          "ComponentClaimTests/testEscapeClosesTheSheetTheDialogsAndTheSelect": 51.3,
-                          "ComponentClaimTests/testTabAndShiftTabWalkTheFieldsInReadingOrder": 31.1,
-                          "ComponentClaimTests/testTheSheetAndTheDialogsReadTheirSpecsFocusOrder": 35.3,
+                          # CI's iPhone: 56 to 65 s for Escape (run 49357723793), and 28 to 38 s and 34 to 46 s on
+                          # main's runs from #325 to #336. They press hardware keys, so they sit here, where XCTest
+                          # runs them by name after the software keyboard's tests, and in no shard with audit pages.
+                          "ComponentClaimTests/testEscapeClosesTheSheetTheDialogsAndTheSelect": 58.9,
+                          "ComponentClaimTests/testTabAndShiftTabWalkTheFieldsInReadingOrder": 29.5,
+                          "ComponentClaimTests/testTheSheetAndTheDialogsReadTheirSpecsFocusOrder": 37.5,
                           # Core's list journey, which presses Tab, Enter and Shift+Tab. Not measured on CI yet: 29 s
                           # on an iPhone 17 Pro simulator (iOS 26.5, Xcode 27.2). A 13-inch iPad simulator took 484 s
                           # on a Mac under a load average near 60, 458 s of it waiting for SpringBoard before the first key.

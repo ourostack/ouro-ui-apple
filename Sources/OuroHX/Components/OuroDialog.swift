@@ -41,8 +41,8 @@ public enum OuroDialogMetrics {
 /// Present one with ``SwiftUI/View/ouroDialog(_:isPresented:description:dismissOnOutsidePress:closeLabel:content:actions:)``;
 /// draw it yourself only to place it in your own container. It is a modal to VoiceOver: the title heads it, and the
 /// rest of the screen is out of reach while it is open. Its close button, drawn in the top corner, comes last in the
-/// order VoiceOver reads, after the content and the actions, and Escape or Command-period presses it (core's
-/// `focus.order` and `keyboard.operable`), unless a dialog presented inside this one is open.
+/// order VoiceOver reads, after the content and the actions, and Escape presses it (core's `focus.order` and
+/// `keyboard.operable`), unless a dialog presented inside this one is open.
 public struct OuroDialog<Content: View, Actions: View>: View {
     let title: String
     let description: String?
@@ -129,7 +129,6 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                 .accessibilityLabel(Text(closeLabel))
                 // Escape, or Command-period, closes it wherever focus is, or with none.
                 .keyboardShortcut(innerOpen ? nil : .cancelAction)
-                .ouroCommandPeriod(closeLabel, isEnabled: !innerOpen, action: onClose)
                 // Drawn in the corner, read last: after the content and the actions, as web's is.
                 .accessibilitySortPriority(-1)
             }
@@ -188,7 +187,6 @@ public struct OuroConfirmDialog: View {
                 .focused($cancelFocused)
                 // Escape, or Command-period, cancels wherever focus is, or with none.
                 .keyboardShortcut(.cancelAction)
-                .ouroCommandPeriod(cancelLabel, action: onCancel)
             OuroButton(confirmLabel, tone: tone, loading: loading, loadingLabel: "\(confirmLabel), in progress", action: onConfirm)
         }
         // Cancel has focus when the dialog opens, so Return never confirms by accident.
@@ -239,8 +237,8 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
 
 extension View {
     /// Presents a dialog over this view: a scrim, the dialog centred on it, and Escape (the Mac's, a keyboard's and
-    /// VoiceOver's two-finger scrub) or Command-period closing it. When it closes, however it closes, VoiceOver goes
-    /// back to the control that opened it. `content` is what the person has to do; `actions` are its buttons,
+    /// VoiceOver's two-finger scrub) closing it. When it closes, however it closes, VoiceOver goes back to the control
+    /// that opened it. `content` is what the person has to do; `actions` are its buttons,
     /// which close the dialog themselves by setting `isPresented` to false. An outside press closes it too, unless
     /// `dismissOnOutsidePress` is false. Put it on your app's root view so the scrim covers the screen. For a
     /// question that only needs yes or no, use ``ouroConfirmDialog(_:isPresented:description:confirmLabel:cancelLabel:tone:onConfirm:)``.

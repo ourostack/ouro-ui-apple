@@ -153,9 +153,9 @@ extension View {
     ///
     /// - The title names the sheet for VoiceOver and is its heading; `hideTitle` hides it visually only.
     /// - Its close button, at the top, is 44 points as drawn and named `closeLabel`, so VoiceOver users can always close it.
-    ///   VoiceOver reads it last, after the content and the actions, and Escape or Command-period presses it (core's
-    ///   `focus.order` and `keyboard.operable`), unless a dialog presented inside the sheet is open. However the sheet
-    ///   closes, VoiceOver then goes back to the control that opened it (`focus.returns`).
+    ///   VoiceOver reads it last, after the content and the actions, and Escape presses it (core's `focus.order` and
+    ///   `keyboard.operable`), unless a dialog presented inside the sheet is open. However the sheet closes, VoiceOver
+    ///   then goes back to the control that opened it (`focus.returns`).
     /// - Without `detents` the sheet fits its content (up to the screen); pass `[.medium, .large]` to let it rest
     ///   at half height and drag up.
     /// - iOS draws a sheet below full height at 96%, so controls inside are sized to 46 points (`ouroTouchTarget`);
@@ -328,7 +328,6 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
             // Escape, or Command-period, closes it wherever focus is, or with none.
             .keyboardShortcut(dialogOpen ? nil : .cancelAction)
-            .ouroCommandPeriod(closeLabel, isEnabled: !dialogOpen, action: close)
             // Drawn at the top, read last: after the content and the actions, as web's is.
             .accessibilitySortPriority(-1)
             // The disc's edge 17 points in from the sheet's, where iOS 26 sets its own.

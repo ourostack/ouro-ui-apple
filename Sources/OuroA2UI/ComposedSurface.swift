@@ -40,7 +40,8 @@ public struct ComposedSurface: View {
     ///     from ``ComposedTree``.
     ///   - data: the data model the tree's fields start from: A2UI's `dataModel`, or MCP Apps'
     ///     `structuredContent.ouro.data`.
-    ///   - onPress: a read or write button, or a consequential one the person confirmed.
+    ///   - onPress: a read or write button, or a consequential one the person confirmed, with how the press arrived
+    ///     (``PersonPress/origin``).
     ///   - onHandoff: a person-only button: take the person to the action's own screen; `how` is the declaration's.
     public init(_ node: ComposedNode, data: A2UIJSON, onPress: @escaping @MainActor (PersonPress) -> Void,
                 onHandoff: @escaping @MainActor (_ action: String, _ how: String) -> Void) {

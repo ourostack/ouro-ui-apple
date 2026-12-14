@@ -55,6 +55,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
   (README, "The gallery"), and adds its page to the gallery: one file in `Examples/OuroHXGallery/Sources/Pages/`
   (a `GalleryComponentPage` subclass) and one in `UITests/Pages/` (a `GalleryPageClaims` subclass with its VoiceOver
   checks and any audit excuse). Both register themselves; don't add the page to a shared list.
+- The gallery's Actions page draws core's generated `OuroActions.swift` (core's shopping fixture, vendored in `Examples/OuroHXGallery/Sources/Actions/` and pinned in `core-provenance.json`'s `tree`): re-vendor it, never edit it. `ActionPressTests` presses its button by pointer, keyboard and the accessibility tree and fails unless every press makes one identical call. The Mac gallery runs it in `.github/workflows/gallery-mac-presses.yml`, which turns on keyboard navigation (`AppleKeyboardUIMode`) for the Space press: do that only on a throwaway runner, never on a shared Mac.
 - Spacing follows web's metrics until core has spacing tokens. Decisions: `docs/decisions/2026-11-04-hx-components.md`.
 
 ## Shipping an app to the App Store
@@ -97,6 +98,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - Every case must match core's `expect` byte for byte (`A2UIJSON` keeps key order and writes numbers as JavaScript
   does). Never edit a vendored case to make it pass.
 - A component joins only when core's catalog has it and web renders it too.
+- A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
 
 ## Ouro Feel
 

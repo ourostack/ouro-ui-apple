@@ -99,9 +99,9 @@ struct A2UIPressContext {
         answers.pairs.reduce(data) { A2UI.set($0, $1.0, $1.1) }
     }
 
-    /// A press, with the person's answers read from the data model.
-    @MainActor func send(_ button: A2UINode, confirmed: Bool) {
-        if let press = PersonPress.of(button, confirmed: confirmed, data: current) { onPress(press) }
+    /// A press, with the person's answers read from the data model, and how it arrived.
+    @MainActor func send(_ button: A2UINode, confirmed: Bool, origin: A2UIPressOrigin) {
+        if let press = PersonPress.of(button, confirmed: confirmed, data: current, origin: origin) { onPress(press) }
     }
 
     /// What the data model holds at a field's pointer; setting it records the person's answer there, and setting nil
@@ -276,7 +276,9 @@ struct A2UIImageView: View {
     }
 }
 
-/// An `ActionButton`: its label is the declaration's, and pressing it follows the consent class.
+/// An `ActionButton`: its label is the declaration's, and pressing it follows the consent class. Each press says how it
+/// arrived: the button's action reads a pointer or, on macOS, the keyboard (``A2UIPressOrigin/ofButtonAction()``), and
+/// its accessibility action, which VoiceOver's activate runs, records assistive technology. Both do the same thing.
 struct A2UIActionButton: View {
     let node: A2UINode
     let context: A2UIPressContext
@@ -292,22 +294,32 @@ struct A2UIActionButton: View {
         let press = A2UIPress(rawValue: node.text("press")) ?? .run
         let primary = node.text("emphasis") == "primary"
         OuroButton(node.text("label"), tone: primary ? .primary : .secondary, variant: primary ? .solid : .outline, fullWidth: true) {
-            switch press {
-            case .run: context.send(node, confirmed: false)
-            case .confirm: confirming = true
-            case .handoff: context.onHandoff(node.text("action"), node.text("handoff"))
-            }
+            pressed(press, origin: .ofButtonAction())
         }
+        .accessibilityAction { pressed(press, origin: .assistiveTechnology) }
         .accessibilityHint(press == .handoff ? node.text("handoff") : "")
         .ouroSheet(isPresented: $confirming, title: node.props["confirm"]?["title"]?.string ?? node.text("label"),
                    description: node.props["confirm"]?["description"]?.string) {
             A2UIConfirmFields(fields: Self.confirmRows(node, data: context.current))
         } footer: {
-            OuroButton(node.text("label"), fullWidth: true) {
-                confirming = false
-                context.send(node, confirmed: true)
-            }
+            OuroButton(node.text("label"), fullWidth: true) { confirmed(origin: .ofButtonAction()) }
+                .accessibilityAction { confirmed(origin: .assistiveTechnology) }
         }
+    }
+
+    /// The button pressed: read and write send at once, consequential asks first, and person-only hands off.
+    private func pressed(_ press: A2UIPress, origin: A2UIPressOrigin) {
+        switch press {
+        case .run: context.send(node, confirmed: false, origin: origin)
+        case .confirm: confirming = true
+        case .handoff: context.onHandoff(node.text("action"), node.text("handoff"))
+        }
+    }
+
+    /// The confirm sheet's button pressed: the press, confirmed, with how this press arrived.
+    private func confirmed(origin: A2UIPressOrigin) {
+        confirming = false
+        context.send(node, confirmed: true, origin: origin)
     }
 }
 

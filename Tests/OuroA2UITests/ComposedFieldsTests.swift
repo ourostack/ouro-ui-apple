@@ -101,14 +101,14 @@ import Testing
         let (plan, start) = try Self.plan()
         let model = Model(start)
         let shop = try #require(plan.find("shop"))
-        model.context.send(shop, confirmed: false)
+        model.context.send(shop, confirmed: false, origin: .pointer)
         #expect(model.presses.last?.input["servings"] == .number(4), "the press sends what the data held")
         // What the TextField writes as the person types 6, as A2UITextField does.
         model.context.value(at: "/servings").wrappedValue = A2UIFields.answer("6", number: true, decimalSeparator: ".")
-        model.context.send(shop, confirmed: false)
+        model.context.send(shop, confirmed: false, origin: .pointer)
         #expect(model.presses.last?.input == ["recipe": .string("rcp_lemon_orzo"), "servings": .number(6)])
         model.context.value(at: "/servings").wrappedValue = A2UIFields.answer("", number: true, decimalSeparator: ".")
-        model.context.send(shop, confirmed: false)
+        model.context.send(shop, confirmed: false, origin: .pointer)
         #expect(model.presses.last?.input["servings"] == .null, "an emptied number field sends null")
         #expect(A2UI.get(model.data, "/servings") == nil)
     }
@@ -120,11 +120,12 @@ import Testing
         #expect(A2UIActionButton.confirmRows(share, data: model.data).map(A2UIConfirmFields.spoken) == ["Recipe, Lemon orzo, rcp_lemon_orzo", "Send to, "])
         model.context.value(at: "/share/with").wrappedValue = A2UIFields.answer("sam@example.com", number: false)
         #expect(A2UIActionButton.confirmRows(share, data: model.data).map(A2UIConfirmFields.spoken) == ["Recipe, Lemon orzo, rcp_lemon_orzo", "Send to, sam@example.com"])
-        model.context.send(share, confirmed: false)
+        model.context.send(share, confirmed: false, origin: .pointer)
         #expect(model.presses.isEmpty, "a consequential button presses only after the person confirms")
-        model.context.send(share, confirmed: true)
+        model.context.send(share, confirmed: true, origin: .assistiveTechnology)
         #expect(model.presses.last?.input["with"] == .string("sam@example.com"))
         #expect(model.presses.last?.confirmed == true)
+        #expect(model.presses.last?.origin == .assistiveTechnology, "the press says how it arrived")
     }
 
     @Test func aTextFieldShowsTheDataAndWritesWhatIsTyped() throws {

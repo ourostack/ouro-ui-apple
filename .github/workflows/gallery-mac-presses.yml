@@ -1,0 +1,72 @@
+name: Mac gallery presses
+# ActionPressTests on the gallery's macOS build: one generated button (core's OuroActions.swift, on the Actions page)
+# pressed by a click, by its shortcut, by Space once it has keyboard focus, and through the accessibility tree makes one
+# identical call, recorded as pointer, keyboard and assistive-technology (button.spec.json 1.1.0, #310). The iOS gallery
+# runs the same test in its UI shards (ci.yml). Keyboard navigation is a setting of the whole Mac, so this turns it on
+# only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
+#
+# Not a required check, so a path filter is fine here: a required job must skip with a job-level `if:` (AGENTS.md).
+# GitHub's free macos-26 runner; a pull request never waits for it.
+on:
+  pull_request:
+    paths:
+      - "Examples/OuroHXGallery/**"
+      - "Sources/OuroHX/**"
+      - "Package.swift"
+      - "Package.resolved"
+      - ".github/workflows/gallery-mac-presses.yml"
+  push:
+    branches: [main]
+    paths:
+      - "Examples/OuroHXGallery/**"
+      - "Sources/OuroHX/**"
+      - "Package.swift"
+      - "Package.resolved"
+      - ".github/workflows/gallery-mac-presses.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gallery-mac-presses-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  presses:
+    name: One press three ways on the Mac gallery (free macos-26)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
+      - name: Keyboard navigation on, for the Space press (System Settings, Keyboard)
+        run: |
+          set -eu
+          defaults write -g AppleKeyboardUIMode -int 2
+          defaults read -g AppleKeyboardUIMode
+      - name: Press the generated button by pointer, keyboard and the accessibility tree
+        env:
+          # The Space test runs only when the lane says keyboard navigation is on; elsewhere it skips.
+          TEST_RUNNER_OURO_KEYBOARD_NAVIGATION: "1"
+        run: |
+          set -u
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          mkdir -p .build
+          status=0
+          xcodebuild test -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
+            -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=- \
+            -resultBundlePath .build/mac-presses.xcresult \
+            -only-testing:OuroHXGalleryMacUITests/ActionPressTests > .build/mac-presses.log 2>&1 || status=$?
+          grep -E "error:|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -60
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mac-presses
+          path: |
+            .build/mac-presses.xcresult
+            .build/mac-presses.log
+          retention-days: 7

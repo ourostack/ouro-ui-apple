@@ -10,20 +10,38 @@ public typealias ComposedNode = A2UINode
 
 extension A2UINode {
     /// A node read from JSON: `{ id, component, props, children }`, as core writes it. Throws
-    /// ``ComposedTreeProblems`` when any node in it has another shape; it checks nothing against a catalog, so draw a
-    /// tree that came from outside your code through ``ComposedTree/init(tree:data:catalog:)``, which does.
+    /// ``ComposedTreeProblems`` when any node in it has another shape, or when it nests more than
+    /// ``ComposedTree/maxNesting`` lists and objects deep; it checks nothing against a catalog, so draw a tree that came
+    /// from outside your code through ``ComposedTree/init(tree:data:catalog:)``, which does.
     public init(json: A2UIJSON) throws(ComposedTreeProblems) {
-        try self.init(json: json, path: "")
+        if let nested = ComposedTree.tooNestedAt(json) { throw ComposedTreeProblems(problems: [ComposedTree.tooNested(nested)]) }
+        self = try Self.read(json)
     }
 
-    private init(json: A2UIJSON, path: String) throws(ComposedTreeProblems) {
-        guard let o = json.object, let id = o["id"]?.string, let component = o["component"]?.string, let props = o["props"]?.object,
-              let children = o["children"]?.array else {
-            throw ComposedTreeProblems(problems: [ComposedTreeProblem(path: path, message: ComposedTree.nodeShape)])
+    /// Reads a node and every node under it, throwing at the first, in document order, that isn't a node. It keeps its
+    /// own stack, so a tree as deep as ``ComposedTree/maxNesting`` lets it go is read on any thread's stack.
+    private static func read(_ json: A2UIJSON) throws(ComposedTreeProblems) -> A2UINode {
+        // The nodes being read, innermost last, each with the children read so far.
+        var open: [(id: String, component: String, props: A2UIObject, children: [A2UIJSON], path: String, read: [A2UINode])] = []
+        func enter(_ json: A2UIJSON, _ path: String) throws(ComposedTreeProblems) {
+            guard let o = json.object, let id = o["id"]?.string, let component = o["component"]?.string, let props = o["props"]?.object,
+                  let children = o["children"]?.array else {
+                throw ComposedTreeProblems(problems: [ComposedTreeProblem(path: path, message: ComposedTree.nodeShape)])
+            }
+            open.append((id, component, props, children, path, []))
         }
-        var nodes: [A2UINode] = []
-        for (i, c) in children.enumerated() { nodes.append(try A2UINode(json: c, path: "\(path)/children/\(i)")) }
-        self.init(id: id, component: component, props: props, children: nodes)
+        try enter(json, "")
+        while true {
+            let top = open[open.count - 1]
+            if top.read.count < top.children.count {
+                try enter(top.children[top.read.count], "\(top.path)/children/\(top.read.count)")
+                continue
+            }
+            open.removeLast()
+            let node = A2UINode(id: top.id, component: top.component, props: top.props, children: top.read)
+            if open.isEmpty { return node }
+            open[open.count - 1].read.append(node)
+        }
     }
 }
 
@@ -74,10 +92,12 @@ public struct ComposedTree: Sendable, Equatable {
     public let data: A2UIJSON
 
     /// A tree that passed ``validate(_:catalog:path:)``, and its data model. Throws ``ComposedTreeProblems`` with every
-    /// problem when it doesn't pass, or when `data` isn't an object.
+    /// problem when it doesn't pass, when `data` isn't an object, or when `data` nests more than ``maxNesting`` lists
+    /// and objects deep (that problem's path starts `/data`, as core's `mcpAppTreeResult` gives it).
     public init(tree: A2UIJSON, data: A2UIJSON = .object(A2UIObject()), catalog: A2UICatalog) throws(ComposedTreeProblems) {
         var problems = Self.validate(tree, catalog: catalog)
         if !data.isObject { problems.append(ComposedTreeProblem(path: "", message: Self.dataShape)) }
+        else if let deep = Self.tooNestedAt(data, "/data") { problems.append(Self.tooNested(deep)) }
         if !problems.isEmpty { throw ComposedTreeProblems(problems: problems) }
         root = try A2UINode(json: tree)
         self.data = data
@@ -85,7 +105,8 @@ public struct ComposedTree: Sendable, Equatable {
 
     /// The tree an MCP tool result carries in `structuredContent.ouro` (core's `mcpAppTreeResult`): `{ version,
     /// catalogId, tree, data }`, where `data` is optional. Throws ``ComposedTreeProblems`` when the version or the
-    /// catalog isn't this one, or the tree doesn't validate against it; each problem's path points into `ouro`.
+    /// catalog isn't this one, the tree doesn't validate against it, or `data` isn't an object or nests more than
+    /// ``maxNesting`` lists and objects deep; each problem's path points into `ouro`.
     public init(ouro: A2UIJSON, catalog: A2UICatalog) throws(ComposedTreeProblems) {
         var problems: [ComposedTreeProblem] = []
         guard let o = ouro.object else {
@@ -96,6 +117,8 @@ public struct ComposedTree: Sendable, Equatable {
         problems += Self.validate(tree, catalog: catalog, path: "/tree")
         let data = o["data"] ?? .object(A2UIObject())
         if !data.isObject { problems.append(ComposedTreeProblem(path: "/data", message: Self.dataShape)) }
+        // The data is held to the depth every write to it is, as core's sender holds it (mcpAppTreeResult).
+        else if let deep = Self.tooNestedAt(data, "/data") { problems.append(Self.tooNested(deep)) }
         if !problems.isEmpty { throw ComposedTreeProblems(problems: problems) }
         root = try A2UINode(json: tree)
         self.data = data
@@ -128,19 +151,25 @@ private let buttonProps = ["action", "label", "consent", "press", "input", "conf
 extension ComposedTree {
     /// Every problem in a composed tree against a catalog: each component is the catalog's, each prop is resolved and
     /// of its kind, and each ActionButton is exactly what the catalog says its action's button is, so no adapter and no
-    /// sender can relabel a button or loosen its consent. Empty means it renders. Core's `validateTree`.
+    /// sender can relabel a button or loosen its consent. A tree nested more than ``maxNesting`` lists and objects
+    /// deep has that one problem. Empty means it renders. Core's `validateTree`.
     public static func validate(_ tree: A2UIJSON, catalog cat: A2UICatalog, path: String = "") -> [ComposedTreeProblem] {
+        // Checked first, as core checks it, so a tree nested past it has that one problem.
+        if let nested = tooNestedAt(tree, path) { return [tooNested(nested)] }
         var problems: [ComposedTreeProblem] = []
         func fail(_ at: String, _ message: String, refusal: A2UIJSON? = nil) { problems.append(ComposedTreeProblem(path: at, message: message, refusal: refusal)) }
-        func visit(_ n: A2UIJSON, _ at: String) {
+        // The nodes still to check, the next one last: the walk keeps its own stack, so a tree as deep as maxNesting lets
+        // it go is checked on any thread's stack.
+        var todo = [(tree, path)]
+        while let (n, at) = todo.popLast() {
             guard let o = n.object, o["id"]?.string != nil, let name = o["component"]?.string, let props = o["props"]?.object,
                   let children = o["children"]?.array else {
                 fail(at, nodeShape)
-                return
+                continue
             }
             guard let spec = cat.component(name) else {
                 fail("\(at)/component", "\(stringify(o["component"])) is not in this catalog; use one of \(cat.components.map(\.0).joined(separator: ", ")).")
-                return
+                continue
             }
             let allowed = name == "ActionButton" ? buttonProps : spec.props.filter { $0.kind != .children }.map(\.name) + ["@label"]
             for key in props.keys where !allowed.contains(key) { fail("\(at)/props/\(key)", "\(name) has no \(key).") }
@@ -194,16 +223,18 @@ extension ComposedTree {
                 }
             }
             if !spec.props.contains(where: { $0.name == "children" }), !children.isEmpty { fail("\(at)/children", "\(name) has no children.") }
-            for (i, c) in children.enumerated() { visit(c, "\(at)/children/\(i)") }
+            // Last child first, so the first comes off next and the problems come in the order core gives them.
+            for (i, c) in children.enumerated().reversed() { todo.append((c, "\(at)/children/\(i)")) }
         }
-        visit(tree, path)
         return problems
     }
 
     private static func checkProp(_ p: A2UIProp, _ v: A2UIJSON, _ at: String, _ fail: (String, String, A2UIJSON?) -> Void) {
         func bad(_ expected: String) { fail(at, "\(p.name) is \(expected), got \(v.serialized).", nil) }
         if p.isPath {
-            if !(v.string.map(A2UI.isDataPointer) ?? false) { bad("a JSON pointer into the data model, such as /servings") }
+            guard let pointer = v.string, A2UI.isDataPointer(pointer) else { return bad("a JSON pointer into the data model, such as /servings") }
+            // The renderer writes the person's answer there (text, a number, true or false), so it is held to the same depth.
+            if let deep = writeTooNested(pointer, nil, pointerAt: at, valueAt: at) { fail(deep.path, deep.message, nil) }
             return
         }
         switch p.kind {
@@ -226,6 +257,61 @@ extension ComposedTree {
         case .children, .action, .input:
             break
         }
+    }
+}
+
+// MARK: How deep a value nests
+
+extension ComposedTree {
+    /// How many lists and objects deep a value the validators read may nest. It is counted from the value a validator is
+    /// given (a stream, a tree or an update), which is one deep when it is a list or an object, and each validator checks
+    /// it first; a value written into the data model counts one level more for each segment of its pointer, so nothing a
+    /// validator accepts leaves the data model deeper either. The walks here keep their own stack; the limit keeps what
+    /// Swift still does recursively, such as freeing a value or comparing two nodes, well inside a thread's stack.
+    /// Core's `MAX_NESTING` (ouro-ui-core#205); ``A2UIJSON/maxReadDepth`` reads deeper, so the validators do the
+    /// refusing.
+    public static let maxNesting = 256
+
+    /// The problem every validator gives where a value nests past ``maxNesting``, in the words every kit shares. Core's
+    /// `tooNested`.
+    static func tooNested(_ path: String) -> ComposedTreeProblem {
+        ComposedTreeProblem(path: path, message: "This value is more than \(maxNesting) lists and objects deep; nest less.")
+    }
+
+    /// A key as a JSON pointer segment: `~` as `~0`, then `/` as `~1`.
+    static func pointerSegment(_ key: String) -> String {
+        key.replacingOccurrences(of: "~", with: "~0", options: .literal).replacingOccurrences(of: "/", with: "~1", options: .literal)
+    }
+
+    /// The JSON pointer that follows `route`, a walk's keys and indexes, from `at`.
+    static func pointer(_ at: String, _ route: [String]) -> String {
+        route.reduce(at) { "\($0)/\(pointerSegment($1))" }
+    }
+
+    /// Where a value first nests more than ``maxNesting`` lists and objects deep, in the order ``A2UIJSON/serialized``
+    /// writes it, or nil. `above` is how many lists and objects the value sits inside. The walk keeps its own stack, so
+    /// a value of any depth gets an answer. Core's `tooNestedAt`.
+    static func tooNestedAt(_ value: A2UIJSON, _ at: String = "", above: Int = 0) -> String? {
+        var found: String?
+        value.walk { v, holders, route in
+            guard v.holdsValues, above + holders >= maxNesting else { return true }
+            found = pointer(at, route())
+            return false
+        }
+        return found
+    }
+
+    /// The problem with writing `value` at `pointer` when it would leave the data model nested past ``maxNesting``, or
+    /// nil. Writing puts the value inside one list or object per segment, making each the data lacks. A pointer that
+    /// alone goes past the limit is refused at `pointerAt`; otherwise the value is, where it first goes past. Core's
+    /// `writeTooNested`.
+    static func writeTooNested(_ pointer: String, _ value: A2UIJSON?, pointerAt: String, valueAt: String) -> ComposedTreeProblem? {
+        let depth = pointer.isEmpty || pointer == "/" ? 0 : A2UI.segments(pointer).count
+        if depth > maxNesting {
+            return ComposedTreeProblem(path: pointerAt, message: "This pointer goes more than \(maxNesting) lists and objects deep; nest less.")
+        }
+        guard let value, let at = tooNestedAt(value, valueAt, above: depth) else { return nil }
+        return tooNested(at)
     }
 }
 
@@ -381,10 +467,14 @@ extension ComposedTree {
     /// Every problem in an update that needs no tree: its shape, each node against the catalog (``validate(_:catalog:path:)``,
     /// at `/nodes/<i>`) and each data path, which is absolute and never names an object's prototype
     /// (``A2UI/isDataPointer(_:)``). An update is `{ nodes?, data? }`: each node replaces the tree's one node with its id,
-    /// and each `{ path, value }` sets the data model at a JSON pointer, null deleting it. Core's `treeUpdateProblems`.
+    /// and each `{ path, value }` sets the data model at a JSON pointer, null deleting it. An update nested more than
+    /// ``maxNesting`` lists and objects deep has that one problem, and so does a write that would leave the data model
+    /// nested past it. Core's `treeUpdateProblems`.
     public static func treeUpdateProblems(_ update: A2UIJSON, catalog cat: A2UICatalog) -> [ComposedTreeProblem] {
         let shape = "An update is { nodes?, data? }: nodes replace the tree's nodes by id, and data sets values by JSON pointer."
         guard let o = update.object else { return [ComposedTreeProblem(path: "", message: shape)] }
+        // Checked first, as core checks it, so an update nested past it has that one problem.
+        if let nested = tooNestedAt(update) { return [tooNested(nested)] }
         if let at = nonJSON(update, "") {
             return [ComposedTreeProblem(path: at, message: "An update is JSON: text, finite numbers, true, false, null, lists and objects.")]
         }
@@ -403,7 +493,9 @@ extension ComposedTree {
             if let list = data.array {
                 for (i, d) in list.enumerated() {
                     if let e = d.object, e["value"] != nil, !e.keys.contains(where: { $0 != "path" && $0 != "value" }) {
-                        if !(e["path"]?.string.map(A2UI.isDataPointer) ?? false) {
+                        if let pointer = e["path"]?.string, A2UI.isDataPointer(pointer) {
+                            if let deep = writeTooNested(pointer, e["value"], pointerAt: "/data/\(i)/path", valueAt: "/data/\(i)/value") { problems.append(deep) }
+                        } else {
                             problems.append(ComposedTreeProblem(path: "/data/\(i)/path", message: "path is a JSON pointer into the data model, such as /servings, and never names __proto__, constructor or prototype."))
                         }
                     } else {
@@ -419,18 +511,13 @@ extension ComposedTree {
 
     /// Where a value first stops being JSON: a number that isn't finite, which JavaScript would write as null.
     private static func nonJSON(_ v: A2UIJSON, _ at: String) -> String? {
-        switch v {
-        case .number(let n): return n.isFinite ? nil : at
-        case .array(let a):
-            for (i, x) in a.enumerated() { if let found = nonJSON(x, "\(at)/\(i)") { return found } }
-        case .object(let o):
-            for (k, x) in o.pairs {
-                let key = k.replacingOccurrences(of: "~", with: "~0", options: .literal).replacingOccurrences(of: "/", with: "~1", options: .literal)
-                if let found = nonJSON(x, "\(at)/\(key)") { return found }
-            }
-        default: break
+        var found: String?
+        v.walk { value, _, route in
+            guard case .number(let n) = value, !n.isFinite else { return true }
+            found = pointer(at, route())
+            return false
         }
-        return nil
+        return found
     }
 
     /// Why setting `pointer` in `data` would not give JSON: a list is written only at an index from 0 to its length.
@@ -451,13 +538,44 @@ extension ComposedTree {
         return nil
     }
 
-    /// How many nodes have `id`, compared by code unit as JavaScript's `===` does.
-    private static func count(_ id: String, in n: ComposedNode) -> Int {
-        (n.id.utf16.elementsEqual(id.utf16) ? 1 : 0) + n.children.reduce(0) { $0 + count(id, in: $1) }
+    /// How many nodes have `id`, compared by code unit as JavaScript's `===` does. The walks here keep their own stack,
+    /// so a tree as deep as ``maxNesting`` lets it go is walked on any thread's stack.
+    private static func count(_ id: String, in tree: ComposedNode) -> Int {
+        var found = 0
+        var todo = [tree]
+        while let n = todo.popLast() {
+            if n.id.utf16.elementsEqual(id.utf16) { found += 1 }
+            todo += n.children
+        }
+        return found
     }
 
-    private static func replacing(_ n: ComposedNode, with by: ComposedNode) -> ComposedNode {
-        n.id.utf16.elementsEqual(by.id.utf16) ? by : ComposedNode(id: n.id, component: n.component, props: n.props, children: n.children.map { replacing($0, with: by) })
+    /// The tree with its one node that has `by`'s id replaced by `by`, or the tree as it is when none has.
+    private static func replacing(_ tree: ComposedNode, with by: ComposedNode) -> ComposedNode {
+        if tree.id.utf16.elementsEqual(by.id.utf16) { return by }
+        // The way down to the node: each node on it, with the index of the child the walk goes to next.
+        var way: [(node: ComposedNode, next: Int)] = [(tree, 0)]
+        while let (n, next) = way.last {
+            guard next < n.children.count else {
+                way.removeLast()
+                continue
+            }
+            way[way.count - 1].next = next + 1
+            let child = n.children[next]
+            guard child.id.utf16.elementsEqual(by.id.utf16) else {
+                way.append((child, 0))
+                continue
+            }
+            // Found: back up the way, each node rebuilt around its new child.
+            var built = by
+            for (n, next) in way.reversed() {
+                var children = n.children
+                children[next - 1] = built
+                built = ComposedNode(id: n.id, component: n.component, props: n.props, children: children)
+            }
+            return built
+        }
+        return tree
     }
 
     /// A tree and its data model after an update, or every problem and no change: never a tree partly updated. Core's

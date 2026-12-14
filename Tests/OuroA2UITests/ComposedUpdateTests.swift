@@ -16,7 +16,7 @@ import Testing
     static var app: A2UICatalog { get throws { try A2UICatalog(json: ConformanceTests.load("recipe.catalog.json")) } }
 
     @Test func everyUpdateCaseIsHere() {
-        #expect(Self.updates.count == 5)
+        #expect(Self.updates.count == 7)
     }
 
     @Test(arguments: updates)

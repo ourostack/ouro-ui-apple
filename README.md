@@ -273,9 +273,17 @@ a JSON pointer, `null` deleting it. `ComposedTree.applying(_:catalog:)` applies 
 short alert when the newest doesn't apply. What the person entered stays, except where the update changed that value or
 the list item it is in.
 
-`Tests/OuroA2UITests` runs core's 13 conformance cases and 5 tree update cases (vendored from ouro-ui-core v0.19.0 and
-pinned in `core-provenance.json`'s `tree`); each must give core's tree or problems byte for byte, and they are the same cases
-web's `a2ui-surface` passes. The decisions are core's
+A stream, tree or update past one of core's limits is refused with core's problem (ouro-ui-core#207 and #211): a
+surface that resolves more than `A2UI.maxDepth` (24) components deep, or to more than `A2UI.maxNodes` (5,000) components
+or `A2UI.maxSize` (1,000,000) characters of data, and a value or data-model write nested more than
+`ComposedTree.maxNesting` (256) lists and objects deep. `A2UIJSON` reads up to `A2UIJSON.maxReadDepth` (512) deep, so a
+value nested past 256 reaches a validator, which refuses it in core's words. Reading, writing, comparing and walking a
+value keep their own stack, so no value the reader reads can exhaust a thread's stack. `A2UILimitsTests` holds each
+limit at its edge, on a 512 KiB stack where the stack matters.
+
+`Tests/OuroA2UITests` runs core's 19 conformance cases and 7 tree update cases, each vendored from ouro-ui-core and
+pinned in `core-provenance.json`'s `tree`; each must give core's tree or problems byte for byte. The 13 and 5 that came
+before core's limits are the same files web's `a2ui-surface` passes (its `test/fixtures/a2ui`). The decisions are core's
 [2026-11-13-a2ui-catalog.md](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-13-a2ui-catalog.md),
 [2026-11-14-composed-ui-own-tree.md](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-14-composed-ui-own-tree.md),
 [2026-11-17-composed-fields.md](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-17-composed-fields.md)

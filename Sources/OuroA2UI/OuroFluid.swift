@@ -4,8 +4,8 @@ internal import JavaScriptCore
 #endif
 
 // Ouro Fluid on Apple platforms: core's own engine (ouro-ui-core src/fluid.mts with the composed module and its adapters,
-// as the one plain script core's release attaches, vendored in Resources/ouro-fluid.js and pinned in
-// core-provenance.json's "bundles"), run in JavaScriptCore. Every behaviour is core's; this file only passes JSON in and
+// as the one plain script core's release attaches, ouro-fluid.js, vendored in Resources/ouro-fluid.js and pinned in
+// core-provenance.json's "assets"), run in JavaScriptCore. Every behaviour is core's; this file only passes JSON in and
 // out. Core's guide: docs/guides/fluid.md; its decision: docs/decisions/2026-12-14-ouro-fluid.md.
 
 /// A press of a `ViewButton`, or of the platform's own back (``FluidPress/back``: an edge swipe, a sheet's drag, Escape),
@@ -243,7 +243,8 @@ public final class CompiledFluid {
     }
 
     /// A run carried to this lowering of its program, as a live patch gives: each value whose state keeps its name and
-    /// type stays, and the person stays on each view still there. Core's `carryRun`.
+    /// type stays, and the person stays on each view still there. It takes any JSON and gives a run ``runProblems(_:)``
+    /// accepts, so it also mends a run kept from elsewhere. Core's `carryRun`.
     public func carryRun(_ run: A2UIJSON) throws(ComposedTreeProblems) -> A2UIJSON {
         try engine.outcome("carryRun", [lowered, engine.value(run)])
     }

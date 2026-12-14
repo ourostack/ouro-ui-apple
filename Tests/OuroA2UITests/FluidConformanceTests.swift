@@ -22,8 +22,8 @@ import Testing
 
     @Test(arguments: cases) func replaysToExpect(_ name: String) throws {
         let c = try Self.load(Self.root.appending(path: "cases/\(name)"))
-        // Core keeps its catalogs beside the A2UI cases, which are vendored there.
-        let catalog = try A2UICatalog(json: Self.load(ConformanceTests.root.appending(path: c["catalog"]?.string ?? "")))
+        // A case names its catalog in core's standard/hx/a2ui/conformance, vendored beside the cases.
+        let catalog = try A2UICatalog(json: Self.load(Self.root.appending(path: c["catalog"]?.string ?? "")))
         let got = try Self.replay(c, catalog: catalog)
         let want = c["expect"] ?? .null
         let differs = Self.firstDifference(got, want)

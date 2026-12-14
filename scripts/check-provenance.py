@@ -10,9 +10,8 @@ conformance cases, the HX component specs, the same-tree cases): each local path
 section's coreTag, or at the file's own coreTag when it has one, and the check compares the SHA-256 with the file at
 that tag. A file no release has yet is pinned at the core commit that merged it, until a release tag holds it.
 
-A third section, "bundles", pins a file core builds into its release (Ouro Fluid's engine, dist/composed/ouro-fluid.js)
-before a release carries it: the file's SHA-256, the script here that rebuilds it from a core checkout (builtBy), and
-the SHA-256 of each core source it is built from at its coreTag, which the check compares with core's files there.
+A third section, "assets", pins a release asset by its own tag (Ouro Fluid's engine, ouro-fluid.js): the check compares
+its SHA-256 with that tag's dist-manifest.json and with the asset itself, as for "files".
 
 Exit codes: 0 ok, 1 error (the check could not run), 2 usage, 3 findings (a hash differs).
 """
@@ -206,34 +205,36 @@ def main(argv: list[str]) -> int:
             else:
                 print(f"ok    {path} matches ouro-ui-core {ttag}'s {pin['from']}")
 
-    for path, pin in provenance.get("bundles", {}).items():
-        ttag = pin["coreTag"]
+    for path, pin in provenance.get("assets", {}).items():
+        atag, name = pin["coreTag"], pin["asset"]
         try:
             with open(os.path.join(root, path), "rb") as f:
                 local = sha256(f.read())
         except OSError:
-            print(f"{TOOL}: {path}: missing. Fix: rebuild it with sh {pin['builtBy']} from ouro-ui-core {ttag}.")
+            print(f"{TOOL}: {path}: missing. Fix: sh scripts/fetch-fluid-engine.sh, or download {name} from {CORE}/{atag}/{name}.")
             findings += 1
             continue
         if local != pin["sha256"]:
-            print(f"{TOOL}: {path}: its SHA-256 is {local}, not the pinned {pin['sha256']}. Fix: never edit a vendored file; rebuild it with sh {pin['builtBy']} from ouro-ui-core {ttag}.")
+            print(f"{TOOL}: {path}: its SHA-256 is {local}, not the pinned {pin['sha256']}. Fix: never edit a vendored file; download {name} from the {atag} release again.")
             findings += 1
             continue
         print(f"ok    {path} matches its pin")
         if offline:
             continue
-        for source, pinned in pin["sources"].items():
-            try:
-                remote = sha256(fetch(f"https://raw.githubusercontent.com/ourostack/ouro-ui-core/{ttag}/{source}"))
-            except Exception as error:
-                fix = "GitHub failed 3 times running; rerun the job" if unreachable(error) else f"check {source} exists at {ttag}"
-                print(f"{TOOL}: {source}: cannot download it at {ttag} ({error}). Fix: {fix}.", file=sys.stderr)
-                return 1
-            if remote != pinned:
-                print(f"{TOOL}: {path}: built from {source} pinned at {pinned}, but ouro-ui-core {ttag}'s is {remote}. Fix: rebuild it from {ttag} and pin both hashes.")
-                findings += 1
-            else:
-                print(f"ok    {path} is built from ouro-ui-core {ttag}'s {source}")
+        try:
+            urls = asset_urls(atag)
+            released = json.loads(release_asset(atag, "dist-manifest.json", urls))["files"]
+            asset = sha256(release_asset(atag, name, urls))
+        except Exception as error:
+            fix = "GitHub failed 3 times running; rerun the job, the release is likely fine" if unreachable(error) else f"check the {atag} release still has {name}"
+            print(f"{TOOL}: {name}: cannot download the {atag} release's ({error}). Fix: {fix}.", file=sys.stderr)
+            return 1
+        keys = [k for k in released if os.path.basename(k) == name]
+        if len(keys) != 1 or released[keys[0]] != pin["sha256"] or asset != pin["sha256"]:
+            print(f"{TOOL}: {path}: pinned {pin['sha256']}, but {atag} released {name} as {[released[k] for k in keys]} in its manifest and {asset} as its asset. Fix: pin the released hash.")
+            findings += 1
+        else:
+            print(f"ok    {path} matches {atag}'s {keys[0]} and its release asset")
 
     if findings:
         print(f"{findings} provenance finding(s).")

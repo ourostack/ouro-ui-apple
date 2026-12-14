@@ -10,6 +10,10 @@ conformance cases, the HX component specs, the same-tree cases): each local path
 section's coreTag, or at the file's own coreTag when it has one, and the check compares the SHA-256 with the file at
 that tag. A file no release has yet is pinned at the core commit that merged it, until a release tag holds it.
 
+A third section, "bundles", pins a file core builds into its release (Ouro Fluid's engine, dist/composed/ouro-fluid.js)
+before a release carries it: the file's SHA-256, the script here that rebuilds it from a core checkout (builtBy), and
+the SHA-256 of each core source it is built from at its coreTag, which the check compares with core's files there.
+
 Exit codes: 0 ok, 1 error (the check could not run), 2 usage, 3 findings (a hash differs).
 """
 import hashlib
@@ -201,6 +205,35 @@ def main(argv: list[str]) -> int:
                 findings += 1
             else:
                 print(f"ok    {path} matches ouro-ui-core {ttag}'s {pin['from']}")
+
+    for path, pin in provenance.get("bundles", {}).items():
+        ttag = pin["coreTag"]
+        try:
+            with open(os.path.join(root, path), "rb") as f:
+                local = sha256(f.read())
+        except OSError:
+            print(f"{TOOL}: {path}: missing. Fix: rebuild it with sh {pin['builtBy']} from ouro-ui-core {ttag}.")
+            findings += 1
+            continue
+        if local != pin["sha256"]:
+            print(f"{TOOL}: {path}: its SHA-256 is {local}, not the pinned {pin['sha256']}. Fix: never edit a vendored file; rebuild it with sh {pin['builtBy']} from ouro-ui-core {ttag}.")
+            findings += 1
+            continue
+        print(f"ok    {path} matches its pin")
+        if offline:
+            continue
+        for source, pinned in pin["sources"].items():
+            try:
+                remote = sha256(fetch(f"https://raw.githubusercontent.com/ourostack/ouro-ui-core/{ttag}/{source}"))
+            except Exception as error:
+                fix = "GitHub failed 3 times running; rerun the job" if unreachable(error) else f"check {source} exists at {ttag}"
+                print(f"{TOOL}: {source}: cannot download it at {ttag} ({error}). Fix: {fix}.", file=sys.stderr)
+                return 1
+            if remote != pinned:
+                print(f"{TOOL}: {path}: built from {source} pinned at {pinned}, but ouro-ui-core {ttag}'s is {remote}. Fix: rebuild it from {ttag} and pin both hashes.")
+                findings += 1
+            else:
+                print(f"ok    {path} is built from ouro-ui-core {ttag}'s {source}")
 
     if findings:
         print(f"{findings} provenance finding(s).")

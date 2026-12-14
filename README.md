@@ -126,7 +126,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | `OuroFeel` | your UI tests | checks how the app feels against a few principles, each with a growing set of checks: the way back, tap landing, a viewport that holds still, chrome that floats over content, one action that finishes the intent, content that clears the fold, a turn that lays out like a fresh launch, jumps, snaps, flicker and more ([Ouro Feel](#ouro-feel-how-it-feels-measured)) |
 | `OuroFeelCore`, `OuroFeelRecorder`, `OuroFeelRecorderInjectable` | Ouro Feel's internals | the measurements, the in-app recorder, and the same recorder as a library a UI test loads into a simulator app so the app never links it |
 | `OuroReins` | your app's UI-free core, its tests and agents | every screen as state and actions, driven with `ls` and `do` headless or over a debug-only socket; journeys; a network guard that fails any request ([docs/ouro-reins/README.md](docs/ouro-reins/README.md)) |
-| `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)) |
+| `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)); `OuroFluid`, core's Ouro Fluid engine in JavaScriptCore ([Ouro Fluid](#ouro-fluid)) |
 | `ouro-devicehub` | a Mac CI job | presses Device Hub's buttons: `dump`, `press "Partially Open"`, `serve <dir>` |
 
 ```swift
@@ -277,6 +277,22 @@ value keep their own stack, so no value the reader reads can exhaust a thread's 
 limit at its edge, on a 512 KiB stack where the stack matters.
 
 `Tests/OuroA2UITests` runs core's 21 conformance cases and 8 tree update cases, each vendored from ouro-ui-core and pinned in `core-provenance.json`'s `tree`; each must give core's tree or problems byte for byte. The 13 and 5 that came before core's limits and its name checks are the same files web's `a2ui-surface` passes (its `test/fixtures/a2ui`). A name in a tree, a stream or a catalog must be well formed by core's rule, as a component's must (`ComposedTree.validate`, `A2UI.validate`, `A2UICatalog`). The decisions are core's [2026-11-13-a2ui-catalog.md](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-13-a2ui-catalog.md), [2026-11-14-composed-ui-own-tree.md](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-14-composed-ui-own-tree.md), [2026-11-17-composed-fields.md](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-17-composed-fields.md) and [2026-11-18-composed-tree-updates.md](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-11-18-composed-tree-updates.md).
+
+### Ouro Fluid
+
+Ouro Fluid describes a surface's behaviour as data: typed state, views of blocks over the composed components, and events of steps (core's [Fluid guide](https://github.com/ourostack/ouro-ui-core/blob/main/docs/guides/fluid.md)). `OuroFluid` runs core's own engine, the plain script `Sources/OuroA2UI/Resources/ouro-fluid.js`, in JavaScriptCore, with no network and no other code; it passes JSON in and out, so every behaviour is core's. Draw a render with `ComposedSurface(_:data:onPress:onHandoff:onViewPress:onWrite:)`, which draws the surface's own `ViewButton`s and reports each press and field answer back:
+
+```swift
+let fluid = try OuroFluid()
+let lowered = try fluid.compile(program, catalog: catalog)
+var run = try lowered.startRun()
+let shown = try lowered.render(data: data, run: run, now: nowMs)   // `run` is your @State
+ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open,
+                onViewPress: { press in if let move = try? lowered.press(press, data: data, run: run, now: nowMs) { run = move.run } },
+                onWrite: { pointer, value in if let next = try? lowered.write(value, at: pointer, run: run) { run = next } })
+```
+
+`FluidConformanceTests` replays core's five Fluid cases through it (vendored in `Tests/OuroA2UITests/Fluid`, pinned in `core-provenance.json`'s `tree`). The script is pinned in `core-provenance.json`'s `bundles` with the hash of each core source it is built from; until a core release carries it, `sh scripts/build-fluid-engine.sh <ouro-ui-core checkout>` rebuilds it with core's own maker.
 
 ## The gallery
 

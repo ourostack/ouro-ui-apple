@@ -1,0 +1,182 @@
+{
+  "description": "A program can't press what the app didn't declare, send what an action doesn't take, give input to a person-only action, send an event it lacks, or bind a field outside its data.",
+  "catalog": "recipe.catalog.json",
+  "data": {
+    "recipe": {
+      "id": "rcp_lemon_orzo",
+      "title": "Lemon orzo",
+      "servings": 4,
+      "ingredients": [
+        {
+          "name": "Orzo",
+          "amount": "300 g",
+          "uses": [
+            3
+          ]
+        },
+        {
+          "name": "Butter",
+          "amount": "30 g",
+          "uses": [
+            2
+          ]
+        },
+        {
+          "name": "Garlic",
+          "amount": "2 cloves",
+          "uses": [
+            2
+          ]
+        },
+        {
+          "name": "Stock",
+          "amount": "750 ml",
+          "uses": [
+            3
+          ]
+        },
+        {
+          "name": "Lemon",
+          "amount": "2",
+          "uses": [
+            4
+          ]
+        },
+        {
+          "name": "Parmesan",
+          "amount": "40 g",
+          "uses": [
+            5
+          ]
+        },
+        {
+          "name": "Lemon thyme",
+          "amount": "4 sprigs",
+          "uses": [
+            5
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "text": "Bring a pan of salted water to the boil.",
+          "seconds": 0
+        },
+        {
+          "text": "Melt the butter and soften the garlic.",
+          "seconds": 120
+        },
+        {
+          "text": "Toast the orzo, then add the stock a ladle at a time.",
+          "seconds": 600
+        },
+        {
+          "text": "Stir in the lemon juice and zest.",
+          "seconds": 0
+        },
+        {
+          "text": "Fold in the parmesan and thyme, then rest.",
+          "seconds": 180
+        }
+      ]
+    }
+  },
+  "program": {
+    "fluid": 1,
+    "start": "card",
+    "state": {
+      "note": {
+        "text": ""
+      }
+    },
+    "views": {
+      "card": [
+        {
+          "action": "delete_recipe"
+        },
+        {
+          "action": "add_recipe_to_shopping_list",
+          "input": {
+            "recipe": "/recipe/id",
+            "price": 3
+          }
+        },
+        {
+          "action": "order_ingredients",
+          "input": {
+            "recipe": "/recipe/id"
+          }
+        },
+        {
+          "button": "Open",
+          "on": "openSettings"
+        },
+        {
+          "field": "Note",
+          "bind": "/__proto__/note"
+        },
+        {
+          "field": "Note",
+          "bind": "/@/note"
+        }
+      ]
+    },
+    "on": {}
+  },
+  "script": [],
+  "expect": {
+    "problems": [
+      {
+        "path": "/views/card/0/action",
+        "message": "\"delete_recipe\" is not one of the app's actions: get_recipe, add_recipe_to_shopping_list, share_recipe, order_ingredients."
+      },
+      {
+        "path": "/views/card/1/input/price",
+        "message": "add_recipe_to_shopping_list has no input price; its fields are recipe, servings."
+      },
+      {
+        "path": "/views/card/2/input",
+        "message": "Order ingredients: You can't place an order or pay for the person; only they can. Ask the person, who does it with Order ingredients on the recipe in the app.",
+        "refusal": {
+          "ax": "outcome/1",
+          "action": "recipe order",
+          "effect": "private",
+          "audience": {
+            "only": true,
+            "who": "only you"
+          },
+          "target": null,
+          "state": "refused",
+          "summary": "Order ingredients: You can't place an order or pay for the person; only they can. Ask the person, who does it with Order ingredients on the recipe in the app.",
+          "postcondition": {
+            "checked": false,
+            "holds": null,
+            "how": "not checked"
+          },
+          "receipt": null,
+          "next": [],
+          "error": {
+            "code": "person-only",
+            "exit": 2,
+            "thing": "recipe order",
+            "problem": "You can't place an order or pay for the person; only they can. Ask the person, who does it with Order ingredients on the recipe in the app",
+            "fix": null,
+            "message": "Order ingredients: You can't place an order or pay for the person; only they can. Ask the person, who does it with Order ingredients on the recipe in the app."
+          }
+        }
+      },
+      {
+        "path": "/views/card/3/on",
+        "message": "\"openSettings\" is not one of this program's events: none."
+      },
+      {
+        "path": "/views/card/4/bind",
+        "message": "bind is @state or a fixed pointer into the app's data, such as /servings, never under /@ and never naming __proto__, constructor or prototype."
+      },
+      {
+        "path": "/views/card/5/bind",
+        "message": "bind is @state or a fixed pointer into the app's data, such as /servings, never under /@ and never naming __proto__, constructor or prototype."
+      }
+    ]
+  }
+}

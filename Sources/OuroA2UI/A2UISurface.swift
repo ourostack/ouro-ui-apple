@@ -91,6 +91,8 @@ struct A2UIPressContext {
     let answers: Binding<A2UIObject>
     let onPress: @MainActor (PersonPress) -> Void
     let onHandoff: @MainActor (String, String) -> Void
+    /// An Ouro Fluid surface's own control pressed: a `ViewButton`. Nil draws none of them pressable.
+    var onViewPress: (@MainActor (FluidPress) -> Void)? = nil
 
     /// The data model as the person's answers leave it.
     var current: A2UIJSON { Self.answered(data, answers.wrappedValue) }
@@ -181,6 +183,8 @@ struct A2UINodeView: View {
             A2UISelect(node: node, value: context.value(at: node.text("value")))
         case "ActionButton":
             A2UIActionButton(node: node, context: context)
+        case "ViewButton":
+            A2UIViewButton(node: node, context: context)
         default:
             EmptyView()
         }
@@ -320,6 +324,21 @@ struct A2UIActionButton: View {
     private func confirmed(origin: A2UIPressOrigin) {
         confirming = false
         context.send(node, confirmed: true, origin: origin)
+    }
+}
+
+/// A `ViewButton`: one of an Ouro Fluid surface's own controls (core's `VIEW_BUTTON`), which changes what the surface
+/// shows and never reaches the app. Pressing it gives the surface's `onViewPress` the press, from this node.
+struct A2UIViewButton: View {
+    let node: A2UINode
+    let context: A2UIPressContext
+
+    var body: some View {
+        let primary = node.text("emphasis") == "primary"
+        OuroButton(node.text("label"), tone: primary ? .primary : .secondary, variant: primary ? .solid : .outline, fullWidth: true) {
+            context.onViewPress?(FluidPress(on: node.text("event"), value: node.props["value"]?.string, from: node.id))
+        }
+        .accessibilityAddTraits(node.props["current"] == .bool(true) ? .isSelected : [])
     }
 }
 

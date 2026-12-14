@@ -32,6 +32,8 @@ public struct ComposedSurface: View {
     let source: Source
     let onPress: @MainActor (PersonPress) -> Void
     let onHandoff: @MainActor (_ action: String, _ how: String) -> Void
+    var onViewPress: (@MainActor (FluidPress) -> Void)? = nil
+    var onWrite: (@MainActor (_ pointer: String, _ value: A2UIJSON) -> Void)? = nil
     /// The person's answers, by pointer, in the order they gave them; drawn over `data`.
     @State private var answers = A2UIObject()
 
@@ -54,6 +56,22 @@ public struct ComposedSurface: View {
     public init(_ node: ComposedNode, onPress: @escaping @MainActor (PersonPress) -> Void,
                 onHandoff: @escaping @MainActor (_ action: String, _ how: String) -> Void) {
         self.init(node, data: .object(A2UIObject()), onPress: onPress, onHandoff: onHandoff)
+    }
+
+    /// What an Ouro Fluid surface shows (``CompiledFluid``'s render): its tree and data model, with the surface's own
+    /// controls.
+    ///
+    /// - Parameters:
+    ///   - onViewPress: a `ViewButton` pressed: give it to the program's `press`, then draw the render that follows.
+    ///   - onWrite: a field the person answered, with its pointer and their answer. Under ``OuroFluid/stateRoot`` it is
+    ///     one of the surface's states: give it to the program's `write`.
+    public init(_ node: ComposedNode, data: A2UIJSON, onPress: @escaping @MainActor (PersonPress) -> Void,
+                onHandoff: @escaping @MainActor (_ action: String, _ how: String) -> Void,
+                onViewPress: @escaping @MainActor (FluidPress) -> Void,
+                onWrite: @escaping @MainActor (_ pointer: String, _ value: A2UIJSON) -> Void) {
+        self.init(node, data: data, onPress: onPress, onHandoff: onHandoff)
+        self.onViewPress = onViewPress
+        self.onWrite = onWrite
     }
 
     /// A tree checked against the app's catalog (``ComposedTree``), with its data model.
@@ -119,10 +137,15 @@ public struct ComposedSurface: View {
             if shown.problems != nil {
                 A2UIInvalidCard()
             } else if let tree = shown.tree {
-                A2UINodeView(node: tree.root, context: A2UIPressContext(data: data, answers: $answers, onPress: onPress, onHandoff: onHandoff))
+                A2UINodeView(node: tree.root, context: A2UIPressContext(data: data, answers: $answers, onPress: onPress, onHandoff: onHandoff,
+                                                                             onViewPress: onViewPress))
             }
         }
         .onChange(of: data) { old, new in answers = Self.kept(answers, from: old, to: new) }
+        .onChange(of: answers) { old, new in
+            guard let onWrite else { return }
+            for (pointer, value) in new.pairs where old[pointer] != value { onWrite(pointer, value) }
+        }
         .onAppear { report(shown.problems) }
         // Each new result reports its own problems, even when they read as the last one's did.
         .onChange(of: results) { report(shown.problems) }

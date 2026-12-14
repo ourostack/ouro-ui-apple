@@ -93,9 +93,10 @@ let package = Package(
         .testTarget(name: "OuroReinsTests", dependencies: ["OuroReins"], resources: [.copy("Conformance")], swiftSettings: strict),
 
         // Ouro HX's A2UI catalog in SwiftUI, ported from core's ouro-a2ui.mts and proved against core's conformance
-        // cases (vendored in Tests/OuroA2UITests/Conformance, pinned in core-provenance.json).
-        .target(name: "OuroA2UI", dependencies: ["OuroHX"], swiftSettings: strict),
-        .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance")], swiftSettings: strict),
+        // cases (vendored in Tests/OuroA2UITests/Conformance, pinned in core-provenance.json). Ouro Fluid runs core's own
+        // engine, the plain script Resources/ouro-fluid.js, in JavaScriptCore (its cases are in Tests/OuroA2UITests/Fluid).
+        .target(name: "OuroA2UI", dependencies: ["OuroHX"], resources: [.copy("Resources/ouro-fluid.js")], swiftSettings: strict),
+        .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance"), .copy("Fluid")], swiftSettings: strict),
 
         // `__Snapshots__/macOS-<major>` holds the component snapshot references, one folder per host macOS major.
         .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),

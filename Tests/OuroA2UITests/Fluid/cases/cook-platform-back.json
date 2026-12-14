@@ -1,0 +1,1285 @@
+{
+  "description": "The platform's own back ($back: an edge swipe, a sheet's drag, Escape) leaves a peek exactly as a back step does, and at the start view it changes nothing.",
+  "catalog": "recipe.catalog.json",
+  "data": {
+    "recipe": {
+      "id": "rcp_lemon_orzo",
+      "title": "Lemon orzo",
+      "servings": 4,
+      "ingredients": [
+        {
+          "name": "Orzo",
+          "amount": "300 g",
+          "uses": [
+            3
+          ]
+        },
+        {
+          "name": "Butter",
+          "amount": "30 g",
+          "uses": [
+            2
+          ]
+        },
+        {
+          "name": "Garlic",
+          "amount": "2 cloves",
+          "uses": [
+            2
+          ]
+        },
+        {
+          "name": "Stock",
+          "amount": "750 ml",
+          "uses": [
+            3
+          ]
+        },
+        {
+          "name": "Lemon",
+          "amount": "2",
+          "uses": [
+            4
+          ]
+        },
+        {
+          "name": "Parmesan",
+          "amount": "40 g",
+          "uses": [
+            5
+          ]
+        },
+        {
+          "name": "Lemon thyme",
+          "amount": "4 sprigs",
+          "uses": [
+            5
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "text": "Bring a pan of salted water to the boil.",
+          "seconds": 0
+        },
+        {
+          "text": "Melt the butter and soften the garlic.",
+          "seconds": 120
+        },
+        {
+          "text": "Toast the orzo, then add the stock a ladle at a time.",
+          "seconds": 600
+        },
+        {
+          "text": "Stir in the lemon juice and zest.",
+          "seconds": 0
+        },
+        {
+          "text": "Fold in the parmesan and thyme, then rest.",
+          "seconds": 180
+        }
+      ]
+    }
+  },
+  "program": {
+    "fluid": 1,
+    "start": "cook",
+    "state": {
+      "step": {
+        "index": "/recipe/steps"
+      },
+      "timer": {
+        "timer": null
+      },
+      "query": {
+        "text": ""
+      },
+      "picked": {
+        "text": null
+      }
+    },
+    "views": {
+      "cook": [
+        {
+          "heading": "{/recipe/title}",
+          "level": 1
+        },
+        {
+          "badge": "Step {@step.n} of {@step.count}",
+          "id": "position"
+        },
+        {
+          "text": "{/recipe/steps/@step/text}",
+          "id": "instruction"
+        },
+        {
+          "row": [
+            {
+              "button": "Start {/recipe/steps/@step/seconds|clock} timer",
+              "on": "startTimer",
+              "id": "start-timer",
+              "when": {
+                "all": [
+                  "/recipe/steps/@step/seconds",
+                  "!@timer.running"
+                ]
+              }
+            },
+            {
+              "badge": "{@timer.left|clock} left",
+              "tone": "info",
+              "id": "timer",
+              "when": "@timer.running"
+            },
+            {
+              "badge": "Timer done",
+              "tone": "success",
+              "id": "timer-done",
+              "when": "@timer.done"
+            }
+          ],
+          "id": "timer-row"
+        },
+        {
+          "row": [
+            {
+              "button": "Previous step",
+              "on": "prev",
+              "id": "prev",
+              "when": "!@step.first"
+            },
+            {
+              "button": "Next step",
+              "on": "next",
+              "primary": true,
+              "id": "next",
+              "when": "!@step.last"
+            },
+            {
+              "button": "Ingredients",
+              "on": "peekIngredients",
+              "id": "peek-ingredients"
+            }
+          ],
+          "id": "controls"
+        }
+      ],
+      "ingredients": [
+        {
+          "heading": "Ingredients",
+          "level": 1
+        },
+        {
+          "field": "Find an ingredient",
+          "bind": "@query",
+          "id": "find"
+        },
+        {
+          "for": "/recipe/ingredients",
+          "where": {
+            "has": [
+              "./name",
+              "@query"
+            ]
+          },
+          "key": "./name",
+          "id": "ingredient-list",
+          "each": [
+            {
+              "button": "{./name}, {./amount}",
+              "on": "pick",
+              "with": "./name",
+              "current": {
+                "eq": [
+                  "./name",
+                  "@picked"
+                ]
+              },
+              "id": "pick"
+            }
+          ],
+          "empty": [
+            {
+              "text": "No ingredient matches.",
+              "muted": true,
+              "id": "no-match"
+            }
+          ]
+        },
+        {
+          "button": "Back to step {@step.n}",
+          "on": "back",
+          "primary": true,
+          "id": "back-to-step"
+        }
+      ],
+      "ingredient": [
+        {
+          "for": "/recipe/ingredients",
+          "where": {
+            "eq": [
+              "./name",
+              "@picked"
+            ]
+          },
+          "key": "./name",
+          "id": "picked-ingredient",
+          "each": [
+            {
+              "heading": "{./name}",
+              "level": 1,
+              "id": "picked-name"
+            },
+            {
+              "terms": [
+                [
+                  "Amount",
+                  "{./amount}"
+                ]
+              ],
+              "id": "picked-amount"
+            },
+            {
+              "list": "./uses",
+              "item": "Used in step {.}",
+              "id": "picked-uses"
+            }
+          ]
+        },
+        {
+          "action": "add_recipe_to_shopping_list",
+          "input": {
+            "recipe": "/recipe/id",
+            "servings": "/recipe/servings"
+          },
+          "id": "add-to-list"
+        },
+        {
+          "button": "Back to ingredients",
+          "on": "back",
+          "id": "back-to-list"
+        }
+      ]
+    },
+    "on": {
+      "next": [
+        {
+          "next": "step"
+        },
+        {
+          "stop": "timer"
+        }
+      ],
+      "prev": [
+        {
+          "prev": "step"
+        },
+        {
+          "stop": "timer"
+        }
+      ],
+      "startTimer": [
+        {
+          "start": "timer",
+          "seconds": "/recipe/steps/@step/seconds"
+        }
+      ],
+      "peekIngredients": [
+        {
+          "peek": "ingredients"
+        }
+      ],
+      "pick": [
+        {
+          "set": "picked",
+          "to": "$value"
+        },
+        {
+          "peek": "ingredient"
+        }
+      ],
+      "back": [
+        {
+          "back": true
+        }
+      ]
+    }
+  },
+  "script": [
+    {
+      "at": 1000
+    },
+    {
+      "at": 2000,
+      "press": {
+        "on": "next",
+        "from": "next"
+      }
+    },
+    {
+      "at": 3000,
+      "press": {
+        "on": "next",
+        "from": "next"
+      }
+    },
+    {
+      "at": 4000,
+      "press": {
+        "on": "startTimer",
+        "from": "start-timer"
+      }
+    },
+    {
+      "at": 5500,
+      "press": {
+        "on": "peekIngredients",
+        "from": "peek-ingredients",
+        "anchor": "instruction"
+      }
+    },
+    {
+      "at": 6500,
+      "press": {
+        "on": "$back"
+      }
+    },
+    {
+      "at": 7000,
+      "press": {
+        "on": "$back"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "run": {
+        "values": {
+          "step": 0,
+          "timer": null,
+          "query": "",
+          "picked": null
+        },
+        "stack": [
+          {
+            "view": "cook"
+          }
+        ]
+      },
+      "tree": {
+        "id": "surface",
+        "component": "Stack",
+        "props": {
+          "direction": "vertical",
+          "gap": "medium"
+        },
+        "children": [
+          {
+            "id": "cook",
+            "component": "Stack",
+            "props": {
+              "direction": "vertical",
+              "gap": "medium"
+            },
+            "children": [
+              {
+                "id": "cook.0",
+                "component": "Heading",
+                "props": {
+                  "text": "Lemon orzo",
+                  "level": 1
+                },
+                "children": []
+              },
+              {
+                "id": "position",
+                "component": "Badge",
+                "props": {
+                  "text": "Step 1 of 5",
+                  "tone": "neutral"
+                },
+                "children": []
+              },
+              {
+                "id": "instruction",
+                "component": "Text",
+                "props": {
+                  "text": "Bring a pan of salted water to the boil.",
+                  "tone": "default"
+                },
+                "children": []
+              },
+              {
+                "id": "timer-row",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": []
+              },
+              {
+                "id": "controls",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "next",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Next step",
+                      "event": "next",
+                      "emphasis": "primary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "peek-ingredients",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Ingredients",
+                      "event": "peekIngredients",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "surface": {
+        "query": "",
+        "picked": null
+      }
+    },
+    {
+      "run": {
+        "values": {
+          "step": 1,
+          "timer": null,
+          "query": "",
+          "picked": null
+        },
+        "stack": [
+          {
+            "view": "cook"
+          }
+        ]
+      },
+      "tree": {
+        "id": "surface",
+        "component": "Stack",
+        "props": {
+          "direction": "vertical",
+          "gap": "medium"
+        },
+        "children": [
+          {
+            "id": "cook",
+            "component": "Stack",
+            "props": {
+              "direction": "vertical",
+              "gap": "medium"
+            },
+            "children": [
+              {
+                "id": "cook.0",
+                "component": "Heading",
+                "props": {
+                  "text": "Lemon orzo",
+                  "level": 1
+                },
+                "children": []
+              },
+              {
+                "id": "position",
+                "component": "Badge",
+                "props": {
+                  "text": "Step 2 of 5",
+                  "tone": "neutral"
+                },
+                "children": []
+              },
+              {
+                "id": "instruction",
+                "component": "Text",
+                "props": {
+                  "text": "Melt the butter and soften the garlic.",
+                  "tone": "default"
+                },
+                "children": []
+              },
+              {
+                "id": "timer-row",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "start-timer",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Start 2:00 timer",
+                      "event": "startTimer",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "controls",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "prev",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Previous step",
+                      "event": "prev",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "next",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Next step",
+                      "event": "next",
+                      "emphasis": "primary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "peek-ingredients",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Ingredients",
+                      "event": "peekIngredients",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "surface": {
+        "query": "",
+        "picked": null
+      }
+    },
+    {
+      "run": {
+        "values": {
+          "step": 2,
+          "timer": null,
+          "query": "",
+          "picked": null
+        },
+        "stack": [
+          {
+            "view": "cook"
+          }
+        ]
+      },
+      "tree": {
+        "id": "surface",
+        "component": "Stack",
+        "props": {
+          "direction": "vertical",
+          "gap": "medium"
+        },
+        "children": [
+          {
+            "id": "cook",
+            "component": "Stack",
+            "props": {
+              "direction": "vertical",
+              "gap": "medium"
+            },
+            "children": [
+              {
+                "id": "cook.0",
+                "component": "Heading",
+                "props": {
+                  "text": "Lemon orzo",
+                  "level": 1
+                },
+                "children": []
+              },
+              {
+                "id": "position",
+                "component": "Badge",
+                "props": {
+                  "text": "Step 3 of 5",
+                  "tone": "neutral"
+                },
+                "children": []
+              },
+              {
+                "id": "instruction",
+                "component": "Text",
+                "props": {
+                  "text": "Toast the orzo, then add the stock a ladle at a time.",
+                  "tone": "default"
+                },
+                "children": []
+              },
+              {
+                "id": "timer-row",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "start-timer",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Start 10:00 timer",
+                      "event": "startTimer",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "controls",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "prev",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Previous step",
+                      "event": "prev",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "next",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Next step",
+                      "event": "next",
+                      "emphasis": "primary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "peek-ingredients",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Ingredients",
+                      "event": "peekIngredients",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "surface": {
+        "query": "",
+        "picked": null
+      }
+    },
+    {
+      "run": {
+        "values": {
+          "step": 2,
+          "timer": {
+            "endsAt": 604000
+          },
+          "query": "",
+          "picked": null
+        },
+        "stack": [
+          {
+            "view": "cook"
+          }
+        ]
+      },
+      "tree": {
+        "id": "surface",
+        "component": "Stack",
+        "props": {
+          "direction": "vertical",
+          "gap": "medium"
+        },
+        "children": [
+          {
+            "id": "cook",
+            "component": "Stack",
+            "props": {
+              "direction": "vertical",
+              "gap": "medium"
+            },
+            "children": [
+              {
+                "id": "cook.0",
+                "component": "Heading",
+                "props": {
+                  "text": "Lemon orzo",
+                  "level": 1
+                },
+                "children": []
+              },
+              {
+                "id": "position",
+                "component": "Badge",
+                "props": {
+                  "text": "Step 3 of 5",
+                  "tone": "neutral"
+                },
+                "children": []
+              },
+              {
+                "id": "instruction",
+                "component": "Text",
+                "props": {
+                  "text": "Toast the orzo, then add the stock a ladle at a time.",
+                  "tone": "default"
+                },
+                "children": []
+              },
+              {
+                "id": "timer-row",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "timer",
+                    "component": "Badge",
+                    "props": {
+                      "text": "10:00 left",
+                      "tone": "info"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "controls",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "prev",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Previous step",
+                      "event": "prev",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "next",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Next step",
+                      "event": "next",
+                      "emphasis": "primary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "peek-ingredients",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Ingredients",
+                      "event": "peekIngredients",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "surface": {
+        "query": "",
+        "picked": null
+      },
+      "wakeAt": 5000
+    },
+    {
+      "run": {
+        "values": {
+          "step": 2,
+          "timer": {
+            "endsAt": 604000
+          },
+          "query": "",
+          "picked": null
+        },
+        "stack": [
+          {
+            "view": "cook",
+            "focus": "peek-ingredients",
+            "anchor": "instruction"
+          },
+          {
+            "view": "ingredients"
+          }
+        ]
+      },
+      "tree": {
+        "id": "surface",
+        "component": "Stack",
+        "props": {
+          "direction": "vertical",
+          "gap": "medium"
+        },
+        "children": [
+          {
+            "id": "ingredients",
+            "component": "Stack",
+            "props": {
+              "direction": "vertical",
+              "gap": "medium"
+            },
+            "children": [
+              {
+                "id": "ingredients.0",
+                "component": "Heading",
+                "props": {
+                  "text": "Ingredients",
+                  "level": 1
+                },
+                "children": []
+              },
+              {
+                "id": "find",
+                "component": "TextField",
+                "props": {
+                  "label": "Find an ingredient",
+                  "value": "/@/query",
+                  "type": "text",
+                  "multiline": false
+                },
+                "children": []
+              },
+              {
+                "id": "pick.Orzo",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Orzo, 300 g",
+                  "event": "pick",
+                  "value": "Orzo",
+                  "emphasis": "secondary",
+                  "current": false
+                },
+                "children": []
+              },
+              {
+                "id": "pick.Butter",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Butter, 30 g",
+                  "event": "pick",
+                  "value": "Butter",
+                  "emphasis": "secondary",
+                  "current": false
+                },
+                "children": []
+              },
+              {
+                "id": "pick.Garlic",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Garlic, 2 cloves",
+                  "event": "pick",
+                  "value": "Garlic",
+                  "emphasis": "secondary",
+                  "current": false
+                },
+                "children": []
+              },
+              {
+                "id": "pick.Stock",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Stock, 750 ml",
+                  "event": "pick",
+                  "value": "Stock",
+                  "emphasis": "secondary",
+                  "current": false
+                },
+                "children": []
+              },
+              {
+                "id": "pick.Lemon",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Lemon, 2",
+                  "event": "pick",
+                  "value": "Lemon",
+                  "emphasis": "secondary",
+                  "current": false
+                },
+                "children": []
+              },
+              {
+                "id": "pick.Parmesan",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Parmesan, 40 g",
+                  "event": "pick",
+                  "value": "Parmesan",
+                  "emphasis": "secondary",
+                  "current": false
+                },
+                "children": []
+              },
+              {
+                "id": "pick.Lemon thyme",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Lemon thyme, 4 sprigs",
+                  "event": "pick",
+                  "value": "Lemon thyme",
+                  "emphasis": "secondary",
+                  "current": false
+                },
+                "children": []
+              },
+              {
+                "id": "back-to-step",
+                "component": "ViewButton",
+                "props": {
+                  "label": "Back to step 3",
+                  "event": "back",
+                  "emphasis": "primary",
+                  "current": false
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "surface": {
+        "query": "",
+        "picked": null
+      },
+      "wakeAt": 6000,
+      "focus": "ingredients"
+    },
+    {
+      "run": {
+        "values": {
+          "step": 2,
+          "timer": {
+            "endsAt": 604000
+          },
+          "query": "",
+          "picked": null
+        },
+        "stack": [
+          {
+            "view": "cook",
+            "focus": "peek-ingredients",
+            "anchor": "instruction"
+          }
+        ]
+      },
+      "tree": {
+        "id": "surface",
+        "component": "Stack",
+        "props": {
+          "direction": "vertical",
+          "gap": "medium"
+        },
+        "children": [
+          {
+            "id": "cook",
+            "component": "Stack",
+            "props": {
+              "direction": "vertical",
+              "gap": "medium"
+            },
+            "children": [
+              {
+                "id": "cook.0",
+                "component": "Heading",
+                "props": {
+                  "text": "Lemon orzo",
+                  "level": 1
+                },
+                "children": []
+              },
+              {
+                "id": "position",
+                "component": "Badge",
+                "props": {
+                  "text": "Step 3 of 5",
+                  "tone": "neutral"
+                },
+                "children": []
+              },
+              {
+                "id": "instruction",
+                "component": "Text",
+                "props": {
+                  "text": "Toast the orzo, then add the stock a ladle at a time.",
+                  "tone": "default"
+                },
+                "children": []
+              },
+              {
+                "id": "timer-row",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "timer",
+                    "component": "Badge",
+                    "props": {
+                      "text": "9:58 left",
+                      "tone": "info"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "controls",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "prev",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Previous step",
+                      "event": "prev",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "next",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Next step",
+                      "event": "next",
+                      "emphasis": "primary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "peek-ingredients",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Ingredients",
+                      "event": "peekIngredients",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "surface": {
+        "query": "",
+        "picked": null
+      },
+      "wakeAt": 7000,
+      "focus": "peek-ingredients",
+      "anchor": "instruction"
+    },
+    {
+      "run": {
+        "values": {
+          "step": 2,
+          "timer": {
+            "endsAt": 604000
+          },
+          "query": "",
+          "picked": null
+        },
+        "stack": [
+          {
+            "view": "cook",
+            "focus": "peek-ingredients",
+            "anchor": "instruction"
+          }
+        ]
+      },
+      "tree": {
+        "id": "surface",
+        "component": "Stack",
+        "props": {
+          "direction": "vertical",
+          "gap": "medium"
+        },
+        "children": [
+          {
+            "id": "cook",
+            "component": "Stack",
+            "props": {
+              "direction": "vertical",
+              "gap": "medium"
+            },
+            "children": [
+              {
+                "id": "cook.0",
+                "component": "Heading",
+                "props": {
+                  "text": "Lemon orzo",
+                  "level": 1
+                },
+                "children": []
+              },
+              {
+                "id": "position",
+                "component": "Badge",
+                "props": {
+                  "text": "Step 3 of 5",
+                  "tone": "neutral"
+                },
+                "children": []
+              },
+              {
+                "id": "instruction",
+                "component": "Text",
+                "props": {
+                  "text": "Toast the orzo, then add the stock a ladle at a time.",
+                  "tone": "default"
+                },
+                "children": []
+              },
+              {
+                "id": "timer-row",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "timer",
+                    "component": "Badge",
+                    "props": {
+                      "text": "9:57 left",
+                      "tone": "info"
+                    },
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "controls",
+                "component": "Stack",
+                "props": {
+                  "direction": "horizontal",
+                  "gap": "medium"
+                },
+                "children": [
+                  {
+                    "id": "prev",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Previous step",
+                      "event": "prev",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "next",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Next step",
+                      "event": "next",
+                      "emphasis": "primary",
+                      "current": false
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "peek-ingredients",
+                    "component": "ViewButton",
+                    "props": {
+                      "label": "Ingredients",
+                      "event": "peekIngredients",
+                      "emphasis": "secondary",
+                      "current": false
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "surface": {
+        "query": "",
+        "picked": null
+      },
+      "wakeAt": 8000
+    }
+  ]
+}

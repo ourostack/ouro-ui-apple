@@ -242,7 +242,44 @@
         "from": "standard/hx/same-screen.cases.json",
         "coreTag": "65555f64b7a5db528dd4abb10d88d35c6a239615",
         "sha256": "12b47a68e3180b57525d763c9de9be2a63fa1351e53a77e3560c5019f403fd7b"
+      },
+      "Tests/OuroA2UITests/Fluid/cases/cook-live-rearrange.json": {
+        "from": "standard/hx/fluid/cases/cook-live-rearrange.json",
+        "coreTag": "v1.15.0",
+        "sha256": "3354e3c073791ba51e865401674bef2dfe8c88ca4025e8c3e64ff281de5a34ac"
+      },
+      "Tests/OuroA2UITests/Fluid/cases/cook-peek-resume.json": {
+        "from": "standard/hx/fluid/cases/cook-peek-resume.json",
+        "coreTag": "v1.15.0",
+        "sha256": "7b288754848b49a0d38bc7fb517c6c981db93005493b56bfced86c6b6f2f9d8b"
+      },
+      "Tests/OuroA2UITests/Fluid/cases/cook-platform-back.json": {
+        "from": "standard/hx/fluid/cases/cook-platform-back.json",
+        "coreTag": "v1.15.0",
+        "sha256": "6eec280fc76affb17cfffd9110d9c935e25dd55655084044041f832bc07b90ad"
+      },
+      "Tests/OuroA2UITests/Fluid/cases/invalid-permissions.json": {
+        "from": "standard/hx/fluid/cases/invalid-permissions.json",
+        "coreTag": "v1.15.0",
+        "sha256": "529fdc36a8283e32f104dba8a7617b6d2ef5dceb79463eabb95fe5cb02f07b64"
+      },
+      "Tests/OuroA2UITests/Fluid/cases/invalid-unsupported.json": {
+        "from": "standard/hx/fluid/cases/invalid-unsupported.json",
+        "coreTag": "v1.15.0",
+        "sha256": "e918dbec8c3d7acb7c5b72f940ccea5b3ec9c41b234904ff41ef1af82fdffbe9"
+      },
+      "Tests/OuroA2UITests/Fluid/recipe.catalog.json": {
+        "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
+        "coreTag": "v1.15.0",
+        "sha256": "6f67d04ad38cfbfc1e947ba9a45eff4c984abe99b1be916c76f8c23a5d7a5289"
       }
+    }
+  },
+  "assets": {
+    "Sources/OuroA2UI/Resources/ouro-fluid.js": {
+      "coreTag": "v1.15.0",
+      "asset": "ouro-fluid.js",
+      "sha256": "ac5b7a2678ef647ef2c9f369080ebe1e1c9e01522684ddc03927c7c00bec574c"
     }
   }
 }

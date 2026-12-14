@@ -98,6 +98,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
   its validator, a button bound to the data model and a press; `ComposedTree.swift`) to Swift. `ComposedSurface` draws the tree and knows no format; `A2UISurface` is A2UI's entry point and
   only wraps a press in A2UI's message. Keep format code out of the tree view. A behaviour change starts in core; then vendor its catalogs and conformance cases into
   `Tests/OuroA2UITests/Conformance` and pin each in `core-provenance.json`'s `tree` (`from` is its path in core).
+- Ouro Fluid is core's own engine, never a Swift port: `OuroFluid.swift` runs `Sources/OuroA2UI/Resources/ouro-fluid.js` (core's `dist/composed/ouro-fluid.js`) in JavaScriptCore and only passes JSON in and out. Never edit the script: it is core's release asset `ouro-fluid.js`, pinned in `core-provenance.json`'s `assets` by tag and hash. To bump it, set the new tag and the hash from that release's `dist-manifest.json`, run `sh scripts/fetch-fluid-engine.sh`, and re-vendor the cases and their catalog into `Tests/OuroA2UITests/Fluid` (pinned in `tree`) from the same tag.
 - Every case must match core's `expect` byte for byte (`A2UIJSON` keeps key order and writes numbers as JavaScript
   does). Never edit a vendored case to make it pass.
 - A component joins only when core's catalog has it and web renders it too.

@@ -1,0 +1,164 @@
+{
+  "description": "Nothing a program can't do is skipped quietly: an unknown block, an unknown modifier, two blocks in one, a step on the wrong kind of state, a peek at a view the program lacks, an item outside a for, and $value outside an event are each a problem with its path.",
+  "catalog": "recipe.catalog.json",
+  "data": {
+    "recipe": {
+      "id": "rcp_lemon_orzo",
+      "title": "Lemon orzo",
+      "servings": 4,
+      "ingredients": [
+        {
+          "name": "Orzo",
+          "amount": "300 g",
+          "uses": [
+            3
+          ]
+        },
+        {
+          "name": "Butter",
+          "amount": "30 g",
+          "uses": [
+            2
+          ]
+        },
+        {
+          "name": "Garlic",
+          "amount": "2 cloves",
+          "uses": [
+            2
+          ]
+        },
+        {
+          "name": "Stock",
+          "amount": "750 ml",
+          "uses": [
+            3
+          ]
+        },
+        {
+          "name": "Lemon",
+          "amount": "2",
+          "uses": [
+            4
+          ]
+        },
+        {
+          "name": "Parmesan",
+          "amount": "40 g",
+          "uses": [
+            5
+          ]
+        },
+        {
+          "name": "Lemon thyme",
+          "amount": "4 sprigs",
+          "uses": [
+            5
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "text": "Bring a pan of salted water to the boil.",
+          "seconds": 0
+        },
+        {
+          "text": "Melt the butter and soften the garlic.",
+          "seconds": 120
+        },
+        {
+          "text": "Toast the orzo, then add the stock a ladle at a time.",
+          "seconds": 600
+        },
+        {
+          "text": "Stir in the lemon juice and zest.",
+          "seconds": 0
+        },
+        {
+          "text": "Fold in the parmesan and thyme, then rest.",
+          "seconds": 180
+        }
+      ]
+    }
+  },
+  "program": {
+    "fluid": 1,
+    "start": "cook",
+    "state": {
+      "step": {
+        "index": "/recipe/steps"
+      },
+      "done": {
+        "flag": false
+      }
+    },
+    "views": {
+      "cook": [
+        {
+          "chart": "/recipe/steps"
+        },
+        {
+          "heading": "Steps",
+          "size": "large"
+        },
+        {
+          "heading": "Steps",
+          "text": "All of them"
+        },
+        {
+          "text": "{./text}"
+        },
+        {
+          "text": "{$value}"
+        },
+        {
+          "button": "Done",
+          "on": "finish"
+        }
+      ]
+    },
+    "on": {
+      "finish": [
+        {
+          "next": "done"
+        },
+        {
+          "peek": "summary"
+        }
+      ]
+    }
+  },
+  "script": [],
+  "expect": {
+    "problems": [
+      {
+        "path": "/views/cook/0",
+        "message": "names no block; a block has one of card, column, row, heading, text, badge, image, list, terms, separator, alert, field, check, choose, button, action, part, for."
+      },
+      {
+        "path": "/views/cook/1/size",
+        "message": "heading has no size; it takes id, when, label, level."
+      },
+      {
+        "path": "/views/cook/2",
+        "message": "has heading and text; a block is one of them."
+      },
+      {
+        "path": "/views/cook/3/text",
+        "message": "\"./text\" names a list's item, which only a for block's each, where, sort and key read."
+      },
+      {
+        "path": "/views/cook/4/text",
+        "message": "\"$value\" is the value a press sends, which only an event's steps read."
+      },
+      {
+        "path": "/on/finish/0/next",
+        "message": "next works on an index state; \"done\" is a flag."
+      },
+      {
+        "path": "/on/finish/1/peek",
+        "message": "\"summary\" is not one of this program's views: cook."
+      }
+    ]
+  }
+}

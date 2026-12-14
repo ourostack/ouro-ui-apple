@@ -166,12 +166,15 @@ public struct A2UICatalog: Sendable {
     public let components: [(String, A2UIComponentSpec)]
     /// In the catalog's order.
     public let actions: [(String, A2UICatalogAction)]
+    /// The catalog as given, which Ouro Fluid's engine reads with core's own `loadCatalog`.
+    let json: A2UIJSON
 
     public init(json: A2UIJSON) throws {
         guard let id = json["catalogId"]?.string, let comps = json["components"]?.object else {
             throw A2UICatalogError(description: "not an A2UI catalog: it has no catalogId or components. Fix: pass a catalog ouro-a2ui wrote.")
         }
         catalogID = id
+        self.json = json
         let raw = json["metadata"]?["extensions"]?[A2UI.extensionKey]?["actions"]?.object ?? A2UIObject()
         // Each action's label and each field's label is a well-formed name, checked before the components, as core does.
         if let problem = Self.labelProblem(catalog: id, actions: raw) { throw problem }

@@ -65,6 +65,19 @@ import Testing
             "Tests/OuroHXTests/SameTreeTests.swift: SameTreeTests",
             "Examples/OuroHXGallery/UITests/SameTreeTests.swift: testEveryPageReadsTheSameTreeInEveryTheme",
         ],
+        "keyboard.operable": [
+            "Tests/OuroHXTests/FormAndNavigationTests.swift: arrowsSkipDisabledTabsAndWrap",
+            "Tests/OuroHXTests/ChatSurfaceTests.swift: arrowsStopAtTheEndsAndHomeAndEndJump",
+            "Tests/OuroHXTests/ChatSurfaceTests.swift: returnSendsAndShiftReturnStartsALine",
+            "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testEscapeClosesTheSheetTheDialogsAndTheSelect",
+        ],
+        "focus.order": [
+            "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testTheSheetAndTheDialogsReadTheirSpecsFocusOrder",
+            "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testTabAndShiftTabWalkTheFieldsInReadingOrder",
+        ],
+        "focus.returns": [
+            "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testFocusReturnsToWhatOpenedIt",
+        ],
     ]
 
     static var root: URL { URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() }

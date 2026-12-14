@@ -153,6 +153,9 @@ extension View {
     ///
     /// - The title names the sheet for VoiceOver and is its heading; `hideTitle` hides it visually only.
     /// - Its close button, at the top, is 44 points as drawn and named `closeLabel`, so VoiceOver users can always close it.
+    ///   VoiceOver reads it last, after the content and the actions, and Escape presses it (core's `focus.order` and
+    ///   `keyboard.operable`), unless a dialog presented inside the sheet is open. However the sheet closes, VoiceOver
+    ///   then goes back to the control that opened it (`focus.returns`).
     /// - Without `detents` the sheet fits its content (up to the screen); pass `[.medium, .large]` to let it rest
     ///   at half height and drag up.
     /// - iOS draws a sheet below full height at 96%, so controls inside are sized to 46 points (`ouroTouchTarget`);
@@ -208,16 +211,19 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     @Environment(\.ouroFoldPosture) private var posture
     /// The presentation, mirrored from `isPresented` so that under Reduce Motion it can change without animation.
     @State private var shown = false
+    @State private var focusReturn = OuroFocusReturn()
 
     func body(content: Content) -> some View {
         content
             .onAppear { shown = isPresented }
             .onChange(of: isPresented) { _, now in
+                if now { focusReturn.remember() }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
             .onChange(of: shown) { _, now in if isPresented != now { isPresented = now } }
-            .sheet(isPresented: $shown, onDismiss: onDismiss) {
+            // However it closed, focus goes back to what opened it once it has gone.
+            .sheet(isPresented: $shown, onDismiss: { focusReturn.restore(); onDismiss?() }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = false } }, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
@@ -280,6 +286,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         #endif
     }
     @State private var visible = false
+    /// Whether a dialog presented inside the sheet is open, which then takes Escape.
+    @State private var dialogOpen = false
 
     /// The title, description and close button.
     private var headerRow: some View {
@@ -318,6 +326,10 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             .buttonStyle(.ouroPress)
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
+            // Escape, or Command-period, closes it wherever focus is, or with none.
+            .keyboardShortcut(dialogOpen ? nil : .cancelAction)
+            // Drawn at the top, read last: after the content and the actions, as web's is.
+            .accessibilitySortPriority(-1)
             // The disc's edge 17 points in from the sheet's, where iOS 26 sets its own.
             .padding(.trailing, -4)
         }
@@ -439,6 +451,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     var body: some View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         layout
+        .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
         #if !os(macOS)
         // A container the audit helper can find; on macOS it would add a group VoiceOver has to enter, and nothing
         // there is scaled.

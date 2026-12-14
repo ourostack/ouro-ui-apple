@@ -153,6 +153,8 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
 
     private init(_ title: String?, description: String?, variant: OuroCardVariant, size: OuroCardSize,
                  onPress: (@MainActor () -> Void)?, media: AnyView?, content: Content, action: Action, footer: Footer) {
+        // A pressable card is one button, which its title names.
+        if onPress != nil, let title { OuroAccessibleName.check(title, as: "OuroCard's title") }
         self.title = title
         self.description = description
         self.variant = variant

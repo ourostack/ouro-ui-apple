@@ -126,6 +126,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
         @ViewBuilder actions: () -> Actions,
         @ViewBuilder attachments: () -> Attachments
     ) {
+        OuroAccessibleName.check(label, as: "OuroComposer's label")
         self.label = label
         self._text = text
         self.placeholder = placeholder

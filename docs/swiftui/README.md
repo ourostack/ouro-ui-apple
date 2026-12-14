@@ -50,6 +50,7 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
   action available to VoiceOver and keyboard users. Check large Dynamic Type, narrow windows, light and dark,
   Increase Contrast and touch targets. Component palette and claim tests and the gallery accessibility audits
   are described in [AGENTS.md](../../AGENTS.md#components).
+- Name every control in words a person can say, by core's accessible-name rule (`name.well-formed`). Ouro's components check their names where they are built; check a control of your own the same way with `OuroAccessibleName.check(_:visible:as:)`, and build a button that shows only an icon with `OuroButton(name:…)`.
 - Keep repeated body evaluation cheap: avoid synchronous I/O, decoding and costly sorting in `body`; compute or
   cache at an appropriate model boundary. Use stable IDs and lazy containers for genuinely large collections.
   Measure on the target renderer with Instruments and `FeelHitches`; do not assume a modifier is cheap or

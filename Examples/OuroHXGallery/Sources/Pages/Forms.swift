@@ -38,10 +38,12 @@ struct FormsPage: View {
                         .font(.body.monospacedDigit())
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    OuroButton("−", variant: .outline, size: .sm) { servings = max(1, servings - 1) }
-                        .accessibilityLabel("Decrease servings")
-                    OuroButton("+", variant: .outline, size: .sm) { servings = min(24, servings + 1) }
-                        .accessibilityLabel("Increase servings")
+                    OuroButton(name: "Decrease servings", variant: .outline, size: .sm) { servings = max(1, servings - 1) } label: {
+                        Image(systemName: "minus")
+                    }
+                    OuroButton(name: "Increase servings", variant: .outline, size: .sm) { servings = min(24, servings + 1) } label: {
+                        Image(systemName: "plus")
+                    }
                 }
                 .accessibilityElement(children: .contain)
             }

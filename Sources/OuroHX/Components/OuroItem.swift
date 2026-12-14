@@ -129,6 +129,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
         @ViewBuilder media: () -> Media,
         @ViewBuilder actions: () -> Actions
     ) {
+        if onPress != nil { OuroAccessibleName.check(title, as: "OuroItem's title") }
         self.title = title
         self.description = description
         self.variant = variant
@@ -319,6 +320,7 @@ public struct OuroItemGroup<Content: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     public init(_ label: String? = nil, variant: OuroItemGroupVariant = OuroItemMetrics.defaultGroupVariant, ordered: Bool = false, empty: String? = nil, @ViewBuilder content: () -> Content) {
+        if let label { OuroAccessibleName.check(label, as: "OuroItemGroup's label") }
         self.label = label
         self.variant = variant
         self.ordered = ordered
@@ -328,6 +330,7 @@ public struct OuroItemGroup<Content: View>: View {
 
     /// A group that shows a view, such as an ``OuroEmptyState``, when it has no rows.
     public init<Empty: View>(_ label: String? = nil, variant: OuroItemGroupVariant = OuroItemMetrics.defaultGroupVariant, ordered: Bool = false, @ViewBuilder content: () -> Content, @ViewBuilder empty: () -> Empty) {
+        if let label { OuroAccessibleName.check(label, as: "OuroItemGroup's label") }
         self.label = label
         self.variant = variant
         self.ordered = ordered

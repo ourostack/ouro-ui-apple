@@ -67,8 +67,9 @@ extension A2UI {
     /// Every problem in a stream of A2UI messages against a catalog: the envelope, each component and its props,
     /// every child id resolving, one root per surface, no cycles, and the action rules; then, for a stream that has
     /// none, each surface's tree within ``maxDepth`` components deep, ``maxNodes`` nodes and ``maxSize`` of data as it
-    /// resolves. A stream nested more than ``ComposedTree/maxNesting`` lists and objects deep has that one problem.
-    /// Empty means it renders.
+    /// resolves, and every problem the composed tree's validator finds in that tree, such as a name bound to data that
+    /// isn't one (Ouro HX's accessible-name rule). A stream nested more than ``ComposedTree/maxNesting`` lists and
+    /// objects deep has that one problem. Empty means it renders.
     public static func validate(_ messages: A2UIJSON, catalog cat: A2UICatalog) -> [A2UIProblem] {
         guard let list = messages.array else { return [A2UIProblem(path: "", message: "Send a list of A2UI messages.")] }
         // Checked first, as core checks it, so a stream nested past it has that one problem (ouro-ui-core#205).
@@ -182,11 +183,14 @@ extension A2UI {
         if !problems.isEmpty { return problems }
         // The tree each surface resolves to, with the data as the stream leaves it: a child two components share resolves
         // under each, so it can go deeper than the walk above counts, and a template over a list resolves once per item.
+        // It passes the composed tree's own validator, so a name bound to the data meets Ouro HX's accessible-name rule
+        // (name.well-formed) as a written one does.
         var applied = Ordered<A2UISurfaceState>()
         apply(list, to: &applied)
         for (surfaceId, s) in applied.pairs {
+            let tree: A2UINode?
             do throws(A2UIPastLimit) {
-                _ = try resolveWithinLimits(s, catalog: cat, label: nil)
+                tree = try resolveWithinLimits(s, catalog: cat, label: nil)
             } catch {
                 switch error {
                 case .tooDeep(let id):
@@ -194,6 +198,11 @@ extension A2UI {
                 case .tooBig(let rest):
                     problems.append(A2UIProblem(surfaceId: surfaceId, path: "", message: "Surface \(surfaceId) \(rest)"))
                 }
+                continue
+            }
+            guard let tree, let byId = surfaces[surfaceId] else { continue }
+            for p in ComposedTree.validate(tree.json, catalog: cat) {
+                problems.append(A2UIProblem(surfaceId: surfaceId, path: streamPath(tree, p.path, byId), message: p.message, refusal: p.refusal))
             }
         }
         return problems

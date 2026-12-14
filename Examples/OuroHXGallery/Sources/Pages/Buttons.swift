@@ -8,7 +8,7 @@ final class ButtonsGalleryPage: GalleryComponentPage {
     @MainActor override class var content: AnyView { AnyView(ButtonsPage()) }
 }
 
-/// Every tone in every variant, the sizes, the pill, glass, loading and disabled.
+/// Every tone in every variant, the sizes, the pill, glass, loading, disabled and icon only.
 struct ButtonsPage: View {
     @State private var saving = false
     @State private var presses = 0
@@ -60,6 +60,13 @@ struct ButtonsPage: View {
                 .accessibilityIdentifier("button.loading")
                 OuroButton("Unavailable", variant: .outline) {}.disabled(true)
                 OuroButton("Publish") {}.disabled(true)
+            }
+            // A button that shows only a symbol takes its name as a parameter it can't be built without (core claim
+            // `name.well-formed`), and VoiceOver and Voice Control use it.
+            Text("Icon only").font(.headline).accessibilityAddTraits(.isHeader)
+            FlowRow {
+                OuroButton(name: "Share recipe", variant: .outline) {} label: { Image(systemName: "square.and.arrow.up") }
+                OuroButton(name: "Close", variant: .plain) {} label: { Image(systemName: "xmark") }
             }
         }
         .task {

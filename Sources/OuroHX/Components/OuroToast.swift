@@ -8,6 +8,7 @@ public struct OuroToastAction: Sendable {
     public var handler: @MainActor @Sendable () -> Void
 
     public init(_ label: String, handler: @escaping @MainActor @Sendable () -> Void) {
+        OuroAccessibleName.check(label, as: "OuroToastAction's label")
         self.label = label
         self.handler = handler
     }
@@ -337,7 +338,10 @@ extension View {
     /// 44-point dismiss button named `closeLabel`. `label` names the region for VoiceOver, and `showAllLabel` names
     /// the region's action that lays a stack out, for Voice Control and Full Keyboard Access.
     public func ouroToaster(label: String = "Notifications", closeLabel: String = "Dismiss", showAllLabel: String = "Show all") -> some View {
-        modifier(OuroToasterModifier(label: label, closeLabel: closeLabel, showAllLabel: showAllLabel))
+        OuroAccessibleName.check(label, as: "ouroToaster's label")
+        OuroAccessibleName.check(closeLabel, as: "ouroToaster's closeLabel")
+        OuroAccessibleName.check(showAllLabel, as: "ouroToaster's showAllLabel")
+        return modifier(OuroToasterModifier(label: label, closeLabel: closeLabel, showAllLabel: showAllLabel))
     }
 }
 

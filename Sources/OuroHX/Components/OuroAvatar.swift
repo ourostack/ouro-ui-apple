@@ -259,6 +259,10 @@ public struct OuroAvatar: View {
         self.presence = shape == .square ? nil : presence
         self.presenceLabel = shape == .square ? nil : presenceLabel
         self.loadingLabel = loadingLabel
+        // The name VoiceOver says, unless the avatar is hidden from it (`alt: ""` and no presence).
+        if alt != "" || self.presence != nil {
+            OuroAccessibleName.check(OuroAvatarMetrics.spokenName(name: name, alt: alt, presence: self.presence, presenceLabel: self.presenceLabel, loadingLabel: loadingLabel), as: "OuroAvatar's spoken name")
+        }
     }
 
     public var body: some View {

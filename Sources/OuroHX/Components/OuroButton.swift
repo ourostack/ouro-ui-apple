@@ -390,6 +390,15 @@ private struct OuroHeldPressKey: EnvironmentKey {
     }
 }
 
+/// An ``OuroButton``'s name, given with a label of its own, as its accessibility label; nothing when its label is its
+/// title's words.
+private struct OuroButtonName: ViewModifier {
+    let name: String?
+    func body(content: Content) -> some View {
+        if let name { content.accessibilityLabel(Text(name)) } else { content }
+    }
+}
+
 private struct OuroLabelIfOwned: ViewModifier {
     let owned: Bool
     let iconFont: Font
@@ -411,13 +420,19 @@ extension ButtonStyle where Self == OuroButtonStyle {
 /// OuroButton("Save", systemImage: "checkmark", loading: saving) { save() }
 /// OuroButton("Delete", tone: .destructive, variant: .soft) { delete() }
 /// OuroButton("Add to list", variant: .glass, shape: .pill) { add() }
+/// OuroButton(name: "Close", variant: .plain, action: close) { Image(systemName: "xmark") }
 /// ```
 ///
-/// Its VoiceOver label is its title, with the button trait. `loading` shows a spinner in place of the label, keeps
-/// the width, disables the button and has VoiceOver say `loadingLabel`. `haptic` plays a moment on every press.
+/// Its VoiceOver label is its title, with the button trait; a button with a label of its own, which may show no words,
+/// is named by `name`. A title or name that breaks Ouro HX's accessible-name rule (``OuroAccessibleName``) fails an
+/// assertion in a debug build. `loading` shows a spinner in place of the label, keeps the width, disables the button
+/// and has VoiceOver say `loadingLabel`. `haptic` plays a moment on every press.
 public struct OuroButton<Label: View>: View {
     private let action: () -> Void
     private let label: Label
+    /// What VoiceOver says and Voice Control listens for, given with a label of the button's own; nil when the label is
+    /// the title's words.
+    private let name: String?
     private let style: OuroButtonStyle
     private let role: ButtonRole?
     private let loading: Bool
@@ -426,7 +441,31 @@ public struct OuroButton<Label: View>: View {
     private let haptic: OuroHapticMoment?
     @State private var presses = 0
 
-    /// A button with any label.
+    /// A button with any label, named `name`: what VoiceOver says and Voice Control listens for. A label may show no
+    /// words, such as a symbol, so the name is required: a few words saying what it does ("Close" for ×). When the label
+    /// shows words, the name starts with them, in their order, so a person using voice control can say what they see
+    /// (WCAG 2.5.3). A name that breaks Ouro HX's accessible-name rule fails an assertion in a debug build.
+    public init(
+        name: String,
+        tone: OuroTone = .primary,
+        variant: OuroButtonVariant = .solid,
+        size: OuroButtonSize = .md,
+        shape: OuroButtonShape = .rounded,
+        fullWidth: Bool = false,
+        role: ButtonRole? = nil,
+        loading: Bool = false,
+        loadingLabel: String = "Loading",
+        haptic: OuroHapticMoment? = nil,
+        action: @escaping () -> Void,
+        @ViewBuilder label: () -> Label
+    ) {
+        OuroAccessibleName.check(name, as: "OuroButton's name")
+        self.init(named: name, style: OuroButtonStyle(variant, tone: tone, size: size, shape: shape, fullWidth: fullWidth), role: role,
+                  loading: loading, loadingLabel: loadingLabel, haptic: haptic, action: action, label: label())
+    }
+
+    /// A button with any label and no name, which VoiceOver reads from the label's words, if it shows any.
+    @available(*, deprecated, message: "A label may show no words, so name the button: OuroButton(name: \"Close\", action: close) { Image(systemName: \"xmark\") }, or OuroButton(\"Save\") { save() } for one with words.")
     public init(
         tone: OuroTone = .primary,
         variant: OuroButtonVariant = .solid,
@@ -440,9 +479,16 @@ public struct OuroButton<Label: View>: View {
         action: @escaping () -> Void,
         @ViewBuilder label: () -> Label
     ) {
+        self.init(named: nil, style: OuroButtonStyle(variant, tone: tone, size: size, shape: shape, fullWidth: fullWidth), role: role,
+                  loading: loading, loadingLabel: loadingLabel, haptic: haptic, action: action, label: label())
+    }
+
+    private init(named name: String?, style: OuroButtonStyle, role: ButtonRole?, loading: Bool, loadingLabel: String,
+                 haptic: OuroHapticMoment?, action: @escaping () -> Void, label: Label) {
         self.action = action
-        self.label = label()
-        self.style = OuroButtonStyle(variant, tone: tone, size: size, shape: shape, fullWidth: fullWidth)
+        self.label = label
+        self.name = name
+        self.style = style
         self.role = role
         self.loading = loading
         self.loadingLabel = loadingLabel
@@ -463,6 +509,7 @@ public struct OuroButton<Label: View>: View {
         // Busy, not unavailable, unless something around the button disabled it anyway.
         .environment(\.ouroButtonLoading, loading && outerEnabled)
         .disabled(loading)
+        .modifier(OuroButtonName(name: name))
         .accessibilityValue(loading ? Text(loadingLabel) : Text(""))
         .sensoryFeedback(trigger: presses) { _, _ in haptic?.sensoryFeedback }
         .onChange(of: loading) { _, now in
@@ -472,7 +519,8 @@ public struct OuroButton<Label: View>: View {
 }
 
 extension OuroButton where Label == SwiftUI.Label<Text, Image> {
-    /// A button with a title and an SF Symbol before it. The symbol is decorative; VoiceOver says the title.
+    /// A button with a title and an SF Symbol before it. The symbol is decorative; VoiceOver says the title, which
+    /// fails an assertion in a debug build when it breaks Ouro HX's accessible-name rule.
     public init(
         _ title: String,
         systemImage: String,
@@ -487,14 +535,16 @@ extension OuroButton where Label == SwiftUI.Label<Text, Image> {
         haptic: OuroHapticMoment? = nil,
         action: @escaping () -> Void
     ) {
-        self.init(tone: tone, variant: variant, size: size, shape: shape, fullWidth: fullWidth, role: role, loading: loading, loadingLabel: loadingLabel, haptic: haptic, action: action) {
-            SwiftUI.Label(title, systemImage: systemImage)
-        }
+        OuroAccessibleName.check(title, as: "OuroButton's title")
+        self.init(named: nil, style: OuroButtonStyle(variant, tone: tone, size: size, shape: shape, fullWidth: fullWidth), role: role,
+                  loading: loading, loadingLabel: loadingLabel, haptic: haptic, action: action, label: SwiftUI.Label(title, systemImage: systemImage))
     }
 }
 
 extension OuroButton where Label == Text {
-    /// A button with a title.
+    /// A button with a title, which VoiceOver says and which fails an assertion in a debug build when it breaks Ouro HX's
+    /// accessible-name rule. A button that shows only a symbol, such as − or ×, takes its name instead:
+    /// ``init(name:tone:variant:size:shape:fullWidth:role:loading:loadingLabel:haptic:action:label:)``.
     public init(
         _ title: String,
         tone: OuroTone = .primary,
@@ -508,9 +558,9 @@ extension OuroButton where Label == Text {
         haptic: OuroHapticMoment? = nil,
         action: @escaping () -> Void
     ) {
-        self.init(tone: tone, variant: variant, size: size, shape: shape, fullWidth: fullWidth, role: role, loading: loading, loadingLabel: loadingLabel, haptic: haptic, action: action) {
-            Text(title)
-        }
+        OuroAccessibleName.check(title, as: "OuroButton's title")
+        self.init(named: nil, style: OuroButtonStyle(variant, tone: tone, size: size, shape: shape, fullWidth: fullWidth), role: role,
+                  loading: loading, loadingLabel: loadingLabel, haptic: haptic, action: action, label: Text(title))
     }
 }
 

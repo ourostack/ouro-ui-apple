@@ -176,7 +176,7 @@ struct A2UINodeView: View {
         case "TextField":
             A2UITextField(node: node, value: context.value(at: node.text("value")))
         case "Checkbox":
-            OuroCheckbox(node.text("label"), isOn: A2UIFields.bool(context.value(at: node.text("value"))), description: A2UIFields.hint(node))
+            OuroCheckbox(node.text("label"), named: node.props["@label"]?.string, isOn: A2UIFields.bool(context.value(at: node.text("value"))), description: A2UIFields.hint(node))
         case "Select":
             A2UISelect(node: node, value: context.value(at: node.text("value")))
         case "ActionButton":
@@ -367,7 +367,7 @@ struct A2UITextField: View {
     var body: some View {
         let number = node.text("type") == "number"
         let typed = $typed
-        OuroTextField(node.text("label"), text: Self.text(value, typed: typed, number: number), description: A2UIFields.hint(node))
+        OuroTextField(node.text("label"), named: node.props["@label"]?.string, text: Self.text(value, typed: typed, number: number), description: A2UIFields.hint(node))
             .composedInput(multiline: node.props["multiline"] == .bool(true), number: number)
             .onChange(of: value.wrappedValue) { _, stored in
                 if let t = typed.wrappedValue, A2UIFields.answer(t, number: number) != (stored ?? .null) { typed.wrappedValue = nil }
@@ -388,7 +388,7 @@ struct A2UISelect: View {
         var seen = Set<String>()
         let options = (node.props["options"]?.array ?? []).compactMap(\.string).filter { seen.insert($0).inserted }
         let selection = Binding<String>(get: { A2UI.text(value.wrappedValue) }, set: { value.wrappedValue = .string($0) })
-        let control = OuroSegmentedControl(node.text("label"), selection: selection, fullWidth: true, items: options.map { OuroSegment($0, value: $0) })
+        let control = OuroSegmentedControl(node.text("label"), named: node.props["@label"]?.string, selection: selection, fullWidth: true, items: options.map { OuroSegment($0, value: $0) })
         if let hint = A2UIFields.hint(node) {
             VStack(alignment: .leading, spacing: 6) {
                 control

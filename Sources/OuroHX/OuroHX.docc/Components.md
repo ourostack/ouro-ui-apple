@@ -81,9 +81,7 @@ struct SettingsScreen: View {
 
 ### What every component promises
 
-These are the eight claims in ouro-ui-core's [`standard/hx/components.md`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/components.md),
-vendored here as `OuroHXTesting`'s `components.claims.json`. `Tests/OuroHXTests/ClaimCoverageTests.swift` fails when a
-claim has no test here.
+These are the claims in ouro-ui-core's [`standard/hx/components.md`](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/components.md), vendored here as `OuroHXTesting`'s `components.claims.json`, and `name.well-formed`, which core added after the claim set vendored here. `Tests/OuroHXTests/ClaimCoverageTests.swift` fails when a claim has no test here.
 
 - **44-point targets** on a touch screen (`target.touch`): every size of ``OuroButton``, and every close, dismiss
   and action control. With a pointer, buttons step down to desktop density (28, 32 and 40 points).
@@ -92,6 +90,7 @@ claim has no test here.
   ``OuroAppearance``.
 - **VoiceOver names and traits** (`name.spoken`): titles are labels and headings, icons are decorative and hidden,
   close buttons are named ("Close", "Dismiss"; pass your own words to translate them).
+- **Well-formed names** (`name.well-formed`): each component checks every name VoiceOver speaks for it, its pictures and its options where it is built, with core's rule (``OuroAccessibleName``). A name is there, is one line, holds a letter or a number, holds no machine id, and includes the words the control shows. A debug build stops on a bad name and says whose it is, what is wrong and how to fix it; a release build checks nothing. A button that shows only a symbol can't be built without its name: `OuroButton(name: "Close") { close() } label: { Image(systemName: "xmark") }`.
 - **Large text wraps** (`text.reflows`): no label, title or message has a line limit; at the accessibility sizes an
   empty state's action spans the width and a toast's action moves under its words.
 - **Contrast** (`contrast.text`): every label reads at 5:1 on what is behind it in all six themes, light and dark,
@@ -117,6 +116,7 @@ What the components don't do for you, and how to match them:
 - **Your own text.** The components raise their text to 5:1 on whatever is behind it; a theme pair such as
   `mutedForeground` on `card` is not promised to reach that. Pass your own secondary text through
   ``OuroColor/readable(_:on:contrast:)`` with the environment's `colorSchemeContrast`.
+- **Names from data.** A component checks a name that comes from people's data too, such as a chat's title or a person's name, so a debug build stops on one that holds no words ("", "🎉"). Give such a name a fallback before it reaches the component: `OuroAccessibleName.problems(title).isEmpty ? title : "Untitled chat"`. Check a control of your own where you build it, with the words it shows: `OuroAccessibleName.check(name, visible: title, as: "RecipeRow's name")`.
 - **Choosing a theme.** Six, each light and dark: `.pearl`, white with Apple's blue, the neutral default; `.cookbook`,
   warm paper and toasted brown, for food and home; `.brass`, cream and deep leather brown; `.chart`, parchment and
   navy, for maps, data and planning; `.coral`, warm sand and coral red, dark on deep green; `.abyss`, pale aqua and
@@ -407,3 +407,4 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroAnnouncementPriority``
 - ``OuroAppearance``
 - ``OuroInput``
+- ``OuroAccessibleName``

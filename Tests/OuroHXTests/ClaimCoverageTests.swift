@@ -55,6 +55,12 @@ import Testing
     /// Claims core has merged but the vendored claim set doesn't hold yet, to the tests that already prove them. The
     /// pull request that vendors a claim set holding one moves it into `proofs`.
     static let ahead: [String: [String]] = [
+        "name.well-formed": [
+            "Tests/OuroHXTests/AccessibleNameTests.swift: AccessibleNameTests",
+            "Tests/OuroHXTests/ComponentNameTests.swift: ComponentNameTests",
+            "Tests/OuroA2UITests/ComposedNameTests.swift: ComposedNameTests",
+            "Tests/OuroA2UITests/ConformanceTests.swift: ConformanceTests",
+        ],
         "theme.same-tree": [
             "Tests/OuroHXTests/SameTreeTests.swift: SameTreeTests",
             "Examples/OuroHXGallery/UITests/SameTreeTests.swift: testEveryPageReadsTheSameTreeInEveryTheme",

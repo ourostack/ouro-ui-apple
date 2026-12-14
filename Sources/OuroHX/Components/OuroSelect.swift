@@ -8,6 +8,7 @@ public struct OuroSelectOption<Value: Hashable>: Identifiable {
     public var id: Value { value }
 
     public init(_ label: String, value: Value, disabled: Bool = false) {
+        OuroAccessibleName.check(label, as: "OuroSelectOption's label")
         self.value = value
         self.label = label
         self.disabled = disabled
@@ -73,6 +74,7 @@ public struct OuroSelect<Value: Hashable>: View {
         hideLabel: Bool = false,
         options: [OuroSelectOption<Value>]
     ) {
+        OuroAccessibleName.check(label, as: "OuroSelect's label")
         self.label = label
         self._selection = selection
         self.options = options

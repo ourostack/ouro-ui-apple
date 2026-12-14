@@ -140,6 +140,7 @@ public struct OuroSkeleton: View {
         shimmer: Bool = true,
         label: String = OuroLoadingMetrics.loadingLabel
     ) {
+        OuroAccessibleName.check(label, as: "OuroSkeleton's label")
         self.shape = shape
         self.lines = max(1, lines)
         self.count = max(1, count)
@@ -239,6 +240,7 @@ public struct OuroSpinner: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     public init(label: String = OuroLoadingMetrics.loadingLabel, size: OuroSpinnerSize = OuroLoadingMetrics.defaultSpinnerSize, tone: OuroTone? = nil) {
+        OuroAccessibleName.check(label, as: "OuroSpinner's label")
         self.label = label
         self.size = size
         self.tone = tone
@@ -296,6 +298,7 @@ public struct OuroProgress: View {
         showValue: Bool = false,
         indeterminateText: String = OuroLoadingMetrics.loadingLabel
     ) {
+        OuroAccessibleName.check(label, as: "OuroProgress's label")
         self.label = label
         self.value = value
         self.min = min

@@ -51,6 +51,7 @@ public struct OuroField<Content: View>: View {
         hideLabel: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
+        OuroAccessibleName.check(label, as: "OuroField's label")
         self.label = label
         self.description = description
         self.error = error

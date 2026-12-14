@@ -53,6 +53,7 @@ public struct OuroTableColumn<Row>: Identifiable {
     ///   - sortValue: What the column sorts by when that is not the words (an ISO date for "Yesterday"); numbers
     ///     within it sort as numbers.
     public init(_ header: String, key: String? = nil, align: OuroTableAlignment = .start, sortable: Bool = false, sortValue: ((Row) -> String)? = nil, text: @escaping (Row) -> String) {
+        if sortable { OuroAccessibleName.check(header, as: "OuroTableColumn's header") }
         self.key = key ?? header
         self.header = header
         self.align = align
@@ -180,6 +181,7 @@ public struct OuroTable<Row: Identifiable>: View {
         dense: Bool = false,
         hideCaption: Bool = false
     ) {
+        OuroAccessibleName.check(caption, as: "OuroTable's caption")
         self.caption = caption
         self.columns = columns
         self.rows = rows

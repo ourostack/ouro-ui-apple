@@ -129,8 +129,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Select the newest Xcode 27.2 or later
-        run: sh scripts/select-xcode.sh 27.2
+      # Exactly 27.2, not the newest: the tests load AppIntentsTesting from Xcode into the runner's macOS 27.0.1, and
+      # the image of 2026-12-16 added Xcode 27.3, whose AppIntentsTesting needs symbols that macOS lacks (OuroAXTests
+      # failed to dlopen, run 50639872139). Move to a newer Xcode when the image's macOS moves.
+      - name: Select Xcode 27.2
+        run: sh scripts/select-xcode.sh --exact 27.2
       # OURO_REQUIRE_HINGE turns a fenced-out hinge into a build error, so this SDK proves the hinge code compiles.
       - name: swift build
         run: swift build --build-tests -Xswiftc -DOURO_REQUIRE_HINGE

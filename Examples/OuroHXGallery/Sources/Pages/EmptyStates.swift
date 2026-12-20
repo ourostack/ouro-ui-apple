@@ -24,6 +24,8 @@ struct EmptyStatesPage: View {
                 }
             }
             OuroEmptyState("Nothing matches \u{201C}saffron\u{201D}", systemImage: "text.magnifyingglass", description: "Try fewer words, or check the spelling.")
+            // An app's own picture in the symbol's place: here a stack of plates drawn from shapes.
+            OuroEmptyState("The pantry is empty", media: Plates(), description: "Add what you have and we'll suggest what to cook.")
         }
         .frame(minHeight: 300, alignment: .top)
         .task {
@@ -35,5 +37,23 @@ struct EmptyStatesPage: View {
             OuroEmptyState("No recipes yet", systemImage: "books.vertical", description: "Start by creating your first recipe, or import one from the web.") {
                 OuroButton("Create recipe", systemImage: "plus") { toast("A fresh page, ready for a recipe", tone: .success) }
             }
+    }
+}
+
+/// A small drawing standing in for an app's own empty-state art.
+private struct Plates: View {
+    @Environment(\.ouroColors) private var c
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<3) { i in
+                Ellipse()
+                    .fill(i == 2 ? c.primary : c.muted)
+                    .overlay(Ellipse().strokeBorder(c.border, lineWidth: 1))
+                    .frame(width: 96 - CGFloat(i) * 18, height: 26 - CGFloat(i) * 4)
+                    .offset(y: CGFloat(-i) * 12)
+            }
+        }
+        .frame(width: 96, height: 56)
     }
 }

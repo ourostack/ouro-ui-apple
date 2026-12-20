@@ -159,7 +159,9 @@ is instead of jumping. The defaults are the designed version; options are for th
 - **An empty state** is open, like the system's `ContentUnavailableView`: a 60-point one-tone symbol (44
   inline, at most 80 at large text sizes) that bounces once as the state cascades in, line by line, 40 ms apart, semibold in the theme's secondary
   colour, so the title carries the state and an action the colour; a bold title and a line of description in a 340-point column. `variant: .outline` draws a dashed
-  edge, for a drop zone.
+  edge, for a drop zone. `media:` puts the app's own picture (a mascot, an illustration) where the symbol goes, as
+  web's `EmptyMedia` does: drawn at the size it gives itself, 16 points above the title, hidden from VoiceOver, rising
+  in first with no bounce.
 - **A banner** is a soft tint with a fine edge in its tone (two points of the full tone under Increase Contrast),
   16-point corners; its words
   are the page's own colours and the tone is in the wash and the icon. Give it

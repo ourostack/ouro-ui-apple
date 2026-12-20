@@ -108,6 +108,21 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(OuroEmptyStateMetrics.symbolSpacing == 6)
     }
 
+    /// An app's own media takes the symbol's place, with or without an action, and sits a little further from the
+    /// title than a symbol does.
+    @Test @MainActor func anEmptyStateTakesTheAppsOwnMedia() {
+        let withAction = OuroEmptyState("No pals yet", media: Circle().frame(width: 96, height: 96), description: "Share your link.") {
+            OuroButton("Share link") {}
+        }
+        let alone = OuroEmptyState("No pals yet", media: Image(systemName: "moon.zzz"))
+        let symbol = OuroEmptyState("No recipes yet", systemImage: "book")
+        #expect(withAction.hasMedia)
+        #expect(alone.hasMedia)
+        #expect(!symbol.hasMedia)
+        #expect(OuroEmptyStateMetrics.mediaSpacing == 16)
+        #expect(OuroEmptyStateMetrics.mediaSpacing > OuroEmptyStateMetrics.symbolSpacing)
+    }
+
     /// An empty state arrives in a short cascade: symbol, title, sentence, action, 40 ms apart, each rising 8 points.
     @Test func anEmptyStateArrivesInACascade() {
         #expect(OuroEmptyStateMetrics.arrivalRise == 8)

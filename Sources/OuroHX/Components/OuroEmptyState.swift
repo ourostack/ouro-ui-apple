@@ -38,11 +38,22 @@ public struct OuroEmptyStatePalette: Sendable {
 /// }
 /// ```
 ///
-/// The title is a VoiceOver heading; the icon is decorative and hidden from VoiceOver. Everything wraps at large text
+/// An app's own picture (a mascot, an illustration) takes the symbol's place through `media`, web's `EmptyMedia`:
+///
+/// ```swift
+/// OuroEmptyState("No pals yet", media: Image("PalSleepy").resizable().scaledToFit().frame(height: 120),
+///                description: "Share your link and your pals show up here.")
+/// ```
+///
+/// The media keeps the size you give it and rises in first; it gets no bounce, which only a symbol has.
+///
+/// The title is a VoiceOver heading; the icon or media is decorative and hidden from VoiceOver. Everything wraps at large text
 /// sizes, and at the accessibility sizes the action spans the width.
 public struct OuroEmptyState<Action: View>: View {
     private let title: String
     private let systemImage: String?
+    /// An app's own picture in the symbol's place. Type-erased so the slot adds no generic parameter to the type.
+    private let media: AnyView?
     private let description: String?
     private let alignment: OuroEmptyStateAlignment
     private let variant: OuroEmptyStateVariant
@@ -72,11 +83,34 @@ public struct OuroEmptyState<Action: View>: View {
     ) {
         self.title = title
         self.systemImage = systemImage
+        media = nil
         self.description = description
         self.alignment = alignment
         self.variant = variant
         self.action = action()
     }
+
+    /// An empty state with the app's own picture where the symbol goes, such as a mascot or an illustration. The
+    /// media is drawn at the size it gives itself and hidden from VoiceOver, like the symbol it replaces.
+    public init(
+        _ title: String,
+        media: some View,
+        description: String? = nil,
+        alignment: OuroEmptyStateAlignment = .center,
+        variant: OuroEmptyStateVariant = .plain,
+        @ViewBuilder action: () -> Action
+    ) {
+        self.title = title
+        systemImage = nil
+        self.media = AnyView(media)
+        self.description = description
+        self.alignment = alignment
+        self.variant = variant
+        self.action = action()
+    }
+
+    /// Whether it draws the app's own media rather than a symbol.
+    var hasMedia: Bool { media != nil }
 
     public var body: some View {
         let p = OuroEmptyStatePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
@@ -84,7 +118,12 @@ public struct OuroEmptyState<Action: View>: View {
         let horizontal: HorizontalAlignment = alignment == .center ? .center : .leading
         let text: TextAlignment = alignment == .center ? .center : .leading
         VStack(alignment: horizontal, spacing: 0) {
-            if let systemImage {
+            if let media {
+                media
+                    .padding(.bottom, OuroEmptyStateMetrics.mediaSpacing)
+                    .modifier(Rises(settled: settled, step: 0))
+                    .accessibilityHidden(true)
+            } else if let systemImage {
                 // A large symbol on the page, no well or tile around it, as in Apple's own empty states. It gives
                 // one small bounce as it arrives (not under Reduce Motion).
                 Image(systemName: systemImage)
@@ -167,6 +206,11 @@ extension OuroEmptyState where Action == EmptyView {
     public init(_ title: String, systemImage: String? = nil, description: String? = nil, alignment: OuroEmptyStateAlignment = .center, variant: OuroEmptyStateVariant = .plain) {
         self.init(title, systemImage: systemImage, description: description, alignment: alignment, variant: variant) { EmptyView() }
     }
+
+    /// An empty state with the app's own media and no action.
+    public init(_ title: String, media: some View, description: String? = nil, alignment: OuroEmptyStateAlignment = .center, variant: OuroEmptyStateVariant = .plain) {
+        self.init(title, media: media, description: description, alignment: alignment, variant: variant) { EmptyView() }
+    }
 }
 
 /// Metrics every ``OuroEmptyState`` shares, as data.
@@ -184,6 +228,9 @@ public enum OuroEmptyStateMetrics {
     public static let descriptionSpacing: CGFloat = 8
     /// The gap from the symbol to the title, which ties the symbol to its words.
     public static let symbolSpacing: CGFloat = 6
+    /// The gap from an app's own media to the title: wider than a symbol's, because a picture carries no side bearing
+    /// or built-in margin of its own.
+    public static let mediaSpacing: CGFloat = 16
     /// How far each line rises as it arrives.
     public static let arrivalRise: CGFloat = 8
     /// How long after the first line the `step`th one starts: 40 ms a step.

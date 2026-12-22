@@ -138,6 +138,20 @@
           ],
           "good" : "No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain.",
           "name" : "words are for people"
+        },
+        {
+          "calls" : [
+            "feel.clearOfChrome(ignoring:poses:)"
+          ],
+          "good" : "No words and no control sit under the clock, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself.",
+          "name" : "content keeps clear of the chrome"
+        },
+        {
+          "calls" : [
+            "feel.wordsAreWhole(ignoring:poses:)"
+          ],
+          "good" : "No text on screen is cut short with an ellipsis its own words don't have.",
+          "name" : "words are whole"
         }
       ],
       "id" : "canvas",

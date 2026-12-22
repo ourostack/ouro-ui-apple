@@ -237,10 +237,23 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page.",
         principle: .motion, calls: ["feel.beforeAfterOrVeil(_:veils:settle:)", "film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)"])
 
+    /// Content keeps clear of the chrome. From Poopalz on an iPhone Duo's cover screen, 2026-12-22: the clock over the
+    /// title bar, rows under the rail of tabs, and the + on a heading, all in the pictures of a tour that passed.
+    public static let clearOfChrome = FeelCheck(
+        name: "content keeps clear of the chrome",
+        good: "No words and no control sit under the clock, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself.",
+        principle: .canvas, calls: ["feel.clearOfChrome(ignoring:poses:)"])
+
+    /// Words are whole. From the same report, 2026-12-22: Ouro Feel had no check for text cut short.
+    public static let wordsAreWhole = FeelCheck(
+        name: "words are whole",
+        good: "No text on screen is cut short with an ellipsis its own words don't have.",
+        principle: .canvas, calls: ["feel.wordsAreWhole(ignoring:poses:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
         clearsTheFold, laysOutFresh, placeSurvivesTurns, landsInClearView, noticeGivesWay, landsOnItsOwn, targetsBigEnough,
-        beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople,
+        beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
     ]
 }

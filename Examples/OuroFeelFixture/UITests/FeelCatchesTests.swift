@@ -914,6 +914,31 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Content keeps clear of the chrome, which the check finds itself: the bug's + floats over the heading.
+    func testContentKeepsClearOfTheChrome() {
+        both("clear") { app, feel in
+            _ = app.staticTexts["clear.heading"].waitForExistence(timeout: 10)
+            let result = feel.clearOfChrome()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("\"clear.heading\" is under the floating control \"clear.add\"") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
+    /// Words are whole: the bug's name ends in an ellipsis; "Warming up…" has its own in both.
+    func testWordsAreWhole() {
+        both("whole") { app, feel in
+            _ = app.staticTexts["whole.name"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreWhole()
+            if isBugBuild(app) {
+                XCTAssertEqual(result.detections.count, 1, result.text)
+                XCTAssertTrue(result.detections.first?.what.contains("\"whole.name\" is cut short") == true, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
     /// page on the way; the fixed jump shows a plain veil, then the target.
     func testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump() {

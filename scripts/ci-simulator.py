@@ -5,6 +5,9 @@
     python3 -I scripts/ci-simulator.py wait <name> [s]   # wait for $UDID to finish booting (default 300 s)
     python3 -I scripts/ci-simulator.py --selftest
 
+OURO_SIM_DEVICE names the phone itself ("iPhone SE (3rd generation)"), or several to try in order, separated by |
+(feel-phones.yml runs an app on the whole lineup this way).
+
 `start` picks the newest iOS runtime the image already has (never one it would download) that is no newer than the
 selected Xcode's simulator SDK (an iPhone on iOS 27.2 beside Xcode 27.1 hung booting twice, spoonjoy-apple#218), creates the first iPhone
 it can on it, and boots it in a detached process that runs `simctl bootstatus -b` and records its exit code. It
@@ -39,7 +42,10 @@ FAMILIES = {"iPhone": DEVICES, "iPad": IPAD_DEVICES, "Duo": DUO_DEVICES}
 
 
 def devices(family=None):
-    """The device types to try, in order, for OURO_SIM_FAMILY (iPhone when unset)."""
+    """The device types to try, in order: OURO_SIM_DEVICE's, separated by |, or OURO_SIM_FAMILY's (iPhone when unset)."""
+    named = [d.strip() for d in os.environ.get("OURO_SIM_DEVICE", "").split("|") if d.strip()]
+    if family is None and named:
+        return named
     family = family if family is not None else os.environ.get("OURO_SIM_FAMILY", "iPhone")
     if family not in FAMILIES:
         raise SystemExit(f"ci-simulator: OURO_SIM_FAMILY={family!r}. Fix: iPhone, iPad or Duo.")
@@ -216,6 +222,10 @@ def checks():
         {"platform": "watchOS", "isAvailable": True, "version": "30.0", "identifier": "watchOS-30"},
     ]
     assert devices("iPhone") == DEVICES and devices("iPad") == IPAD_DEVICES and devices("Duo") == DUO_DEVICES, "the family picks the device types"
+    os.environ["OURO_SIM_DEVICE"] = "iPhone 18 Pro Max | iPhone 17 Pro Max"
+    assert devices() == ["iPhone 18 Pro Max", "iPhone 17 Pro Max"] and devices("Duo") == DUO_DEVICES, "a named phone comes first"
+    del os.environ["OURO_SIM_DEVICE"]
+    assert devices() == DEVICES, "no named phone, the family's"
     try:
         devices("ipad")
         raise AssertionError("an unknown family must fail")

@@ -120,6 +120,10 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   walk of every primary screen in every device posture it supports (iPhone Duo: closed, open in portrait, open on its
   side; iPad: portrait and landscape), and a reader runs it in every reading mode. An app without it is missing a
   check, not done. Gatefold build 39 shipped jank Feel could have caught, because it never linked it.
+- **Every iPhone app runs its Feel tests on the whole iPhone lineup, on every pull request,** by calling
+  `.github/workflows/feel-phones.yml`. Each primary screen runs `feel.clearOfChrome()` and `feel.wordsAreWhole()` there
+  and, in the app's Duo tour, on the closed Duo's cover. A tour that only takes pictures checks nothing: Poopalz's
+  photographed its own bug and passed (2026-12-22).
 - **A jank report is first a missing check.** Write the Feel check that would have caught it and see it fail; then the
   app's fix makes it pass. If no check covers the report, add one here, named for the invariant it holds rather than
   the bug, under the principle it serves (the guide's "Add a check": a `FeelCheck`, a judge in `OuroFeelCore` with a
@@ -133,7 +137,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights
     you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`);
-  - *the content is the canvas:* inside the window (`feel.insideWindow`, with `also:` for what you read, and
+  - *the content is the canvas:* content keeps clear of the chrome (`feel.clearOfChrome`), words are whole
+    (`feel.wordsAreWhole`), inside the window (`feel.insideWindow`, with `also:` for what you read, and
     `feel.uncovered` for chrome over the text or under the status bar), viewport holds still (`feel.viewportHolds`, with
     `scrolling:` for a pager), chrome floats over content (`feel.chromeFloats`), what you asked for lands in clear
     view (`feel.landsInClearView`), a notice gets out of the way (`feel.noticeGivesWay`), words keep a margin from the

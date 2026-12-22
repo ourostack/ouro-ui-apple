@@ -1,0 +1,184 @@
+#if canImport(XCTest) && (os(iOS) || os(macOS) || os(visionOS))
+import CoreGraphics
+public import OuroFeelCore
+public import XCTest
+
+extension OuroFeel {
+    /// Content keeps clear of the chrome (the content is the canvas): in each pose, no words and no control sit under
+    /// the status area, a rail of tabs or a control that floats over a scroll view, and no bar, row or card ends behind
+    /// the clock's column or the rail.
+    ///
+    /// It finds the chrome itself, on any screen shape: the clock and battery wherever the device puts them (on the
+    /// iPhone Duo's cover, a column at the top right), the system's bars, and every control outside a scroll view that
+    /// sits over one. Content in a scroll view may pass under a bar that runs across the window, never under the rest.
+    ///
+    /// Name in `ignoring`, by identifier or label, a control meant to float over what scrolls (a reader's glass
+    /// buttons), and judge it with ``chromeFloats(_:over:content:toEnd:poses:)`` instead.
+    public func clearOfChrome(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
+        var results: [FeelResult] = []
+        for pose in poses {
+            pose.apply(self)
+            results.append(clearOfChromeNow(ignoring: Set(ignoring), pose: pose.name))
+        }
+        #if os(iOS)
+        if poses.contains(where: { $0.orientation != nil }) { FeelPose.portrait.apply(self) }
+        #endif
+        var result = FeelClear.combine(results)
+        result.environment = environment
+        return result
+    }
+
+    func clearOfChromeNow(ignoring: Set<String>, pose: String) -> FeelResult {
+        guard let root = try? app.snapshot() else {
+            return FeelClear.check(content: [], chrome: [], window: .zero, statusRead: false, pose: pose)
+        }
+        let window = Self.mainWindow(root)
+        let read = Self.chromeAndContent(root, window: window, ignoring: ignoring)
+        var chrome = read.chrome
+        var statusRead = true, note: FeelFinding?
+        #if os(iOS)
+        switch statusArea(window: window) {
+        case .at(let frame): chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
+        case .hidden: note = .note("no status area was on screen in \(pose)")
+        case .unread: statusRead = false
+        }
+        #endif
+        let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
+        var result = FeelClear.check(content: read.content, chrome: chrome, strips: strips(beside: sides, window: window),
+                                     window: window, statusRead: statusRead, pose: pose)
+        if let note { result.findings.append(note) }
+        return result
+    }
+
+    static let barTypes: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar]
+
+    /// Every piece of the app's chrome, and every word and control that is not chrome, from one snapshot.
+    static func chromeAndContent(_ root: any XCUIElementSnapshot, window: CGRect, ignoring: Set<String>)
+        -> (chrome: [FeelChrome], content: [FeelElement]) {
+        var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = []
+        func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, across: Bool) {
+            let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
+            if type == .keyboard || type == .statusBar || ignoring.contains(identifier) || ignoring.contains(label) { return }
+            if barTypes.contains(type) {
+                if let drawn = drawnFrame(node, window: window) { chrome.append(FeelChrome(kind: .bar, key: key(node), frame: drawn)) }
+                return
+            }
+            let isScroll = scrollTypes.contains(type)
+            if isScroll, scroll == nil { scrolls.append(frame) }
+            // A cell is as wide as its list, with its words inset: its words are judged, not its frame.
+            let isControl = controlTypes.contains(type) && type != .cell
+            if isControl || (type == .staticText && !label.isEmpty) {
+                let middle = CGPoint(x: frame.midX, y: frame.midY)
+                // Drawn after a scroll view and over it, but not in it.
+                if isControl, scroll == nil, scrolls.contains(where: { $0.contains(middle) }) {
+                    chrome.append(FeelChrome(kind: .floating, key: key(node), frame: frame))
+                } else {
+                    content.append(FeelElement(key: key(node), type: isControl ? name(type) : "text", frame: frame,
+                                               scroll: scroll, scrollsHorizontally: across))
+                }
+                return
+            }
+            for child in node.children {
+                walk(child, scroll: scroll ?? (isScroll ? frame : nil), across: across || (isScroll && sideways(node)))
+            }
+        }
+        // The app's own window only: the keyboard's and other helper windows lie over the whole screen.
+        let main = root.children.first { $0.elementType == .window && $0.frame == window } ?? root
+        walk(main, scroll: nil, across: false)
+        return (chrome, content)
+    }
+
+    /// Where a bar is drawn. The rail of tabs on the iPhone Duo's cover is a toolbar whose frame is the whole screen, so
+    /// a bar that claims most of the window is measured by the controls in it; nil when it holds none.
+    static func drawnFrame(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
+        let frame = bar.frame
+        if frame.width * frame.height < window.width * window.height * 0.4 { return frame.isEmpty ? nil : frame }
+        var drawn: CGRect?
+        func walk(_ node: any XCUIElementSnapshot) {
+            let type = node.elementType, at = node.frame
+            if controlTypes.contains(type), !at.isEmpty { drawn = drawn?.union(at) ?? at }
+            for child in node.children { walk(child) }
+        }
+        walk(bar)
+        return drawn
+    }
+
+    #if os(iOS)
+    enum StatusArea { case at(CGRect), hidden, unread }
+
+    /// Where the clock and battery are drawn. SpringBoard holds a status bar for every display, and on the iPhone Duo's
+    /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts.
+    func statusArea(window: CGRect) -> StatusArea {
+        var others = false
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            guard let root = try? owner.snapshot() else { continue }
+            var bars: [any XCUIElementSnapshot] = []
+            func find(_ node: any XCUIElementSnapshot) {
+                if node.elementType == .statusBar { bars.append(node); return }
+                for child in node.children { find(child) }
+            }
+            find(root)
+            for bar in bars {
+                let frame = bar.frame
+                guard let parts = Self.parts(bar, window: window) else { continue }
+                guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
+                else { others = true; continue }
+                return .at(frame.height < window.height * 0.2 ? frame : parts)
+            }
+        }
+        // Turned on its side an iPhone hides its status bar, while SpringBoard keeps the upright one's frame.
+        return others && window.height >= window.width ? .unread : .hidden
+    }
+
+    /// The space the parts of a status bar take: its clock, battery and signal, not the containers around them.
+    static func parts(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
+        var found: CGRect?
+        func walk(_ node: any XCUIElementSnapshot) {
+            let type = node.elementType, frame = node.frame, children = node.children
+            if type == .staticText || type == .image || children.isEmpty, !frame.isEmpty,
+               frame.width * frame.height < window.width * window.height * 0.1 {
+                found = found?.union(frame) ?? frame
+            }
+            for child in children { walk(child) }
+        }
+        for child in bar.children { walk(child) }
+        return found
+    }
+    #endif
+
+    /// The colours down the screen between each piece and the screen's nearer side, from one picture.
+    func strips(beside pieces: [FeelChrome], window: CGRect) -> [FeelStrip] {
+        #if os(iOS)
+        guard !pieces.isEmpty, window.width > 0, let picture = app.screenshot().image.cgImage else { return [] }
+        let scale = CGFloat(picture.width) / window.width
+        return pieces.compactMap { piece in
+            let right = window.maxX - piece.frame.maxX, left = piece.frame.minX - window.minX
+            // Too close to the side to see past it.
+            guard max(min(right, left), 0) >= 4 else { return nil }
+            let x = right <= left ? window.maxX - right / 2 : window.minX + left / 2
+            // The screen's corners are round, and the picture is black there.
+            let top = max(piece.frame.minY, window.minY + 30), bottom = min(piece.frame.maxY, window.maxY - 30)
+            guard bottom - top > CGFloat(2 * 6) else { return nil }
+            let height = picture.height
+            var pixels = [UInt8](repeating: 0, count: height * 4)
+            guard let column = picture.cropping(to: CGRect(x: ((x - window.minX) * scale).rounded(), y: 0, width: 1, height: CGFloat(height))) else { return nil }
+            let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+                guard let context = CGContext(data: buffer.baseAddress, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                else { return false }
+                context.draw(column, in: CGRect(x: 0, y: 0, width: 1, height: height))
+                return true
+            }
+            guard drawn else { return nil }
+            let colours = stride(from: top, to: bottom, by: 1).map { y -> [UInt8] in
+                let row = min(max(Int((y - window.minY) * scale), 0), height - 1) * 4
+                return Array(pixels[row..<(row + 3)])
+            }
+            return FeelStrip(chrome: piece, top: top, colours: colours)
+        }
+        #else
+        return []
+        #endif
+    }
+}
+#endif

@@ -66,6 +66,12 @@ if [ "$platform" = "ios" ]; then
   runtime_id="$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; v=sys.argv[1]; rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable") and (r["version"]==v or r["version"].startswith(v+"."))]; print(rs[-1]["identifier"] if rs else "")' "$runtime")"
   type_id="$(xcrun simctl list devicetypes -j | python3 -I -c 'import json,sys; n=sys.argv[1]; ts=[t for t in json.load(sys.stdin)["devicetypes"] if t["name"]==n]; print(ts[0]["identifier"] if ts else "")' "$device_type")"
   [ -n "$runtime_id" ] && [ -n "$type_id" ] || { echo "xray-probe: no iOS $runtime runtime or no $device_type device type" >&2; xcrun simctl list runtimes >&2; exit 1; }
+  # Built before the simulator exists: beside one still settling after its first boot, this build took 28 minutes
+  # instead of one, and the step ran out of time (#359).
+  derived="$here/.build/xray-probe-ios"
+  xcodebuild build-for-testing -project "$here/Templates/XrayProbe/XrayProbe.xcodeproj" -scheme XrayProbe-iOS \
+    -destination "generic/platform=iOS Simulator" ARCHS="$(uname -m)" -derivedDataPath "$derived" > "$out/probe-build.log" 2>&1 \
+    || { echo "xray-probe: the probe did not build (see probe-build.log)" >&2; grep -E "error:" "$out/probe-build.log" | head -20 >&2; exit 1; }
   udid="$(xcrun simctl create "ouro-ax-xray-$$" "$type_id" "$runtime_id")"
   echo "simulator $udid ($device_type, $runtime_id)"
   trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true' EXIT
@@ -134,8 +140,7 @@ VARS
     TEST_RUNNER_OURO_AX_PLAN="$plan" TEST_RUNNER_OURO_AX_DISPOSABLE="$([ -n "$disposable" ] && echo 1 || echo 0)" TEST_RUNNER_OURO_AX_RAN_ON="iOS $runtime Simulator ($device_type), $(head -1 "$out/xcode.txt")" \
       TEST_RUNNER_OURO_AX_APP_ENV="$app_env_json" \
       sh "$here/scripts/ci-quiet-watch.sh" "$probe_quiet" "$1" \
-      xcodebuild test -project "$here/Templates/XrayProbe/XrayProbe.xcodeproj" -scheme XrayProbe-iOS -destination "id=$udid" -retry-tests-on-failure -test-iterations 2 \
-      -derivedDataPath "$here/.build/xray-probe-ios"
+      xcodebuild test-without-building -xctestrun "$(ls -t "$derived"/Build/Products/*.xctestrun | head -1)" -destination "id=$udid" -retry-tests-on-failure -test-iterations 2
   }
   # A probe whose log goes quiet this long is stopped: after SpringBoard crashed during its launch, one hung with no
   # output until the step's limit (#207). The longest quiet gap in passing probe logs was 257 s.

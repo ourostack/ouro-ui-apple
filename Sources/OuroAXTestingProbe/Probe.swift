@@ -18,6 +18,8 @@ public enum XrayProbe {
     public static let disposableVariable = "OURO_AX_DISPOSABLE"
     /// How long the Spotlight read waits for the index to catch up before it reports none, in seconds.
     static let spotlightPatience = 60
+    /// How long the probe waits for App Intents to know an app that was just installed, in seconds.
+    static let registrationPatience = 180
 
     /// The plan from the environment, or nil when there is none.
     public static func planFromEnvironment(_ environment: [String: String] = ProcessInfo.processInfo.environment) throws -> AXXray.ProbePlan? {
@@ -30,11 +32,28 @@ public enum XrayProbe {
         return localized.isEmpty ? String(describing: error) : localized
     }
 
+    /// Waits until App Intents knows the app. The system registers an app some time after its install, and until then
+    /// every query throws "<bundle id> is not present" (`unknownApplication`), which says nothing about the app.
+    static func waitUntilRegistered(_ probe: () async throws -> Void) async {
+        var waited = 0
+        while waited < registrationPatience {
+            do { return try await probe() } catch {
+                guard describe(error).contains("is not present") || "\(error)".contains("unknownApplication") else { return }
+            }
+            print("ouro-ax: App Intents doesn't know the app yet, after \(waited) s")
+            try? await Task.sleep(for: .seconds(5))
+            waited += 5
+        }
+    }
+
     /// Runs the plan. Every entity probe is a read. Refusal runs happen only when `refusalsAllowed`, and give each
     /// intent entity references made up so nothing can match them.
     public static func run(_ plan: AXXray.ProbePlan, ranOn: String, refusalsAllowed: Bool) async -> AXXray.ProbeResult {
         let defs = IntentDefinitions(bundleIdentifier: plan.bundleIdentifier)
         var steps: [AXXray.ProbeResult.Step] = []
+        if let first = plan.entities.first {
+            await waitUntilRegistered { _ = try await defs.entities[first.typeName].suggestedEntities() }
+        }
         for e in plan.entities {
             let def = defs.entities[e.typeName]
             var seen: [AnyAppEntity] = []

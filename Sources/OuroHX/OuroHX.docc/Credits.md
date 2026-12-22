@@ -8,7 +8,7 @@ Ouro HX for Apple was pulled out of two apps that shipped it first:
 
 - [Spoonjoy](https://github.com/spoonjoy/spoonjoy-apple): motion and Reduce Motion, the haptic table, WCAG contrast,
   the tabletop layout and fold choice, and the Duo request-file protocol (in OuroHXTesting).
-- [Gatefold](https://github.com/ourostack/gatefold): the four-way adaptive colour, readable labels, the book spread,
+- [Anyhoo](https://github.com/ourostack/anyhoo): the four-way adaptive colour, readable labels, the book spread,
   the hinge observer and spine shadow.
 - Both: the glass and pill buttons, the empty state and the banner (<doc:Components> says which piece came
   from where).

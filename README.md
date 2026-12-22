@@ -403,6 +403,6 @@ person is first a missing check: write the check that would have caught it, see 
 
 Read [AGENTS.md](AGENTS.md): where core lives, how a token bump works, and why names match web. Decisions are in
 [docs/decisions](docs/decisions). Credit where it's due: most of this grew up in
-[Spoonjoy](https://github.com/spoonjoy/spoonjoy-apple) and [Gatefold](https://github.com/ourostack/gatefold) first.
+[Spoonjoy](https://github.com/spoonjoy/spoonjoy-apple) and [Anyhoo](https://github.com/ourostack/anyhoo) first.
 
 MIT, © 2026 Ari Mendelow.

@@ -1,0 +1,201 @@
+name: Duo tour (reusable)
+
+# An app's UI tests on an iPhone Duo simulator whose hinge really moves. It boots an iPhone Duo, builds the app's
+# tests, opens Xcode's Device Hub and runs `ouro-devicehub serve`, which answers what the tests ask through
+# OuroDuoHinge (OuroHXTesting): fold, open, half-open, turn, and photograph every display. The tests choose the
+# poses; this workflow only gives them a Duo that obeys. Our own gallery's fold tests run through it (ci.yml), and
+# an app's own CI calls it for itself:
+#
+#   jobs:
+#     duo:
+#       uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main   # or the first release that carries it
+#       with:
+#         name: Poopalz
+#         project: Poopalz.xcodeproj
+#         scheme: Poopalz
+#         only-testing: PoopalzUITests/DuoJourneys
+#
+# In the test:
+#
+#   let hinge = try OuroDuoHinge()          // reads TEST_RUNNER_OURO_DUO_POSTURE_DIR, which this workflow sets
+#   try hinge.set(.partiallyOpen)           // a tabletop or a book, by how the Duo is turned
+#   try hinge.rotateRight()
+#   try hinge.shot("cook-mode-tabletop")    // shots/cook-mode-tabletop.png, in the run's artifact
+#
+# A test that is skipped fails the run: a skip means the hinge never reached it, so nothing was folded.
+# It drives Device Hub's window on the billed xcode-27 runner, the only one with the iPhone Duo, so call it on main,
+# on releases and on demand, not on every pull request.
+on:
+  workflow_call:
+    inputs:
+      name: { description: "The app's name, in the job's name and the artifact's.", type: string, required: true }
+      scheme: { description: "The scheme whose UI tests run.", type: string, required: true }
+      project: { description: "Path of the .xcodeproj, from the app's checkout. Give this or workspace.", type: string, default: "" }
+      workspace: { description: "Path of the .xcworkspace, from the app's checkout. Give this or project.", type: string, default: "" }
+      only-testing: { description: "The tests to run, as xcodebuild's -only-testing takes them, separated by spaces or new lines: Target, Target/Class or Target/Class/test.", type: string, required: true }
+      configuration: { description: "Build configuration.", type: string, default: "Debug" }
+      prepare: { description: "Shell, run in the app's checkout before the build: generate the project, install what the build needs.", type: string, default: "" }
+      build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
+      test-environment: { description: "Lines of NAME=value the tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret: a caller's secrets do not reach here.", type: string, default: "" }
+      after: { description: "Shell, run in the app's checkout after the tests whether they passed or not, with UDID (the Duo), HUB (ouro-devicehub) and DUO_DIR (the request folder, with shots/) set: take the store's pictures, or check what the tests left.", type: string, default: "" }
+      variable: { description: "The environment variable the tests read the request folder from, as given to OuroDuoHinge(variable:).", type: string, default: "OURO_DUO_POSTURE_DIR" }
+      app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
+      app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
+      tooling-ref: { description: "Ref of ouro-ui-apple whose ouro-devicehub and simulator script run.", type: string, default: "main" }
+      xcode: { description: "Xcode version (major.minor). The iPhone Duo and the hinge APIs come with 27.1.", type: string, default: "27.1" }
+      timeout-minutes: { description: "The whole job's limit.", type: number, default: 60 }
+      report-only: { description: "True for a probe: a failure is reported in the job and its summary, and the run still ends green.", type: boolean, default: false }
+
+permissions:
+  contents: read
+
+jobs:
+  duo-tour:
+    name: ${{ inputs.name }} on an iPhone Duo, folded (xcode-27, Xcode ${{ inputs.xcode }})
+    runs-on: xcode-27
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    continue-on-error: ${{ inputs.report-only }}
+    env:
+      OURO_SIM_FAMILY: Duo
+      XCODE_VERSION: ${{ inputs.xcode }}
+      APP_NAME: ${{ inputs.name }}
+      PROJECT: ${{ inputs.project }}
+      WORKSPACE: ${{ inputs.workspace }}
+      SCHEME: ${{ inputs.scheme }}
+      CONFIGURATION: ${{ inputs.configuration }}
+      ONLY_TESTING: ${{ inputs.only-testing }}
+      BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
+      TEST_ENVIRONMENT: ${{ inputs.test-environment }}
+      DUO_VARIABLE: ${{ inputs.variable }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ourostack/ouro-ui-apple
+          ref: ${{ inputs.tooling-ref }}
+          path: tooling
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.app-repo || github.repository }}
+          ref: ${{ inputs.app-ref }}
+          path: app
+          persist-credentials: false
+      - name: Read the inputs
+        run: |
+          set -eu
+          if [ -n "$PROJECT" ] && [ -n "$WORKSPACE" ]; then echo "::error::Give project or workspace, not both."; exit 1; fi
+          if [ -z "$PROJECT" ] && [ -z "$WORKSPACE" ]; then echo "::error::Give project (a .xcodeproj) or workspace (a .xcworkspace), as a path from the app's checkout."; exit 1; fi
+          if [ -n "$PROJECT" ]; then echo "CONTAINER=-project" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$PROJECT" >> "$GITHUB_ENV"; fi
+          if [ -n "$WORKSPACE" ]; then echo "CONTAINER=-workspace" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$WORKSPACE" >> "$GITHUB_ENV"; fi
+          if [ -z "$(printf '%s' "$ONLY_TESTING" | tr -d '[:space:]')" ]; then echo "::error::only-testing is empty: name the UI tests that fold the Duo, such as MyAppUITests/DuoJourneys."; exit 1; fi
+          echo "DUO_DIR=$RUNNER_TEMP/duo" >> "$GITHUB_ENV"
+          echo "DERIVED=$RUNNER_TEMP/duo-build" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/duo" "$RUNNER_TEMP/duo-out"
+      - name: Use Xcode ${{ inputs.xcode }} for this job only
+        run: |
+          set -eu
+          for app in /Applications/Xcode_*.app; do
+            v="$(defaults read "$app/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)"
+            if [ "$v" = "$XCODE_VERSION" ] || [ "$v" = "$XCODE_VERSION.0" ]; then echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"; echo "Using $app ($v)"; exit 0; fi
+          done
+          echo "::error::No Xcode $XCODE_VERSION on this runner. It has:"; ls -d /Applications/Xcode_*.app; exit 1
+      - name: An iPhone Duo, booting while the app builds
+        working-directory: tooling
+        run: |
+          set -eu
+          python3 -I scripts/ci-simulator.py start ouro-duo-tour
+      - name: Prepare the app
+        if: inputs.prepare != ''
+        working-directory: app
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -eo pipefail -c "$PREPARE"
+      - name: Build the app's tests
+        working-directory: app
+        run: |
+          set -eo pipefail
+          set --
+          while IFS= read -r argument; do
+            if [ -n "$argument" ]; then set -- "$@" "$argument"; fi
+          done <<EOF
+          $BUILD_ARGUMENTS
+          EOF
+          xcodebuild build-for-testing "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO \
+            "$@" > "$RUNNER_TEMP/duo-out/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/duo-out/build.log"; exit 1; }
+          tail -5 "$RUNNER_TEMP/duo-out/build.log"
+      - name: Build ouro-devicehub
+        working-directory: tooling
+        run: |
+          set -eo pipefail
+          swift build -c release --product ouro-devicehub
+          echo "HUB=$(swift build -c release --show-bin-path)/ouro-devicehub" >> "$GITHUB_ENV"
+      - name: The iPhone Duo finished booting
+        timeout-minutes: 16
+        working-directory: tooling
+        run: python3 -I scripts/ci-simulator.py wait ouro-duo-tour 240
+      - name: Open Device Hub
+        run: |
+          set -eu
+          open -a "$(xcode-select -p)/../Applications/DeviceHub.app"
+          sleep 20
+          "$HUB" dump
+      - name: The app's tests, the hinge moved by Device Hub
+        id: tests
+        working-directory: app
+        run: |
+          # The step decides its own exit code at the end, so a grep that finds nothing must not end it early.
+          set +e +o pipefail -u
+          "$HUB" serve "$DUO_DIR" > "$RUNNER_TEMP/duo-out/devicehub.log" 2>&1 &
+          serve=$!
+          # xcodebuild hands a test only the variables that start TEST_RUNNER_, with the prefix taken off.
+          export "TEST_RUNNER_$DUO_VARIABLE=$DUO_DIR"
+          while IFS= read -r line; do
+            case "$line" in
+              ''|'#'*) ;;
+              *=*) export "TEST_RUNNER_$line" ;;
+              *) echo "::error::test-environment: \"$line\" is not NAME=value"; kill "$serve" 2>/dev/null || true; exit 1 ;;
+            esac
+          done <<EOF
+          $TEST_ENVIRONMENT
+          EOF
+          set --
+          for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
+          status=0
+          xcodebuild test-without-building "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
+            -destination "id=$UDID" -derivedDataPath "$DERIVED" "$@" -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" > "$RUNNER_TEMP/duo-out/test.log" 2>&1 || status=$?
+          kill "$serve" 2>/dev/null || true
+          grep -E "error|failed|passed|skipped|Executed|TEST" "$RUNNER_TEMP/duo-out/test.log" | tail -60
+          echo "Device Hub driver:"; tail -20 "$RUNNER_TEMP/duo-out/devicehub.log"
+          shots="$(find "$DUO_DIR/shots" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
+          # A skip means the request folder never reached the test, so nothing was folded: that fails here.
+          if grep -q "Test Case .* skipped" "$RUNNER_TEMP/duo-out/test.log"; then
+            echo "::error::A Duo test was skipped: the hinge never reached it. Read the request folder with OuroDuoHinge(variable: \"$DUO_VARIABLE\") and fail, not skip, when it is missing."
+            status=1
+          fi
+          {
+            echo "### $APP_NAME on an iPhone Duo"
+            if [ "$status" = 0 ]; then echo "The tests passed with the hinge moved by Device Hub; $shots picture(s) are in the artifact."; else echo "The tests failed (exit $status); $shots picture(s), the test log and Device Hub's log are in the artifact."; fi
+            echo
+            echo '```'
+            grep -E "Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$RUNNER_TEMP/duo-out/test.log" | tail -40
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - name: After the tests
+        if: always() && inputs.after != '' && steps.tests.conclusion != 'skipped'
+        working-directory: app
+        env:
+          AFTER: ${{ inputs.after }}
+        run: bash -eo pipefail -c "$AFTER"
+      - id: upload-duo
+        # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
+        continue-on-error: true
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: duo-tour-${{ inputs.name }}
+          path: |
+            ${{ runner.temp }}/duo-out
+            ${{ runner.temp }}/duo/shots

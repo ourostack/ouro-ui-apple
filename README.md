@@ -389,7 +389,7 @@ run's summary.
 ## CI
 
 - **Free GitHub-hosted runners** (`ubuntu-latest`, `macos-26`) run on every pull request and push: core provenance, `swift build` and `swift test`, the skills linter, the iOS Simulator build, DocC and the gallery. The README's first screen is built as a new app from this README, for the Mac and the iOS Simulator, when the README, `OuroHX` or the workflow changes and on every push (`scripts/readme-app.sh`). The gallery's macOS build runs `ActionPressTests` when the gallery or `OuroHX` changes, on pull requests and on `main` (`gallery-mac-presses.yml`, not a required check). The gallery's UI tests run on an iPhone on pull requests, and on an iPhone and a 13-inch iPad on `main` and releases. When a change touches Ouro Feel or its fixture, the fixture's tests run in three shards on an iPhone, and its clock-blanking tests run on an iPad, where the iPhone fixture runs in compatibility mode. A shard whose runner has a broken simulator service stops within about a minute and runs again on a fresh runner. Their Xcode 26 has no iOS 27 SDK, so the hinge APIs, AppIntentsTesting and the Siri AI parts compile out behind SDK checks (`#if canImport(SwiftUICore, _version: 8.0.85)` and `canImport`), never compiler checks: Xcode 27.0 and 27.1 have Swift 6.4 but older SDKs.
-- **The billed `xcode-27` runner** runs only what needs Xcode 27 or an iOS 27 OS: the Xcode 27 build and test, builds with Xcode 27.0's and 27.1's older SDKs (which also print each SDK's SwiftUICore version), the fixture X-ray lanes, the Siri AI compile lane, and the gallery's fold tests on a folded iPhone Duo simulator (`gallery-duo`). These run on pushes to `main` and on published releases. The one exception is the X-ray lanes, which also run on a pull request that changes the X-ray, Ouro Feel, their fixtures or the workflow, so a break is caught before merge. `xray-apps.yml` runs on releases only. `ios27-claims.yml` runs the component claims on iOS 27 when dispatched for a release candidate (RELEASING.md). Its spending is capped by a $15-a-month Actions budget on this repository, and usage stops at the cap.
+- **The billed `xcode-27` runner** runs only what needs Xcode 27 or an iOS 27 OS: the Xcode 27 build and test, builds with Xcode 27.0's and 27.1's older SDKs (which also print each SDK's SwiftUICore version), the fixture X-ray lanes, the Siri AI compile lane, and the gallery's fold tests on a folded iPhone Duo simulator (`gallery-duo`, which calls the same `duo-tour.yml` an app calls). These run on pushes to `main` and on published releases. The one exception is the X-ray lanes, which also run on a pull request that changes the X-ray, Ouro Feel, their fixtures or the workflow, so a break is caught before merge. `xray-apps.yml` runs on releases only. `ios27-claims.yml` runs the component claims on iOS 27 when dispatched for a release candidate (RELEASING.md). Its spending is capped by a $15-a-month Actions budget on this repository, and usage stops at the cap.
 - **When the free image ships Xcode 27,** drop the lane: point those jobs at `macos-26` (or `macos-latest`), delete their `if:` gates, and remove this paragraph.
 - No self-hosted runners.
 
@@ -398,6 +398,39 @@ run's summary.
 Every app built with Ouro UI links `OuroFeel` into its UI tests and runs a Feel walk of every primary screen, in every
 device posture it supports, in CI ([the guide](docs/ouro-feel/README.md#every-app-runs-it)). A jank report from a
 person is first a missing check: write the check that would have caught it, see it fail, then fix the app.
+
+## Apps run on an iPhone Duo
+
+An iPhone app lays out for the iPhone Duo: it reads the fold with `OuroFoldReader` (`OuroHX`) and draws each screen
+closed, open and half-open. CI then runs the app on a Duo simulator whose hinge really moves, through one workflow
+every app shares ([`duo-tour.yml`](.github/workflows/duo-tour.yml)):
+
+```yaml
+jobs:
+  duo:
+    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
+    with:
+      name: My App
+      project: MyApp.xcodeproj
+      scheme: MyApp
+      only-testing: MyAppUITests/DuoJourneys
+```
+
+It boots an iPhone Duo, builds your tests, opens Xcode's Device Hub and runs `ouro-devicehub serve`. Your UI tests
+choose the poses with `OuroDuoHinge` (`OuroHXTesting`):
+
+```swift
+let hinge = try OuroDuoHinge()
+try hinge.set(.partiallyOpen)       // a tabletop or a book, by how the Duo is turned
+try hinge.rotateRight()
+try hinge.shot("cook-mode-tabletop") // the Mac's picture of every Duo display, in the run's artifact
+```
+
+A skipped test fails the run, because a skip means nothing was folded. The workflow's other inputs (a workspace, a
+build configuration, a shell step before the build or after the tests, variables for the tests, a report-only run for
+a probe) are described at its top. It runs on the billed `xcode-27` runner, so call it on `main`, on releases and on
+demand, not on every pull request. [Ouro check](https://ui.ouroboros.bot/docs/guardrails/#an-iphone-app-lays-out-for-iphone-duo)
+finds an iPhone app that has no fold layout or no Duo run.
 
 ## Working on it
 

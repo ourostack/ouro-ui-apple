@@ -112,6 +112,10 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
 `docs/decisions/2026-11-05-ouro-feel.md`, `docs/decisions/2026-11-27-ouro-feel-principles.md`,
 `docs/decisions/2026-11-27-ouro-feel-jank-hunt-checks.md`.
 
+- **Every iPhone app built with Ouro UI runs on an iPhone Duo in CI,** by calling `.github/workflows/duo-tour.yml`,
+  never by copying a Device Hub driver or a tour workflow into the app. What a tour needs that the workflow lacks is
+  added here, as an input, so every app gets it. The gallery's own fold tests run through the same workflow
+  (`gallery-duo` in `ci.yml`), so a change that breaks it for apps breaks it here first.
 - **Every app built with Ouro UI runs Ouro Feel in CI.** It links `OuroFeel` into its UI test target and runs a Feel
   walk of every primary screen in every device posture it supports (iPhone Duo: closed, open in portrait, open on its
   side; iPad: portrait and landscape), and a reader runs it in every reading mode. An app without it is missing a

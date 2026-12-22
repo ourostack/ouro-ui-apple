@@ -663,6 +663,8 @@ jobs:
       only-testing: OuroHXGalleryUITests/FoldPostureTests
       prepare: |
         scripts/install-xcodegen.sh
+        # The script puts XcodeGen on the path of later steps; this is the same step.
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       tooling-ref: ${{ github.sha }}

@@ -92,13 +92,16 @@ private final class FakeClock {
         #expect(result.detections.contains { $0.what.contains("\"reader.page\" moved") })
     }
 
-    @Test func aStuckLookEndsAsCouldNotCheckNeverAPass() {
-        let clock = FakeClock()
-        let samples = clock.watch(for: 10, lookTakes: { _ in 25 })
-        let result = FeelIdle.check(samples, pose: "open, portrait")
-        #expect(samples.count < 3)
-        #expect(clock.t <= 30 + 25, "the watch ran \(clock.t) s")
-        #expect(!result.passed && result.text.contains("could not check"), "\(result.text)")
+    @Test(arguments: [9.77, 25]) func aSlowFirstLookLeavesTimeForTheRest(first: Double) {
+        // Poopalz run 51117317581: the first look took 9.77 s of a 3 s window, and the watch ended with that one look.
+        let samples = FakeClock().watch(for: 3, lookTakes: { $0 == 0 ? first : 0.2 })
+        let result = FeelIdle.check(samples, pose: "portrait")
+        #expect(samples.count == 3)
+        #expect(result.passed, "\(result.text)")
+    }
+
+    @Test func aWatchOfOnlySlowLooksStopsAtThree() {
+        #expect(FakeClock().watch(for: 10, lookTakes: { _ in 25 }).count == 3)
     }
 
     @Test func quickLooksStillStopAtTheWindow() {

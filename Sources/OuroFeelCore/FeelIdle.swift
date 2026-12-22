@@ -61,15 +61,13 @@ public enum FeelIdle {
 
     /// The looks `check` needs to judge a screen.
     public static let leastLooks = 3
-    /// How long a watch may run, as a multiple of its window, while it still lacks `leastLooks` looks.
+    @available(*, deprecated, message: "A watch ends by its number of looks, not by a multiple of its window.")
     public static let lookCapFactor = 3.0
 
     /// Looks at the screen with no input for `seconds`, at most every `every` seconds, and on until it has
-    /// `leastLooks` looks: when the looks slow down partway, a window sized from a quick one held only 2 and the
-    /// check could not judge a still screen (#284). It adds looks and drops none, so a move is never missed; once the
-    /// watch has run `lookCapFactor` times its window it stops, and a watch still short of looks is could-not-check,
-    /// never a pass. `now` reads the clock in seconds, `look` takes one look (given its time since the start) and
-    /// `pause` waits.
+    /// `leastLooks` looks, however slow each was: one look of 9.8 s once used up a 3 s watch and its time cap (#375).
+    /// A window under a tenth of a second is no watch but a way to time one look, and takes just one. `now` reads the
+    /// clock in seconds, `look` takes one look (given its time since the start) and `pause` waits.
     public static func watch(for seconds: Double, every: Double, now: () -> Double,
                              look: (Double) -> FeelIdleSample, pause: (Double) -> Void) -> [FeelIdleSample] {
         watch(for: seconds, every: every, now: now, first: nil, look: look, pause: pause)
@@ -88,7 +86,7 @@ public enum FeelIdle {
             let rest = every - (now() - start)
             if rest > 0 { pause(rest) }
         }
-        while now() - start < seconds || (samples.count < leastLooks && now() - start < seconds * lookCapFactor) {
+        while now() - start < seconds || (seconds >= 0.1 && samples.count < leastLooks) {
             let began = now()
             samples.append(look(began - start))
             let rest = every - (now() - began)

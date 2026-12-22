@@ -43,6 +43,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { path: app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with:
+          repository: ourostack/ouro-ui-apple
+          ref: ${{ inputs.tooling-ref }}
+          path: tooling
+          persist-credentials: false
+      - name: The newest Xcode on this runner
+        run: sh tooling/scripts/select-xcode.sh
       - name: Prepare the app
         if: inputs.prepare != ''
         working-directory: app
@@ -95,6 +103,8 @@ jobs:
           ref: ${{ inputs.tooling-ref }}
           path: tooling
           persist-credentials: false
+      - name: The newest Xcode on this runner
+        run: sh tooling/scripts/select-xcode.sh
       - name: A simulator of this phone, booting while the build downloads
         working-directory: tooling
         run: python3 -I scripts/ci-simulator.py start ouro-feel-phone

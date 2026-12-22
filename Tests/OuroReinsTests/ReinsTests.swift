@@ -31,10 +31,10 @@ private final class Counter: ReinsDrivable {
                 ReinsAction("refuse", "Throws a problem") {
                     throw OuroAX.Problem(code: "not-now", exit: 2, thing: "refuse", problem: "not now", fix: "later")
                 },
-                ReinsAction("setLater", "Sets the count after a delay") { [unowned self] in
+                ReinsAction("setLater", "Sets the count after a delay") { [weak self] in
                     _ = Task { @MainActor in
                         try await Task.sleep(for: .milliseconds(30))
-                        self.later = 7
+                        self?.later = 7
                     }
                 },
             ])
@@ -235,6 +235,17 @@ struct JourneyTests {
         try await journey.expect("home")
         let screen = try await journey.do("setLater", describing: "later is 7") { $0.state["later"] == 7 }
         #expect(screen.state["later"] == 7)
+    }
+
+    @Test("a step's time runs only while the app can: work that holds the main actor past the timeout doesn't fail it")
+    func waitsOutAHeldMainActor() async throws {
+        let journey = ReinsJourney(ReinsSession(Counter()), timeout: .milliseconds(100))
+        var looks = 0
+        try await journey.do("setLater", describing: "later is 7") {
+            looks += 1
+            if looks == 2 { usleep(200_000) }
+            return $0.state["later"] == 7
+        }
     }
 
     @Test("a failure says what it waited for, shows the last screen and the replay")

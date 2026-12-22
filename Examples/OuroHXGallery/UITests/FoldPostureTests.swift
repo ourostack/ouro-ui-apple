@@ -130,6 +130,10 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertTrue(card.frame.maxX <= ownBook.from + 0.5 || card.frame.minX >= ownBook.to - 0.5,
                       "in a book, the app's own sheet should rest on one page, not across the fold (\(card.frame), fold \(ownBook.from) to \(ownBook.to))")
         XCTAssertLessThanOrEqual(card.frame.maxY, own.windows.firstMatch.frame.maxY + 0.5, "the app's own sheet runs off the page's bottom (\(card.frame))")
+        let ownClose = own.buttons[OuroSheetMetrics.closeIdentifier].firstMatch
+        try hinge.shot("1-book-sheet-own")
+        XCTAssertTrue(ownClose.isHittable, "in a book, the app's own sheet should have a Close button in reach")
+        XCTAssertTrue(ownClose.frame.maxX <= ownBook.from + 0.5 || ownClose.frame.minX >= ownBook.to - 0.5, "the own sheet's Close sits across the fold (\(ownClose.frame))")
         own.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
         own.terminate()

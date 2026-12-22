@@ -81,19 +81,16 @@ final class ComponentClaimTests: XCTestCase {
 
     /// A system banner over the page never reaches the audit (`ouroAccessibilityAudit` waits it out): the gallery sends a
     /// notification of its own when asked (`-banner 1`), shown as a banner over the dark avatars page, where a
-    /// simulator's own banner covered the title in an accessibility pass run, and the page's audit still passes. The
-    /// gallery sends it only once the test has answered the notification prompt, so a simulator that answered it in an
-    /// earlier run (an infrastructure retry reboots, and keeps the answer) shows the banner at the same point.
+    /// simulator's own banner covered the title in an accessibility pass run, and the page's audit still passes. A
+    /// simulator that hasn't answered iOS's notification prompt shows it first, and the banner follows the answer.
     func testTheAuditWaitsOutASystemBanner() throws {
         let app = launch("avatars", scheme: "dark", extra: ["-banner", "1"])
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) {
-            allow.tap()
-            XCTAssertTrue(allow.waitForNonExistence(timeout: 5), "The notification prompt stayed after Allow")
-        }
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.hx.gallery.banner" as CFString), nil, nil, true)
-        XCTAssertTrue(Self.systemBanner.waitForExistence(timeout: 15), "The gallery's banner never showed: \(springboard.debugDescription)")
+        let allow = springboard.alerts.buttons["Allow"]
+        XCTAssertTrue(Self.waitUntil(60) { allow.exists || Self.systemBanner.exists }, "Neither the notification prompt nor the banner showed: \(springboard.debugDescription)")
+        if allow.exists { allow.tap() }
+        XCTAssertTrue(Self.systemBanner.waitForExistence(timeout: 30), "The gallery's banner never showed: \(springboard.debugDescription)")
         let claims = try XCTUnwrap(GalleryPageClaims.named("avatars"))
         Self.auditing("avatars dark, under a banner") { try app.ouroAccessibilityAudit(excuse: claims.excuse(app)) }
     }

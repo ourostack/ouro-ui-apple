@@ -61,14 +61,14 @@ def version(v):
 
 
 def newest_ios_runtime(runtimes, sdk, family="iPhone"):
-    """The newest available iOS runtime at or below the SDK; for the Duo, one that lists the iPhone Duo."""
+    """The newest available iOS runtime at or below the SDK that lists one of the family's devices, as its path: the
+    xcode-27 image has two iOS 27.2 runtimes, one of them for the iPhone Duo only."""
     top = version(sdk)[:2]
     ios = [r for r in runtimes if r.get("platform") == "iOS" and r.get("isAvailable") and version(r["version"])[:2] <= top]
-    if family == "Duo":
-        ios = [r for r in ios if any(d.get("name", "").startswith("iPhone Duo") for d in r.get("supportedDeviceTypes", []))]
+    ios = [r for r in ios if any(d["name"] in devices(family) for d in r["supportedDeviceTypes"])]
     if not ios:
         raise SystemExit(f"ci-simulator: the image has no available iOS runtime at or below the iOS {sdk} SDK")
-    return max(ios, key=lambda r: version(r["version"]))["identifier"]
+    return max(ios, key=lambda r: version(r["version"]))["bundlePath"]
 
 
 def simctl(*args, timeout=60):
@@ -209,11 +209,12 @@ def selftest():
 
 
 def checks():
+    phone = [{"name": "iPhone 17 Pro"}]
     runtimes = [
-        {"platform": "iOS", "isAvailable": True, "version": "26.2", "identifier": "iOS-26-2"},
-        {"platform": "iOS", "isAvailable": True, "version": "26.10", "identifier": "iOS-26-10"},
-        {"platform": "iOS", "isAvailable": False, "version": "27.0", "identifier": "iOS-27-0"},
-        {"platform": "watchOS", "isAvailable": True, "version": "30.0", "identifier": "watchOS-30"},
+        {"platform": "iOS", "isAvailable": True, "version": "26.2", "bundlePath": "iOS-26-2", "supportedDeviceTypes": phone},
+        {"platform": "iOS", "isAvailable": True, "version": "26.10", "bundlePath": "iOS-26-10", "supportedDeviceTypes": phone},
+        {"platform": "iOS", "isAvailable": False, "version": "27.0", "bundlePath": "iOS-27-0", "supportedDeviceTypes": phone},
+        {"platform": "watchOS", "isAvailable": True, "version": "30.0", "bundlePath": "watchOS-30", "supportedDeviceTypes": []},
     ]
     assert devices("iPhone") == DEVICES and devices("iPad") == IPAD_DEVICES and devices("Duo") == DUO_DEVICES, "the family picks the device types"
     try:
@@ -224,9 +225,10 @@ def checks():
     assert newest_ios_runtime(runtimes, "26.10") == "iOS-26-10", "numeric, available, iOS only"
     assert newest_ios_runtime(runtimes, "26.2") == "iOS-26-2", "never newer than the SDK"
     assert newest_ios_runtime(runtimes, "26.10.1") == "iOS-26-10", "patch versions don't matter"
-    duo = [{"platform": "iOS", "isAvailable": True, "version": "27.1", "identifier": "iOS-27-1", "supportedDeviceTypes": [{"name": "iPhone 17 Pro"}]},
-           {"platform": "iOS", "isAvailable": True, "version": "27.1", "identifier": "iOS-27-1-Duo", "supportedDeviceTypes": [{"name": "iPhone Duo"}]}]
+    duo = [{"platform": "iOS", "isAvailable": True, "version": "27.1", "bundlePath": "iOS-27-1", "supportedDeviceTypes": phone},
+           {"platform": "iOS", "isAvailable": True, "version": "27.1", "bundlePath": "iOS-27-1-Duo", "supportedDeviceTypes": [{"name": "iPhone Duo"}]}]
     assert newest_ios_runtime(duo, "27.1", "Duo") == "iOS-27-1-Duo", "the Duo needs a runtime that lists it"
+    assert newest_ios_runtime(duo, "27.1") == newest_ios_runtime(duo[::-1], "27.1") == "iOS-27-1", "an iPhone never gets the Duo's"
     try:
         newest_ios_runtime(runtimes[2:], "30.0")
         raise AssertionError("no runtime must fail")

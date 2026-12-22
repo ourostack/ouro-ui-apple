@@ -63,17 +63,19 @@ xcodebuild -version | tee "$out/xcode.txt"
 if [ "$platform" = "ios" ]; then
   plist="$app/Info.plist"
   bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
-  runtime_id="$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; v=sys.argv[1]; rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable") and (r["version"]==v or r["version"].startswith(v+"."))]; print(rs[-1]["identifier"] if rs else "")' "$runtime")"
+  # The xcode-27 image has two iOS 27.2 runtimes, one for the iPhone Duo only (run 51161301791 got the wrong one), so the
+  # runtime must list the device, and goes to simctl by its path, which only it has.
+  runtime_path="$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; v,n=sys.argv[1:]; rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable") and (r["version"]==v or r["version"].startswith(v+".")) and any(t["name"]==n for t in r["supportedDeviceTypes"])]; print(rs[-1]["bundlePath"] if rs else "")' "$runtime" "$device_type")"
   type_id="$(xcrun simctl list devicetypes -j | python3 -I -c 'import json,sys; n=sys.argv[1]; ts=[t for t in json.load(sys.stdin)["devicetypes"] if t["name"]==n]; print(ts[0]["identifier"] if ts else "")' "$device_type")"
-  [ -n "$runtime_id" ] && [ -n "$type_id" ] || { echo "xray-probe: no iOS $runtime runtime or no $device_type device type" >&2; xcrun simctl list runtimes >&2; exit 1; }
+  [ -n "$runtime_path" ] && [ -n "$type_id" ] || { echo "xray-probe: no iOS $runtime runtime that supports $device_type" >&2; xcrun simctl list runtimes >&2; exit 1; }
   # Built before the simulator exists: beside one still settling after its first boot, this build took 28 minutes
   # instead of one, and the step ran out of time (#359).
   derived="$here/.build/xray-probe-ios"
   xcodebuild build-for-testing -project "$here/Templates/XrayProbe/XrayProbe.xcodeproj" -scheme XrayProbe-iOS \
     -destination "generic/platform=iOS Simulator" ARCHS="$(uname -m)" -derivedDataPath "$derived" > "$out/probe-build.log" 2>&1 \
     || { echo "xray-probe: the probe did not build (see probe-build.log)" >&2; grep -E "error:" "$out/probe-build.log" | head -20 >&2; exit 1; }
-  udid="$(xcrun simctl create "ouro-ax-xray-$$" "$type_id" "$runtime_id")"
-  echo "simulator $udid ($device_type, $runtime_id)"
+  udid="$(xcrun simctl create "ouro-ax-xray-$$" "$type_id" "$runtime_path")"
+  echo "simulator $udid ($device_type, $runtime_path)"
   trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true' EXIT
   trap 'exit 130' INT TERM
   # simctl can wait forever on a starved simulator (run 51133312522: silent for 34 minutes): `limit 60 <command>` can't.

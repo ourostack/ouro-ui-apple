@@ -1,0 +1,53 @@
+#if canImport(XCTest) && (os(iOS) || os(macOS) || os(visionOS))
+import CoreGraphics
+public import OuroFeelCore
+import Vision
+public import XCTest
+
+extension OuroFeel {
+    /// Words are whole (the content is the canvas): in each pose, no text on screen is cut short with an ellipsis its
+    /// own words don't have. The words come from accessibility, which always has them in full; the picture of the
+    /// screen is read with Vision, and a line inside a label's frame that ends in "…" was cut.
+    ///
+    /// Name in `ignoring`, by identifier or label, text that is meant to be a preview (a message's first line).
+    /// Text in a row that scrolls sideways is judged too: scrolling the row doesn't bring back a cut word.
+    public func wordsAreWhole(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
+        var results: [FeelResult] = []
+        for pose in poses {
+            pose.apply(self)
+            let read = words(ignoring: Set(ignoring))
+            results.append(FeelWhole.check(read.words, labels: read.labels, lines: readLines(window: read.window),
+                                           window: read.window, pose: pose.name))
+        }
+        #if os(iOS)
+        if poses.contains(where: { $0.orientation != nil }) { FeelPose.portrait.apply(self) }
+        #endif
+        var result = FeelWhole.combine(results)
+        result.environment = environment
+        return result
+    }
+
+    /// The lines of words in a picture of the app, each with its frame in the app's points; none when it can't be read,
+    /// which the check reports as "could not check".
+    func readLines(window: CGRect) -> [FeelReadLine] {
+        #if os(macOS)
+        let picture = app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        let picture = app.screenshot().image.cgImage
+        #endif
+        guard let picture, window.width > 0, window.height > 0 else { return [] }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        // Correction rewrites a cut word into a whole one, which is the very thing looked for.
+        request.usesLanguageCorrection = false
+        guard (try? VNImageRequestHandler(cgImage: picture).perform([request])) != nil else { return [] }
+        return (request.results ?? []).compactMap { seen in
+            guard let text = seen.topCandidates(1).first?.string else { return nil }
+            let box = seen.boundingBox
+            return FeelReadLine(text: text, frame: CGRect(x: window.minX + box.minX * window.width,
+                                                         y: window.minY + (1 - box.maxY) * window.height,
+                                                         width: box.width * window.width, height: box.height * window.height))
+        }
+    }
+}
+#endif

@@ -45,6 +45,8 @@ struct FixtureApp: App {
             case "targets": TargetsPage()
             case "margins": MarginsPage()
             case "words": WordsPage()
+            case "clear": ClearPage()
+            case "whole": WholePage()
             case "landing": LandingPage()
             case "turn-film": TurnFilmPage()
             case "late": LatePage()
@@ -1485,6 +1487,46 @@ struct MarginsPage: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Content keeps clear of the chrome. The bug: a + floats over the page's corner and its heading, as Poopalz's did on an
+/// iPhone Duo's cover; fixed, it sits in the bar above the page.
+struct ClearPage: View {
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("Your pals (3)").font(.headline).accessibilityIdentifier("clear.heading")
+                    ForEach(1...30, id: \.self) { Text("Pal \($0)").frame(height: 44) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }
+            .navigationTitle("Pals")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { if !bug { ToolbarItem(placement: .topBarLeading) { add } } }
+            .overlay(alignment: .topLeading) { if bug { add.frame(width: 88, height: 88).background(.orange, in: Circle()) } }
+        }
+    }
+
+    private var add: some View {
+        Button("Add a pal", systemImage: "plus") {}.labelStyle(.iconOnly).accessibilityIdentifier("clear.add")
+    }
+}
+
+/// Words are whole. The bug: a name held to one line in a narrow row, so it ends in an ellipsis.
+struct WholePage: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            Text("Your pals").font(.title)
+            Text("Bartholomew Longfellow the Third").font(.title2)
+                .lineLimit(bug ? 1 : nil)
+                .frame(width: 200, alignment: .leading)
+                .accessibilityIdentifier("whole.name")
+            Text("Warming up…").font(.title2).accessibilityIdentifier("whole.own")
+        }
+        .padding(24)
     }
 }
 

@@ -1,0 +1,157 @@
+name: Ouro Feel on every iPhone (reusable)
+
+# An app's Ouro Feel tests on the current iPhone lineup, largest to smallest: one build, then the same tests on each
+# phone. An app calls it from its own CI, on every pull request:
+#
+#   jobs:
+#     feel:
+#       uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@main   # or the first release that carries it
+#       with:
+#         name: Poopalz
+#         project: Poopalz.xcodeproj
+#         scheme: Poopalz
+#         only-testing: PoopalzUITests/FeelUITests
+#         prepare: brew install xcodegen && xcodegen generate
+#
+# The iPhone Duo needs the billed runner and a hinge that moves, so it has its own: duo-tour.yml. An app needs both.
+#
+# Why: Poopalz ran Ouro Feel on one phone, and its layout broke on another (Ari, 2026-12-22).
+on:
+  workflow_call:
+    inputs:
+      name: { description: "The app's name, in the jobs' names and the artifacts'.", type: string, required: true }
+      scheme: { description: "The scheme whose UI tests run.", type: string, required: true }
+      project: { description: "Path of the .xcodeproj, from the app's checkout. Give this or workspace.", type: string, default: "" }
+      workspace: { description: "Path of the .xcworkspace, from the app's checkout. Give this or project.", type: string, default: "" }
+      only-testing: { description: "The tests to run, separated by spaces or new lines: Target, Target/Class or Target/Class/test.", type: string, required: true }
+      prepare: { description: "Shell, run in the app's checkout before the build: generate the project, install what the build needs.", type: string, default: "" }
+      build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line.", type: string, default: "" }
+      # Each entry is one phone; names after | are tried when the runner's image lacks the first (the free image has no
+      # iPhone 18 until it ships Xcode 27, so the 17 Pro Max stands in).
+      phones: { description: "JSON list of the phones, each a simulator's name or several to try in order, separated by |.", type: string, default: '["iPhone 18 Pro Max|iPhone 17 Pro Max", "iPhone Air", "iPhone 17", "iPhone 17e|iPhone 16e", "iPhone 13 mini", "iPhone SE (3rd generation)"]' }
+      runner: { description: "The runner's label.", type: string, default: "macos-26" }
+      tooling-ref: { description: "Ref of ouro-ui-apple whose simulator script runs.", type: string, default: "main" }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ inputs.name }} for the phones
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with:
+          repository: ourostack/ouro-ui-apple
+          ref: ${{ inputs.tooling-ref }}
+          path: tooling
+          persist-credentials: false
+      - name: The newest Xcode on this runner
+        run: sh tooling/scripts/select-xcode.sh 26.0
+      - name: Prepare the app
+        if: inputs.prepare != ''
+        working-directory: app
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -eo pipefail -c "$PREPARE"
+      - name: Build the app's tests
+        working-directory: app
+        env:
+          PROJECT: ${{ inputs.project }}
+          WORKSPACE: ${{ inputs.workspace }}
+          SCHEME: ${{ inputs.scheme }}
+          BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
+        run: |
+          set -eo pipefail
+          if [ -n "$PROJECT" ] && [ -z "$WORKSPACE" ]; then set -- -project "$PROJECT"
+          elif [ -n "$WORKSPACE" ] && [ -z "$PROJECT" ]; then set -- -workspace "$WORKSPACE"
+          else echo "::error::Give project or workspace, one of them."; exit 1; fi
+          while IFS= read -r argument; do
+            if [ -n "$argument" ]; then set -- "$@" "$argument"; fi
+          done <<ARGUMENTS
+          $BUILD_ARGUMENTS
+          ARGUMENTS
+          xcodebuild build-for-testing "$@" -scheme "$SCHEME" -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -30; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feel-products-${{ inputs.name }}
+          path: ${{ runner.temp }}/products.tar
+          retention-days: 1
+          overwrite: true
+
+  phone:
+    name: ${{ inputs.name }} on ${{ matrix.phone }}
+    needs: build
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: ${{ fromJSON(inputs.phones) }}
+    env:
+      OURO_SIM_DEVICE: ${{ matrix.phone }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ourostack/ouro-ui-apple
+          ref: ${{ inputs.tooling-ref }}
+          path: tooling
+          persist-credentials: false
+      - name: The newest Xcode on this runner
+        run: sh tooling/scripts/select-xcode.sh 26.0
+      - name: A simulator of this phone, booting while the build downloads
+        working-directory: tooling
+        run: python3 -I scripts/ci-simulator.py start ouro-feel-phone
+      - uses: actions/download-artifact@v4
+        with: { name: "feel-products-${{ inputs.name }}", path: "${{ runner.temp }}/products" }
+      - name: The simulator finished booting
+        timeout-minutes: 16
+        working-directory: tooling
+        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240
+      - name: The app's Ouro Feel tests
+        env:
+          ONLY_TESTING: ${{ inputs.only-testing }}
+          APP_NAME: ${{ inputs.name }}
+        run: |
+          set -eo pipefail
+          out="$RUNNER_TEMP/feel"; mkdir -p "$out"
+          tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP"
+          xctestrun="$(find "$RUNNER_TEMP/Products" -maxdepth 1 -name '*.xctestrun' | head -1)"
+          if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
+          set -- -xctestrun "$xctestrun"
+          for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
+          status=0
+          xcodebuild test-without-building "$@" -destination "id=$UDID" -parallel-testing-enabled NO \
+            -resultBundlePath "$out/feel.xcresult" > "$out/test.log" 2>&1 || status=$?
+          grep -E "error:|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -80 || true
+          # A selector that matches nothing passes with no test run; that is not a pass here.
+          if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
+            echo "::error::No test ran: check only-testing."; status=1
+          fi
+          mkdir -p "$out/shots"
+          xcrun xcresulttool export attachments --path "$out/feel.xcresult" --output-path "$out/shots" >/dev/null 2>&1 || true
+          {
+            echo "### $APP_NAME on $OURO_SIM_DEVICE"
+            echo '```'
+            grep -E "Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -40 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - name: This phone's name, safe for an artifact
+        if: always()
+        run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | sed 's/|.*//' | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
+      # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          path: ${{ runner.temp }}/feel
+          retention-days: 7
+          overwrite: true

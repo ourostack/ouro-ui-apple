@@ -103,6 +103,16 @@ A jank report no check caught is the usual start, and adding a check should take
 
 Then run it on the app that showed the jank, see it fail there, and let that app's fix make it pass.
 
+## Run it on every iPhone
+
+A layout that holds on one phone can break on the next, so an app's CI calls two shared workflows and copies neither:
+
+- [`feel-phones.yml`](../../.github/workflows/feel-phones.yml), on every pull request: one build, then the app's Feel
+  tests on the current lineup from the largest (Pro Max) through the Air, the base phone and the e to the smallest (the
+  13 mini and the SE), on free runners.
+- [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
+  real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
+
 ## Your intent is the unit
 
 What you meant takes one go: one tap lands, one tap finishes what it started, and every way in has a way back out.
@@ -428,6 +438,8 @@ covered or crowded out by chrome.
 | a notice gets out of the way | A banner or notice never stays over what you read: the content makes room for it, or it goes once you act or wait. | `feel.noticeGivesWay(_:content:within:after:then:)` |
 | words keep a margin from the sides | Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation. | `feel.wordsKeepMargin(minimum:ignoring:poses:)` |
 | words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(ignoring:)` |
+| content keeps clear of the chrome | No words and no control sit under the clock, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(ignoring:poses:)` |
+| words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(ignoring:poses:)` |
 
 ### Inside the window
 
@@ -627,6 +639,44 @@ feel.expect(feel.wordsAreForPeople())
 
 A miss Ari spotted by eye: a screen that said `CancellationError`. Ouro check's `leaked-value` holds web pages to the
 same. The fixture's `words` page shows the error's name in its bug build (`testWordsAreForPeople`).
+
+### Content keeps clear of the chrome
+
+Proves: in each pose, no words and no control sit under the status area, a rail of tabs or a floating control, and no
+bar, row or card ends behind the clock's column or the rail. You name nothing: the check finds the chrome. It reads the
+clock and battery's own frames from SpringBoard, wherever the device draws them; the system's bars, measured by their
+controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
+
+Content in a scroll view may pass under a bar that runs across the window (80% of its width or more), and under nothing
+else, because beside a rail or a button it doesn't come out the other side. A row's words can keep clear of the tabs
+while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
+chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient
+there passes. A status area that is there but can't be placed is "could not check", which fails; hidden, it is a note.
+
+Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
+`chromeFloats` instead.
+
+```swift
+feel.expect(feel.clearOfChrome())
+```
+
+From Poopalz on an iPhone Duo's cover, 2026-12-22 (Ari): the title bar ended behind the clock, rows ran under the tabs
+and the + covered a heading. A tour had photographed all of it and passed: nothing asked for this check, and `uncovered`
+knew only a status bar along the top. The fixture's `clear` page floats a + over its heading in its bug build
+(`testContentKeepsClearOfTheChrome`).
+
+### Words are whole
+
+Proves: in each pose, no text on screen is cut short with an ellipsis its own words don't have. Accessibility always
+gives a label in full, so the check reads the picture of the screen (Vision, on the device) and looks for a line ending
+in "…" inside the label's frame. Reading a picture is inference, and marked so. Name in `ignoring:` a preview that is
+meant to be cut. Text cut with no ellipsis is not caught.
+
+```swift
+feel.expect(feel.wordsAreWhole())
+```
+
+From the same report. The fixture's `whole` page holds a long name to one line in its bug build (`testWordsAreWhole`).
 
 ## Posture changes re-lay out in place
 

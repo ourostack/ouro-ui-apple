@@ -1,0 +1,156 @@
+public import CoreGraphics
+
+/// A piece of chrome on screen: the system's status area, a bar, a rail of tabs, or a control floating over the page.
+public struct FeelChrome: Codable, Equatable, Sendable {
+    public enum Kind: String, Codable, Sendable {
+        /// The clock, battery and signal, wherever the device puts them: along the top, or a column at the side.
+        case status = "status area"
+        /// The app's bars: navigation, tabs, toolbars.
+        case bar
+        /// A control outside every scroll view that sits over one.
+        case floating = "floating control"
+    }
+
+    public var kind: Kind
+    public var key: String
+    public var frame: CGRect
+
+    public init(kind: Kind, key: String, frame: CGRect) {
+        self.kind = kind
+        self.key = key
+        self.frame = frame
+    }
+
+    /// Whether it runs across the window (over ``FeelClear/across`` of its width). Content scrolls away under such a
+    /// bar and comes out the other side; beside a column, a rail or a button, a row stays covered at that spot
+    /// wherever the page is scrolled, or needs moving to be read.
+    func spans(_ window: CGRect) -> Bool { frame.width >= window.width * FeelClear.across }
+}
+
+/// The colours down the screen beside a column or a rail, between it and the screen's edge: one sample a point, top down.
+/// What is behind the glass shows there with nothing drawn over it.
+public struct FeelStrip: Codable, Equatable, Sendable {
+    public var chrome: FeelChrome
+    public var top: CGFloat
+    /// Red, green and blue, 0 to 255, for each point down.
+    public var colours: [[UInt8]]
+
+    public init(chrome: FeelChrome, top: CGFloat, colours: [[UInt8]]) {
+        self.chrome = chrome
+        self.top = top
+        self.colours = colours
+    }
+
+    /// Where one flat colour stops and another starts, in points down the screen. Both sides must be flat for
+    /// ``flat`` points, so a photo, a gradient or words never count: only a bar, a row or a card that ends there.
+    func edges() -> [CGFloat] {
+        var found: [CGFloat] = []
+        var i = Self.flat
+        while i + Self.flat <= colours.count {
+            let above = colours[(i - Self.flat)..<(i - 1)], below = colours[(i + 1)..<(i + Self.flat)]
+            if Self.even(above), Self.even(below), let a = above.last, let b = below.first, Self.apart(a, b) > Self.step {
+                found.append(top + CGFloat(i))
+                i += Self.flat
+            } else {
+                i += 1
+            }
+        }
+        return found
+    }
+
+    /// How many points of one colour make a side flat, how far its samples may differ, and how far apart two flat
+    /// colours must be to be an edge a person sees (each on the channel that differs most).
+    static let flat = 6, evenness = 6, step = 20
+
+    static func even(_ run: ArraySlice<[UInt8]>) -> Bool {
+        guard let first = run.first else { return false }
+        return run.allSatisfy { apart($0, first) <= evenness }
+    }
+
+    static func apart(_ a: [UInt8], _ b: [UInt8]) -> Int { zip(a, b).map { abs(Int($0) - Int($1)) }.max() ?? 0 }
+}
+
+/// Content keeps clear of the chrome, under the content is the canvas: no words and no control sit under the status
+/// area, a rail of tabs or a floating control, on any screen shape.
+///
+/// Unlike ``FeelCover``, which judges the chrome a test names, this is given every piece of chrome the reader found, so
+/// an app cannot pass by leaving one out.
+///
+/// From Poopalz on an iPhone Duo's cover screen, 2026-12-22: the clock ran over the edge of the title bar, the rows ran
+/// under the rail of tabs, and the + sat on "Your pals (3)". A tour had photographed all three, and passed.
+public enum FeelClear {
+    /// Frames that overlap by a point or less (rounding, a shared edge) do not cover each other.
+    public static let tolerance: CGFloat = 1
+    /// The share of the window's width from which chrome is a bar that content may scroll under.
+    public static let across: CGFloat = 0.8
+
+    /// - Parameters:
+    ///   - content: the words and controls on screen that are not chrome, each with the scroll view around it.
+    ///   - chrome: every piece of chrome found.
+    ///   - strips: the colours beside each column or rail. A row's words can keep clear of the tabs while its colour runs
+    ///     under them, and no frame says so.
+    ///   - statusRead: false when the status area could not be read, which is never a pass.
+    public static func check(content: [FeelElement], chrome: [FeelChrome], strips: [FeelStrip] = [], window: CGRect, statusRead: Bool = true,
+                             pose: String) -> FeelResult {
+        // What a scroll view shows of an item is only what lies inside it.
+        let shown = content.compactMap { item -> FeelElement? in
+            var item = item
+            if let scroll = item.scroll { item.frame = item.frame.intersection(scroll) }
+            return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
+        }
+        let pieces = chrome.filter { FeelCover.visible($0.frame, in: window) }
+        var findings: [FeelFinding] = []
+        for piece in pieces {
+            for item in shown where covers(piece.frame, item.frame) {
+                // A list may pass under a bar that runs across the window; nothing else may be under one.
+                if piece.spans(window), item.scroll != nil { continue }
+                findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
+                    + "\(size(piece.frame.intersection(item.frame))) pt in \(pose)"))
+            }
+        }
+        for status in pieces where status.kind == .status {
+            for piece in pieces where piece.kind == .floating && covers(status.frame, piece.frame) {
+                findings.append(FeelFinding(what: "the \(name(piece)) is under the status area by "
+                    + "\(size(status.frame.intersection(piece.frame))) pt in \(pose)"))
+            }
+        }
+        for strip in strips {
+            let edges = strip.edges()
+            if edges.isEmpty { continue }
+            findings.append(FeelFinding(what: "a bar, a row or a card ends behind the \(name(strip.chrome)), at "
+                + "\(edges.map { FeelResult.number($0.rounded()) }.joined(separator: ", ")) pt down, in \(pose)", inferred: true))
+        }
+        let covered = findings.count
+        if shown.isEmpty { findings.append(.couldNotCheck("no words or controls were on screen in \(pose)")) }
+        if !statusRead { findings.append(.couldNotCheck("the status area could not be read in \(pose)")) }
+        return FeelResult.judged(check: FeelCheck.clearOfChrome.name,
+                                 passing: "all \(shown.count) pieces of content keep clear of \(pieces.count) pieces of chrome in \(pose)",
+                                 failing: { "\($0 == 1 ? "1 thing is" : "\($0) things are") under the chrome in \(pose)" },
+                                 measures: ["content": Double(shown.count), "chrome": Double(pieces.count), "covered": Double(covered)],
+                                 findings: findings)
+    }
+
+    /// Several poses as one result: it passes only if every pose does.
+    public static func combine(_ results: [FeelResult]) -> FeelResult {
+        guard results.count > 1 else { return results.first ?? check(content: [], chrome: [], window: .zero, pose: "no pose") }
+        let failed = results.filter { !$0.passed }.count
+        return FeelResult.judged(check: FeelCheck.clearOfChrome.name,
+                                 passing: "content keeps clear of the chrome in \(results.count) poses",
+                                 failing: { _ in "content under the chrome in \(failed) of \(results.count) poses" },
+                                 measures: ["poses": Double(results.count)],
+                                 findings: results.flatMap(\.findings), environment: results.first?.environment)
+    }
+
+    static func covers(_ a: CGRect, _ b: CGRect) -> Bool {
+        let overlap = a.intersection(b)
+        return !overlap.isNull && overlap.width > tolerance && overlap.height > tolerance
+    }
+
+    static func name(_ piece: FeelChrome) -> String {
+        piece.key.isEmpty || piece.kind == .status ? piece.kind.rawValue : "\(piece.kind.rawValue) \"\(piece.key)\""
+    }
+
+    static func size(_ rect: CGRect) -> String {
+        "\(FeelResult.number(rect.width.rounded()))×\(FeelResult.number(rect.height.rounded()))"
+    }
+}

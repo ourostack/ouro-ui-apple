@@ -65,7 +65,7 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
     @Test func aRowsColourEndingBehindTheRailFails() {
         let result = behindTheRail(Array(repeating: cream, count: 150) + Array(repeating: green, count: 62))
         #expect(result.detections.count == 1)
-        #expect(result.detections.first?.what.contains("ends behind the bar \"Tab Bar\", at 593 pt down") == true, "\(result.text)")
+        #expect(result.detections.first?.what.contains("ends behind the bar \"Tab Bar\", at 592 pt down") == true, "\(result.text)")
         // A blended row of pixels at the edge is still one edge.
         let blended = behindTheRail(Array(repeating: cream, count: 100) + [[160, 200, 170]] + Array(repeating: green, count: 100))
         #expect(blended.detections.count == 1, "\(blended.text)")

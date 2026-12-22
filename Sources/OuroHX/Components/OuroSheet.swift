@@ -438,8 +438,11 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             guard followsKeyboard else { return }
             Task { @MainActor in scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }
         }
-        // Back to an ordinary size with the keyboard still up: the sheet is fitted again, and a tail would squeeze it.
-        .onChange(of: wholeSheetScrolls) { _, scrolls in if !scrolls { stopFollowingKeyboard() } }
+        // With the keyboard still up: back at an ordinary size the sheet is fitted again, and a tail would squeeze it;
+        // at an accessibility size again, it follows the field as when the keyboard arrived.
+        .onChange(of: wholeSheetScrolls) { _, scrolls in
+            if scrolls { followsKeyboard = room.bottom > OuroSheetMetrics.keyboardInset } else { stopFollowingKeyboard() }
+        }
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { followsKeyboard = false }
         }

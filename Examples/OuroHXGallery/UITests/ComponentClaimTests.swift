@@ -81,19 +81,16 @@ final class ComponentClaimTests: XCTestCase {
 
     /// A system banner over the page never reaches the audit (`ouroAccessibilityAudit` waits it out): the gallery sends a
     /// notification of its own when asked (`-banner 1`), shown as a banner over the dark avatars page, where a
-    /// simulator's own banner covered the title in an accessibility pass run, and the page's audit still passes. The
-    /// gallery sends it only once the test has answered the notification prompt, so a simulator that answered it in an
-    /// earlier run (an infrastructure retry reboots, and keeps the answer) shows the banner at the same point.
+    /// simulator's own banner covered the title in an accessibility pass run, and the page's audit still passes. A
+    /// simulator that hasn't answered iOS's notification prompt shows it first, and the banner follows the answer.
     func testTheAuditWaitsOutASystemBanner() throws {
         let app = launch("avatars", scheme: "dark", extra: ["-banner", "1"])
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let allow = springboard.alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) {
-            allow.tap()
-            XCTAssertTrue(allow.waitForNonExistence(timeout: 5), "The notification prompt stayed after Allow")
-        }
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.hx.gallery.banner" as CFString), nil, nil, true)
-        XCTAssertTrue(Self.systemBanner.waitForExistence(timeout: 15), "The gallery's banner never showed: \(springboard.debugDescription)")
+        let allow = springboard.alerts.buttons["Allow"]
+        XCTAssertTrue(Self.waitUntil(60) { allow.exists || Self.systemBanner.exists }, "Neither the notification prompt nor the banner showed: \(springboard.debugDescription)")
+        if allow.exists { allow.tap() }
+        XCTAssertTrue(Self.systemBanner.waitForExistence(timeout: 30), "The gallery's banner never showed: \(springboard.debugDescription)")
         let claims = try XCTUnwrap(GalleryPageClaims.named("avatars"))
         Self.auditing("avatars dark, under a banner") { try app.ouroAccessibilityAudit(excuse: claims.excuse(app)) }
     }
@@ -333,6 +330,25 @@ final class ComponentClaimTests: XCTestCase {
                 app.terminate()
             }
         }
+    }
+
+    /// Claim text.reflows when the text size changes with the keyboard up: from the largest size to the default and back,
+    /// the sheet returns the focused field to where it was, rather than staying at its top.
+    func testASheetFollowsItsFieldAgainWhenTheTextSizeComesBack() {
+        let app = launch("sheet", open: false, size: Self.largest, extra: ["-sheetKeyboard", "1", "-sheetNotes", "1", "-settings", "1"])
+        XCTAssertTrue(keyboardUp(app), "the keyboard is not up")
+        let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
+        waitForTheScreenToHoldStill(app)
+        let before = field.frame
+        func switchTextSize() {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.hx.gallery.text-size" as CFString), nil, nil, true)
+        }
+        switchTextSize()
+        XCTAssertTrue(Self.waitUntil(15) { field.frame.width < before.width - 1 }, "the sheet never took the default size: the field is at \(field.frame)")
+        waitForTheScreenToHoldStill(app)
+        switchTextSize()
+        XCTAssertTrue(Self.waitUntil(15) { abs(field.frame.minY - before.minY) < 2 }, "the field was at \(before) and came back at \(field.frame)")
+        app.terminate()
     }
 
     /// Claim text.reflows in a sheet with the keyboard up, at the default and the largest size: the field being typed in

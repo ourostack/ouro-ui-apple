@@ -213,9 +213,8 @@ It compiled and used every component as documented. What it found, and what chan
   default size (fitted and at the `.large` detent) and the largest, light and dark;
   `testATallSheetOpensAtItsTopAtTheLargestSize` checks that a sheet shorter than its content (Save to cookbook at the
   `.medium` detent) still opens at its title.
-  Known (#26): at the largest size with the keyboard up, iOS 26 still draws a few points of the scrolled-away title
-  above the sheet's top edge; and at the accessibility sizes, dragging a sheet between `.medium` and `.large` may
-  bring its end into view, which is unverified.
+  Checked on iOS 26.5 on 2026-12-22 (#26): at the largest size with the keyboard up, nothing of the scrolled-away title
+  shows above the sheet's top edge; and dragging a sheet between `.medium` and `.large` keeps its title at the top.
 
 ## iOS 27 (#29, v0.3.2)
 

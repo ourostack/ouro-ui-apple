@@ -104,7 +104,9 @@ final class FoldPostureTests: XCTestCase {
             let book = posture(flat)
             XCTAssertEqual(book.name, "book", "open flat, the Duo should read as a book")
             let drawn = sheet(flat)
-            XCTAssertTrue(drawn.waitForExistence(timeout: 10), "in a book, the \(detent) sheet did not open")
+            let opened = drawn.waitForExistence(timeout: 10)
+            try hinge.shot("1-book-sheet-\(detent)")
+            XCTAssertTrue(opened, "in a book, the \(detent) sheet did not open")
             attach(flat, "book sheet, \(detent)")
             let frame = drawn.frame
             XCTAssertTrue(frame.maxX <= book.from + 0.5 || frame.minX >= book.to - 0.5,

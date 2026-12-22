@@ -35,17 +35,23 @@ struct OuroBookSheetLayer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        GeometryReader { proxy in
-            let origin = proxy.frame(in: .global).origin
-            ZStack(alignment: .topLeading) {
-                ForEach(host.items) { item in
-                    let presenter = item.presenter.isEmpty ? nil : item.presenter.offsetBy(dx: -origin.x, dy: -origin.y)
-                    OuroBookSheetPage(item: item, page: OuroSheetMetrics.bookPage(split, presenter: presenter))
-                        .transition(.opacity)
+        // Read here, in this view's own body, so the layer is drawn again when a sheet opens or closes.
+        let items = host.items
+        ZStack(alignment: .topLeading) {
+            if !items.isEmpty {
+                GeometryReader { proxy in
+                    let origin = proxy.frame(in: .global).origin
+                    ZStack(alignment: .topLeading) {
+                        ForEach(items) { item in
+                            let presenter = item.presenter.isEmpty ? nil : item.presenter.offsetBy(dx: -origin.x, dy: -origin.y)
+                            OuroBookSheetPage(item: item, page: OuroSheetMetrics.bookPage(split, presenter: presenter))
+                        }
+                    }
                 }
+                .transition(.opacity)
             }
         }
-        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: host.items.count)
+        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: items.count)
     }
 }
 

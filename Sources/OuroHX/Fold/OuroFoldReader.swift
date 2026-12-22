@@ -32,7 +32,8 @@ public struct OuroFoldReader<Content: View>: View {
                     // fold, and on one page of a book).
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroBookSheetHost, bookSheets)
-                if let split = posture.book, !bookSheets.items.isEmpty {
+                // Always there in a book: the layer watches for sheets itself, and is empty with none open.
+                if let split = posture.book {
                     OuroBookSheetLayer(split: split, host: bookSheets)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }

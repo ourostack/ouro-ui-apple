@@ -427,6 +427,7 @@ covered or crowded out by chrome.
 | what you asked for lands in clear view | A jump's target (a search hit, a linked passage, a chosen chapter) lands wholly inside the window and under no chrome. | `feel.landsInClearView(_:chrome:over:within:jump:)` |
 | a notice gets out of the way | A banner or notice never stays over what you read: the content makes room for it, or it goes once you act or wait. | `feel.noticeGivesWay(_:content:within:after:then:)` |
 | words keep a margin from the sides | Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation. | `feel.wordsKeepMargin(minimum:ignoring:poses:)` |
+| words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(ignoring:)` |
 
 ### Inside the window
 
@@ -612,6 +613,20 @@ feel.expect(feel.wordsKeepMargin(poses: FeelPose.roundTrip))
 From a page of Ari's, 2026-12-22 (ourostack/ouro-ui#6922): an article's words ran along the edge of the phone. Ouro
 check's `edge-gutter` holds web pages to the same 16. The fixture's `margins` page drops its side padding in its bug
 build (`testWordsKeepAMarginFromTheSides`).
+
+### Words are for people
+
+Proves: no text on screen is a value the program meant for itself: an error by its own name (`CancellationError`,
+`TypeError: …`), a bridged error's domain and code, an optional printed whole, or an object's address. A sentence that
+names an error passes. Run it where the app can fail, such as with the network off or on a canceled load, and name in
+`ignoring:` text people wrote themselves.
+
+```swift
+feel.expect(feel.wordsAreForPeople())
+```
+
+A miss Ari spotted by eye: a screen that said `CancellationError`. Ouro check's `leaked-value` holds web pages to the
+same. The fixture's `words` page shows the error's name in its bug build (`testWordsAreForPeople`).
 
 ## Posture changes re-lay out in place
 

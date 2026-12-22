@@ -44,6 +44,7 @@ struct FixtureApp: App {
             case "notice": NoticePage()
             case "targets": TargetsPage()
             case "margins": MarginsPage()
+            case "words": WordsPage()
             case "landing": LandingPage()
             case "turn-film": TurnFilmPage()
             case "late": LatePage()
@@ -1452,6 +1453,17 @@ struct TargetsPage: View {
                 .padding(.horizontal, 24)
             Spacer()
         }
+    }
+}
+
+/// Words are for people. A load that was canceled. The bug: the screen shows the error's own name.
+struct WordsPage: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Recipes").font(.title).accessibilityIdentifier("words.title")
+            Text(bug ? String(describing: CancellationError()) : "The recipes didn't load. Pull down to try again.")
+        }
+        .padding(20)
     }
 }
 

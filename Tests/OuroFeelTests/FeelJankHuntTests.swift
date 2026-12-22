@@ -406,6 +406,24 @@ private func button(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement
     }
 }
 
+@Suite struct WordsForPeopleTests {
+    @Test func aValueTheProgramMeantForItselfFails() {
+        let result = FeelWords.check(["CancellationError()", "Swift.CancellationError", "Couldn't load: DecodingError(key)",
+                                      "Error Domain=NSURLErrorDomain Code=-999", "The operation couldn\u{2019}t be completed. (Swift.CancellationError error 1.)",
+                                      "Optional(3) recipes", "<Recipes.Store: 0x600000c04a80>"])
+        #expect(result.detections.count == 7, "\(result.text)")
+        #expect(result.detections[0].what == "\"CancellationError()\" shows an error's own name")
+        #expect(result.check == FeelCheck.wordsAreForPeople.name)
+    }
+
+    @Test func wordsForAPersonPass() {
+        #expect(FeelWords.check(["The recipes didn't load.", "Network Error", "Error (404)", "It throws a CancellationError.", "Optional: salt"]).passed)
+        let none = FeelWords.check([])
+        #expect(!none.passed)
+        #expect(none.detections.isEmpty)
+    }
+}
+
 @Suite struct BeforeAfterOrVeilTests {
     private func pic(_ t: Double, _ v: UInt8, w: Int = 4, h: Int = 4, stripe: UInt8? = nil) -> FeelScreenFrame {
         var gray = [UInt8](repeating: v, count: w * h)

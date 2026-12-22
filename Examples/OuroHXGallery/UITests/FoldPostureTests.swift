@@ -8,8 +8,8 @@ import XCTest
 /// `xcodebuild test -only-testing:OuroHXGalleryUITests/FoldPostureTests`. Without the directory it skips, so the
 /// gallery's shards (Xcode 26, no Duo) never run it. Folding.md says what each component does:
 ///
-/// - **Sheet.** Held as a tabletop, it rests on the lower half, below the fold, even when it asks for full height; open
-///   flat it keeps its own height.
+/// - **Sheet.** Held as a tabletop, it rests on the lower half, below the fold, even when it asks for full height. In
+///   a book it rests on one page, never across the fold.
 /// - **Item and card.** No posture of their own: placed in one pane, they lay out in its width. In a book's leading
 ///   page every control stays left of the fold, and the page passes the accessibility audit and VoiceOver's checks.
 ///
@@ -97,12 +97,27 @@ final class FoldPostureTests: XCTestCase {
             app.terminate()
         }
 
-        // A sheet asking for full height, open flat: it keeps its height and reaches the top half.
-        let flat = launch("sheet", ["-open", "1", "-sheetDetent", "large"])
-        XCTAssertTrue(sheet(flat).waitForExistence(timeout: 10))
-        attach(flat, "book sheet at full height")
-        XCTAssertLessThan(sheet(flat).frame.minY, flat.windows.firstMatch.frame.midY, "open flat, a full-height sheet keeps its height")
-        flat.terminate()
+        // A sheet in a book rests on one page, never across the fold: fitted to its content, and asking for full
+        // height, when it takes the page's height and reaches the top half. Its action is in reach, and Close closes it.
+        for detent in ["fitted", "large"] {
+            let flat = launch("sheet", ["-open", "1"] + (detent == "large" ? ["-sheetDetent", "large"] : []))
+            let book = posture(flat)
+            XCTAssertEqual(book.name, "book", "open flat, the Duo should read as a book")
+            let drawn = sheet(flat)
+            XCTAssertTrue(drawn.waitForExistence(timeout: 10), "in a book, the \(detent) sheet did not open")
+            attach(flat, "book sheet, \(detent)")
+            let frame = drawn.frame
+            XCTAssertTrue(frame.maxX <= book.from + 0.5 || frame.minX >= book.to - 0.5,
+                          "in a book, the \(detent) sheet should rest on one page, not across the fold (\(frame), fold \(book.from) to \(book.to))")
+            XCTAssertLessThanOrEqual(frame.maxY, flat.windows.firstMatch.frame.maxY + 0.5, "the \(detent) sheet runs off the page's bottom (\(frame))")
+            if detent == "large" {
+                XCTAssertLessThan(frame.minY, flat.windows.firstMatch.frame.midY, "open flat, a full-height sheet takes its page's height")
+            }
+            XCTAssertTrue(flat.buttons["Save"].firstMatch.isHittable, "\(detent): the sheet's action is out of reach on its page")
+            flat.buttons[OuroSheetMetrics.closeIdentifier].firstMatch.tap()
+            XCTAssertTrue(drawn.waitForNonExistence(timeout: 5), "in a book, Close should close the \(detent) sheet")
+            flat.terminate()
+        }
 
         // Turned a quarter and bent: held tall with the fold across the middle, a tabletop.
         try hinge.rotateRight()

@@ -125,6 +125,30 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(!OuroSheetMetrics.showsGrabber(detents: OuroSheetMetrics.detents([.medium, .large], fitted: 300, posture: tabletop)))
     }
 
+    private let book = OuroFoldSplit(first: CGRect(x: 0, y: 0, width: 452, height: 669), fold: CGRect(x: 452, y: 0, width: 48, height: 669),
+                                     second: CGRect(x: 500, y: 0, width: 451, height: 669), source: .hardware)
+
+    @Test func inABookASheetRestsOnThePageThatOpenedIt() {
+        // Opened from a control on the leading page, and from one on the trailing page.
+        #expect(OuroSheetMetrics.bookPage(book, presenter: CGRect(x: 20, y: 100, width: 400, height: 300)) == book.first)
+        #expect(OuroSheetMetrics.bookPage(book, presenter: CGRect(x: 520, y: 100, width: 400, height: 300)) == book.second)
+        // Opened from something that spans both pages, or from nowhere known: the leading page.
+        #expect(OuroSheetMetrics.bookPage(book, presenter: CGRect(x: 0, y: 0, width: 951, height: 669)) == book.first)
+        #expect(OuroSheetMetrics.bookPage(book, presenter: nil) == book.first)
+        #expect(OuroSheetMetrics.bookPage(book, presenter: .zero) == book.first)
+    }
+
+    @Test func aSheetOnABooksPageIsNoTallerThanThePage() {
+        let room = 669 - 2 * OuroSheetMetrics.floatingInset
+        // Fitted: its own height when that fits, the page's room when it doesn't (its content then scrolls).
+        #expect(OuroSheetMetrics.bookHeight(nil, fitted: 300, page: 669) == 300)
+        #expect(OuroSheetMetrics.bookHeight(nil, fitted: 900, page: 669) == room)
+        // With detents it takes the page's room, as a sheet with detents in a tabletop takes the lower half's.
+        #expect(OuroSheetMetrics.bookHeight([.medium, .large], fitted: 300, page: 669) == room)
+        // A page with no room gives nothing negative.
+        #expect(OuroSheetMetrics.bookHeight(nil, fitted: 300, page: 10) == 0)
+    }
+
     @Test func everyOtherPostureKeepsTheSheetsOwnDetents() {
         let book = OuroFoldPosture.resolve(size: wide, hinge: .fullyOpen, regions: [.init(frame: CGRect(x: 399, y: 0, width: 2, height: 600), isActive: false)])
         #expect(book.book != nil)

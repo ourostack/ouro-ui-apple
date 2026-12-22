@@ -1,0 +1,80 @@
+import SwiftUI
+
+/// One `.ouroSheet` that is open while the fold reader around it reads a book. A system sheet is centred on the
+/// whole screen, across the fold, and cannot be moved to one side; so in a book the fold reader draws the sheet
+/// itself, on the page that opened it (``OuroSheetMetrics/bookPage(_:presenter:)``).
+@MainActor @Observable final class OuroBookSheetItem: Identifiable {
+    /// The sheet's header, body and actions, for a page this many points tall.
+    @ObservationIgnored var make: @MainActor (CGFloat) -> AnyView = { _ in AnyView(EmptyView()) }
+    @ObservationIgnored var close: @MainActor () -> Void = {}
+    /// The frame of what `.ouroSheet` is attached to, in global coordinates; empty until measured.
+    var presenter: CGRect = .zero
+    /// Goes up each time the view that owns the sheet is drawn again, so the fold reader draws the sheet again with
+    /// what that view now holds.
+    var tick = 0
+}
+
+/// The sheets an ``OuroFoldReader`` draws on a book's pages. `.ouroSheet` finds it in the environment.
+@MainActor @Observable final class OuroBookSheetHost {
+    private(set) var items: [OuroBookSheetItem] = []
+
+    func holds(_ item: OuroBookSheetItem) -> Bool { items.contains { $0 === item } }
+    func show(_ item: OuroBookSheetItem) { if !holds(item) { items.append(item) } }
+    func hide(_ item: OuroBookSheetItem) { items.removeAll { $0 === item } }
+}
+
+extension EnvironmentValues {
+    /// The nearest ``OuroFoldReader``'s host for sheets on a book's page; nil outside one.
+    @Entry var ouroBookSheetHost: OuroBookSheetHost? = nil
+}
+
+/// Every open sheet of a book, each on its page, over the fold reader's content.
+struct OuroBookSheetLayer: View {
+    let split: OuroFoldSplit
+    let host: OuroBookSheetHost
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { proxy in
+            let origin = proxy.frame(in: .global).origin
+            ZStack(alignment: .topLeading) {
+                ForEach(host.items) { item in
+                    let presenter = item.presenter.isEmpty ? nil : item.presenter.offsetBy(dx: -origin.x, dy: -origin.y)
+                    OuroBookSheetPage(item: item, page: OuroSheetMetrics.bookPage(split, presenter: presenter))
+                        .transition(.opacity)
+                }
+            }
+        }
+        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: host.items.count)
+    }
+}
+
+/// One sheet on its page: the page dimmed behind it (a tap there closes the sheet), the sheet floating at the
+/// page's bottom. The other page is left as it is, and stays in reach of sight, not of VoiceOver: the sheet is modal.
+private struct OuroBookSheetPage: View {
+    let item: OuroBookSheetItem
+    let page: CGRect
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var risen = false
+
+    var body: some View {
+        // Read so the sheet is drawn again when the view that owns it is.
+        let _ = item.tick
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(OuroSheetMetrics.bookScrimOpacity)
+                .contentShape(Rectangle())
+                .onTapGesture { item.close() }
+                .accessibilityHidden(true)
+            item.make(page.height)
+                .frame(maxWidth: OuroSheetMetrics.bookMaxWidth)
+                .padding(OuroSheetMetrics.floatingInset)
+                // It rises into place, as a sheet does; under Reduce Motion it only fades in with its page's dimming.
+                .offset(y: risen || reduceMotion ? 0 : 48)
+        }
+        .frame(width: page.width, height: page.height)
+        .clipped()
+        .offset(x: page.minX, y: page.minY)
+        .accessibilityAddTraits(.isModal)
+        .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { risen = true } }
+    }
+}

@@ -82,12 +82,6 @@ extension ComponentClaimTests {
         return true
     }
 
-    /// Whether this is an iPad before iOS 27, where the iPadOS 26.5 simulator moved focus on XCUITest's Tab
-    /// unreliably (docs/decisions/2026-12-14-keyboard-and-focus.md, decision 4).
-    static var iPadBeforeiOS27: Bool {
-        UIDevice.current.userInterfaceIdiom == .pad && beforeiOS27
-    }
-
     /// Launches `page` with nothing open for a test that presses hardware keys, then presses Command-period once. On
     /// GitHub's macOS 26 runner (Xcode 26.6, an iOS 26.5 simulator), once one launch had taken a key press, the next
     /// launch lost its first Command press, Command-period or Command-K, and the presses after it arrived
@@ -95,8 +89,8 @@ extension ComponentClaimTests {
     /// that press ignored every Command-period after it, and one pressed before the menu opened let the next close it
     /// (https://github.com/ourostack/ouro-ui-apple/actions/runs/49366936540). With nothing open, the gallery has
     /// nothing Command-period presses, so this press only stands in for the lost one.
-    func launchForKeys(_ page: String) -> XCUIApplication {
-        let app = launch(page, open: false)
+    func launchForKeys(_ page: String, extra: [String] = []) -> XCUIApplication {
+        let app = launch(page, open: false, extra: extra)
         Self.pressEscape(app)
         return app
     }
@@ -139,28 +133,26 @@ extension ComponentClaimTests {
     /// Claim focus.order: Tab follows what a screen reader reads, and Shift+Tab goes back through it. On iOS Tab moves
     /// between text inputs, so on the text fields page Tab from the first goes through every enabled one in the order
     /// VoiceOver reads them and round to the first again, and Shift+Tab goes the other way; the disabled one is no
-    /// stop. On iPad, iPadOS's focus system sometimes takes a press and leaves the field focused (iOS 27.2 simulator,
-    /// the same presses each run), so a step may take up to three presses; it must still land on the next input. It
-    /// skips on an iPad before iOS 27, where iPadOS 26.5 simulators moved focus on XCUITest's Tab in no pattern a test
-    /// can rely on: a press moved it two inputs, or three presses none
-    /// (docs/decisions/2026-12-14-keyboard-and-focus.md, decision 4).
+    /// stop. It checks the order the gallery's fields took focus in (`-focusLog 1`), not what each press did: on iPad a
+    /// simulated press can leave focus where it was or, on a slow runner, move it twice (#337).
     func testTabAndShiftTabWalkTheFieldsInReadingOrder() throws {
-        if Self.iPadBeforeiOS27 {
-            throw XCTSkip("iPadOS 26.5 simulators move focus on XCUITest's Tab unreliably; the walk runs on iPhone and from iPadOS 27")
+        for (name, modifiers) in [("Tab", []), ("Shift+Tab", .shift)] as [(String, XCUIElement.KeyModifierFlags)] {
+            let app = launchForKeys("textfields", extra: ["-focusLog", "1"])
+            let fields = try Self.textInputs(app)
+            XCTAssertGreaterThanOrEqual(fields.count, 2, "text fields: fewer than two enabled inputs to Tab between: \(fields)")
+            guard let first = fields.first else { return }
+            let log = app.staticTexts["gallery.focus-log"]
+            func walked() -> [String] { log.label.replacingOccurrences(of: "Focused: ", with: "").components(separatedBy: " > ") }
+            app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", first)).firstMatch.tap()
+            XCTAssertTrue(Self.waitUntil(5) { walked() == [first] }, "text fields: tapping \"\(first)\" did not focus it")
+            let expected = [first] + (modifiers == .shift ? fields.reversed() : fields.dropFirst() + [first])
+            for _ in 1...(5 * fields.count) where walked().count < expected.count {
+                app.typeKey(XCUIKeyboardKey.tab, modifierFlags: modifiers)
+            }
+            _ = Self.waitUntil(5) { walked().count >= expected.count }
+            XCTAssertEqual(Array(walked().prefix(expected.count)), expected, "\(name) did not go through the inputs in order and round to the first")
+            app.terminate()
         }
-        let app = launch("textfields", open: false)
-        let fields = try Self.textInputs(app)
-        XCTAssertGreaterThanOrEqual(fields.count, 2, "text fields: fewer than two enabled inputs to Tab between: \(fields)")
-        guard let first = fields.first else { return }
-        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", first)).firstMatch.tap()
-        XCTAssertTrue(Self.waitUntil(5) { (try? Self.focusedInput(app)) == first }, "text fields: tapping \"\(first)\" did not focus it")
-        var forward = [first]
-        for _ in fields.indices { forward.append(try Self.press(app, tab: [], from: forward[forward.count - 1])) }
-        XCTAssertEqual(forward, fields + [first], "Tab did not go through the inputs in reading order and round to the first")
-        var back = [first]
-        for _ in fields.indices { back.append(try Self.press(app, tab: .shift, from: back[back.count - 1])) }
-        XCTAssertEqual(back, [first] + fields.reversed(), "Shift+Tab did not go back through the inputs in reading order")
-        app.terminate()
     }
 
     /// Claim focus.returns: when the sheet, the dialog or the confirm dialog closes, however it closes (its close
@@ -239,29 +231,6 @@ extension ComponentClaimTests {
         }
         walk(try app.snapshot())
         return found
-    }
-
-    /// The label of the text input that has keyboard focus, or nil. XCUITest reports it as each snapshot's
-    /// `hasKeyboardFocus`, which it doesn't declare.
-    static func focusedInput(_ app: XCUIApplication) throws -> String? {
-        func walk(_ e: XCUIElementSnapshot) -> String? {
-            let object = e as AnyObject
-            if object.responds(to: NSSelectorFromString("hasKeyboardFocus")), (object.value(forKey: "hasKeyboardFocus") as? Bool) == true { return e.label }
-            for child in e.children { if let label = walk(child) { return label } }
-            return nil
-        }
-        return walk(try app.snapshot())
-    }
-
-    /// Presses Tab (Shift+Tab with `.shift`) until keyboard focus leaves `from`, at most three times, and returns the
-    /// input it lands on: `from` again when no press moved it.
-    static func press(_ app: XCUIApplication, tab modifiers: XCUIElement.KeyModifierFlags, from: String) throws -> String {
-        for _ in 1...3 {
-            app.typeKey(XCUIKeyboardKey.tab, modifierFlags: modifiers)
-            var now: String?
-            if waitUntil(1.5, { now = try? focusedInput(app); return now != nil && now != from }), let now { return now }
-        }
-        return from
     }
 
     /// Whether `condition` came true within `seconds`, checked every quarter second.

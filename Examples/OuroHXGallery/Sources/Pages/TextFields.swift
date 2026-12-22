@@ -34,6 +34,29 @@ struct TextFieldsPage: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.quaternary))
             OuroTextField("Kitchen name", text: .constant("Ari's kitchen"), description: "Set by your household.")
                 .disabled(true)
+            #if os(iOS)
+            GalleryFocusLog()
+            #endif
         }
     }
 }
+
+#if os(iOS)
+/// With `-focusLog 1`, the fields that have taken the keyboard, in order, for the Tab test: a simulator can move focus by
+/// none, one or two fields for one simulated press (#337), so the test reads where focus went, not what a press did.
+private struct GalleryFocusLog: View {
+    @State private var fields: [String] = []
+
+    var body: some View {
+        if UserDefaults.standard.bool(forKey: "focusLog") {
+            Text("Focused: " + fields.joined(separator: " > "))
+                .font(.caption)
+                .accessibilityIdentifier("gallery.focus-log")
+                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                    guard let field = (note.object as? UIView)?.accessibilityLabel, field != fields.last else { return }
+                    fields.append(field)
+                }
+        }
+    }
+}
+#endif

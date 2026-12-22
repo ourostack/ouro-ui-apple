@@ -115,6 +115,8 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let presented = $isPresented
+        let bookSheet = self.bookSheet
+        let _ = bookSheet.onPage = onBookPage
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear { placeBookSheet() }
@@ -126,7 +128,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
             // with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !onBookPage { isPresented = false } }),
+            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage { isPresented = false } }),
                    onDismiss: { if !isPresented { onDismiss?() } }) {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: { presented.wrappedValue = false }))

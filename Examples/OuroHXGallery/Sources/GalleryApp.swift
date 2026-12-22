@@ -85,7 +85,7 @@ struct GalleryApp: App {
 }
 
 /// With `-settings 1`, the setting this view is drawn in, as it reads it from its environment (`pearl-dark-contrast`),
-/// for the same-tree test to wait for after a switch: one in the page's header, and one in each surface the gallery
+/// with the text size as its value (`large`, `accessibility5`), for a test to wait for after a switch: one in the page's header, and one in each surface the gallery
 /// presents over the page, such as a sheet, which hides the header from accessibility. The test leaves it out of what
 /// it reads, as it does all of the gallery's own chrome (identifiers starting `gallery.`). Without `-settings 1`, nothing.
 struct GallerySettingMarker: View {
@@ -93,6 +93,7 @@ struct GallerySettingMarker: View {
     @Environment(\.ouroColors) private var colors
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if GalleryLook.shared.switching {
@@ -100,6 +101,7 @@ struct GallerySettingMarker: View {
                 .font(.caption)
                 .foregroundStyle(colors.mutedForeground)
                 .accessibilityIdentifier("gallery.drawn")
+                .accessibilityValue(String(describing: textSize))
         }
     }
 }

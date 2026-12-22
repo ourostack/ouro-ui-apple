@@ -29,13 +29,27 @@ follow the fold:
 - **Sheet.** Held as a tabletop, an `.ouroSheet` rests on the lower half, the part flat on the table: never taller
   than that half less the 8 points iOS 26 floats a shorter sheet above the bottom
   (``OuroSheetMetrics/floatingInset``), so its top doesn't cross the fold and what is above stays in view; its content
-  scrolls when there is more (``OuroSheetMetrics/detents(_:fitted:posture:)``). In a book, closed or on one page it keeps its own detents.
+  scrolls when there is more (``OuroSheetMetrics/detents(_:fitted:posture:)``). In a book it rests on one page, the
+  one that opened it (``OuroSheetMetrics/bookPage(_:presenter:)``; the leading page when what opened it spans both),
+  never across the fold. A system sheet is centred on the whole screen and cannot be moved, so there the fold reader
+  draws the sheet itself: the same header, close button and actions, floating 8 points in from the page's edges, no
+  taller than the page (``OuroSheetMetrics/bookHeight(_:fitted:page:)``), with only that page dimmed. A tap on the
+  dimmed page, Close or Escape closes it; it has no grabber and does not drag. Closed or on one page it is a system
+  sheet with its own detents. The sheet must be inside the ``OuroFoldReader`` for any of this.
+- **A sheet of your own.** `.ouroFoldSheet(isPresented:)` and `.ouroFoldSheet(item:)` take the place of SwiftUI's
+  `.sheet` for a sheet with its own header and actions: a system sheet everywhere but in a book, where it rests on
+  the page that opened it, at the page's height less 8 points above and below, on the theme's sheet surface (or the
+  `surface` you pass). There it has a Close button of its own (pass `closeLabel: nil` when the content has
+  one); a tap on the dimmed page, Escape or VoiceOver's escape gesture closes it too, and the content closes itself
+  with `@Environment(\.ouroFoldSheetClose)` in place of `\.dismiss`. Folding the Duo with the sheet up builds the
+  content again, so keep what was entered outside the content's own state. Held as a tabletop it
+  stays a system sheet with its own detents.
 - **Item and card** have no posture of their own. Place them in a pane (`split.first` or `split.second`) and they
   lay out in that pane's width, as they do in any narrow container: rows keep their actions beside the words and
   stack them only at the accessibility sizes, and a card's action moves under its title the same way.
 
 The gallery's `FoldPostureTests` checks both on an iPhone Duo simulator whose hinge Device Hub really moves: a sheet
-asking for full height reaches the top half when open flat and rests below the fold as a tabletop, and the items and
+rests on one page of a book, where one asking for full height reaches the top half, and rests below the fold as a tabletop, and the items and
 cards pages, placed in a book's leading page, keep every control left of the fold and pass the accessibility audit.
 It needs Xcode 27.1 or later, an iPhone Duo and `ouro-devicehub serve`; elsewhere it skips.
 

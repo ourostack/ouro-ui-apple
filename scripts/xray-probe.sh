@@ -63,13 +63,23 @@ xcodebuild -version | tee "$out/xcode.txt"
 if [ "$platform" = "ios" ]; then
   plist="$app/Info.plist"
   bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
-  runtime_id="$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; v=sys.argv[1]; rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable") and (r["version"]==v or r["version"].startswith(v+"."))]; print(rs[-1]["identifier"] if rs else "")' "$runtime")"
+  # The xcode-27 image has two iOS 27.2 runtimes, one for the iPhone Duo only (run 51161301791 got the wrong one), so the
+  # runtime must list the device, and goes to simctl by its path, which only it has.
+  runtime_path="$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; v,n=sys.argv[1:]; rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable") and (r["version"]==v or r["version"].startswith(v+".")) and any(t["name"]==n for t in r["supportedDeviceTypes"])]; print(rs[-1]["bundlePath"] if rs else "")' "$runtime" "$device_type")"
   type_id="$(xcrun simctl list devicetypes -j | python3 -I -c 'import json,sys; n=sys.argv[1]; ts=[t for t in json.load(sys.stdin)["devicetypes"] if t["name"]==n]; print(ts[0]["identifier"] if ts else "")' "$device_type")"
-  [ -n "$runtime_id" ] && [ -n "$type_id" ] || { echo "xray-probe: no iOS $runtime runtime or no $device_type device type" >&2; xcrun simctl list runtimes >&2; exit 1; }
-  udid="$(xcrun simctl create "ouro-ax-xray-$$" "$type_id" "$runtime_id")"
-  echo "simulator $udid ($device_type, $runtime_id)"
+  [ -n "$runtime_path" ] && [ -n "$type_id" ] || { echo "xray-probe: no iOS $runtime runtime that supports $device_type" >&2; xcrun simctl list runtimes >&2; exit 1; }
+  # Built before the simulator exists: beside one still settling after its first boot, this build took 28 minutes
+  # instead of one, and the step ran out of time (#359).
+  derived="$here/.build/xray-probe-ios"
+  xcodebuild build-for-testing -project "$here/Templates/XrayProbe/XrayProbe.xcodeproj" -scheme XrayProbe-iOS \
+    -destination "generic/platform=iOS Simulator" ARCHS="$(uname -m)" -derivedDataPath "$derived" > "$out/probe-build.log" 2>&1 \
+    || { echo "xray-probe: the probe did not build (see probe-build.log)" >&2; grep -E "error:" "$out/probe-build.log" | head -20 >&2; exit 1; }
+  udid="$(xcrun simctl create "ouro-ax-xray-$$" "$type_id" "$runtime_path")"
+  echo "simulator $udid ($device_type, $runtime_path)"
   trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true' EXIT
   trap 'exit 130' INT TERM
+  # simctl can wait forever on a starved simulator (run 51133312522: silent for 34 minutes): `limit 60 <command>` can't.
+  limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl install "$udid" "$app"
@@ -88,12 +98,12 @@ VARS
   # Stops the app and waits for it to exit, so XCTest launches it from nothing: a copy still running when XCTest
   # launches races XCTest's own terminate and relaunch, and the launch can fail with no process ID (#36).
   stop_app() {
-    xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
+    limit 60 xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
     # The app's job is listed as "<pid> <status> UIKitApplication:<bundle id>[<instance>]...", with "-" for a pid once
     # it has exited. If the list cannot be read at all, say so rather than take silence for a stopped app.
     i=0
     while :; do
-      if ! jobs="$(xcrun simctl spawn "$udid" launchctl list 2>&1)"; then
+      if ! jobs="$(limit 60 xcrun simctl spawn "$udid" launchctl list 2>&1)"; then
         echo "xray-probe: could not list the simulator's jobs, so whether $bundle_id stopped is unknown: $jobs" >&2
         return 0
       fi
@@ -126,6 +136,8 @@ VARS
         echo "xray-probe: the app never wrote $ready_file in 60 s; probing anyway" >&2
       fi
     fi
+    # So a slow run says whether the machine was the reason.
+    echo "xray-probe: load $(sysctl -n vm.loadavg); busiest: $(ps -Aceo pcpu,comm -r | sed -n 2,6p | tr -s ' \n' ' ')"
     stop_app
   }
   first_launch
@@ -134,12 +146,11 @@ VARS
     TEST_RUNNER_OURO_AX_PLAN="$plan" TEST_RUNNER_OURO_AX_DISPOSABLE="$([ -n "$disposable" ] && echo 1 || echo 0)" TEST_RUNNER_OURO_AX_RAN_ON="iOS $runtime Simulator ($device_type), $(head -1 "$out/xcode.txt")" \
       TEST_RUNNER_OURO_AX_APP_ENV="$app_env_json" \
       sh "$here/scripts/ci-quiet-watch.sh" "$probe_quiet" "$1" \
-      xcodebuild test -project "$here/Templates/XrayProbe/XrayProbe.xcodeproj" -scheme XrayProbe-iOS -destination "id=$udid" -retry-tests-on-failure -test-iterations 2 \
-      -derivedDataPath "$here/.build/xray-probe-ios"
+      xcodebuild test-without-building -xctestrun "$(ls -t "$derived"/Build/Products/*.xctestrun | head -1)" -destination "id=$udid" -retry-tests-on-failure -test-iterations 2
   }
   # A probe whose log goes quiet this long is stopped: after SpringBoard crashed during its launch, one hung with no
-  # output until the step's limit (#207). The longest quiet gap in passing probe logs was 257 s.
-  probe_quiet="${OURO_XRAY_QUIET:-480}"
+  # output until the step's limit (#207). The longest quiet gap in passing probe logs was 428 s, a Spotlight query (#359).
+  probe_quiet="${OURO_XRAY_QUIET:-600}"
   set +e
   ios_probe "$out/probe.log"
   status=$?

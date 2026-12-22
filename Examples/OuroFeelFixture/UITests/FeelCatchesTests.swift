@@ -413,16 +413,23 @@ final class FeelCatchesTests: XCTestCase {
         if landscape {
             XCTAssertGreaterThan(film.frames.first.map { $0.width } ?? 0, film.frames.first.map { $0.height } ?? 0, "the film is landscape")
         }
-        // Where a sample differs from the first, in points, beside where the clock is: so a failure says what changed.
+        // Where two pictures differ, in points: so a failure says what changed.
         guard let first = film.frames.first else { return XCTFail("the film has no samples") }
         let scale = XCUIScreen.main.screenshot().image.size.width / CGFloat(first.width)
         let (snapshotWindow, seen) = feel.seen(["screenflicker.clock"])
         let snapshotClock = seen.first?.frame ?? .null
-        for (n, frame) in film.frames.enumerated().dropFirst() where FeelScreenFilm.difference(first, frame) != 0 {
+        func change(_ a: FeelScreenFrame, _ b: FeelScreenFrame) -> CGRect {
             var box = CGRect.null
-            for i in 0..<min(first.gray.count, frame.gray.count) where first.gray[i] != frame.gray[i] {
-                box = box.union(CGRect(x: CGFloat(i % first.width) * scale, y: CGFloat(i / first.width) * scale, width: scale, height: scale))
+            for i in 0..<min(a.gray.count, b.gray.count) where a.gray[i] != b.gray[i] {
+                box = box.union(CGRect(x: CGFloat(i % a.width) * scale, y: CGFloat(i / a.width) * scale, width: scale, height: scale))
             }
+            return box
+        }
+        // Only a change where the clock's digits are drawn is a clock left showing. A system banner that dropped in
+        // during the film ("Ready for Apple Intelligence", main's run 51129396620) is not one.
+        let digits = change(before, after)
+        for (n, frame) in film.frames.enumerated().dropFirst() where change(first, frame).intersects(digits) {
+            let box = change(first, frame)
             XCTFail("sample \(n) differs from the first at \(box) (screen points), the clock at \(clock.frame), window \(app.windows.firstMatch.frame); in the app's snapshot, the clock at \(snapshotClock), window \(snapshotWindow): the clock is not blanked in \(way)")
         }
         feel.record(film.flickers(states: 1), name: "\(way)-clock", screenFilm: film)

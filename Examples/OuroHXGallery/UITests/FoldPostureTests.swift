@@ -8,8 +8,8 @@ import XCTest
 /// `xcodebuild test -only-testing:OuroHXGalleryUITests/FoldPostureTests`. Without the directory it skips, so the
 /// gallery's shards (Xcode 26, no Duo) never run it. Folding.md says what each component does:
 ///
-/// - **Sheet.** Held as a tabletop, it rests on the lower half, below the fold, even when it asks for full height; open
-///   flat it keeps its own height.
+/// - **Sheet.** Held as a tabletop, it rests on the lower half, below the fold, even when it asks for full height. In
+///   a book it rests on one page, never across the fold.
 /// - **Item and card.** No posture of their own: placed in one pane, they lay out in its width. In a book's leading
 ///   page every control stays left of the fold, and the page passes the accessibility audit and VoiceOver's checks.
 ///
@@ -97,12 +97,46 @@ final class FoldPostureTests: XCTestCase {
             app.terminate()
         }
 
-        // A sheet asking for full height, open flat: it keeps its height and reaches the top half.
-        let flat = launch("sheet", ["-open", "1", "-sheetDetent", "large"])
-        XCTAssertTrue(sheet(flat).waitForExistence(timeout: 10))
-        attach(flat, "book sheet at full height")
-        XCTAssertLessThan(sheet(flat).frame.minY, flat.windows.firstMatch.frame.midY, "open flat, a full-height sheet keeps its height")
-        flat.terminate()
+        // A sheet in a book rests on one page, never across the fold: fitted to its content, and asking for full
+        // height, when it takes the page's height and reaches the top half. Its action is in reach, and Close closes it.
+        for detent in ["fitted", "large"] {
+            let flat = launch("sheet", ["-open", "1"] + (detent == "large" ? ["-sheetDetent", "large"] : []))
+            let book = posture(flat)
+            XCTAssertEqual(book.name, "book", "open flat, the Duo should read as a book")
+            let drawn = sheet(flat)
+            let opened = drawn.waitForExistence(timeout: 10)
+            try hinge.shot("1-book-sheet-\(detent)")
+            XCTAssertTrue(opened, "in a book, the \(detent) sheet did not open")
+            attach(flat, "book sheet, \(detent)")
+            let frame = drawn.frame
+            XCTAssertTrue(frame.maxX <= book.from + 0.5 || frame.minX >= book.to - 0.5,
+                          "in a book, the \(detent) sheet should rest on one page, not across the fold (\(frame), fold \(book.from) to \(book.to))")
+            XCTAssertLessThanOrEqual(frame.maxY, flat.windows.firstMatch.frame.maxY + 0.5, "the \(detent) sheet runs off the page's bottom (\(frame))")
+            if detent == "large" {
+                XCTAssertLessThan(frame.minY, flat.windows.firstMatch.frame.midY, "open flat, a full-height sheet takes its page's height")
+            }
+            XCTAssertTrue(flat.buttons["Save"].firstMatch.isHittable, "\(detent): the sheet's action is out of reach on its page")
+            flat.buttons[OuroSheetMetrics.closeIdentifier].firstMatch.tap()
+            XCTAssertTrue(drawn.waitForNonExistence(timeout: 5), "in a book, Close should close the \(detent) sheet")
+            flat.terminate()
+        }
+
+        // A sheet of the app's own design (`.ouroFoldSheet`) rests on one page of a book too, and its Done closes it.
+        let own = launch("sheet", ["-foldSheet", "1"])
+        let ownBook = posture(own)
+        let card = own.descendants(matching: .any).matching(identifier: "fold.sheet.own.card").firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
+        attach(own, "book sheet of the app's own")
+        XCTAssertTrue(card.frame.maxX <= ownBook.from + 0.5 || card.frame.minX >= ownBook.to - 0.5,
+                      "in a book, the app's own sheet should rest on one page, not across the fold (\(card.frame), fold \(ownBook.from) to \(ownBook.to))")
+        XCTAssertLessThanOrEqual(card.frame.maxY, own.windows.firstMatch.frame.maxY + 0.5, "the app's own sheet runs off the page's bottom (\(card.frame))")
+        let ownClose = own.buttons[OuroSheetMetrics.closeIdentifier].firstMatch
+        try hinge.shot("1-book-sheet-own")
+        XCTAssertTrue(ownClose.isHittable, "in a book, the app's own sheet should have a Close button in reach")
+        XCTAssertTrue(ownClose.frame.maxX <= ownBook.from + 0.5 || ownClose.frame.minX >= ownBook.to - 0.5, "the own sheet's Close sits across the fold (\(ownClose.frame))")
+        own.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
+        own.terminate()
 
         // Turned a quarter and bent: held tall with the fold across the middle, a tabletop.
         try hinge.rotateRight()

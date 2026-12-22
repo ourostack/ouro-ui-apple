@@ -15,6 +15,8 @@ public struct OuroFoldReader<Content: View>: View {
     private let rules: OuroFoldPosture.Rules
     private let content: (OuroFoldPosture, OuroHinge) -> Content
     @State private var hinge: OuroHinge = .none
+    /// The sheets open in a book, which this reader draws on the page that opened each.
+    @State private var bookSheets = OuroBookSheetHost()
 
     public init(rules: OuroFoldPosture.Rules = .standard, @ViewBuilder content: @escaping (OuroFoldPosture, OuroHinge) -> Content) {
         self.rules = rules
@@ -24,9 +26,18 @@ public struct OuroFoldReader<Content: View>: View {
     public var body: some View {
         GeometryReader { proxy in
             let posture = OuroFoldPosture.resolve(size: proxy.size, hinge: hinge, regions: Self.divisions(in: proxy), rules: rules)
-            content(posture, hinge)
-                // So the kit's components inside follow the posture too (an `.ouroSheet` rests below a tabletop's fold).
-                .environment(\.ouroFoldPosture, posture)
+            ZStack(alignment: .topLeading) {
+                content(posture, hinge)
+                    // So the kit's components inside follow the posture too (an `.ouroSheet` rests below a tabletop's
+                    // fold, and on one page of a book).
+                    .environment(\.ouroFoldPosture, posture)
+                    .environment(\.ouroBookSheetHost, bookSheets)
+                // Always there in a book: the layer watches for sheets itself, and is empty with none open.
+                if let split = posture.book {
+                    OuroBookSheetLayer(split: split, host: bookSheets)
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                }
+            }
         }
         .ouroHinge($hinge)
     }

@@ -64,6 +64,30 @@ public enum OuroSheetMetrics {
         return detents ?? [.height(fitted)]
     }
 
+    /// The page of a book a sheet rests on, so it never sits across the fold: the page that holds the middle of
+    /// `presenter` (the frame of what `.ouroSheet` is attached to, in the fold reader's coordinates). Something that
+    /// spans both pages, or an unknown frame, gives the leading page.
+    public static func bookPage(_ split: OuroFoldSplit, presenter: CGRect?) -> CGRect {
+        guard let presenter, !presenter.isEmpty else { return split.first }
+        let spansBoth = presenter.minX < split.fold.minX && presenter.maxX > split.fold.maxX
+        return !spansBoth && presenter.midX >= split.fold.midX ? split.second : split.first
+    }
+
+    /// How tall a sheet is on a book's page `page` points tall: it floats ``floatingInset`` in from the page's top
+    /// and bottom. Without `detents` it fits its content (`fitted`) up to that room, and scrolls when there is more;
+    /// with detents it takes the room.
+    public static func bookHeight(_ detents: Set<PresentationDetent>?, fitted: CGFloat, page: CGFloat) -> CGFloat {
+        let room = max(0, page - 2 * floatingInset)
+        return detents == nil ? min(fitted, room) : room
+    }
+
+    /// The widest a sheet is on a book's page, in points; a wider page keeps it centred.
+    public static let bookMaxWidth: CGFloat = 560
+    /// The corner radius of a sheet on a book's page, in points (a continuous corner).
+    public static let bookCornerRadius: CGFloat = 28
+    /// How dark the page behind a sheet on a book's page is dimmed; the other page is left as it is.
+    public static let bookScrimOpacity: Double = 0.32
+
     /// A bottom inset larger than this, in points, is the keyboard rather than the home indicator's safe area.
     static let keyboardInset: CGFloat = 100
     /// The room kept above a focused field as a whole-sheet scroll brings it into view, in points.
@@ -166,6 +190,8 @@ extension View {
     ///   a field last, just above the actions, brings them into view; one higher up keeps its own place in sight. Once someone scrolls, the
     ///   sheet stays where they put it.
     /// - Under Reduce Motion it appears without sliding up, and its content crossfades in.
+    /// - Inside an ``OuroFoldReader``, on an iPhone Duo: held as a tabletop it rests below the fold, and open as a
+    ///   book it rests on the page that opened it, never across the fold (see the Folding article).
     public func ouroSheet<Content: View, Footer: View>(
         isPresented: Binding<Bool>,
         title: String,
@@ -209,22 +235,68 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     let footer: () -> Footer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ouroFoldPosture) private var posture
+    @Environment(\.ouroBookSheetHost) private var bookSheets
+    /// What is around the view the sheet is attached to, which a sheet on a book's page is given too, as a system
+    /// sheet is.
+    @Environment(\.self) private var environment
     /// The presentation, mirrored from `isPresented` so that under Reduce Motion it can change without animation.
     @State private var shown = false
     @State private var focusReturn = OuroFocusReturn()
+    @State private var bookSheet = OuroBookSheetItem()
+
+    /// In a book, inside a fold reader, the sheet rests on the page that opened it and the reader draws it; a system
+    /// sheet would sit across the fold.
+    private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
+
+    private func close() { withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = false } }
+
+    /// Hands the fold reader the sheet as it is now. Called as this view is drawn, so the sheet shows what the view
+    /// holds; the reader draws it again on the next turn of the run loop.
+    private func refreshBookSheet() {
+        guard shown, onBookPage else { return }
+        let item = bookSheet
+        let environment = self.environment
+        item.close = close
+        item.make = { page in
+            AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
+                .environment(\.self, environment))
+        }
+        Task { @MainActor in item.tick &+= 1 }
+    }
+
+    /// Shows the sheet on its page of the book, or takes it away; when it closes there, focus goes back to what
+    /// opened it, as after a system sheet.
+    private func placeBookSheet() {
+        guard let bookSheets else { return }
+        let was = bookSheets.holds(bookSheet)
+        if shown, onBookPage { bookSheets.show(bookSheet) } else { bookSheets.hide(bookSheet) }
+        if was, !shown { focusReturn.restore(); onDismiss?() }
+    }
 
     func body(content: Content) -> some View {
+        let _ = refreshBookSheet()
+        let onBookPage = self.onBookPage
+        let bookSheet = self.bookSheet
+        let _ = bookSheet.onPage = onBookPage
         content
-            .onAppear { shown = isPresented }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
+            .onAppear { shown = isPresented; placeBookSheet() }
+            .onDisappear { bookSheets?.hide(bookSheet) }
+            .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now { focusReturn.remember() }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
-            .onChange(of: shown) { _, now in if isPresented != now { isPresented = now } }
-            // However it closed, focus goes back to what opened it once it has gone.
-            .sheet(isPresented: $shown, onDismiss: { focusReturn.restore(); onDismiss?() }) {
-                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = false } }, content: sheetContent, footer: footer)
+            .onChange(of: shown) { _, now in
+                if isPresented != now { isPresented = now }
+                placeBookSheet()
+            }
+            // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
+            // the Duo is opened flat with the sheet up, is not closing.)
+            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage { shown = false } }),
+                   onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
+                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
             }
@@ -240,6 +312,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     let close: () -> Void
     let content: () -> Content
     let footer: () -> Footer
+    /// The height of the book's page the sheet rests on, when a fold reader draws it there and not the system.
+    var bookPage: CGFloat? = nil
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -465,11 +539,11 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         // macOS has no detents and sizes a sheet to its content's ideal size, which a ScrollView doesn't give.
         .frame(minWidth: 360, minHeight: min(fittedHeight, 640))
         #endif
-        .presentationDetents(restingDetents)
-        .presentationDragIndicator(OuroSheetMetrics.showsGrabber(detents: restingDetents) ? .visible : .hidden)
         // Toasts sent while the sheet is open show above it, not behind it.
         .modifier(OuroToastHost())
-        .modifier(SheetBackground(surface: Color(p.surface), rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
+        .modifier(SheetPlacement(bookHeight: bookPage.map { OuroSheetMetrics.bookHeight(detents, fitted: fittedHeight, page: $0) },
+                                 detents: restingDetents, surface: Color(p.surface),
+                                 rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
     }
@@ -506,6 +580,31 @@ private struct KeyboardRoom: Equatable {
     var up: Bool
     var content: CGFloat
     var room: CGFloat
+}
+
+/// Where the sheet rests. As a system sheet: at its detents, on the theme's surface. On a book's page, drawn by the
+/// fold reader: at its height there, on the same surface with a continuous corner, its rim and a shadow of its own.
+private struct SheetPlacement: ViewModifier {
+    let bookHeight: CGFloat?
+    let detents: Set<PresentationDetent>
+    let surface: Color
+    let rim: Color
+    func body(content: Content) -> some View {
+        if let bookHeight {
+            let shape = RoundedRectangle(cornerRadius: OuroSheetMetrics.bookCornerRadius, style: .continuous)
+            content
+                .frame(height: bookHeight)
+                .background(surface, in: shape)
+                .overlay { shape.strokeBorder(rim, lineWidth: OuroSheetMetrics.rimWidth).allowsHitTesting(false) }
+                .clipShape(shape)
+                .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
+        } else {
+            content
+                .presentationDetents(detents)
+                .presentationDragIndicator(OuroSheetMetrics.showsGrabber(detents: detents) ? .visible : .hidden)
+                .modifier(SheetBackground(surface: surface, rim: rim))
+        }
+    }
 }
 
 /// The theme's surface behind the sheet, on iOS 26 too: the sheet's text and the components in it are made readable

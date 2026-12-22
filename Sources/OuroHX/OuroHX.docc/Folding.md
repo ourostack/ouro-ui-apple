@@ -12,6 +12,9 @@ Lay out around the iPhone Duo's fold: tabletop, book, closed or one page.
 - A **horizontal** fold in a tall container stands as a **tabletop** when it is active, or, when the hinge is bent
   between 60° and 150°, even when it is inactive. With a bend and no region, the tabletop splits at the middle of the
   screen.
+- Open flat and held tall, the fold is inactive and the container stays one page, which suits a reader. Set
+  ``OuroFoldPosture/Rules/flatFoldSplits`` for a screen of rows and controls: the fold then splits it as a tabletop
+  whatever the bend, so nothing sits on the crease.
 - A pane shorter than 260 points, a region outside the container, or no hinge gives **single**.
 - The fold band is at least 48 points (24 each side); a wider reported fold keeps its width.
 

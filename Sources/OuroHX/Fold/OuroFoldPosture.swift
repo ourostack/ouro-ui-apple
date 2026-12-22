@@ -86,6 +86,11 @@ public enum OuroFoldPosture: Equatable, Sendable {
         /// The bends that stand up as a tabletop. Spoonjoy's bands: under 60° is too shallow to stand on, and from 150°
         /// the screen lies flat. Spoonjoy's 140° to 150° gap, which it left to the hinge status, counts as a tabletop here.
         public var tabletopAngles: Range<Double> = 60..<150
+        /// Whether a fold lying flat across a tall container still splits it in two. iOS marks the iPhone Duo's fold
+        /// inactive while the phone is open flat, and by default a tall container then stays one page, as a reader
+        /// wants (Gatefold). Turn this on for a screen of rows and controls, so none of them sits on the crease: the
+        /// posture is then a tabletop at the fold whatever the bend (Poopalz, 2026-12-22).
+        public var flatFoldSplits: Bool = false
 
         public init() {}
         public static let standard = Rules()
@@ -107,8 +112,9 @@ public enum OuroFoldPosture: Equatable, Sendable {
         if size.height > size.width {
             let bent = hinge.angleDegrees.map(rules.tabletopAngles.contains) ?? false
             // Bent, the fold's real position wins even when the region is inactive (the Duo reports it inactive
-            // whether flat or half open, Gatefold found). Not bent, only an active fold splits the screen.
-            if let fold = ordered.first(where: { ($0.isActive || bent) && !$0.isVertical && $0.frame.width >= size.width / 2 }) {
+            // whether flat or half open, Gatefold found). Not bent, only an active fold splits the screen, unless the
+            // rules say a flat fold splits it too.
+            if let fold = ordered.first(where: { ($0.isActive || bent || rules.flatFoldSplits) && !$0.isVertical && $0.frame.width >= size.width / 2 }) {
                 return split(bounds, along: .horizontal, at: fold.frame.midY, thickness: fold.frame.height, source: .hardware, rules).map(Self.tabletop) ?? .single
             }
             if bent {

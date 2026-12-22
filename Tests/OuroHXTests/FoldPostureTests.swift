@@ -41,6 +41,28 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(OuroFoldPosture.resolve(size: tall, hinge: .fullyOpen, regions: [.init(frame: CGRect(x: 0, y: 399, width: 600, height: 2), isActive: false)]) == .single)
     }
 
+    @Test func aFlatFoldSplitsATallContainerWhenTheRulesAskForIt() throws {
+        var rules = OuroFoldPosture.Rules()
+        #expect(!rules.flatFoldSplits)
+        rules.flatFoldSplits = true
+        let fold = OuroFoldRegion(frame: CGRect(x: 0, y: 399, width: 600, height: 2), isActive: false)
+        // Open flat and held tall, the Duo's fold is inactive: with the rule, the two halves are still two panes.
+        let split = try #require(OuroFoldPosture.resolve(size: tall, hinge: .fullyOpen, regions: [fold], rules: rules).tabletop)
+        #expect(split.source == .hardware)
+        #expect(split.fold == CGRect(x: 0, y: 376, width: 600, height: 48))
+        #expect(split.first == CGRect(x: 0, y: 0, width: 600, height: 376))
+        #expect(split.second == CGRect(x: 0, y: 424, width: 600, height: 376))
+        // Bent too little to stand on, it still folds there.
+        #expect(OuroFoldPosture.resolve(size: tall, hinge: .partiallyOpen(angleDegrees: 40), regions: [fold], rules: rules).tabletop?.fold == split.fold)
+        // With no fold reported there is nowhere to split, and a closed phone is closed.
+        #expect(OuroFoldPosture.resolve(size: tall, hinge: .fullyOpen, regions: [], rules: rules) == .single)
+        #expect(OuroFoldPosture.resolve(size: tall, hinge: .closed, regions: [fold], rules: rules) == .closed)
+        // Panes below the minimum stay one page, and a wide container's book is as it was.
+        #expect(OuroFoldPosture.resolve(size: CGSize(width: 400, height: 500), hinge: .fullyOpen, regions: [.init(frame: CGRect(x: 0, y: 249, width: 400, height: 2), isActive: false)], rules: rules) == .single)
+        let upright = OuroFoldRegion(frame: CGRect(x: 399, y: 0, width: 2, height: 600), isActive: false)
+        #expect(OuroFoldPosture.resolve(size: wide, hinge: .fullyOpen, regions: [upright], rules: rules) == OuroFoldPosture.resolve(size: wide, hinge: .fullyOpen, regions: [upright]))
+    }
+
     @Test func aBentHingeWithNoRegionSplitsAtTheMiddle() throws {
         let split = try #require(OuroFoldPosture.resolve(size: tall, hinge: .partiallyOpen(angleDegrees: 90), regions: []).tabletop)
         #expect(split.source == .screenMiddle)

@@ -106,13 +106,14 @@ VARS
   }
   # Stops the app and waits for it to exit, so XCTest launches it from nothing: a copy still running when XCTest
   # launches races XCTest's own terminate and relaunch, and the launch can fail with no process ID (#36).
+  # On a starved simulator either simctl call can wait forever (run 51133312522: silent for 34 minutes), so each has a limit.
   stop_app() {
-    xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
+    perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
     # The app's job is listed as "<pid> <status> UIKitApplication:<bundle id>[<instance>]...", with "-" for a pid once
     # it has exited. If the list cannot be read at all, say so rather than take silence for a stopped app.
     i=0
     while :; do
-      if ! jobs="$(xcrun simctl spawn "$udid" launchctl list 2>&1)"; then
+      if ! jobs="$(perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl spawn "$udid" launchctl list 2>&1)"; then
         echo "xray-probe: could not list the simulator's jobs, so whether $bundle_id stopped is unknown: $jobs" >&2
         return 0
       fi

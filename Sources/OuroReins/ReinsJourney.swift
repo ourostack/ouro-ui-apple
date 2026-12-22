@@ -3,7 +3,8 @@ import Foundation
 /// Behavior tests over a session, in any test framework: wait for a screen, act, wait for the state you expect.
 ///
 /// Each step polls (every 5 ms, up to `timeout`) rather than sleeping, and a failure says what it waited for and prints
-/// the last screen it saw, so a red test reads like a bug report.
+/// the last screen it saw, so a red test reads like a bug report. The time is counted in looks, not by the clock: other
+/// work that holds the main actor holds the app too, and costs a step one look however long it takes (#332).
 ///
 /// ```swift
 /// let journey = ReinsJourney(session)
@@ -38,14 +39,14 @@ public struct ReinsJourney {
     }
 
     private func poll(_ waitedFor: String, _ condition: (ReinsScreen) -> Bool) async throws -> ReinsScreen {
-        let clock = ContinuousClock()
-        let deadline = clock.now.advanced(by: timeout)
-        var screen = session.ls()
+        let interval = Duration.milliseconds(5)
+        var screen = session.ls(), looks = timeout / interval
         while !condition(screen) {
-            guard clock.now < deadline else {
+            guard looks > 0 else {
                 throw ReinsJourneyFailure(waitedFor: waitedFor, problem: nil, lastScreen: screen, transcript: session.transcript)
             }
-            try await Task.sleep(for: .milliseconds(5))
+            looks -= 1
+            try await Task.sleep(for: interval)
             screen = session.ls()
         }
         return screen

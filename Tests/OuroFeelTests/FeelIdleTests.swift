@@ -84,6 +84,15 @@ private final class FakeClock {
         #expect(result.passed, "\(result.text)")
     }
 
+    @Test func aShortWatchGetsItsThreeLooksOnASlowRunnerToo() {
+        // Poopalz App run 51112733746: a 3 s window whose looks took over 4 s each stopped at 9 s with 2 of them, so
+        // a still screen could not be checked. What a look costs does not shrink with the window.
+        let samples = FakeClock().watch(for: 3, lookTakes: { $0 == 0 ? 8.44 : 4.2 })
+        let result = FeelIdle.check(samples, pose: "portrait")
+        #expect(samples.count >= 3, "only \(samples.count) looks")
+        #expect(result.passed, "\(result.text)")
+    }
+
     @Test func slowLooksNeverHideAMove() {
         let moved = close.offsetBy(dx: 0, dy: 40)
         let samples = FakeClock().watch(for: 10, lookTakes: Self.asOnMain, frame: { $0 == 2 ? moved : close })

@@ -61,13 +61,16 @@ public enum FeelIdle {
 
     /// The looks `check` needs to judge a screen.
     public static let leastLooks = 3
-    /// How long a watch may run, as a multiple of its window, while it still lacks `leastLooks` looks.
-    public static let lookCapFactor = 3.0
+    /// How long a watch may run while it still lacks `leastLooks` looks: this many times its window, and at most
+    /// `lookCap` seconds. A look costs a slow runner as much in a short watch as in a long one, so three windows were
+    /// too few for a 3 s watch; a watch of a moment, which times one look, still takes one.
+    public static let lookCapFactor = 10.0
+    public static let lookCap = 30.0
 
     /// Looks at the screen with no input for `seconds`, at most every `every` seconds, and on until it has
     /// `leastLooks` looks: when the looks slow down partway, a window sized from a quick one held only 2 and the
     /// check could not judge a still screen (#284). It adds looks and drops none, so a move is never missed; once the
-    /// watch has run `lookCapFactor` times its window it stops, and a watch still short of looks is could-not-check,
+    /// watch has reached that limit it stops, and a watch still short of looks is could-not-check,
     /// never a pass. `now` reads the clock in seconds, `look` takes one look (given its time since the start) and
     /// `pause` waits.
     public static func watch(for seconds: Double, every: Double, now: () -> Double,
@@ -88,7 +91,7 @@ public enum FeelIdle {
             let rest = every - (now() - start)
             if rest > 0 { pause(rest) }
         }
-        while now() - start < seconds || (samples.count < leastLooks && now() - start < seconds * lookCapFactor) {
+        while now() - start < seconds || (samples.count < leastLooks && now() - start < min(seconds * lookCapFactor, lookCap)) {
             let began = now()
             samples.append(look(began - start))
             let rest = every - (now() - began)

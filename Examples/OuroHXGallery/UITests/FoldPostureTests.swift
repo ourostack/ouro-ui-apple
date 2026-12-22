@@ -121,6 +121,19 @@ final class FoldPostureTests: XCTestCase {
             flat.terminate()
         }
 
+        // A sheet of the app's own design (`.ouroFoldSheet`) rests on one page of a book too, and its Done closes it.
+        let own = launch("sheet", ["-foldSheet", "1"])
+        let ownBook = posture(own)
+        let card = own.descendants(matching: .any).matching(identifier: "fold.sheet.own.card").firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
+        attach(own, "book sheet of the app's own")
+        XCTAssertTrue(card.frame.maxX <= ownBook.from + 0.5 || card.frame.minX >= ownBook.to - 0.5,
+                      "in a book, the app's own sheet should rest on one page, not across the fold (\(card.frame), fold \(ownBook.from) to \(ownBook.to))")
+        XCTAssertLessThanOrEqual(card.frame.maxY, own.windows.firstMatch.frame.maxY + 0.5, "the app's own sheet runs off the page's bottom (\(card.frame))")
+        own.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
+        own.terminate()
+
         // Turned a quarter and bent: held tall with the fold across the middle, a tabletop.
         try hinge.rotateRight()
         try hinge.set(.partiallyOpen)

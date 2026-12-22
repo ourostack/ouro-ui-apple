@@ -36,6 +36,11 @@ follow the fold:
   taller than the page (``OuroSheetMetrics/bookHeight(_:fitted:page:)``), with only that page dimmed. A tap on the
   dimmed page, Close or Escape closes it; it has no grabber and does not drag. Closed or on one page it is a system
   sheet with its own detents. The sheet must be inside the ``OuroFoldReader`` for any of this.
+- **A sheet of your own.** `.ouroFoldSheet(isPresented:)` and `.ouroFoldSheet(item:)` take the place of SwiftUI's
+  `.sheet` for a sheet with its own header and actions: a system sheet everywhere but in a book, where it rests on
+  the page that opened it, at the page's height less 8 points above and below, on the theme's sheet surface (or the
+  `surface` you pass). A tap on the dimmed page, Escape or VoiceOver's escape gesture closes it. Held as a tabletop
+  it stays a system sheet with its own detents.
 - **Item and card** have no posture of their own. Place them in a pane (`split.first` or `split.second`) and they
   lay out in that pane's width, as they do in any narrow container: rows keep their actions beside the words and
   stack them only at the accessibility sizes, and a card's action moves under its title the same way.

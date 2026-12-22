@@ -84,6 +84,8 @@ private struct OuroBookSheetPage: View {
         .clipped()
         .offset(x: page.minX, y: page.minY)
         .accessibilityAddTraits(.isModal)
+        // VoiceOver's two-finger scrub closes it, as it does a system sheet.
+        .accessibilityAction(.escape) { item.close() }
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { risen = true } }
     }
 }

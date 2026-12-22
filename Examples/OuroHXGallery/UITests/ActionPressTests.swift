@@ -29,19 +29,18 @@ final class ActionPressTests: XCTestCase {
         let (app, button) = try launch()
         defer { app.terminate() }
 
-        #if os(macOS)
-        button.click()
-        #else
-        button.tap()
-        #endif
-        let byPointer = try call(1, in: app)
-
-        app.typeKey("k", modifierFlags: .command)
-        let byKeyboard = try call(2, in: app)
-
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                             CFNotificationName("bot.ouro.hx.gallery.actions.activate" as CFString), nil, nil, true)
-        let byAssistiveTechnology = try call(3, in: app)
+        let byPointer = try call(1, in: app) {
+            #if os(macOS)
+            button.click()
+            #else
+            button.tap()
+            #endif
+        }
+        let byKeyboard = try call(2, in: app) { app.typeKey("k", modifierFlags: .command) }
+        let byAssistiveTechnology = try call(3, in: app) {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 CFNotificationName("bot.ouro.hx.gallery.actions.activate" as CFString), nil, nil, true)
+        }
 
         let calls = [byPointer, byKeyboard, byAssistiveTechnology]
         XCTAssertEqual(calls.map(\.call), [Self.call, Self.call, Self.call], "every press made the same call")
@@ -65,8 +64,7 @@ final class ActionPressTests: XCTestCase {
         for _ in 0..<10 where !focused.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
         XCTAssertTrue(focused.exists, "ten Tabs never moved keyboard focus to \(button)")
 
-        app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: [])
-        let bySpace = try call(1, in: app)
+        let bySpace = try call(1, in: app) { app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: []) }
         XCTAssertEqual(bySpace.call, Self.call, "Space made the same call as every other press")
         XCTAssertEqual(bySpace.origin, "keyboard", "Space on the focused button is the keyboard")
         XCTAssertFalse(app.staticTexts["actions.call.2"].waitForExistence(timeout: 1), "Space made more than one call")
@@ -83,10 +81,16 @@ final class ActionPressTests: XCTestCase {
         return (app, button)
     }
 
-    /// The `n`th call the page lists, split into the call and how its press arrived.
-    private func call(_ n: Int, in app: XCUIApplication) throws -> (call: String, origin: String) {
+    /// The `n`th call the page lists, made by `press`, split into the call and how its press arrived. A simulator can lose
+    /// a simulated press: a tap while a new one is still setting itself up, a key on iPad (#327). So it presses again
+    /// while the page lists no call; a press that made two would leave a call too many at the end.
+    private func call(_ n: Int, in app: XCUIApplication, by press: () -> Void) throws -> (call: String, origin: String) {
         let row = app.staticTexts["actions.call.\(n)"]
-        guard row.waitForExistence(timeout: 15) else {
+        for _ in 1...3 where !row.exists {
+            press()
+            _ = row.waitForExistence(timeout: 15)
+        }
+        guard row.exists else {
             let rows = app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'actions.call.'")).allElementsBoundByIndex
             throw Failure(description: "press \(n) made no call; the page lists \(rows.map(Self.text))")
         }

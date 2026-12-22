@@ -6,7 +6,7 @@ import UIKit
 
 /// Launch arguments pick what to show, so screenshots and UI tests need no taps: `-theme abyss -page pairs`,
 /// `-page sheet -open 1` (opens the sheet, or sends the sample toasts), `-scheme dark`, `-banner 1` (``GalleryBanner``),
-/// `-settings 1` (switch theme, scheme and contrast without a relaunch, ``GalleryLook``).
+/// `-settings 1` (switch theme, scheme, contrast and text size without a relaunch, ``GalleryLook``).
 @main
 struct GalleryApp: App {
     init() { GalleryBanner.start() }
@@ -55,6 +55,10 @@ struct GalleryApp: App {
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
                                             gallerySettingPosted, setting.notification as CFString, nil, .deliverImmediately)
         }
+        #if os(iOS)
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), Unmanaged.passUnretained(self).toOpaque(),
+                                        galleryTextSizePosted, "bot.ouro.hx.gallery.text-size" as CFString, nil, .deliverImmediately)
+        #endif
     }
 
     /// Switches the whole gallery, sheets and toasts included, to `setting`.
@@ -110,6 +114,23 @@ private let gallerySettingPosted: CFNotificationCallback = { _, _, name, _, _ in
         }
     }
 }
+
+#if os(iOS)
+/// With `-settings 1`, switches the scene between the default text size and the one it launched at.
+private let galleryTextSizePosted: CFNotificationCallback = { _, _, _, _, _ in
+    DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                if scene.traitOverrides.contains(UITraitPreferredContentSizeCategory.self) {
+                    scene.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+                } else {
+                    scene.traitOverrides.preferredContentSizeCategory = .large
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// A page of the gallery: one of its own (colours, pairs, feel), or a component's, which registers itself
 /// (``GalleryComponentPage``).

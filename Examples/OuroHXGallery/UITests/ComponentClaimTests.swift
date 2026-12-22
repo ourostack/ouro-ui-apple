@@ -332,6 +332,25 @@ final class ComponentClaimTests: XCTestCase {
         }
     }
 
+    /// Claim text.reflows when the text size changes with the keyboard up: from the largest size to the default and back,
+    /// the sheet returns the focused field to where it was, rather than staying at its top.
+    func testASheetFollowsItsFieldAgainWhenTheTextSizeComesBack() {
+        let app = launch("sheet", open: false, size: Self.largest, extra: ["-sheetKeyboard", "1", "-sheetNotes", "1", "-settings", "1"])
+        XCTAssertTrue(keyboardUp(app), "the keyboard is not up")
+        let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
+        waitForTheScreenToHoldStill(app)
+        let before = field.frame
+        func switchTextSize() {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.hx.gallery.text-size" as CFString), nil, nil, true)
+        }
+        switchTextSize()
+        XCTAssertTrue(Self.waitUntil(15) { field.frame.width < before.width - 1 }, "the sheet never took the default size: the field is at \(field.frame)")
+        waitForTheScreenToHoldStill(app)
+        switchTextSize()
+        XCTAssertTrue(Self.waitUntil(15) { abs(field.frame.minY - before.minY) < 2 }, "the field was at \(before) and came back at \(field.frame)")
+        app.terminate()
+    }
+
     /// Claim text.reflows in a sheet with the keyboard up, at the default and the largest size: the field being typed in
     /// and the action under it stay in sight above the keyboard and nothing runs up under the status bar. At the
     /// largest size the whole sheet scrolls to keep them there, and the action's capsule grows to hold its two lines.

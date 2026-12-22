@@ -146,6 +146,8 @@ VARS
         echo "xray-probe: the app never wrote $ready_file in 60 s; probing anyway" >&2
       fi
     fi
+    # So a slow run says whether the machine was the reason.
+    echo "xray-probe: load $(sysctl -n vm.loadavg); busiest: $(ps -Aceo pcpu,comm -r | sed -n 2,6p | tr -s ' \n' ' ')"
     stop_app
   }
   first_launch

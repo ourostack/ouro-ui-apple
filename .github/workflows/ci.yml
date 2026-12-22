@@ -673,7 +673,8 @@ jobs:
   xray:
     name: X-ray the fixture app (${{ matrix.name }})
     # The behaviour stage needs an Xcode whose AppIntentsTesting matches the OS it runs on: Xcode 27.2's needs a 27.2
-    # OS. The iOS lanes pin an Xcode to a simulator runtime this image has (27.0 and 27.1). The macOS lane runs on the
+    # OS. The iOS lanes pin an Xcode to a simulator runtime this image has (27.1 and 27.2; on the image of
+    # 2026-12-16 a 27.0 lane passed on 2 of 13 pushes to main, and 27.1 on all 13, #359). The macOS lane runs on the
     # host itself, and the xcode-27 pool hands out both macOS 27.0.1 and 27.2 machines, so it picks the Xcode that
     # matches the host it got: its pinned 27.1 on a 27.0 or 27.1 host, the host's own version otherwise (#217). See
     # docs/decisions/2026-11-03-ax-xray.md.
@@ -686,7 +687,7 @@ jobs:
       matrix:
         include:
           - { name: "iOS 27.1 simulator, Xcode 27.1", xcode: "27.1", platform: ios, runtime: "27.1", device: "iPhone Duo", destination: "generic/platform=iOS Simulator", expect: full }
-          - { name: "iOS 27.0 simulator, Xcode 27.0", xcode: "27.0", platform: ios, runtime: "27.0", device: "iPhone 17 Pro", destination: "generic/platform=iOS Simulator", expect: full }
+          - { name: "iOS 27.2 simulator, Xcode 27.2", xcode: "27.2", platform: ios, runtime: "27.2", device: "iPhone 17 Pro", destination: "generic/platform=iOS Simulator", expect: full }
           - { name: "macOS, Xcode to match the host", xcode: "27.1", platform: macos, runtime: "", device: "", destination: "platform=macOS", expect: signed }
           # macOS: AppIntentsTesting refuses a probe that is not signed by the app's team (AppIntentsServicesSecurityErrorDomain
           # 800). With the Apple Development certificate (APPLE_DEVELOPMENT_CERTIFICATE_*), the app and the probe are signed

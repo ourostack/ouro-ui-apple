@@ -76,19 +76,21 @@ if [ "$platform" = "ios" ]; then
   echo "simulator $udid ($device_type, $runtime_id)"
   trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true' EXIT
   trap 'exit 130' INT TERM
-  # A new simulator's own jobs hold the machine for minutes, and the probe's first Spotlight query waits behind them: it
-  # took 197 to 428 s in passing runs, against the 480 s of quiet allowed below (#359). So the heaviest jobs no app's
-  # intents need never start: wallpapers, widgets, media analysis, mail, maps, news, games. From Gatefold's
-  # quiet-sim.labels, less what the X-ray or an app may use (search, Siri, App Intents, photos, health, home).
+  # simctl can wait forever on a starved simulator (run 51133312522: silent for 34 minutes): `limit 60 <command>` can't.
+  limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+  # A new simulator's own jobs hold the machine for minutes (load 500 in run 51157231826), and the probe's first
+  # Spotlight query waits behind them. So the heaviest jobs no app's intents need are removed once it has booted:
+  # wallpapers, widgets, media analysis, mail, maps, news, games. From Gatefold's quiet-sim.labels, less what the X-ray
+  # or an app may use (search, Siri, App Intents, photos, health, home). `simctl boot --disabledJob` doesn't stop them.
   boot_quietly() {
-    set --
+    xcrun simctl boot "$udid"
+    xcrun simctl bootstatus "$udid" >/dev/null
     for job in PosterBoard chronod amsengagementd mediaanalysisd mediaanalysisd.service photoanalysisd \
       contacts.postersyncd weatherd newsd gamed ScreenTimeAgent icloudmailagent email.maild navd avatarsd \
       nanotimekitcompaniond jetpackassetd ap.promotedcontentd geoanalyticsd; do
-      set -- "$@" "--disabledJob=com.apple.$job"
+      limit 60 xcrun simctl spawn "$udid" launchctl remove "com.apple.$job" >/dev/null 2>&1 || echo "xray-probe: $job not removed" &
     done
-    xcrun simctl boot "$udid" "$@"
-    xcrun simctl bootstatus "$udid" >/dev/null
+    wait
   }
   boot_quietly
   xcrun simctl install "$udid" "$app"
@@ -106,14 +108,13 @@ VARS
   }
   # Stops the app and waits for it to exit, so XCTest launches it from nothing: a copy still running when XCTest
   # launches races XCTest's own terminate and relaunch, and the launch can fail with no process ID (#36).
-  # On a starved simulator either simctl call can wait forever (run 51133312522: silent for 34 minutes), so each has a limit.
   stop_app() {
-    perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
+    limit 60 xcrun simctl terminate "$udid" "$bundle_id" >/dev/null 2>&1 || true
     # The app's job is listed as "<pid> <status> UIKitApplication:<bundle id>[<instance>]...", with "-" for a pid once
     # it has exited. If the list cannot be read at all, say so rather than take silence for a stopped app.
     i=0
     while :; do
-      if ! jobs="$(perl -e 'alarm shift; exec @ARGV' 60 xcrun simctl spawn "$udid" launchctl list 2>&1)"; then
+      if ! jobs="$(limit 60 xcrun simctl spawn "$udid" launchctl list 2>&1)"; then
         echo "xray-probe: could not list the simulator's jobs, so whether $bundle_id stopped is unknown: $jobs" >&2
         return 0
       fi
@@ -159,8 +160,8 @@ VARS
       xcodebuild test-without-building -xctestrun "$(ls -t "$derived"/Build/Products/*.xctestrun | head -1)" -destination "id=$udid" -retry-tests-on-failure -test-iterations 2
   }
   # A probe whose log goes quiet this long is stopped: after SpringBoard crashed during its launch, one hung with no
-  # output until the step's limit (#207). The longest quiet gap in passing probe logs was 257 s.
-  probe_quiet="${OURO_XRAY_QUIET:-480}"
+  # output until the step's limit (#207). The longest quiet gap in passing probe logs was 428 s, a Spotlight query (#359).
+  probe_quiet="${OURO_XRAY_QUIET:-600}"
   set +e
   ios_probe "$out/probe.log"
   status=$?

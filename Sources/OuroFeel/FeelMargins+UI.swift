@@ -27,24 +27,36 @@ extension OuroFeel {
         return result
     }
 
+    /// Words are for people (the content is the canvas): no text on screen is an error by its own name
+    /// (`CancellationError`), a bridged error's domain and code, an optional printed whole or an object's address.
+    /// Run it where an app can fail: with the network off, on a canceled load, after a refused sign-in.
+    ///
+    /// Name in `ignoring`, by identifier or label, text people wrote themselves, such as a chat about code.
+    public func wordsAreForPeople(ignoring: [String] = []) -> FeelResult {
+        var result = FeelWords.check(words(ignoring: Set(ignoring)).labels)
+        result.environment = environment
+        return result
+    }
+
     /// Where the system places the words.
     static let systemPlaced: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar, .statusBar, .keyboard, .menu, .menuBar, .touchBar]
 
-    func words(ignoring: Set<String>) -> (window: CGRect, words: [FeelElement]) {
-        guard let root = try? app.snapshot() else { return (.zero, []) }
+    func words(ignoring: Set<String>) -> (window: CGRect, words: [FeelElement], labels: [String]) {
+        guard let root = try? app.snapshot() else { return (.zero, [], []) }
         let window = Self.mainWindow(root)
-        var found: [FeelElement] = []
+        var found: [FeelElement] = [], labels: [String] = []
         func walk(_ node: any XCUIElementSnapshot, across: Bool) {
             let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
             if Self.systemPlaced.contains(type) || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if type == .staticText, !label.isEmpty {
                 found.append(FeelElement(key: Self.key(node), type: "text", frame: frame, scrollsHorizontally: across))
+                labels.append(label)
             }
             let inner = Self.scrollTypes.contains(type) ? Self.sideways(node) : across
             for child in node.children { walk(child, across: inner) }
         }
         walk(root, across: false)
-        return (window, found)
+        return (window, found, labels)
     }
 }
 #endif

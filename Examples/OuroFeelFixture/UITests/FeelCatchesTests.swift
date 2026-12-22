@@ -890,6 +890,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Words are for people: the bug shows a canceled load's error by its own name.
+    func testWordsAreForPeople() {
+        both("words") { app, feel in
+            _ = app.staticTexts["words.title"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreForPeople()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("shows an error's own name") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// Words keep a margin from the sides: the bug's article has no side padding; a row of tags scrolls off in both.
     func testWordsKeepAMarginFromTheSides() {
         both("margins") { app, feel in

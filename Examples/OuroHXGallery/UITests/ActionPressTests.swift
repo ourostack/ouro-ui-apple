@@ -81,9 +81,10 @@ final class ActionPressTests: XCTestCase {
         return (app, button)
     }
 
-    /// The `n`th call the page lists, made by `press`, split into the call and how its press arrived. A simulator can lose
-    /// a simulated press: a tap while a new one is still setting itself up, a key on iPad (#327). So it presses again
-    /// while the page lists no call; a press that made two would leave a call too many at the end.
+    /// The `n`th call the page lists, made by `press`, split into the call and how its press arrived. A simulator can put
+    /// the gallery behind the home screen as the tap lands, or lose a key on iPad (#327). So it presses again while the
+    /// page lists no call (XCUITest's tap first brings the gallery back); a press that made two would leave a call too
+    /// many at the end.
     private func call(_ n: Int, in app: XCUIApplication, by press: () -> Void) throws -> (call: String, origin: String) {
         let row = app.staticTexts["actions.call.\(n)"]
         for _ in 1...3 where !row.exists {

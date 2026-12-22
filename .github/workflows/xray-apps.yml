@@ -39,8 +39,8 @@ jobs:
             seed: |
               printf '# Xray note one\n\nA synthetic document for the X-ray.\n' > "$SEED_DIR/xray-note-one.md"
               printf '# Xray note two\n\nAnother synthetic document.\n' > "$SEED_DIR/xray-note-two.md"
-          - name: Gatefold
-            app-repo: ourostack/gatefold
+          - name: Anyhoo
+            app-repo: ourostack/anyhoo
             platform: metadata
             build: >-
               xcodebuild -downloadComponent MetalToolchain && xcodegen generate &&

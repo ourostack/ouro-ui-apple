@@ -368,6 +368,44 @@ private func button(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement
     }
 }
 
+@Suite struct MarginTests {
+    private func text(_ key: String, _ frame: CGRect, across: Bool = false) -> FeelElement {
+        FeelElement(key: key, type: "text", frame: frame, scrollsHorizontally: across)
+    }
+
+    @Test func wordsAtTheMarginPass() {
+        let result = FeelMargins.check([text("heading", CGRect(x: 16, y: 80, width: phone.width - 32, height: 40))], window: phone, pose: "portrait")
+        #expect(result.passed, "\(result.text)")
+        #expect(result.check == FeelCheck.wordsKeepMargin.name)
+    }
+
+    @Test func wordsAlongTheEdgeFailAsInference() {
+        // As poopalz.org/45 read on a phone, 2026-12-22.
+        let result = FeelMargins.check([text("Why 45", CGRect(x: 0, y: 80, width: 120, height: 40)),
+                                        text("wide", CGRect(x: 4, y: 130, width: phone.width - 4, height: 40))], window: phone, pose: "portrait")
+        #expect(result.detections.map(\.what) == ["text \"Why 45\" is 0 pt from the left side, under the 16 pt margin, in portrait",
+                                                  "text \"wide\" is 4 pt from the left side and 0 pt from the right side, under the 16 pt margin, in portrait"])
+        #expect(result.detections[0].inferred)
+    }
+
+    @Test func aSidewaysRowPassesAndNoWordsOrAWideWindowCannotFail() {
+        let edge = CGRect(x: 0, y: 80, width: 120, height: 40)
+        #expect(FeelMargins.check([text("cover", edge, across: true), text("ok", CGRect(x: 20, y: 200, width: 90, height: 20))], window: phone, pose: "p").passed)
+        let none = FeelMargins.check([text("scrolled away", CGRect(x: 0, y: -90, width: 120, height: 40))], window: phone, pose: "p")
+        #expect(!none.passed)
+        #expect(none.detections.isEmpty)
+        #expect(FeelMargins.check([text("wide", edge)], window: CGRect(x: 0, y: 0, width: 1440, height: 900), pose: "p").detections.isEmpty)
+    }
+
+    @Test func posesCombine() {
+        let good = FeelMargins.check([text("a", CGRect(x: 20, y: 80, width: 90, height: 20))], window: phone, pose: "portrait")
+        let bad = FeelMargins.check([text("a", CGRect(x: 2, y: 80, width: 90, height: 20))], window: phone, pose: "landscape")
+        #expect(FeelMargins.combine([good, good]).passed)
+        #expect(FeelMargins.combine([good, bad]).summary == "words too close to a side in 1 of 2 poses")
+        #expect(!FeelMargins.combine([]).passed)
+    }
+}
+
 @Suite struct BeforeAfterOrVeilTests {
     private func pic(_ t: Double, _ v: UInt8, w: Int = 4, h: Int = 4, stripe: UInt8? = nil) -> FeelScreenFrame {
         var gray = [UInt8](repeating: v, count: w * h)

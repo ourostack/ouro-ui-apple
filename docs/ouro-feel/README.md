@@ -426,6 +426,7 @@ covered or crowded out by chrome.
 | chrome floats over content | Glass and overlays float over the content: it runs underneath them, never shrinks or is cropped to make room, and its end can always be brought clear of them. | `feel.chromeFloats(_:over:content:toEnd:poses:)` |
 | what you asked for lands in clear view | A jump's target (a search hit, a linked passage, a chosen chapter) lands wholly inside the window and under no chrome. | `feel.landsInClearView(_:chrome:over:within:jump:)` |
 | a notice gets out of the way | A banner or notice never stays over what you read: the content makes room for it, or it goes once you act or wait. | `feel.noticeGivesWay(_:content:within:after:then:)` |
+| words keep a margin from the sides | Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation. | `feel.wordsKeepMargin(minimum:ignoring:poses:)` |
 
 ### Inside the window
 
@@ -594,6 +595,23 @@ feel.expect(feel.noticeGivesWay("reader.signInNotice", within: "reader.page", th
 From Gatefold, 2026-11-27 (ourostack/gatefold#654): the re-sign-in notice covered the first line of the page, and of
 the next page after a turn. The fixture's `notice` page floats it over the first line in its bug build and insets the
 page for it in its fixed one (`testANoticeGetsOutOfTheWay`).
+
+### Words keep a margin from the sides
+
+Proves: in each pose, every piece of text on screen is at least 16 points from the window's left and right sides
+(`FeelMargins.minimum`; pass `minimum:` for another line). Text in the system's bars, keyboard and menus is left out,
+and so is text in a row that scrolls sideways. A window wider than 1024 points is not judged. Name in `ignoring:` what
+is meant to reach the side, and a row that reads as one element as wide as the window with its words inset, whose
+frame can't tell the two apart; that is why a finding is marked inference. Accessibility doesn't say where a notch is,
+so text under one in landscape still passes.
+
+```swift
+feel.expect(feel.wordsKeepMargin(poses: FeelPose.roundTrip))
+```
+
+From a page of Ari's, 2026-12-22 (ourostack/ouro-ui#6922): an article's words ran along the edge of the phone. Ouro
+check's `edge-gutter` holds web pages to the same 16. The fixture's `margins` page drops its side padding in its bug
+build (`testWordsKeepAMarginFromTheSides`).
 
 ## Posture changes re-lay out in place
 

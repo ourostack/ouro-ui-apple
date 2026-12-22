@@ -890,6 +890,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Words keep a margin from the sides: the bug's article has no side padding; a row of tags scrolls off in both.
+    func testWordsKeepAMarginFromTheSides() {
+        both("margins") { app, feel in
+            _ = app.staticTexts["margins.title"].waitForExistence(timeout: 10)
+            let result = feel.wordsKeepMargin()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("\"margins.title\" is 0 pt from the left side") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
     /// page on the way; the fixed jump shows a plain veil, then the target.
     func testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump() {

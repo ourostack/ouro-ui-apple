@@ -340,14 +340,17 @@ final class ComponentClaimTests: XCTestCase {
         let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
         waitForTheScreenToHoldStill(app)
         let before = field.frame
-        func switchTextSize() {
+        // The size the sheet itself draws at: on iPad the field is as wide at every size (#364).
+        let drawn = app.staticTexts.matching(identifier: "gallery.drawn")
+        for size in ["large", "accessibility5"] {
             CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.hx.gallery.text-size" as CFString), nil, nil, true)
+            guard Self.waitUntil(15, { drawn.count > 0 && drawn.matching(NSPredicate(format: "value != %@", size)).count == 0 }) else {
+                return XCTFail("the sheet never drew at \(size); it draws at \(drawn.allElementsBoundByIndex.map { $0.value ?? "" })")
+            }
+            waitForTheScreenToHoldStill(app)
         }
-        switchTextSize()
-        XCTAssertTrue(Self.waitUntil(15) { field.frame.width < before.width - 1 }, "the sheet never took the default size: the field is at \(field.frame)")
-        waitForTheScreenToHoldStill(app)
-        switchTextSize()
         XCTAssertTrue(Self.waitUntil(15) { abs(field.frame.minY - before.minY) < 2 }, "the field was at \(before) and came back at \(field.frame)")
+        XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY, "the keyboard covers the field")
         app.terminate()
     }
 

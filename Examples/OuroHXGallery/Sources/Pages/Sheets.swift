@@ -65,6 +65,7 @@ struct SheetsPage: View {
                 // `-sheetNotes 1` adds a second field under the focused one: the sheet scrolls only as far toward its
                 // actions as keeps the focused field in sight.
                 if Self.withNotes { NotesField(text: $notes) }
+                GallerySettingMarker()
             }
         } footer: {
             OuroButton("Create cookbook", fullWidth: true) { naming = false }

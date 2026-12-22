@@ -276,6 +276,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     func body(content: Content) -> some View {
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
+        let bookSheet = self.bookSheet
+        let _ = bookSheet.onPage = onBookPage
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear { shown = isPresented; placeBookSheet() }
@@ -292,7 +294,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !onBookPage { shown = false } }),
+            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage { shown = false } }),
                    onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)

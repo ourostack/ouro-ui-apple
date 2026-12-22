@@ -7,6 +7,9 @@ import SwiftUI
     /// The sheet's header, body and actions, for a page this many points tall.
     @ObservationIgnored var make: @MainActor (CGFloat) -> AnyView = { _ in AnyView(EmptyView()) }
     @ObservationIgnored var close: @MainActor () -> Void = {}
+    /// Whether the sheet's owner is on a book's page now. A class holds it so that a closure SwiftUI kept from an
+    /// earlier draw (a system sheet's binding, as that sheet is withdrawn for the page) reads what is true now.
+    @ObservationIgnored var onPage = false
     /// The frame of what `.ouroSheet` is attached to, in global coordinates; empty until measured.
     var presenter: CGRect = .zero
     /// Goes up each time the view that owns the sheet is drawn again, so the fold reader draws the sheet again with

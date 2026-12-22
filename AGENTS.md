@@ -116,6 +116,12 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   never by copying a Device Hub driver or a tour workflow into the app. What a tour needs that the workflow lacks is
   added here, as an input, so every app gets it. The gallery's own fold tests run through the same workflow
   (`gallery-duo` in `ci.yml`), so a change that breaks it for apps breaks it here first.
+- **Every app people use together walks its first run on two phones in CI,** by calling `.github/workflows/two-phones.yml`
+  on every pull request, never by copying its runner into the app. Hosted runners can't get a push token, so the pushes
+  are walked on a physical Mac (`scripts/two-phones.py run --push --status`), started by hand on a commit you have read and
+  never by a workflow: never add a faked one (`simctl push`), and
+  never call a walk without `--push` proof that pushes arrive. The fixture (`Examples/OuroTwoPhonesFixture`) runs through the same workflow on `main`
+  and releases (`two-phones` in `ci.yml`).
 - **Every app built with Ouro UI runs Ouro Feel in CI.** It links `OuroFeel` into its UI test target and runs a Feel
   walk of every primary screen in every device posture it supports (iPhone Duo: closed, open in portrait, open on its
   side; iPad: portrait and landscape), and a reader runs it in every reading mode. An app without it is missing a

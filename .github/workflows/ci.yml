@@ -119,6 +119,8 @@ jobs:
         run: sh scripts/test-release-gate.sh
       - name: UI shards retry the machine's failures, never the app's
         run: sh scripts/test-ci-ui-infra.sh
+      - name: A two-phone walk fails on a skip, a missing test or a phone that never ran
+        run: python3 -I scripts/two-phones.py --selftest
 
   xcode-27:
     name: Build and test with Xcode 27 (main and releases only)
@@ -669,6 +671,27 @@ jobs:
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       tooling-ref: ${{ github.sha }}
       timeout-minutes: 45
+
+  two-phones:
+    # Two simulators at once through the reusable workflow an app calls (two-phones.yml): the fixture's tests signal
+    # each other, allow notifications and reach one backend. No push: the hosted runner is a virtual machine, where a
+    # simulator gets no push token.
+    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
+    uses: ./.github/workflows/two-phones.yml
+    with:
+      name: Fixture
+      project: Examples/OuroTwoPhonesFixture/OuroTwoPhonesFixture.xcodeproj
+      scheme: OuroTwoPhonesFixture
+      phone-a: OuroTwoPhonesFixtureUITests/TwoPhonesTests/testPhoneA
+      phone-b: OuroTwoPhonesFixtureUITests/TwoPhonesTests/testPhoneB
+      prepare: |
+        scripts/install-xcodegen.sh
+        # The script puts XcodeGen on the path of later steps; this is the same step.
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroTwoPhonesFixture && xcodegen generate)
+      backend: node Examples/OuroTwoPhonesFixture/backend.mjs
+      backend-url: http://127.0.0.1:8799/
+      tooling-ref: ${{ github.sha }}
 
   xray:
     name: X-ray the fixture app (${{ matrix.name }})

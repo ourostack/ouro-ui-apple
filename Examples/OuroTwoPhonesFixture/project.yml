@@ -1,0 +1,54 @@
+# The two-phone walk's fixture: an app that asks for notifications and shows its push token. Its UI tests run on two
+# simulators at once through scripts/two-phones.py. Generate with `xcodegen generate`.
+name: OuroTwoPhonesFixture
+options:
+  bundleIdPrefix: bot.ouro.twophones
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  OuroUIApple:
+    path: ../..
+settings:
+  base:
+    # A simulator app gets a push token only when it is signed with aps-environment; signing to run locally is enough.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    # A push goes to a bundle id its APNs key may send to, so a walk with pushes passes one (--build-argument).
+    FIXTURE_BUNDLE_ID: bot.ouro.twophones.fixture
+targets:
+  OuroTwoPhonesFixture:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(FIXTURE_BUNDLE_ID)
+        CODE_SIGN_ENTITLEMENTS: Sources/Fixture.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Two Phones
+        SWIFT_VERSION: "6.0"
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+  OuroTwoPhonesFixtureUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: OuroTwoPhonesFixture
+      - package: OuroUIApple
+        product: OuroHXTesting
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.twophones.fixture.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        TEST_TARGET_NAME: OuroTwoPhonesFixture
+schemes:
+  OuroTwoPhonesFixture:
+    build:
+      targets:
+        OuroTwoPhonesFixture: all
+    test:
+      targets: [OuroTwoPhonesFixtureUITests]

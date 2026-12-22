@@ -1,0 +1,50 @@
+# 2026-12-22: Two simulators walk an app's first run together
+
+Status: accepted.
+
+## Context
+
+Poopalz asked for notifications only after two people had already paired, so the first person's phone had no push token
+when the second one joined, and no push came. Every single-phone test passed. The gap shows only when two phones walk
+the first run together.
+
+## Decision
+
+1. **One runner, two UI tests at once.** `scripts/two-phones.py` creates two simulators, builds once, starts the app's
+   backend, and runs phone A's test and phone B's as two `xcodebuild test-without-building` processes. It passes only
+   when both results hold a passed test, no failure and no skip.
+2. **The phones talk through files.** `OuroPhoneSignals` writes one file per signal in a folder both test runs can read,
+   as the Duo hinge's requests do (`OuroDuoRequests`). The runner writes `<phone>.ended`, so a phone never waits out its
+   whole timeout for one that has already failed.
+3. **Real pushes come from a physical Mac; a hosted walk says it checked none.** Measured on 2026-12-22 with one app,
+   built on `macos-26`, signed to run locally with `aps-environment`:
+
+   | Host | Result |
+   | --- | --- |
+   | `macos-26` (virtual) | No token and no error in 180 s ([run](https://github.com/ourostack/ouro-ui-apple/actions/runs/51162542598)). The simulator's `apsd` reaches `courier.sandbox.push.apple.com`, then logs `Could not get certificate from simulator … MobileActivation … Code=-25 "Client is not supported."` ([run](https://github.com/ourostack/ouro-ui-apple/actions/runs/51166686190)) |
+   | `xcode-27` (virtual, `kern.hv_vmm_present: 1`) | The same `apsd` error ([run](https://github.com/ourostack/ouro-ui-apple/actions/runs/51173161547)). Only the daemon was checked here, not an app |
+   | A physical M1 Pro, iOS 27.2 simulator | A token, and APNs answered a push to it with 200 |
+
+   So `--push` refuses a virtual machine, a walk without it reports "Pushes: not checked", and a test reads
+   `OuroPhone.getsPushes`. `--status` puts a physical Mac's result on the commit, so a pull request can require it
+   without a self-hosted runner. The walk is started by hand on a commit someone has read, and `--push` refuses to run in
+   GitHub Actions, because a pull request to a public repository could otherwise run its code on that Mac. A `--push` walk
+   in which no phone saw a push fails. This repository allows no self-hosted runner, either (AGENTS.md).
+4. **On a Mac of someone's own, it touches only its two simulators.** `ci-simulator.py` restarted CoreSimulator
+   when `simctl` hung, which ends every other session's simulators. A walk did that on a shared Mac on 2026-12-22, so the
+   restart itself now does nothing outside a GitHub-hosted runner, for every caller. However a walk ends, it first ends
+   every process it started, then deletes its two simulators by UDID. One walk runs at a time on a Mac.
+5. **The backend's secrets reach only the backend.** They come in `OURO_BACKEND_ENV`, leave the runner's environment
+   before the build starts, and are taken out of the backend's log before it is uploaded.
+
+## Prior art
+
+- **Borrow:** [Mussel](https://github.com/UrbanCompass/Mussel) drives pushes from a UI test and reads the banner in
+  SpringBoard. This reads the banner the same way, but Mussel's push is a local one, so it can't show that APNs delivers.
+- **Watch:** [Apple Developer Forums 796868](https://developer.apple.com/forums/thread/796868) and
+  [actions/runner-images#12747](https://github.com/actions/runner-images/issues/12747) report the same missing token on
+  hosted arm64 runners. GitHub closed the second as an external problem for Apple to fix. If Apple does, let the hosted walk take pushes.
+- **Ignore:** `xcrun simctl push` puts a payload on a simulator without APNs, so it passes when the app has no token,
+  which is the bug this exists to catch.
+- **Ignore:** [Appium's XCUITest driver](https://github.com/appium/appium-xcuitest-driver) is another way to drive
+  several devices. It would bring a second UI test stack beside the XCUITests every app already has.

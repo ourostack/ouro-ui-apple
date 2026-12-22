@@ -89,8 +89,19 @@ def quietly(*args):
         print(f"::warning::simctl {' '.join(args)} hung past 30 s; going on with a fresh device.")
 
 
-def kick_coresimulator():
-    """Restart a wedged CoreSimulator service; launchd starts a fresh one on the next simctl call."""
+def alone_on_this_mac(environ=os.environ):
+    """Whether this is a GitHub-hosted runner, which one job has to itself. A self-hosted runner's Mac is shared."""
+    return environ.get("GITHUB_ACTIONS") == "true" and environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+
+
+def kick_coresimulator(environ=os.environ):
+    """Restart a wedged CoreSimulator service; launchd starts a fresh one on the next simctl call. The service runs every
+    session's simulators, so on a Mac that anyone else may be using this restarts nothing, and says so."""
+    if not alone_on_this_mac(environ):
+        print("::warning title=CoreSimulator left alone::Not restarting CoreSimulator: this isn't a GitHub-hosted runner, so a "
+              "restart would end every other session's simulators. Trying simctl again without one.")
+        return
+    print("Restarting CoreSimulator (#74).")
     try:
         subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], capture_output=True,
                        timeout=KICK_LIMIT)
@@ -99,7 +110,7 @@ def kick_coresimulator():
 
 
 def list_runtimes(run=simctl, kick=kick_coresimulator, tries=LIST_TRIES):
-    """`simctl list runtimes`, with a CoreSimulator restart between tries: it can hang on a fresh runner (#74)."""
+    """`simctl list runtimes`, with a CoreSimulator restart between tries on a hosted runner: it can hang on a fresh one (#74)."""
     why = "was not tried"
     for attempt in range(1, tries + 1):
         try:
@@ -112,10 +123,10 @@ def list_runtimes(run=simctl, kick=kick_coresimulator, tries=LIST_TRIES):
         except (ValueError, KeyError, TypeError):
             why = "answered with output that isn't a runtime list"
         if attempt < tries:
-            print(f"::warning title=Infrastructure retry::simctl list runtimes {why}; restarting CoreSimulator (#74).")
+            print(f"::warning title=Infrastructure retry::simctl list runtimes {why}; trying again (#74).")
             kick()
-    raise SystemExit(f"::error title=Simulator could not start::simctl list runtimes {why}, {tries} times, with "
-                     f"CoreSimulator restarted between. This runner's simulator service is broken; no app code ran (#74).")
+    raise SystemExit(f"::error title=Simulator could not start::simctl list runtimes {why}, {tries} times. "
+                     f"This machine's simulator service is not answering; no app code ran (#74).")
 
 
 def create(name):
@@ -209,6 +220,7 @@ def selftest():
         checks()
     printed = out.getvalue()
     assert printed.count("title=Infrastructure retry::simctl list runtimes hung past") == 3, printed
+    assert printed.count("title=CoreSimulator left alone") == 4, printed
     assert "exited 1: boom" in printed and "exited 1: service gone" in printed, printed
     print("ci-simulator: selftest passed")
     return 0
@@ -280,6 +292,18 @@ def checks():
         raise AssertionError("two failures must fail")
     except SystemExit as e:
         assert "service gone" in str(e), "the error carries simctl's own words"
+    # The restart itself, with its command caught: only a GitHub-hosted runner's job may end the service everyone shares.
+    ran, real = [], subprocess.run
+    subprocess.run = lambda command, **k: ran.append(command)
+    try:
+        for environ in ({}, {"GITHUB_ACTIONS": "true"}, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"},
+                        {"RUNNER_ENVIRONMENT": "github-hosted"}):
+            kick_coresimulator(environ)
+            assert ran == [], f"a shared Mac's CoreSimulator is left alone: {environ}"
+        kick_coresimulator({"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"})
+        assert [c[0] for c in ran] == ["killall"], "a hosted runner's is restarted"
+    finally:
+        subprocess.run = real
 
 
 if __name__ == "__main__":

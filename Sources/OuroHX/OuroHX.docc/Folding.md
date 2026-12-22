@@ -39,8 +39,9 @@ follow the fold:
 - **A sheet of your own.** `.ouroFoldSheet(isPresented:)` and `.ouroFoldSheet(item:)` take the place of SwiftUI's
   `.sheet` for a sheet with its own header and actions: a system sheet everywhere but in a book, where it rests on
   the page that opened it, at the page's height less 8 points above and below, on the theme's sheet surface (or the
-  `surface` you pass). A tap on the dimmed page, Escape or VoiceOver's escape gesture closes it. Held as a tabletop
-  it stays a system sheet with its own detents.
+  `surface` you pass). A tap on the dimmed page, Escape or VoiceOver's escape gesture closes it, and the
+  content closes itself with `@Environment(\.ouroFoldSheetClose)` in place of `\.dismiss`. Held as a tabletop it
+  stays a system sheet with its own detents.
 - **Item and card** have no posture of their own. Place them in a pane (`split.first` or `split.second`) and they
   lay out in that pane's width, as they do in any narrow container: rows keep their actions beside the words and
   stack them only at the accessibility sizes, and a card's action moves under its title the same way.

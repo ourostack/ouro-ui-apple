@@ -58,22 +58,7 @@ struct SheetsPage: View {
             }
         }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
-        .ouroFoldSheet(isPresented: $own) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("A sheet of your own")
-                    .font(.headline)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("fold.sheet.own")
-                Text("Its header and actions are the app's. In a book it rests on one page.")
-                Spacer(minLength: 0)
-                OuroButton("Done", fullWidth: true) { own = false }
-            }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("fold.sheet.own.card")
-            .presentationDetents([.medium])
-        }
+        .ouroFoldSheet(isPresented: $own) { OwnSheet().presentationDetents([.medium]) }
         // A sheet with a field that takes focus, the keyboard up: with it, at the largest sizes, the words above scroll
         // and the action keeps its height.
         // `-sheetDetent large` gives it a detent, so the keyboard covers its bottom rather than iOS lifting it.
@@ -170,5 +155,27 @@ private struct CookbookRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(picked == name ? .isSelected : [])
+    }
+}
+
+/// A sheet of the app's own design, for `.ouroFoldSheet`: its Done closes it through the environment, which works as
+/// a system sheet and on a book's page.
+private struct OwnSheet: View {
+    @Environment(\.ouroFoldSheetClose) private var close
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("A sheet of your own")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("fold.sheet.own")
+            Text("Its header and actions are the app's. In a book it rests on one page.")
+            Spacer(minLength: 0)
+            OuroButton("Done", fullWidth: true) { close() }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("fold.sheet.own.card")
     }
 }

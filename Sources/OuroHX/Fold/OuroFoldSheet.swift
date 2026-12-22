@@ -19,6 +19,8 @@ extension View {
     ///   modifiers inside (`presentationDetents`, `presentationBackground`) have no effect there.
     /// - A tap on the dimmed page, Escape or VoiceOver's escape gesture closes it, and VoiceOver goes back to what
     ///   opened it. Give the content its own Close or Done as well: on a book's page nothing drags it away.
+    /// - Inside, close it with `@Environment(\.ouroFoldSheetClose)`, not `\.dismiss`: on a book's page the content is
+    ///   not in a presentation of its own, so `dismiss` would act on whatever presented the view behind it.
     /// - Held as a tabletop it is a system sheet with the content's own detents; `.ouroSheet` is the one that rests
     ///   below a tabletop's fold.
     public func ouroFoldSheet<SheetContent: View>(
@@ -45,6 +47,24 @@ extension View {
     }
 }
 
+/// Closes the ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:onDismiss:content:)`` a view is in, whether that is
+/// a system sheet or a sheet on a book's page. Outside one it does nothing.
+///
+/// ```swift
+/// @Environment(\.ouroFoldSheetClose) private var close
+/// OuroButton("Done") { close() }
+/// ```
+public struct OuroFoldSheetClose: Sendable {
+    let action: @MainActor @Sendable () -> Void
+
+    @MainActor public func callAsFunction() { action() }
+}
+
+extension EnvironmentValues {
+    /// Closes the fold sheet this view is in; see ``OuroFoldSheetClose``.
+    @Entry public var ouroFoldSheetClose = OuroFoldSheetClose(action: {})
+}
+
 private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     @Binding var isPresented: Bool
     let surface: Color?
@@ -66,7 +86,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let item = bookSheet
         let environment = self.environment
         let presented = $isPresented
-        let close: @MainActor () -> Void = { presented.wrappedValue = false }
+        let close: @MainActor @Sendable () -> Void = { presented.wrappedValue = false }
         item.close = close
         item.make = { page in
             AnyView(OuroFoldSheetCard(page: page, surface: surface, close: close, content: sheetContent)
@@ -85,6 +105,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     func body(content: Content) -> some View {
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
+        let presented = $isPresented
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear { placeBookSheet() }
@@ -97,7 +118,10 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
             // with the sheet up, is not closing.)
             .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !onBookPage { isPresented = false } }),
-                   onDismiss: { if !isPresented { onDismiss?() } }, content: sheetContent)
+                   onDismiss: { if !isPresented { onDismiss?() } }) {
+                sheetContent()
+                    .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: { presented.wrappedValue = false }))
+            }
     }
 }
 
@@ -105,7 +129,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
 private struct OuroFoldSheetCard<Content: View>: View {
     let page: CGFloat
     let surface: Color?
-    let close: @MainActor () -> Void
+    let close: @MainActor @Sendable () -> Void
     let content: () -> Content
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -115,6 +139,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
         let palette = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let shape = RoundedRectangle(cornerRadius: OuroSheetMetrics.bookCornerRadius, style: .continuous)
         content()
+            .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: close))
             .frame(maxWidth: .infinity)
             // The page's room, as a sheet with detents takes: the content is the app's, so its height isn't known.
             .frame(height: OuroSheetMetrics.bookHeight([.large], fitted: 0, page: page))

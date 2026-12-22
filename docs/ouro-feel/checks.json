@@ -124,6 +124,13 @@
           ],
           "good" : "A banner or notice never stays over what you read: the content makes room for it, or it goes once you act or wait.",
           "name" : "a notice gets out of the way"
+        },
+        {
+          "calls" : [
+            "feel.wordsKeepMargin(minimum:ignoring:poses:)"
+          ],
+          "good" : "Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation.",
+          "name" : "words keep a margin from the sides"
         }
       ],
       "id" : "canvas",

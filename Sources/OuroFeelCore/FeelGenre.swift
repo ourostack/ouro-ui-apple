@@ -216,6 +216,13 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim.",
         principle: .intent, calls: ["feel.targetsBigEnough(minimum:ignoring:poses:)"])
 
+    /// Words keep a margin from the screen's sides. From a page of Ari's, 2026-12-22 (ourostack/ouro-ui#6922): its text
+    /// ran along the edge of the phone.
+    public static let wordsKeepMargin = FeelCheck(
+        name: "words keep a margin from the sides",
+        good: "Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation.",
+        principle: .canvas, calls: ["feel.wordsKeepMargin(minimum:ignoring:poses:)"])
+
     /// The screen shows only the before, the after or a veil. From Gatefold, 2026-11-27 (ourostack/gatefold#648,
     /// #649): turns went through stretched, tiny and doubled frames.
     public static let beforeAfterOrVeil = FeelCheck(
@@ -227,6 +234,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
         clearsTheFold, laysOutFresh, placeSurvivesTurns, landsInClearView, noticeGivesWay, landsOnItsOwn, targetsBigEnough,
-        beforeAfterOrVeil,
+        beforeAfterOrVeil, wordsKeepMargin,
     ]
 }

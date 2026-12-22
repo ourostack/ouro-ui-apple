@@ -146,6 +146,22 @@ public struct OuroFeel {
     ]
     static let scrollTypes: Set<XCUIElement.ElementType> = [.scrollView, .table, .collectionView, .webView]
 
+    /// Accessibility does not say which way a scroll view scrolls; a short, wide one whose content runs off its sides
+    /// is marked sideways; FeelLayout counts it as a carousel only while it is under 60% of the window's height.
+    static func sideways(_ node: any XCUIElementSnapshot) -> Bool {
+        let f = node.frame
+        guard f.width > f.height * 1.5 else { return false }
+        // A scroll view inside is a world of its own: a landscape shelf (a vertical list, wide in landscape) is not
+        // sideways because the "Reading Now" row inside it runs off the side (#67).
+        func extends(_ n: any XCUIElementSnapshot) -> Bool {
+            n.children.contains {
+                $0.frame.maxX > f.maxX + 1 || $0.frame.minX < f.minX - 1
+                    || (!scrollTypes.contains($0.elementType) && extends($0))
+            }
+        }
+        return extends(node)
+    }
+
     /// The app's window and every control in it, from one accessibility snapshot.
     public func controls() -> (window: CGRect, controls: [FeelElement]) { controls(also: []) }
 
@@ -155,21 +171,6 @@ public struct OuroFeel {
         guard let root = try? app.snapshot() else { return (.zero, []) }
         let window = Self.mainWindow(root)
         var found: [FeelElement] = []
-        // Accessibility does not say which way a scroll view scrolls; a short, wide one whose content runs off its sides
-        // is marked sideways; FeelLayout counts it as a carousel only while it is under 60% of the window's height.
-        func sideways(_ node: any XCUIElementSnapshot) -> Bool {
-            let f = node.frame
-            guard f.width > f.height * 1.5 else { return false }
-            // A scroll view inside is a world of its own: a landscape shelf (a vertical list, wide in landscape) is not
-            // sideways because the "Reading Now" row inside it runs off the side (#67).
-            func extends(_ n: any XCUIElementSnapshot) -> Bool {
-                n.children.contains {
-                    $0.frame.maxX > f.maxX + 1 || $0.frame.minX < f.minX - 1
-                        || (!Self.scrollTypes.contains($0.elementType) && extends($0))
-                }
-            }
-            return extends(node)
-        }
         // `outer` is the nearest scroll view outside `scroll` that scrolls up and down, for a carousel inside a list.
         func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, across: Bool, outer: CGRect?) {
             // Read once, up front: `&&` and `||` take their right side as a closure, and a closure that captures the
@@ -188,7 +189,7 @@ public struct OuroFeel {
             let isScroll = Self.scrollTypes.contains(type)
             let inner = isScroll ? (scroll.flatMap { across ? outer : $0 } ?? outer) : outer
             for child in node.children {
-                walk(child, scroll: isScroll ? node.frame : scroll, across: isScroll ? sideways(node) : across, outer: inner)
+                walk(child, scroll: isScroll ? node.frame : scroll, across: isScroll ? Self.sideways(node) : across, outer: inner)
             }
         }
         walk(root, scroll: nil, across: false, outer: nil)

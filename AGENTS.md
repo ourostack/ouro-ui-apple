@@ -132,7 +132,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   - *the content is the canvas:* inside the window (`feel.insideWindow`, with `also:` for what you read, and
     `feel.uncovered` for chrome over the text or under the status bar), viewport holds still (`feel.viewportHolds`, with
     `scrolling:` for a pager), chrome floats over content (`feel.chromeFloats`), what you asked for lands in clear
-    view (`feel.landsInClearView`), a notice gets out of the way (`feel.noticeGivesWay`);
+    view (`feel.landsInClearView`), a notice gets out of the way (`feel.noticeGivesWay`), words keep a margin from the
+    sides (`feel.wordsKeepMargin`);
   - *posture changes re-lay out in place:* content clears the fold (`feel.clearsTheFold`, on a fold the app declares
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and

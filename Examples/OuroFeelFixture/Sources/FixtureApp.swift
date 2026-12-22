@@ -43,6 +43,7 @@ struct FixtureApp: App {
             case "hit": HitPage()
             case "notice": NoticePage()
             case "targets": TargetsPage()
+            case "margins": MarginsPage()
             case "landing": LandingPage()
             case "turn-film": TurnFilmPage()
             case "late": LatePage()
@@ -1451,6 +1452,27 @@ struct TargetsPage: View {
                 .padding(.horizontal, 24)
             Spacer()
         }
+    }
+}
+
+/// Words keep a margin from the sides. An article, with a row of tags that scrolls off the side in both builds. The bug:
+/// the article has no side padding, as poopalz.org/45 shipped.
+struct MarginsPage: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Why 45").font(.title).accessibilityIdentifier("margins.title")
+                Text("Screening finds trouble early, when there is still plenty of time to do something about it.")
+                    .accessibilityIdentifier("margins.words")
+            }
+            .padding(.horizontal, bug ? 0 : 20)
+            ScrollView(.horizontal) {
+                HStack { ForEach(1...12, id: \.self) { Text("Tag \($0)").padding(8) } }
+            }
+            .frame(height: 44)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

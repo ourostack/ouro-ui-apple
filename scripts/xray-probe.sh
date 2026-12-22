@@ -80,21 +80,8 @@ if [ "$platform" = "ios" ]; then
   trap 'exit 130' INT TERM
   # simctl can wait forever on a starved simulator (run 51133312522: silent for 34 minutes): `limit 60 <command>` can't.
   limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-  # A new simulator's own jobs hold the machine for minutes (load 500 in run 51157231826), and the probe's first
-  # Spotlight query waits behind them. So the heaviest jobs no app's intents need are removed once it has booted:
-  # wallpapers, widgets, media analysis, mail, maps, news, games. From Gatefold's quiet-sim.labels, less what the X-ray
-  # or an app may use (search, Siri, App Intents, photos, health, home). `simctl boot --disabledJob` doesn't stop them.
-  boot_quietly() {
-    xcrun simctl boot "$udid"
-    xcrun simctl bootstatus "$udid" >/dev/null
-    for job in PosterBoard chronod amsengagementd mediaanalysisd mediaanalysisd.service photoanalysisd \
-      contacts.postersyncd weatherd newsd gamed ScreenTimeAgent icloudmailagent email.maild navd avatarsd \
-      nanotimekitcompaniond jetpackassetd ap.promotedcontentd geoanalyticsd; do
-      limit 60 xcrun simctl spawn "$udid" launchctl remove "com.apple.$job" >/dev/null 2>&1 || echo "xray-probe: $job not removed" &
-    done
-    wait
-  }
-  boot_quietly
+  xcrun simctl boot "$udid"
+  xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl install "$udid" "$app"
   if [ -n "$prepare" ]; then
     echo "xray-probe: preparing the app's container"
@@ -180,7 +167,8 @@ VARS
     if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::xray-probe: the first probe run never reached the app; retried once (see probe-first-try.log)"; fi
     mv "$out/probe.log" "$out/probe-first-try.log"
     xcrun simctl shutdown "$udid" >/dev/null 2>&1
-    boot_quietly
+    xcrun simctl boot "$udid"
+    xcrun simctl bootstatus "$udid" -b >/dev/null
     first_launch
     ios_probe "$out/probe.log"
     status=$?

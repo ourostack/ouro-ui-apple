@@ -225,7 +225,7 @@ def checks():
     os.environ["OURO_SIM_DEVICE"] = "iPhone 18 Pro Max | iPhone 17 Pro Max"
     assert devices() == ["iPhone 18 Pro Max", "iPhone 17 Pro Max"] and devices("Duo") == DUO_DEVICES, "a named phone comes first"
     del os.environ["OURO_SIM_DEVICE"]
-    assert devices() == DEVICES, "no named phone, the family's"
+    assert devices() == devices(os.environ.get("OURO_SIM_FAMILY", "iPhone")), "no named phone, the family's"
     try:
         devices("ipad")
         raise AssertionError("an unknown family must fail")

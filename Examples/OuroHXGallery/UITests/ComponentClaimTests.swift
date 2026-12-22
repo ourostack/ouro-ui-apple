@@ -15,6 +15,9 @@ final class ComponentClaimTests: XCTestCase {
 
     func launch(_ page: String, open: Bool = true, size: String? = nil, scheme: String = "light", extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
+        // The gallery ends itself. Ending it is slow through a busy simulator, and once failed after 80 seconds (#383).
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.hx.gallery.quit" as CFString), nil, nil, true)
+        _ = app.wait(for: .notRunning, timeout: 10)
         app.launchArguments = ["-theme", "pearl", "-page", page, "-open", open ? "1" : "0", "-scheme", scheme] + extra
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()
@@ -116,7 +119,6 @@ final class ComponentClaimTests: XCTestCase {
                             Self.auditing(run.name) { try app.ouroAccessibilityAudit(excuse: claims.excuse(app)) }
                         }
                         claims.afterAudit(app, run)
-                        app.terminate()
                     }
                 }
             }
@@ -140,7 +142,6 @@ final class ComponentClaimTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(b.frame.height, 43.99, "\(page): \"\(b.label)\" is \(b.frame.height) tall")
                 XCTAssertGreaterThanOrEqual(b.frame.width, 43.99, "\(page): \"\(b.label)\" is \(b.frame.width) wide")
             }
-            app.terminate()
         }
     }
 
@@ -149,7 +150,6 @@ final class ComponentClaimTests: XCTestCase {
         for claims in GalleryPageClaims.all {
             let app = launch(claims.page)
             claims.voiceOver(app)
-            app.terminate()
         }
     }
 
@@ -164,11 +164,9 @@ final class ComponentClaimTests: XCTestCase {
         var app = launch("banners")
         app.buttons["Dismiss"].tap()
         XCTAssertTrue(app.staticTexts["Couldn\u{2019}t save"].waitForNonExistence(timeout: Self.closeBudget))
-        app.terminate()
         app = launch("sheet")
         app.buttons["Close"].tap()
         XCTAssertTrue(app.staticTexts["Pick where this recipe lives."].waitForNonExistence(timeout: Self.closeBudget))
-        app.terminate()
         app = launch("toasts")
         ToastsPageClaims.expand(app)
         // Every toast on this page waits to be dismissed, so no timer can meet this wait: only the close can.
@@ -177,7 +175,6 @@ final class ComponentClaimTests: XCTestCase {
         close?.tap()
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: app.buttons.matching(identifier: "Dismiss"))
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: Self.closeBudget), .completed, "the toast's close dismissed it, and only it")
-        app.terminate()
     }
 
     /// The contrast between the darkest and lightest pixels in `rect` (points): the words and what is under them.
@@ -271,7 +268,6 @@ final class ComponentClaimTests: XCTestCase {
         XCTAssertTrue(saved.waitForNonExistence(timeout: 15), "a plain toast dismisses itself")
         sleep(1)
         XCTAssertTrue(app.buttons["Undo"].exists, "the toast with Undo stays")
-        app.terminate()
     }
 
     /// Whether the keyboard came up for the sheet's name field, which the page focuses on its own. On a freshly booted
@@ -327,7 +323,6 @@ final class ComponentClaimTests: XCTestCase {
                         XCTAssertTrue(element.exists && inSight.contains(element.frame), "\(name): the \(what) is out of sight at \(element.frame), keyboard at \(keyboard.frame.minY)")
                     }
                 }
-                app.terminate()
             }
         }
     }
@@ -351,7 +346,6 @@ final class ComponentClaimTests: XCTestCase {
         }
         XCTAssertTrue(Self.waitUntil(15) { abs(field.frame.minY - before.minY) < 2 }, "the field was at \(before) and came back at \(field.frame)")
         XCTAssertLessThanOrEqual(field.frame.maxY, app.keyboards.firstMatch.frame.minY, "the keyboard covers the field")
-        app.terminate()
     }
 
     /// Claim text.reflows in a sheet with the keyboard up, at the default and the largest size: the field being typed in
@@ -387,7 +381,6 @@ final class ComponentClaimTests: XCTestCase {
                     // limit on CI's hosted VM twice in four runs (even retried). Everything else on this page is
                     // audited without the keyboard in testEveryComponentPagePassesTheAccessibilityAudit.
                     Self.auditing("\(name) audit") { try app.ouroAccessibilityAudit(for: .textClipped, excuse: Self.keyboardsOwn) }
-                    app.terminate()
                     continue
                 }
                 // "Create cookbook" wraps onto two lines on a phone; squeezed, its capsule stayed one line tall and the
@@ -426,7 +419,6 @@ final class ComponentClaimTests: XCTestCase {
                         }
                     })
                 } catch { XCTFail("\(name) audit: \(error)") }
-                app.terminate()
             }
         }
     }
@@ -451,7 +443,6 @@ final class ComponentClaimTests: XCTestCase {
         // Shorter than its content: its Save action starts below the sheet's visible bottom, so the anchor is what's tested.
         let save = sheet.buttons["Save"].firstMatch
         XCTAssertGreaterThan(save.frame.maxY, sheet.frame.maxY, "the sheet fits, at \(sheet.frame) with Save at \(save.frame), so this checks nothing")
-        app.terminate()
     }
 
     /// Claim dismiss.reachable: a toast sent while a sheet is open shows above the sheet, where it can be read and
@@ -485,7 +476,6 @@ final class ComponentClaimTests: XCTestCase {
         XCTAssertTrue(above, "the toast is behind the sheet, at \(toast.frame)")
         app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Filters remembered"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
-        app.terminate()
     }
 
     /// Claim text.reflows: at the accessibility sizes an empty state's action spans the width, so its words have room.
@@ -494,7 +484,6 @@ final class ComponentClaimTests: XCTestCase {
         let action = app.buttons["Create recipe"]
         XCTAssertTrue(action.waitForExistence(timeout: 3))
         XCTAssertGreaterThan(action.frame.width, app.windows.firstMatch.frame.width * 0.7, "the action hugs its label")
-        app.terminate()
     }
 
     /// An empty state's symbol is drawn just above its title, centred on it, once it has arrived (round 4's cascade drew
@@ -515,7 +504,6 @@ final class ComponentClaimTests: XCTestCase {
         XCTAssertTrue(pageTitle.exists)
         // The corner holds only the page title's ink, never more than the title alone draws there.
         XCTAssertLessThan(stray, 0.35, "something drawn over the page title (\(stray))")
-        app.terminate()
     }
 
     /// The share of pixels in `rect` (points) darker than the page, on a light page.

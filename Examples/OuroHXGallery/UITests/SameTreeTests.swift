@@ -40,7 +40,6 @@ extension ComponentClaimTests {
             // A reading with no node, or none VoiceOver moves to, would pass with nothing compared: every page has both.
             XCTAssertGreaterThan(nodes, 0, "\(claims.page): nothing was read under \(OuroSameTree.base)")
             XCTAssertGreaterThan(stops, 0, "\(claims.page): no node VoiceOver moves to was read under \(OuroSameTree.base). Fix: find where this Xcode says which nodes are accessibility elements (XC_kAXXCAttributeIsElement), and read it there.")
-            app.terminate()
             read += 1
             actions += acting
         }

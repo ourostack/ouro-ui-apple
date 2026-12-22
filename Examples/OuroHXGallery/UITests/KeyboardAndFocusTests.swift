@@ -18,20 +18,17 @@ extension ComponentClaimTests {
         let close = app.buttons[OuroSheetMetrics.closeIdentifier]
         XCTAssertTrue(close.waitForExistence(timeout: 5), "sheet: \"Save to cookbook\" did not open it")
         XCTAssertTrue(Self.pressEscape(app, closing: close), "sheet: Escape did not close it")
-        app.terminate()
 
         app = launchForKeys("dialogs")
         app.buttons["Rename recipe"].tap()
         XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 5), "dialog: \"Rename recipe\" did not open it")
         XCTAssertTrue(Self.pressEscape(app, closing: app.buttons["Done"]), "dialog: Escape did not close it")
-        app.terminate()
 
         app = launchForKeys("dialogs")
         app.buttons["Delete recipe"].tap()
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "confirm dialog: \"Delete recipe\" did not open it")
         XCTAssertTrue(Self.pressEscape(app, closing: app.buttons["Cancel"]), "confirm dialog: Escape did not close it")
         XCTAssertFalse(app.staticTexts["Recipe deleted."].exists, "confirm dialog: Escape ran its action")
-        app.terminate()
 
         app = launchForKeys("forms")
         let course = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Course'")).firstMatch
@@ -50,7 +47,6 @@ extension ComponentClaimTests {
             XCTAssertTrue(Self.pressEscape(app, closing: starter), "select: Escape did not close its menu")
         }
         XCTAssertEqual(course.value as? String, before, "select: Escape chose an option")
-        app.terminate()
     }
 
     /// Presses Escape as Command-period, once. Command-period is the key Apple's guidelines give to cancel beside
@@ -104,7 +100,6 @@ extension ComponentClaimTests {
         // sheet, save-to-cookbook: content (the gallery's three cookbooks), footer (Save), Close.
         var app = launch("sheet")
         XCTAssertEqual(try Self.stops(reader, app), ["button Weeknights", "button Sunday bakes", "button Party food", "button Save", "button Close"], "sheet: its controls are not in save-to-cookbook's focusOrder")
-        app.terminate()
 
         app = launch("dialogs", open: false)
         // dialog, edit-recipe: content (the gallery's is words, no stop), footer (Done), Close.
@@ -117,7 +112,6 @@ extension ComponentClaimTests {
         app.buttons["Delete recipe"].tap()
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 5), "confirm dialog: \"Delete recipe\" did not open it")
         XCTAssertEqual(try Self.stops(reader, app), ["button Cancel", "button Delete"], "confirm dialog: its controls are not in delete-recipe's focusOrder")
-        app.terminate()
 
         // text-field, password: the input, then Show password, its own stop.
         app = launch("textfields", open: false)
@@ -127,7 +121,6 @@ extension ComponentClaimTests {
         if let password {
             XCTAssertEqual(Array(fields[password...].prefix(2)), ["textbox Password", "button Show password"], "text field: its controls are not in password's focusOrder")
         }
-        app.terminate()
     }
 
     /// Claim focus.order: Tab follows what a screen reader reads, and Shift+Tab goes back through it. On iOS Tab moves
@@ -151,7 +144,6 @@ extension ComponentClaimTests {
             }
             _ = Self.waitUntil(5) { walked().count >= expected.count }
             XCTAssertEqual(Array(walked().prefix(expected.count)), expected, "\(name) did not go through the inputs in order and round to the first")
-            app.terminate()
         }
     }
 
@@ -171,7 +163,6 @@ extension ComponentClaimTests {
             XCTAssertTrue(app.buttons[OuroSheetMetrics.closeIdentifier].waitForNonExistence(timeout: Self.closeBudget), "sheet: \(how) did not close it")
             voiceOver.expectOn("Save to cookbook", "sheet, closed by \(how)")
         }
-        app.terminate()
 
         app = launchForKeys("dialogs")
         for (opener, open, how, close) in [
@@ -185,7 +176,6 @@ extension ComponentClaimTests {
             XCTAssertTrue(app.buttons[open].waitForNonExistence(timeout: Self.closeBudget), "\(opener)'s dialog: \(how) did not close it")
             voiceOver.expectOn(opener, "\(opener)'s dialog, closed by \(how)")
         }
-        app.terminate()
 
         app = launchForKeys("forms")
         let course = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Course'")).firstMatch
@@ -199,7 +189,6 @@ extension ComponentClaimTests {
             if how == "a choice" { XCTAssertEqual(course.value as? String, "Starter", "select: a double tap on \"Starter\" did not choose it") }
             voiceOver.expectOn("Course", "select, closed by \(how)")
         }
-        app.terminate()
     }
 
     /// The controls VoiceOver moves to, in its order, as "role name": the tree's stops less its words, pictures and

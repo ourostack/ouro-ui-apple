@@ -81,7 +81,6 @@ extension ComponentClaimTests {
         app.buttons["New recipe"].tap()
         let after = try reader.settled(app)
         XCTAssertEqual(after.map(\.name), before.map(\.name) + ["Untitled recipe"], "New recipe did not add Untitled recipe at the end of the list")
-        app.terminate()
     }
 
     /// Presses one of core's journey keys (`OuroSameScreen.keys`) where focus is, as a hardware keyboard does. Escape

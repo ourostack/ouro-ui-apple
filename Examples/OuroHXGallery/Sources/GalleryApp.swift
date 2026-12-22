@@ -9,7 +9,12 @@ import UIKit
 /// `-settings 1` (switch theme, scheme, contrast and text size without a relaunch, ``GalleryLook``).
 @main
 struct GalleryApp: App {
-    init() { GalleryBanner.start() }
+    init() {
+        GalleryBanner.start()
+        // A UI test asks the gallery to quit before the next launch (`ComponentClaimTests.launch`).
+        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in exit(0) },
+                                        "bot.ouro.hx.gallery.quit" as CFString, nil, .deliverImmediately)
+    }
 
     var body: some Scene {
         WindowGroup {

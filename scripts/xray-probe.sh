@@ -76,8 +76,21 @@ if [ "$platform" = "ios" ]; then
   echo "simulator $udid ($device_type, $runtime_id)"
   trap 'xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true; xcrun simctl delete "$udid" || true' EXIT
   trap 'exit 130' INT TERM
-  xcrun simctl boot "$udid"
-  xcrun simctl bootstatus "$udid" -b >/dev/null
+  # A new simulator's own jobs hold the machine for minutes, and the probe's first Spotlight query waits behind them: it
+  # took 197 to 428 s in passing runs, against the 480 s of quiet allowed below (#359). So the heaviest jobs no app's
+  # intents need never start: wallpapers, widgets, media analysis, mail, maps, news, games. From Gatefold's
+  # quiet-sim.labels, less what the X-ray or an app may use (search, Siri, App Intents, photos, health, home).
+  boot_quietly() {
+    set --
+    for job in PosterBoard chronod amsengagementd mediaanalysisd mediaanalysisd.service photoanalysisd \
+      contacts.postersyncd weatherd newsd gamed ScreenTimeAgent icloudmailagent email.maild navd avatarsd \
+      nanotimekitcompaniond jetpackassetd ap.promotedcontentd geoanalyticsd; do
+      set -- "$@" "--disabledJob=com.apple.$job"
+    done
+    xcrun simctl boot "$udid" "$@"
+    xcrun simctl bootstatus "$udid" >/dev/null
+  }
+  boot_quietly
   xcrun simctl install "$udid" "$app"
   if [ -n "$prepare" ]; then
     echo "xray-probe: preparing the app's container"
@@ -161,8 +174,7 @@ VARS
     if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::xray-probe: the first probe run never reached the app; retried once (see probe-first-try.log)"; fi
     mv "$out/probe.log" "$out/probe-first-try.log"
     xcrun simctl shutdown "$udid" >/dev/null 2>&1
-    xcrun simctl boot "$udid"
-    xcrun simctl bootstatus "$udid" -b >/dev/null
+    boot_quietly
     first_launch
     ios_probe "$out/probe.log"
     status=$?

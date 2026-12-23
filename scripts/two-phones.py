@@ -6,7 +6,8 @@
         [--backend 'npm run dev' --backend-url http://127.0.0.1:8787/health] [--push] [--status] [--build-argument NAME=value ...]
     python3 -I scripts/two-phones.py --selftest
 
-It creates two simulators and boots them while it builds the tests once, starts the backend and waits for it to answer,
+On a GitHub-hosted runner it creates two simulators and boots them while it builds the tests once. On anyone's own Mac it
+builds first, then boots one simulator at a time, each only once the Mac has settled, and gives up if it doesn't. It starts the backend and waits for it to answer,
 then runs both tests together. Each run reads its phone (OURO_PHONE, A or B) and the folder they share
 (OURO_PHONES_DIR) through OuroPhone (OuroHXTesting).
 
@@ -52,6 +53,8 @@ spec.loader.exec_module(sim)
 PHONES = ("A", "B")
 BOOT_LIMIT = 300
 BACKEND_LIMIT = 120
+SETTLE_LIMIT = 900
+SETTLED_LOAD_PER_CORE = 10
 SIGN_LOCALLY = ["CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER="]
 
 
@@ -185,9 +188,28 @@ def boot_phones(names, udids):
         sim.boot(udids[phone])
 
 
-def wait_phones(udids, names):
-    """Both booted. One that hung is replaced once, as ci-simulator does (spoonjoy-apple#218)."""
+def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=time.sleep):
+    """Waits until the Mac's 1-minute load is low enough to add to. Going on regardless slows every session on it, and the
+    test runners then time out before any test runs."""
+    most, end = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1), clock() + SETTLE_LIMIT
+    while load() >= most:
+        if clock() >= end:
+            raise Problem(f"this Mac is too busy {when}: its 1-minute load is {load():.0f}, and stayed at {most} or more for "
+                          f"{SETTLE_LIMIT} s. No test ran. Try again when it is quiet")
+        nap(5)
+
+
+def boot_one_by_one(names, udids):
+    settle("to boot a simulator")
     for phone in PHONES:
+        boot_phones({phone: names[phone]}, udids)
+        wait_phones(udids, names, (phone,))
+        settle(f"after booting phone {phone}")
+
+
+def wait_phones(udids, names, phones=PHONES):
+    """Both booted. One that hung is replaced once, as ci-simulator does (spoonjoy-apple#218)."""
+    for phone in phones:
         code = sim.wait_boot(udids[phone], BOOT_LIMIT)
         if code == 0:
             continue
@@ -359,11 +381,16 @@ def walk(args):
     udids = {}
     end_on_signals()
     try:
-        boot_phones(names, udids)
+        together = sim.alone_on_this_mac()
+        if together:
+            boot_phones(names, udids)
         xctestrun = build(args, out, derived)
         if args.push:
             check_push_entitlement(derived)
-        wait_phones(udids, names)
+        if together:
+            wait_phones(udids, names)
+        else:
+            boot_one_by_one(names, udids)
         if args.backend:
             start_backend(args.backend, args.backend_url, {**os.environ, **secrets}, out / "backend.log")
         commands = {}
@@ -470,7 +497,9 @@ def quietly(*what):
     print(what[0], what[1], "alive:", [p for p in pids if alive(p)], flush=True)
 walk.sim.quietly = quietly
 walk.boot_phones = lambda names, udids: udids.update(A="udid-a", B="udid-b")
-walk.wait_phones = lambda udids, names: None
+walk.wait_phones = lambda *a: None
+walk.settle = lambda when: None
+walk.sim.alone_on_this_mac = lambda: os.environ["ALONE"] == "1"
 walk.one_walk_at_a_time = lambda: None
 if os.environ["STAGE"] == "starting":
     # The signal lands once the command is up and before the runner has it on its list.
@@ -489,13 +518,14 @@ sys.exit(walk.main(sys.argv[2:]))
 
 
 def check_nothing_outlives_the_walk(folder):
-    for stage, sign in (("starting", signal.SIGTERM), ("build", signal.SIGINT), ("test", signal.SIGINT), ("test", signal.SIGTERM), ("fail", None)):
-        here = folder / f"{stage}-{sign}"
+    for stage, sign, alone in (("starting", signal.SIGTERM, "1"), ("build", signal.SIGINT, "1"), ("build", signal.SIGINT, "0"),
+                               ("test", signal.SIGINT, "0"), ("test", signal.SIGTERM, "1"), ("fail", None, "0")):
+        here = folder / f"{stage}-{sign}-{alone}"
         (here / "bin").mkdir(parents=True)
         (here / "bin/xcodebuild").write_text(STAND_IN)
         (here / "bin/xcodebuild").chmod(0o755)
         (here / "pids").write_text("")
-        env = {**os.environ, "PATH": f"{here / 'bin'}:{os.environ['PATH']}", "PIDS": str(here / "pids"), "STAGE": stage, "DERIVED": str(here / "dd")}
+        env = {**os.environ, "PATH": f"{here / 'bin'}:{os.environ['PATH']}", "PIDS": str(here / "pids"), "STAGE": stage, "ALONE": alone, "DERIVED": str(here / "dd")}
         backend = f'sleep 300 & echo $! >> {shlex.quote(str(here / "pids"))}; echo $$ >> {shlex.quote(str(here / "pids"))}; wait'
         process = subprocess.Popen([sys.executable, "-I", "-c", DRIVER, str(Path(__file__).resolve()), "run", "--project", "p", "--scheme", "s", "--a", "a",
                                     "--b", "b", "--out", str(here / "out"), "--derived-data", str(here / "dd"), "--backend", backend],
@@ -509,12 +539,37 @@ def check_nothing_outlives_the_walk(folder):
         said = process.communicate(timeout=120)[0]
         assert process.returncode == (128 + sign if sign else 1), (stage, process.returncode, said)
         cleared = [line for line in said.splitlines() if "alive:" in line]
-        assert [line.split(" alive:")[0] for line in cleared] == ["shutdown udid-a", "delete udid-a", "shutdown udid-b", "delete udid-b"], said
+        booted = [] if (stage, alone) == ("build", "0") else ["shutdown udid-a", "delete udid-a", "shutdown udid-b", "delete udid-b"]
+        assert [line.split(" alive:")[0] for line in cleared] == booted, (stage, alone, said)
+        for pid in (here / "pids").read_text().split():
+            state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
+            assert not state or state.startswith("Z"), (stage, sign, "still running", pid)
         assert all(line.endswith("alive: []") for line in cleared), (stage, sign, said)
         assert len((here / "pids").read_text().split()) >= wanted * 2, "the stand-ins did start"
 
 
+def check_one_phone_at_a_time():
+    did, now, real = [], [0.0], (boot_phones, wait_phones, settle)
+    globals().update(boot_phones=lambda names, udids: did.append("boot " + "".join(names)),
+                     wait_phones=lambda udids, names, phones: did.append("wait " + "".join(phones)), settle=lambda when: did.append("settle"))
+    try:
+        boot_one_by_one({"A": "a", "B": "b"}, {})
+    finally:
+        globals().update(zip(("boot_phones", "wait_phones", "settle"), real))
+    assert did == ["settle", "boot A", "wait A", "settle", "boot B", "wait B", "settle"], did
+    clock, nap = (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
+    busy = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1)
+    settle("", lambda: busy + 1 if now[0] < 60 else busy - 1, clock, nap)
+    assert now[0] == 60, "it waits, then goes on"
+    try:
+        settle("to boot", lambda: busy, clock, nap)
+        raise AssertionError("a Mac that stays busy must stop the walk")
+    except Problem as e:
+        assert "No test ran" in str(e)
+
+
 def selftest():
+    check_one_phone_at_a_time()
     ok = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}
     assert verdict(ok) is None
     assert "never ran" in verdict(None)

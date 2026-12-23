@@ -22,6 +22,10 @@ check "accessibility never loaded, so the runner never started (#289)" retry \
   "** TEST EXECUTE FAILED **"
 check "only screenshot timeouts (#43)" retry \
   "<unknown>:0: error: -[G testA] : Failed to get screenshot: Timed out while requesting screenshot"
+check "only an unanswered read of the screen" retry \
+  "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Timed out while evaluating UI query."
+check "an unanswered read of the screen next to a real assertion" fail \
+  "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Timed out while evaluating UI query." "$E"
 check "a screenshot timeout next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to get screenshot: Timed out while requesting screenshot" "$E"
 check "an app launch the simulator timed out, and an app it never handed back" retry \

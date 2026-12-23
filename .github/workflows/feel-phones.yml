@@ -98,9 +98,10 @@ jobs:
         phone: ${{ fromJSON(inputs.phones) }}
     env:
       OURO_SIM_DEVICE: ${{ matrix.phone }}
-    # A runner whose simulator service is broken (#74) ends its phone's job within about a minute, with no test run and
-    # no failure (scripts/ci-broken-runner.sh). The job leaves its phone's name in an artifact, and phone-again runs that
-    # phone on a fresh runner. Without this, Poopalz's CI failed on one bad runner in six (2026-12-23, job 158313582678).
+    # A runner whose simulator service is broken (#74), or stops answering the tests twice, ends its phone's job with no
+    # failure (scripts/ci-broken-runner.sh). The job leaves its phone's name in an artifact, and phone-again runs that
+    # phone on a fresh runner. Without this, the machines failed four of Poopalz's six phones in one run, where nothing
+    # was wrong with the app (2026-12-23, poopalz run 51251322036).
     steps: &phone-steps
       - uses: actions/checkout@v4
         with:
@@ -141,10 +142,35 @@ jobs:
           if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
           set -- -xctestrun "$xctestrun"
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
-          status=0
-          xcodebuild test-without-building "$@" -destination "id=$UDID" -parallel-testing-enabled NO \
-            -resultBundlePath "$out/feel.xcresult" > "$out/test.log" 2>&1 || status=$?
-          grep -E "error:|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -80 || true
+          # A hung xcodebuild (its log quiet for 10 minutes) is stopped, and counts as the machine's failure.
+          feel() {
+            sh tooling/scripts/ci-quiet-watch.sh 600 "$out/test.log" xcodebuild test-without-building "$@" \
+              -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$out/feel.xcresult"
+          }
+          said() { grep -E "error:|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -80 || true; }
+          infra() { sh tooling/scripts/ci-ui-infra.sh "$out/test.log" "$out/feel.xcresult"; }
+          set_aside() { mv "$out/test.log" "$out/test-attempt-$1.log"; if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi; }
+          status=0; feel "$@" || status=$?
+          said
+          # A run whose only failures are the machine's (scripts/ci-ui-infra.sh) gets one more on a rebooted simulator,
+          # then a fresh runner. A simulator service that went away doesn't come back here, so that goes straight there.
+          if [ "$status" -ne 0 ] && cause="$(infra)"; then
+            set_aside 1
+            if echo "$cause" | grep -qE "wrote nothing|active applications|Unable to find a device"; then
+              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""; exit $?
+            fi
+            echo "::warning title=Infrastructure retry::$APP_NAME on $OURO_SIM_DEVICE: \"$cause\". Rebooting the simulator and running it once more."
+            xcrun simctl shutdown "$UDID" || true
+            if ! { xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null; }; then
+              sh tooling/scripts/ci-broken-runner.sh "The simulator did not boot again"; exit $?
+            fi
+            status=0; feel "$@" || status=$?
+            said
+            if [ "$status" -ne 0 ] && cause="$(infra)"; then
+              set_aside 2
+              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
+            fi
+          fi
           # A selector that matches nothing passes with no test run; that is not a pass here.
           if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
             echo "::error::No test ran: check only-testing."; status=1
@@ -174,11 +200,12 @@ jobs:
           overwrite: true
       # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
       - uses: actions/upload-artifact@v4
-        if: always() && env.OURO_BROKEN_RUNNER != '1'
+        if: always()
         continue-on-error: true
         with:
-          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}${{ env.OURO_BROKEN_RUNNER == '1' && '-broken-runner' || '' }}
           path: ${{ runner.temp }}/feel
+          if-no-files-found: ignore
           retention-days: 7
           overwrite: true
 

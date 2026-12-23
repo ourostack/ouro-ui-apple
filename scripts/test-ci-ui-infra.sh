@@ -16,6 +16,11 @@ check "testmanagerd lost" retry "Lost connection to testmanagerd" "** TEST FAILE
 check "accessibility lost mid-run (#84)" retry \
   "<unknown>:0: error: -[OuroFeelFixtureUITests.FeelCatchesTests testFlicker] : Failed to get list of active applications: Error Domain=XCTDaemonErrorDomain Code=13" \
   "Test Case '-[OuroFeelFixtureUITests.FeelCatchesTests testFlicker]' failed (75.274 seconds)."
+A="<unknown>:0: error: -[FeelCatchesTests testATurnLaysOutLikeAFreshLaunch] : Invalid usage accessing unfinished future result from nested run loop. (NSInternalInconsistencyException)"
+L="<unknown>:0: error: -[FeelCatchesTests testAPushUnderATabBar] : Failed to get list of active applications: Accessibility error kAXErrorIPCTimeout from AXUIElementCopyMultipleAttributeValues for 1102"
+check "accessibility timed out and XCUITest tripped over it in the next test (run 51289122114)" retry "$L" "$A"
+check "the same next to a real assertion" fail "$L" "$A" "$E"
+check "XCUITest tripping with no machine failure before it" fail "$A"
 check "accessibility never loaded, so the runner never started (#289)" retry \
   "Testing failed:" \
   "	OuroFeelFixtureUITests-Runner (5323) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out waiting for AX loaded notification))" \
@@ -45,6 +50,13 @@ check "only a key press the simulator never took (#385)" retry \
   "<unknown>:0: error: -[G testA] : Failed to synthesize event: Timed out while synthesizing event."
 check "a query it never answered (run 51270230617)" retry \
   "<unknown>:0: error: -[G testA] : Failed to resolve query: Timed out while evaluating UI query."
+check "a turn it never confirmed and a launch it never made" retry \
+  "<unknown>:0: error: -[G testA] : Failed to set device orientation: Timed out waiting for confirmation of orientation change." \
+  "<unknown>:0: error: -[G testB] : Failed to launch bot.ouro.feel.fixture: Timed out attempting to launch app."
+check "an app it could not end" retry \
+  "<unknown>:0: error: -[G testA] : Failed to terminate bot.ouro.feel.fixture:5711: Failed to terminate bot.ouro.feel.fixture:0"
+check "a control the app doesn't have" fail \
+  "<unknown>:0: error: -[G testA] : Failed to tap \"Like\" Button: No matches found for Elements matching predicate"
 check "a run stopped for its length (#199)" retry "ci-quiet-watch: xcodebuild was still running after 2700 s; stopped it (#164, #199)"
 for machine in "Lost connection to testmanagerd" "ci-quiet-watch: xcodebuild wrote nothing for 600 s; stopped it" \
   "ci-quiet-watch: xcodebuild was still running after 2700 s; stopped it"; do

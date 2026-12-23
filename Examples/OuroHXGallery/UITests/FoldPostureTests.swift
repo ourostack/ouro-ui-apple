@@ -137,7 +137,7 @@ final class FoldPostureTests: XCTestCase {
         try hinge.shot("1-book-sheet-own")
         XCTAssertTrue(ownClose.isHittable, "in a book, the app's own sheet should have a Close button in reach")
         XCTAssertTrue(ownClose.frame.maxX <= ownBook.from + 0.5 || ownClose.frame.minX >= ownBook.to - 0.5, "the own sheet's Close sits across the fold (\(ownClose.frame))")
-        XCTAssertEqual(try ComponentClaimTests.stops(GalleryTreeReader(), own), ["button Done", "button Close"], "in a book, VoiceOver should read the app's own sheet, then Close")
+        XCTAssertEqual(try ComponentClaimTests.stops(GalleryTreeReader(), own), ["textbox Menu name", "button Done", "button Close"], "in a book, VoiceOver should read the app's own sheet, then Close")
         own.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
         own.terminate()

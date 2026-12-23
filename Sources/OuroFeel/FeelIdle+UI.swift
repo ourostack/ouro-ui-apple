@@ -36,8 +36,11 @@ extension OuroFeel {
             var samples = FeelIdle.watch(for: seconds, every: every, now: { Date().timeIntervalSinceReferenceDate },
                                          first: first, look: { self.idleSample(at: $0, watch: Set(watch)) },
                                          pause: { self.pause($0) })
-            results.append(FeelIdle.check(samples, stillDrawn: stillDrawn(in: &samples, before: before, start: first?.at ?? start, watch: Set(watch)),
-                                          pose: pose.name))
+            let kept = stillDrawn(in: &samples, before: before, start: first?.at ?? start, watch: Set(watch))
+            results.append(FeelIdle.check(samples, stillDrawn: kept, pose: pose.name))
+            // On a line of its own, which feel-phones.yml turns into a warning: VoiceOver reads the same tree, so a real
+            // app that does this loses the control for the people who need it.
+            if !kept.isEmpty { print("[ouro-feel] accessibility only: \(kept.sorted().joined(separator: ", ")) in \(pose.name)") }
         }
         #if os(iOS)
         if poses.contains(where: { $0.orientation != nil }) { FeelPose.portrait.apply(self) }

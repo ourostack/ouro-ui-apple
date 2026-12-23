@@ -208,6 +208,19 @@ jobs:
           if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
             echo "::error::No test ran: check only-testing."; status=1
           fi
+          # What accessibility lost while the screen kept drawing it. The check passes, but VoiceOver may have lost it too.
+          lost="$(grep -h '^\[ouro-feel\] accessibility only: ' "$out/test.log" | sed 's/^[^:]*: //' | sort -u || true)"
+          if [ -n "$lost" ]; then
+            on="$OURO_SIM_DEVICE, iOS $(xcrun simctl getenv "$UDID" SIMULATOR_RUNTIME_VERSION 2>/dev/null || echo unknown)"
+            printf '%s\n' "$lost" | while IFS= read -r what; do
+              echo "::warning title=Lost from accessibility, still on screen::$APP_NAME on $on: $what. If this keeps happening on one phone, VoiceOver may lose it too."
+            done
+            {
+              printf '**Lost from accessibility, still on screen** (%s):\n\n' "$on"
+              printf '%s\n' "$lost" | sed 's/^/- /'
+              echo
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           mkdir -p "$out/shots"
           xcrun xcresulttool export attachments --path "$out/feel.xcresult" --output-path "$out/shots" >/dev/null 2>&1 || true
           {

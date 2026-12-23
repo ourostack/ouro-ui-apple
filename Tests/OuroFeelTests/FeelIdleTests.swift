@@ -172,11 +172,13 @@ private final class FakeClock {
 
     @Test func whatIsStillDrawnIsNotedAndNotFailed() {
         let samples = looks([true, true, true, false, false])
-        #expect(!FeelIdle.check(samples, pose: "p").passed)
+        let failed = FeelIdle.check(samples, pose: "p")
+        #expect(!failed.passed)
+        #expect(failed.detections.contains { $0.what.contains("\"tab\" appeared or went 1 times (it went)") }, "\(failed.text)")
         let result = FeelIdle.check(samples, stillDrawn: ["tab"], pose: "p")
         #expect(result.passed, "\(result.text)")
         #expect(result.measures["changes"] == 0)
-        #expect(result.findings.contains { $0.note && $0.what.contains("\"tab\"") })
+        #expect(result.findings.contains { $0.note && $0.what.contains("\"tab\" went in accessibility only") })
     }
 
     @Test func twoPicturesLookTheSameUnderOnePointInAHundred() {

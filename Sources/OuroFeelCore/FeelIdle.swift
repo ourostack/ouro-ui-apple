@@ -144,14 +144,20 @@ public enum FeelIdle {
             if let a = before.statusBar, let b = after.statusBar, a != b { statusFlips += 1 }
         }
         for key in stillDrawn { appeared[key] = nil }
+        /// Which way it went, for one change: gone at the end, or there at the end.
+        func way(_ key: String) -> String {
+            guard appeared[key] == 1 else { return "" }
+            return samples.last?.elements[key] == nil ? " (it went)" : " (it came)"
+        }
         let span = (samples.last?.at ?? 0) - (samples.first?.at ?? 0)
         let over = "over \(FeelResult.number((span * 10).rounded() / 10)) s with no input in \(pose)"
         for key in appeared.keys.sorted() {
             let at = last[key].map { ", " + place($0) } ?? ""
-            findings.append(FeelFinding(what: "\"\(key)\" appeared or went \(appeared[key]!) times \(over)\(at)"))
+            findings.append(FeelFinding(what: "\"\(key)\" appeared or went \(appeared[key]!) times\(way(key)) \(over)\(at)"))
         }
         for key in stillDrawn.sorted() {
-            findings.append(.note("\"\(key)\" came or went in accessibility only: its place on screen looked the same before and after in \(pose)"))
+            let went = samples.last?.elements[key] == nil
+            findings.append(.note("\"\(key)\" \(went ? "went" : "came") in accessibility only: its place on screen looked the same before and after in \(pose)"))
         }
         for key in moved.keys.sorted() {
             findings.append(FeelFinding(what: "\"\(key)\" moved \(moved[key]!) times \(over)"))

@@ -37,6 +37,15 @@ now, try later" and anything else is a failed boot. A 75 for phone A stops the w
 the Mac is still busy from phone A, it is tried again for up to 15 minutes. Every simulator the walk boots goes through it.
 With --push it must leave the simulator's push daemon, com.apple.apsd, running: without it there is no push token.
 
+--b-command, in place of --b, makes phone B a program instead of a simulator, for a Mac that may not run two. It runs in the
+project's folder from the moment phone A's test starts, with OURO_PHONE=B, OURO_PHONES_DIR and both ports, and acts through
+the backend. It trades signals with phone A as files in OURO_PHONES_DIR (OuroPhoneSignals): it posts "joined" by writing
+B.joined.signal, reads A.invite.signal, and A.ended means phone A is done. Its exit code is phone B's result. When either
+one fails, the other is stopped. The report and the status then say "One phone", since phone B's screens were never used.
+
+When a --push walk fails, it saves what each simulator's push services and the app logged to --out's `private` folder before
+deleting the simulator. Those files can hold device tokens: don't publish them.
+
 Variables named OURO_BACKEND_ENV hold secrets for the backend: lines of NAME=value that only the backend command gets.
 The build and the tests never see them.
 """
@@ -44,6 +53,7 @@ import argparse
 import importlib.util
 import json
 import os
+import plistlib
 import re
 import shlex
 import shutil
@@ -64,10 +74,13 @@ sim = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sim)
 
 PHONES = ("A", "B")
+STOPPED, NEVER = "stopped", "never started"
 # A second simulator booting beside the first took over 300 s in 2 of 3 hosted walks, and booted when given another go.
 BOOT_LIMIT = 600
 BACKEND_LIMIT = 300
 NOT_NOW = 75
+LOG_LIMIT = 180
+PUSH_PROCESSES = ("SpringBoard", "apsd", "usernotificationsd")
 NOT_NOW_PAUSE = 30
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10
@@ -130,11 +143,11 @@ STARTED = []
 HELD = {"starting": False, "signal": None}
 
 
-def launch(command, log, env=None):
+def launch(command, log, env=None, cwd=None):
     """Starts a command in a process group of its own, and remembers it, so `stop_all` can end it and its children."""
     HELD["starting"] = True
     try:
-        process = subprocess.Popen(command, env=env, stdout=open(log, "wb"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+        process = subprocess.Popen(command, env=env, cwd=cwd, stdout=open(log, "wb"), stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                    start_new_session=True)
         STARTED.append(process)
     finally:
@@ -273,7 +286,7 @@ def boot_phone(phone, name, udids, command, log, patience, clock=time.monotonic,
 def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic):
     settle("to boot a simulator")
     patience = 0
-    for phone in PHONES:
+    for phone in names:
         boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience)
         ready = clock()
         settle(f"after booting phone {phone}")
@@ -344,20 +357,22 @@ def status_target(git=lambda *a: subprocess.run(["git", *a], capture_output=True
         raise Problem(f"--status needs a git checkout: {e.stderr.strip()}")
 
 
-def pushes_seen(folder):
-    """The pushes OuroPhone.waitForPush found, one file each: what proves a push came, rather than that one was asked for."""
-    return sorted(p.name for p in folder.glob("*.push"))
+def pushes_seen(folder, script=False):
+    """The pushes OuroPhone.waitForPush found, one file each: what proves a push came, rather than that one was asked for.
+    A script is no phone, so nothing it writes counts."""
+    return sorted(p.name for p in folder.glob("A.*.push" if script else "*.push"))
 
 
-def status_words(push, passed):
-    context = "Two phones, real pushes" if push else "Two phones, no pushes"
+def status_words(push, passed, script=False):
+    context = ("One phone, " if script else "Two phones, ") + ("real pushes" if push else "no pushes")
     if not passed:
         return context, "The walk failed"
-    return context, "Both phones passed, and a real push arrived" if push else "Both phones passed. No push was checked"
+    who = "Phone A and the script playing phone B passed" if script else "Both phones passed"
+    return context, f"{who}, and a real push arrived" if push else f"{who}. No push was checked"
 
 
-def post_status(commit, push, passed):
-    context, description = status_words(push, passed)
+def post_status(commit, push, passed, script=False):
+    context, description = status_words(push, passed, script)
     out = subprocess.run(["gh", "api", f"repos/{{owner}}/{{repo}}/statuses/{commit}", "-f", f"state={'success' if passed else 'failure'}",
                           "-f", f"context={context}", "-f", f"description={description}"],
                          capture_output=True, text=True)
@@ -414,25 +429,78 @@ def scrub(log, secrets):
     log.write_bytes(data)
 
 
-def run_phones(commands, folder, limit, clock=time.monotonic, nap=pause):
-    """Runs both phones' commands at once. `<phone>.ended` tells the other phone not to wait for a signal that can't come."""
-    running = {}
+def test_started(log):
+    """Whether xcodebuild says the test itself is running, which can be minutes after xcodebuild starts."""
+    return log.exists() and re.search(rb"^Test Case '.*' started", log.read_bytes(), re.M) is not None
+
+
+def apps_built(derived):
+    """The process names of the apps the build made, leaving out the test runners."""
+    names = []
+    for app in sorted(Path(derived).glob("Build/Products/*-iphonesimulator/*.app")):
+        if not app.name.endswith("-Runner.app"):
+            try:
+                names.append(plistlib.loads((app / "Info.plist").read_bytes())["CFBundleExecutable"])
+            except (OSError, ValueError, KeyError, plistlib.InvalidFileException):
+                names.append(app.stem)
+    return names
+
+
+def save_simulator_logs(udids, out, seconds, apps, limit=LOG_LIMIT):
+    """What the push services and the app logged while the tests ran, one file a phone, so a push APNs took and no phone
+    showed can be explained. They can hold device tokens: only this user can read them, and nothing prints or uploads them."""
+    folder = out / "private"
+    folder.mkdir(mode=0o700, exist_ok=True)
+    which = " OR ".join(f"process == {json.dumps(name)}" for name in (*PUSH_PROCESSES, *apps))
+    started = {}
+    for phone, udid in udids.items():
+        log = folder / f"{phone}-simulator.log"
+        log.touch(mode=0o600)
+        started[phone] = launch(["xcrun", "simctl", "spawn", udid, "log", "show", "--last", f"{int(seconds // 60) + 1}m", "--info", "--style", "compact",
+                                 "--predicate", which], log)
+    end = time.monotonic() + limit
+    for phone, process in started.items():
+        while process.poll() is None and time.monotonic() < end:
+            time.sleep(0.5)
+        code = process.poll()
+        stop(process)
+        how = "cut off at its time limit" if code is None else "saved" if code == 0 else f"incomplete: log show exited {code}"
+        print(f"Phone {phone}'s simulator log, {how}: {folder / f'{phone}-simulator.log'}. It can hold device tokens, so keep it private.", flush=True)
+
+
+def run_phones(commands, folder, limit, script=None, clock=time.monotonic, nap=pause):
+    """Runs both phones' commands at once. `<phone>.ended` tells the other phone not to wait for a signal that can't come.
+    `script`, a (command, env, log, cwd), is phone B: it starts once phone A's test does, and either one failing stops the other."""
+    running, codes = {}, {}
+
+    def ended(phone, code):
+        codes[phone] = code
+        (folder / f"{phone}.ended").write_text("")
+
     for phone, (command, env, log) in commands.items():
         running[phone] = launch(command, log, env)
-    end, codes = clock() + limit, {}
+    end, waiting = clock() + limit, script
     while running:
+        if waiting and test_started(commands["A"][2]):
+            command, env, log, cwd = waiting
+            running["B"], waiting = launch(command, log, env, cwd), None
         for phone, process in list(running.items()):
-            if process.poll() is None and clock() > end:
-                stop(process)
-                codes[phone] = None
-            elif process.poll() is not None:
-                codes[phone] = process.returncode
-                stop(process)
-            else:
+            if phone not in running:
                 continue
-            (folder / f"{phone}.ended").write_text("")
+            code = process.poll()
+            if code is None and clock() <= end:
+                continue
+            stop(process)
             del running[phone]
+            ended(phone, code)
+            if script and code != 0:
+                for other, still in list(running.items()):
+                    stop(still)
+                    del running[other]
+                    ended(other, STOPPED)
         nap(0.5)
+    if waiting:
+        ended("B", NEVER)
     return codes
 
 
@@ -450,7 +518,7 @@ def walk(args):
     # The backend's secrets go to the backend alone, so they leave this process's own environment first.
     secrets = backend_environment(os.environ.pop("OURO_BACKEND_ENV", ""))
     derived = Path(args.derived_data).resolve() if args.derived_data else out / "build"
-    names = {phone: f"two-phones-{phone}-{os.getpid()}" for phone in PHONES}
+    names = {phone: f"two-phones-{phone}-{os.getpid()}" for phone in (PHONES[:1] if args.b_command else PHONES)}
     udids = {}
     end_on_signals()
     try:
@@ -466,7 +534,7 @@ def walk(args):
         if args.boot_command:
             check_still_up(udids)
         commands = {}
-        for phone, test in zip(PHONES, (args.a, args.b)):
+        for phone, test in zip(names, (args.a, args.b)):
             env = {**os.environ, "TEST_RUNNER_OURO_PHONE": phone, "TEST_RUNNER_OURO_PHONES_DIR": str(folder),
                    "TEST_RUNNER_OURO_PHONES_PUSH": "1" if args.push else "0", **{f"TEST_RUNNER_{name}": port for name, port in ports.items()}}
             for pair in args.test_environment:
@@ -476,10 +544,18 @@ def walk(args):
                                 # A busy Mac lists its simulators late, and xcodebuild otherwise gives up on one that is booted.
                                 "-destination-timeout", "300", f"-only-testing:{test}", "-parallel-testing-enabled", "NO", "-derivedDataPath", str(out / f"derived-{phone}"),
                                 "-resultBundlePath", str(out / f"{phone}.xcresult")], env, out / f"{phone}.log")
-        codes = run_phones(commands, folder, args.limit)
-        status = report(codes, {phone: read_summary(out / f"{phone}.xcresult") for phone in PHONES}, (args.a, args.b), args.push, pushes_seen(folder))
+        script = None
+        if args.b_command:
+            script = (["bash", "-eo", "pipefail", "-c", args.b_command], {**os.environ, **ports, "OURO_PHONE": "B", "OURO_PHONES_DIR": str(folder)},
+                      out / "B.log", Path(args.project or args.workspace).resolve().parent)
+        began = time.monotonic()
+        codes = run_phones(commands, folder, args.limit, script)
+        status = report(codes, {phone: read_summary(out / f"{phone}.xcresult") for phone in names}, (args.a, args.b or args.b_command), args.push,
+                        pushes_seen(folder, bool(script)), bool(script))
         if commit:
-            post_status(commit, args.push, status == 0)
+            post_status(commit, args.push, status == 0, bool(script))
+        if args.push and status:
+            save_simulator_logs(udids, out, time.monotonic() - began, apps_built(derived))
         return status
     except BackendProblem:
         stop_all()
@@ -492,28 +568,36 @@ def walk(args):
         scrub(out / "backend.log", secrets)
 
 
-def report(codes, summaries, tests, push, seen=()):
+def report(codes, summaries, tests, push, seen=(), script=False):
     """0 when both phones passed. Says how each did, in the log and the job's summary."""
-    status, lines = 0, []
+    status, lines, title = 0, [], "One-phone walk" if script else "Two-phone walk"
     for phone, test in zip(PHONES, tests):
-        problem = verdict(summaries[phone])
-        if codes.get(phone) is None:
+        code, scripted = codes.get(phone), script and phone == "B"
+        problem = None if scripted else verdict(summaries[phone])
+        if code == STOPPED:
+            problem = "was stopped, because the other one failed"
+        elif code == NEVER:
+            problem = "never started, because phone A's test didn't"
+        elif code is None:
             problem = "ran out of time" + (f"; it {problem}" if problem else "")
-        elif codes[phone] != 0 and not problem:
-            problem = f"passed, but xcodebuild exited {codes[phone]}"
+        elif code != 0 and not problem:
+            problem = f"exited {code}; see {phone}.log" if scripted else f"passed, but xcodebuild exited {code}"
+        name = "Phone B, played by a script" if scripted else f"Phone {phone}"
         if problem:
             status = 1
-            print(f"::error title=Two-phone walk::Phone {phone} ({test}) {problem}".replace("\n", " "))
-        lines.append(f"- Phone {phone}, `{test}`: {problem or 'passed'}")
+            print(f"::error title={title}::{name} ({test}) {problem}".replace("\n", " "))
+        lines.append(f"- {name}, `{test}`: {problem or 'passed'}")
     if push and status == 0 and not seen:
         status = 1
-        print("::error title=Two-phone walk::Neither phone saw a push, so the push steps were skipped")
+        print(f"::error title={title}::{'Phone A never' if script else 'Neither phone'} saw a push, so the push steps were skipped")
     if push:
         lines.append(f"- Pushes: {len(seen)} real, from APNs" if status == 0 else "- Pushes: **not proven**, since the walk failed")
     else:
         lines.append("- Pushes: **not checked**. They need a physical Mac: run this walk there with `--push`")
-        print("::warning title=Two-phone walk::No push was checked: this walk ran without --push, which needs a physical Mac")
-    text = "\n".join(["### Two-phone walk", "", *lines, ""])
+        print(f"::warning title={title}::No push was checked: this walk ran without --push, which needs a physical Mac")
+    if script:
+        lines.append("- This was **one phone and a script**, not a two-phone walk: phone B's screens were not used")
+    text = "\n".join([f"### {title}", "", *lines, ""])
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
@@ -530,7 +614,9 @@ def parse(argv):
     p.add_argument("--scheme", required=True)
     p.add_argument("--configuration", default="Debug")
     p.add_argument("--a", required=True, help="phone A's test: Target/Class/test")
-    p.add_argument("--b", required=True, help="phone B's test: Target/Class/test")
+    second = p.add_mutually_exclusive_group(required=True)
+    second.add_argument("--b", help="phone B's test: Target/Class/test")
+    second.add_argument("--b-command", help="a program that plays phone B through the backend, so only one simulator runs")
     p.add_argument("--out", required=True)
     p.add_argument("--derived-data", default="")
     p.add_argument("--backend", default="")
@@ -656,6 +742,126 @@ def check_order(folder):
         globals().update(real)
     assert did == ["end_on_signals", "build", "start_backend", "settle", "boot A", "settle", "boot B", "settle",
                    "run_phones", "report", "clean_up"], did
+
+
+def check_a_script_as_phone_b(folder):
+    """run_phones with a stand-in for phone A's xcodebuild, then a whole walk() with everything but the script made up."""
+    ok, started = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}, "echo \"Test Case '-[T t]' started.\""
+    signals = 'until [ -f "$OURO_PHONES_DIR/%s.%s.signal" ]; do sleep 0.1; done'
+    # Each leaves a child that ignores being asked to stop, and records it.
+    child = "bash -c 'trap \"\" TERM; exec sleep 300' & echo $! >> \"$OURO_PHONES_DIR/pids\"; "
+
+    def ran(name, a, b, limit=60):
+        here = folder / name
+        here.mkdir(parents=True)
+        env = {**os.environ, "OURO_PHONES_DIR": str(here)}
+        codes = run_phones({"A": (["bash", "-c", child + a], env, here / "A.log")}, here, limit, (["bash", "-c", child + b], env, here / "B.log", here))
+        for pid in (here / "pids").read_text().split():
+            state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
+            assert not state or state.startswith("Z"), (name, "still running", pid)
+        assert (here / "A.ended").exists() and (here / "B.ended").exists(), name
+        return codes, here
+
+    both = ran("both", f'sleep 1; touch "$OURO_PHONES_DIR/A.begun.signal"; {started}; {signals % ("B", "joined")}',
+               '[ -f "$OURO_PHONES_DIR/A.begun.signal" ] || exit 9; touch "$OURO_PHONES_DIR/B.joined.signal"; pwd')
+    assert both[0] == {"A": 0, "B": 0}, both
+    assert Path((both[1] / "B.log").read_text().strip()).resolve() == both[1].resolve(), "its output goes to B.log, and it runs in the folder given"
+    assert ran("a-fails", f"{started}; sleep 1; exit 65", "sleep 300")[0] == {"A": 65, "B": STOPPED}
+    assert ran("b-fails", f"{started}; sleep 300", "exit 4")[0] == {"A": STOPPED, "B": 4}
+    assert ran("no-test", "exit 0", "exit 0")[0] == {"A": 0, "B": NEVER}, "a script that never ran is no pass"
+    assert ran("too-long", f"{started}; exit 0", "sleep 300", limit=3)[0] == {"A": 0, "B": None}
+
+    said = sim.io.StringIO()
+    with sim.contextlib.redirect_stdout(said):
+        assert report({"A": 0, "B": 0}, {"A": ok}, ("a", "b"), True, ["A.1.push"], True) == 0
+    assert "### One-phone walk" in said.getvalue() and "one phone and a script" in said.getvalue() and "Two-phone" not in said.getvalue(), said.getvalue()
+    with sim.contextlib.redirect_stdout(sim.io.StringIO()):
+        assert report({"A": 0, "B": 0}, {"A": ok}, ("a", "b"), True, [], True) == 1, "phone A must see a push"
+        for codes in ({"A": 0, "B": 4}, {"A": 0, "B": NEVER}, {"A": STOPPED, "B": 0}, {"A": 0, "B": None}):
+            assert report(codes, {"A": ok}, ("a", "b"), False, (), True) == 1, codes
+        assert report({"A": 0, "B": 0}, {"A": None}, ("a", "b"), False, (), True) == 1, "phone A's test still has to run"
+    (folder / "B.1.push").write_text("")
+    assert pushes_seen(folder, True) == [] and pushes_seen(folder) == ["B.1.push"], "a script can't see a push"
+    (folder / "B.1.push").unlink()
+    assert status_words(True, True, True)[0] == "One phone, real pushes" and status_words(False, True, True)[0] == "One phone, no pushes"
+    assert "Both phones" not in status_words(True, True, True)[1]
+
+    did, posted, real, real_up = [], [], {name: globals()[name] for name in
+        ("build", "settle", "boot_phone", "check_still_up", "run_phones", "read_summary", "clean_up", "post_status", "status_target", "end_on_signals")}, os.environ.get("OURO_BACKEND_ENV")
+    project = folder / "app/App.xcodeproj"
+    project.mkdir(parents=True)
+
+    def phone_a(commands, *rest):
+        assert list(commands) == ["A"], "one xcodebuild"
+        command, env, log = commands["A"]
+        return real["run_phones"]({"A": (["bash", "-c", started], env, log)}, *rest)
+
+    globals().update(build=lambda *a: "x", settle=lambda when: did.append("settle"), run_phones=phone_a, read_summary=lambda bundle: ok,
+                     boot_phone=lambda phone, name, udids, *a: (did.append("boot " + phone), udids.update({phone: phone})),
+                     check_still_up=lambda udids: did.append("up " + "".join(udids)), clean_up=lambda udids: did.append("clean " + "".join(udids)),
+                     post_status=lambda *a: posted.append(a), status_target=lambda: "abc", end_on_signals=lambda: None)
+    os.environ["OURO_BACKEND_ENV"] = "KEY=a-made-up-secret"
+    try:
+        with sim.contextlib.redirect_stdout(sim.io.StringIO()):
+            assert main(["run", "--project", str(project), "--scheme", "s", "--a", "a", "--b-command", "pwd; env", "--out", str(folder / "out"),
+                         "--status", "--boot-command", "true"]) == 0
+    finally:
+        globals().update(real)
+        os.environ.pop("OURO_BACKEND_ENV", None)
+        if real_up is not None:
+            os.environ["OURO_BACKEND_ENV"] = real_up
+    assert did == ["settle", "boot A", "settle", "up A", "clean A"], did
+    assert posted == [("abc", False, True, True)], posted
+    log = (folder / "out/B.log").read_text()
+    assert Path(log.splitlines()[0]).resolve() == project.parent.resolve(), "it runs in the project's folder"
+    names = dict(line.split("=", 1) for line in log.splitlines() if "=" in line)
+    assert names["OURO_PHONE"] == "B" and Path(names["OURO_PHONES_DIR"]).name == "phones", names
+    assert names["OURO_BACKEND_PORT"].isdigit() and names["OURO_BACKEND_PORT_2"].isdigit()
+    assert "a-made-up-secret" not in log, "the backend's secrets are the backend's alone"
+    for extra in ([], ["--b", "b", "--b-command", "c"]):
+        try:
+            with sim.contextlib.redirect_stderr(sim.io.StringIO()):
+                parse(["run", "--project", "p", "--scheme", "s", "--a", "a", "--out", "o", *extra])
+        except SystemExit as e:
+            assert e.code == 2
+        else:
+            raise AssertionError("exactly one of --b and --b-command")
+
+
+def check_simulator_logs(folder):
+    for app, info in (("App.app", {"CFBundleExecutable": "Made Up"}), ("AppUITests-Runner.app", {"CFBundleExecutable": "x"})):
+        (folder / "dd/Build/Products/Debug-iphonesimulator" / app).mkdir(parents=True)
+        (folder / "dd/Build/Products/Debug-iphonesimulator" / app / "Info.plist").write_bytes(plistlib.dumps(info))
+    assert apps_built(folder / "dd") == ["Made Up"]
+    (folder / "xcrun").write_text('#!/bin/bash\necho "$@"; echo made-up-token\nif [ "$3" = stuck ]; then trap "" TERM; sleep 300 & wait; fi\n')
+    (folder / "xcrun").chmod(0o755)
+    path, said, began = os.environ["PATH"], sim.io.StringIO(), time.monotonic()
+    os.environ["PATH"] = f"{folder}:{path}"
+    try:
+        with sim.contextlib.redirect_stdout(said):
+            save_simulator_logs({"A": "ours", "B": "stuck"}, folder, 130, ["Made Up"], limit=3)
+    finally:
+        os.environ["PATH"] = path
+    saved = folder / "private/A-simulator.log"
+    assert "simctl spawn ours log show --last 3m" in saved.read_text() and 'process == "apsd"' in saved.read_text() and '"Made Up"' in saved.read_text()
+    assert time.monotonic() - began < 60 and "cut off" in said.getvalue(), "a stuck simulator can't hold up the cleanup"
+    assert "made-up-token" not in said.getvalue(), "the log itself is never printed"
+    assert saved.stat().st_mode & 0o077 == 0 and saved.parent.stat().st_mode & 0o077 == 0, "only this user can read it"
+    assert not STARTED, "nothing is left running"
+
+    # A failed --push walk saves them before the simulators go; one that passed, or asked for no push, doesn't.
+    did, names = [], ("check_push_host", "check_push_entitlement", "build", "settle", "boot_phone", "run_phones", "report", "clean_up", "save_simulator_logs",
+                      "end_on_signals", "is_virtual")
+    real = {name: globals()[name] for name in names}
+    globals().update({name: lambda *a, **k: None for name in names}, boot_phone=lambda phone, name, udids, *a: udids.update({phone: phone}),
+                     save_simulator_logs=lambda udids, *a: did.append("save " + "".join(udids)), clean_up=lambda udids: did.append("clean"))
+    try:
+        for number, (push, status) in enumerate((([], 1), (["--push"], 0), (["--push"], 1))):
+            globals()["report"] = lambda *a: status
+            assert main(["run", "--project", "p", "--scheme", "s", "--a", "a", "--b", "b", "--out", str(folder / f"walk-{number}"), *push]) == status
+    finally:
+        globals().update(real)
+    assert did == ["clean", "clean", "save AB", "clean"], did
 
 
 def check_ports(folder):
@@ -811,6 +1017,8 @@ def selftest():
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d)
         check_order(folder / "order")
+        check_simulator_logs(folder / "logs")
+        check_a_script_as_phone_b(folder / "script")
         check_boot_command(folder / "boot")
         check_a_dead_backend_stops_the_walk(folder / "dead")
         check_ports(folder)

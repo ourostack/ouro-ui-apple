@@ -122,4 +122,5 @@ jobs:
           path: |
             ${{ runner.temp }}/two-phones
             !${{ runner.temp }}/two-phones/derived-*
+            !${{ runner.temp }}/two-phones/private/**
           retention-days: 14

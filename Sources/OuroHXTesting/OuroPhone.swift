@@ -76,22 +76,39 @@ public final class OuroPhone {
         // release. An app's icon on the home screen has a label too, so icons are left out.
         let push = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS[c] %@ AND elementType != %lu", words, XCUIElement.ElementType.icon.rawValue)).firstMatch
+        // iOS hands a push to an app that is in the foreground, which may show no banner, so where the app was matters.
+        let app = XCUIApplication()
+        let first = Self.name(app.state)
         if push.waitForExistence(timeout: timeout / 2) {
             shot("push")
             try sawPush(words)
             return push
         }
+        let middle = Self.name(app.state)
         let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0))
         top.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)))
         guard push.waitForExistence(timeout: timeout / 2) else {
             shot("no-push")
             // What SpringBoard showed, in words, beside the picture of it.
             try? Data(springboard.debugDescription.utf8).write(to: signals.directory.appendingPathComponent("shots/\(role.rawValue)-no-push.txt"))
+            let states = "The app when the wait began: \(first)\nBefore Notification Center was opened: \(middle)\nWhen the wait gave up: \(Self.name(app.state))\n"
+            try? Data(states.utf8).write(to: signals.directory.appendingPathComponent("shots/\(role.rawValue)-no-push-app.txt"))
             throw Failure("Phone \(role.rawValue) got no push containing \"\(words)\" within \(Int(timeout)) seconds.")
         }
         shot("push-in-notification-center")
         try sawPush(words)
         return push
+    }
+
+    private static func name(_ state: XCUIApplication.State) -> String {
+        switch state {
+        case .runningForeground: "in the foreground"
+        case .runningBackground: "in the background"
+        case .runningBackgroundSuspended: "in the background, suspended"
+        case .notRunning: "not running"
+        case .unknown: "unknown"
+        @unknown default: "unknown (\(state.rawValue))"
+        }
     }
 
     /// Tells the runner a push really came: a `--push` walk that leaves none of these fails.

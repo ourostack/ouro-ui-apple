@@ -42,6 +42,9 @@ the first run together.
    A Mac with its own rules for booting simulators can give the walk a program to boot them with (`--boot-command`).
 5. **The backend's secrets reach only the backend.** They come in `OURO_BACKEND_ENV`, leave the runner's environment
    before the build starts, and are taken out of the backend's log before it is uploaded.
+6. **One phone and a script is a lesser check, and says so.** On a shared Mac two simulators were too much for everyone
+   else on it. There `--b-command` lets a program play phone B through the backend while phone A gets the real pushes. The
+   report and the commit status say "One phone", since phone B's screens were never used. The hosted walk still uses both.
 
 ## Prior art
 

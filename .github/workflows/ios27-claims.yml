@@ -1,6 +1,6 @@
 name: iOS 27 claims
 
-# The release's iOS 27 step (RELEASING.md, step 2) on GitHub's billed xcode-27 runner, for a release made where no
+# The release's iOS 27 step (RELEASING.md, step 2) on GitHub's xcode-27 runner, for a release made where no
 # quiet Mac with Xcode 27 is at hand. It runs scripts/ios27-claims.sh, the same script as the local step, on a fresh
 # iPhone 17 Pro simulator on iOS 27.2 with Xcode 27.2, the pairing ci.yml's X-ray lane boots (on this image's iOS 27.1
 # runtime, simctl created none of the iPhones scripts/ci-simulator.py tries: run 43551982311), and

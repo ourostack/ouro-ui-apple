@@ -2,10 +2,10 @@
 
 Releases are tags `vX.Y.Z` on `main`, published as GitHub releases.
 
-1. Merge everything for the release through pull requests, and wait for `main`'s CI to pass, the billed `xcode-27`
+1. Merge everything for the release through pull requests, and wait for `main`'s CI to pass, the `xcode-27`
    jobs included.
 2. **Run the component claims on iOS 27, locally.** CI proves them on iOS 26 only: the free `macos-26` image has
-   Xcode 26.6, whose newest simulator runtime is iOS 26.5, and the billed `xcode-27` runner is kept to builds and the
+   Xcode 26.6, whose newest simulator runtime is iOS 26.5, and the `xcode-27` runner is kept to builds and the
    X-ray (README, CI). iOS 27 is what people run, so this step is required. On a Mac with Xcode 27 and an iOS 27
    runtime, from a clean checkout of the commit you will tag:
 
@@ -19,7 +19,7 @@ Releases are tags `vX.Y.Z` on `main`, published as GitHub releases.
    must pass. A failure is a bug to fix before the tag, not something to rerun past.
 
    Without a quiet Mac with Xcode 27 (a loaded machine stalls the test runner before any claim runs), run the same
-   script on the billed `xcode-27` runner (iOS 27.2, Xcode 27.2), and use its log:
+   script on the `xcode-27` runner (iOS 27.2, Xcode 27.2), and use its log:
 
    ```sh
    gh workflow run ios27-claims.yml -f ref=<commit>

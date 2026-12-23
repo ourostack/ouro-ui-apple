@@ -23,8 +23,9 @@ name: Duo tour (reusable)
 #   try hinge.shot("cook-mode-tabletop")    // shots/cook-mode-tabletop.png, in the run's artifact
 #
 # A test that is skipped fails the run: a skip means the hinge never reached it, so nothing was folded.
-# It drives Device Hub's window on the billed xcode-27 runner, the only one with the iPhone Duo, so call it on main,
-# on releases and on demand, not on every pull request.
+# It drives Device Hub's window on the xcode-27 runner, the only one with the iPhone Duo. That runner costs a public
+# repository nothing; a private one pays for it out of its plan's minutes. Call it on main, and on the pull requests that
+# change what a person sees.
 on:
   workflow_call:
     inputs:

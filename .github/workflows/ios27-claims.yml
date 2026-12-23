@@ -69,8 +69,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ios27-claims
-          path: .build/ios27-claims*.txt
-          if-no-files-found: warn
+          # By name: a wildcard skips .build, a hidden folder.
+          path: |
+            .build/ios27-claims.txt
+            .build/ios27-claims-first-launch.txt
+          if-no-files-found: error
       - name: Pack the result bundle
         if: always()
         run: test -d .build/ios27-claims.xcresult && tar -czf .build/ios27-claims-xcresult.tgz -C .build ios27-claims.xcresult || true

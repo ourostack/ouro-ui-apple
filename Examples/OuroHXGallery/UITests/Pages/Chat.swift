@@ -14,6 +14,14 @@ final class ChatPageClaims: GalleryPageClaims {
         let updated = app.buttons["Like, 3"]
         XCTAssertTrue(updated.exists, "chat: pressing a reaction does not add the person's own")
         XCTAssertTrue(updated.isSelected, "chat: pressing a reaction does not mark it selected")
+        // A send that is taking a while says so, and one that failed says so with a way on; Retry sends it again.
+        XCTAssertTrue(app.images["Sending"].exists, "chat: a message on its way does not say so")
+        XCTAssertTrue(app.staticTexts["Not sent"].exists, "chat: a message that failed does not say so")
+        XCTAssertTrue(app.buttons["Delete"].exists, "chat: a message that failed cannot be deleted")
+        XCTAssertTrue(app.staticTexts["May not have been sent"].exists, "chat: a message that may not have gone does not say so")
+        XCTAssertEqual(app.buttons.matching(identifier: "Retry").count, 1, "chat: only a message that did not go offers Retry")
+        app.buttons["Retry"].tap()
+        XCTAssertTrue(app.staticTexts["Not sent"].waitForNonExistence(timeout: 5), "chat: Retry leaves the message marked not sent")
         // The composer's Send waits for words.
         XCTAssertFalse(app.buttons["Send"].isEnabled, "chat: Send works with nothing written")
     }

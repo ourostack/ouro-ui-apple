@@ -132,10 +132,59 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
         #expect(!OuroMessageMetrics.sitsAtRight(.system, leftToRight: true))
     }
 
+    @MainActor @Test func theUsersBubbleIsDrawnAtTheEndInBothDirections() throws {
+        for (direction, end) in [(LayoutDirection.leftToRight, 1), (.rightToLeft, 0)] {
+            let renderer = ImageRenderer(content: message().frame(width: 300).environment(\.layoutDirection, direction))
+            let image = try #require(renderer.cgImage)
+            var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+            let context = try #require(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            var ink = [0, 0]
+            for i in stride(from: 3, to: pixels.count, by: 4) where pixels[i] > 0 { ink[(i / 4 % image.width) * 2 / image.width] += 1 }
+            #expect(ink[end] > 0 && ink[1 - end] == 0, "\(direction): \(ink)")
+        }
+    }
+
     @Test func theListFollowsOnlyWhileTheReaderIsAtTheEnd() {
         #expect(OuroMessageMetrics.isAtEnd(offset: 600, container: 400, content: 1000))
         #expect(OuroMessageMetrics.isAtEnd(offset: 590, container: 400, content: 1000))
         #expect(!OuroMessageMetrics.isAtEnd(offset: 300, container: 400, content: 1000))
+    }
+
+    @MainActor private func message() -> OuroMessage<Text, EmptyView> { OuroMessage(role: .user) { Text("On my way") } }
+
+    @MainActor @Test func aFailedSendTakesThePlaceOfOneOnItsWayInEitherOrder() {
+        #expect(message().delivery == .none)
+        #expect(message().pending(true).delivery == .pending)
+        #expect(message().pending(true).failed(true, onRetry: {}).delivery == .failed)
+        #expect(message().failed(true, onRetry: {}).pending(true).delivery == .failed)
+        #expect(message().pending(true).failed(false, onRetry: {}).delivery == .pending)
+        #expect(message().pending(false).failed(false, onRetry: {}).delivery == .none)
+        #expect(message().unconfirmed(true).pending(true).delivery == .unconfirmed)
+        #expect(message().failed(true, onRetry: {}).unconfirmed(true).delivery == .failed)
+        #expect(message().unconfirmed(false).pending(true).delivery == .pending)
+    }
+
+    @Test func theSenderHearsTheOutcomeOnce() {
+        typealias D = OuroMessageDelivery
+        let labels = OuroMessageLabels()
+        #expect(D.none.announcement(from: .pending, labels: labels) == "Sent")
+        #expect(D.failed.announcement(from: .pending, labels: labels) == "Not sent")
+        #expect(D.failed.announcement(from: .none, labels: labels) == "Not sent")
+        #expect(D.unconfirmed.announcement(from: .pending, labels: labels) == "May not have been sent")
+        #expect(D.none.announcement(from: .unconfirmed, labels: labels) == "Sent", "it turned up")
+        #expect(D.failed.announcement(from: .unconfirmed, labels: labels) == "Not sent", "it never arrived")
+        #expect(D.failed.announcement(from: .failed, labels: labels) == nil)
+        #expect(D.none.announcement(from: .failed, labels: labels) == nil, "deleted or cleared, not sent")
+        #expect(D.pending.announcement(from: .failed, labels: labels) == nil, "the clock says it, once it shows")
+    }
+
+    @Test func theClockWaitsASecondFromTheSendNotFromTheDrawing() {
+        let now = Date(timeIntervalSince1970: 1000)
+        #expect(OuroMessageMetrics.pendingWait(since: nil, now: now) == .seconds(1))
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-0.25), now: now) == .milliseconds(750))
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-60), now: now) == .zero)
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(60), now: now) == .seconds(1), "a clock that is ahead")
     }
 
     @Test func aBylineNamesWhoAndWhen() {
@@ -153,6 +202,8 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
             #expect(ratio(p.meta, p.surface) >= text(style), "\(name) time")
             #expect(ratio(p.system, p.surface) >= text(style), "\(name) system note")
             #expect(ratio(p.dots, p.surface) >= graphic(style), "\(name) typing dots")
+            #expect(ratio(p.failed, p.surface) >= text(style), "\(name) not sent")
+            #expect(ratio(p.retry, p.surface) >= text(style), "\(name) retry")
         }
     }
 }

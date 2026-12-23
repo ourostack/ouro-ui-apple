@@ -18,7 +18,8 @@ public import SwiftUI
 ///   type on screen together, such as rows of a list, would share it: give each a name of its own
 ///   (`_note = OuroKeptState(wrappedValue: "", "note.\(id)")`), or use `@State`.
 /// - It outlives its view. Inside an `.ouroSheet` or `.ouroFoldSheet` it is forgotten when the sheet closes, so the
-///   sheet opens empty the next time; anywhere else, set it back yourself.
+///   sheet opens empty the next time; anywhere else, set it back yourself. A view that appears with its sheet already
+///   open is taken for a swapped layout, and the sheet keeps what it held.
 @propertyWrapper public struct OuroKeptState<Value>: DynamicProperty {
     private let name: String
     @Environment(\.ouroKeptStates) private var states

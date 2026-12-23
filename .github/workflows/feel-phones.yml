@@ -29,9 +29,12 @@ on:
       # Each entry is one phone; names after | are tried when the runner's image lacks the first (the free image has no
       # iPhone 18 until it ships Xcode 27, so the 17 Pro Max stands in).
       phones: { description: "JSON list of the phones, each a simulator's name or several to try in order, separated by |.", type: string, default: '["iPhone 18 Pro Max|iPhone 17 Pro Max", "iPhone Air", "iPhone 17", "iPhone 17e|iPhone 16e", "iPhone 13 mini", "iPhone SE (3rd generation)"]' }
+      before-tests: { description: "Shell, run in the app's checkout on each phone before its tests, with UDID (the booted simulator) and PRODUCTS (the built products' folder) set: install the app and write the content its screens need. A line TEST_RUNNER_NAME=value it adds to $GITHUB_ENV reaches the tests as NAME.", type: string, default: "" }
       runner: { description: "The runner's label.", type: string, default: "macos-26" }
+      at-once: { description: "How many phones run at the same time. Lower it where the account's Macs are few: a waiting phone holds none.", type: number, default: 6 }
+      app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
+      app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose simulator script runs.", type: string, default: "main" }
-
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
 
 permissions:
@@ -44,7 +47,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: { path: app, persist-credentials: false }
+        with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
       - uses: actions/checkout@v4
         with:
           repository: ourostack/ouro-ui-apple
@@ -94,6 +97,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.at-once }}
       matrix:
         phone: ${{ fromJSON(inputs.phones) }}
     env:
@@ -147,6 +151,18 @@ jobs:
         timeout-minutes: 16
         working-directory: tooling
         run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
+      - name: Unpack the build
+        if: env.OURO_BROKEN_RUNNER != '1'
+        run: tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP" && echo "PRODUCTS=$RUNNER_TEMP/Products" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        if: env.OURO_BROKEN_RUNNER != '1' && inputs.before-tests != ''
+        with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
+      - name: What the app's screens need
+        if: env.OURO_BROKEN_RUNNER != '1' && inputs.before-tests != ''
+        working-directory: app
+        env:
+          BEFORE: ${{ inputs.before-tests }}
+        run: bash -eo pipefail -c "$BEFORE"
       - name: The app's Ouro Feel tests
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -155,8 +171,7 @@ jobs:
         run: |
           set -eo pipefail
           out="$RUNNER_TEMP/feel"; mkdir -p "$out"
-          tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP"
-          xctestrun="$(find "$RUNNER_TEMP/Products" -maxdepth 1 -name '*.xctestrun' | head -1)"
+          xctestrun="$(find "$PRODUCTS" -maxdepth 1 -name '*.xctestrun' | head -1)"
           if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
           set -- -xctestrun "$xctestrun"
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
@@ -255,6 +270,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: ${{ inputs.at-once }}
       matrix:
         phone: ${{ fromJSON(needs.broken.outputs.phones) }}
     env:

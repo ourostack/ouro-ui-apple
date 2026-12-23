@@ -22,6 +22,10 @@ public final class OuroPhone {
     /// Whether this walk gets real pushes: true when `scripts/two-phones.py` ran with `--push`, which takes a physical Mac.
     /// On a hosted runner it is false. Put the steps that wait for a push behind it; the walk's result says none was checked.
     public let getsPushes: Bool
+    /// The two ports `scripts/two-phones.py` picked for this walk's backend, on 127.0.0.1. Give them to the app when you
+    /// launch it. Each walk has its own, so two at once never share a backend. Nil when the runner didn't start the test.
+    public let backendPort: Int?
+    public let backendPort2: Int?
     private let test: XCTestCase
     private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     private var shots = 0
@@ -32,6 +36,8 @@ public final class OuroPhone {
     public init(_ test: XCTestCase, environment: [String: String] = ProcessInfo.processInfo.environment) throws {
         self.test = test
         getsPushes = environment["OURO_PHONES_PUSH"] == "1"
+        backendPort = environment["OURO_BACKEND_PORT"].flatMap(Int.init)
+        backendPort2 = environment["OURO_BACKEND_PORT_2"].flatMap(Int.init)
         signals = try OuroPhoneSignals(environment: environment)
     }
 

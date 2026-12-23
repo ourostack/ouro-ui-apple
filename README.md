@@ -452,8 +452,8 @@ jobs:
       scheme: MyApp
       phone-a: MyAppUITests/TwoPhones/testInviter
       phone-b: MyAppUITests/TwoPhones/testJoiner
-      backend: cd api && npx wrangler dev --port 8787
-      backend-url: http://127.0.0.1:8787/health
+      backend: cd api && npx wrangler dev --port $OURO_BACKEND_PORT
+      backend-url: http://127.0.0.1:$OURO_BACKEND_PORT/health
 ```
 
 **On a physical Mac**, with real pushes from Apple's sandbox push service. Start it by hand, on a commit you have read,
@@ -464,7 +464,7 @@ request's commit as "Two phones, real pushes", which a branch rule can require:
 OURO_BACKEND_ENV="$KEYS" python3 -I scripts/two-phones.py run --push --status \
   --project MyApp.xcodeproj --scheme MyApp --out .build/two-phones \
   --a MyAppUITests/TwoPhones/testInviter --b MyAppUITests/TwoPhones/testJoiner \
-  --backend 'cd api && npx wrangler dev --port 8787' --backend-url http://127.0.0.1:8787/health
+  --backend 'cd api && npx wrangler dev --port $OURO_BACKEND_PORT' --backend-url 'http://127.0.0.1:$OURO_BACKEND_PORT/health'
 ```
 
 There it builds first, then boots one simulator at a time, each once the 1-minute load is under 10 per core; if that
@@ -480,6 +480,10 @@ if phone.getsPushes {                             // false on a hosted runner
     try phone.waitForPush(containing: "said yes").tap()
 }
 ```
+
+Every walk picks two free ports, so two at once never share a backend: the backend command gets `OURO_BACKEND_PORT` and
+`OURO_BACKEND_PORT_2`, `--backend-url` may name them, and a test reads `phone.backendPort` and `phone.backendPort2`. Keep
+what the backend stores apart too, for example in a folder named after the port. A fixed port still works.
 
 Keep the walk inside the app: pass an invite's code with `post`, and don't open `sms:`. On a CI simulator, Messages hung
 and blocked every later launch (Poopalz, 2026-12-22).

@@ -3,7 +3,7 @@
 
     python3 -I scripts/two-phones.py run --project App.xcodeproj --scheme App \\
         --a AppUITests/TwoPhones/testInviter --b AppUITests/TwoPhones/testJoiner --out .build/two-phones \\
-        [--backend 'npm run dev' --backend-url http://127.0.0.1:8787/health] [--push] [--status] [--build-argument NAME=value ...]
+        [--backend 'npm run dev -- --port $OURO_BACKEND_PORT' --backend-url 'http://127.0.0.1:$OURO_BACKEND_PORT/health'] [--push] [--status] [--build-argument NAME=value ...]
     python3 -I scripts/two-phones.py --selftest
 
 On a GitHub-hosted runner it creates two simulators and boots them while it builds the tests once. On anyone's own Mac it
@@ -26,17 +26,23 @@ OuroPhone.getsPushes as false, and the result says that no push was checked. Not
 --status puts the result on the commit, as the GitHub status "Two phones, real pushes" or "Two phones, no pushes", so a
 pull request can show, or require, a walk that a physical Mac ran. It needs a clean checkout of a pushed commit.
 
+Each run picks two free ports, so walks side by side never share a backend. The backend command and both tests get them
+as OURO_BACKEND_PORT and OURO_BACKEND_PORT_2 (OuroPhone.backendPort and backendPort2), and --backend-url may name them:
+'http://127.0.0.1:$OURO_BACKEND_PORT/health', in single quotes so the shell leaves it alone. A fixed port works too; the
+walk then stops if something already answers there.
+
 Variables named OURO_BACKEND_ENV hold secrets for the backend: lines of NAME=value that only the backend command gets.
 The build and the tests never see them.
 """
 import argparse
-import fcntl
 import importlib.util
 import json
 import os
 import re
 import shlex
 import signal
+import socket
+import string
 import subprocess
 import sys
 import tempfile
@@ -278,16 +284,6 @@ def status_target(git=lambda *a: subprocess.run(["git", *a], capture_output=True
         raise Problem(f"--status needs a git checkout: {e.stderr.strip()}")
 
 
-def one_walk_at_a_time(path=Path(tempfile.gettempdir()) / "ouro-two-phones.lock"):
-    """Held until this process ends. Two walks on one Mac slow each other until both fail."""
-    lock = open(path, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        raise Problem("another two-phone walk is running on this Mac; wait for it to end")
-    return lock
-
-
 def pushes_seen(folder):
     """The pushes OuroPhone.waitForPush found, one file each: what proves a push came, rather than that one was asked for."""
     return sorted(p.name for p in folder.glob("*.push"))
@@ -309,19 +305,32 @@ def post_status(commit, push, passed):
         raise Problem(f"could not put the result on {commit}: {out.stderr.strip()}")
 
 
+def free_ports():
+    """Two ports nothing is using, by the names the backend and the tests read. Both are held until both are picked."""
+    with socket.socket() as one, socket.socket() as two:
+        for each in (one, two):
+            each.bind(("127.0.0.1", 0))
+        return {"OURO_BACKEND_PORT": str(one.getsockname()[1]), "OURO_BACKEND_PORT_2": str(two.getsockname()[1])}
+
+
+def answers(url):
+    try:
+        with urllib.request.urlopen(url, timeout=5):
+            return True
+    except urllib.error.HTTPError as e:
+        return e.code < 500
+    except OSError:
+        return False
+
+
 def start_backend(command, url, env, log):
     """The backend in its own process group, once it answers `url` with anything but a server error."""
+    if url and answers(url):
+        raise Problem(f"something already answers {url}, so the tests would talk to it and not to this walk's backend. "
+                      "Use $OURO_BACKEND_PORT, or stop it")
     process = launch(["bash", "-eo", "pipefail", "-c", command], log, env)
     end = time.monotonic() + BACKEND_LIMIT
-    while url:
-        try:
-            with urllib.request.urlopen(url, timeout=5):
-                break
-        except urllib.error.HTTPError as e:
-            if e.code < 500:
-                break
-        except OSError:
-            pass
+    while url and not answers(url):
         if process.poll() is not None or time.monotonic() > end:
             stop(process)
             raise Problem(f"the backend did not answer {url} within {BACKEND_LIMIT} s; see {log}")
@@ -371,7 +380,6 @@ def walk(args):
     if args.push:
         check_push_host(is_virtual(), os.environ)
     commit = status_target() if args.status else None
-    lock = one_walk_at_a_time()  # noqa: F841 - held by its name until the walk ends
     folder = out / "phones"
     (folder / "shots").mkdir(parents=True)
     # The backend's secrets go to the backend alone, so they leave this process's own environment first.
@@ -391,12 +399,13 @@ def walk(args):
             wait_phones(udids, names)
         else:
             boot_one_by_one(names, udids)
+        ports = free_ports()
         if args.backend:
-            start_backend(args.backend, args.backend_url, {**os.environ, **secrets}, out / "backend.log")
+            start_backend(args.backend, string.Template(args.backend_url).safe_substitute(ports), {**os.environ, **secrets, **ports}, out / "backend.log")
         commands = {}
         for phone, test in zip(PHONES, (args.a, args.b)):
             env = {**os.environ, "TEST_RUNNER_OURO_PHONE": phone, "TEST_RUNNER_OURO_PHONES_DIR": str(folder),
-                   "TEST_RUNNER_OURO_PHONES_PUSH": "1" if args.push else "0"}
+                   "TEST_RUNNER_OURO_PHONES_PUSH": "1" if args.push else "0", **{f"TEST_RUNNER_{name}": port for name, port in ports.items()}}
             for pair in args.test_environment:
                 name, _, value = pair.partition("=")
                 env[f"TEST_RUNNER_{name}"] = value
@@ -500,7 +509,6 @@ walk.boot_phones = lambda names, udids: udids.update(A="udid-a", B="udid-b")
 walk.wait_phones = lambda *a: None
 walk.settle = lambda when: None
 walk.sim.alone_on_this_mac = lambda: os.environ["ALONE"] == "1"
-walk.one_walk_at_a_time = lambda: None
 if os.environ["STAGE"] == "starting":
     # The signal lands once the command is up and before the runner has it on its list.
     popen = walk.subprocess.Popen
@@ -546,6 +554,27 @@ def check_nothing_outlives_the_walk(folder):
             assert not state or state.startswith("Z"), (stage, sign, "still running", pid)
         assert all(line.endswith("alive: []") for line in cleared), (stage, sign, said)
         assert len((here / "pids").read_text().split()) >= wanted * 2, "the stand-ins did start"
+
+
+def check_ports(folder):
+    """Two backends at once, each on its run's own port; then a fixed port, which works until something else holds it."""
+    server = f"{shlex.quote(sys.executable)} -m http.server $OURO_BACKEND_PORT --bind 127.0.0.1 --directory {shlex.quote(str(folder))}"
+    url, runs = "http://127.0.0.1:$OURO_BACKEND_PORT/", [free_ports(), free_ports()]
+    for number, ports in enumerate(runs):
+        assert ports["OURO_BACKEND_PORT"] != ports["OURO_BACKEND_PORT_2"]
+        start_backend(server, string.Template(url).safe_substitute(ports), {**os.environ, **ports}, folder / f"port-{number}.log")
+    assert runs[0]["OURO_BACKEND_PORT"] != runs[1]["OURO_BACKEND_PORT"], "a second walk gets a port of its own"
+    stop_all()
+    fixed = free_ports()["OURO_BACKEND_PORT"]
+    command, url = server.replace("$OURO_BACKEND_PORT", fixed), f"http://127.0.0.1:{fixed}/"
+    start_backend(command, string.Template(url).safe_substitute(free_ports()), dict(os.environ), folder / "fixed.log")
+    try:
+        start_backend(command, url, dict(os.environ), folder / "fixed-2.log")
+        raise AssertionError("another walk's backend must not pass for this one's")
+    except Problem as e:
+        assert "already answers" in str(e)
+    stop_all()
+    assert string.Template("$OURO_BACKEND_PORT_2 $OURO_BACKEND_PORT").safe_substitute(OURO_BACKEND_PORT="1", OURO_BACKEND_PORT_2="2") == "2 1"
 
 
 def check_one_phone_at_a_time():
@@ -626,16 +655,11 @@ def selftest():
         assert "line 2" in str(e) and "hunter2" not in str(e), "a bad line may be a secret"
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d)
+        check_ports(folder)
         check_nothing_outlives_the_walk(folder)
         listing = " 7 /X/xcodebuild test -destination id=OURS\n 8 /X/simctl diagnose --udid=OURS\n 9 /X/simctl boot THEIRS\n10 vi OURS"
         assert leftovers(["OURS"], listing) == [7, 8], "only our simulators' tools"
         assert leftovers([], listing) == []
-        held = one_walk_at_a_time(folder / "lock")
-        try:
-            one_walk_at_a_time(folder / "lock")
-            raise AssertionError("a second walk must wait")
-        except Problem:
-            held.close()
         # Phone B waits for the runner to say A ended: both ran at once, and a phone that fails frees the other.
         waits = f"until [ -f {shlex.quote(str(folder / 'A.ended'))} ]; do sleep 0.1; done; exit 3"
         env = dict(os.environ)

@@ -10,13 +10,14 @@ final class TwoPhonesTests: XCTestCase {
     @MainActor private func walk() async throws {
         continueAfterFailure = false
         let phone = try OuroPhone(self)
+        let port = try XCTUnwrap(phone.backendPort)
         let app = XCUIApplication()
         app.launch()
         app.buttons["notify"].tap()
         try phone.allowNotifications()
         try phone.post("hello", phone.role.rawValue)
         XCTAssertEqual(try phone.wait(for: "hello"), phone.role.other.rawValue)
-        let answer = try await Self.backend()
+        let answer = try await Self.backend(port)
         XCTAssertEqual(answer, 200, "a simulator reaches the backend")
         phone.shot("allowed")
         guard phone.getsPushes else { return }
@@ -31,15 +32,15 @@ final class TwoPhonesTests: XCTestCase {
         phone.goHome()
         try phone.post("home")
         try phone.wait(for: "home")
-        let sent = try await Self.backend(push: ["token": other, "words": "phone \(phone.role.rawValue) says hi"])
+        let sent = try await Self.backend(port, push: ["token": other, "words": "phone \(phone.role.rawValue) says hi"])
         XCTAssertEqual(sent, 200, "APNs took the push")
         try phone.waitForPush(containing: "phone \(phone.role.other.rawValue) says hi").tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "tapping the push opens the app")
     }
 
     /// The backend's status code: whether it is up, or what APNs said to a push.
-    private nonisolated static func backend(push: [String: String]? = nil) async throws -> Int? {
-        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://127.0.0.1:8799/")))
+    private nonisolated static func backend(_ port: Int, push: [String: String]? = nil) async throws -> Int? {
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://127.0.0.1:\(port)/")))
         if let push {
             request.httpMethod = "POST"
             request.httpBody = try JSONEncoder().encode(push)

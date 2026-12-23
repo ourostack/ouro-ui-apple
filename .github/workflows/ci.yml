@@ -690,7 +690,7 @@ jobs:
         PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
         (cd Examples/OuroTwoPhonesFixture && xcodegen generate)
       backend: node Examples/OuroTwoPhonesFixture/backend.mjs
-      backend-url: http://127.0.0.1:8799/
+      backend-url: http://127.0.0.1:$OURO_BACKEND_PORT/
       tooling-ref: ${{ github.sha }}
 
   xray:

@@ -33,7 +33,8 @@ the first run together.
 4. **On a Mac of someone's own, it touches only its two simulators.** `ci-simulator.py` restarted CoreSimulator
    when `simctl` hung, which ends every other session's simulators. A walk did that on a shared Mac on 2026-12-22, so the
    restart itself now does nothing outside a GitHub-hosted runner, for every caller. However a walk ends, it first ends
-   every process it started, then deletes its two simulators by UDID. One walk runs at a time on a Mac.
+   every process it started, then deletes its two simulators by UDID. There is no lock: each walk
+   has its own simulators, output folder and backend ports, and waits for the Mac to settle before it boots one.
 5. **The backend's secrets reach only the backend.** They come in `OURO_BACKEND_ENV`, leave the runner's environment
    before the build starts, and are taken out of the backend's log before it is uploaded.
 

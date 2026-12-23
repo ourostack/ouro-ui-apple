@@ -1,5 +1,5 @@
 // The fixture's backend. GET / answers once it is up; POST / with {token, words} sends that phone a real push through
-// APNs' sandbox and answers what APNs said. Its key comes from the environment (OURO_BACKEND_ENV): APNS_KEY (the .p8,
+// APNs' sandbox and answers what APNs said. It listens on OURO_BACKEND_PORT, which the runner picks. Its key comes from the environment (OURO_BACKEND_ENV): APNS_KEY (the .p8,
 // line breaks as \n), APNS_KEY_ID, APNS_TEAM_ID and APNS_TOPIC.
 import http from "node:http";
 import http2 from "node:http2";
@@ -46,4 +46,4 @@ http.createServer(async (request, response) => {
     }
   }
   response.writeHead(status).end(body);
-}).listen(8799, "127.0.0.1");
+}).listen(process.env.OURO_BACKEND_PORT, "127.0.0.1");

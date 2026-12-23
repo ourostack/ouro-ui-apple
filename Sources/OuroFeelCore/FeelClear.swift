@@ -3,13 +3,17 @@ public import CoreGraphics
 /// A piece of chrome on screen: the system's status area, a bar, a rail of tabs, or a control floating over the page.
 public struct FeelChrome: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
-        /// The clock, battery and signal, wherever the device puts them: along the top, or a column at the side.
+        /// The clock, battery and signal, wherever the device puts them: along the top, or a column at the side. On a
+        /// Mac, the window's close, minimize and zoom buttons.
         case status = "status area"
         /// The app's bars: navigation, tabs, toolbars.
         case bar
         /// A control outside every scroll view that sits over one.
         case floating = "floating control"
     }
+
+    /// The key of a Mac window's close, minimize and zoom buttons.
+    public static let windowControls = "window controls"
 
     public var kind: Kind
     public var key: String
@@ -104,14 +108,15 @@ public enum FeelClear {
             let isAcross = spans(piece, with: pieces, window)
             for item in shown where covers(piece.frame, item.frame) {
                 // A list may pass under a bar that runs across the window; nothing else may be under one.
-                if isAcross, item.scroll != nil { continue }
+                // On a Mac that bar is the toolbar, with the window's controls in its corner.
+                if item.scroll != nil, isAcross || behindBar(piece.frame.intersection(item.frame), pieces, window) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
                     + "\(size(piece.frame.intersection(item.frame))) pt in \(pose)"))
             }
         }
         for status in pieces where status.kind == .status {
             for piece in pieces where piece.kind == .floating && covers(status.frame, piece.frame) {
-                findings.append(FeelFinding(what: "the \(name(piece)) is under the status area by "
+                findings.append(FeelFinding(what: "the \(name(piece)) is under the \(name(status)) by "
                     + "\(size(status.frame.intersection(piece.frame))) pt in \(pose)"))
             }
         }
@@ -164,8 +169,14 @@ public enum FeelClear {
         return !overlap.isNull && overlap.width > tolerance && overlap.height > tolerance
     }
 
+    /// Whether a bar that runs across the window lies over all of `area`.
+    static func behindBar(_ area: CGRect, _ pieces: [FeelChrome], _ window: CGRect) -> Bool {
+        pieces.contains { $0.kind == .bar && $0.spans(window) && $0.frame.insetBy(dx: -tolerance, dy: -tolerance).contains(area) }
+    }
+
     static func name(_ piece: FeelChrome) -> String {
-        piece.key.isEmpty || piece.kind == .status ? piece.kind.rawValue : "\(piece.kind.rawValue) \"\(piece.key)\""
+        if piece.key == FeelChrome.windowControls { return piece.key }
+        return piece.key.isEmpty || piece.kind == .status ? piece.kind.rawValue : "\(piece.kind.rawValue) \"\(piece.key)\""
     }
 
     static func size(_ rect: CGRect) -> String {

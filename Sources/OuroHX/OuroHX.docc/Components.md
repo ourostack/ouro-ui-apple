@@ -59,7 +59,7 @@ struct SettingsScreen: View {
 | `Tabs` | ``OuroTabs`` | Tabs that switch the panel beneath in place, a line sliding to the selected one, 44 points to touch, arrows, Home and End on a keyboard (skipping disabled tabs). VoiceOver finds a tab bar of selectable tabs that say their place ("Tab 2 of 3"). |
 | `Sidebar` | ``OuroSidebar`` | The column of links down the side of an app, in sections, the current page marked with a fill and a bar at the start edge (distinct from hover and press), badges read after the label ("Inbox, 12"), one level of nested items, and a collapse to a rail of icons. 44 points to touch; VoiceOver hears "Current page". |
 | `ConversationList` | ``OuroConversationList`` | Conversations to choose from: avatar, title, time and a line of the latest message, an unread dot and bold title, a draft, sections that open and close, the open row marked. Up, Down, Home and End move between rows. VoiceOver hears "Ana Lind, unread, 9:41 AM, Lunch?". |
-| `Message` | ``OuroMessage`` | One message: the person's own at the end in the primary colour, a reply at the start on the page with its avatar, a centred system note. `streaming` pulses three dots (a still ellipsis under Reduce Motion); text and edges land on whole pixels; mirrors in right-to-left. |
+| `Message` | ``OuroMessage`` | One message: the person's own at the end in the primary colour, a reply at the start on the page with its avatar, a centred system note. `streaming` pulses three dots (a still ellipsis under Reduce Motion); `.pending` shows a clock once a send takes a second, `.failed` says "Not sent" with Retry, Edit and Delete, `.unconfirmed` says it may not have been sent, with no Retry; text and edges land on whole pixels; mirrors in right-to-left. |
 | `MessageList` | ``OuroMessageList`` | A labelled, scrolling conversation that opens at the newest message, follows new text while the reader is at the end, and otherwise shows "Jump to latest". `announcement` is read once, politely. |
 | `Composer` | ``OuroComposer`` | A message box that grows from one line, in one frame with one focus ring inside it. Return sends, Shift+Return starts a line (or Command+Return sends); Send becomes Stop while a reply is written; `sendDisabledReason` says why sending is off; slots for actions and attachments. |
 | `ReactionBar` | ``OuroReactionBar`` | Reaction pills with counts, the person's own tinted and selected, quick reactions and "Add reaction". A toggle to VoiceOver ("Like, 3"), a selection tick and "Added Like" announced; read-only without `onReact`. |
@@ -321,6 +321,7 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroConversationListMetrics``
 - ``OuroMessage``
 - ``OuroMessageRole``
+- ``OuroMessageLabels``
 - ``OuroMessageList``
 - ``OuroMessagePalette``
 - ``OuroMessageMetrics``

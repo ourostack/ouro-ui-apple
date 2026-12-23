@@ -12,6 +12,9 @@ struct ChatPage: View {
     @State private var draft = ""
     @State private var liked = false
     @State private var sent: [String] = []
+    @State private var retrying = false
+    @State private var dropped = false
+    @State private var removed = false
 
     private var reactions: [OuroReaction] {
         [OuroReaction(key: "like", emoji: "👍", name: "Like", count: liked ? 3 : 2, mine: liked)]
@@ -28,6 +31,20 @@ struct ChatPage: View {
                     OuroReactionBar(reactions: reactions, quick: [OuroReaction(key: "heart", emoji: "❤️", name: "Heart")], onReact: { _ in liked.toggle() }, onMore: {})
                 }
                 OuroMessage(role: .assistant, name: "Ouro", streaming: true, continued: true) { Text("Then shape it") }
+                OuroMessage(role: .user, name: "Ari", time: "9:42 AM") { Text("Can it rest overnight?") }
+                    .pending(true, since: .distantPast)
+                if !dropped {
+                    OuroMessage(role: .user, name: "Ari", continued: true) { Text("In the fridge, I mean.") }
+                        .pending(retrying)
+                        .failed(!retrying, onRetry: { retrying = true }, onEdit: {
+                            draft = "In the fridge, I mean."
+                            dropped = true
+                        }, onDelete: { dropped = true })
+                }
+                if !removed {
+                    OuroMessage(role: .user, name: "Ari", continued: true) { Text("And bake it cold?") }
+                        .unconfirmed(true, actionLabel: "Remove from this phone") { removed = true }
+                }
                 ForEach(Array(sent.enumerated()), id: \.offset) { _, text in
                     OuroMessage(role: .user, name: "Ari") { Text(text) }
                 }

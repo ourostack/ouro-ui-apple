@@ -21,6 +21,9 @@ public struct OuroMessagePalette: Sendable {
     public var meta: Color.Resolved
     public var system: Color.Resolved
     public var dots: Color.Resolved
+    /// "Not sent" and Delete, and Retry, on the page.
+    public var failed: Color.Resolved
+    public var retry: Color.Resolved
     public var jumpFill: Color.Resolved
     public var jumpLabel: Color.Resolved
     public var surface: Color.Resolved
@@ -38,8 +41,48 @@ public struct OuroMessagePalette: Sendable {
         meta = OuroInk.readable(OuroInk.r(c.mutedForeground), on: page, style)
         system = meta
         dots = OuroColor.push(OuroInk.r(c.mutedForeground), against: page, to: graphic)
+        failed = OuroInk.readable(OuroInk.r(c.destructive), on: page, style)
+        retry = OuroInk.readable(OuroInk.r(c.primary), on: page, style)
         jumpFill = userFill
         jumpLabel = userLabel
+    }
+}
+
+/// The words of a message on its way, for other languages, as web's `pendingLabel` and its neighbours.
+public struct OuroMessageLabels: Sendable {
+    public var pending: String
+    public var sent: String
+    public var failed: String
+    public var unconfirmed: String
+    public var retry: String
+    public var edit: String
+    public var delete: String
+
+    public init(pending: String = "Sending", sent: String = "Sent", failed: String = "Not sent", unconfirmed: String = "May not have been sent", retry: String = "Retry", edit: String = "Edit", delete: String = "Delete") {
+        self.pending = pending
+        self.sent = sent
+        self.failed = failed
+        self.unconfirmed = unconfirmed
+        self.retry = retry
+        self.edit = edit
+        self.delete = delete
+    }
+}
+
+/// Where a message is on its way. When an app says more than one, the later here is drawn.
+enum OuroMessageDelivery: Int, Sendable {
+    case none, pending, unconfirmed, failed
+
+    /// What the sender hears when it changes: the outcome, never the message's own words. A send that is on its way
+    /// is said by the clock, once it shows.
+    func announcement(from old: Self, labels: OuroMessageLabels) -> String? {
+        switch (old, self) {
+        case (.pending, .none), (.unconfirmed, .none): labels.sent
+        case (.failed, .failed), (.unconfirmed, .unconfirmed): nil
+        case (_, .failed): labels.failed
+        case (_, .unconfirmed): labels.unconfirmed
+        default: nil
+        }
     }
 }
 
@@ -56,6 +99,14 @@ public enum OuroMessageMetrics {
     public static let avatarSize = OuroAvatarSize.sm
     public static let typingLabel = "Writing"
     public static let jumpLabel = "Jump to latest"
+    /// How long a send takes before its clock shows, so a quick one never flashes.
+    public static let pendingDelay: Duration = .seconds(1)
+    /// What is left of ``pendingDelay`` for a send that started at `since`.
+    static func pendingWait(since: Date?, now: Date) -> Duration {
+        guard let since else { return pendingDelay }
+        return max(.zero, pendingDelay - .seconds(max(0, now.timeIntervalSince(since))))
+    }
+
     /// The distance from the end within which the list counts as at the end and follows new messages.
     public static let followSlack: CGFloat = 24
 
@@ -96,7 +147,6 @@ public enum OuroMessageMetrics {
 
 private struct OuroMessageRowLayout: Layout {
     var role: OuroMessageRole
-    var layoutDirection: LayoutDirection
     var scale: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -112,7 +162,8 @@ private struct OuroMessageRowLayout: Layout {
         let limit = OuroMessageMetrics.limit(available: bounds.width, scale: scale)
         let size = subview.sizeThatFits(ProposedViewSize(width: role == .system ? bounds.width : limit, height: nil))
         let width = OuroMessageMetrics.snapUp(role == .system ? bounds.width : min(size.width, limit), scale: scale)
-        let x = role != .system && OuroMessageMetrics.sitsAtRight(role, leftToRight: layoutDirection == .leftToRight)
+        // SwiftUI mirrors a layout in a right-to-left language by itself, so this places it left to right.
+        let x = OuroMessageMetrics.sitsAtRight(role, leftToRight: true)
             ? bounds.maxX - width
             : bounds.minX
         subview.place(
@@ -131,6 +182,21 @@ private struct OuroMessageRowLayout: Layout {
 /// }
 /// ```
 ///
+/// A message on its way, one that may or may not have gone, and one that didn't. `pending` and `failed` are web's:
+///
+/// ```swift
+/// OuroMessage(role: .user) { Text(sent.text) }
+///     .pending(sent.isSending, since: sent.at)
+///     .unconfirmed(sent.lostTheAnswer)
+///     .failed(sent.failed, onRetry: { resend(sent) }, onDelete: { drop(sent) })
+/// ```
+///
+/// Give a message its ID before the first try, save it with the words, and send the same ID on every retry. That makes
+/// Retry safe only if the service ignores an ID it already has. Say `failed` only when the message can't still arrive:
+/// the service refused it, or agreed to refuse it from now on. After anything less certain (a dropped connection, a
+/// timeout, a server error, or the app closing while it sent) it is `unconfirmed`, also when the app opens again. A check
+/// that finds nothing leaves it unconfirmed, because the message may still be on its way.
+///
 /// The person's own message sits at the end in a primary bubble, a reply at the start on the page with its avatar
 /// and no box around it, and a `system` note is centred. `streaming` shows that the reply is still being written:
 /// three dots that pulse, or a still ellipsis under Reduce Motion. Text and edges land on whole pixels. VoiceOver
@@ -145,12 +211,23 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     let continued: Bool
     let content: Content
     let footer: Footer
+    private var isPending = false
+    private var isUnconfirmed = false
+    private var isFailed = false
+    private var pendingSince: Date?
+    private var onRetry: (() -> Void)?
+    private var onEdit: (() -> Void)?
+    private var onDelete: (() -> Void)?
+    private var unconfirmedAction: (label: String, run: () -> Void)?
+    private var labels = OuroMessageLabels()
+    var delivery: OuroMessageDelivery { isFailed ? .failed : isUnconfirmed ? .unconfirmed : isPending ? .pending : .none }
+    @State private var clockShown = false
+    @AccessibilityFocusState private var focused: Bool
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var scale
-    @Environment(\.layoutDirection) private var direction
     @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(
@@ -175,7 +252,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
 
     public var body: some View {
         let palette = OuroMessagePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
-        OuroMessageRowLayout(role: role, layoutDirection: direction, scale: scale) {
+        OuroMessageRowLayout(role: role, scale: scale) {
             switch role {
             case .system:
                 content
@@ -195,6 +272,17 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Color(palette.userFill), in: RoundedRectangle(cornerRadius: theme.radius(.xl), style: .continuous))
+                        .accessibilityFocused($focused)
+                        .overlay(alignment: .leading) {
+                            if delivery == .pending, clockShown {
+                                clock(palette)
+                                    .padding(.trailing, 6)
+                                    .fixedSize()
+                                    .frame(width: 0, alignment: .trailing) // beside the bubble, before it in reading order
+                                    .transition(.opacity)
+                            }
+                        }
+                    if delivery == .failed || delivery == .unconfirmed { outcome(palette).padding(.top, -8) }
                 }
             case .assistant:
                 HStack(alignment: .top, spacing: 10) {
@@ -215,6 +303,111 @@ public struct OuroMessage<Content: View, Footer: View>: View {
             }
         }
         .padding(.top, continued ? OuroMessageMetrics.continuedSpacing : OuroMessageMetrics.spacing)
+        .task(id: delivery) {
+            clockShown = false
+            guard delivery == .pending else { return }
+            let wait = OuroMessageMetrics.pendingWait(since: pendingSince, now: .now)
+            try? await Task.sleep(for: wait)
+            guard !Task.isCancelled else { return }
+            withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { clockShown = true }
+            // One drawn again after its wait, as a long list does, was already heard.
+            if wait > .zero { OuroAnnounce.post(labels.pending, priority: .default) }
+        }
+        .onChange(of: delivery) { old, new in
+            if let words = new.announcement(from: old, labels: labels) { OuroAnnounce.post(words, priority: .default) }
+        }
+    }
+
+    /// The person sent it and the app has not heard back yet. A send that takes longer than a second shows a small
+    /// clock beside the bubble, which takes no room, and VoiceOver hears "Sending" once. Pass when it started as
+    /// `since`, so a list that draws the message again neither waits nor says it again. `failed` takes its place.
+    public func pending(_ isPending: Bool, since: Date? = nil, labels: OuroMessageLabels? = nil) -> Self {
+        var copy = self
+        copy.isPending = isPending
+        copy.pendingSince = since
+        if let labels { copy.labels = labels }
+        return copy
+    }
+
+    /// It may or may not have gone. A line under it says so, with no Retry, until the message turns up or the app knows
+    /// it can't arrive. Offer the person a way on with `actionLabel` and `action`, such as "Remove from this phone",
+    /// which doesn't unsend it: show the message again if it arrives. It takes the place of `pending`, and `failed` takes
+    /// its place.
+    public func unconfirmed(_ isUnconfirmed: Bool, actionLabel: String? = nil, action: (() -> Void)? = nil, labels: OuroMessageLabels? = nil) -> Self {
+        var copy = self
+        if let labels { copy.labels = labels }
+        copy.isUnconfirmed = isUnconfirmed
+        copy.unconfirmedAction = nil
+        if let actionLabel, let action {
+            OuroAccessibleName.check(actionLabel, as: "OuroMessage's action label")
+            copy.unconfirmedAction = (actionLabel, action)
+        }
+        return copy
+    }
+
+    /// It did not send: a line under it says "Not sent" beside Retry, and Edit and Delete when the app offers them, until
+    /// the app sends it again or drops it. On Edit, move its words to the composer and drop the message, so they are
+    /// never in both places. VoiceOver hears "Not sent" once.
+    public func failed(_ isFailed: Bool, onRetry: @escaping () -> Void, onEdit: (() -> Void)? = nil, onDelete: (() -> Void)? = nil, labels: OuroMessageLabels? = nil) -> Self {
+        var copy = self
+        if let labels { copy.labels = labels }
+        if isFailed {
+            OuroAccessibleName.check(copy.labels.retry, as: "OuroMessage's retry label")
+            if onEdit != nil { OuroAccessibleName.check(copy.labels.edit, as: "OuroMessage's edit label") }
+            if onDelete != nil { OuroAccessibleName.check(copy.labels.delete, as: "OuroMessage's delete label") }
+        }
+        copy.isFailed = isFailed
+        copy.onRetry = onRetry
+        copy.onEdit = onEdit
+        copy.onDelete = onDelete
+        return copy
+    }
+
+    private func clock(_ palette: OuroMessagePalette) -> some View {
+        Image(systemName: "clock")
+            .font(.footnote)
+            .foregroundStyle(Color(palette.meta))
+            .accessibilityLabel(Text(labels.pending))
+    }
+
+    /// What became of it and what to do next: on one line, or under each other when the words are too large for it.
+    private func outcome(_ palette: OuroMessagePalette) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 4) { outcomeParts(palette) }
+            VStack(alignment: .trailing, spacing: 0) { outcomeParts(palette) }
+        }
+        .font(.footnote)
+    }
+
+    @ViewBuilder private func outcomeParts(_ palette: OuroMessagePalette) -> some View {
+        if delivery == .failed {
+            Label(labels.failed, systemImage: "exclamationmark.circle")
+                .foregroundStyle(Color(palette.failed))
+            if let onRetry {
+                word(labels.retry, palette.retry) {
+                    focused = true // the button goes when the app sends again, so VoiceOver stays on the message
+                    onRetry()
+                }
+            }
+            if let onEdit { word(labels.edit, palette.retry, action: onEdit) }
+            if let onDelete { word(labels.delete, palette.failed, role: .destructive, action: onDelete) }
+        } else {
+            Label(labels.unconfirmed, systemImage: "questionmark.circle")
+                .foregroundStyle(Color(palette.meta))
+            if let unconfirmedAction { word(unconfirmedAction.label, palette.retry, action: unconfirmedAction.run) }
+        }
+    }
+
+    private func word(_ text: String, _ color: Color.Resolved, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Text(text)
+                .fontWeight(.medium)
+                .foregroundStyle(Color(color))
+                .padding(.horizontal, 6)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func column(_ palette: OuroMessagePalette, alignment: HorizontalAlignment, @ViewBuilder body: () -> some View) -> some View {

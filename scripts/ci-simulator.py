@@ -34,7 +34,7 @@ import time
 from pathlib import Path
 
 DEVICES = ["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 16"]
-# The gallery's iPad lane (main and releases): the largest iPad, where a layout that doesn't fill the screen shows.
+# The gallery's iPad lane (main): the largest iPad, where a layout that doesn't fill the screen shows.
 IPAD_DEVICES = ["iPad Pro 13-inch (M5)", "iPad Pro 13-inch (M4)", "iPad Air 13-inch (M3)", "iPad Air 13-inch (M2)"]
 # FoldPostureTests: the iPhone Duo comes only with the iOS 27.1 runtimes, so only beside Xcode 27.1 or later.
 DUO_DEVICES = ["iPhone Duo"]

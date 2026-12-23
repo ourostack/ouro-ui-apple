@@ -4,9 +4,6 @@ on:
   pull_request:
   push:
     branches: [main]
-    tags: ["v*"]
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       break_shard:
@@ -19,12 +16,12 @@ on:
         default: ""
 
 # Where each check runs. Free hosted runners (ubuntu-latest, macos-26) run everything their Xcode 26 can: the Linux jobs on
-# every pull request and push, the macOS jobs on main, releases and dispatch, never on a pull request. The billed xcode-27 runner (capped at $15 a month for this repository; usage stops at the cap) runs
-# only what needs Xcode 27 or an iOS 27 OS, on pushes to main and on published releases. The X-ray lanes also run on a
+# every pull request and push, the macOS jobs on main and dispatch, never on a pull request. A tag or a release runs none of this: release-gate.yml refuses a commit whose run on main didn't pass. The billed xcode-27 runner (capped at $15 a month for this repository; usage stops at the cap) runs
+# only what needs Xcode 27 or an iOS 27 OS, on pushes to main. The X-ray lanes also run on a
 # pull request that touches the X-ray, Ouro Feel, their fixtures or this workflow (the `paths` job), so a break is
 # caught before merge rather than on main. The gallery's fold tests on an iPhone Duo (gallery-duo) also run on the
-# billed runner, on main and releases only, never on pull requests. The same job runs the simulator jobs (gallery, Feel fixture) on a pull
-# request only when it changes what they link; main and releases run them always, and the gallery's report-only
+# billed runner, on main only, never on pull requests. The same job runs the simulator jobs (gallery, Feel fixture) on a pull
+# request only when it changes what they link; main runs them always, and the gallery's report-only
 # hitch probe runs only there. A red main is fixed by whoever merged the change that turned it red (AGENTS.md).
 # Drop the xcode-27 lanes once macos-26 or macos-latest ships Xcode 27: move those steps onto that image and delete the
 # `if:` gates below. No self-hosted runners.
@@ -58,11 +55,11 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           set -eu
-          # Pushes and releases run every simulator job; these outputs only narrow pull requests.
+          # Pushes run every simulator job; these outputs only narrow pull requests.
           if [ "$EVENT" != pull_request ]; then printf 'xray=false\ngallery=true\nfeel=true\nreadme=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only "$BASE...$HEAD" > changed.txt
           shared='|\.github/workflows/|scripts/(ci-simulator\.py|ui-shards\.py|ci-wait-for-build\.sh|ci-ui-infra\.sh)$|Package\.(swift|resolved)$'
-          # The gallery and Ouro Feel simulator jobs and the Swift build and test run on main and releases, never on a pull request:
+          # The gallery and Ouro Feel simulator jobs and the Swift build and test run on main, never on a pull request:
           # a pull request is judged by the Linux checks only, and a red main is the alarm. The required gates pass on these outputs.
           echo "gallery=false" >> "$GITHUB_OUTPUT"
           echo "feel=false" >> "$GITHUB_OUTPUT"
@@ -121,10 +118,10 @@ jobs:
         run: sh scripts/test-ci-ui-infra.sh
 
   xcode-27:
-    name: Build and test with Xcode 27 (main and releases only)
+    name: Build and test with Xcode 27 (main only)
     # xcode-27 is GitHub's billed hosted image with Xcode 27 (image xcode-27-arm64). It compiles what the free image
     # fences out: the iOS 27.1 hinge APIs (`#if canImport(SwiftUICore, _version: 8.0.85)`) and AppIntentsTesting.
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name == 'push'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -157,11 +154,11 @@ jobs:
             -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -DOURO_REQUIRE_HINGE' 2>&1 | tail -40
 
   oldest-xcode-27:
-    name: Build with Xcode ${{ matrix.xcode }}'s SDKs (main and releases only)
+    name: Build with Xcode ${{ matrix.xcode }}'s SDKs (main only)
     # Xcode 27.0 and 27.1 have Swift 6.4 with older SDKs (macOS 27.0; iOS 27.0 and 27.1). A fence on the compiler let
     # 27.2-SDK code into these builds (ouro-ui-apple#6), so each one builds here, and prints its SwiftUICore versions
     # so the hinge fence's threshold can be checked against them.
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name == 'push'
     strategy:
       fail-fast: false
       matrix:
@@ -225,7 +222,7 @@ jobs:
     name: Build, test, DocC and gallery (free macos-26, Xcode 26)
     # GitHub's free standard image. Its Xcode 26 lacks the iOS 27 SDK, so the hinge APIs, AppIntentsTesting and the
     # Siri AI parts compile out behind compiler and canImport checks; the xcode-27 job covers them on main.
-    # Not on a pull request: macOS runners are scarce, so a PR never waits for one. It runs on main and releases, and a red run on main is the red-main alarm.
+    # Not on a pull request: macOS runners are scarce, so a PR never waits for one. It runs on main, and a red run on main is the red-main alarm.
     if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
@@ -356,7 +353,7 @@ jobs:
           if-no-files-found: error
 
   gallery-motion:
-    name: Gallery hitch probe (main and releases, report only)
+    name: Gallery hitch probe (main, report only)
     # MotionTests in a Release build, as people run it: a Debug SwiftUI build hitches where the shipped one does not.
     # Reported, not gated, on this hosted VM: it has no GPU, and its frame timing swings run to run. On one commit
     # (a41b0ae vs 8c02d4e's identical components), sheet, toast and stack passed in one run and failed all three tries in
@@ -427,7 +424,7 @@ jobs:
     # the build's products, then tests them. Shards don't start alongside the build: under a runner backlog they held
     # macOS runners idle for 8.7 min waiting on a build that hadn't started (#70's run 42440823585), and the build
     # takes about a minute. Pull requests run them only when they change what the gallery links, on an iPhone; main
-    # and releases run them on an iPhone and on a 13-inch iPad, where a layout that doesn't fill the screen shows.
+    # runs them on an iPhone and on a 13-inch iPad, where a layout that doesn't fill the screen shows.
     needs: [paths, gallery-build]
     if: needs.paths.outputs.gallery == 'true'
     runs-on: macos-26
@@ -651,10 +648,10 @@ jobs:
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
     # the sheet, item and card in a book and a tabletop (Folding.md). Only xcode-27 has the iPhone Duo (iOS 27.1
-    # runtimes) and the hinge APIs (Xcode 27.1's SDK). It is billed, so it runs on main, releases and a manual dispatch
+    # runtimes) and the hinge APIs (Xcode 27.1's SDK). It is billed, so it runs on main and a manual dispatch
     # only, never on a pull request, which keeps it inside the runner's monthly cap.
     # A dispatch that only proves the requeue (`break_shard`, #74, or `slow_shard`, #199) skips it.
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
     uses: ./.github/workflows/duo-tour.yml
     with:
       name: Gallery
@@ -679,7 +676,7 @@ jobs:
     # matches the host it got: its pinned 27.1 on a 27.0 or 27.1 host, the host's own version otherwise (#217). See
     # docs/decisions/2026-11-03-ax-xray.md.
     needs: paths
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || needs.paths.outputs.xray == 'true'
+    if: github.event_name == 'push' || needs.paths.outputs.xray == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
     strategy:
@@ -800,7 +797,7 @@ jobs:
     name: Siri AI parts (Xcode 27.3 beta, compile only)
     # The tool-intent and SiriEvaluations code compiles only against the 27.3 beta SDK. When the image carries an
     # Xcode 27.3 or later, this lane builds with OURO_SIRI_AI_SDK set; until then it says so and passes.
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    if: github.event_name == 'push'
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -827,7 +824,7 @@ jobs:
     # Examples/OuroFeelFixture has one page per genre of jank with a known bug behind `-bug 1`; FeelCatchesTests proves
     # each check fails on the bug and passes without it. Built once here; the three shards below test that build on
     # their own simulators. Pull requests run it only when they change Ouro Feel, the fixture or what they share (the
-    # `paths` job); main and releases always do.
+    # `paths` job); main always does.
     needs: paths
     if: needs.paths.outputs.feel == 'true'
     runs-on: macos-26

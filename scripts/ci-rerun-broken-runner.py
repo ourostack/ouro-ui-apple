@@ -93,7 +93,7 @@ def selftest():
     assert decide([("Ouro Feel shard 1 of 3 (free macos-26, Xcode 26)", hung)])[0], "a Feel shard too"
     slow = "##[error]Ouro Feel shard 2: FeelCatchesTests/testX ran 535 s, 26 times its measured 20.6 s: the runner is too slow, on the fresh runner this shard was requeued on too. The runner failed, not the app; rerun it on a fresh runner (#74)."
     assert decide([("Ouro Feel shard 2 of 3, requeued on a fresh runner (free macos-26, Xcode 26)", slow)])[0], "a second slow runner too"
-    assert decide([(shard, hung), ("Gallery hitch probe (main and releases, report only)", "error")])[0], "a report-only job doesn't block"
+    assert decide([(shard, hung), ("Gallery hitch probe (main, report only)", "error")])[0], "a report-only job doesn't block"
     assert not decide([(shard, hung), ("Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)", "error: -[G testA] : failed")])[0], "a real failure beside it is left"
     assert not decide([(shard, "error: -[G testA] : failed"), (summary, "")])[0], "a real failure alone is left"
     assert not decide([(summary, "")])[0], "a summary alone is left"
@@ -102,7 +102,7 @@ def selftest():
     # #357: the run-wide retry included a cancelled X-ray alongside the broken iPad runner.
     ipad = "Gallery UI shard 3 of 4 on iPad, requeued on a fresh runner (free macos-26, Xcode 26)"
     xray = "X-ray the fixture app (iOS 27.0 simulator, Xcode 27.0)"
-    probe = "Gallery hitch probe (main and releases, report only)"
+    probe = "Gallery hitch probe (main, report only)"
 
     def attempt(name, conclusion):
         jobs = [{"id": 1, "name": ipad, "conclusion": "failure"},

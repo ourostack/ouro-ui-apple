@@ -11,6 +11,9 @@ import os
     /// Whether the sheet's owner is on a book's page now. A class holds it so that a closure SwiftUI kept from an
     /// earlier draw (a system sheet's binding, as that sheet is withdrawn for the page) reads what is true now.
     @ObservationIgnored var onPage = false
+    /// Whether the view that owns the sheet has gone, its layout swapped for another. The system then takes its sheet
+    /// away, which is not the person closing it: the same sheet in the new layout stays open.
+    @ObservationIgnored var gone = false
     /// The frame of what `.ouroSheet` is attached to, in global coordinates; empty until measured.
     var presenter: CGRect = .zero
     /// Goes up each time the view that owns the sheet is drawn again, so the fold reader draws the sheet again with

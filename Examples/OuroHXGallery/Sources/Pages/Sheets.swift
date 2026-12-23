@@ -25,8 +25,9 @@ struct SheetsPage: View {
     private static var withNotes: Bool { UserDefaults.standard.bool(forKey: "sheetNotes") }
     @State private var picked = "Weeknights"
     // `-foldSheet 1` opens a sheet of the app's own design at launch (`.ouroFoldSheet`), for FoldPostureTests on an
-    // iPhone Duo. Nothing on the page opens it, so the page reads the same without the flag.
-    @State private var own = UserDefaults.standard.bool(forKey: "foldSheet")
+    // iPhone Duo. Nothing on the page opens it, so the page reads the same without the flag. Kept: with `-foldPane 1`
+    // the gallery builds this page again as the Duo opens and shuts, and the sheet stays open.
+    @OuroKeptState private var own = UserDefaults.standard.string(forKey: "foldSheet") != nil
     @Environment(\.ouroToast) private var toast
 
     var body: some View {
@@ -58,7 +59,7 @@ struct SheetsPage: View {
             }
         }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
-        .ouroFoldSheet(isPresented: $own) { OwnSheet().presentationDetents([.medium]) }
+        .ouroFoldSheet(isPresented: $own, closeLabel: UserDefaults.standard.string(forKey: "foldSheet") == "noClose" ? nil : "Close") { OwnSheet().presentationDetents([.medium]) }
         // A sheet with a field that takes focus, the keyboard up: with it, at the largest sizes, the words above scroll
         // and the action keeps its height.
         // `-sheetDetent large` gives it a detent, so the keyboard covers its bottom rather than iOS lifting it.
@@ -162,6 +163,7 @@ private struct CookbookRow: View {
 /// a system sheet and on a book's page.
 private struct OwnSheet: View {
     @Environment(\.ouroFoldSheetClose) private var close
+    @OuroKeptState private var name = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -170,6 +172,8 @@ private struct OwnSheet: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("fold.sheet.own")
             Text("Its header and actions are the app's. In a book it rests on one page.")
+            OuroTextField("Menu name", text: $name, placeholder: "Suppers")
+                .accessibilityIdentifier("fold.sheet.own.name")
             Spacer(minLength: 0)
             OuroButton("Done", fullWidth: true) { close() }
         }

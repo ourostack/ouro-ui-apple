@@ -200,12 +200,14 @@ extension View {
         detents: Set<PresentationDetent>? = nil,
         closeLabel: String = "Close",
         onDismiss: (() -> Void)? = nil,
+        file: StaticString = #fileID,
+        line: UInt = #line,
         @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder footer: @escaping () -> Footer
     ) -> some View {
         OuroAccessibleName.check(title, as: "ouroSheet's title")
         OuroAccessibleName.check(closeLabel, as: "ouroSheet's closeLabel")
-        return modifier(OuroSheetModifier(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, sheetContent: content, footer: footer))
+        return modifier(OuroSheetModifier(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, file: file, line: line, sheetContent: content, footer: footer))
     }
 
     /// A sheet with no actions row.
@@ -217,9 +219,11 @@ extension View {
         detents: Set<PresentationDetent>? = nil,
         closeLabel: String = "Close",
         onDismiss: (() -> Void)? = nil,
+        file: StaticString = #fileID,
+        line: UInt = #line,
         @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        ouroSheet(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, content: content) { EmptyView() }
+        ouroSheet(isPresented: isPresented, title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, onDismiss: onDismiss, file: file, line: line, content: content) { EmptyView() }
     }
 }
 
@@ -231,6 +235,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     let detents: Set<PresentationDetent>?
     let closeLabel: String
     let onDismiss: (() -> Void)?
+    let file: StaticString
+    let line: UInt
     let sheetContent: () -> SheetContent
     let footer: () -> Footer
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -239,6 +245,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     /// What is around the view the sheet is attached to, which a sheet on a book's page is given too, as a system
     /// sheet is.
     @Environment(\.self) private var environment
+    @Environment(\.ouroKeptStates) private var kept
+    @Environment(\.ouroKeptScope) private var outerScope
     /// The presentation, mirrored from `isPresented` so that under Reduce Motion it can change without animation.
     @State private var shown = false
     @State private var focusReturn = OuroFocusReturn()
@@ -246,6 +254,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
 
     /// In a book, inside a fold reader, the sheet rests on the page that opened it and the reader draws it; a system
     /// sheet would sit across the fold.
+    private var scope: String { OuroKeptStates.scope(in: outerScope, file: file, line: line) }
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
     private func close() { withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = false } }
@@ -255,7 +264,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     private func refreshBookSheet() {
         guard shown, onBookPage else { return }
         let item = bookSheet
-        let environment = self.environment
+        var environment = self.environment
+        environment.ouroKeptScope = scope
         item.close = close
         item.make = { page in
             AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
@@ -281,8 +291,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let _ = bookSheet.onPage = onBookPage
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { shown = isPresented; placeBookSheet() }
-            .onDisappear { bookSheets?.hide(bookSheet) }
+            .onAppear { bookSheet.gone = false; shown = isPresented; placeBookSheet() }
+            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet) }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now { focusReturn.remember() }
@@ -291,15 +301,17 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             .onChange(of: shown) { _, now in
                 if isPresented != now { isPresented = now }
+                if !now { kept?.forget(scope: scope) }
                 placeBookSheet()
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage { shown = false } }),
+            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
                    onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
+                    .environment(\.ouroKeptScope, scope)
             }
     }
 }

@@ -22,8 +22,8 @@ extension View {
     ///   its own Close, Cancel or Done. A tap on the dimmed page, Escape or VoiceOver's escape gesture closes it too,
     ///   and VoiceOver goes back to what opened it.
     /// - Folding or opening the Duo with the sheet up moves it between a system sheet and the book's page, and the
-    ///   content is built again: keep what the person has entered in the view that presents the sheet (or a model),
-    ///   not in the content's own `@State`.
+    ///   content is built again. Hold what the person enters in ``OuroKeptState``, not `@State`; and if your layout
+    ///   changes at the fold, hold `isPresented` in it too, or the sheet closes with the layout that opened it.
     /// - Inside, close it with `@Environment(\.ouroFoldSheetClose)`, not `\.dismiss`: on a book's page the content is
     ///   not in a presentation of its own, so `dismiss` would act on whatever presented the view behind it.
     /// - Held as a tabletop it is a system sheet with the content's own detents; `.ouroSheet` is the one that rests
@@ -33,29 +33,33 @@ extension View {
         surface: Color? = nil,
         closeLabel: String? = "Close",
         onDismiss: (() -> Void)? = nil,
+        file: StaticString = #fileID,
+        line: UInt = #line,
         @ViewBuilder content: @escaping () -> SheetContent
     ) -> some View {
         if let closeLabel { OuroAccessibleName.check(closeLabel, as: "ouroFoldSheet's closeLabel") }
-        return modifier(OuroFoldSheetModifier(isPresented: isPresented, surface: surface, closeLabel: closeLabel, onDismiss: onDismiss, sheetContent: content))
+        return modifier(OuroFoldSheetModifier(isPresented: isPresented, surface: surface, closeLabel: closeLabel, onDismiss: onDismiss, file: file, line: line, sheetContent: content))
     }
 
-    /// ``ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:content:)`` for a sheet about one thing: open while `item` holds
+    /// ``ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:file:line:content:)`` for a sheet about one thing: open while `item` holds
     /// it, and closing sets `item` to nil.
     public func ouroFoldSheet<Item: Identifiable, SheetContent: View>(
         item: Binding<Item?>,
         surface: Color? = nil,
         closeLabel: String? = "Close",
         onDismiss: (() -> Void)? = nil,
+        file: StaticString = #fileID,
+        line: UInt = #line,
         @ViewBuilder content: @escaping (Item) -> SheetContent
     ) -> some View {
         ouroFoldSheet(isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
-                      surface: surface, closeLabel: closeLabel, onDismiss: onDismiss) {
+                      surface: surface, closeLabel: closeLabel, onDismiss: onDismiss, file: file, line: line) {
             if let value = item.wrappedValue { content(value).id(value.id) }
         }
     }
 }
 
-/// Closes the ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:content:)`` a view is in, whether that is
+/// Closes the ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:file:line:content:)`` a view is in, whether that is
 /// a system sheet or a sheet on a book's page. Outside one it does nothing.
 ///
 /// ```swift
@@ -78,22 +82,28 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     let surface: Color?
     let closeLabel: String?
     let onDismiss: (() -> Void)?
+    let file: StaticString
+    let line: UInt
     let sheetContent: () -> SheetContent
     @Environment(\.ouroFoldPosture) private var posture
     @Environment(\.ouroBookSheetHost) private var bookSheets
     /// What is around the view the sheet is attached to, which a sheet on a book's page is given too, as a system
     /// sheet is.
     @Environment(\.self) private var environment
+    @Environment(\.ouroKeptStates) private var kept
+    @Environment(\.ouroKeptScope) private var outerScope
     @State private var focusReturn = OuroFocusReturn()
     @State private var bookSheet = OuroBookSheetItem()
 
+    private var scope: String { OuroKeptStates.scope(in: outerScope, file: file, line: line) }
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
     /// Hands the fold reader the sheet as it is now; see `OuroSheetModifier.refreshBookSheet`.
     private func refreshBookSheet() {
         guard isPresented, onBookPage else { return }
         let item = bookSheet
-        let environment = self.environment
+        var environment = self.environment
+        environment.ouroKeptScope = scope
         let presented = $isPresented
         let close: @MainActor @Sendable () -> Void = { presented.wrappedValue = false }
         item.close = close
@@ -120,19 +130,21 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let _ = bookSheet.onPage = onBookPage
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { placeBookSheet() }
-            .onDisappear { bookSheets?.hide(bookSheet) }
+            .onAppear { bookSheet.gone = false; placeBookSheet() }
+            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet) }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }
+                if !now { kept?.forget(scope: scope) }
                 placeBookSheet()
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
             // with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage { isPresented = false } }),
+            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false } }),
                    onDismiss: { if !isPresented { onDismiss?() } }) {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: { presented.wrappedValue = false }))
+                    .environment(\.ouroKeptScope, scope)
             }
     }
 }

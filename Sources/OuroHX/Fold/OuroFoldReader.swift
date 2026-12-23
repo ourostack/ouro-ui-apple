@@ -40,6 +40,7 @@ public struct OuroFoldReader<Content: View>: View {
             }
         }
         .ouroHinge($hinge)
+        .ouroKeepsState()
     }
 
     /// The `.division` regions, inactive ones included, in the proxy's coordinates.

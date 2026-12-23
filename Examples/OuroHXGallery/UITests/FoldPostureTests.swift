@@ -137,6 +137,8 @@ final class FoldPostureTests: XCTestCase {
         own.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
         own.terminate()
+        try sheetsInABookCloseOnEscapeAndReadCloseLast()
+        try anOpenSheetSurvivesTheFold()
 
         // Turned a quarter and bent: held tall with the fold across the middle, a tabletop.
         try hinge.rotateRight()
@@ -157,6 +159,47 @@ final class FoldPostureTests: XCTestCase {
         // Back as it was: flat, then three more quarter turns.
         try hinge.set(.open)
         for _ in 0..<3 { try hinge.rotateRight() }
+    }
+
+    /// In a book, Escape closes each sheet, and VoiceOver reads each one's Close last. `.ouroSheet` goes first: its
+    /// Escape sits on a button in view, so when that works and `.ouroFoldSheet`'s doesn't, no key press was lost.
+    private func sheetsInABookCloseOnEscapeAndReadCloseLast() throws {
+        let sheets: [(name: String, arguments: [String], stops: [String])] = [
+            (".ouroSheet", ["-open", "1"], ["button Weeknights", "button Sunday bakes", "button Party food", "button Save", "button Close"]),
+            (".ouroFoldSheet", ["-foldSheet", "1"], ["textbox Menu name", "button Done", "button Close"]),
+            (".ouroFoldSheet with no Close", ["-foldSheet", "noClose"], ["textbox Menu name", "button Done"]),
+        ]
+        for sheet in sheets {
+            let app = launch("sheet", sheet.arguments)
+            let last = app.buttons[sheet.arguments[0] == "-open" ? "Save" : "Done"].firstMatch
+            XCTAssertTrue(last.waitForExistence(timeout: 10), "in a book, \(sheet.name) did not open")
+            let stops = try ComponentClaimTests.stops(GalleryTreeReader(), app)
+            XCTAssertEqual(stops, sheet.stops, "in a book, \(sheet.name): not what VoiceOver should read, Close last\n\(app.debugDescription)")
+            XCTAssertTrue(ComponentClaimTests.pressEscape(app, closing: last), "in a book, Escape should close \(sheet.name)")
+            app.terminate()
+        }
+    }
+
+    /// With `-foldPane 1` the gallery draws one layout in a book and another shut, so the page and its sheet are built
+    /// again at each fold. What the page and the sheet keep (`OuroKeptState`) is still there; once the sheet is
+    /// closed it opens empty.
+    private func anOpenSheetSurvivesTheFold() throws {
+        let app = launch("sheet", ["-foldPane", "1", "-foldSheet", "1"])
+        let field = app.textFields["fold.sheet.own.name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
+        field.tap()
+        field.typeText("Suppers for six")
+        for posture in [OuroDuoHinge.Posture.closed, .open] {
+            try hinge.set(posture)
+            let kept = field.waitForExistence(timeout: 20)
+            try hinge.shot("1-book-sheet-kept-\(posture)")
+            XCTAssertTrue(kept, "\(posture): the open sheet should survive the fold")
+            XCTAssertEqual(kept ? field.value as? String : nil, "Suppers for six", "\(posture): what was typed should survive the fold")
+        }
+        let book = self.posture(app)
+        XCTAssertEqual(book.name, "book")
+        XCTAssertLessThanOrEqual(field.frame.maxX, book.from + 0.5, "opened with the sheet up, it should rest on one page (\(field.frame), fold from \(book.from))")
+        app.terminate()
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

@@ -45,7 +45,15 @@ the first run together.
    up, and waits for the load to fall under 10 per core. Without an app, that left the load at 10 after 5 minutes, against 381
    [with the jobs left on](https://github.com/ourostack/ouro-ui-apple/actions/runs/51250816441). The first
    [three walks](https://github.com/ourostack/ouro-ui-apple/actions/runs/51259125729) with it passed, each starting its
-   tests at about 29. If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
+   tests at about 29, and took 18 to 26 minutes. Two things made up most of that
+   ([#388](https://github.com/ourostack/ouro-ui-apple/issues/388)). The load is an average that fades, so it stays over the
+   limit for more than 2 minutes after the work has ended; the walk now works out how many threads are waiting at that moment, and
+   checks once, after both phones, since waiting before phone B as well
+   [saved nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51297938291). And the push daemon, which can't
+   get a certificate on a virtual machine, retries without a pause and writes 9 in 10 of a simulator's log lines. No push
+   can arrive there, and the app is told nothing either way, so a hosted walk removes it too. The first walk without it
+   [took 11 minutes](https://github.com/ourostack/ouro-ui-apple/actions/runs/51303712133), 2 of them a fixed wait.
+   If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
    [does nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464), and removing the jobs earlier or
    copying a quiet phone, which were [no clear gain](https://github.com/ourostack/ouro-ui-apple/actions/runs/51256592073).
    Prior art: [Gatefold's CI](https://github.com/ourostack/gatefold/blob/main/scripts/ci-simulator.py) removes them the same way.
@@ -65,7 +73,7 @@ the first run together.
   SpringBoard. This reads the banner the same way, but Mussel's push is a local one, so it can't show that APNs delivers.
 - **Watch:** [Apple Developer Forums 796868](https://developer.apple.com/forums/thread/796868) and
   [actions/runner-images#12747](https://github.com/actions/runner-images/issues/12747) report the same missing token on
-  hosted arm64 runners. GitHub closed the second as an external problem for Apple to fix. If Apple does, let the hosted walk take pushes.
+  hosted arm64 runners. GitHub closed the second as an external problem for Apple to fix. If Apple does, let the hosted walk take pushes, and keep the push daemon there.
 - **Ignore:** `xcrun simctl push` puts a payload on a simulator without APNs, so it passes when the app has no token,
   which is the bug this exists to catch.
 - **Ignore:** [Appium's XCUITest driver](https://github.com/appium/appium-xcuitest-driver) is another way to drive

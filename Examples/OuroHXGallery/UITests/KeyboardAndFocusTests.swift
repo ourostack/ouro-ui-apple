@@ -184,9 +184,23 @@ extension ComponentClaimTests {
         for how in ["a choice", "Escape"] {
             voiceOver.press(course)
             XCTAssertTrue(starter.waitForExistence(timeout: 5), "select: \"Course\" did not open its menu")
-            if how == "Escape" { _ = Self.pressEscape(app, closing: starter) } else { voiceOver.press(starter) }
-            XCTAssertTrue(starter.waitForNonExistence(timeout: Self.closeBudget), "select: \(how) did not close its menu")
-            if how == "a choice" { XCTAssertEqual(course.value as? String, "Starter", "select: a double tap on \"Starter\" did not choose it") }
+            if how == "Escape" {
+                // On an iOS 27.2 simulator with VoiceOver on, a plain SwiftUI Menu ignores Command-period as often as the
+                // select's (#348; docs/decisions/2026-12-14-keyboard-and-focus.md, decision 5). With the menu still open,
+                // focus has nowhere to return to yet.
+                let menuMayStayOpen = XCTExpectedFailure.Options()
+                menuMayStayOpen.isStrict = false
+                let closed = XCTExpectFailure("iOS 27.2's menu can ignore Command-period from XCUITest under VoiceOver", options: menuMayStayOpen) {
+                    let closed = Self.pressEscape(app, closing: starter)
+                    XCTAssertTrue(closed, "select: Escape did not close its menu")
+                    return closed
+                }
+                if !closed { continue }
+            } else {
+                voiceOver.press(starter)
+                XCTAssertTrue(starter.waitForNonExistence(timeout: Self.closeBudget), "select: a choice did not close its menu")
+                XCTAssertEqual(course.value as? String, "Starter", "select: a double tap on \"Starter\" did not choose it")
+            }
             voiceOver.expectOn("Course", "select, closed by \(how)")
         }
     }

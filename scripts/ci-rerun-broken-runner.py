@@ -10,8 +10,8 @@ doesn't help. A fresh runner does. On 2026-11-15 that happened four times in one
 person to rerun the job.
 
 This reruns the failed jobs on fresh runners, once (the run's first attempt only), and only when every failed job
-either carries that line or is a job that fails because one that did failed (the two required summary checks). A real
-failure next to a broken runner leaves the run as it is, for a person. Report-only jobs (the hitch probe) are ignored.
+either carries that line or is a job that fails because one that did failed (the two required summary checks).
+Another failure, cancellation or timeout blocks the rerun (#357). Report-only jobs (the hitch probe) are ignored.
 
 Since #74's requeue, a gallery or Ouro Feel shard on a broken runner doesn't fail: it ends at once and its requeue job
 runs it on a fresh runner within the same run (scripts/ci-broken-runner.sh, scripts/ci-requeue-plan.py). This is the
@@ -64,6 +64,12 @@ def evidence(repo, job_id):
 def main(run_id):
     repo = "repos/{owner}/{repo}"
     jobs = json.loads(gh("api", "--paginate", f"{repo}/actions/runs/{run_id}/attempts/1/jobs", "--jq", "[.jobs[]|{id, name, conclusion}]"))
+    # GitHub's rerun-failed-jobs can also restart cancelled jobs (#357).
+    interrupted = [f"{job['name']} ({job['conclusion']})" for job in jobs
+                   if job["conclusion"] in ("cancelled", "timed_out") and not job["name"].startswith(REPORT_ONLY)]
+    if interrupted:
+        print("Not rerunning: " + "; ".join(interrupted))
+        return
     failed = []
     for job in jobs:
         if job["conclusion"] != "failure":
@@ -76,6 +82,10 @@ def main(run_id):
 
 
 def selftest():
+    from contextlib import redirect_stdout
+    from io import StringIO
+    from unittest.mock import patch
+
     hung = "##[error]simctl list runtimes hung past 30 s, 3 times, with CoreSimulator restarted between. This runner's simulator service is broken; no app code ran (#74)."
     shard = "Gallery UI shard 4 of 4 on iPhone (free macos-26, Xcode 26)"
     summary = "Gallery UI tests, the component claims (free macos-26, Xcode 26)"
@@ -88,6 +98,39 @@ def selftest():
     assert not decide([(shard, "error: -[G testA] : failed"), (summary, "")])[0], "a real failure alone is left"
     assert not decide([(summary, "")])[0], "a summary alone is left"
     assert not decide([])[0]
+
+    # #357: the run-wide retry included a cancelled X-ray alongside the broken iPad runner.
+    ipad = "Gallery UI shard 3 of 4 on iPad, requeued on a fresh runner (free macos-26, Xcode 26)"
+    xray = "X-ray the fixture app (iOS 27.0 simulator, Xcode 27.0)"
+    probe = "Gallery hitch probe (main and releases, report only)"
+
+    def attempt(name, conclusion):
+        jobs = [{"id": 1, "name": ipad, "conclusion": "failure"},
+                {"id": 2, "name": summary, "conclusion": "failure"},
+                {"id": 3, "name": "Public API against the last release (free macos-26)", "conclusion": "skipped"},
+                {"id": 4, "name": name, "conclusion": conclusion}]
+        jobs.extend({"id": i, "name": f"Passing job {i}", "conclusion": "success"} for i in range(5, 35))
+        posts = []
+
+        def client(*args):
+            if args[1] == "--paginate":
+                assert args[2].endswith("/runs/123/attempts/1/jobs")
+                return json.dumps(jobs)
+            if args[1] == "-X":
+                posts.append(args[2:])
+                return ""
+            return hung if args[1].endswith("/check-runs/1/annotations") else ""
+
+        with patch.object(sys.modules[__name__], "gh", client), redirect_stdout(StringIO()) as output:
+            main("123")
+        return posts, output.getvalue()
+
+    for conclusion in ("cancelled", "timed_out"):
+        posts, reason = attempt(xray, conclusion)
+        assert not posts and xray in reason and conclusion in reason, (posts, reason)
+    for name, conclusion in ((xray, "success"), (probe, "cancelled")):
+        posts, reason = attempt(name, conclusion)
+        assert posts == [("POST", "repos/{owner}/{repo}/actions/runs/123/rerun-failed-jobs")], reason
     print("ok: ci-rerun-broken-runner selftest")
 
 

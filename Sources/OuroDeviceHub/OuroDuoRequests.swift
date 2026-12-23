@@ -57,6 +57,13 @@ public struct OuroDuoRequests: Sendable {
         try Data((outcome + "\n").utf8).write(to: request.done, options: .atomic)
     }
 
+    /// Why a request got no answer. The wait only looks for a file, so one that ran past twice its own limit means the
+    /// Mac stopped running the test too (90 s took 1,263 s in #425). CI reads those words (`scripts/ci-ui-infra.sh`).
+    package static func unanswered(_ text: String, timeout: TimeInterval, waited: TimeInterval) -> String {
+        let silent = "The posture driver did not answer \"\(text)\" within \(Int(timeout)) seconds."
+        return waited > timeout * 2 ? "The Mac stalled: a \(Int(timeout)) s wait took \(Int(waited)) s. \(silent)" : silent
+    }
+
     public static func outcome(of request: Request) throws -> String {
         try String(contentsOf: request.done, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
     }

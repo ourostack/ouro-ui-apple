@@ -56,9 +56,11 @@ public final class OuroDuoHinge {
         let deadline = Date(timeIntervalSinceNow: timeout)
         while let look, !FileManager.default.fileExists(atPath: path), Date() < deadline { look() }
         let answered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: path) }, object: nil)
-        let waited = XCTWaiter().wait(for: [answered], timeout: timeout)
-        XCTAssertEqual(waited, .completed, "The posture driver did not answer \"\(text)\" within \(Int(timeout)) seconds.", file: file, line: line)
-        guard waited == .completed else { return }
+        let began = Date()
+        guard XCTWaiter().wait(for: [answered], timeout: timeout) == .completed else {
+            XCTFail(OuroDuoRequests.unanswered(text, timeout: timeout, waited: Date().timeIntervalSince(began)), file: file, line: line)
+            return
+        }
         XCTAssertEqual(try OuroDuoRequests.outcome(of: request), "ok", "The posture driver could not do \"\(text)\".", file: file, line: line)
     }
 }

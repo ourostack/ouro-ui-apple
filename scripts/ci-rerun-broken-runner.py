@@ -92,6 +92,10 @@ def selftest():
     assert decide([("Ouro Feel shard 1 of 3 (free macos-26, Xcode 26)", hung)])[0], "a Feel shard too"
     slow = "##[error]Ouro Feel shard 2: FeelCatchesTests/testX ran 535 s, 26 times its measured 20.6 s: the runner is too slow, on the fresh runner this shard was requeued on too. The runner failed, not the app; rerun it on a fresh runner (#74)."
     assert decide([("Ouro Feel shard 2 of 3, requeued on a fresh runner (free macos-26, Xcode 26)", slow)])[0], "a second slow runner too"
+    printed = subprocess.run(["sh", "scripts/ci-broken-runner.sh", "Gallery on an iPhone Duo: The Mac stalled"], env={"OURO_REQUEUED": "never", "PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
+    assert printed.returncode == 1 and decide([("gallery-duo", printed.stdout)])[0], "a job with no requeue job, on a stalled Mac (#425)"
+    # GitHub prints a step's script in its log, so the line must come from a script file, never the workflow's own text.
+    assert not MARK.search(open(".github/workflows/duo-tour.yml").read()), "every Duo failure would read as the runner's"
     lost = "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process can cause this error."
     assert decide([(shard, lost), (summary, "")])[0], "a runner GitHub lost (#57)"
     assert decide([(shard, hung), ("Gallery hitch probe (main, report only)", "error")])[0], "a report-only job doesn't block"

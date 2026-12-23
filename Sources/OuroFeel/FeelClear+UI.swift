@@ -134,8 +134,9 @@ extension OuroFeel {
         return nil
     }
 
-    /// Where a bar is drawn. The rail of tabs on the iPhone Duo's cover is a toolbar whose frame is the whole screen, so
-    /// a bar that claims most of the window is measured by the controls in it; nil when it holds none.
+    /// Where a bar is drawn. The rail of tabs on the iPhone Duo's cover is a toolbar whose frame is the whole screen, and
+    /// SwiftUI can leave an empty one over a pushed page (Spoonjoy's recipe, 2026-12-23), so a bar that claims most of the
+    /// window is measured by the controls in it; nil when it holds none.
     static func drawnFrame(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
         let frame = bar.frame
         if frame.width * frame.height < window.width * window.height * 0.4 { return frame.isEmpty ? nil : frame }

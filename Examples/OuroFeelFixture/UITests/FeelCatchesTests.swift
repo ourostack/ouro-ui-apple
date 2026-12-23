@@ -994,10 +994,12 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
-    /// Rows keep one rhythm: the bug's wrapped row fills its minimum height.
+    /// Rows keep one rhythm: the bug's wrapped row fills its minimum height. The page has a toolbar that claims the whole
+    /// screen and draws nothing, which must not hide the rows from the check.
     func testRowsKeepOneRhythm() {
         both("rows") { app, feel in
             _ = app.staticTexts["Lemons"].waitForExistence(timeout: 10)
+            XCTAssertEqual(app.toolbars.firstMatch.frame, app.windows.firstMatch.frame, "the toolbar claims the whole screen")
             let result = feel.rowsKeepRhythm()
             if isBugBuild(app) {
                 XCTAssertTrue(result.detections.contains { $0.what.contains("Flat-leaf parsley") }, result.text)

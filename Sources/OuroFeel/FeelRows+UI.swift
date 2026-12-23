@@ -16,7 +16,7 @@ extension OuroFeel {
             let window = Self.mainWindow(root)
             func walk(_ node: any XCUIElementSnapshot, within: CGRect) {
                 let type = node.elementType, frame = node.frame
-                if Self.barTypes.contains(type) { bars.append(frame) }
+                if Self.barTypes.contains(type), let drawn = Self.drawnFrame(node, window: window) { bars.append(drawn) }
                 if Self.systemPlaced.contains(type) || Self.barTypes.contains(type) { return }
                 if prefix.map(node.identifier.hasPrefix) ?? (type == .cell) {
                     let ink = within.contains(frame) ? Self.ink(in: frame, of: picture, window: window) : []

@@ -274,7 +274,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Color(palette.userFill), in: RoundedRectangle(cornerRadius: theme.radius(.xl), style: .continuous))
-                        .accessibilityFocused($focused)
+                        .modifier(OuroRetryFocus(focused: $focused, on: onRetry != nil))
                         .overlay(alignment: .leading) {
                             if delivery == .pending, clockShown {
                                 clock(palette)
@@ -376,17 +376,26 @@ public struct OuroMessage<Content: View, Footer: View>: View {
 
     /// What became of it and what to do next: on one line, or under each other when the words are too large for it.
     private func outcome(_ palette: OuroMessagePalette) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) { outcomeParts(palette) }
-            VStack(alignment: .trailing, spacing: 0) { outcomeParts(palette) }
+        let stacked = VStack(alignment: .trailing, spacing: 0) { outcomeParts(palette) }
+        return Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) { outcomeParts(palette) }
+                    stacked
+                }
+            }
         }
         .font(.footnote)
+        .multilineTextAlignment(.trailing)
     }
 
     @ViewBuilder private func outcomeParts(_ palette: OuroMessagePalette) -> some View {
         if delivery == .failed {
             Label(labels.failed, systemImage: "exclamationmark.circle")
                 .foregroundStyle(Color(palette.failed))
+                .fixedSize(horizontal: false, vertical: true)
             if let onRetry {
                 word(labels.retry, palette.retry) {
                     focused = true // the button goes when the app sends again, so VoiceOver stays on the message
@@ -398,6 +407,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
         } else {
             Label(labels.unconfirmed, systemImage: "questionmark.circle")
                 .foregroundStyle(Color(palette.meta))
+                .fixedSize(horizontal: false, vertical: true)
             if let unconfirmedAction { word(unconfirmedAction.label, palette.retry, action: unconfirmedAction.run) }
         }
     }
@@ -405,8 +415,9 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     private func word(_ text: String, _ color: Color.Resolved, role: ButtonRole? = nil, action: @escaping () -> Void) -> some View {
         Button(role: role, action: action) {
             Text(text)
-                .fontWeight(.medium)
+                .fontWeight(.semibold)
                 .foregroundStyle(Color(color))
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
@@ -540,5 +551,16 @@ public struct OuroMessageList<Content: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
+    }
+}
+
+/// Keeps VoiceOver on a message whose Retry button goes when it is pressed. Only a message that can be retried has it:
+/// `ImageRenderer` draws nothing inside a view with `accessibilityFocused`.
+private struct OuroRetryFocus: ViewModifier {
+    let focused: AccessibilityFocusState<Bool>.Binding
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.accessibilityFocused(focused) } else { content }
     }
 }

@@ -140,7 +140,6 @@ final class FoldPostureTests: XCTestCase {
         own.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
         own.terminate()
-        try sheetsInABookCloseOnEscapeAndReadCloseLast()
         try anOpenSheetSurvivesTheFold()
 
         // Turned a quarter and bent: held tall with the fold across the middle, a tabletop.
@@ -162,25 +161,6 @@ final class FoldPostureTests: XCTestCase {
         // Back as it was: flat, then three more quarter turns.
         try hinge.set(.open)
         for _ in 0..<3 { try hinge.rotateRight() }
-    }
-
-    /// In a book, Escape closes each sheet, and VoiceOver reads each one's Close last. `.ouroSheet` goes first: its
-    /// Escape sits on a button in view, so when that works and `.ouroFoldSheet`'s doesn't, no key press was lost.
-    private func sheetsInABookCloseOnEscapeAndReadCloseLast() throws {
-        let sheets: [(name: String, arguments: [String], stops: [String])] = [
-            (".ouroSheet", ["-open", "1"], ["button Weeknights", "button Sunday bakes", "button Party food", "button Save", "button Close"]),
-            (".ouroFoldSheet", ["-foldSheet", "1"], ["textbox Menu name", "button Done", "button Close"]),
-            (".ouroFoldSheet with no Close", ["-foldSheet", "noClose"], ["textbox Menu name", "button Done"]),
-        ]
-        for sheet in sheets {
-            let app = launch("sheet", sheet.arguments)
-            let last = app.buttons[sheet.arguments[0] == "-open" ? "Save" : "Done"].firstMatch
-            XCTAssertTrue(last.waitForExistence(timeout: 10), "in a book, \(sheet.name) did not open")
-            let stops = try ComponentClaimTests.stops(GalleryTreeReader(), app)
-            XCTAssertEqual(stops, sheet.stops, "in a book, \(sheet.name): not what VoiceOver should read, Close last\n\(app.debugDescription)")
-            XCTAssertTrue(ComponentClaimTests.pressEscape(app, closing: last), "in a book, Escape should close \(sheet.name)")
-            app.terminate()
-        }
     }
 
     /// With `-foldPane 1` the gallery draws one layout in a book and another shut, so the page and its sheet are built

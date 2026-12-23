@@ -397,7 +397,7 @@ final class ComponentClaimTests: XCTestCase {
                 // for the audit's time limit on CI; contrast and targets are audited without the keyboard elsewhere.
                 let description = app.staticTexts["Name it after what goes inside."].firstMatch
                 XCTAssertTrue(inSight.contains(description.frame), "\(name): the description is out of sight at \(description.frame)")
-                do {
+                Self.auditing("\(name) audit") {
                     try app.ouroAccessibilityAudit(for: [.textClipped, .dynamicType], excuse: { issue in
                         if Self.keyboardsOwn(issue) { return true }
                         guard issue.compactDescription == "Text clipped", let element = issue.element else { return false }
@@ -418,7 +418,7 @@ final class ComponentClaimTests: XCTestCase {
                         default: return false
                         }
                     })
-                } catch { XCTFail("\(name) audit: \(error)") }
+                }
             }
         }
     }

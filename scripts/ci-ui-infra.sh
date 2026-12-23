@@ -9,14 +9,14 @@
 # - `runner`: the test runner or its simulator went away (#42, #84) or never started (#289), or scripts/ci-quiet-watch.sh
 #   stopped xcodebuild, because its log went quiet (#164) or it ran too long (#199, #299), or the whole Mac stopped for
 #   a while, so a wait of the test's own overran (`OuroDuoHinge`, #425);
-# - `unanswered`: XCUITest asked the simulator for something and got no answer: a screenshot (#43), a launch (#267) or an
-#   end to one, a turn, a read of the screen, a key press (#385). An app that hangs says this too, and says it again on
+# - `unanswered`: XCUITest asked the simulator for something and got no answer: a screenshot (#43), a launch (#267), a
+#   process for the app it launched, an end to one, a turn, a read of the screen, a key press (#385). An app that hangs says this too, and says it again on
 #   the fresh runner, where a second machine failure fails the job.
 # `aftermath` is XCUITest tripping over a request the machine left hanging in an earlier test. It is no cause by itself.
 set -u
 log="$1"; bundle="${2:-}"
 runner='Lost connection to testmanagerd|never finished bootstrapping|Test runner exited before starting test execution|Failed to establish communication with the test runner|Unable to find a device matching the provided destination specifier|Failed to get list of active applications|Timed out waiting for AX loaded notification|xcodebuild (wrote nothing for|was still running after) [0-9]+ s|: error: -\[[^]]+\] : failed(: caught error: "| - )The Mac stalled: a [0-9]+ s wait took [0-9]+ s'
-unanswered=': error: -\[[^]]+\] : Failed to (.*: Timed out (while [A-Za-z ]+|waiting for confirmation of orientation change|attempting to launch app)|terminate [^ ]+: Failed to terminate|get background assertion for target app|get launch progress for)'
+unanswered=': error: -\[[^]]+\] : Failed to (.*: Timed out (while [A-Za-z ]+|waiting for confirmation of orientation change|attempting to launch app)|terminate [^ ]+: Failed to terminate|get background assertion for target app|get launch progress for)|: error: -\[[^]]+\] : Application [^ ]+ does not have a process ID'
 aftermath=': error: -\[[^]]+\] : Invalid usage accessing unfinished future result from nested run loop'
 grep ': error: -\[' "$log" | grep -qvE "$runner|$unanswered|$aftermath" && exit 1
 cause="$({ cat "$log"; test -n "$bundle" && xcrun xcresulttool get test-results summary --path "$bundle" 2>/dev/null; } |

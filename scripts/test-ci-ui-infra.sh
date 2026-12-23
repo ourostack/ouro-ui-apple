@@ -42,6 +42,9 @@ check "a launch it never reported on next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to get launch progress for <XCUIApplicationImpl: 0x1 bot.ouro.hx.gallery>" "$E"
 check "a launch timeout next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to launch <X> via Xcode: Timed out while launching application via Xcode." "$E"
+P="<unknown>:0: error: -[G testA] : Application 'bot.ouro.gatefold' does not have a process ID"
+check "a launch that never gave the app a process (anyhoo run 51401678408)" retry "$P"
+check "a launch with no process next to a real assertion" fail "$P" "$E"
 check "xcodebuild hung and the watch stopped it (#164)" retry \
   "<unknown>:0: error: -[G testA] : Failed to launch <X> via Xcode: Timed out while launching application via Xcode." \
   "Details:  DTServiceHub - Error resuming pid 6807 'Error Domain=DTXMessage Code=1 \"Failed to send signal 19 to process 6807: 3\"'" \

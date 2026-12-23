@@ -1170,6 +1170,7 @@ def check_the_result_says_overloaded():
 
 
 def selftest():
+    sim.alone_on_this_mac = lambda: False  # CI runs this on a hosted runner; the checks of one say so themselves
     os.environ.pop("OURO_SIM_BOOT", None)
     check_settling()
     ok = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}

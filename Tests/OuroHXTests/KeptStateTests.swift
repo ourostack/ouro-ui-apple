@@ -71,6 +71,61 @@ import Testing
         #expect(["", sheet, inner, next].map { states.box($0 + "typed", initial: "").value } == ["maya", "", "", "maya"])
     }
 
+    private func settle(_ window: NSWindow, tries: Int = 100, until done: () -> Bool = { false }) async throws {
+        for _ in 0..<tries where !done() {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    enum Kind: CaseIterable { case ouroSheet, ouroFoldSheet }
+
+    struct SheetPage: View {
+        let kind: Kind
+        let seen: Seen
+        let close: Shell
+        @OuroKeptState private var open = false
+        var body: some View {
+            Group {
+                switch kind {
+                case .ouroSheet: Text("Page").ouroSheet(isPresented: $open, title: "Note") { Note(seen: seen) }
+                case .ouroFoldSheet: Text("Page").ouroFoldSheet(isPresented: $open) { Note(seen: seen) }
+                }
+            }
+            .task { if seen.values.isEmpty { open = true } }
+            .onChange(of: close.wide) { open.toggle() }
+        }
+    }
+
+    struct SheetShells: View {
+        let shell: Shell
+        let page: SheetPage
+        var body: some View { Group { if shell.wide { HStack { page } } else { VStack { page } } }.ouroKeepsState() }
+    }
+
+    /// The layout is swapped twice with a sheet open: it comes back each time with what was typed. Closed and opened
+    /// again, it is empty.
+    @Test(arguments: Kind.allCases) func anOpenSheetKeepsWhatWasTyped(kind: Kind) async throws {
+        let (shell, toggle, seen) = (Shell(), Shell(), Seen())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: SheetShells(shell: shell, page: SheetPage(kind: kind, seen: seen, close: toggle)))
+        try await settle(window) { seen.values.count == 1 }
+        for wide in [true, false] {
+            let before = seen.values.count
+            shell.wide = wide
+            try await settle(window) { seen.values.count > before }
+            try await settle(window, tries: 25)
+        }
+        #expect(seen.values == [0, 1, 2])
+        toggle.wide.toggle()
+        try await settle(window, tries: 25)
+        toggle.wide.toggle()
+        try await settle(window) { seen.values.count == 4 }
+        #expect(seen.values.last == 0, "closed and opened again, it should be empty")
+        toggle.wide.toggle()
+        try await settle(window, tries: 25)
+    }
+
     @Observable final class Rows {
         var ids = [1, 2]
         var open: Int?
@@ -102,22 +157,16 @@ import Testing
         let (rows, seen) = (Rows(), Seen())
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: List(rows: rows, seen: seen))
-        func settle(until done: () -> Bool = { false }, tries: Int = 100) async throws {
-            for _ in 0..<tries where !done() {
-                window.contentView?.layoutSubtreeIfNeeded()
-                try await Task.sleep(for: .milliseconds(20))
-            }
-        }
-        try await settle(tries: 5)
+        try await settle(window, tries: 5)
         rows.open = 1
-        try await settle { seen.values.count == 1 }
+        try await settle(window) { seen.values.count == 1 }
         if firstRowGoes { rows.ids = [2] } else { rows.open = nil }
-        try await settle(tries: 25)
+        try await settle(window, tries: 25)
         rows.open = 2
-        try await settle { seen.values.count == 2 }
+        try await settle(window) { seen.values.count == 2 }
         #expect(seen.values == [0, 0])
         rows.open = nil
-        try await settle(tries: 25)
+        try await settle(window, tries: 25)
     }
 }
 #endif

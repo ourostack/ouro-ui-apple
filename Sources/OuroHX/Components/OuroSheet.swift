@@ -246,9 +246,10 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     @State private var focusReturn = OuroFocusReturn()
     @State private var bookSheet = OuroBookSheetItem()
 
+    private var scope: String { OuroKeptStates.scope(in: outerScope, of: SheetContent.self) }
+
     /// In a book, inside a fold reader, the sheet rests on the page that opened it and the reader draws it; a system
     /// sheet would sit across the fold.
-    private var scope: String { OuroKeptStates.scope(in: outerScope, of: SheetContent.self) }
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
     private func close() { withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = false } }
@@ -290,12 +291,13 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now { focusReturn.remember() }
+                // Not as `shown` changes: a layout swapped for another shows a sheet that was open already.
+                kept?.forget(scope: scope)
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
             .onChange(of: shown) { _, now in
                 if isPresented != now { isPresented = now }
-                kept?.forget(scope: scope)
                 placeBookSheet()
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as

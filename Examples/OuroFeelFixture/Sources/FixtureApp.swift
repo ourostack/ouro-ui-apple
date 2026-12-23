@@ -1610,6 +1610,21 @@ struct RowsPage: View {
                 .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
         }
         .listStyle(.plain)
+        .overlay { ScreenSizedToolbar().ignoresSafeArea().allowsHitTesting(false) }
+    }
+}
+
+/// An empty toolbar whose frame is the whole screen, as SwiftUI put over Spoonjoy's recipe page: it covers no row.
+struct ScreenSizedToolbar: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIToolbar {
+        let bar = UIToolbar()
+        bar.setBackgroundImage(UIImage(), forToolbarPosition: .any, barMetrics: .default)
+        bar.setShadowImage(UIImage(), forToolbarPosition: .any)
+        return bar
+    }
+    func updateUIView(_ bar: UIToolbar, context: Context) {}
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIToolbar, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
     }
 }
 

@@ -370,6 +370,7 @@ def quiet(phone, udid, keep=(), ask=ask, files=job_files, clock=time.monotonic):
         listed = ask(udid, "launchctl", "list")
         return None if listed is None else {line.split("\t")[-1] for line in listed.splitlines()} & set(wanted)
 
+    before = running()
     paths = [known[job] for job in wanted if job in known]
     if paths:
         ask(udid, "launchctl", "bootout", "system", *paths)
@@ -378,8 +379,12 @@ def quiet(phone, udid, keep=(), ask=ask, files=job_files, clock=time.monotonic):
         ask(udid, "launchctl", "remove", job, limit=30)
     left = running() if left is None or left else left
     said = "launchd gave no list, so nobody knows which jobs run" if left is None else f"still running: {', '.join(sorted(left)) or 'none'}"
-    daemon = "kept" if PUSH_DAEMON in keep else "not found, so not removed" if PUSH_DAEMON not in known else \
-        "removed" if left is not None and PUSH_DAEMON not in left else "maybe still running"
+    if PUSH_DAEMON in keep:
+        daemon = "kept"
+    elif left is None or before is None:
+        daemon = "unknown, since launchd gave no list"
+    else:
+        daemon = "still running" if PUSH_DAEMON in left else "removed" if PUSH_DAEMON in before else "not found, so not removed"
     print(f"Phone {phone}: removed first-boot jobs in {clock() - start:.0f} s; {said}; push daemon: {daemon}", flush=True)
 
 
@@ -405,7 +410,10 @@ def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic, 
 def check_ios(udids, least):
     """Says which iOS each phone runs, and stops the walk when one is older than --min-ios: ci-simulator takes the newest the
     Mac has for this Xcode, which after an image change can be last year's."""
-    listed = json.loads(sim.simctl("list", "devices", "-j").stdout)["devices"]
+    try:
+        listed = json.loads(sim.simctl("list", "devices", "-j", timeout=sim.LIST_LIMIT).stdout)["devices"]
+    except (subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        listed = {}  # no answer: unknown, which stops only a walk that asked for an iOS
     for phone, udid in udids.items():
         runtime = next((name for name, devices in listed.items() if any(device["udid"] == udid for device in devices)), "")
         found = re.search(r"\.iOS-(\d+(?:-\d+)*)$", runtime)
@@ -795,6 +803,7 @@ walk.sim.quietly = quietly
 walk.boot_phone = lambda phone, name, udids, *a: udids.update({phone: "udid-" + phone.lower()})
 walk.settle = lambda when: 0.0
 walk.quiet = lambda *a: None
+walk.check_ios = lambda *a: None
 if os.environ["STAGE"] == "backend":
     # The backend ends while phone A boots.
     walk.boot_phone = lambda phone, name, udids, *a: (udids.update(A="udid-a"), [walk.pause(0.1) for _ in range(600)])
@@ -1148,9 +1157,20 @@ def check_the_ios(folder):
                     raise AssertionError(why)
                 except Problem as e:
                     assert why in str(e) and "No test ran" in str(e), e
+            def hung(*a, **k):
+                raise subprocess.TimeoutExpired(a, k["timeout"])
+
+            for broken in (hung, lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "no service")):
+                sim.simctl = broken
+                check_ios({"A": "new"}, None)
+                try:
+                    check_ios({"A": "new"}, "27.0")
+                    raise AssertionError("no answer is not iOS 27")
+                except Problem as e:
+                    assert "phone A runs iOS unknown" in str(e), e
     finally:
         sim.simctl = real
-    assert "Phone A: iOS 27.2" in said.getvalue()
+    assert "Phone A: iOS 27.2" in said.getvalue() and said.getvalue().endswith("Phone A: iOS unknown\n" * 4), said.getvalue()
     asked, was = [], {name: globals()[name] for name in ("walk",)}
     globals()["walk"] = lambda args: asked.append(args.min_ios) or 0
     try:
@@ -1182,16 +1202,19 @@ def check_quiet():
         return text.getvalue()
 
     assert "still running: none; push daemon: removed" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.SpringBoard", "com.apple.chronod"}, up
-    assert [what[1] for what in asked] == ["bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
+    assert [what[1] for what in asked] == ["list", "bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
     up.add(PUSH_DAEMON)
     assert "push daemon: kept" in said(ask=phone, keep=[PUSH_DAEMON]) and PUSH_DAEMON in up, "an app can keep the push daemon"
     up.discard(PUSH_DAEMON)
     up.add("com.apple.homed")
     assert "still running: com.apple.homed" in said(ask=lambda *a, **k: phone(*a, stuck=["com.apple.homed"], **k)), "a job that stays is named"
     assert "nobody knows" in said(ask=lambda *a, **k: None), "no answer is not success"
-    assert "push daemon: maybe still running" in said(ask=lambda *a, **k: None)
-    files.pop(PUSH_DAEMON)
+    assert "push daemon: unknown" in said(ask=lambda *a, **k: None)
     assert "push daemon: not found" in said(ask=phone), "an iOS that renamed it must not read as removed"
+    up.add(PUSH_DAEMON)
+    assert "push daemon: still running" in said(ask=lambda *a, **k: phone(*a, stuck=[PUSH_DAEMON], **k))
+    files.clear()
+    assert "push daemon: removed" in said(ask=phone) and PUSH_DAEMON not in up, "without its file it goes by name"
 
     did, real = [], {name: globals()[name] for name in ("settle", "boot_phone", "quiet")}
     globals().update(settle=lambda when: (did.append("settle"), 0.0)[1], quiet=lambda phone, udid, keep: did.append(f"quiet {udid} {keep}"),

@@ -58,11 +58,12 @@ jobs:
         run: |
           set -eu
           # The two-phone walk on Xcode 27 is the one job a push can skip: it takes a scarce Mac, and the walk on macos-26 runs
-          # on every push. When git can't say what the push changed, it runs.
+          # on every push. When git can't say what the push changed, it runs. The list is the walk's own files, on purpose: not all
+          # it builds (OuroHX, OuroDeviceHub, the rest of OuroHXTesting), since these Macs are scarce.
           if [ "$EVENT" = push ]; then
             phones=true
-            if git diff --name-only "$BEFORE" "$GITHUB_SHA" > pushed.txt; then
-              grep -E '^(scripts/(two-phones\.py|ci-simulator\.py|select-xcode\.sh)$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
+            if git -c core.quotePath=false diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA" > pushed.txt; then
+              grep -E '^(scripts/(two-phones\.py|ci-simulator\.py|select-xcode\.sh|install-xcodegen\.sh)$|Package\.swift$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
             fi
             echo "phones=$phones" >> "$GITHUB_OUTPUT"
           fi

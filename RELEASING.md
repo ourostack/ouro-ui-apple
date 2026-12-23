@@ -5,8 +5,8 @@ Releases are tags `vX.Y.Z` on `main`, published as GitHub releases.
 1. Merge everything for the release through pull requests, and wait for `main`'s CI to pass, the `xcode-27`
    jobs included.
 2. **Run the component claims on iOS 27, locally.** CI proves them on iOS 26 only: the free `macos-26` image has
-   Xcode 26.6, whose newest simulator runtime is iOS 26.5, and the `xcode-27` runner is kept to builds and the
-   X-ray (README, CI). iOS 27 is what people run, so this step is required. On a Mac with Xcode 27 and an iOS 27
+   Xcode 26.6, whose newest simulator runtime is iOS 26.5, and the `xcode-27` runner's jobs on `main`
+   don't include these claims (README, CI). iOS 27 is what people run, so this step is required. On a Mac with Xcode 27 and an iOS 27
    runtime, from a clean checkout of the commit you will tag:
 
    ```sh

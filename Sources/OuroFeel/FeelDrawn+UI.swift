@@ -45,6 +45,15 @@ extension OuroFeel {
     /// For each point down `frame`, whether letters or a picture cross it: more edges than the two of a plain fill or a
     /// separator.
     static func ink(in frame: CGRect, of picture: CGImage, window: CGRect) -> [Bool] {
+        let width = Int(frame.width), height = Int(frame.height), gray = gray(in: frame, of: picture, window: window)
+        guard !gray.isEmpty else { return [] }
+        return (0..<height).map { y in
+            (1..<width).count { x in abs(Int(gray[y * width + x]) - Int(gray[y * width + x - 1])) >= 12 } > 4
+        }
+    }
+
+    /// `frame` of the picture in gray, one value a point, row by row; empty when it can't be read.
+    static func gray(in frame: CGRect, of picture: CGImage, window: CGRect) -> [UInt8] {
         let scale = CGFloat(picture.width) / window.width, width = Int(frame.width), height = Int(frame.height)
         let area = CGRect(x: (frame.minX - window.minX) * scale, y: (frame.minY - window.minY) * scale,
                           width: frame.width * scale, height: frame.height * scale)
@@ -56,10 +65,7 @@ extension OuroFeel {
             context.draw(crop, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        guard read else { return [] }
-        return (0..<height).map { y in
-            (1..<width).count { x in abs(Int(gray[y * width + x]) - Int(gray[y * width + x - 1])) >= 12 } > 4
-        }
+        return read ? gray : []
     }
 }
 #endif

@@ -154,6 +154,41 @@ private final class FakeClock {
         #expect(sample.shown(in: .zero).elements.count == 1)
     }
 
+    /// Looks with "tab" there or not, in order.
+    private func looks(_ there: [Bool]) -> [FeelIdleSample] {
+        there.enumerated().map { i, there in
+            FeelIdleSample(at: Double(i), elements: there ? ["tab": close, "page": window] : ["page": window], statusBar: false)
+        }
+    }
+
+    @Test func onlyAChangeBothPicturesCanJudgeIsLeftToThem() {
+        #expect(FeelIdle.changedOnce(looks([true, true, true, false, false])) == ["tab": close])
+        #expect(FeelIdle.changedOnce(looks([false, false, true, true])) == ["tab": close], "one that came")
+        #expect(FeelIdle.changedOnce(looks([true, false, false, false])).isEmpty, "gone by the second look: the first picture may miss it")
+        #expect(FeelIdle.changedOnce(looks([true, true, true, false])).isEmpty, "gone at the last look: the last picture may miss it")
+        #expect(FeelIdle.changedOnce(looks([true, true, false, true, true])).isEmpty, "went and came back")
+        #expect(FeelIdle.changedOnce(looks([true, true, true, true])).isEmpty, "never changed")
+    }
+
+    @Test func whatIsStillDrawnIsNotedAndNotFailed() {
+        let samples = looks([true, true, true, false, false])
+        #expect(!FeelIdle.check(samples, pose: "p").passed)
+        let result = FeelIdle.check(samples, stillDrawn: ["tab"], pose: "p")
+        #expect(result.passed, "\(result.text)")
+        #expect(result.measures["changes"] == 0)
+        #expect(result.findings.contains { $0.note && $0.what.contains("\"tab\"") })
+    }
+
+    @Test func twoPicturesLookTheSameUnderOnePointInAHundred() {
+        let plain = [UInt8](repeating: 200, count: 1000)
+        var few = plain, many = plain
+        for i in 0..<9 { few[i] = 0 }
+        for i in 0..<10 { many[i] = 0 }
+        #expect(FeelIdle.looksSame(plain, few))
+        #expect(!FeelIdle.looksSame(plain, many))
+        #expect(!FeelIdle.looksSame([], []), "a picture that could not be read proves nothing")
+    }
+
     @Test func aNamelessControlIsNamedByItsKind() {
         #expect(FeelIdle.unnamed("link") == "a link with no name")
         #expect(FeelIdle.unnamed("button") == "a button with no name")

@@ -673,7 +673,7 @@ jobs:
     # Two simulators at once through the reusable workflow an app calls (two-phones.yml): the fixture's tests signal
     # each other, allow notifications and reach one backend. No push: the hosted runner is a virtual machine, where a
     # simulator gets no push token.
-    if: github.event_name == 'release' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
     uses: ./.github/workflows/two-phones.yml
     with:
       name: Fixture

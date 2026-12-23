@@ -18,7 +18,10 @@ struct FixtureApp: App {
         WindowGroup {
             NotesView()
                 .task {
-                    try? await CSSearchableIndex.default().indexAppEntities(FixtureStore.notes)
+                    // On a new simulator Spotlight may not take them yet, so ask until it does.
+                    while (try? await CSSearchableIndex.default().indexAppEntities(FixtureStore.notes)) == nil {
+                        guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                    }
                     // Says the notes are indexed, for `xray-probe.sh --ready-file Documents/ouro-ax-ready` (#165).
                     let ready = URL.documentsDirectory.appending(path: "ouro-ax-ready")
                     try? Data().write(to: ready)

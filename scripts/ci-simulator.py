@@ -17,14 +17,13 @@ returns at once, so `xcodebuild build-for-testing` runs while the simulator boot
 limit (spoonjoy-apple#218: create hung 6 min; bootstatus exited 134 and 142) is the machine, not the app: it deletes
 that device, creates a fresh one, boots it with the same limit and writes the new UDID, as a warning titled
 "Infrastructure retry". A second failure fails the step. `simctl create` has its own 90 s limit and cleanup calls 30 s,
-for the same reason. `simctl list runtimes` gets 2 tries of 20 s with CoreSimulator restarted (20 s limit) between them, so
-a runner whose simulator service is broken is known within about a minute; the workflow then requeues the shard on a
-fresh runner (scripts/ci-broken-runner.sh, #74). A third try on the same runner never recovered one.
-Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 60 + create 270 + boot 240 = 870 s, inside a
-16-minute step limit.
+for the same reason. `simctl list runtimes` gets 120 s: a fresh runner's CoreSimulator is slow to start, not broken. It
+answered on 24 of 24 runners, most in 4 to 7 s and the slowest in 49 s (run 51282972170). Restarting it at 20 s, as this
+once did, threw that start away and called the runner broken (#74, #231). One that never answers is requeued on a fresh
+runner (scripts/ci-broken-runner.sh).
+Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, inside a
+16-minute step limit; an iPad has a fourth device type to try, so 1020 s, inside 18 minutes.
 """
-import contextlib
-import io
 import json
 import os
 import subprocess
@@ -51,9 +50,7 @@ def devices(family=None):
         raise SystemExit(f"ci-simulator: OURO_SIM_FAMILY={family!r}. Fix: iPhone, iPad or Duo.")
     return FAMILIES[family]
 CREATE_LIMIT = 90
-LIST_LIMIT = 20  # it answers in seconds when CoreSimulator is healthy
-LIST_TRIES = 2
-KICK_LIMIT = 20
+LIST_LIMIT = 120
 
 
 def state_dir():
@@ -94,38 +91,17 @@ def alone_on_this_mac(environ=os.environ):
     return environ.get("GITHUB_ACTIONS") == "true" and environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
 
 
-def kick_coresimulator(environ=os.environ):
-    """Restart a wedged CoreSimulator service; launchd starts a fresh one on the next simctl call. The service runs every
-    session's simulators, so on a Mac that anyone else may be using this restarts nothing, and says so."""
-    if not alone_on_this_mac(environ):
-        print("::warning title=CoreSimulator left alone::Not restarting CoreSimulator: this isn't a GitHub-hosted runner, so a "
-              "restart would end every other session's simulators. Trying simctl again without one.")
-        return
-    print("Restarting CoreSimulator (#74).")
+def list_runtimes(run=simctl):
     try:
-        subprocess.run(["killall", "-9", "com.apple.CoreSimulator.CoreSimulatorService"], capture_output=True,
-                       timeout=KICK_LIMIT)
-    except (subprocess.TimeoutExpired, OSError) as e:
-        print(f"::warning::Restarting CoreSimulator failed ({e}); trying simctl again anyway.")
-
-
-def list_runtimes(run=simctl, kick=kick_coresimulator, tries=LIST_TRIES):
-    """`simctl list runtimes`, with a CoreSimulator restart between tries on a hosted runner: it can hang on a fresh one (#74)."""
-    why = "was not tried"
-    for attempt in range(1, tries + 1):
-        try:
-            out = run("list", "runtimes", "-j", timeout=LIST_LIMIT)
-            if out.returncode == 0:
-                return json.loads(out.stdout)["runtimes"]
-            why = f"exited {out.returncode}: {out.stderr.strip()[-300:]}"
-        except subprocess.TimeoutExpired:
-            why = f"hung past {LIST_LIMIT} s"
-        except (ValueError, KeyError, TypeError):
-            why = "answered with output that isn't a runtime list"
-        if attempt < tries:
-            print(f"::warning title=Infrastructure retry::simctl list runtimes {why}; trying again (#74).")
-            kick()
-    raise SystemExit(f"::error title=Simulator could not start::simctl list runtimes {why}, {tries} times. "
+        out = run("list", "runtimes", "-j", timeout=LIST_LIMIT)
+        if out.returncode == 0:
+            return json.loads(out.stdout)["runtimes"]
+        why = f"exited {out.returncode}: {out.stderr.strip()[-300:]}"
+    except subprocess.TimeoutExpired:
+        why = f"hung past {LIST_LIMIT} s"
+    except (ValueError, KeyError, TypeError):
+        why = "answered with output that isn't a runtime list"
+    raise SystemExit(f"::error title=Simulator could not start::simctl list runtimes {why}. "
                      f"This machine's simulator service is not answering; no app code ran (#74).")
 
 
@@ -213,20 +189,6 @@ def main(argv):
 
 
 def selftest():
-    # The checks below make the retry paths print their `::warning` lines. Caught here, they're checked rather than read by
-    # GitHub as real workflow commands, which put a fake "hung past 20 s" and "boom" on every shard's annotations.
-    out = io.StringIO()
-    with contextlib.redirect_stdout(out):
-        checks()
-    printed = out.getvalue()
-    assert printed.count("title=Infrastructure retry::simctl list runtimes hung past") == 3, printed
-    assert printed.count("title=CoreSimulator left alone") == 4, printed
-    assert "exited 1: boom" in printed and "exited 1: service gone" in printed, printed
-    print("ci-simulator: selftest passed")
-    return 0
-
-
-def checks():
     phone = [{"name": "iPhone 17 Pro"}]
     runtimes = [
         {"platform": "iOS", "isAvailable": True, "version": "26.2", "bundlePath": "iOS-26-2", "supportedDeviceTypes": phone},
@@ -266,44 +228,19 @@ def checks():
     assert wait_boot("abort", 10, clock, nap) == 134
     assert describe(None, 300) == "no boot within 300 s" and describe(142, 300) == "bootstatus exited 142"
     ok = subprocess.CompletedProcess([], 0, json.dumps({"runtimes": runtimes}), "")
-    calls, kicks = [], []
-
-    def flaky(*args, timeout):
-        calls.append(args)
-        if len(calls) < 3:
-            raise subprocess.TimeoutExpired(args, timeout)
-        return ok
-    assert list_runtimes(flaky, lambda: kicks.append(1), tries=3) == runtimes and len(calls) == 3 and len(kicks) == 2, \
-        "two hangs, two restarts, then the list"
+    assert list_runtimes(lambda *a, timeout: ok) == runtimes
 
     def hung(*args, timeout):
         raise subprocess.TimeoutExpired(args, timeout)
-    kicks.clear()
-    try:
-        list_runtimes(hung, lambda: kicks.append(1))
-        raise AssertionError("two hangs must fail")
-    except SystemExit as e:
-        assert "could not start" in str(e) and len(kicks) == 1, "no restart after the last try"
-    answers = iter([subprocess.CompletedProcess([], 0, "", ""), subprocess.CompletedProcess([], 1, "", "boom"), ok])
-    assert list_runtimes(lambda *a, timeout: next(answers), lambda: None, tries=3) == runtimes, \
-        "empty output and a failed exit are retried too"
-    try:
-        list_runtimes(lambda *a, timeout: subprocess.CompletedProcess([], 1, "", "service gone"), lambda: None)
-        raise AssertionError("two failures must fail")
-    except SystemExit as e:
-        assert "service gone" in str(e), "the error carries simctl's own words"
-    # The restart itself, with its command caught: only a GitHub-hosted runner's job may end the service everyone shares.
-    ran, real = [], subprocess.run
-    subprocess.run = lambda command, **k: ran.append(command)
-    try:
-        for environ in ({}, {"GITHUB_ACTIONS": "true"}, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "self-hosted"},
-                        {"RUNNER_ENVIRONMENT": "github-hosted"}):
-            kick_coresimulator(environ)
-            assert ran == [], f"a shared Mac's CoreSimulator is left alone: {environ}"
-        kick_coresimulator({"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted"})
-        assert [c[0] for c in ran] == ["killall"], "a hosted runner's is restarted"
-    finally:
-        subprocess.run = real
+    for answer, why in ((hung, "hung past"), (lambda *a, timeout: subprocess.CompletedProcess([], 0, "", ""), "isn't a runtime list"),
+                        (lambda *a, timeout: subprocess.CompletedProcess([], 1, "", "service gone"), "service gone")):
+        try:
+            list_runtimes(answer)
+            raise AssertionError(f"{why}: must fail")
+        except SystemExit as e:
+            assert why in str(e) and "no app code ran (#74)" in str(e), e
+    print("ci-simulator: selftest passed")
+    return 0
 
 
 if __name__ == "__main__":

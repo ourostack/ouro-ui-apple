@@ -468,7 +468,7 @@ OURO_BACKEND_ENV="$KEYS" python3 -I scripts/two-phones.py run --push --status \
 ```
 
 There it builds first, then boots one simulator at a time, each once the 1-minute load is under 10 per core; if that
-takes over 15 minutes, it stops before any test. `OURO_BACKEND_ENV` holds lines of `NAME=value`, such as the APNs key, that only the backend gets. `--out` must be a new
+takes over 15 minutes, it stops before any test. (A GitHub-hosted runner goes on after 5 minutes instead.) `OURO_BACKEND_ENV` holds lines of `NAME=value`, such as the APNs key, that only the backend gets. `--out` must be a new
 folder that git ignores. Each test holds one phone (`OuroPhone`, in `OuroHXTesting`):
 
 ```swift

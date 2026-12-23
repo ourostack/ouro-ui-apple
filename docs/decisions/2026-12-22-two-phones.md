@@ -35,6 +35,9 @@ the first run together.
    restart itself now does nothing outside a GitHub-hosted runner, for every caller. However a walk ends, it first ends
    every process it started, then deletes its two simulators by UDID. There is no lock: each walk
    has its own simulators, output folder and backend ports, and waits for the Mac to settle before it boots one.
+   A hosted runner boots them one at a time too. Booting both while it built was tried first: two walks passed, then one
+   [ran out of time launching the app](https://github.com/ourostack/ouro-ui-apple/actions/runs/51208332791) and one
+   [never booted phone A](https://github.com/ourostack/ouro-ui-apple/actions/runs/51209627263), on its 3 cores.
 5. **The backend's secrets reach only the backend.** They come in `OURO_BACKEND_ENV`, leave the runner's environment
    before the build starts, and are taken out of the backend's log before it is uploaded.
 

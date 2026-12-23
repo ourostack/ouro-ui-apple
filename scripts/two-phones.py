@@ -6,9 +6,9 @@
         [--backend 'npm run dev -- --port $OURO_BACKEND_PORT' --backend-url 'http://127.0.0.1:$OURO_BACKEND_PORT/health'] [--push] [--status] [--build-argument NAME=value ...]
     python3 -I scripts/two-phones.py --selftest
 
-On a GitHub-hosted runner it creates two simulators and boots them while it builds the tests once. On anyone's own Mac it
-builds first, then boots one simulator at a time, each only once the Mac has settled, and gives up if it doesn't. It starts the backend and waits for it to answer,
-then runs both tests together. Each run reads its phone (OURO_PHONE, A or B) and the folder they share
+It builds the tests once, then boots one simulator at a time, each once the Mac has settled. A Mac that stays busy stops
+the walk, except a GitHub-hosted runner, where the walk is all there is to wait for. It starts the backend and waits for it
+to answer, then runs both tests together. Each run reads its phone (OURO_PHONE, A or B) and the folder they share
 (OURO_PHONES_DIR) through OuroPhone (OuroHXTesting).
 
 It passes only when both tests ran and passed. A test that failed, was skipped or never ran fails the walk, and so does a
@@ -61,6 +61,9 @@ BOOT_LIMIT = 300
 BACKEND_LIMIT = 120
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10
+# A hosted runner has 3 cores and nothing else to do, so its load falls once a new simulator's first-boot work is done.
+HOSTED_SETTLE_LIMIT = 300
+HOSTED_SETTLED_LOAD_PER_CORE = 2
 SIGN_LOCALLY = ["CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER="]
 
 
@@ -194,15 +197,20 @@ def boot_phones(names, udids):
         sim.boot(udids[phone])
 
 
-def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=time.sleep):
+def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=time.sleep, alone=None):
     """Waits until the Mac's 1-minute load is low enough to add to. Going on regardless slows every session on it, and the
-    test runners then time out before any test runs."""
-    most, end = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1), clock() + SETTLE_LIMIT
-    while load() >= most:
-        if clock() >= end:
-            raise Problem(f"this Mac is too busy {when}: its 1-minute load is {load():.0f}, and stayed at {most} or more for "
-                          f"{SETTLE_LIMIT} s. No test ran. Try again when it is quiet")
+    test runners then time out before any test runs. On a hosted runner nobody else is slowed, so it goes on after a while."""
+    alone = sim.alone_on_this_mac() if alone is None else alone
+    per_core, limit = (HOSTED_SETTLED_LOAD_PER_CORE, HOSTED_SETTLE_LIMIT) if alone else (SETTLED_LOAD_PER_CORE, SETTLE_LIMIT)
+    most, start, first = per_core * (os.cpu_count() or 1), clock(), load()
+    now = first
+    while now >= most and clock() - start < limit:
         nap(5)
+        now = load()
+    print(f"Load {when}: {first:.0f}, then {now:.0f} after {clock() - start:.0f} s (settled is under {most})", flush=True)
+    if now >= most and not alone:
+        raise Problem(f"this Mac is too busy {when}: its 1-minute load is {now:.0f}, and stayed at {most} or more for "
+                      f"{limit} s. No test ran. Try again when it is quiet")
 
 
 def boot_one_by_one(names, udids):
@@ -389,16 +397,10 @@ def walk(args):
     udids = {}
     end_on_signals()
     try:
-        together = sim.alone_on_this_mac()
-        if together:
-            boot_phones(names, udids)
         xctestrun = build(args, out, derived)
         if args.push:
             check_push_entitlement(derived)
-        if together:
-            wait_phones(udids, names)
-        else:
-            boot_one_by_one(names, udids)
+        boot_one_by_one(names, udids)
         ports = free_ports()
         if args.backend:
             start_backend(args.backend, string.Template(args.backend_url).safe_substitute(ports), {**os.environ, **secrets, **ports}, out / "backend.log")
@@ -470,7 +472,7 @@ def parse(argv):
     p.add_argument("--status", action="store_true", help="put the result on the commit, on GitHub")
     p.add_argument("--build-argument", action="append", default=[])
     p.add_argument("--test-environment", action="append", default=[], metavar="NAME=value")
-    p.add_argument("--limit", type=int, default=900, help="seconds both tests have, from their start")
+    p.add_argument("--limit", type=int, default=1500, help="seconds both tests have, from their start")
     return p.parse_args(argv)
 
 
@@ -508,7 +510,6 @@ walk.sim.quietly = quietly
 walk.boot_phones = lambda names, udids: udids.update(A="udid-a", B="udid-b")
 walk.wait_phones = lambda *a: None
 walk.settle = lambda when: None
-walk.sim.alone_on_this_mac = lambda: os.environ["ALONE"] == "1"
 if os.environ["STAGE"] == "starting":
     # The signal lands once the command is up and before the runner has it on its list.
     popen = walk.subprocess.Popen
@@ -526,14 +527,13 @@ sys.exit(walk.main(sys.argv[2:]))
 
 
 def check_nothing_outlives_the_walk(folder):
-    for stage, sign, alone in (("starting", signal.SIGTERM, "1"), ("build", signal.SIGINT, "1"), ("build", signal.SIGINT, "0"),
-                               ("test", signal.SIGINT, "0"), ("test", signal.SIGTERM, "1"), ("fail", None, "0")):
-        here = folder / f"{stage}-{sign}-{alone}"
+    for stage, sign in (("starting", signal.SIGTERM), ("build", signal.SIGINT), ("test", signal.SIGINT), ("test", signal.SIGTERM), ("fail", None)):
+        here = folder / f"{stage}-{sign}"
         (here / "bin").mkdir(parents=True)
         (here / "bin/xcodebuild").write_text(STAND_IN)
         (here / "bin/xcodebuild").chmod(0o755)
         (here / "pids").write_text("")
-        env = {**os.environ, "PATH": f"{here / 'bin'}:{os.environ['PATH']}", "PIDS": str(here / "pids"), "STAGE": stage, "ALONE": alone, "DERIVED": str(here / "dd")}
+        env = {**os.environ, "PATH": f"{here / 'bin'}:{os.environ['PATH']}", "PIDS": str(here / "pids"), "STAGE": stage, "DERIVED": str(here / "dd")}
         backend = f'sleep 300 & echo $! >> {shlex.quote(str(here / "pids"))}; echo $$ >> {shlex.quote(str(here / "pids"))}; wait'
         process = subprocess.Popen([sys.executable, "-I", "-c", DRIVER, str(Path(__file__).resolve()), "run", "--project", "p", "--scheme", "s", "--a", "a",
                                     "--b", "b", "--out", str(here / "out"), "--derived-data", str(here / "dd"), "--backend", backend],
@@ -547,8 +547,8 @@ def check_nothing_outlives_the_walk(folder):
         said = process.communicate(timeout=120)[0]
         assert process.returncode == (128 + sign if sign else 1), (stage, process.returncode, said)
         cleared = [line for line in said.splitlines() if "alive:" in line]
-        booted = [] if (stage, alone) == ("build", "0") else ["shutdown udid-a", "delete udid-a", "shutdown udid-b", "delete udid-b"]
-        assert [line.split(" alive:")[0] for line in cleared] == booted, (stage, alone, said)
+        booted = [] if stage in ("build", "starting") else ["shutdown udid-a", "delete udid-a", "shutdown udid-b", "delete udid-b"]
+        assert [line.split(" alive:")[0] for line in cleared] == booted, (stage, said)
         for pid in (here / "pids").read_text().split():
             state = subprocess.run(["ps", "-o", "stat=", "-p", pid], capture_output=True, text=True).stdout.strip()
             assert not state or state.startswith("Z"), (stage, sign, "still running", pid)
@@ -588,13 +588,16 @@ def check_one_phone_at_a_time():
     assert did == ["settle", "boot A", "wait A", "settle", "boot B", "wait B", "settle"], did
     clock, nap = (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
     busy = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1)
-    settle("", lambda: busy + 1 if now[0] < 60 else busy - 1, clock, nap)
+    settle("", lambda: busy + 1 if now[0] < 60 else busy - 1, clock, nap, alone=False)
     assert now[0] == 60, "it waits, then goes on"
     try:
-        settle("to boot", lambda: busy, clock, nap)
+        settle("to boot", lambda: busy, clock, nap, alone=False)
         raise AssertionError("a Mac that stays busy must stop the walk")
     except Problem as e:
         assert "No test ran" in str(e)
+    now[0] = 0.0
+    settle("on a hosted runner", lambda: busy, clock, nap, alone=True)
+    assert now[0] == HOSTED_SETTLE_LIMIT, "a hosted runner goes on after a while"
 
 
 def selftest():

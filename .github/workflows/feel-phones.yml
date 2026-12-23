@@ -32,6 +32,8 @@ on:
       runner: { description: "The runner's label.", type: string, default: "macos-26" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose simulator script runs.", type: string, default: "main" }
 
+      break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
+
 permissions:
   contents: read
 
@@ -96,7 +98,11 @@ jobs:
         phone: ${{ fromJSON(inputs.phones) }}
     env:
       OURO_SIM_DEVICE: ${{ matrix.phone }}
-    steps:
+    # A runner whose simulator service is broken (#74), or stops answering the tests twice, ends its phone's job with no
+    # failure (scripts/ci-broken-runner.sh). The job leaves its phone's name in an artifact, and phone-again runs that
+    # phone on a fresh runner. Without this, the machines failed four of Poopalz's six phones in one run, where nothing
+    # was wrong with the app (2026-12-23, poopalz run 51251322036).
+    steps: &phone-steps
       - uses: actions/checkout@v4
         with:
           repository: ourostack/ouro-ui-apple
@@ -107,14 +113,24 @@ jobs:
         run: sh tooling/scripts/select-xcode.sh 26.0
       - name: A simulator of this phone, booting while the build downloads
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py start ouro-feel-phone
-      - uses: actions/download-artifact@v4
+        env:
+          BREAK: ${{ inputs.break-phone }}
+        run: |
+          if [ "${OURO_REQUEUED:-0}" != 1 ] && [ -n "$BREAK" ] && [ "$BREAK" = "$OURO_SIM_DEVICE" ]; then
+            sh scripts/ci-broken-runner.sh "The caller asked to treat this runner as broken"
+          else
+            python3 -I scripts/ci-simulator.py start ouro-feel-phone || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+          fi
+      - if: env.OURO_BROKEN_RUNNER != '1'
+        uses: actions/download-artifact@v4
         with: { name: "feel-products-${{ inputs.name }}", path: "${{ runner.temp }}/products" }
       - name: The simulator finished booting
+        if: env.OURO_BROKEN_RUNNER != '1'
         timeout-minutes: 16
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240
+        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: The app's Ouro Feel tests
+        if: env.OURO_BROKEN_RUNNER != '1'
         env:
           ONLY_TESTING: ${{ inputs.only-testing }}
           APP_NAME: ${{ inputs.name }}
@@ -126,10 +142,35 @@ jobs:
           if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
           set -- -xctestrun "$xctestrun"
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
-          status=0
-          xcodebuild test-without-building "$@" -destination "id=$UDID" -parallel-testing-enabled NO \
-            -resultBundlePath "$out/feel.xcresult" > "$out/test.log" 2>&1 || status=$?
-          grep -E "error:|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -80 || true
+          # A hung xcodebuild (its log quiet for 10 minutes) is stopped, and counts as the machine's failure.
+          feel() {
+            sh tooling/scripts/ci-quiet-watch.sh 600 "$out/test.log" xcodebuild test-without-building "$@" \
+              -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$out/feel.xcresult"
+          }
+          said() { grep -E "error:|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -80 || true; }
+          infra() { sh tooling/scripts/ci-ui-infra.sh "$out/test.log" "$out/feel.xcresult"; }
+          set_aside() { mv "$out/test.log" "$out/test-attempt-$1.log"; if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi; }
+          status=0; feel "$@" || status=$?
+          said
+          # A run whose only failures are the machine's (scripts/ci-ui-infra.sh) gets one more on a rebooted simulator,
+          # then a fresh runner. A simulator service that went away doesn't come back here, so that goes straight there.
+          if [ "$status" -ne 0 ] && cause="$(infra)"; then
+            set_aside 1
+            if echo "$cause" | grep -qE "wrote nothing|active applications|Unable to find a device"; then
+              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""; exit $?
+            fi
+            echo "::warning title=Infrastructure retry::$APP_NAME on $OURO_SIM_DEVICE: \"$cause\". Rebooting the simulator and running it once more."
+            xcrun simctl shutdown "$UDID" || true
+            if ! { xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null; }; then
+              sh tooling/scripts/ci-broken-runner.sh "The simulator did not boot again"; exit $?
+            fi
+            status=0; feel "$@" || status=$?
+            said
+            if [ "$status" -ne 0 ] && cause="$(infra)"; then
+              set_aside 2
+              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
+            fi
+          fi
           # A selector that matches nothing passes with no test run; that is not a pass here.
           if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
             echo "::error::No test ran: check only-testing."; status=1
@@ -146,12 +187,60 @@ jobs:
       - name: This phone's name, safe for an artifact
         if: always()
         run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | sed 's/|.*//' | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
+      - name: This phone, for a fresh runner
+        if: env.OURO_BROKEN_RUNNER == '1'
+        run: mkdir -p "$RUNNER_TEMP/again" && printf '%s\n' "$OURO_SIM_DEVICE" > "$RUNNER_TEMP/again/$PHONE_FILE.txt"
+      # Not continue-on-error: a phone whose name is lost here would go untested and unnoticed.
+      - if: env.OURO_BROKEN_RUNNER == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feel-again-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          path: ${{ runner.temp }}/again
+          retention-days: 1
+          overwrite: true
       # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
         with:
-          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}${{ env.OURO_BROKEN_RUNNER == '1' && '-broken-runner' || '' }}
           path: ${{ runner.temp }}/feel
+          if-no-files-found: ignore
           retention-days: 7
           overwrite: true
+
+  broken:
+    name: Phones a broken runner stopped (#74)
+    needs: phone
+    # Also after a phone that failed its tests: another phone may still need its fresh runner.
+    if: always() && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      phones: ${{ steps.list.outputs.phones }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "feel-again-${{ inputs.name }}-*", path: "${{ runner.temp }}/again", merge-multiple: true }
+      - id: list
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/again"
+          phones="$(find "$RUNNER_TEMP/again" -name '*.txt' -exec cat {} + | jq -Rnc '[inputs | select(length > 0)]')"
+          echo "To run again: $phones"
+          echo "phones=$phones" >> "$GITHUB_OUTPUT"
+
+  phone-again:
+    name: ${{ inputs.name }} on ${{ matrix.phone }}, on a fresh runner
+    needs: broken
+    if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: ${{ fromJSON(needs.broken.outputs.phones) }}
+    env:
+      OURO_SIM_DEVICE: ${{ matrix.phone }}
+      # A second broken runner fails the job (scripts/ci-broken-runner.sh).
+      OURO_REQUEUED: "1"
+    steps: *phone-steps

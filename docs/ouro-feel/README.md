@@ -109,7 +109,8 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
 
 - [`feel-phones.yml`](../../.github/workflows/feel-phones.yml), on every pull request: one build, then the app's Feel
   tests on the current lineup from the largest (Pro Max) through the Air, the base phone and the e to the smallest (the
-  13 mini and the SE), on free runners.
+  13 mini and the SE), on free runners. When a phone's only failures are the machine's
+  (`scripts/ci-ui-infra.sh`), it runs once more there, then on a fresh runner, all in the same run.
 - [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
 

@@ -31,6 +31,11 @@ as OURO_BACKEND_PORT and OURO_BACKEND_PORT_2 (OuroPhone.backendPort and backendP
 'http://127.0.0.1:$OURO_BACKEND_PORT/health', in single quotes so the shell leaves it alone. A fixed port works too; the
 walk then stops if something already answers there.
 
+On a GitHub-hosted runner it removes the jobs a new iPhone runs on its first day (indexing, photo analysis, widgets, Siri and
+the like: FIRST_BOOT_JOBS) once each simulator is up, since two of them overload its 3 cores for longer than the tests take.
+--keep-job com.apple.chronod keeps one the app needs, here for its widgets. Anywhere else every job stays. If the tests still
+start on an overloaded Mac, the result says so.
+
 --boot-command (or OURO_SIM_BOOT) names a program that boots a simulator in place of `simctl boot`, for a Mac with rules
 about that. It gets the UDID as its one argument and returns once that simulator is ready: exit 0 is ready, 75 is "not
 now, try later" and anything else is a failed boot. A 75 for phone A stops the walk; for phone B, whose turn comes while
@@ -84,9 +89,19 @@ PUSH_PROCESSES = ("SpringBoard", "apsd", "usernotificationsd")
 NOT_NOW_PAUSE = 30
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10
-# A hosted runner has 3 cores and nothing else to do, so its load falls once a new simulator's first-boot work is done.
-HOSTED_SETTLE_LIMIT = 300
-HOSTED_SETTLED_LOAD_PER_CORE = 2
+# Two new simulators with their first-boot jobs removed took a hosted runner, which has 3 cores, from a load of 441 to under
+# 30 in about 190 s; with the jobs left on it was at 381 after 300 s (run 51250816441, #388). This is three times the 190 s.
+HOSTED_SETTLE_LIMIT = 600
+# What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk looks at any of it. Never put a job
+# here that a push banner or a test needs: apsd, SpringBoard, usernotificationsd, testmanagerd.
+FIRST_BOOT_JOBS = ["com.apple." + job for job in """PosterBoard chronod knowledgeconstructiond amsengagementd mediaanalysisd
+    mediaanalysisd.service photoanalysisd searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd
+    suggestd siriactionsd siriknowledged contacts.postersyncd assetsd.nebulad cloudphotod managedassetsd homed weatherd triald
+    icloudmailagent ScreenTimeAgent gamed intelligenceplatformd modelmanagerd newsd familycircled findmy.findmylocated remindd
+    assistantd fitcore ap.adprivacyd financed SafariBookmarksSyncAgent FamilyControlsAgent email.maild navd intelligencetasksd parsecd
+    ClipServices.clipserviced GameController.gamecontrollerd jetpackassetd nanotimekitcompaniond videosubscriptionsd siriinferenced
+    Safari.passwordbreachd ap.promotedcontentd modelcatalogd wcd sirittsd imautomatichistorydeletionagent avatarsd fileindexerd
+    Safari.SafeBrowsing.Service geoanalyticsd generativeexperiencesd voicebankingd""".split()]
 SIGN_LOCALLY = ["CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_TEAM=", "PROVISIONING_PROFILE_SPECIFIER="]
 
 
@@ -233,9 +248,8 @@ def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=paus
     test runners then time out before any test runs. On a hosted runner nobody else is slowed, so it goes on after a while.
     Returns the load it went on at."""
     alone = sim.alone_on_this_mac() if alone is None else alone
-    per_core, most_wait = (HOSTED_SETTLED_LOAD_PER_CORE, HOSTED_SETTLE_LIMIT) if alone else (SETTLED_LOAD_PER_CORE, SETTLE_LIMIT)
-    limit = most_wait if limit is None else limit
-    most, start, first = per_core * (os.cpu_count() or 1), clock(), load()
+    limit = (HOSTED_SETTLE_LIMIT if alone else SETTLE_LIMIT) if limit is None else limit
+    most, start, first = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1), clock(), load()
     now = first
     while now >= most and clock() - start < limit:
         nap(5)
@@ -293,13 +307,63 @@ def boot_phone(phone, name, udids, command, log, patience, clock=time.monotonic,
         patience = SETTLE_LIMIT  # the failed boot has just raised the load
 
 
-def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic):
+def ask(udid, *what, limit=120):
+    """A command inside the simulator: its output, or None when it failed or gave no answer in time."""
+    try:
+        done = subprocess.run(["xcrun", "simctl", "spawn", udid, *what], capture_output=True, text=True, timeout=limit, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def job_files(udid):
+    """{job: its launchd file in this simulator's iOS}. PosterBoard, for one, has none."""
+    files = {}
+    try:
+        root = sim.simctl("getenv", udid, "IPHONE_SIMULATOR_ROOT").stdout.strip()
+    except subprocess.TimeoutExpired:
+        root = ""
+    for kind in ("LaunchDaemons", "LaunchAgents") if root else ():
+        for path in sorted(Path(root, "System/Library", kind).glob("*.plist")):
+            try:
+                files[plistlib.loads(path.read_bytes()).get("Label")] = str(path)
+            except Exception:
+                continue  # one unreadable file is one job left running
+    return files
+
+
+def quiet(phone, udid, keep=(), ask=ask, files=job_files, clock=time.monotonic):
+    """Removes a new simulator's first-boot jobs, on a hosted runner only: nobody else uses that Mac, and it is thrown away.
+    `simctl boot --disabledJob` is accepted and does nothing. One bootout takes every job with a file at once, where removing
+    them one by one takes seconds each. Its exit code says nothing (113 with every job gone), so launchd's own list decides.
+    A job that stays costs time, not the walk."""
+    start, wanted, known = clock(), [job for job in FIRST_BOOT_JOBS if job not in keep], files(udid)
+
+    def running():
+        listed = ask(udid, "launchctl", "list")
+        return None if listed is None else {line.split("\t")[-1] for line in listed.splitlines()} & set(wanted)
+
+    paths = [known[job] for job in wanted if job in known]
+    if paths:
+        ask(udid, "launchctl", "bootout", "system", *paths)
+    left = running()
+    for job in sorted(left if left is not None else [job for job in wanted if job not in known]):
+        ask(udid, "launchctl", "remove", job, limit=30)
+    left = running() if left is None or left else left
+    said = "launchd gave no list, so nobody knows which jobs run" if left is None else f"still running: {', '.join(sorted(left)) or 'none'}"
+    print(f"Phone {phone}: removed first-boot jobs in {clock() - start:.0f} s; {said}", flush=True)
+
+
+def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic, keep=(), alone=None):
     """Returns the load the tests start at."""
+    alone = sim.alone_on_this_mac() if alone is None else alone
     now = settle("to boot a simulator")
     patience = 0
     for phone in names:
         boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience)
         ready = clock()
+        if alone:
+            quiet(phone, udids[phone], keep)
         now = settle(f"after booting phone {phone}")
         patience = max(0, SETTLE_LIMIT - (clock() - ready))
     return now
@@ -542,7 +606,7 @@ def walk(args):
         if args.backend:
             BACKEND["process"] = start_backend(args.backend, string.Template(args.backend_url).safe_substitute(ports),
                                                {**os.environ, **secrets, **ports}, out / "backend.log")
-        load = boot_one_by_one(names, udids, args.boot_command, out)
+        load = boot_one_by_one(names, udids, args.boot_command, out, keep=args.keep_job)
         if args.boot_command:
             check_still_up(udids)
         commands = {}
@@ -642,6 +706,7 @@ def parse(argv):
     p.add_argument("--build-argument", action="append", default=[])
     p.add_argument("--test-environment", action="append", default=[], metavar="NAME=value")
     p.add_argument("--boot-command", default=os.environ.get("OURO_SIM_BOOT"), help="a program that boots the simulator whose UDID it is given")
+    p.add_argument("--keep-job", action="append", default=[], metavar="com.apple.name", help="a first-boot job the app needs, which a hosted runner would remove")
     p.add_argument("--limit", type=int, default=1500, help="seconds both tests have, from their start")
     return p.parse_args(argv)
 
@@ -679,6 +744,7 @@ def quietly(*what):
 walk.sim.quietly = quietly
 walk.boot_phone = lambda phone, name, udids, *a: udids.update({phone: "udid-" + phone.lower()})
 walk.settle = lambda when: 0.0
+walk.quiet = lambda *a: None
 if os.environ["STAGE"] == "backend":
     # The backend ends while phone A boots.
     walk.boot_phone = lambda phone, name, udids, *a: (udids.update(A="udid-a"), [walk.pause(0.1) for _ in range(600)])
@@ -922,7 +988,7 @@ echo "the Mac said $code"; exit $code
         exits.write_text("".join(f"{c}\n" for c in codes))
         try:
             with sim.contextlib.redirect_stdout(sim.io.StringIO()):
-                boot_one_by_one({"A": "a", "B": "b"}, {}, str(fake), folder, clock)
+                boot_one_by_one({"A": "a", "B": "b"}, {}, str(fake), folder, clock, alone=False)
         except Problem as e:
             problem = str(e)
         return asked.read_text().split("\n")[:-1], problem
@@ -976,6 +1042,46 @@ def check_settling():
     assert "615, on 3 cores" in overloaded(615, 3) and overloaded(29, 3) is None
 
 
+def check_quiet():
+    """The jobs go on a hosted runner alone, after each boot and before the wait, and nothing a push or a test needs is among them."""
+    for needed in ("apsd", "SpringBoard", "usernotificationsd", "testmanagerd", "backboardd", "installd"):
+        assert not [job for job in FIRST_BOOT_JOBS if job.lower() in (f"com.apple.{needed}".lower(), f"com.apple.mobile.{needed}".lower())], needed
+    asked, up = [], set(FIRST_BOOT_JOBS) | {"com.apple.apsd"}
+    files = {job: f"/x/{job}.plist" for job in up if job != "com.apple.PosterBoard"}
+
+    def phone(udid, *what, limit=0, stuck=()):
+        asked.append(what)
+        if what[1] == "list":
+            return "PID\tStatus\tLabel\n" + "".join(f"-\t0\t{job}\n" for job in up)
+        gone = {what[2]} if what[1] == "remove" else {job for job, path in files.items() if path in what}
+        up.difference_update(gone - set(stuck))
+        return None  # as the real bootout: an error, with the jobs gone
+
+    def said(**more):
+        text = sim.io.StringIO()
+        with sim.contextlib.redirect_stdout(text):
+            quiet("A", "a", files=lambda udid: files, **more)
+        return text.getvalue()
+
+    assert "still running: none" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.apsd", "com.apple.chronod"}, up
+    assert [what[1] for what in asked] == ["bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
+    up.add("com.apple.homed")
+    assert "still running: com.apple.homed" in said(ask=lambda *a, **k: phone(*a, stuck=["com.apple.homed"], **k)), "a job that stays is named"
+    assert "nobody knows" in said(ask=lambda *a, **k: None), "no answer is not success"
+
+    did, real = [], {name: globals()[name] for name in ("settle", "boot_phone", "quiet")}
+    globals().update(settle=lambda when: (did.append("settle"), 0.0)[1], quiet=lambda phone, udid, keep: did.append(f"quiet {udid} {keep}"),
+                     boot_phone=lambda phone, name, udids, *a: (did.append("boot " + phone), udids.update({phone: phone + "2"})))
+    try:
+        boot_one_by_one({"A": "a", "B": "b"}, {}, keep=["k"], alone=True)
+        assert did == ["settle", "boot A", "quiet A2 ['k']", "settle", "boot B", "quiet B2 ['k']", "settle"], did
+        did.clear()
+        boot_one_by_one({"A": "a"}, {}, alone=False)
+        assert did == ["settle", "boot A", "settle"], "someone's own Mac keeps its simulators whole"
+    finally:
+        globals().update(real)
+
+
 def check_the_result_says_overloaded():
     ok = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}
     for codes, busy, said, blamed in (({"A": 0, "B": 65}, overloaded(615, 3), True, True), ({"A": 0, "B": 0}, overloaded(615, 3), True, False),
@@ -998,6 +1104,8 @@ def selftest():
     assert verdict({"failedTests": 1, "testFailures": [{"failureText": "no push"}]}) == "failed: no push"
     os.environ.pop("GITHUB_STEP_SUMMARY", None)
     check_the_result_says_overloaded()
+    check_quiet()
+    globals()["quiet"] = lambda *a: None  # the walks below are made up, and CI runs this on a hosted runner
     quiet = sim.contextlib.redirect_stdout(sim.io.StringIO())
     with quiet:
         assert report({"A": 0, "B": 0}, {"A": ok, "B": ok}, ("a", "b"), True, ["A.1.push"]) == 0

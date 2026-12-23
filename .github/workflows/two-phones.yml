@@ -42,6 +42,7 @@ on:
       backend-url: { description: "The address that answers once the backend is up; it may name $OURO_BACKEND_PORT. The tests wait for it.", type: string, default: "" }
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
       test-environment: { description: "Lines of NAME=value both tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret.", type: string, default: "" }
+      keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed: see FIRST_BOOT_JOBS in scripts/two-phones.py.", type: string, default: "" }
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
       app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose scripts run.", type: string, default: "main" }
@@ -94,6 +95,7 @@ jobs:
           BACKEND_URL: ${{ inputs.backend-url }}
           BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
           TEST_ENVIRONMENT: ${{ inputs.test-environment }}
+          KEEP_JOBS: ${{ inputs.keep-jobs }}
           OURO_BACKEND_ENV: ${{ secrets.backend-env }}
         run: |
           set -eu
@@ -111,6 +113,11 @@ jobs:
             if [ -n "$line" ]; then set -- "$@" "--test-environment=$line"; fi
           done <<EOF
           $TEST_ENVIRONMENT
+          EOF
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then set -- "$@" "--keep-job=$line"; fi
+          done <<EOF
+          $KEEP_JOBS
           EOF
           python3 -I "$GITHUB_WORKSPACE/tooling/scripts/two-phones.py" run "$@"
       - uses: actions/upload-artifact@v4

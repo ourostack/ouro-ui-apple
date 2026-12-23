@@ -169,8 +169,6 @@ private struct OuroFoldSheetCard<Content: View>: View {
                     .buttonStyle(.ouroPress)
                     .accessibilityLabel(closeLabel)
                     .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
-                    // Drawn at the top, read last: after the content and its actions, as `.ouroSheet`'s is.
-                    .accessibilitySortPriority(-1)
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
@@ -178,6 +176,8 @@ private struct OuroFoldSheetCard<Content: View>: View {
             content()
                 .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: close))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Read before Close, which is drawn above it, as in `.ouroSheet`.
+                .accessibilitySortPriority(1)
         }
             .accessibilityElement(children: .contain)
             // The page's room, as a sheet with detents takes: the content is the app's, so its height isn't known.

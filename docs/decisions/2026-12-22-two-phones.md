@@ -51,7 +51,7 @@ the first run together.
    checks once, after both phones, since waiting before phone B as well
    [saved nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51297938291). And the push daemon, which can't
    get a certificate on a virtual machine, retries without a pause and writes 9 in 10 of a simulator's log lines. No push
-   can arrive there, and the app is told nothing either way, so a hosted walk removes it too. The first walk without it
+   can arrive there, and the fixture app got neither a token nor an error with it or without it, so a hosted walk removes it too. The first walk without it
    [took 11 minutes](https://github.com/ourostack/ouro-ui-apple/actions/runs/51303712133), 2 of them a fixed wait.
    If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
    [does nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464), and removing the jobs earlier or

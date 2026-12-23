@@ -48,6 +48,8 @@ on:
       tooling-ref: { description: "Ref of ouro-ui-apple whose scripts run.", type: string, default: "main" }
       runner: { description: "The runner's label.", type: string, default: "macos-26" }
       xcode: { description: "The oldest Xcode to use; the newest on the runner is picked.", type: string, default: "26.0" }
+      xcode-exact: { description: "Use exactly that major.minor of Xcode, not the newest from it on.", type: boolean, default: false }
+      min-ios: { description: "The oldest iOS the phones may run, such as 27.0. An older one fails the walk. Default: any.", type: string, default: "" }
       timeout-minutes: { description: "The whole job's limit.", type: number, default: 60 }
     secrets:
       backend-env: { description: "Lines of NAME=value that only the backend command gets. Leave the APNs key out: no push can arrive here. Write a key's line breaks as \\n.", required: false }
@@ -73,9 +75,10 @@ jobs:
           ref: ${{ inputs.app-ref }}
           path: app
           persist-credentials: false
-      - run: sh tooling/scripts/select-xcode.sh "$XCODE"
+      - run: if [ "$EXACT" = true ]; then sh tooling/scripts/select-xcode.sh --exact "$XCODE"; else sh tooling/scripts/select-xcode.sh "$XCODE"; fi
         env:
           XCODE: ${{ inputs.xcode }}
+          EXACT: ${{ inputs.xcode-exact }}
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - name: XcodeGen, for a project made from project.yml
         if: hashFiles('app/**/project.yml') != ''
@@ -101,12 +104,14 @@ jobs:
           BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
           TEST_ENVIRONMENT: ${{ inputs.test-environment }}
           KEEP_JOBS: ${{ inputs.keep-jobs }}
+          MIN_IOS: ${{ inputs.min-ios }}
           OURO_BACKEND_ENV: ${{ secrets.backend-env }}
         run: |
           set -eu
           set -- --scheme "$SCHEME" --configuration "$CONFIGURATION" --a "$PHONE_A" --b "$PHONE_B" \
             --out "$RUNNER_TEMP/two-phones" --derived-data "$RUNNER_TEMP/two-phones-build"
           if [ -n "$PROJECT" ]; then set -- "$@" --project "$PROJECT"; fi
+          if [ -n "$MIN_IOS" ]; then set -- "$@" --min-ios "$MIN_IOS"; fi
           if [ -n "$WORKSPACE" ]; then set -- "$@" --workspace "$WORKSPACE"; fi
           if [ -n "$BACKEND" ]; then set -- "$@" --backend "$BACKEND" --backend-url "$BACKEND_URL"; fi
           while IFS= read -r line; do

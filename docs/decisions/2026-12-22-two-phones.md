@@ -56,6 +56,8 @@ the first run together.
    `keep-jobs` names it. The app isn't told: with the daemon it got neither a token nor an error in 180 s, and without it neither
    in the 4 s the fixture was watched after Allow. The first
    [three walks](https://github.com/ourostack/ouro-ui-apple/actions/runs/51311425321) with both changes took 12 to 17 minutes.
+   On `main` the fixture also walks with Xcode 27.2 on iOS 27, when a push changes the walk's own files: both what a new
+   iPhone does on its first day and the push daemon's name can change with iOS. It fails if either phone runs an older one.
    If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
    [does nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464), and removing the jobs earlier or
    copying a quiet phone, which were [no clear gain](https://github.com/ourostack/ouro-ui-apple/actions/runs/51256592073).

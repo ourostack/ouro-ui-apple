@@ -13,8 +13,8 @@ import XCTest
 /// - **Item and card.** No posture of their own: placed in one pane, they lay out in its width. In a book's leading
 ///   page every control stays left of the fold, and the page passes the accessibility audit and VoiceOver's checks.
 ///
-/// One test, in order, because the hinge is the simulator's state: open flat (a book), turned a quarter (one tall
-/// page) and bent (a tabletop). Device Hub shots of each posture are kept in the request directory's `shots/`.
+/// The hinge is the simulator's state: each test starts and ends open flat. Device Hub shots of each posture are
+/// kept in the request directory's `shots/`.
 @MainActor
 final class FoldPostureTests: XCTestCase {
     private var hinge: OuroDuoHinge!
@@ -55,6 +55,51 @@ final class FoldPostureTests: XCTestCase {
 
     private func sheet(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+    }
+
+    func testFacingPageReceivesTouchWithTrailingSheetOpen() throws {
+        continueAfterFailure = false
+        try hinge.set(.open)
+        let app = launch("sheet", ["-foldTouch", "1"])
+        defer { app.terminate() }
+        let book = posture(app)
+        XCTAssertEqual(book.name, "book")
+        let left = app.buttons["Count tap"]
+        let open = app.buttons["Show count"]
+        let close = app.buttons[OuroSheetMetrics.closeIdentifier].firstMatch
+        XCTAssertFalse(close.exists)
+        XCTAssertTrue(app.staticTexts["Left count: 0"].exists)
+        let frame = left.frame
+        XCTAssertLessThanOrEqual(frame.maxX, book.from)
+        XCTAssertGreaterThanOrEqual(open.frame.minX, book.to)
+        let origin = app.frame.origin
+        let point = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
+        point.tap()
+        XCTAssertTrue(app.staticTexts["Left count: 1"].waitForExistence(timeout: 5))
+        XCTAssertEqual(left.frame, frame)
+        print("Facing page: \(frame), fold \(book.from) to \(book.to), tap \(point.screenPoint) without sheet: 0 -> 1")
+        try hinge.shot("facing-baseline")
+
+        open.tap()
+        let initial = app.staticTexts["Sheet count: 1"]
+        XCTAssertTrue(initial.waitForExistence(timeout: 5))
+        XCTAssertGreaterThanOrEqual(initial.frame.minX, book.to)
+        XCTAssertTrue(close.isHittable)
+        XCTAssertGreaterThanOrEqual(close.frame.minX, book.to)
+        try hinge.shot("facing-sheet-before")
+        // Tap the same screen point, not the button through the modal accessibility tree.
+        print("Facing page: sheet count 1 at \(initial.frame), Close at \(close.frame), tapping \(point.screenPoint)")
+        point.tap()
+        let received = app.staticTexts["Sheet count: 2"].waitForExistence(timeout: 5)
+        try hinge.shot("facing-sheet-after")
+        XCTAssertTrue(received, "The left tap at \(point.screenPoint) did not advance the open sheet's count to 2")
+        let stops = try ComponentClaimTests.stops(GalleryTreeReader(), app)
+        XCTAssertEqual(stops, ["button Close"])
+        print("Facing page: sheet count 2, VoiceOver controls: \(stops)")
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Left count: 2"].exists)
     }
 
     func testEachComponentFollowsTheFold() throws {

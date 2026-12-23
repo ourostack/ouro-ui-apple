@@ -510,7 +510,9 @@ struct FoldPane: ViewModifier {
     let posture: OuroFoldPosture
 
     func body(content: Content) -> some View {
-        if UserDefaults.standard.bool(forKey: "foldLayouts") {
+        if UserDefaults.standard.bool(forKey: "foldTouch"), let split = posture.book {
+            FacingPageProbe(split: split)
+        } else if UserDefaults.standard.bool(forKey: "foldLayouts") {
             switch posture {
             case .closed: TabView { Tab("Page", systemImage: "book") { content }; Tab("Other", systemImage: "star") { Text("Other") } }
             case .book: NavigationSplitView { Text("Pages") } detail: { content }
@@ -524,6 +526,29 @@ struct FoldPane: ViewModifier {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
             content
+        }
+    }
+
+    /// `-foldTouch 1`: the left button stays put. The right sheet shows its count even while VoiceOver is modal.
+    private struct FacingPageProbe: View {
+        let split: OuroFoldSplit
+        @State private var count = 0
+        @State private var showing = false
+
+        var body: some View {
+            HStack(spacing: split.fold.width) {
+                VStack {
+                    Text(verbatim: "Left count: \(count)")
+                    OuroButton("Count tap") { count += 1 }
+                }
+                .padding(.bottom, 12)
+                .frame(width: split.first.width, height: split.first.height, alignment: .bottom)
+                OuroButton("Show count") { showing = true }
+                    .ouroFoldSheet(isPresented: $showing) {
+                        Text(verbatim: "Sheet count: \(count)")
+                    }
+                    .frame(width: split.second.width, height: split.second.height)
+            }
         }
     }
 }

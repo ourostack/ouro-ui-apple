@@ -1,0 +1,19 @@
+name: Probe facing-page touch
+on:
+  push:
+    branches: [arimendelow-redesigned-engine]
+permissions:
+  contents: read
+jobs:
+  probe:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Gallery
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testFacingPageReceivesTouchWithTrailingSheetOpen
+      prepare: cd Examples/OuroHXGallery && xcodegen generate
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      after: |
+        grep -E 'Facing page:|Tap .* at |Test Case ' "$RUNNER_TEMP/duo-out/test.log"

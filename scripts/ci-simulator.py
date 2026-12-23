@@ -189,6 +189,8 @@ def main(argv):
 
 
 def selftest():
+    # The shard running this names its own family (iPad, Duo); the phone cases below need the default.
+    os.environ.pop("OURO_SIM_FAMILY", None)
     phone = [{"name": "iPhone 17 Pro"}]
     runtimes = [
         {"platform": "iOS", "isAvailable": True, "version": "26.2", "bundlePath": "iOS-26-2", "supportedDeviceTypes": phone},
@@ -200,7 +202,10 @@ def selftest():
     os.environ["OURO_SIM_DEVICE"] = "iPhone 18 Pro Max | iPhone 17 Pro Max"
     assert devices() == ["iPhone 18 Pro Max", "iPhone 17 Pro Max"] and devices("Duo") == DUO_DEVICES, "a named phone comes first"
     del os.environ["OURO_SIM_DEVICE"]
-    assert devices() == devices(os.environ.get("OURO_SIM_FAMILY", "iPhone")), "no named phone, the family's"
+    assert devices() == DEVICES, "no named phone and no family, the iPhones"
+    os.environ["OURO_SIM_FAMILY"] = "iPad"
+    assert devices() == IPAD_DEVICES, "no named phone, the family's"
+    del os.environ["OURO_SIM_FAMILY"]
     try:
         devices("ipad")
         raise AssertionError("an unknown family must fail")

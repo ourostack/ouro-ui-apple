@@ -968,7 +968,10 @@ the system does not report is noted, and the controls are still watched. It judg
 window: an element past the window's edge (a web view's content further down, a pager's next page) may come and go,
 and what is inside a status bar (the system's, or one in the app's own tree) is skipped, since the bar is judged only
 by whether it shows. A control with no identifier and no label is named by its kind, such as "a link with no name",
-and a control that appears or goes is reported with where it was.
+and a control that appears or goes is reported with where it was. Accessibility can lose a control that is still drawn,
+so when something comes or goes once and stays that way, its place in a picture from the start is compared with one from
+the end; if they look the same, it is a note and not a failure, and `feel-phones.yml` shows it as a warning, since VoiceOver may
+have lost the control too.
 
 ```swift
 feel.expect(feel.stillWhileIdle(for: 3, watch: ["reader.runningHead"]))

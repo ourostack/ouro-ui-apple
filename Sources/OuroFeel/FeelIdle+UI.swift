@@ -29,10 +29,18 @@ extension OuroFeel {
                 results.append(never)
                 continue
             }
-            let samples = FeelIdle.watch(for: seconds, every: every, now: { Date().timeIntervalSinceReferenceDate },
+            // Between the first look and the second, so what those two agree on is what the picture shows. A window too
+            // short to be a watch only times one look.
+            let start = Date().timeIntervalSinceReferenceDate
+            let before = seconds >= 0.1 ? picture() : nil
+            var samples = FeelIdle.watch(for: seconds, every: every, now: { Date().timeIntervalSinceReferenceDate },
                                          first: first, look: { self.idleSample(at: $0, watch: Set(watch)) },
                                          pause: { self.pause($0) })
-            results.append(FeelIdle.check(samples, pose: pose.name))
+            let kept = stillDrawn(in: &samples, before: before, start: first?.at ?? start, watch: Set(watch))
+            results.append(FeelIdle.check(samples, stillDrawn: kept, pose: pose.name))
+            // On a line of its own, which feel-phones.yml turns into a warning: VoiceOver reads the same tree, so a real
+            // app that does this loses the control for the people who need it.
+            if !kept.isEmpty { print("[ouro-feel] accessibility only: \(kept.sorted().joined(separator: ", ")) in \(pose.name)") }
         }
         #if os(iOS)
         if poses.contains(where: { $0.orientation != nil }) { FeelPose.portrait.apply(self) }
@@ -45,6 +53,18 @@ extension OuroFeel {
                                  failing: { _ in "not still while idle in \(failed) of \(results.count) poses" },
                                  measures: ["poses": Double(results.count), "changes": changes],
                                  findings: results.flatMap(\.findings))
+    }
+
+    /// What accessibility lost or gained once, and the screen did not: takes a picture and one look more, and compares
+    /// each such place with `before`.
+    private func stillDrawn(in samples: inout [FeelIdleSample], before: CGImage?, start: Double, watch: Set<String>) -> Set<String> {
+        guard let before, let last = samples.last,
+              samples.contains(where: { Set($0.elements.keys) != Set(last.elements.keys) }),
+              let window = (try? app.snapshot()).map(Self.mainWindow), let after = picture() else { return [] }
+        samples.append(idleSample(at: Date().timeIntervalSinceReferenceDate - start, watch: watch))
+        return Set(FeelIdle.changedOnce(samples).filter { _, place in
+            FeelIdle.looksSame(Self.gray(in: place, of: before, window: window), Self.gray(in: place, of: after, window: window))
+        }.keys)
     }
 
     func idleSample(at: Double, watch: Set<String>) -> FeelIdleSample {

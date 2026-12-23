@@ -1078,6 +1078,10 @@ struct CoverPage: View {
 struct IdlePage: View {
     @State private var flip = false
     @State private var offstage = false
+    /// `-help drawn` turns Help into a picture of itself 10 s in, so accessibility loses the button and the screen does
+    /// not change; `-help gone` takes it away. Without it there is no Help.
+    private let help = UserDefaults.standard.string(forKey: "help")
+    @State private var helpChanged = false
     var body: some View {
         VStack {
             HStack {
@@ -1087,6 +1091,20 @@ struct IdlePage: View {
             }
             .padding(24)
             Text("A page with nothing to do").accessibilityIdentifier("idle.page")
+            if help != nil {
+                ZStack {
+                    if !helpChanged {
+                        Button {} label: { helpFace }.buttonStyle(.plain).accessibilityIdentifier("idle.help")
+                    } else if help == "drawn" {
+                        helpFace
+                    }
+                }
+                .frame(height: 60)
+                .task {
+                    try? await Task.sleep(for: .seconds(10))
+                    helpChanged = true
+                }
+            }
             Spacer()
         }
         .overlay(alignment: .bottom) {
@@ -1107,6 +1125,10 @@ struct IdlePage: View {
                 flip.toggle()
             }
         }
+    }
+
+    private var helpFace: some View {
+        Text("Help").font(.headline).frame(width: 120, height: 44).background(.orange, in: .capsule)
     }
 }
 

@@ -95,7 +95,36 @@ public enum FeelIdle {
         return samples
     }
 
+    /// What came or went once and stayed that way, with its frame: the changes a picture from between the first two
+    /// looks and one from between the last two can judge, since the looks on each side of a picture agree about it.
+    /// Accessibility can lose a control that is still drawn: a simulator's lost Poopalz's whole tab bar while its film
+    /// shows the bar standing still (poopalz run 51311638050, 2026-12-23).
+    public static func changedOnce(_ samples: [FeelIdleSample]) -> [String: CGRect] {
+        guard samples.count > leastLooks else { return [:] }
+        var once: [String: CGRect] = [:]
+        for key in Set(samples.flatMap(\.elements.keys)) {
+            let frames = samples.map { $0.elements[key] }
+            let changes = (1..<frames.count).filter { (frames[$0] == nil) != (frames[$0 - 1] == nil) }
+            guard changes.count == 1, changes[0] >= 2, changes[0] <= frames.count - 2 else { continue }
+            let there = frames.compactMap { $0 }
+            if let place = there.first, there.allSatisfy({ $0 == place }) { once[key] = place }
+        }
+        return once
+    }
+
+    /// Whether two gray pictures of one place show the same thing: under one point in a hundred looks different.
+    public static func looksSame(_ a: [UInt8], _ b: [UInt8]) -> Bool {
+        guard !a.isEmpty, a.count == b.count else { return false }
+        return zip(a, b).count { abs(Int($0) - Int($1)) > 16 } * 100 < a.count
+    }
+
     public static func check(_ samples: [FeelIdleSample], pose: String) -> FeelResult {
+        check(samples, stillDrawn: [], pose: pose)
+    }
+
+    /// The same check, where `stillDrawn` names what came or went in accessibility while the picture of its place stayed
+    /// the same. Nothing changed on screen, so it is noted, not failed.
+    public static func check(_ samples: [FeelIdleSample], stillDrawn: Set<String>, pose: String) -> FeelResult {
         var findings: [FeelFinding] = []
         var appeared: [String: Int] = [:], moved: [String: Int] = [:], last: [String: CGRect] = [:]
         var statusFlips = 0
@@ -114,11 +143,21 @@ public enum FeelIdle {
             }
             if let a = before.statusBar, let b = after.statusBar, a != b { statusFlips += 1 }
         }
+        for key in stillDrawn { appeared[key] = nil }
+        /// Which way it went, for one change: gone at the end, or there at the end.
+        func way(_ key: String) -> String {
+            guard appeared[key] == 1 else { return "" }
+            return samples.last?.elements[key] == nil ? " (it went)" : " (it came)"
+        }
         let span = (samples.last?.at ?? 0) - (samples.first?.at ?? 0)
         let over = "over \(FeelResult.number((span * 10).rounded() / 10)) s with no input in \(pose)"
         for key in appeared.keys.sorted() {
             let at = last[key].map { ", " + place($0) } ?? ""
-            findings.append(FeelFinding(what: "\"\(key)\" appeared or went \(appeared[key]!) times \(over)\(at)"))
+            findings.append(FeelFinding(what: "\"\(key)\" appeared or went \(appeared[key]!) times\(way(key)) \(over)\(at)"))
+        }
+        for key in stillDrawn.sorted() {
+            let went = samples.last?.elements[key] == nil
+            findings.append(.note("\"\(key)\" \(went ? "went" : "came") in accessibility only: its place on screen looked the same before and after in \(pose)"))
         }
         for key in moved.keys.sorted() {
             findings.append(FeelFinding(what: "\"\(key)\" moved \(moved[key]!) times \(over)"))

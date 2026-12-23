@@ -717,6 +717,21 @@ final class FeelCatchesTests: XCTestCase {
         app.terminate()
     }
 
+    /// Still while idle believes the screen over accessibility (poopalz run 51311638050): a button accessibility loses
+    /// while its picture stays is noted, and one that really goes still fails.
+    func testStillWhileIdleKnowsALostControlFromAGoneOne() {
+        for (help, passes) in [("drawn", true), ("gone", false)] {
+            let (app, feel) = launch("idle", bug: false, ["-help", help])
+            XCTAssertTrue(app.buttons["idle.help"].waitForExistence(timeout: 10), "the button left before the watch began")
+            let result = feel.record(feel.stillWhileIdle(for: 20), name: "idle-help-\(help)")
+            print("[ouro-feel] idle-help-\(help): \(result.passed ? "PASS" : "FAIL"): \(result.summary)")
+            XCTAssertFalse(app.buttons["idle.help"].exists, "the button never left accessibility, so this proves nothing")
+            XCTAssertEqual(result.passed, passes, result.text)
+            XCTAssertTrue(result.findings.contains { $0.what.contains("\"idle.help\"") }, result.text)
+            app.terminate()
+        }
+    }
+
     /// One tick of the fixture's clock, then a wait for the app to show it, so each read is one tick later however slow
     /// the runner.
     private func tick(_ app: XCUIApplication) -> () -> Void {

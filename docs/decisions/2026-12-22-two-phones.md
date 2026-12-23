@@ -38,10 +38,17 @@ the first run together.
    A hosted runner boots them one at a time too. Booting both while it built was tried first: two walks passed, then one
    [ran out of time launching the app](https://github.com/ourostack/ouro-ui-apple/actions/runs/51208332791) and one
    [never booted phone A](https://github.com/ourostack/ouro-ui-apple/actions/runs/51209627263), on its 3 cores.
-   Since then 15 of 16 hosted walks passed. The other failed when a tap
-   [timed out](https://github.com/ourostack/ouro-ui-apple/actions/runs/51222960547) with the load at 573, so a hosted
-   walk can still fail on an overloaded runner. Booting without the simulator's heavy first-boot jobs (`--disabledJob`)
-   was tried and left out: the jobs [were still running](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464).
+   After that, most hosted walks passed, but some still started their tests with the load in the hundreds, and failed on a
+   tap that [timed out](https://github.com/ourostack/ouro-ui-apple/actions/runs/51222960547) or an app that
+   [never launched](https://github.com/ourostack/poopalz/actions/runs/51250875469). The load is a new iPhone's first-day
+   work: indexing, photo analysis, widgets. So a hosted walk removes those jobs with `launchctl bootout` once each phone is
+   up, and waits for the load to fall under 10 per core. Without an app, that left the load at 10 after 5 minutes, against 381
+   [with the jobs left on](https://github.com/ourostack/ouro-ui-apple/actions/runs/51250816441). The first
+   [three walks](https://github.com/ourostack/ouro-ui-apple/actions/runs/51259125729) with it passed, each starting its
+   tests at about 29. If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
+   [does nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464), and removing the jobs earlier or
+   copying a quiet phone, which were [no clear gain](https://github.com/ourostack/ouro-ui-apple/actions/runs/51256592073).
+   Prior art: [Gatefold's CI](https://github.com/ourostack/gatefold/blob/main/scripts/ci-simulator.py) removes them the same way.
    The backend starts before either phone: on a shared Mac still busy from booting two, one took over 2 minutes to answer.
    A Mac with its own rules for booting simulators can give the walk a program to boot them with (`--boot-command`).
 5. **The backend's secrets reach only the backend.** They come in `OURO_BACKEND_ENV`, leave the runner's environment

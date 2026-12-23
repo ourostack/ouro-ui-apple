@@ -89,8 +89,8 @@ PUSH_PROCESSES = ("SpringBoard", "apsd", "usernotificationsd")
 NOT_NOW_PAUSE = 30
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10
-# Two new simulators with their first-boot jobs removed took a hosted runner, which has 3 cores, from a load of 441 to under
-# 30 in about 190 s; with the jobs left on it was at 381 after 300 s (run 51250816441, #388). This is three times the 190 s.
+# With their first-boot jobs removed, two new simulators took a hosted runner, which has 3 cores, 194 to 336 s to get from a
+# load of about 420 to under 30 (run 51259125729, #388). With the jobs left on it was at 381 after 300 s (run 51250816441).
 HOSTED_SETTLE_LIMIT = 600
 # What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk looks at any of it. Never put a job
 # here that a push banner or a test needs: apsd, SpringBoard, usernotificationsd, testmanagerd.

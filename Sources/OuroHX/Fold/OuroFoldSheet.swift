@@ -184,7 +184,9 @@ private struct OuroFoldSheetCard<Content: View>: View {
             content()
                 .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: close))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // Read before Close, which is drawn above it, as in `.ouroSheet`.
+                // Read before Close, which is drawn above it, as in `.ouroSheet`. As one group: a scroll view in the
+                // content takes no order of its own, so it would be read after Close.
+                .accessibilityElement(children: .contain)
                 .accessibilitySortPriority(1)
         }
             .accessibilityElement(children: .contain)

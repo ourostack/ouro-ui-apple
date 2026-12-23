@@ -166,20 +166,23 @@ private struct OwnSheet: View {
     @OuroKeptState private var name = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("A sheet of your own")
-                .font(.headline)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("fold.sheet.own")
-            Text("Its header and actions are the app's. In a book it rests on one page.")
-            OuroTextField("Menu name", text: $name, placeholder: "Suppers")
-                .accessibilityIdentifier("fold.sheet.own.name")
-            Spacer(minLength: 0)
+        VStack(spacing: 12) {
+            // Scrolls, with nothing around it for VoiceOver: the sheet must still read it before Close.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("A sheet of your own")
+                        .font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("fold.sheet.own")
+                    Text("Its header and actions are the app's. In a book it rests on one page.")
+                    OuroTextField("Menu name", text: $name, placeholder: "Suppers")
+                        .accessibilityIdentifier("fold.sheet.own.name")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityIdentifier("fold.sheet.own.card")
             OuroButton("Done", fullWidth: true) { close() }
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("fold.sheet.own.card")
     }
 }

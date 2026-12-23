@@ -284,17 +284,16 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let onBookPage = self.onBookPage
         let bookSheet = self.bookSheet
         let _ = bookSheet.onPage = onBookPage
-        let (kept, scope) = (self.kept, self.scope)
-        let mayPresent = kept?.mayPresent(scope, by: bookSheet) ?? true
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { bookSheet.gone = false; shown = isPresented; placeBookSheet() }
-            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet) }
+            .onAppear { bookSheet.gone = false; shown = isPresented; if shown { kept?.hold(scope, bookSheet) }; placeBookSheet() }
+            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now { focusReturn.remember() }
                 // Not as `shown` changes: a layout swapped for another shows a sheet that was open already.
                 kept?.forget(scope: scope)
+                if now { kept?.hold(scope, bookSheet) }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
@@ -304,13 +303,13 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage && mayPresent }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
+            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
                    onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
-                    .ouroPresented(scope, by: bookSheet, in: kept)
+                    .ouroSystemSheet(bookSheet)
             }
     }
 }

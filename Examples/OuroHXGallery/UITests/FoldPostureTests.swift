@@ -187,7 +187,14 @@ final class FoldPostureTests: XCTestCase {
         let book = self.posture(app)
         XCTAssertEqual(book.name, "book")
         XCTAssertLessThanOrEqual(field.frame.maxX, book.from + 0.5, "opened with the sheet up, it should rest on one page (\(field.frame), fold from \(book.from))")
+        // Shut again, the sheet closes and another opens: no sheet a layout left behind is in the way.
+        try hinge.set(.closed)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "shut again, the sheet should close")
+        app.buttons["sheet.open"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "after the folds, the next sheet should open")
         app.terminate()
+        try hinge.set(.open)
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

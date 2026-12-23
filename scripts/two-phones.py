@@ -230,7 +230,8 @@ def pause(seconds):
 
 def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=pause, alone=None, limit=None):
     """Waits until the Mac's 1-minute load is low enough to add to. Going on regardless slows every session on it, and the
-    test runners then time out before any test runs. On a hosted runner nobody else is slowed, so it goes on after a while."""
+    test runners then time out before any test runs. On a hosted runner nobody else is slowed, so it goes on after a while.
+    Returns the load it went on at."""
     alone = sim.alone_on_this_mac() if alone is None else alone
     per_core, most_wait = (HOSTED_SETTLED_LOAD_PER_CORE, HOSTED_SETTLE_LIMIT) if alone else (SETTLED_LOAD_PER_CORE, SETTLE_LIMIT)
     limit = most_wait if limit is None else limit
@@ -243,6 +244,15 @@ def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=paus
     if now >= most and not alone:
         raise Problem(f"this Mac is too busy {when}: its 1-minute load is {now:.0f}, and stayed at {most} or more for "
                       f"{limit:.0f} s. No test ran. Try again when it is quiet")
+    return now
+
+
+def overloaded(load, cores=None):
+    """What a walk's result says when its tests started on a Mac this busy. None when it wasn't."""
+    cores = cores or os.cpu_count() or 1
+    if load < SETTLED_LOAD_PER_CORE * cores:
+        return None
+    return f"the tests started on an overloaded Mac: its 1-minute load was {load:.0f}, on {cores} cores"
 
 
 def boot(udid, command, log):
@@ -284,13 +294,15 @@ def boot_phone(phone, name, udids, command, log, patience, clock=time.monotonic,
 
 
 def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic):
-    settle("to boot a simulator")
+    """Returns the load the tests start at."""
+    now = settle("to boot a simulator")
     patience = 0
     for phone in names:
         boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience)
         ready = clock()
-        settle(f"after booting phone {phone}")
+        now = settle(f"after booting phone {phone}")
         patience = max(0, SETTLE_LIMIT - (clock() - ready))
+    return now
 
 
 def check_still_up(udids):
@@ -530,7 +542,7 @@ def walk(args):
         if args.backend:
             BACKEND["process"] = start_backend(args.backend, string.Template(args.backend_url).safe_substitute(ports),
                                                {**os.environ, **secrets, **ports}, out / "backend.log")
-        boot_one_by_one(names, udids, args.boot_command, out)
+        load = boot_one_by_one(names, udids, args.boot_command, out)
         if args.boot_command:
             check_still_up(udids)
         commands = {}
@@ -551,7 +563,7 @@ def walk(args):
         began = time.monotonic()
         codes = run_phones(commands, folder, args.limit, script)
         status = report(codes, {phone: read_summary(out / f"{phone}.xcresult") for phone in names}, (args.a, args.b or args.b_command), args.push,
-                        pushes_seen(folder, bool(script)), bool(script))
+                        pushes_seen(folder, bool(script)), bool(script), overloaded(load))
         if commit:
             post_status(commit, args.push, status == 0, bool(script))
         if args.push and status:
@@ -568,7 +580,7 @@ def walk(args):
         scrub(out / "backend.log", secrets)
 
 
-def report(codes, summaries, tests, push, seen=(), script=False):
+def report(codes, summaries, tests, push, seen=(), script=False, busy=None):
     """0 when both phones passed. Says how each did, in the log and the job's summary."""
     status, lines, title = 0, [], "One-phone walk" if script else "Two-phone walk"
     for phone, test in zip(PHONES, tests):
@@ -595,6 +607,10 @@ def report(codes, summaries, tests, push, seen=(), script=False):
     else:
         lines.append("- Pushes: **not checked**. They need a physical Mac: run this walk there with `--push`")
         print(f"::warning title={title}::No push was checked: this walk ran without --push, which needs a physical Mac")
+    if busy:
+        lines.append(f"- **Overloaded**: {busy}" + (". Look at that before the app: slow taps and launches can fail a walk" if status else ""))
+        if status:
+            print(f"::error title={title}, overloaded::{busy}. That alone can fail a walk".replace("\n", " "))
     if script:
         lines.append("- This was **one phone and a script**, not a two-phone walk: phone B's screens were not used")
     text = "\n".join([f"### {title}", "", *lines, ""])
@@ -662,7 +678,7 @@ def quietly(*what):
     print(what[0], what[1], "alive:", [p for p in pids if alive(p)], flush=True)
 walk.sim.quietly = quietly
 walk.boot_phone = lambda phone, name, udids, *a: udids.update({phone: "udid-" + phone.lower()})
-walk.settle = lambda when: None
+walk.settle = lambda when: 0.0
 if os.environ["STAGE"] == "backend":
     # The backend ends while phone A boots.
     walk.boot_phone = lambda phone, name, udids, *a: (udids.update(A="udid-a"), [walk.pause(0.1) for _ in range(600)])
@@ -728,13 +744,13 @@ def check_a_dead_backend_stops_the_walk(folder):
 
 def check_order(folder):
     """Build, then the backend, then a phone at a time, then the tests: a backend started beside a new simulator was too slow to answer."""
-    did, names = [], ("build", "start_backend", "settle", "boot_phone", "run_phones", "report", "clean_up", "end_on_signals")
+    did, busy, names = [], [], ("build", "start_backend", "settle", "boot_phone", "run_phones", "report", "clean_up", "end_on_signals")
     real = {name: globals()[name] for name in names}
 
     def note(name, result=None):
         return lambda *a, **k: (did.append(name), result)[1]
 
-    globals().update({name: note(name) for name in names}, report=note("report", 0),
+    globals().update({name: note(name) for name in names}, settle=note("settle", 99999), report=lambda *a: (did.append("report"), busy.append(a[-1]), 0)[2],
                      boot_phone=lambda phone, name, udids, *a: (did.append("boot " + phone), udids.update({phone: phone})))
     try:
         assert main(["run", "--project", "p", "--scheme", "s", "--a", "a", "--b", "b", "--out", str(folder), "--backend", "serve"]) == 0
@@ -742,6 +758,7 @@ def check_order(folder):
         globals().update(real)
     assert did == ["end_on_signals", "build", "start_backend", "settle", "boot A", "settle", "boot B", "settle",
                    "run_phones", "report", "clean_up"], did
+    assert "99999" in busy[0], "the result has to know how busy the Mac was when the tests started"
 
 
 def check_a_script_as_phone_b(folder):
@@ -796,7 +813,7 @@ def check_a_script_as_phone_b(folder):
         command, env, log = commands["A"]
         return real["run_phones"]({"A": (["bash", "-c", started], env, log)}, *rest)
 
-    globals().update(build=lambda *a: "x", settle=lambda when: did.append("settle"), run_phones=phone_a, read_summary=lambda bundle: ok,
+    globals().update(build=lambda *a: "x", settle=lambda when: (did.append("settle"), 0.0)[1], run_phones=phone_a, read_summary=lambda bundle: ok,
                      boot_phone=lambda phone, name, udids, *a: (did.append("boot " + phone), udids.update({phone: phone})),
                      check_still_up=lambda udids: did.append("up " + "".join(udids)), clean_up=lambda udids: did.append("clean " + "".join(udids)),
                      post_status=lambda *a: posted.append(a), status_target=lambda: "abc", end_on_signals=lambda: None)
@@ -853,7 +870,7 @@ def check_simulator_logs(folder):
     did, names = [], ("check_push_host", "check_push_entitlement", "build", "settle", "boot_phone", "run_phones", "report", "clean_up", "save_simulator_logs",
                       "end_on_signals", "is_virtual")
     real = {name: globals()[name] for name in names}
-    globals().update({name: lambda *a, **k: None for name in names}, boot_phone=lambda phone, name, udids, *a: udids.update({phone: phone}),
+    globals().update({name: lambda *a, **k: None for name in names}, settle=lambda when: 0.0, boot_phone=lambda phone, name, udids, *a: udids.update({phone: phone}),
                      save_simulator_logs=lambda udids, *a: did.append("save " + "".join(udids)), clean_up=lambda udids: did.append("clean"))
     try:
         for number, (push, status) in enumerate((([], 1), (["--push"], 0), (["--push"], 1))):
@@ -955,6 +972,19 @@ def check_settling():
     now[0] = 0.0
     settle("on a hosted runner", lambda: busy, clock, nap, alone=True)
     assert now[0] == HOSTED_SETTLE_LIMIT, "a hosted runner goes on after a while"
+    assert settle("on a hosted runner", lambda: 615, clock, nap, alone=True, limit=0) == 615, "the result needs the load it went on at"
+    assert "615, on 3 cores" in overloaded(615, 3) and overloaded(29, 3) is None
+
+
+def check_the_result_says_overloaded():
+    ok = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}
+    for codes, busy, said, blamed in (({"A": 0, "B": 65}, overloaded(615, 3), True, True), ({"A": 0, "B": 0}, overloaded(615, 3), True, False),
+                                      ({"A": 0, "B": 65}, None, False, False)):
+        text = sim.io.StringIO()
+        with sim.contextlib.redirect_stdout(text):
+            status = report(codes, {"A": ok, "B": ok}, ("a", "b"), False, busy=busy)
+        assert status == (1 if codes["B"] else 0), "a busy Mac changes what the result says, never whether it passed"
+        assert ("**Overloaded**" in text.getvalue(), ", overloaded::" in text.getvalue()) == (said, blamed), text.getvalue()
 
 
 def selftest():
@@ -967,6 +997,7 @@ def selftest():
     assert "skipped" in verdict({**ok, "skippedTests": 1}), "one skip fails, even beside a pass"
     assert verdict({"failedTests": 1, "testFailures": [{"failureText": "no push"}]}) == "failed: no push"
     os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    check_the_result_says_overloaded()
     quiet = sim.contextlib.redirect_stdout(sim.io.StringIO())
     with quiet:
         assert report({"A": 0, "B": 0}, {"A": ok, "B": ok}, ("a", "b"), True, ["A.1.push"]) == 0

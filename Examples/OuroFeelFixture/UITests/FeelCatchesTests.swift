@@ -591,18 +591,19 @@ final class FeelCatchesTests: XCTestCase {
     }
 
     /// Content readiness (gatefold run 46076998864): a check waits for what it measures instead of scoring an empty
-    /// page. The fixed page's words and ready signal arrive 15 s after the page appears, and the covered-content check waits for
+    /// page. The fixed page's words and ready signal arrive once the check has begun, and the covered-content check waits for
     /// them and passes. The bug page's never arrive, and the check fails as "never became ready", with no bug found.
     /// Each build runs with the app's ready signal and without it, when the check waits on its own content alone.
     func testACheckWaitsForContentAndSaysWhenItNeverComes() {
         for signal in [true, false] {
             for bug in [true, false] {
                 let name = "late-\(bug ? "bug" : "fixed")-\(signal ? "signal" : "content")"
-                var (app, feel) = launch("late", bug: bug, ["-lateBy", "15"])
+                var (app, feel) = launch("late", bug: bug)
                 if signal { feel.ready = { ($0.descendants(matching: .any)["late.ready"].firstMatch.value as? String) == "1" } }
                 feel.readyTimeout = bug ? 20 : 60
                 XCTAssertTrue(app.staticTexts["late.head"].waitForExistence(timeout: 10))
                 XCTAssertFalse(app.staticTexts["late.line.1"].exists, "\(name): the words were there before the check began")
+                DispatchQueue.global().asyncAfter(deadline: .now() + 5) { FeelClock.darwinNotification("bot.ouro.feel.fixture.tick")() }
                 let began = Date()
                 let result = feel.record(feel.uncovered(by: ["late.head"], within: "late.page"), name: name)
                 let took = Date().timeIntervalSince(began)

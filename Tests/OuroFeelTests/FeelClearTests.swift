@@ -28,6 +28,24 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(result.detections.first?.what.contains("under the status area") == true)
     }
 
+    /// A reader keeps values for its tests in text 1 pt tall, at the top of the screen (anyhoo run 51320886122).
+    @Test func textTooSmallToReadIsNotContent() {
+        func text(_ key: String, y: CGFloat, height: CGFloat, scroll: CGRect? = nil) -> FeelElement {
+            FeelElement(key: key, type: "text", frame: CGRect(x: 400, y: y, width: 30, height: height), scroll: scroll)
+        }
+        func check(_ marker: FeelElement) -> FeelResult {
+            FeelClear.check(content: [row("Ethan", y: 200, width: 300), marker], chrome: [clock], window: cover, pose: "closed")
+        }
+        #expect(check(text("reader.number", y: 90, height: 1)).passed)
+        #expect(!check(text("tiny but readable", y: 90, height: 6)).passed)
+        // Its whole height counts, not what the scroll view leaves in view.
+        let edge = CGRect(x: 0, y: 100, width: 466, height: 578)
+        #expect(!check(text("half scrolled away", y: 82.5, height: 20, scroll: edge)).passed)
+        // A control that small is still a control.
+        let button = FeelElement(key: "thin", type: "button", frame: CGRect(x: 400, y: 90, width: 30, height: 3), scroll: nil)
+        #expect(!check(button).passed)
+    }
+
     @Test func rowsBesideTheRailAndTheClockPass() {
         let rows = [row("Me", y: 90, width: 360), row("Ethan", y: 500, width: 360)]
         #expect(FeelClear.check(content: rows, chrome: [clock, rail], window: cover, pose: "closed").passed)

@@ -85,6 +85,9 @@ public struct FeelStrip: Codable, Equatable, Sendable {
 public enum FeelClear {
     /// Frames that overlap by a point or less (rounding, a shared edge) do not cover each other.
     public static let tolerance: CGFloat = 1
+    /// Text this short is not words anyone can read. Apps put a value for their tests in text 1 pt tall at the top of the
+    /// screen; 44 of those in one reader read as content under the clock (anyhoo run 51320886122).
+    public static let unreadable: CGFloat = 3
     /// The share of the window's width from which chrome is a bar that content may scroll under.
     public static let across: CGFloat = 0.8
 
@@ -98,6 +101,7 @@ public enum FeelClear {
                              pose: String) -> FeelResult {
         // What a scroll view shows of an item is only what lies inside it.
         let shown = content.compactMap { item -> FeelElement? in
+            if item.type == "text", item.frame.height <= unreadable { return nil }
             var item = item
             if let scroll = item.scroll { item.frame = item.frame.intersection(scroll) }
             return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil

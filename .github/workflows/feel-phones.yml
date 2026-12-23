@@ -32,6 +32,8 @@ on:
       runner: { description: "The runner's label.", type: string, default: "macos-26" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose simulator script runs.", type: string, default: "main" }
 
+      break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
+
 permissions:
   contents: read
 
@@ -96,7 +98,10 @@ jobs:
         phone: ${{ fromJSON(inputs.phones) }}
     env:
       OURO_SIM_DEVICE: ${{ matrix.phone }}
-    steps:
+    # A runner whose simulator service is broken (#74) ends its phone's job within about a minute, with no test run and
+    # no failure (scripts/ci-broken-runner.sh). The job leaves its phone's name in an artifact, and phone-again runs that
+    # phone on a fresh runner. Without this, Poopalz's CI failed on one bad runner in six (2026-12-23, job 158313582678).
+    steps: &phone-steps
       - uses: actions/checkout@v4
         with:
           repository: ourostack/ouro-ui-apple
@@ -107,14 +112,24 @@ jobs:
         run: sh tooling/scripts/select-xcode.sh 26.0
       - name: A simulator of this phone, booting while the build downloads
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py start ouro-feel-phone
-      - uses: actions/download-artifact@v4
+        env:
+          BREAK: ${{ inputs.break-phone }}
+        run: |
+          if [ "${OURO_REQUEUED:-0}" != 1 ] && [ -n "$BREAK" ] && [ "$BREAK" = "$OURO_SIM_DEVICE" ]; then
+            sh scripts/ci-broken-runner.sh "The caller asked to treat this runner as broken"
+          else
+            python3 -I scripts/ci-simulator.py start ouro-feel-phone || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+          fi
+      - if: env.OURO_BROKEN_RUNNER != '1'
+        uses: actions/download-artifact@v4
         with: { name: "feel-products-${{ inputs.name }}", path: "${{ runner.temp }}/products" }
       - name: The simulator finished booting
+        if: env.OURO_BROKEN_RUNNER != '1'
         timeout-minutes: 16
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240
+        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: The app's Ouro Feel tests
+        if: env.OURO_BROKEN_RUNNER != '1'
         env:
           ONLY_TESTING: ${{ inputs.only-testing }}
           APP_NAME: ${{ inputs.name }}
@@ -146,12 +161,59 @@ jobs:
       - name: This phone's name, safe for an artifact
         if: always()
         run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | sed 's/|.*//' | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
+      - name: This phone, for a fresh runner
+        if: env.OURO_BROKEN_RUNNER == '1'
+        run: mkdir -p "$RUNNER_TEMP/again" && printf '%s\n' "$OURO_SIM_DEVICE" > "$RUNNER_TEMP/again/$PHONE_FILE.txt"
+      # Not continue-on-error: a phone whose name is lost here would go untested and unnoticed.
+      - if: env.OURO_BROKEN_RUNNER == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: feel-again-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          path: ${{ runner.temp }}/again
+          retention-days: 1
+          overwrite: true
       # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && env.OURO_BROKEN_RUNNER != '1'
         continue-on-error: true
         with:
           name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}
           path: ${{ runner.temp }}/feel
           retention-days: 7
           overwrite: true
+
+  broken:
+    name: Phones a broken runner stopped (#74)
+    needs: phone
+    # Also after a phone that failed its tests: another phone may still need its fresh runner.
+    if: always() && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      phones: ${{ steps.list.outputs.phones }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: "feel-again-${{ inputs.name }}-*", path: "${{ runner.temp }}/again", merge-multiple: true }
+      - id: list
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/again"
+          phones="$(find "$RUNNER_TEMP/again" -name '*.txt' -exec cat {} + | jq -Rnc '[inputs | select(length > 0)]')"
+          echo "To run again: $phones"
+          echo "phones=$phones" >> "$GITHUB_OUTPUT"
+
+  phone-again:
+    name: ${{ inputs.name }} on ${{ matrix.phone }}, on a fresh runner
+    needs: broken
+    if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        phone: ${{ fromJSON(needs.broken.outputs.phones) }}
+    env:
+      OURO_SIM_DEVICE: ${{ matrix.phone }}
+      # A second broken runner fails the job (scripts/ci-broken-runner.sh).
+      OURO_REQUEUED: "1"
+    steps: *phone-steps

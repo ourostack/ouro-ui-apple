@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""CI only: rerun a CI or accessibility pass run's failed jobs once when every failure was a runner whose simulator service was broken (#74).
+"""CI only: rerun a CI or accessibility pass run's failed jobs once when every failure was a runner's: its simulator service was broken (#74), or GitHub lost it (#57).
 
     python3 -I scripts/ci-rerun-broken-runner.py <run id>     # GH_TOKEN and GH_REPO set; called by rerun-broken-runner.yml
     python3 -I scripts/ci-rerun-broken-runner.py --selftest
 
-`ci-simulator.py` restarts CoreSimulator three times when `simctl list runtimes` hangs. When it still hangs, it fails the
-job with "This runner's simulator service is broken; no app code ran (#74)", because a restart on the same runner
-doesn't help. A fresh runner does. On 2026-11-15 that happened four times in one morning, and each one waited for a
-person to rerun the job.
+When `simctl list runtimes` never answers, `ci-simulator.py` fails the job with "no app code ran (#74)". On 2026-11-15
+that happened four times in one morning, and each one waited for a person to rerun the job. A runner that GitHub loses
+runs no step that could say so: GitHub fails the job with its own annotation.
 
 This reruns the failed jobs on fresh runners, once (the run's first attempt only), and only when every failed job
 either carries that line or is a job that fails because one that did failed (the two required summary checks).
@@ -22,8 +21,8 @@ import re
 import subprocess
 import sys
 
-# ci-simulator.py's own line, and ci-broken-runner.sh's for a requeued shard on a second bad runner (broken or slow, #199).
-MARK = re.compile(r"no app code ran \(#74\)|not the app; rerun it on a fresh runner \(#74\)")
+# ci-simulator.py's own line, ci-broken-runner.sh's for a requeued shard on a second bad runner, and GitHub's for a runner it lost.
+MARK = re.compile(r"no app code ran \(#74\)|not the app; rerun it on a fresh runner \(#74\)|The hosted runner lost communication with the server")
 # Required checks that fail only because a job they wait for failed.
 SUMMARIES = {"Gallery UI tests, the component claims (free macos-26, Xcode 26)", "Ouro Feel catches every genre's bug (free macos-26, Xcode 26)"}
 REPORT_ONLY = ("Gallery hitch probe",)
@@ -36,10 +35,10 @@ def decide(failed):
     broken = [name for name, log in failed if MARK.search(log)]
     other = [name for name, log in failed if not MARK.search(log) and name not in SUMMARIES and not name.startswith(REPORT_ONLY)]
     if not broken:
-        return False, "no job failed on a broken simulator service"
+        return False, "no job failed on a broken or lost runner"
     if other:
         return False, "other jobs failed too, so the run is left for a person: " + "; ".join(other)
-    return True, "a broken simulator service stopped: " + "; ".join(broken)
+    return True, "a broken or lost runner stopped: " + "; ".join(broken)
 
 
 def gh(*args):
@@ -93,6 +92,8 @@ def selftest():
     assert decide([("Ouro Feel shard 1 of 3 (free macos-26, Xcode 26)", hung)])[0], "a Feel shard too"
     slow = "##[error]Ouro Feel shard 2: FeelCatchesTests/testX ran 535 s, 26 times its measured 20.6 s: the runner is too slow, on the fresh runner this shard was requeued on too. The runner failed, not the app; rerun it on a fresh runner (#74)."
     assert decide([("Ouro Feel shard 2 of 3, requeued on a fresh runner (free macos-26, Xcode 26)", slow)])[0], "a second slow runner too"
+    lost = "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process can cause this error."
+    assert decide([(shard, lost), (summary, "")])[0], "a runner GitHub lost (#57)"
     assert decide([(shard, hung), ("Gallery hitch probe (main, report only)", "error")])[0], "a report-only job doesn't block"
     assert not decide([(shard, hung), ("Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)", "error: -[G testA] : failed")])[0], "a real failure beside it is left"
     assert not decide([(shard, "error: -[G testA] : failed"), (summary, "")])[0], "a real failure alone is left"

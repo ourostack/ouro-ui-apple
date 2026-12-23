@@ -41,6 +41,20 @@ check "xcodebuild hung and the watch stopped it (#164)" retry \
   "<unknown>:0: error: -[G testA] : Failed to launch <X> via Xcode: Timed out while launching application via Xcode." \
   "Details:  DTServiceHub - Error resuming pid 6807 'Error Domain=DTXMessage Code=1 \"Failed to send signal 19 to process 6807: 3\"'" \
   "ci-quiet-watch: xcodebuild wrote nothing for 600 s; stopped it (#164)"
+check "only a key press the simulator never took (#385)" retry \
+  "<unknown>:0: error: -[G testA] : Failed to synthesize event: Timed out while synthesizing event."
+check "a query it never answered (run 51270230617)" retry \
+  "<unknown>:0: error: -[G testA] : Failed to resolve query: Timed out while evaluating UI query."
+check "a run stopped for its length (#199)" retry "ci-quiet-watch: xcodebuild was still running after 2700 s; stopped it (#164, #199)"
+for machine in "Lost connection to testmanagerd" "ci-quiet-watch: xcodebuild wrote nothing for 600 s; stopped it" \
+  "ci-quiet-watch: xcodebuild was still running after 2700 s; stopped it"; do
+  check "a real assertion before: $machine (#393)" fail "$E" "$machine"
+  check "a real assertion after: $machine (#393)" fail "$machine" "$E"
+done
+check "an assertion whose own words name a timeout" fail \
+  "/x/T.swift:1: error: -[G testA] : failed - Failed to load: Timed out while waiting for the page"
+check "two causes on one line" retry "Failed to get list of active applications: Lost connection to testmanagerd"
+if [ "$(sh "$here/ci-ui-infra.sh" "$work/log" | wc -l)" -eq 1 ]; then echo "ok: one line of cause"; else echo "FAIL: more than one line of cause cuts the requeue mark off its warning"; failures=$((failures + 1)); fi
 check "a real assertion" fail "$E" "** TEST FAILED **"
 check "a run that passed" fail "** TEST SUCCEEDED **"
 # The watch itself: a command that goes quiet is stopped with 124 and the line above; one that finishes keeps its status.
@@ -48,6 +62,10 @@ OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 2 "$work/quiet.log" sh -c 'e
 if [ "$got" -eq 124 ] && grep -q "wrote nothing for 2 s" "$work/quiet.log" && sh "$here/ci-ui-infra.sh" "$work/quiet.log" >/dev/null; then
   echo "ok: a quiet command is stopped and earns its retry"
 else echo "FAIL: a quiet command (status $got)"; failures=$((failures + 1)); fi
+OURO_RUN_LIMIT=2 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 5 "$work/long.log" sh -c 'while :; do echo busy; sleep 1; done'; got=$?
+if [ "$got" -eq 124 ] && sh "$here/ci-ui-infra.sh" "$work/long.log" >/dev/null; then
+  echo "ok: a command that runs too long is stopped and earns its retry"
+else echo "FAIL: a command that runs too long (status $got)"; failures=$((failures + 1)); fi
 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 5 "$work/busy.log" sh -c 'echo one; sleep 2; echo two; exit 3'; got=$?
 if [ "$got" -eq 3 ] && grep -q two "$work/busy.log" && ! grep -q "wrote nothing" "$work/busy.log"; then
   echo "ok: a command that finishes keeps its status and output"

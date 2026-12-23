@@ -153,6 +153,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
                     .textFieldStyle(.plain)
                     .font(.body)
                     .foregroundStyle(Color(palette.text))
+                    .accessibilityLabel(Text(label)) // iOS 26 drops the title of a field that has a placeholder
                     .lineLimit(1...OuroComposerMetrics.maxLines)
                     .focused($focused)
                     .frame(minHeight: OuroComposerMetrics.minHeight(.current), alignment: .center)

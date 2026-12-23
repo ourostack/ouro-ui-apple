@@ -11,13 +11,18 @@ extension OuroFeel {
     ///
     /// Name in `ignoring`, by identifier or label, text that is meant to be a preview (a message's first line).
     /// Text in a row that scrolls sideways is judged too: scrolling the row doesn't bring back a cut word.
-    public func wordsAreWhole(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
+    ///
+    /// Over a panel that covers the page, name it in `on`, by identifier, as in ``clearOfChrome(on:ignoring:poses:)``: only its
+    /// words are judged.
+    public func wordsAreWhole(on panel: String? = nil, ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
         var results: [FeelResult] = []
         for pose in poses {
             pose.apply(self)
-            let read = words(ignoring: Set(ignoring))
-            results.append(FeelWhole.check(read.words, labels: read.labels, lines: readLines(window: read.window),
-                                           window: read.window, pose: pose.name))
+            let read = words(on: panel, ignoring: Set(ignoring))
+            var result = FeelWhole.check(read.words, labels: read.labels, lines: readLines(window: read.window),
+                                         window: read.window, pose: pose.name)
+            if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose.name)")) }
+            results.append(result)
         }
         #if os(iOS)
         if poses.contains(where: { $0.orientation != nil }) { FeelPose.portrait.apply(self) }

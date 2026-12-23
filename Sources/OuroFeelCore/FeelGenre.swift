@@ -242,13 +242,13 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let clearOfChrome = FeelCheck(
         name: "content keeps clear of the chrome",
         good: "No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself.",
-        principle: .canvas, calls: ["feel.clearOfChrome(ignoring:poses:)"])
+        principle: .canvas, calls: ["feel.clearOfChrome(on:ignoring:poses:)"])
 
     /// Words are whole. From the same report, 2026-12-22: Ouro Feel had no check for text cut short.
     public static let wordsAreWhole = FeelCheck(
         name: "words are whole",
         good: "No text on screen is cut short with an ellipsis its own words don't have.",
-        principle: .canvas, calls: ["feel.wordsAreWhole(ignoring:poses:)"])
+        principle: .canvas, calls: ["feel.wordsAreWhole(on:ignoring:poses:)"])
 
     /// Rows keep one rhythm. From a recipe of Spoonjoy's, 2026-10-11: an ingredient that wrapped sat closer to its
     /// neighbours than the rest.

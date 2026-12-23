@@ -141,14 +141,14 @@
         },
         {
           "calls" : [
-            "feel.clearOfChrome(ignoring:poses:)"
+            "feel.clearOfChrome(on:ignoring:poses:)"
           ],
           "good" : "No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself.",
           "name" : "content keeps clear of the chrome"
         },
         {
           "calls" : [
-            "feel.wordsAreWhole(ignoring:poses:)"
+            "feel.wordsAreWhole(on:ignoring:poses:)"
           ],
           "good" : "No text on screen is cut short with an ellipsis its own words don't have.",
           "name" : "words are whole"

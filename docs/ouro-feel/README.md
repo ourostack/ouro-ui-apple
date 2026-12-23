@@ -439,8 +439,8 @@ covered or crowded out by chrome.
 | a notice gets out of the way | A banner or notice never stays over what you read: the content makes room for it, or it goes once you act or wait. | `feel.noticeGivesWay(_:content:within:after:then:)` |
 | words keep a margin from the sides | Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation. | `feel.wordsKeepMargin(minimum:ignoring:poses:)` |
 | words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(ignoring:)` |
-| content keeps clear of the chrome | No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(ignoring:poses:)` |
-| words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(ignoring:poses:)` |
+| content keeps clear of the chrome | No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(on:ignoring:poses:)` |
+| words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(on:ignoring:poses:)` |
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
 
@@ -665,8 +665,14 @@ The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`).
 Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
 `chromeFloats` instead.
 
+While a panel that is meant to cover the page is up, name it in `on:`, here and in `wordsAreWhole`. What is on the panel is
+judged and the page behind it is not. A panel that isn't on screen is "could not check". Without `on:`, every control on
+Anyhoo's text settings counted as floating over the book ([run 51339209438](https://github.com/ourostack/anyhoo/actions/runs/51339209438)).
+The fixture's `panel` page holds that case (`testAPanelIsJudgedAndNotThePageBehindIt`).
+
 ```swift
 feel.expect(feel.clearOfChrome())
+feel.expect(feel.clearOfChrome(on: "appearance.panel"))
 ```
 
 From Poopalz on an iPhone Duo's cover, 2026-12-22 (Ari): the title bar ended behind the clock, rows ran under the tabs

@@ -17,11 +17,15 @@ extension OuroFeel {
     ///
     /// Name in `ignoring`, by identifier or label, a control meant to float over what scrolls (a reader's glass
     /// buttons), and judge it with ``chromeFloats(_:over:content:toEnd:poses:)`` instead.
-    public func clearOfChrome(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
+    ///
+    /// Over a panel that is meant to cover the page (a reader's text settings), name the panel in `on`, by identifier: what
+    /// is on it is judged, against the clock, the bars and the controls that float over the panel's own scroll view, and
+    /// the page behind it is not. A panel that isn't on screen is "could not check", which fails.
+    public func clearOfChrome(on panel: String? = nil, ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
         var results: [FeelResult] = []
         for pose in poses {
             pose.apply(self)
-            results.append(clearOfChromeNow(ignoring: Set(ignoring), pose: pose.name))
+            results.append(clearOfChromeNow(on: panel, ignoring: Set(ignoring), pose: pose.name))
         }
         #if os(iOS)
         if poses.contains(where: { $0.orientation != nil }) { FeelPose.portrait.apply(self) }
@@ -31,12 +35,12 @@ extension OuroFeel {
         return result
     }
 
-    func clearOfChromeNow(ignoring: Set<String>, pose: String) -> FeelResult {
+    func clearOfChromeNow(on panel: String?, ignoring: Set<String>, pose: String) -> FeelResult {
         guard let root = try? app.snapshot() else {
             return FeelClear.check(content: [], chrome: [], window: .zero, statusRead: false, pose: pose)
         }
         let window = Self.mainWindow(root)
-        let read = Self.chromeAndContent(root, window: window, ignoring: ignoring.union(Self.windowControls))
+        let read = Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls))
         var chrome = read.chrome
         var statusRead = true, note: FeelFinding?
         #if os(iOS)
@@ -58,14 +62,16 @@ extension OuroFeel {
         var result = FeelClear.check(content: read.content, chrome: chrome, strips: strips(beside: sides, window: window),
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
+        if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
         return result
     }
 
     static let barTypes: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar]
 
     /// Every piece of the app's chrome, and every word and control that is not chrome, from one snapshot.
-    static func chromeAndContent(_ root: any XCUIElementSnapshot, window: CGRect, ignoring: Set<String>)
-        -> (chrome: [FeelChrome], content: [FeelElement]) {
+    /// With `panel`, the bars around it and what is on it; `found` is false when it isn't there.
+    static func chromeAndContent(_ root: any XCUIElementSnapshot, window: CGRect, on panel: String? = nil, ignoring: Set<String>)
+        -> (chrome: [FeelChrome], content: [FeelElement], found: Bool) {
         var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, across: Bool) {
             let type = node.elementType, identifier = node.identifier, label = said(node), frame = node.frame
@@ -98,8 +104,25 @@ extension OuroFeel {
         }
         // The app's own window only: the keyboard's and other helper windows lie over the whole screen.
         let main = root.children.first { $0.elementType == .window && $0.frame == window } ?? root
+        guard let panel else {
+            walk(main, scroll: nil, across: false)
+            return (chrome, content, true)
+        }
+        guard let on = named(panel, in: main) else { return ([], [], false) }
         walk(main, scroll: nil, across: false)
-        return (chrome, content)
+        let bars = chrome.filter { $0.kind == .bar }
+        (chrome, content, scrolls) = ([], [], [])
+        walk(on, scroll: nil, across: false)
+        return (bars + chrome.filter { $0.kind != .bar }, content, true)
+    }
+
+    /// The first element with this identifier.
+    static func named(_ identifier: String, in node: any XCUIElementSnapshot) -> (any XCUIElementSnapshot)? {
+        if node.identifier == identifier { return node }
+        for child in node.children {
+            if let found = named(identifier, in: child) { return found }
+        }
+        return nil
     }
 
     /// Where a bar is drawn. The rail of tabs on the iPhone Duo's cover is a toolbar whose frame is the whole screen, so

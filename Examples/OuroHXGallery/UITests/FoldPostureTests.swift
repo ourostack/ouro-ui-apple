@@ -163,17 +163,21 @@ final class FoldPostureTests: XCTestCase {
         for _ in 0..<3 { try hinge.rotateRight() }
     }
 
-    /// With `-foldPane 1` the gallery draws one layout in a book and another shut, so the page and its sheet are built
-    /// again at each fold. What the page and the sheet keep (`OuroKeptState`) is still there; once the sheet is
-    /// closed it opens empty.
+    /// With `-foldLayouts 1` the gallery draws tabs when shut, a split view in a book and a plain page between, so the
+    /// page and its sheet are built again at each. What they keep (`OuroKeptState`) is still there, and there is never
+    /// more than one sheet: not at the end, and not on the way.
     private func anOpenSheetSurvivesTheFold() throws {
-        let app = launch("sheet", ["-foldPane", "1", "-foldSheet", "1"])
+        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
         let field = app.textFields["fold.sheet.own.name"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
         field.tap()
         field.typeText("Suppers for six")
         for posture in [OuroDuoHinge.Posture.closed, .open] {
-            try hinge.set(posture)
+            var looks: [Int] = []
+            try hinge.set(posture) { looks.append(app.textFields.matching(identifier: "fold.sheet.own.name").count) }
+            XCTContext.runActivity(named: "\(posture): sheets at each look, \(looks)") { _ in }
+            XCTAssertGreaterThan(looks.count, 3, "\(posture): too few looks to say how many sheets there were")
+            XCTAssertLessThanOrEqual(looks.max() ?? 0, 1, "\(posture): the sheet was on screen more than once (\(looks))")
             let kept = field.waitForExistence(timeout: 20)
             try hinge.shot("1-book-sheet-kept-\(posture)")
             XCTAssertTrue(kept, "\(posture): the open sheet should survive the fold")

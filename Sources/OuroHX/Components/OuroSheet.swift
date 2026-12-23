@@ -284,6 +284,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let onBookPage = self.onBookPage
         let bookSheet = self.bookSheet
         let _ = bookSheet.onPage = onBookPage
+        let (kept, scope) = (self.kept, self.scope)
+        let mayPresent = kept?.mayPresent(scope, by: bookSheet) ?? true
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear { bookSheet.gone = false; shown = isPresented; placeBookSheet() }
@@ -302,12 +304,13 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
+            .sheet(isPresented: Binding(get: { shown && !onBookPage && mayPresent }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
                    onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
+                    .ouroPresented(scope, by: bookSheet, in: kept)
             }
     }
 }

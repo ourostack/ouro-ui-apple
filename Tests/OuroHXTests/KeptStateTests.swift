@@ -152,6 +152,20 @@ import Testing
         var body: some View { VStack { ForEach(rows.ids, id: \.self) { Row(id: $0, rows: rows, seen: seen) } }.ouroKeepsState() }
     }
 
+    /// The next layout's sheet waits for the last one's to go, and only the view that opened a sheet can say it has gone.
+    @Test func aLayoutsSheetWaitsForTheLastOnes() {
+        let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        #expect(kept.mayPresent("sheet", by: tabs))
+        kept.presented("sheet", by: tabs)
+        #expect(kept.mayPresent("sheet", by: tabs))
+        #expect(!kept.mayPresent("sheet", by: page))
+        #expect(kept.mayPresent("another", by: page))
+        kept.withdrawn("sheet", by: page)
+        #expect(!kept.mayPresent("sheet", by: page))
+        kept.withdrawn("sheet", by: tabs)
+        #expect(kept.mayPresent("sheet", by: page))
+    }
+
     /// Each row has the same sheet. One row's text is never in another's, even when the first row went with its sheet open.
     @Test(arguments: [false, true]) func aRowsSheetStartsEmpty(firstRowGoes: Bool) async throws {
         let (rows, seen) = (Rows(), Seen())

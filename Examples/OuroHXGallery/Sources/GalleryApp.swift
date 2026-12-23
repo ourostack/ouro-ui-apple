@@ -504,12 +504,19 @@ struct FoldProbe: View {
 
 /// `-foldPane 1`: the page in one pane, as an app places a component beside the fold: a book's leading page, or a
 /// tabletop's lower half. Other postures keep the whole screen.
+/// `-foldLayouts 1`: a layout each for shut (tabs), one page and a book (a split view), as an app has.
 struct FoldPane: ViewModifier {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "foldPane") }
     let posture: OuroFoldPosture
 
     func body(content: Content) -> some View {
-        if Self.isOn, let pane = posture.book?.first ?? posture.tabletop?.second {
+        if UserDefaults.standard.bool(forKey: "foldLayouts") {
+            switch posture {
+            case .closed: TabView { Tab("Page", systemImage: "book") { content }; Tab("Other", systemImage: "star") { Text("Other") } }
+            case .book: NavigationSplitView { Text("Pages") } detail: { content }
+            default: content
+            }
+        } else if Self.isOn, let pane = posture.book?.first ?? posture.tabletop?.second {
             content
                 .frame(width: pane.width, height: pane.height)
                 .padding(.leading, pane.minX)

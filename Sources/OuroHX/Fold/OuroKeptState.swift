@@ -70,8 +70,22 @@ private struct OuroKeepsState: ViewModifier {
 }
 
 /// The values kept, by scope and name. A sheet's content has a scope of its own (`scope(in:of:)`).
-final class OuroKeptStates {
-    private var boxes: [String: AnyObject] = [:]
+@Observable final class OuroKeptStates {
+    @ObservationIgnored private var boxes: [String: AnyObject] = [:]
+    /// The view whose system sheet is on screen, by the sheet's scope.
+    private var presenting: [String: ObjectIdentifier] = [:]
+
+    /// Whether this view's system sheet may open. While the last layout's is still closing it may not: opened then, by
+    /// a layout that is itself about to go (a Duo passes through one as it opens), iOS leaves it on screen for good.
+    func mayPresent(_ scope: String, by owner: OuroBookSheetItem) -> Bool {
+        presenting[scope].map { $0 == ObjectIdentifier(owner) } ?? true
+    }
+
+    func presented(_ scope: String, by owner: OuroBookSheetItem) { presenting[scope] = ObjectIdentifier(owner) }
+
+    func withdrawn(_ scope: String, by owner: OuroBookSheetItem) {
+        if presenting[scope] == ObjectIdentifier(owner) { presenting[scope] = nil }
+    }
 
     func box<Value>(_ key: String, initial: Value) -> OuroKeptBox<Value> {
         if let kept = boxes[key] as? OuroKeptBox<Value> { return kept }
@@ -86,6 +100,18 @@ final class OuroKeptStates {
     /// it, so it is forgotten as a sheet opens as well as when it closes: a row that went with its sheet open leaves
     /// nothing for the next.
     static func scope(in outer: String, of content: Any.Type) -> String { "\(outer)\(ObjectIdentifier(content))/" }
+}
+
+extension View {
+    /// Around a system sheet's content: tells `kept` when it is on screen and when it has gone. On iOS only, where a
+    /// sheet can be left behind; a Mac does not always say that a sheet has gone, and the next would wait for good.
+    func ouroPresented(_ scope: String, by owner: OuroBookSheetItem, in kept: OuroKeptStates?) -> some View {
+        #if os(iOS)
+        onAppear { kept?.presented(scope, by: owner) }.onDisappear { kept?.withdrawn(scope, by: owner) }
+        #else
+        self
+        #endif
+    }
 }
 
 extension EnvironmentValues {

@@ -382,7 +382,7 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 
 ### Sheet
 
-- ``SwiftUICore/View/ouroSheet(isPresented:title:description:hideTitle:detents:closeLabel:onDismiss:file:line:content:footer:)``
+- ``SwiftUICore/View/ouroSheet(isPresented:title:description:hideTitle:detents:closeLabel:onDismiss:content:footer:)``
 - ``OuroSheetPalette``
 - ``OuroSheetMetrics``
 

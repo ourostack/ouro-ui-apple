@@ -33,33 +33,29 @@ extension View {
         surface: Color? = nil,
         closeLabel: String? = "Close",
         onDismiss: (() -> Void)? = nil,
-        file: StaticString = #fileID,
-        line: UInt = #line,
         @ViewBuilder content: @escaping () -> SheetContent
     ) -> some View {
         if let closeLabel { OuroAccessibleName.check(closeLabel, as: "ouroFoldSheet's closeLabel") }
-        return modifier(OuroFoldSheetModifier(isPresented: isPresented, surface: surface, closeLabel: closeLabel, onDismiss: onDismiss, file: file, line: line, sheetContent: content))
+        return modifier(OuroFoldSheetModifier(isPresented: isPresented, surface: surface, closeLabel: closeLabel, onDismiss: onDismiss, sheetContent: content))
     }
 
-    /// ``ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:file:line:content:)`` for a sheet about one thing: open while `item` holds
+    /// ``ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:content:)`` for a sheet about one thing: open while `item` holds
     /// it, and closing sets `item` to nil.
     public func ouroFoldSheet<Item: Identifiable, SheetContent: View>(
         item: Binding<Item?>,
         surface: Color? = nil,
         closeLabel: String? = "Close",
         onDismiss: (() -> Void)? = nil,
-        file: StaticString = #fileID,
-        line: UInt = #line,
         @ViewBuilder content: @escaping (Item) -> SheetContent
     ) -> some View {
         ouroFoldSheet(isPresented: Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } }),
-                      surface: surface, closeLabel: closeLabel, onDismiss: onDismiss, file: file, line: line) {
+                      surface: surface, closeLabel: closeLabel, onDismiss: onDismiss) {
             if let value = item.wrappedValue { content(value).id(value.id) }
         }
     }
 }
 
-/// Closes the ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:file:line:content:)`` a view is in, whether that is
+/// Closes the ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:content:)`` a view is in, whether that is
 /// a system sheet or a sheet on a book's page. Outside one it does nothing.
 ///
 /// ```swift
@@ -82,8 +78,6 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     let surface: Color?
     let closeLabel: String?
     let onDismiss: (() -> Void)?
-    let file: StaticString
-    let line: UInt
     let sheetContent: () -> SheetContent
     @Environment(\.ouroFoldPosture) private var posture
     @Environment(\.ouroBookSheetHost) private var bookSheets
@@ -95,7 +89,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     @State private var focusReturn = OuroFocusReturn()
     @State private var bookSheet = OuroBookSheetItem()
 
-    private var scope: String { OuroKeptStates.scope(in: outerScope, file: file, line: line) }
+    private var scope: String { OuroKeptStates.scope(in: outerScope, of: SheetContent.self) }
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
     /// Hands the fold reader the sheet as it is now; see `OuroSheetModifier.refreshBookSheet`.
@@ -135,7 +129,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }
-                if !now { kept?.forget(scope: scope) }
+                kept?.forget(scope: scope)
                 placeBookSheet()
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat

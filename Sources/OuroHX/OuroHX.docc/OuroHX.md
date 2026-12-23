@@ -73,6 +73,6 @@ hash and CI checks it against the core release.
 - ``OuroFoldReader``
 - ``OuroKeptState``
 - ``SwiftUICore/View/ouroKeepsState()``
-- ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:file:line:content:)``
-- ``SwiftUICore/View/ouroFoldSheet(item:surface:closeLabel:onDismiss:file:line:content:)``
+- ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:content:)``
+- ``SwiftUICore/View/ouroFoldSheet(item:surface:closeLabel:onDismiss:content:)``
 - ``OuroFoldSheetClose``

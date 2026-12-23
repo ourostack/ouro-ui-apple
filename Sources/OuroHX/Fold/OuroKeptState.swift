@@ -68,7 +68,7 @@ private struct OuroKeepsState: ViewModifier {
     init(_ value: Value) { self.value = value }
 }
 
-/// The values kept, by scope and name. A sheet's content has a scope of its own (`OuroKeptStates.scope(in:file:line:)`).
+/// The values kept, by scope and name. A sheet's content has a scope of its own (`scope(in:of:)`).
 final class OuroKeptStates {
     private var boxes: [String: AnyObject] = [:]
 
@@ -81,8 +81,10 @@ final class OuroKeptStates {
 
     func forget(scope: String) { boxes = boxes.filter { !$0.key.hasPrefix(scope) } }
 
-    /// The scope of the sheet declared at `file` and `line`: the same sheet in either layout.
-    static func scope(in outer: String, file: StaticString, line: UInt) -> String { "\(outer)\(file):\(line)/" }
+    /// The scope of a sheet, by its content's type: the same sheet in either layout. Rows that each have the sheet share
+    /// it, so it is forgotten as a sheet opens as well as when it closes: a row that went with its sheet open leaves
+    /// nothing for the next.
+    static func scope(in outer: String, of content: Any.Type) -> String { "\(outer)\(ObjectIdentifier(content))/" }
 }
 
 extension EnvironmentValues {

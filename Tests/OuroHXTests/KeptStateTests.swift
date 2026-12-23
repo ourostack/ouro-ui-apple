@@ -61,14 +61,63 @@ import Testing
         #expect(try await swap { $0 }.kept == [1, 1, 1])
     }
 
-    @Test func aClosedSheetForgetsItsOwnAndNothingElse() {
+    @Test func forgettingASheetLeavesTheRest() {
         let states = OuroKeptStates()
-        let sheet = OuroKeptStates.scope(in: "", file: "App/Page.swift", line: 12)
-        let inner = OuroKeptStates.scope(in: sheet, file: "App/Sheet.swift", line: 3)
-        let next = OuroKeptStates.scope(in: "", file: "App/Page.swift", line: 123)
+        let sheet = OuroKeptStates.scope(in: "", of: Page.self)
+        let inner = OuroKeptStates.scope(in: sheet, of: Shells.self)
+        let next = OuroKeptStates.scope(in: "", of: Shells.self)
         for scope in ["", sheet, inner, next] { states.box(scope + "typed", initial: "").value = "maya" }
         states.forget(scope: sheet)
         #expect(["", sheet, inner, next].map { states.box($0 + "typed", initial: "").value } == ["maya", "", "", "maya"])
+    }
+
+    @Observable final class Rows {
+        var ids = [1, 2]
+        var open: Int?
+    }
+
+    struct Note: View {
+        let seen: Seen
+        @OuroKeptState private var typed = 0
+        var body: some View { Text("\(typed)").onAppear { seen.values.append(typed); typed += 1 } }
+    }
+
+    struct Row: View {
+        let id: Int
+        let rows: Rows
+        let seen: Seen
+        var body: some View {
+            Text("\(id)").ouroFoldSheet(isPresented: Binding(get: { rows.open == id }, set: { if !$0 { rows.open = nil } })) { Note(seen: seen) }
+        }
+    }
+
+    struct List: View {
+        let rows: Rows
+        let seen: Seen
+        var body: some View { VStack { ForEach(rows.ids, id: \.self) { Row(id: $0, rows: rows, seen: seen) } }.ouroKeepsState() }
+    }
+
+    /// Each row has the same sheet. One row's text is never in another's, even when the first row went with its sheet open.
+    @Test(arguments: [false, true]) func aRowsSheetStartsEmpty(firstRowGoes: Bool) async throws {
+        let (rows, seen) = (Rows(), Seen())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: List(rows: rows, seen: seen))
+        func settle(until done: () -> Bool = { false }, tries: Int = 100) async throws {
+            for _ in 0..<tries where !done() {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await settle(tries: 5)
+        rows.open = 1
+        try await settle { seen.values.count == 1 }
+        if firstRowGoes { rows.ids = [2] } else { rows.open = nil }
+        try await settle(tries: 25)
+        rows.open = 2
+        try await settle { seen.values.count == 2 }
+        #expect(seen.values == [0, 0])
+        rows.open = nil
+        try await settle(tries: 25)
     }
 }
 #endif

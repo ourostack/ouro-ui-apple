@@ -1,4 +1,5 @@
 import SwiftUI
+import os
 
 /// One `.ouroSheet` that is open while the fold reader around it reads a book. A system sheet is centred on the
 /// whole screen, across the fold, and cannot be moved to one side; so in a book the fold reader draws the sheet
@@ -29,6 +30,22 @@ import SwiftUI
 extension EnvironmentValues {
     /// The nearest ``OuroFoldReader``'s host for sheets on a book's page; nil outside one.
     @Entry var ouroBookSheetHost: OuroBookSheetHost? = nil
+}
+
+/// A sheet opened in a book with no fold reader around it. Only the reader can draw a sheet on one page, so the
+/// sheet falls back to a system sheet, centred across the fold. An app that works out the posture itself and sets
+/// `\.ouroFoldPosture` gets this with nothing else to show for it, so the kit logs a fault.
+enum OuroBookSheetFault {
+    /// What to log when `modifier` opens a sheet in this posture, or nil when the sheet is where it should be.
+    static func message(modifier: String, posture: OuroFoldPosture, insideReader: Bool) -> String? {
+        guard posture.book != nil, !insideReader else { return nil }
+        return "\(modifier) opened across the fold: the posture is a book, but no OuroFoldReader is above the view that opened the sheet, and only the reader can draw a sheet on one page. Fix: lay the screen out inside OuroFoldReader instead of setting \\.ouroFoldPosture yourself."
+    }
+
+    static func report(modifier: String, posture: OuroFoldPosture, insideReader: Bool) {
+        guard let message = message(modifier: modifier, posture: posture, insideReader: insideReader) else { return }
+        Logger(subsystem: "bot.ouro.hx", category: "OuroFoldSheet").fault("\(message, privacy: .public)")
+    }
 }
 
 /// Every open sheet of a book, each on its page, over the fold reader's content.

@@ -23,7 +23,7 @@ the first run together.
    | --- | --- |
    | `macos-26` (virtual) | No token and no error in 180 s ([run](https://github.com/ourostack/ouro-ui-apple/actions/runs/51162542598)). The simulator's `apsd` reaches `courier.sandbox.push.apple.com`, then logs `Could not get certificate from simulator … MobileActivation … Code=-25 "Client is not supported."` ([run](https://github.com/ourostack/ouro-ui-apple/actions/runs/51166686190)) |
    | `xcode-27` (virtual, `kern.hv_vmm_present: 1`) | The same `apsd` error ([run](https://github.com/ourostack/ouro-ui-apple/actions/runs/51173161547)). Only the daemon was checked here, not an app |
-   | A physical M1 Pro, iOS 27.2 simulator | A token, and APNs answered a push to it with 200 |
+   | A physical M1 Pro, iOS 27.2 simulator | A token, and APNs answered a push to it with 200. Later a whole Poopalz walk passed there, with one phone and a script: phone A saw both of its pushes ([commit status](https://github.com/ourostack/poopalz/commit/87a3791a48ecb565385e25848f2c27b1c2217107)). No walk with two simulators has passed with real pushes |
 
    So `--push` refuses a virtual machine, a walk without it reports "Pushes: not checked", and a test reads
    `OuroPhone.getsPushes`. `--status` puts a physical Mac's result on the commit, so a pull request can require it
@@ -38,6 +38,10 @@ the first run together.
    A hosted runner boots them one at a time too. Booting both while it built was tried first: two walks passed, then one
    [ran out of time launching the app](https://github.com/ourostack/ouro-ui-apple/actions/runs/51208332791) and one
    [never booted phone A](https://github.com/ourostack/ouro-ui-apple/actions/runs/51209627263), on its 3 cores.
+   Since then 15 of 16 hosted walks passed. The other failed when a tap
+   [timed out](https://github.com/ourostack/ouro-ui-apple/actions/runs/51222960547) with the load at 573, so a hosted
+   walk can still fail on an overloaded runner. Booting without the simulator's heavy first-boot jobs (`--disabledJob`)
+   was tried and left out: the jobs [were still running](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464).
    The backend starts before either phone: on a shared Mac still busy from booting two, one took over 2 minutes to answer.
    A Mac with its own rules for booting simulators can give the walk a program to boot them with (`--boot-command`).
 5. **The backend's secrets reach only the backend.** They come in `OURO_BACKEND_ENV`, leave the runner's environment
@@ -45,6 +49,8 @@ the first run together.
 6. **One phone and a script is a lesser check, and says so.** On a shared Mac two simulators were too much for everyone
    else on it. There `--b-command` lets a program play phone B through the backend while phone A gets the real pushes. The
    report and the commit status say "One phone", since phone B's screens were never used. The hosted walk still uses both.
+7. **Taps wait for the screen to hold still.** iOS drops a tap made while a screen or sheet is moving, which failed two
+   Poopalz walks. `OuroPhone.tap`, `focus` and `type` wait until a control is in the same place twice in a row.
 
 ## Prior art
 

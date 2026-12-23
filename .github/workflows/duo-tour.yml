@@ -179,6 +179,9 @@ jobs:
           if grep -q "Test Case .* skipped" "$RUNNER_TEMP/duo-out/test.log"; then
             echo "::error::A Duo test was skipped: the hinge never reached it. Read the request folder with OuroDuoHinge(variable: \"$DUO_VARIABLE\") and fail, not skip, when it is missing."
             status=1
+          # The machine's failure, not the app's: the job still fails, with the line that gets it one rerun.
+          elif [ "$status" != 0 ] && cause="$(sh ../tooling/scripts/ci-ui-infra.sh "$RUNNER_TEMP/duo-out/test.log" "$RUNNER_TEMP/duo-out/duo.xcresult")"; then
+            OURO_REQUEUED=never sh ../tooling/scripts/ci-broken-runner.sh "$APP_NAME on an iPhone Duo: $cause"
           fi
           {
             echo "### $APP_NAME on an iPhone Duo"

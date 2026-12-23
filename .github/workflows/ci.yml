@@ -654,7 +654,6 @@ jobs:
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       tooling-ref: ${{ github.sha }}
-      timeout-minutes: 45
 
   two-phones:
     # Two simulators at once through the reusable workflow an app calls (two-phones.yml): the fixture's tests signal

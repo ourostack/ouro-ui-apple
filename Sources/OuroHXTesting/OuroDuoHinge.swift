@@ -45,7 +45,7 @@ public final class OuroDuoHinge {
         try send("shot \(name)", file: file, line: line)
     }
 
-    /// Sends any request and fails the test unless the driver answers "ok" within ``timeout``.
+    /// Sends any request and fails the test unless the driver answers "ok" within ``timeout``. With no answer it throws too, so the test stops.
     public func send(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
         try send(text, file: file, line: line, look: nil)
     }
@@ -56,9 +56,13 @@ public final class OuroDuoHinge {
         let deadline = Date(timeIntervalSinceNow: timeout)
         while let look, !FileManager.default.fileExists(atPath: path), Date() < deadline { look() }
         let answered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: path) }, object: nil)
-        let waited = XCTWaiter().wait(for: [answered], timeout: timeout)
-        XCTAssertEqual(waited, .completed, "The posture driver did not answer \"\(text)\" within \(Int(timeout)) seconds.", file: file, line: line)
-        guard waited == .completed else { return }
+        let began = Date()
+        guard XCTWaiter().wait(for: [answered], timeout: timeout) == .completed else {
+            let why = OuroDuoRequests.Unanswered(text, timeout: timeout, waited: Date().timeIntervalSince(began))
+            XCTFail(why.description, file: file, line: line)
+            // The hinge may not have moved, so what the test checks next would fail for that and hide the cause.
+            throw why
+        }
         XCTAssertEqual(try OuroDuoRequests.outcome(of: request), "ok", "The posture driver could not do \"\(text)\".", file: file, line: line)
     }
 }

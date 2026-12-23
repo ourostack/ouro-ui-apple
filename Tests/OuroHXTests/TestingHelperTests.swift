@@ -76,6 +76,13 @@ private func scratch() throws -> URL {
 }
 
 @Suite struct DuoRequestTests {
+    @Test func aWaitThatOverranItsOwnLimitBlamesTheMac() {
+        let stalled = OuroDuoRequests.Unanswered("Open", timeout: 90, waited: 1263).description
+        #expect(stalled.hasPrefix("The Mac stalled: a 90 s wait took 1263 s. "))
+        #expect(stalled.hasSuffix("did not answer \"Open\" within 90 seconds."))
+        #expect(OuroDuoRequests.Unanswered("Open", timeout: 90, waited: 95).description == "The posture driver did not answer \"Open\" within 90 seconds.")
+    }
+
     @Test func requestsAreNumberedFilesAnsweredByDoneFiles() throws {
         let dir = try scratch()
         var channel = OuroDuoRequests(directory: dir)

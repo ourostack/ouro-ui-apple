@@ -67,6 +67,12 @@ check "an assertion whose own words name a timeout" fail \
   "/x/T.swift:1: error: -[G testA] : failed - Failed to load: Timed out while waiting for the page"
 check "two causes on one line" retry "Failed to get list of active applications: Lost connection to testmanagerd"
 if [ "$(sh "$here/ci-ui-infra.sh" "$work/log" | wc -l)" -eq 1 ]; then echo "ok: one line of cause"; else echo "FAIL: more than one line of cause cuts the requeue mark off its warning"; failures=$((failures + 1)); fi
+M="/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed - The Mac stalled: a 90 s wait took 1263 s. The posture driver did not answer \"Open\" within 90 seconds."
+C="/x/FoldPostureTests.swift:33: error: -[FoldPostureTests testFold] : failed: caught error: \"The Mac stalled: a 90 s wait took 1263 s. The posture driver did not answer \"Open\" within 90 seconds.\""
+check "a Mac that stopped for 21 minutes, and the error that ends its test (#425)" retry "$M" "$C"
+check "the same next to a real assertion" fail "$M" "$E"
+check "a posture driver that didn't answer in time" fail \
+  "/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed - The posture driver did not answer \"Open\" within 90 seconds."
 check "a real assertion" fail "$E" "** TEST FAILED **"
 check "a run that passed" fail "** TEST SUCCEEDED **"
 # The watch itself: a command that goes quiet is stopped with 124 and the line above; one that finishes keeps its status.

@@ -23,8 +23,9 @@ name: Duo tour (reusable)
 #   try hinge.shot("cook-mode-tabletop")    // shots/cook-mode-tabletop.png, in the run's artifact
 #
 # A test that is skipped fails the run: a skip means the hinge never reached it, so nothing was folded.
-# It drives Device Hub's window on the billed xcode-27 runner, the only one with the iPhone Duo, so call it on main,
-# on releases and on demand, not on every pull request.
+# It drives Device Hub's window on the xcode-27 runner, the only one with the iPhone Duo. That runner costs a public
+# repository nothing; a private one pays for it out of its plan's minutes. Call it on main, and on the pull requests that
+# change what a person sees.
 on:
   workflow_call:
     inputs:
@@ -34,7 +35,7 @@ on:
       workspace: { description: "Path of the .xcworkspace, from the app's checkout. Give this or project.", type: string, default: "" }
       only-testing: { description: "The tests to run, as xcodebuild's -only-testing takes them, separated by spaces or new lines: Target, Target/Class or Target/Class/test.", type: string, required: true }
       configuration: { description: "Build configuration.", type: string, default: "Debug" }
-      prepare: { description: "Shell, run in the app's checkout before the build: generate the project, install what the build needs.", type: string, default: "" }
+      prepare: { description: "Shell, run in the app's checkout before the build: generate the project (xcodegen is there when the app has a project.yml), install what the build needs.", type: string, default: "" }
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
       test-environment: { description: "Lines of NAME=value the tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret: a caller's secrets do not reach here.", type: string, default: "" }
       after: { description: "Shell, run in the app's checkout after the tests whether they passed or not, with UDID (the Duo), HUB (ouro-devicehub) and DUO_DIR (the request folder, with shots/) set: take the store's pictures, or check what the tests left.", type: string, default: "" }
@@ -104,6 +105,11 @@ jobs:
         run: |
           set -eu
           python3 -I scripts/ci-simulator.py start ouro-duo-tour
+      # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
+      - name: XcodeGen, for a project made from project.yml
+        if: hashFiles('app/**/project.yml') != ''
+        working-directory: tooling
+        run: scripts/install-xcodegen.sh
       - name: Prepare the app
         if: inputs.prepare != ''
         working-directory: app

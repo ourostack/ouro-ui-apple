@@ -1,0 +1,39 @@
+name: Ouro Feel on our apps, every iPhone
+
+# Runs Ouro Feel's covered-content and cut-off-words checks on every current iPhone for the public apps that don't run
+# all six phones themselves, from their default branch. It checks them out read-only and opens nothing against them. An app is
+# here when its own organization is short of Macs; Poopalz, for one, runs all six on its own pull requests.
+# Two phones at a time, so it never takes the Macs a pull request is waiting for.
+on:
+  schedule: [{ cron: "17 9 * * 1" }]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency: { group: feel-apps, cancel-in-progress: false }
+
+jobs:
+  spoonjoy:
+    name: Spoonjoy
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Spoonjoy
+      app-repo: spoonjoy/spoonjoy-apple
+      app-ref: main
+      project: Spoonjoy.xcodeproj
+      scheme: Spoonjoy iOS
+      only-testing: SpoonjoyShoppingUITests/FeelUITests/testEveryScreenIsClearAndWhole
+      build-arguments: |
+        -configuration
+        BootstrapDebug
+      # It compiles only with Xcode 27.
+      runner: xcode-27
+      at-once: 2
+      tooling-ref: ${{ github.sha }}
+      # The fixture kitchen: a signed-in account with recipes and cookbooks, from the app's cache, with no network.
+      before-tests: |
+        mkdir -p "$RUNNER_TEMP/dd/Build" && ln -sfn "$PRODUCTS" "$RUNNER_TEMP/dd/Build/Products"
+        scripts/check-feel.sh "$UDID" "$RUNNER_TEMP/dd" --seed-only
+        for v in SPOONJOY_FEEL_CHECK=1 SPOONJOY_SCREENSHOT_AUTH=1 SPOONJOY_SCREENSHOT_RESTORE_CACHE_ONLY=1 SPOONJOY_SCREENSHOT_ACCOUNT_ID=chef_kitchen_capture; do echo "TEST_RUNNER_$v" >> "$GITHUB_ENV"; done

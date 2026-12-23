@@ -130,6 +130,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   `.github/workflows/feel-phones.yml`. Each primary screen runs `feel.clearOfChrome()` and `feel.wordsAreWhole()` there
   and, in the app's Duo tour, on the closed Duo's cover. A tour that only takes pictures checks nothing: Poopalz's
   photographed its own bug and passed (2026-12-22).
+  A public app whose own organization is short of Macs checks its smallest and newest phones on its pull requests, and
+  `.github/workflows/feel-apps.yml` here runs all six every week.
 - **A jank report is first a missing check.** Write the Feel check that would have caught it and see it fail; then the
   app's fix makes it pass. If no check covers the report, add one here, named for the invariant it holds rather than
   the bug, under the principle it serves (the guide's "Add a check": a `FeelCheck`, a judge in `OuroFeelCore` with a

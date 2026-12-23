@@ -1538,7 +1538,7 @@ struct RowsPage: View {
 
     var body: some View {
         List(rows, id: \.self) { row in
-            Text(row).font(.title2)
+            Text(row).font(.title2).accessibilityIdentifier("rows.row")
                 .padding(.vertical, bug ? 0 : 16)
                 .frame(minHeight: bug ? 60 : nil)
                 .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))

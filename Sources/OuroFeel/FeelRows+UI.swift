@@ -39,15 +39,10 @@ extension OuroFeel {
         return result
     }
 
-    /// What a person would call a row: its identifier, or the first words in it.
+    /// What a person would call a row: the first words in it. Its identifier is often one all the rows share.
     static func firstWords(_ node: any XCUIElementSnapshot) -> String {
-        let own = key(node)
-        if !own.isEmpty { return own }
-        for child in node.children {
-            let words = firstWords(child)
-            if !words.isEmpty { return words }
-        }
-        return ""
+        let own = said(node)
+        return own.isEmpty ? node.children.lazy.map(firstWords).first { !$0.isEmpty } ?? "" : own
     }
 }
 #endif

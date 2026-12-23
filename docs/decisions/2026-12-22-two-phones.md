@@ -45,7 +45,18 @@ the first run together.
    up, and waits for the load to fall under 10 per core. Without an app, that left the load at 10 after 5 minutes, against 381
    [with the jobs left on](https://github.com/ourostack/ouro-ui-apple/actions/runs/51250816441). The first
    [three walks](https://github.com/ourostack/ouro-ui-apple/actions/runs/51259125729) with it passed, each starting its
-   tests at about 29. If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
+   tests at about 29, and took 18 to 26 minutes. Two things made up most of that
+   ([#388](https://github.com/ourostack/ouro-ui-apple/issues/388)). The load is an average that fades, so it stays over the
+   limit for more than 2 minutes after the work has ended; the walk now works out how many threads are waiting at that moment, and
+   does so after both phones, not before phone B as well, which
+   [saved nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51297938291). It must be low twice in a row, since
+   one count can catch a lull. And the push daemon, which can't get a certificate on a virtual machine, retries without a
+   pause: [without it](https://github.com/ourostack/ouro-ui-apple/actions/runs/51303712133) a simulator logged about 13,000
+   lines a minute instead of 130,000. No push can arrive there, so a hosted walk removes the daemon too, unless
+   `keep-jobs` names it. The app isn't told: with the daemon it got neither a token nor an error in 180 s, and without it neither
+   in the 4 s the fixture was watched after Allow. The first
+   [three walks](https://github.com/ourostack/ouro-ui-apple/actions/runs/51311425321) with both changes took 12 to 17 minutes.
+   If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
    [does nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464), and removing the jobs earlier or
    copying a quiet phone, which were [no clear gain](https://github.com/ourostack/ouro-ui-apple/actions/runs/51256592073).
    Prior art: [Gatefold's CI](https://github.com/ourostack/gatefold/blob/main/scripts/ci-simulator.py) removes them the same way.
@@ -65,7 +76,7 @@ the first run together.
   SpringBoard. This reads the banner the same way, but Mussel's push is a local one, so it can't show that APNs delivers.
 - **Watch:** [Apple Developer Forums 796868](https://developer.apple.com/forums/thread/796868) and
   [actions/runner-images#12747](https://github.com/actions/runner-images/issues/12747) report the same missing token on
-  hosted arm64 runners. GitHub closed the second as an external problem for Apple to fix. If Apple does, let the hosted walk take pushes.
+  hosted arm64 runners. GitHub closed the second as an external problem for Apple to fix. If Apple does, let the hosted walk take pushes, and keep the push daemon there.
 - **Ignore:** `xcrun simctl push` puts a payload on a simulator without APNs, so it passes when the app has no token,
   which is the bug this exists to catch.
 - **Ignore:** [Appium's XCUITest driver](https://github.com/appium/appium-xcuitest-driver) is another way to drive

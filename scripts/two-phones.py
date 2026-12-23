@@ -7,8 +7,8 @@
     python3 -I scripts/two-phones.py --selftest
 
 It builds the tests once, starts the backend and waits for it to answer, then boots one simulator at a time, each once the
-Mac has settled. A Mac that stays busy stops the walk, except a GitHub-hosted runner, where the walk is all there is to
-wait for. Then it runs both tests together. The backend command must keep running: if it ends, the walk stops at once. Each run reads its phone (OURO_PHONE, A or B) and the folder they share
+Mac has settled. A Mac that stays busy stops the walk. A GitHub-hosted runner, where the walk is all there is to wait for,
+settles once, after both, and goes on after 10 minutes. Then it runs both tests together. The backend command must keep running: if it ends, the walk stops at once. Each run reads its phone (OURO_PHONE, A or B) and the folder they share
 (OURO_PHONES_DIR) through OuroPhone (OuroHXTesting).
 
 It passes only when both tests ran and passed. A test that failed, was skipped or never ran fails the walk, and so does a
@@ -32,8 +32,9 @@ as OURO_BACKEND_PORT and OURO_BACKEND_PORT_2 (OuroPhone.backendPort and backendP
 walk then stops if something already answers there.
 
 On a GitHub-hosted runner it removes the jobs a new iPhone runs on its first day (indexing, photo analysis, widgets, Siri and
-the like: FIRST_BOOT_JOBS) once each simulator is up, since two of them overload its 3 cores for longer than the tests take.
---keep-job com.apple.chronod keeps one the app needs, here for its widgets. Anywhere else every job stays. If the tests still
+the like: FIRST_BOOT_JOBS) once each simulator is up, since two of them overload its 3 cores for longer than the tests take. The push daemon, com.apple.apsd, goes too: no push
+can arrive on a virtual machine, and there it retries without a pause. --keep-job com.apple.chronod keeps one the app needs,
+here for its widgets. Anywhere else every job stays. If the tests still
 start on an overloaded Mac, the result says so.
 
 --boot-command (or OURO_SIM_BOOT) names a program that boots a simulator in place of `simctl boot`, for a Mac with rules
@@ -59,6 +60,7 @@ import contextlib
 import importlib.util
 import io
 import json
+import math
 import os
 import plistlib
 import re
@@ -91,11 +93,13 @@ PUSH_PROCESSES = ("SpringBoard", "apsd", "usernotificationsd")
 NOT_NOW_PAUSE = 30
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10
-# With their first-boot jobs removed, two new simulators took a hosted runner, which has 3 cores, 194 to 336 s to get from a
-# load of about 420 to under 30 (run 51259125729, #388). With the jobs left on it was at 381 after 300 s (run 51250816441).
+# A guard, not the usual wait: with the jobs below gone, a hosted runner took 41, 69 and 142 s to settle (run 51311425321, #388).
 HOSTED_SETTLE_LIMIT = 600
+# On a virtual machine the push daemon can't get the certificate it needs, so it retries without a pause. Without it a
+# simulator logged about 13,000 lines a minute instead of 130,000 (run 51303712133). No push can arrive there either way.
+PUSH_DAEMON = "com.apple.apsd"
 # What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk looks at any of it. Never put a job
-# here that a push banner or a test needs: apsd, SpringBoard, usernotificationsd, testmanagerd.
+# here that a test needs: SpringBoard, usernotificationsd, testmanagerd.
 FIRST_BOOT_JOBS = ["com.apple." + job for job in """PosterBoard chronod knowledgeconstructiond amsengagementd mediaanalysisd
     mediaanalysisd.service photoanalysisd searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd
     suggestd siriactionsd siriknowledged contacts.postersyncd assetsd.nebulad cloudphotod managedassetsd homed weatherd triald
@@ -245,30 +249,50 @@ def pause(seconds):
     time.sleep(seconds)
 
 
-def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=pause, alone=None, limit=None):
-    """Waits until the Mac's 1-minute load is low enough to add to. Going on regardless slows every session on it, and the
-    test runners then time out before any test runs. On a hosted runner nobody else is slowed, so it goes on after a while.
-    Returns the load it went on at."""
+def waiting(load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=pause):
+    """How many threads want a core right now, over about 15 s. The 1-minute load can't say: it is an average that fades, so
+    after a load of 400 it reads over 30 for more than 2 minutes on an idle Mac. macOS updates it every 5 s as
+    load = load * k + threads * (1 - k), with k = e^(-5/60), so two readings give the threads between them. A Mac that sleeps
+    seconds past an update before the first reading can still miscount the updates by one, so settle() asks twice."""
+    k, first, start = math.exp(-5 / 60), load(), clock()
+    while load() == first and clock() - start < 6:
+        nap(0.25)  # up to the next update, so the time between the readings is whole updates
+    first, start = load(), clock()
+    nap(15.5)
+    faded = k ** int((clock() - start) // 5)  # whole updates only: a late wake-up at 18 s has still seen 3
+    return max(0.0, (load() - first * faded) / (1 - faded))
+
+
+def settle(when, load=None, clock=time.monotonic, nap=pause, alone=None, limit=None):
+    """Waits until the Mac is quiet enough to add to. Going on regardless slows every session on it, and the test runners then
+    time out before any test runs. A shared Mac goes by its 1-minute load, which also covers what others did a moment ago. A
+    hosted runner goes by the threads waiting now, low twice in a row, since one count can catch a lull: 26, then 114 and 229
+    (run 51297938291). Nobody else is slowed there, so it goes on after a while.
+    Returns the number it went on at."""
     alone = sim.alone_on_this_mac() if alone is None else alone
     limit = (HOSTED_SETTLE_LIMIT if alone else SETTLE_LIMIT) if limit is None else limit
+    load = load or (waiting if alone else lambda: os.getloadavg()[0])
     most, start, first = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1), clock(), load()
-    now = first
-    while now >= most and clock() - start < limit:
+    now, needed = first, 2 if alone else 1
+    low = int(now < most)
+    while low < needed and clock() - start < limit:
         nap(5)
         now = load()
-    print(f"Load {when}: {first:.0f}, then {now:.0f} after {clock() - start:.0f} s (settled is under {most})", flush=True)
+        low = low + 1 if now < most else 0
+    print(f"{'Threads waiting' if alone else 'Load'} {when}: {first:.0f}, then {now:.0f} after {clock() - start:.0f} s (settled is under {most})", flush=True)
     if now >= most and not alone:
         raise Problem(f"this Mac is too busy {when}: its 1-minute load is {now:.0f}, and stayed at {most} or more for "
                       f"{limit:.0f} s. No test ran. Try again when it is quiet")
     return now
 
 
-def overloaded(load, cores=None):
-    """What a walk's result says when its tests started on a Mac this busy. None when it wasn't."""
+def overloaded(now, cores=None):
+    """What a walk's result says when its tests started on a hosted runner this busy. None when it wasn't: any other Mac this
+    busy stopped the walk."""
     cores = cores or os.cpu_count() or 1
-    if load < SETTLED_LOAD_PER_CORE * cores:
+    if now < SETTLED_LOAD_PER_CORE * cores:
         return None
-    return f"the tests started on an overloaded Mac: its 1-minute load was {load:.0f}, on {cores} cores"
+    return f"the tests started on an overloaded Mac: {now:.0f} threads were waiting for its {cores} cores"
 
 
 def boot(udid, command, log):
@@ -335,11 +359,12 @@ def job_files(udid):
 
 
 def quiet(phone, udid, keep=(), ask=ask, files=job_files, clock=time.monotonic):
-    """Removes a new simulator's first-boot jobs, on a hosted runner only: nobody else uses that Mac, and it is thrown away.
+    """Removes a new simulator's first-boot jobs and push daemon, on a hosted runner only: nobody else uses that Mac, it is
+    thrown away, and `--push` never runs there.
     `simctl boot --disabledJob` is accepted and does nothing. One bootout takes every job with a file at once, where removing
     them one by one takes seconds each. Its exit code says nothing (113 with every job gone), so launchd's own list decides.
     A job that stays costs time, not the walk."""
-    start, wanted, known = clock(), [job for job in FIRST_BOOT_JOBS if job not in keep], files(udid)
+    start, wanted, known = clock(), [job for job in [PUSH_DAEMON, *FIRST_BOOT_JOBS] if job not in keep], files(udid)
 
     def running():
         listed = ask(udid, "launchctl", "list")
@@ -357,16 +382,20 @@ def quiet(phone, udid, keep=(), ask=ask, files=job_files, clock=time.monotonic):
 
 
 def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic, keep=(), alone=None):
-    """Returns the load the tests start at."""
+    """Returns how busy the Mac is when the tests start. A hosted runner is asked once, after the last phone: waiting before
+    phone B too made no walk quicker or steadier (run 51297938291, #388)."""
     alone = sim.alone_on_this_mac() if alone is None else alone
-    now = settle("to boot a simulator")
+    now = 0 if alone else settle("to boot a simulator")
     patience = 0
     for phone in names:
+        began = clock()
         boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience)
         ready = clock()
+        print(f"Phone {phone}: booted in {ready - began:.0f} s", flush=True)
         if alone:
             quiet(phone, udids[phone], keep)
-        now = settle(f"after booting phone {phone}")
+        if not alone or phone == list(names)[-1]:
+            now = settle(f"after booting phone {phone}")
         patience = max(0, SETTLE_LIMIT - (clock() - ready))
     return now
 
@@ -600,7 +629,9 @@ def walk(args):
     udids = {}
     end_on_signals()
     try:
+        began = time.monotonic()
         xctestrun = build(args, out, derived)
+        print(f"Built the app and its tests in {time.monotonic() - began:.0f} s", flush=True)
         if args.push:
             check_push_entitlement(derived)
         ports = free_ports()
@@ -1041,14 +1072,54 @@ def check_settling():
     settle("on a hosted runner", lambda: busy, clock, nap, alone=True)
     assert now[0] == HOSTED_SETTLE_LIMIT, "a hosted runner goes on after a while"
     assert settle("on a hosted runner", lambda: 615, clock, nap, alone=True, limit=0) == 615, "the result needs the load it went on at"
-    assert "615, on 3 cores" in overloaded(615, 3) and overloaded(29, 3) is None
+    assert "615 threads were waiting for its 3 cores" in overloaded(615, 3) and overloaded(29, 3) is None
+
+
+def check_settling_on_a_hosted_runner():
+    now, counts = [0.0], iter([12, 114, 26, 24, 999])
+    clock, nap = (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
+    cores = os.cpu_count() or 1
+    scaled = lambda: next(counts) * cores / 3  # as counted on 3 cores, where settled is under 30
+    assert round(settle("after a lull", scaled, clock, nap, alone=True) * 3 / cores) == 24, "one low count can be a lull, so it takes two in a row"
+    real = waiting, os.getloadavg, sim.alone_on_this_mac
+    try:
+        globals()["waiting"], os.getloadavg = lambda: 1.0, lambda: (2.0, 0, 0)
+        for alone, number in ((True, 1.0), (False, 2.0)):
+            sim.alone_on_this_mac = lambda: alone
+            assert settle("by default", nap=nap, clock=clock) == number, "a hosted runner counts threads, and any other Mac goes by its load"
+    finally:
+        globals()["waiting"], os.getloadavg, sim.alone_on_this_mac = real
+
+
+def check_waiting():
+    """The count comes from the kernel's own sum, so it falls at once when the work ends, where the load fades."""
+    now, load, threads = [2.0], [400.0], [0]
+
+    def nap(seconds):
+        for _ in range(round(seconds * 4)):
+            now[0] += 0.25
+            if now[0] % 5 == 0:
+                load[0] = load[0] * math.exp(-5 / 60) + threads[0] * (1 - math.exp(-5 / 60))
+
+    def count():
+        return waiting(lambda: load[0], lambda: now[0], nap)
+
+    assert count() < 1 and load[0] > 250, "an idle Mac reads as idle while its load is still in the hundreds"
+    threads[0] = 200
+    nap(5)
+    assert 195 < count() < 205, "a busy one reads as busy"
+    load[0] = 400.0
+    late = waiting(lambda: load[0], lambda: now[0], lambda seconds: nap(seconds + 2.5 if seconds > 1 else seconds))
+    assert 195 < late < 205, f"a late wake-up counts only the updates there were: {late}"
+    threads[0], load[0] = 7, 7.0
+    assert round(waiting(lambda: 7.0, lambda: now[0], nap)) == 7, "a load that never moves is the count"
 
 
 def check_quiet():
-    """The jobs go on a hosted runner alone, after each boot and before the wait, and nothing a push or a test needs is among them."""
-    for needed in ("apsd", "SpringBoard", "usernotificationsd", "testmanagerd", "backboardd", "installd"):
+    """The jobs go on a hosted runner alone, after each boot and before the one wait, and nothing a test needs is among them."""
+    for needed in ("SpringBoard", "usernotificationsd", "testmanagerd", "backboardd", "installd"):
         assert not [job for job in FIRST_BOOT_JOBS if job.lower() in (f"com.apple.{needed}".lower(), f"com.apple.mobile.{needed}".lower())], needed
-    asked, up = [], set(FIRST_BOOT_JOBS) | {"com.apple.apsd"}
+    asked, up = [], set(FIRST_BOOT_JOBS) | {PUSH_DAEMON, "com.apple.SpringBoard"}
     files = {job: f"/x/{job}.plist" for job in up if job != "com.apple.PosterBoard"}
 
     def phone(udid, *what, limit=0, stuck=()):
@@ -1065,8 +1136,11 @@ def check_quiet():
             quiet("A", "a", files=lambda udid: files, **more)
         return text.getvalue()
 
-    assert "still running: none" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.apsd", "com.apple.chronod"}, up
+    assert "still running: none" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.SpringBoard", "com.apple.chronod"}, up
     assert [what[1] for what in asked] == ["bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
+    up.add(PUSH_DAEMON)
+    assert "still running: none" in said(ask=phone, keep=[PUSH_DAEMON]) and PUSH_DAEMON in up, "an app can keep the push daemon"
+    up.discard(PUSH_DAEMON)
     up.add("com.apple.homed")
     assert "still running: com.apple.homed" in said(ask=lambda *a, **k: phone(*a, stuck=["com.apple.homed"], **k)), "a job that stays is named"
     assert "nobody knows" in said(ask=lambda *a, **k: None), "no answer is not success"
@@ -1076,10 +1150,10 @@ def check_quiet():
                      boot_phone=lambda phone, name, udids, *a: (did.append("boot " + phone), udids.update({phone: phone + "2"})))
     try:
         boot_one_by_one({"A": "a", "B": "b"}, {}, keep=["k"], alone=True)
-        assert did == ["settle", "boot A", "quiet A2 ['k']", "settle", "boot B", "quiet B2 ['k']", "settle"], did
+        assert did == ["boot A", "quiet A2 ['k']", "boot B", "quiet B2 ['k']", "settle"], did
         did.clear()
-        boot_one_by_one({"A": "a"}, {}, alone=False)
-        assert did == ["settle", "boot A", "settle"], "someone's own Mac keeps its simulators whole"
+        boot_one_by_one({"A": "a", "B": "b"}, {}, alone=False)
+        assert did == ["settle", "boot A", "settle", "boot B", "settle"], "someone's own Mac keeps its simulators whole"
     finally:
         globals().update(real)
 
@@ -1096,6 +1170,7 @@ def check_the_result_says_overloaded():
 
 
 def selftest():
+    sim.alone_on_this_mac = lambda: False  # CI runs this on a hosted runner; the checks of one say so themselves
     os.environ.pop("OURO_SIM_BOOT", None)
     check_settling()
     ok = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}
@@ -1105,6 +1180,8 @@ def selftest():
     assert "skipped" in verdict({**ok, "skippedTests": 1}), "one skip fails, even beside a pass"
     assert verdict({"failedTests": 1, "testFailures": [{"failureText": "no push"}]}) == "failed: no push"
     os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    check_settling_on_a_hosted_runner()
+    check_waiting()
     check_the_result_says_overloaded()
     check_quiet()
     globals()["quiet"] = lambda *a: None  # the walks below are made up, and CI runs this on a hosted runner

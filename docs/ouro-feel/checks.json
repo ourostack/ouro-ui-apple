@@ -143,7 +143,7 @@
           "calls" : [
             "feel.clearOfChrome(ignoring:poses:)"
           ],
-          "good" : "No words and no control sit under the clock, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself.",
+          "good" : "No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself.",
           "name" : "content keeps clear of the chrome"
         },
         {
@@ -152,6 +152,20 @@
           ],
           "good" : "No text on screen is cut short with an ellipsis its own words don't have.",
           "name" : "words are whole"
+        },
+        {
+          "calls" : [
+            "feel.rowsKeepRhythm(prefix:)"
+          ],
+          "good" : "From one row's words to the next is the same distance all the way down a list, whether they wrap or not.",
+          "name" : "rows keep one rhythm"
+        },
+        {
+          "calls" : [
+            "feel.sentWordsShow(_:within:)"
+          ],
+          "good" : "Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room.",
+          "name" : "what you send shows"
         }
       ],
       "id" : "canvas",

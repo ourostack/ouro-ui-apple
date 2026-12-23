@@ -27,15 +27,19 @@ extension OuroFeel {
         return result
     }
 
+    /// The app's window as it is drawn now.
+    func picture() -> CGImage? {
+        #if os(macOS)
+        app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        #else
+        app.screenshot().image.cgImage
+        #endif
+    }
+
     /// The lines of words in a picture of the app, each with its frame in the app's points; none when it can't be read,
     /// which the check reports as "could not check".
     func readLines(window: CGRect) -> [FeelReadLine] {
-        #if os(macOS)
-        let picture = app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        #else
-        let picture = app.screenshot().image.cgImage
-        #endif
-        guard let picture, window.width > 0, window.height > 0 else { return [] }
+        guard let picture = picture(), window.width > 0, window.height > 0 else { return [] }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         // Correction rewrites a cut word into a whole one, which is the very thing looked for.

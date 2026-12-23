@@ -78,8 +78,11 @@ extension OuroFeel {
                 }
                 return
             }
+            // Not `across || (isScroll && sideways(node))`: a closure that captures the snapshot fails a Release build
+            // ("sending 'node' risks causing data races"), and `&&` and `||` take their right side as one.
+            let goesAcross = isScroll ? sideways(node) : false
             for child in node.children {
-                walk(child, scroll: scroll ?? (isScroll ? frame : nil), across: across || (isScroll && sideways(node)))
+                walk(child, scroll: scroll ?? (isScroll ? frame : nil), across: across || goesAcross)
             }
         }
         // The app's own window only: the keyboard's and other helper windows lie over the whole screen.
@@ -134,8 +137,8 @@ extension OuroFeel {
     static func parts(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
         var found: CGRect?
         func walk(_ node: any XCUIElementSnapshot) {
-            let type = node.elementType, frame = node.frame, children = node.children
-            if type == .staticText || type == .image || children.isEmpty, !frame.isEmpty,
+            let type = node.elementType, frame = node.frame, children = node.children, isLeaf = children.isEmpty
+            if type == .staticText || type == .image || isLeaf, !frame.isEmpty,
                frame.width * frame.height < window.width * window.height * 0.1 {
                 found = found?.union(frame) ?? frame
             }

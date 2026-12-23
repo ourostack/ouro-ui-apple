@@ -18,10 +18,19 @@ extension OuroFeel {
     /// Name in `ignoring`, by identifier or label, a control meant to float over what scrolls (a reader's glass
     /// buttons), and judge it with ``chromeFloats(_:over:content:toEnd:poses:)`` instead.
     ///
-    /// Over a panel that is meant to cover the page (a reader's text settings), name the panel in `on`, by identifier: what
-    /// is on it is judged, against the clock, the bars and the controls that float over the panel's own scroll view, and
-    /// the page behind it is not. A panel that isn't on screen is "could not check", which fails.
-    public func clearOfChrome(on panel: String? = nil, ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
+    /// Over a panel that is meant to cover the page, use ``clearOfChrome(on:ignoring:poses:)``.
+    public func clearOfChrome(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
+        clearOfChrome(onPanel: nil, ignoring: ignoring, poses: poses)
+    }
+
+    /// ``clearOfChrome(ignoring:poses:)`` for a panel that is meant to cover the page (a reader's text settings), named by
+    /// identifier: what is on it is judged, against the clock, the bars and the controls that float over the panel's own
+    /// scroll view, and the page behind it is not. A panel that isn't on screen is "could not check", which fails.
+    public func clearOfChrome(on panel: String, ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
+        clearOfChrome(onPanel: panel, ignoring: ignoring, poses: poses)
+    }
+
+    private func clearOfChrome(onPanel panel: String?, ignoring: [String], poses: [FeelPose]) -> FeelResult {
         var results: [FeelResult] = []
         for pose in poses {
             pose.apply(self)

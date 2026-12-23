@@ -105,6 +105,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     }
 
     private func placeBookSheet() {
+        if isPresented { OuroBookSheetFault.report(modifier: ".ouroFoldSheet", posture: posture, insideReader: bookSheets != nil) }
         guard let bookSheets else { return }
         let was = bookSheets.holds(bookSheet)
         if isPresented, onBookPage { bookSheets.show(bookSheet) } else { bookSheets.hide(bookSheet) }

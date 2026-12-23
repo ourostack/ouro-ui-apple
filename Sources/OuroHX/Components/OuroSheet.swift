@@ -267,6 +267,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     /// Shows the sheet on its page of the book, or takes it away; when it closes there, focus goes back to what
     /// opened it, as after a system sheet.
     private func placeBookSheet() {
+        if shown { OuroBookSheetFault.report(modifier: ".ouroSheet", posture: posture, insideReader: bookSheets != nil) }
         guard let bookSheets else { return }
         let was = bookSheets.holds(bookSheet)
         if shown, onBookPage { bookSheets.show(bookSheet) } else { bookSheets.hide(bookSheet) }

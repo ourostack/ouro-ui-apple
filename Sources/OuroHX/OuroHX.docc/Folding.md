@@ -35,7 +35,9 @@ follow the fold:
   draws the sheet itself: the same header, close button and actions, floating 8 points in from the page's edges, no
   taller than the page (``OuroSheetMetrics/bookHeight(_:fitted:page:)``), with only that page dimmed. A tap on the
   dimmed page, Close or Escape closes it; it has no grabber and does not drag. Closed or on one page it is a system
-  sheet with its own detents. The sheet must be inside the ``OuroFoldReader`` for any of this.
+  sheet with its own detents. The sheet must be inside the ``OuroFoldReader`` for any of this: an app that works
+  out the posture itself and only sets `\.ouroFoldPosture` to a book gets a system sheet across the fold, and the
+  kit logs a fault that says so each time such a sheet opens. The same goes for a sheet of your own, below.
 - **A sheet of your own.** `.ouroFoldSheet(isPresented:)` and `.ouroFoldSheet(item:)` take the place of SwiftUI's
   `.sheet` for a sheet with its own header and actions: a system sheet everywhere but in a book, where it rests on
   the page that opened it, at the page's height less 8 points above and below, on the theme's sheet surface (or the

@@ -41,8 +41,8 @@ extension OuroFeel {
     /// Where the system places the words.
     static let systemPlaced: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar, .statusBar, .keyboard, .menu, .menuBar, .touchBar]
 
-    func words(ignoring: Set<String>) -> (window: CGRect, words: [FeelElement], labels: [String]) {
-        guard let root = try? app.snapshot() else { return (.zero, [], []) }
+    func words(on panel: String? = nil, ignoring: Set<String>) -> (window: CGRect, words: [FeelElement], labels: [String], found: Bool) {
+        guard let root = try? app.snapshot() else { return (.zero, [], [], false) }
         let window = Self.mainWindow(root)
         var found: [FeelElement] = [], labels: [String] = []
         func walk(_ node: any XCUIElementSnapshot, across: Bool) {
@@ -55,8 +55,13 @@ extension OuroFeel {
             let inner = Self.scrollTypes.contains(type) ? Self.sideways(node) : across
             for child in node.children { walk(child, across: inner) }
         }
-        walk(root, across: false)
-        return (window, found, labels)
+        if let panel {
+            guard let on = Self.named(panel, in: root) else { return (window, [], [], false) }
+            walk(on, across: false)
+        } else {
+            walk(root, across: false)
+        }
+        return (window, found, labels, true)
     }
 }
 #endif

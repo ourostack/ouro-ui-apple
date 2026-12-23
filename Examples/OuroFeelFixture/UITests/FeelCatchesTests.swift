@@ -948,6 +948,38 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A panel that covers the page is judged for what is on it, and the page behind it is not. The bug's Done floats over
+    /// the panel's own heading, and its name is cut short. Unnamed, the panel reads as buttons over the page, and a panel
+    /// that isn't there is never a pass.
+    func testAPanelIsJudgedAndNotThePageBehindIt() {
+        both("panel") { app, feel in
+            _ = app.staticTexts["panel.heading"].waitForExistence(timeout: 10)
+            let result = feel.clearOfChrome(on: "panel")
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("\"panel.heading\" is under the floating control \"panel.done\"") }, result.text)
+            } else {
+                XCTAssertFalse(feel.clearOfChrome().passed, "the page behind the panel should be judged when no panel is named")
+                let missing = feel.clearOfChrome(on: "no such panel")
+                XCTAssertFalse(missing.passed, missing.text)
+                XCTAssertTrue(missing.text.contains("\"no such panel\" was not on screen"), missing.text)
+            }
+            XCTAssertFalse(result.text.contains("of the page behind the panel"), result.text)
+            return (result, nil)
+        }
+        both("panel") { app, feel in
+            _ = app.staticTexts["panel.heading"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreWhole(on: "panel")
+            if isBugBuild(app) {
+                XCTAssertEqual(result.detections.count, 1, result.text)
+                XCTAssertTrue(result.detections.first?.what.contains("\"panel.name\" is cut short") == true, result.text)
+            } else {
+                XCTAssertFalse(feel.wordsAreWhole().passed, "the page behind the panel should be judged when no panel is named")
+                XCTAssertFalse(feel.wordsAreWhole(on: "no such panel").passed)
+            }
+            return (result, nil)
+        }
+    }
+
     /// Words are whole: the bug's name ends in an ellipsis; "Warming up…" has its own in both.
     func testWordsAreWhole() {
         both("whole") { app, feel in

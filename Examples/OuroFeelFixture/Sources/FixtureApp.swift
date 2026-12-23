@@ -46,6 +46,7 @@ struct FixtureApp: App {
             case "margins": MarginsPage()
             case "words": WordsPage()
             case "clear": ClearPage()
+            case "panel": PanelPage()
             case "whole": WholePage()
             case "rows": RowsPage()
             case "sent": SentPage()
@@ -1536,6 +1537,49 @@ struct ClearPage: View {
 
     private var add: some View {
         Button("Add a pal", systemImage: "plus") {}.labelStyle(.iconOnly).accessibilityIdentifier("clear.add")
+    }
+}
+
+/// A panel that is meant to cover the page, as a reader's text settings cover the book. Its buttons lie over the page's
+/// words, and one of those words is cut short, in both builds: neither is a fault. The bug is on the panel itself: its
+/// Done floats over its own heading, and its longest name is held to one line.
+struct PanelPage: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("A page's first line, far too long for the width it has been given here").lineLimit(1)
+                    .frame(width: 200, height: 40, alignment: .leading)
+                ForEach(1...40, id: \.self) { Text("Line \($0) of the page behind the panel").frame(height: 40) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+        .overlay(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 12) {
+                if !bug { done.frame(maxWidth: .infinity, alignment: .trailing) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Your page and its letters").font(.headline).accessibilityIdentifier("panel.heading")
+                        Text("Bartholomew Longfellow the Third").font(.title2).lineLimit(bug ? 1 : nil)
+                            .frame(width: 200, alignment: .leading).accessibilityIdentifier("panel.name")
+                        Button("Larger letters") {}.frame(height: 44)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .overlay(alignment: .topLeading) { if bug { done } }
+            }
+            .padding(20)
+            .frame(height: 320)
+            .background(.background, in: .rect(cornerRadius: 24))
+            .shadow(radius: 8)
+            .padding(16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("panel")
+        }
+    }
+
+    private var done: some View {
+        Button("Done") {}.frame(width: 88, height: 44).background(.orange, in: Capsule()).accessibilityIdentifier("panel.done")
     }
 }
 

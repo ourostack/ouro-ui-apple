@@ -649,7 +649,8 @@ clock and battery's own frames from SpringBoard, wherever the device draws them;
 controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
 
 Content in a scroll view may pass under a bar that runs across the window (80% of its width or more), and under nothing
-else, because beside a rail or a button it doesn't come out the other side. A row's words can keep clear of the tabs
+else, because beside a rail or a button it doesn't come out the other side. Floating controls side by side (24 pt apart
+or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
 while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
 chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient
 there passes. A status area that is there but can't be placed is "could not check", which fails; hidden, it is a note.

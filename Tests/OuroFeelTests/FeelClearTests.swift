@@ -49,6 +49,20 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!FeelClear.check(content: fixed, chrome: bars, window: phone, pose: "portrait").passed)
     }
 
+    /// Spoonjoy's Search tab on an iPhone 17e with the keyboard up (2026-12-23): results scroll behind the field and its Close.
+    @Test func aSearchFieldAndItsCloseAreOneBar() {
+        let window = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let field = FeelChrome(kind: .floating, key: "Search", frame: CGRect(x: 8, y: 460, width: 318, height: 48))
+        let close = FeelChrome(kind: .floating, key: "Close", frame: CGRect(x: 334, y: 460, width: 48, height: 48))
+        let result = [row("search.result", y: 462, width: 350, scroll: window)]
+        #expect(FeelClear.check(content: result, chrome: [field, close], window: window, pose: "p").passed)
+        #expect(!FeelClear.check(content: [row("fixed", y: 462, width: 350, scroll: nil)], chrome: [field, close], window: window, pose: "p").passed)
+        // Alone, or with another button at the far edge, it still covers the row for good.
+        #expect(!FeelClear.check(content: result, chrome: [close], window: window, pose: "p").passed)
+        let back = FeelChrome(kind: .floating, key: "Back", frame: CGRect(x: 8, y: 460, width: 48, height: 48))
+        #expect(!FeelClear.check(content: result, chrome: [back, close], window: window, pose: "p").passed)
+    }
+
     @Test func aFloatingButtonUnderTheClockFails() {
         let close = FeelChrome(kind: .floating, key: "close", frame: CGRect(x: 400, y: 90, width: 44, height: 44))
         let result = FeelClear.check(content: [row("a", y: 300, width: 300)], chrome: [clock, close], window: cover, pose: "closed")

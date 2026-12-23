@@ -473,6 +473,8 @@ folder that git ignores. Each test holds one phone (`OuroPhone`, in `OuroHXTesti
 
 ```swift
 let phone = try OuroPhone(self)
+try phone.type("Jordan", into: app.textFields["name"])
+try phone.tap(app.buttons["save"])                // waits until it holds still: a sliding screen drops taps
 try phone.allowNotifications()                    // presses Allow on the system's prompt
 try phone.post("invite", code)                    // phone B reads it: try phone.wait(for: "invite")
 if phone.getsPushes {                             // false on a hosted runner
@@ -480,6 +482,10 @@ if phone.getsPushes {                             // false on a hosted runner
     try phone.waitForPush(containing: "said yes").tap()
 }
 ```
+
+iOS drops a tap that comes while a screen or sheet is still moving, so use `phone.tap`, `phone.focus` and `phone.type`
+rather than XCUITest's own. For what can drop even a tap on a still screen, such as the share sheet, say what the tap should
+do: `phone.tap(copy) { copy.waitForNonExistence(timeout: 5) }` taps until that is so.
 
 Every walk picks two free ports, so two at once never share a backend: the backend command gets `OURO_BACKEND_PORT` and
 `OURO_BACKEND_PORT_2`, `--backend-url` may name them, and a test reads `phone.backendPort` and `phone.backendPort2`. Keep

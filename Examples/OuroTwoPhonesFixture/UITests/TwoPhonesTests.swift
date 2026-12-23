@@ -13,7 +13,7 @@ final class TwoPhonesTests: XCTestCase {
         let port = try XCTUnwrap(phone.backendPort)
         let app = XCUIApplication()
         app.launch()
-        app.buttons["notify"].tap()
+        try phone.tap(app.buttons["notify"], "notify")
         try phone.allowNotifications()
         try phone.post("hello", phone.role.rawValue)
         XCTAssertEqual(try phone.wait(for: "hello"), phone.role.other.rawValue)

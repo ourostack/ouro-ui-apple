@@ -19,6 +19,7 @@ Test helpers for apps that use Ouro HX: snapshots, accessibility audits, core's 
   `swift run ouro-devicehub serve "$DIR"` and the test gets `TEST_RUNNER_OURO_DUO_POSTURE_DIR=$DIR`.
 - `OuroPhone` (iOS) is one phone of a two-phone walk: two UI tests run at once on two simulators, allow notifications,
   and, on a physical Mac, wait for the real push the other caused. ``OuroPhoneSignals`` is how they tell each other what happened.
+  Its `tap`, `focus` and `type` wait until a control holds still, since iOS drops taps on a moving screen.
   `scripts/two-phones.py` runs both.
 
 Credit: the Duo request files are Spoonjoy's `DuoHinge`; `ouro-devicehub` is the `devicehub.swift` that Spoonjoy and

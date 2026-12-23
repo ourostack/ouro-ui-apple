@@ -58,7 +58,66 @@ public final class OuroPhone {
             throw Failure("The notification prompt never came up on phone \(role.rawValue).")
         }
         shot("notification-prompt")
-        allow.tap()
+        try tap(allow, "Allow", timeout: timeout) { allow.waitForNonExistence(timeout: 5) }
+    }
+
+    /// Waits until `element` can be tapped and has stopped moving. A tap on a screen still sliding in lands where the thing
+    /// was, not where it is.
+    public func settle(_ element: XCUIElement, _ name: String? = nil, timeout: TimeInterval = 60) throws {
+        guard holdsStill(element, timeout) else { throw neverStill(element, name, timeout) }
+    }
+
+    /// Taps `element` once it is enabled and holds still. `name` is what a failure calls it.
+    public func tap(_ element: XCUIElement, _ name: String? = nil, timeout: TimeInterval = 60) throws {
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isEnabled == true"), object: element)
+        guard XCTWaiter().wait(for: [ready], timeout: timeout) == .completed else {
+            shot("not-ready")
+            throw Failure("\(name ?? "\(element)") never came up, enabled, on phone \(role.rawValue).")
+        }
+        try settle(element, name, timeout: timeout)
+        element.tap()
+    }
+
+    /// Taps `element` until `worked` says so, for what can drop a tap even when it holds still, such as iOS's share sheet.
+    /// `worked` should wait a few seconds for the change, so that a slow screen isn't tapped twice.
+    public func tap(_ element: XCUIElement, _ name: String? = nil, timeout: TimeInterval = 60, until worked: () -> Bool) throws {
+        switch OuroPhoneTaps.tap(within: timeout, still: { holdsStill(element, $0) }, tap: { element.tap() }, worked: worked) {
+        case .worked: return
+        case .neverStill: throw neverStill(element, name, timeout)
+        case .neverWorked:
+            shot("tap-never-worked")
+            throw Failure("\(name ?? "\(element)") never took a tap within \(Int(timeout)) seconds on phone \(role.rawValue).")
+        }
+    }
+
+    /// Taps `field` until it has the keyboard.
+    public func focus(_ field: XCUIElement, _ name: String? = nil, timeout: TimeInterval = 60) throws {
+        try tap(field, name, timeout: timeout) {
+            let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+            return XCTWaiter().wait(for: [focused], timeout: 5) == .completed
+        }
+    }
+
+    /// Types into `field` and waits until it shows the words. Where typing the last character leaves the screen, or the
+    /// field hides what it holds, use `focus` and `typeText`.
+    public func type(_ text: String, into field: XCUIElement, _ name: String? = nil, timeout: TimeInterval = 60) throws {
+        try focus(field, name, timeout: timeout)
+        field.typeText(text)
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value CONTAINS %@", text), object: field)
+        guard XCTWaiter().wait(for: [typed], timeout: timeout) == .completed else {
+            shot("not-typed")
+            throw Failure("\"\(text)\" never reached \(name ?? "\(field)") on phone \(role.rawValue).")
+        }
+    }
+
+    private func holdsStill(_ element: XCUIElement, _ timeout: TimeInterval) -> Bool {
+        OuroPhoneTaps.holdsStill(within: timeout, place: { element.exists && element.isHittable ? element.frame : nil },
+                                 pause: { RunLoop.current.run(until: Date().addingTimeInterval($0)) })
+    }
+
+    private func neverStill(_ element: XCUIElement, _ name: String?, _ timeout: TimeInterval) -> Failure {
+        shot("never-still")
+        return Failure("\(name ?? "\(element)") never held still to be tapped within \(Int(timeout)) seconds on phone \(role.rawValue).")
     }
 
     /// Leaves the app, so a push arrives as it does on a phone that's in a pocket.

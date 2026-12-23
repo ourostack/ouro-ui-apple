@@ -42,7 +42,8 @@ extension OuroFeel {
         return said(node).contains(words) && !shown.isEmpty ? shown : .null
     }
 
-    /// For each point down `frame`, whether two points side by side along it differ enough to be a letter's edge.
+    /// For each point down `frame`, whether letters or a picture cross it: more edges than the two of a plain fill or a
+    /// separator.
     static func ink(in frame: CGRect, of picture: CGImage, window: CGRect) -> [Bool] {
         let scale = CGFloat(picture.width) / window.width, width = Int(frame.width), height = Int(frame.height)
         let area = CGRect(x: (frame.minX - window.minX) * scale, y: (frame.minY - window.minY) * scale,
@@ -57,7 +58,7 @@ extension OuroFeel {
         }
         guard read else { return [] }
         return (0..<height).map { y in
-            (1..<width).contains { x in abs(Int(gray[y * width + x]) - Int(gray[y * width + x - 1])) >= 12 }
+            (1..<width).count { x in abs(Int(gray[y * width + x]) - Int(gray[y * width + x - 1])) >= 12 } > 4
         }
     }
 }

@@ -7,7 +7,9 @@ public import CoreGraphics
 /// wrapped filled its row and sat close to its neighbours. Ouro check's `uneven-rows` holds web pages to the same.
 public enum FeelRows {
     /// How far a gap may be from the list's usual one: this many points, or this share of the usual gap if that is more.
-    public static let slack: CGFloat = 6, share: CGFloat = 0.4
+    /// The share leaves room for letters that reach above or below the line, and catches a wrapped row that fills a
+    /// 44 pt minimum height: about 20 pt from its neighbour's letters, where the other rows are about 31.
+    public static let slack: CGFloat = 6, share: CGFloat = 0.3
 
     /// - Parameters:
     ///   - rows: what each row draws (its words and pictures, not its box), in the order they come down the screen.

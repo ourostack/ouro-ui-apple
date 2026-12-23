@@ -68,7 +68,8 @@ check "an assertion whose own words name a timeout" fail \
 check "two causes on one line" retry "Failed to get list of active applications: Lost connection to testmanagerd"
 if [ "$(sh "$here/ci-ui-infra.sh" "$work/log" | wc -l)" -eq 1 ]; then echo "ok: one line of cause"; else echo "FAIL: more than one line of cause cuts the requeue mark off its warning"; failures=$((failures + 1)); fi
 M="/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed - The Mac stalled: a 90 s wait took 1263 s. The posture driver did not answer \"Open\" within 90 seconds."
-check "a Mac that stopped for 21 minutes (#425)" retry "$M"
+C="/x/FoldPostureTests.swift:33: error: -[FoldPostureTests testFold] : failed: caught error: \"The Mac stalled: a 90 s wait took 1263 s. The posture driver did not answer \"Open\" within 90 seconds.\""
+check "a Mac that stopped for 21 minutes, and the error that ends its test (#425)" retry "$M" "$C"
 check "the same next to a real assertion" fail "$M" "$E"
 check "a posture driver that didn't answer in time" fail \
   "/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed - The posture driver did not answer \"Open\" within 90 seconds."

@@ -59,9 +59,13 @@ public struct OuroDuoRequests: Sendable {
 
     /// Why a request got no answer. The wait only looks for a file, so one that ran past twice its own limit means the
     /// Mac stopped running the test too (90 s took 1,263 s in #425). CI reads those words (`scripts/ci-ui-infra.sh`).
-    package static func unanswered(_ text: String, timeout: TimeInterval, waited: TimeInterval) -> String {
-        let silent = "The posture driver did not answer \"\(text)\" within \(Int(timeout)) seconds."
-        return waited > timeout * 2 ? "The Mac stalled: a \(Int(timeout)) s wait took \(Int(waited)) s. \(silent)" : silent
+    package struct Unanswered: Error, CustomStringConvertible {
+        package let description: String
+
+        package init(_ text: String, timeout: TimeInterval, waited: TimeInterval) {
+            let silent = "The posture driver did not answer \"\(text)\" within \(Int(timeout)) seconds."
+            description = waited > timeout * 2 ? "The Mac stalled: a \(Int(timeout)) s wait took \(Int(waited)) s. \(silent)" : silent
+        }
     }
 
     public static func outcome(of request: Request) throws -> String {

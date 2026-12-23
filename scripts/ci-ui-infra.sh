@@ -15,7 +15,7 @@
 # `aftermath` is XCUITest tripping over a request the machine left hanging in an earlier test. It is no cause by itself.
 set -u
 log="$1"; bundle="${2:-}"
-runner='Lost connection to testmanagerd|never finished bootstrapping|Test runner exited before starting test execution|Failed to establish communication with the test runner|Unable to find a device matching the provided destination specifier|Failed to get list of active applications|Timed out waiting for AX loaded notification|xcodebuild (wrote nothing for|was still running after) [0-9]+ s|: error: -\[[^]]+\] : failed - The Mac stalled: a [0-9]+ s wait took [0-9]+ s'
+runner='Lost connection to testmanagerd|never finished bootstrapping|Test runner exited before starting test execution|Failed to establish communication with the test runner|Unable to find a device matching the provided destination specifier|Failed to get list of active applications|Timed out waiting for AX loaded notification|xcodebuild (wrote nothing for|was still running after) [0-9]+ s|: error: -\[[^]]+\] : failed(: caught error: "| - )The Mac stalled: a [0-9]+ s wait took [0-9]+ s'
 unanswered=': error: -\[[^]]+\] : Failed to (.*: Timed out (while [A-Za-z ]+|waiting for confirmation of orientation change|attempting to launch app)|terminate [^ ]+: Failed to terminate|get background assertion for target app|get launch progress for)'
 aftermath=': error: -\[[^]]+\] : Invalid usage accessing unfinished future result from nested run loop'
 grep ': error: -\[' "$log" | grep -qvE "$runner|$unanswered|$aftermath" && exit 1

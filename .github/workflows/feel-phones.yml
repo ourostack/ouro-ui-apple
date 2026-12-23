@@ -11,7 +11,7 @@ name: Ouro Feel on every iPhone (reusable)
 #         project: Poopalz.xcodeproj
 #         scheme: Poopalz
 #         only-testing: PoopalzUITests/FeelUITests
-#         prepare: brew install xcodegen && xcodegen generate
+#         prepare: xcodegen generate
 #
 # The iPhone Duo needs the xcode-27 runner and a hinge that moves, so it has its own: duo-tour.yml. An app needs both.
 #
@@ -24,7 +24,7 @@ on:
       project: { description: "Path of the .xcodeproj, from the app's checkout. Give this or workspace.", type: string, default: "" }
       workspace: { description: "Path of the .xcworkspace, from the app's checkout. Give this or project.", type: string, default: "" }
       only-testing: { description: "The tests to run, separated by spaces or new lines: Target, Target/Class or Target/Class/test.", type: string, required: true }
-      prepare: { description: "Shell, run in the app's checkout before the build: generate the project, install what the build needs.", type: string, default: "" }
+      prepare: { description: "Shell, run in the app's checkout before the build: generate the project (xcodegen is there when the app has a project.yml), install what the build needs.", type: string, default: "" }
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line.", type: string, default: "" }
       # Each entry is one phone; names after | are tried when the runner's image lacks the first (the free image has no
       # iPhone 18 until it ships Xcode 27, so the 17 Pro Max stands in).
@@ -56,6 +56,11 @@ jobs:
           persist-credentials: false
       - name: The newest Xcode on this runner
         run: sh tooling/scripts/select-xcode.sh 26.0
+      # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
+      - name: XcodeGen, for a project made from project.yml
+        if: hashFiles('app/**/project.yml') != ''
+        working-directory: tooling
+        run: scripts/install-xcodegen.sh
       - name: Prepare the app
         if: inputs.prepare != ''
         working-directory: app

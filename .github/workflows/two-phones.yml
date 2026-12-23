@@ -37,7 +37,7 @@ on:
       project: { description: "Path of the .xcodeproj, from the app's checkout. Give this or workspace.", type: string, default: "" }
       workspace: { description: "Path of the .xcworkspace, from the app's checkout. Give this or project.", type: string, default: "" }
       configuration: { description: "Build configuration.", type: string, default: "Debug" }
-      prepare: { description: "Shell, run in the app's checkout before the build: generate the project, install what the build and the backend need.", type: string, default: "" }
+      prepare: { description: "Shell, run in the app's checkout before the build: generate the project (xcodegen is there when the app has a project.yml), install what the build and the backend need.", type: string, default: "" }
       backend: { description: "Shell that starts the app's backend and stays running, from the app's checkout. OURO_BACKEND_PORT and OURO_BACKEND_PORT_2 hold two free ports.", type: string, default: "" }
       backend-url: { description: "The address that answers once the backend is up; it may name $OURO_BACKEND_PORT. The tests wait for it.", type: string, default: "" }
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
@@ -76,6 +76,11 @@ jobs:
       - run: sh tooling/scripts/select-xcode.sh "$XCODE"
         env:
           XCODE: ${{ inputs.xcode }}
+      # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
+      - name: XcodeGen, for a project made from project.yml
+        if: hashFiles('app/**/project.yml') != ''
+        working-directory: tooling
+        run: scripts/install-xcodegen.sh
       - name: Prepare the app
         if: inputs.prepare != ''
         working-directory: app

@@ -48,11 +48,14 @@ the first run together.
    tests at about 29, and took 18 to 26 minutes. Two things made up most of that
    ([#388](https://github.com/ourostack/ouro-ui-apple/issues/388)). The load is an average that fades, so it stays over the
    limit for more than 2 minutes after the work has ended; the walk now works out how many threads are waiting at that moment, and
-   checks once, after both phones, since waiting before phone B as well
-   [saved nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51297938291). And the push daemon, which can't
-   get a certificate on a virtual machine, retries without a pause and writes 9 in 10 of a simulator's log lines. No push
-   can arrive there, and the fixture app got neither a token nor an error with it or without it, so a hosted walk removes it too. The first walk without it
-   [took 11 minutes](https://github.com/ourostack/ouro-ui-apple/actions/runs/51303712133), 2 of them a fixed wait.
+   does so after both phones, not before phone B as well, which
+   [saved nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51297938291). It must be low twice in a row, since
+   one count can catch a lull. And the push daemon, which can't get a certificate on a virtual machine, retries without a
+   pause: [without it](https://github.com/ourostack/ouro-ui-apple/actions/runs/51303712133) a simulator logged about 13,000
+   lines a minute instead of 130,000. No push can arrive there, so a hosted walk removes the daemon too, unless
+   `keep-jobs` names it. The app isn't told: with the daemon it got neither a token nor an error in 180 s, and without it neither
+   in the 4 s the fixture was watched after Allow. The first
+   [three walks](https://github.com/ourostack/ouro-ui-apple/actions/runs/51311425321) with both changes took 12 to 17 minutes.
    If a walk still starts overloaded, its result says so. Tried and left out: `simctl boot --disabledJob`, which
    [does nothing](https://github.com/ourostack/ouro-ui-apple/actions/runs/51234821464), and removing the jobs earlier or
    copying a quiet phone, which were [no clear gain](https://github.com/ourostack/ouro-ui-apple/actions/runs/51256592073).

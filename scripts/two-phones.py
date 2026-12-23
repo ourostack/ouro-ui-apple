@@ -93,10 +93,10 @@ PUSH_PROCESSES = ("SpringBoard", "apsd", "usernotificationsd")
 NOT_NOW_PAUSE = 30
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10
-# A guard, not the usual wait: with the jobs below gone, a hosted runner is quiet within a minute (run 51303712133, #388).
+# A guard, not the usual wait: with the jobs below gone, a hosted runner took 41, 69 and 142 s to settle (run 51311425321, #388).
 HOSTED_SETTLE_LIMIT = 600
-# On a virtual machine the push daemon can't get the certificate it needs, so it retries without a pause: 9 in 10 of all log
-# lines in a simulator, and CPU for everything that reads them (run 51303712133). No push can arrive there either way.
+# On a virtual machine the push daemon can't get the certificate it needs, so it retries without a pause. Without it a
+# simulator logged about 13,000 lines a minute instead of 130,000 (run 51303712133). No push can arrive there either way.
 PUSH_DAEMON = "com.apple.apsd"
 # What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk looks at any of it. Never put a job
 # here that a test needs: SpringBoard, usernotificationsd, testmanagerd.
@@ -252,29 +252,33 @@ def pause(seconds):
 def waiting(load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=pause):
     """How many threads want a core right now, over about 15 s. The 1-minute load can't say: it is an average that fades, so
     after a load of 400 it reads over 30 for more than 2 minutes on an idle Mac. macOS updates it every 5 s as
-    load = load * k + threads * (1 - k), with k = e^(-5/60), so two readings give the threads between them."""
+    load = load * k + threads * (1 - k), with k = e^(-5/60), so two readings give the threads between them. A Mac that sleeps
+    seconds past an update before the first reading can still miscount the updates by one, so settle() asks twice."""
     k, first, start = math.exp(-5 / 60), load(), clock()
     while load() == first and clock() - start < 6:
         nap(0.25)  # up to the next update, so the time between the readings is whole updates
     first, start = load(), clock()
     nap(15.5)
-    faded = k ** round((clock() - start) / 5)
+    faded = k ** int((clock() - start) // 5)  # whole updates only: a late wake-up at 18 s has still seen 3
     return max(0.0, (load() - first * faded) / (1 - faded))
 
 
 def settle(when, load=None, clock=time.monotonic, nap=pause, alone=None, limit=None):
     """Waits until the Mac is quiet enough to add to. Going on regardless slows every session on it, and the test runners then
     time out before any test runs. A shared Mac goes by its 1-minute load, which also covers what others did a moment ago. A
-    hosted runner goes by the threads waiting now, and nobody else is slowed, so it goes on after a while.
+    hosted runner goes by the threads waiting now, low twice in a row, since one count can catch a lull: 26, then 114 and 229
+    (run 51297938291). Nobody else is slowed there, so it goes on after a while.
     Returns the number it went on at."""
     alone = sim.alone_on_this_mac() if alone is None else alone
     limit = (HOSTED_SETTLE_LIMIT if alone else SETTLE_LIMIT) if limit is None else limit
     load = load or (waiting if alone else lambda: os.getloadavg()[0])
     most, start, first = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1), clock(), load()
-    now = first
-    while now >= most and clock() - start < limit:
+    now, needed = first, 2 if alone else 1
+    low = int(now < most)
+    while low < needed and clock() - start < limit:
         nap(5)
         now = load()
+        low = low + 1 if now < most else 0
     print(f"{'Threads waiting' if alone else 'Load'} {when}: {first:.0f}, then {now:.0f} after {clock() - start:.0f} s (settled is under {most})", flush=True)
     if now >= most and not alone:
         raise Problem(f"this Mac is too busy {when}: its 1-minute load is {now:.0f}, and stayed at {most} or more for "
@@ -384,8 +388,10 @@ def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic, 
     now = 0 if alone else settle("to boot a simulator")
     patience = 0
     for phone in names:
+        began = clock()
         boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience)
         ready = clock()
+        print(f"Phone {phone}: booted in {ready - began:.0f} s", flush=True)
         if alone:
             quiet(phone, udids[phone], keep)
         if not alone or phone == list(names)[-1]:
@@ -623,7 +629,9 @@ def walk(args):
     udids = {}
     end_on_signals()
     try:
+        began = time.monotonic()
         xctestrun = build(args, out, derived)
+        print(f"Built the app and its tests in {time.monotonic() - began:.0f} s", flush=True)
         if args.push:
             check_push_entitlement(derived)
         ports = free_ports()
@@ -1067,6 +1075,22 @@ def check_settling():
     assert "615 threads were waiting for its 3 cores" in overloaded(615, 3) and overloaded(29, 3) is None
 
 
+def check_settling_on_a_hosted_runner():
+    now, counts = [0.0], iter([12, 114, 26, 24, 999])
+    clock, nap = (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
+    cores = os.cpu_count() or 1
+    scaled = lambda: next(counts) * cores / 3  # as counted on 3 cores, where settled is under 30
+    assert round(settle("after a lull", scaled, clock, nap, alone=True) * 3 / cores) == 24, "one low count can be a lull, so it takes two in a row"
+    real = waiting, os.getloadavg, sim.alone_on_this_mac
+    try:
+        globals()["waiting"], os.getloadavg = lambda: 1.0, lambda: (2.0, 0, 0)
+        for alone, number in ((True, 1.0), (False, 2.0)):
+            sim.alone_on_this_mac = lambda: alone
+            assert settle("by default", nap=nap, clock=clock) == number, "a hosted runner counts threads, and any other Mac goes by its load"
+    finally:
+        globals()["waiting"], os.getloadavg, sim.alone_on_this_mac = real
+
+
 def check_waiting():
     """The count comes from the kernel's own sum, so it falls at once when the work ends, where the load fades."""
     now, load, threads = [2.0], [400.0], [0]
@@ -1084,6 +1108,9 @@ def check_waiting():
     threads[0] = 200
     nap(5)
     assert 195 < count() < 205, "a busy one reads as busy"
+    load[0] = 400.0
+    late = waiting(lambda: load[0], lambda: now[0], lambda seconds: nap(seconds + 2.5 if seconds > 1 else seconds))
+    assert 195 < late < 205, f"a late wake-up counts only the updates there were: {late}"
     threads[0], load[0] = 7, 7.0
     assert round(waiting(lambda: 7.0, lambda: now[0], nap)) == 7, "a load that never moves is the count"
 
@@ -1152,6 +1179,7 @@ def selftest():
     assert "skipped" in verdict({**ok, "skippedTests": 1}), "one skip fails, even beside a pass"
     assert verdict({"failedTests": 1, "testFailures": [{"failureText": "no push"}]}) == "failed: no push"
     os.environ.pop("GITHUB_STEP_SUMMARY", None)
+    check_settling_on_a_hosted_runner()
     check_waiting()
     check_the_result_says_overloaded()
     check_quiet()

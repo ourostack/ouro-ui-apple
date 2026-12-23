@@ -16,6 +16,9 @@ the review which device or simulator you used, cold or warm, and which observati
 - [ ] Motion tells you where things came from and went; a sheet rises from what opened it, a back swipe reveals what
       is behind.
 - [ ] Durations feel deliberate. Feel measures settle time; only a person can say whether 0.4 s feels lazy here.
+- [ ] A checkbox or switch moves as it changes: the tick draws or the thumb slides. Feel can't judge this on Apple: the
+      change can be over between two screenshots, and an app's clock can't step the system's animations. On the web,
+      Ouro check's `still-toggle` does. `OuroSwitch` and `OuroCheckbox` move on their own.
 - [ ] Reduce Motion still feels designed (crossfades, not jumps).
 
 ## Touch and haptics (a device)

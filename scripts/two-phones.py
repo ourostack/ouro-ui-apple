@@ -55,7 +55,9 @@ Variables named OURO_BACKEND_ENV hold secrets for the backend: lines of NAME=val
 The build and the tests never see them.
 """
 import argparse
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import plistlib
@@ -854,11 +856,11 @@ def check_a_script_as_phone_b(folder):
     assert ran("no-test", "exit 0", "exit 0")[0] == {"A": 0, "B": NEVER}, "a script that never ran is no pass"
     assert ran("too-long", f"{started}; exit 0", "sleep 300", limit=3)[0] == {"A": 0, "B": None}
 
-    said = sim.io.StringIO()
-    with sim.contextlib.redirect_stdout(said):
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
         assert report({"A": 0, "B": 0}, {"A": ok}, ("a", "b"), True, ["A.1.push"], True) == 0
     assert "### One-phone walk" in said.getvalue() and "one phone and a script" in said.getvalue() and "Two-phone" not in said.getvalue(), said.getvalue()
-    with sim.contextlib.redirect_stdout(sim.io.StringIO()):
+    with contextlib.redirect_stdout(io.StringIO()):
         assert report({"A": 0, "B": 0}, {"A": ok}, ("a", "b"), True, [], True) == 1, "phone A must see a push"
         for codes in ({"A": 0, "B": 4}, {"A": 0, "B": NEVER}, {"A": STOPPED, "B": 0}, {"A": 0, "B": None}):
             assert report(codes, {"A": ok}, ("a", "b"), False, (), True) == 1, codes
@@ -885,7 +887,7 @@ def check_a_script_as_phone_b(folder):
                      post_status=lambda *a: posted.append(a), status_target=lambda: "abc", end_on_signals=lambda: None)
     os.environ["OURO_BACKEND_ENV"] = "KEY=a-made-up-secret"
     try:
-        with sim.contextlib.redirect_stdout(sim.io.StringIO()):
+        with contextlib.redirect_stdout(io.StringIO()):
             assert main(["run", "--project", str(project), "--scheme", "s", "--a", "a", "--b-command", "pwd; env", "--out", str(folder / "out"),
                          "--status", "--boot-command", "true"]) == 0
     finally:
@@ -903,7 +905,7 @@ def check_a_script_as_phone_b(folder):
     assert "a-made-up-secret" not in log, "the backend's secrets are the backend's alone"
     for extra in ([], ["--b", "b", "--b-command", "c"]):
         try:
-            with sim.contextlib.redirect_stderr(sim.io.StringIO()):
+            with contextlib.redirect_stderr(io.StringIO()):
                 parse(["run", "--project", "p", "--scheme", "s", "--a", "a", "--out", "o", *extra])
         except SystemExit as e:
             assert e.code == 2
@@ -918,10 +920,10 @@ def check_simulator_logs(folder):
     assert apps_built(folder / "dd") == ["Made Up"]
     (folder / "xcrun").write_text('#!/bin/bash\necho "$@"; echo made-up-token\nif [ "$3" = stuck ]; then trap "" TERM; sleep 300 & wait; fi\n')
     (folder / "xcrun").chmod(0o755)
-    path, said, began = os.environ["PATH"], sim.io.StringIO(), time.monotonic()
+    path, said, began = os.environ["PATH"], io.StringIO(), time.monotonic()
     os.environ["PATH"] = f"{folder}:{path}"
     try:
-        with sim.contextlib.redirect_stdout(said):
+        with contextlib.redirect_stdout(said):
             save_simulator_logs({"A": "ours", "B": "stuck"}, folder, 130, ["Made Up"], limit=3)
     finally:
         os.environ["PATH"] = path
@@ -987,7 +989,7 @@ echo "the Mac said $code"; exit $code
         asked.write_text("")
         exits.write_text("".join(f"{c}\n" for c in codes))
         try:
-            with sim.contextlib.redirect_stdout(sim.io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()):
                 boot_one_by_one({"A": "a", "B": "b"}, {}, str(fake), folder, clock, alone=False)
         except Problem as e:
             problem = str(e)
@@ -1058,8 +1060,8 @@ def check_quiet():
         return None  # as the real bootout: an error, with the jobs gone
 
     def said(**more):
-        text = sim.io.StringIO()
-        with sim.contextlib.redirect_stdout(text):
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
             quiet("A", "a", files=lambda udid: files, **more)
         return text.getvalue()
 
@@ -1086,8 +1088,8 @@ def check_the_result_says_overloaded():
     ok = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}
     for codes, busy, said, blamed in (({"A": 0, "B": 65}, overloaded(615, 3), True, True), ({"A": 0, "B": 0}, overloaded(615, 3), True, False),
                                       ({"A": 0, "B": 65}, None, False, False)):
-        text = sim.io.StringIO()
-        with sim.contextlib.redirect_stdout(text):
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
             status = report(codes, {"A": ok, "B": ok}, ("a", "b"), False, busy=busy)
         assert status == (1 if codes["B"] else 0), "a busy Mac changes what the result says, never whether it passed"
         assert ("**Overloaded**" in text.getvalue(), ", overloaded::" in text.getvalue()) == (said, blamed), text.getvalue()
@@ -1106,15 +1108,15 @@ def selftest():
     check_the_result_says_overloaded()
     check_quiet()
     globals()["quiet"] = lambda *a: None  # the walks below are made up, and CI runs this on a hosted runner
-    quiet = sim.contextlib.redirect_stdout(sim.io.StringIO())
+    quiet = contextlib.redirect_stdout(io.StringIO())
     with quiet:
         assert report({"A": 0, "B": 0}, {"A": ok, "B": ok}, ("a", "b"), True, ["A.1.push"]) == 0
         assert report({"A": 0, "B": 0}, {"A": ok, "B": ok}, ("a", "b"), True) == 1, "a pass that saw no push is not a push pass"
         assert report({"A": 0, "B": 0}, {"A": ok, "B": None}, ("a", "b"), True) == 1, "one phone is not a walk"
         assert report({"A": 0, "B": 65}, {"A": ok, "B": ok}, ("a", "b"), True) == 1
         assert report({"A": None, "B": 0}, {"A": ok, "B": ok}, ("a", "b"), True) == 1, "out of time"
-    said = sim.io.StringIO()
-    with sim.contextlib.redirect_stdout(said):
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
         report({"A": 0, "B": 0}, {"A": ok, "B": ok}, ("a", "b"), False)
         report({"A": 0, "B": 65}, {"A": ok, "B": None}, ("a", "b"), True)
     assert "not checked" in said.getvalue(), "a pass without pushes says so"
@@ -1130,7 +1132,7 @@ def selftest():
             raise subprocess.TimeoutExpired(command, 1)
         subprocess.run = hung
         try:
-            with sim.contextlib.redirect_stdout(sim.io.StringIO()):
+            with contextlib.redirect_stdout(io.StringIO()):
                 sim.create("walk")
         except SystemExit:
             pass

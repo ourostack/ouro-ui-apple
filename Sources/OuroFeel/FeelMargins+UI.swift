@@ -46,7 +46,7 @@ extension OuroFeel {
         let window = Self.mainWindow(root)
         var found: [FeelElement] = [], labels: [String] = []
         func walk(_ node: any XCUIElementSnapshot, across: Bool) {
-            let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
+            let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             if Self.systemPlaced.contains(type) || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if type == .staticText, !label.isEmpty {
                 found.append(FeelElement(key: Self.key(node), type: "text", frame: frame, scrollsHorizontally: across))

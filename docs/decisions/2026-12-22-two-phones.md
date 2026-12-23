@@ -31,8 +31,8 @@ the first run together.
    GitHub Actions, because a pull request to a public repository could otherwise run its code on that Mac. A `--push` walk
    in which no phone saw a push fails. This repository allows no self-hosted runner, either (AGENTS.md).
 4. **On a Mac of someone's own, it touches only its two simulators.** `ci-simulator.py` restarted CoreSimulator
-   when `simctl` hung, which ends every other session's simulators. A walk did that on a shared Mac on 2026-12-22, so the
-   restart itself now does nothing outside a GitHub-hosted runner, for every caller. However a walk ends, it first ends
+   when `simctl` hung, which ends every other session's simulators. A walk did that on a shared Mac on 2026-12-22, so it
+   no longer restarts anything. However a walk ends, it first ends
    every process it started, then deletes its two simulators by UDID. There is no lock: each walk
    has its own simulators, output folder and backend ports, and waits for the Mac to settle before it boots one.
    A hosted runner boots them one at a time too. Booting both while it built was tried first: two walks passed, then one

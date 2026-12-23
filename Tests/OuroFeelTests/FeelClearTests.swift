@@ -49,6 +49,20 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!FeelClear.check(content: fixed, chrome: bars, window: phone, pose: "portrait").passed)
     }
 
+    /// Spoonjoy's Search tab on an iPhone 17e with the keyboard up (2026-12-23): results scroll behind the field and its Close.
+    @Test func aSearchFieldAndItsCloseAreOneBar() {
+        let window = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let field = FeelChrome(kind: .floating, key: "Search", frame: CGRect(x: 8, y: 460, width: 318, height: 48))
+        let close = FeelChrome(kind: .floating, key: "Close", frame: CGRect(x: 334, y: 460, width: 48, height: 48))
+        let result = [row("search.result", y: 462, width: 350, scroll: window)]
+        #expect(FeelClear.check(content: result, chrome: [field, close], window: window, pose: "p").passed)
+        #expect(!FeelClear.check(content: [row("fixed", y: 462, width: 350, scroll: nil)], chrome: [field, close], window: window, pose: "p").passed)
+        // Alone, or with another button at the far edge, it still covers the row for good.
+        #expect(!FeelClear.check(content: result, chrome: [close], window: window, pose: "p").passed)
+        let back = FeelChrome(kind: .floating, key: "Back", frame: CGRect(x: 8, y: 460, width: 48, height: 48))
+        #expect(!FeelClear.check(content: result, chrome: [back, close], window: window, pose: "p").passed)
+    }
+
     @Test func aFloatingButtonUnderTheClockFails() {
         let close = FeelChrome(kind: .floating, key: "close", frame: CGRect(x: 400, y: 90, width: 44, height: 44))
         let result = FeelClear.check(content: [row("a", y: 300, width: 300)], chrome: [clock, close], window: cover, pose: "closed")
@@ -95,6 +109,89 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let bad = FeelClear.check(content: [row("a", y: 90, width: 426)], chrome: [clock], window: cover, pose: "open")
         #expect(FeelClear.combine([good, good]).passed)
         #expect(!FeelClear.combine([good, bad]).passed)
+    }
+}
+
+/// Ouro MD's window, 2026-10-09: no toolbar, so the page scrolled under the close, minimize and zoom buttons, and the
+/// sidebar's button sat on them.
+@Suite struct WindowControlTests {
+    private let mac = CGRect(x: 0, y: 0, width: 1000, height: 700)
+    private let lights = FeelChrome(kind: .status, key: FeelChrome.windowControls, frame: CGRect(x: 20, y: 18, width: 54, height: 14))
+    private let toolbar = FeelChrome(kind: .bar, key: "Toolbar", frame: CGRect(x: 0, y: 0, width: 1000, height: 52))
+
+    @Test func wordsThatScrollUnderTheButtonsFail() {
+        let result = FeelClear.check(content: [row("A heading", y: 0, width: 300, scroll: mac)], chrome: [lights], window: mac, pose: "current")
+        #expect(result.detections.map(\.what) == ["text \"A heading\" is under the window controls by 54×14 pt in current"])
+    }
+
+    @Test func aToolbarsOwnButtonUnderThemFails() {
+        let sidebar = FeelChrome(kind: .floating, key: "Sidebar", frame: CGRect(x: 60, y: 10, width: 30, height: 30))
+        let result = FeelClear.check(content: [row("Body", y: 300, width: 300)], chrome: [lights, toolbar, sidebar], window: mac, pose: "current")
+        #expect(result.detections.map(\.what) == ["the floating control \"Sidebar\" is under the window controls by 14×14 pt in current"])
+    }
+
+    @Test func wordsBesideThemOrBehindAToolbarPass() {
+        #expect(FeelClear.check(content: [row("A heading", x: 90, y: 0, width: 300)], chrome: [lights], window: mac, pose: "current").passed)
+        let scrolled = [row("A heading", y: 0, width: 300, scroll: mac)]
+        #expect(FeelClear.check(content: scrolled, chrome: [lights, toolbar], window: mac, pose: "current").passed)
+        #expect(!FeelClear.check(content: [row("Fixed", y: 0, width: 300, scroll: nil)], chrome: [lights, toolbar], window: mac, pose: "current").passed)
+    }
+}
+
+/// A recipe's ingredients in 44 pt rows with no padding, 24 pt apart; the one that wraps fills its row.
+@Suite struct RowTests {
+    private func rows(_ gaps: [CGFloat]) -> [FeelElement] {
+        var y: CGFloat = 100
+        return ([0] + gaps).enumerated().map { i, gap in
+            y += gap
+            defer { y += 20 }
+            return FeelElement(key: "row \(i)", type: "row", frame: CGRect(x: 20, y: y, width: 200, height: 20))
+        }
+    }
+
+    @Test func aRowCloserThanTheRestFails() {
+        let result = FeelRows.check(rows: rows([24, 24, 12, 24]))
+        #expect(result.detections.map(\.what) == ["\"row 3\" is 12 pt from the row above it, where this list's rows are 24 pt apart"])
+    }
+
+    @Test func anEvenListAndSectionsPass() {
+        #expect(FeelRows.check(rows: rows([24, 25, 23, 24])).passed)
+        let heading = CGRect(x: 20, y: 250, width: 100, height: 20)
+        #expect(FeelRows.check(rows: rows([24, 24, 80, 24, 24]), others: [heading]).passed)
+        #expect(!FeelRows.check(rows: rows([24, 24, 80, 24, 24])).passed)
+    }
+
+    @Test func tooFewRowsNeverPass() {
+        let result = FeelRows.check(rows: rows([24, 24]))
+        #expect(!result.passed && result.detections.isEmpty)
+    }
+}
+
+@Suite struct DrawnTests {
+    private let room = CGRect(x: 80, y: 200, width: 280, height: 240)
+    private func check(_ frame: CGRect?, _ ink: [Bool]) -> FeelResult {
+        FeelDrawn.check([FeelDrawnWords(words: "A long message", frame: frame, ink: ink)], within: 1)
+    }
+    /// Lines of words 22 pt apart, each with 12 pt of ink.
+    private func lines(_ count: Int) -> [Bool] { (0..<(count * 22)).map { $0 % 22 < 12 } }
+
+    @Test func roomWithNothingDrawnFails() {
+        #expect(check(room, [Bool](repeating: false, count: 240)).detections.first?.what.contains("nothing is drawn there") == true)
+        #expect(check(nil, []).detections.first?.what == "\"A long message\" is not on screen 1 s later")
+    }
+
+    @Test func aMessageHalfDrawnFails() {
+        #expect(check(room, lines(5) + [Bool](repeating: false, count: 130)).detections.count == 1)
+    }
+
+    @Test func aDrawnMessagePassesWithItsBlankLines() {
+        #expect(check(room, lines(4) + [Bool](repeating: false, count: 30) + lines(4)).passed)
+    }
+
+    @Test func anUnreadPictureIsNoPass() {
+        let result = check(room, [])
+        #expect(!result.passed && result.detections.isEmpty)
+        #expect(!FeelDrawn.check([], within: 1).passed)
     }
 }
 

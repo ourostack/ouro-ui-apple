@@ -116,6 +116,9 @@ final class FoldPostureTests: XCTestCase {
                 XCTAssertLessThan(frame.minY, flat.windows.firstMatch.frame.midY, "open flat, a full-height sheet takes its page's height")
             }
             XCTAssertTrue(flat.buttons["Save"].firstMatch.isHittable, "\(detent): the sheet's action is out of reach on its page")
+            XCTAssertEqual(try ComponentClaimTests.stops(GalleryTreeReader(), flat),
+                           ["button Weeknights", "button Sunday bakes", "button Party food", "button Save", "button Close"],
+                           "in a book, VoiceOver should reach everything in the \(detent) sheet, Close last")
             flat.buttons[OuroSheetMetrics.closeIdentifier].firstMatch.tap()
             XCTAssertTrue(drawn.waitForNonExistence(timeout: 5), "in a book, Close should close the \(detent) sheet")
             flat.terminate()

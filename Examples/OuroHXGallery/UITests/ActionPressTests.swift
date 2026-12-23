@@ -1,3 +1,6 @@
+#if os(macOS)
+import OuroFeel
+#endif
 import XCTest
 
 /// Button's press event (core's `button.spec.json` 1.1.0): one generated button, pressed by a pointer, by the keyboard
@@ -23,6 +26,18 @@ final class ActionPressTests: XCTestCase {
     #endif
 
     override func setUp() { continueAfterFailure = false }
+
+    #if os(macOS)
+    /// Nothing of the gallery's sits under its window's close, minimize and zoom buttons, and Ouro Feel finds them.
+    func testContentKeepsClearOfTheWindowControls() throws {
+        let (app, _) = try launch()
+        defer { app.terminate() }
+        let feel = OuroFeel(app)
+        let result = feel.clearOfChrome()
+        XCTAssertFalse(result.findings.contains { $0.note }, "the window's own buttons were not found: \(result.text)")
+        XCTAssertFalse(result.detections.contains { $0.what.contains("window controls") }, result.text)
+    }
+    #endif
 
     /// A pointer, the button's shortcut (Command-K) and the accessibility tree's activate press it, one after another.
     func testOnePressThreeWaysMakesOneIdenticalCall() throws {

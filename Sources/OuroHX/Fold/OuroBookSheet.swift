@@ -11,6 +11,23 @@ import os
     /// Whether the sheet's owner is on a book's page now. A class holds it so that a closure SwiftUI kept from an
     /// earlier draw (a system sheet's binding, as that sheet is withdrawn for the page) reads what is true now.
     @ObservationIgnored var onPage = false
+    /// Whether the view that owns the sheet has gone, its layout swapped for another. The system then takes its sheet
+    /// away, which is not the person closing it: the same sheet in the new layout stays open.
+    @ObservationIgnored var gone = false
+    /// Whether another layout has the sheet open now.
+    @ObservationIgnored var replaced = false
+    #if os(iOS)
+    @ObservationIgnored fileprivate weak var system: OuroSystemSheet.Controller?
+    #endif
+
+    /// Takes this layout's system sheet away when the layout has gone and another shows the sheet. iOS sometimes leaves
+    /// it up: a Duo passes through a layout or two as it opens, and one that goes while its sheet is on its way up
+    /// leaves that sheet on screen, over the next layout's.
+    func leaveIfReplaced() {
+        #if os(iOS)
+        if gone, replaced { system?.leave() }
+        #endif
+    }
     /// The frame of what `.ouroSheet` is attached to, in global coordinates; empty until measured.
     var presenter: CGRect = .zero
     /// Goes up each time the view that owns the sheet is drawn again, so the fold reader draws the sheet again with
@@ -107,5 +124,59 @@ private struct OuroBookSheetPage: View {
         // VoiceOver's two-finger scrub closes it, as it does a system sheet.
         .accessibilityAction(.escape) { item.close() }
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { risen = true } }
+    }
+}
+
+#if os(iOS)
+import UIKit
+
+/// Behind a system sheet's content: finds the sheet, for ``OuroBookSheetItem/leaveIfReplaced()``.
+struct OuroSystemSheet: UIViewControllerRepresentable {
+    let item: OuroBookSheetItem
+
+    func makeUIViewController(context: Context) -> Controller { Controller(item) }
+    func updateUIViewController(_ controller: Controller, context: Context) {}
+
+    final class Controller: UIViewController {
+        private let item: OuroBookSheetItem
+
+        init(_ item: OuroBookSheetItem) {
+            self.item = item
+            super.init(nibName: nil, bundle: nil)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            item.system = self
+            item.leaveIfReplaced()
+        }
+
+        /// UIKit counts a sheet as still opening here, and won't dismiss it until the next turn of the run loop.
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            Task { @MainActor [item] in item.leaveIfReplaced() }
+        }
+
+        /// Hidden at once, so there are never two to see; dismissed as soon as UIKit allows it.
+        fileprivate func leave() {
+            var sheet: UIViewController = self
+            while let parent = sheet.parent { sheet = parent }
+            sheet.presentationController?.containerView?.isHidden = true
+            if !sheet.isBeingPresented, !sheet.isBeingDismissed { sheet.presentingViewController?.dismiss(animated: false) }
+        }
+    }
+}
+#endif
+
+extension View {
+    /// Around a system sheet's content.
+    @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
+        #if os(iOS)
+        background(OuroSystemSheet(item: item).accessibilityHidden(true))
+        #else
+        self
+        #endif
     }
 }

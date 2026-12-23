@@ -22,8 +22,8 @@ extension View {
     ///   its own Close, Cancel or Done. A tap on the dimmed page, Escape or VoiceOver's escape gesture closes it too,
     ///   and VoiceOver goes back to what opened it.
     /// - Folding or opening the Duo with the sheet up moves it between a system sheet and the book's page, and the
-    ///   content is built again: keep what the person has entered in the view that presents the sheet (or a model),
-    ///   not in the content's own `@State`.
+    ///   content is built again. Hold what the person enters in ``OuroKeptState``, not `@State`; and if your layout
+    ///   changes at the fold, hold `isPresented` in it too, or the sheet closes with the layout that opened it.
     /// - Inside, close it with `@Environment(\.ouroFoldSheetClose)`, not `\.dismiss`: on a book's page the content is
     ///   not in a presentation of its own, so `dismiss` would act on whatever presented the view behind it.
     /// - Held as a tabletop it is a system sheet with the content's own detents; `.ouroSheet` is the one that rests
@@ -84,16 +84,20 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     /// What is around the view the sheet is attached to, which a sheet on a book's page is given too, as a system
     /// sheet is.
     @Environment(\.self) private var environment
+    @Environment(\.ouroKeptStates) private var kept
+    @Environment(\.ouroKeptScope) private var outerScope
     @State private var focusReturn = OuroFocusReturn()
     @State private var bookSheet = OuroBookSheetItem()
 
+    private var scope: String { OuroKeptStates.scope(in: outerScope, of: SheetContent.self) }
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
     /// Hands the fold reader the sheet as it is now; see `OuroSheetModifier.refreshBookSheet`.
     private func refreshBookSheet() {
         guard isPresented, onBookPage else { return }
         let item = bookSheet
-        let environment = self.environment
+        var environment = self.environment
+        environment.ouroKeptScope = scope
         let presented = $isPresented
         let close: @MainActor @Sendable () -> Void = { presented.wrappedValue = false }
         item.close = close
@@ -120,19 +124,23 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let _ = bookSheet.onPage = onBookPage
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { placeBookSheet() }
-            .onDisappear { bookSheets?.hide(bookSheet) }
+            .onAppear { bookSheet.gone = false; if isPresented { kept?.hold(scope, bookSheet) }; placeBookSheet() }
+            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }
+                kept?.forget(scope: scope)
+                if now { kept?.hold(scope, bookSheet) }
                 placeBookSheet()
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
             // with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage { isPresented = false } }),
+            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false } }),
                    onDismiss: { if !isPresented { onDismiss?() } }) {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: { presented.wrappedValue = false }))
+                    .environment(\.ouroKeptScope, scope)
+                    .ouroSystemSheet(bookSheet)
             }
     }
 }
@@ -169,8 +177,6 @@ private struct OuroFoldSheetCard<Content: View>: View {
                     .buttonStyle(.ouroPress)
                     .accessibilityLabel(closeLabel)
                     .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
-                    // Drawn at the top, read last: after the content and its actions, as `.ouroSheet`'s is.
-                    .accessibilitySortPriority(-1)
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
@@ -178,6 +184,8 @@ private struct OuroFoldSheetCard<Content: View>: View {
             content()
                 .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: close))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Read before Close, which is drawn above it, as in `.ouroSheet`.
+                .accessibilitySortPriority(1)
         }
             .accessibilityElement(children: .contain)
             // The page's room, as a sheet with detents takes: the content is the app's, so its height isn't known.

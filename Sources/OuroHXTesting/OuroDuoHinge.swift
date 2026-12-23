@@ -29,6 +29,12 @@ public final class OuroDuoHinge {
         try send(posture.rawValue, file: file, line: line)
     }
 
+    /// The same, calling `look` over and over from the press until the simulator has settled, for what must hold
+    /// throughout the move and not only at its end.
+    public func set(_ posture: Posture, file: StaticString = #filePath, line: UInt = #line, whileMoving look: @escaping () -> Void) throws {
+        try send(posture.rawValue, file: file, line: line, look: look)
+    }
+
     /// A quarter turn clockwise, as Device Hub's Rotate Right. `XCUIDevice.orientation` does not turn the inner screen.
     public func rotateRight(file: StaticString = #filePath, line: UInt = #line) throws {
         try send("Rotate Right", file: file, line: line)
@@ -41,8 +47,14 @@ public final class OuroDuoHinge {
 
     /// Sends any request and fails the test unless the driver answers "ok" within ``timeout``.
     public func send(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        try send(text, file: file, line: line, look: nil)
+    }
+
+    private func send(_ text: String, file: StaticString, line: UInt, look: (() -> Void)?) throws {
         let request = try channel.write(text)
         let path = request.done.path
+        let deadline = Date(timeIntervalSinceNow: timeout)
+        while let look, !FileManager.default.fileExists(atPath: path), Date() < deadline { look() }
         let answered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: path) }, object: nil)
         let waited = XCTWaiter().wait(for: [answered], timeout: timeout)
         XCTAssertEqual(waited, .completed, "The posture driver did not answer \"\(text)\" within \(Int(timeout)) seconds.", file: file, line: line)

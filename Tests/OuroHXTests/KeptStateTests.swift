@@ -1,0 +1,183 @@
+#if os(macOS)
+import AppKit
+@testable import OuroHX
+import SwiftUI
+import Testing
+
+/// What a page holds is still there after its layout is swapped (`OuroKeptState`).
+@MainActor @Suite struct KeptStateTests {
+    @Observable final class Shell { var wide = false }
+    final class Seen { var values: [Int] = [] }
+
+    /// Counts its own appearances in kept state and in plain `@State`.
+    struct Page: View {
+        let kept: Seen
+        let plain: Seen
+        @OuroKeptState private var count = 0
+        @State private var lost = 0
+
+        var body: some View {
+            Text("\(count)").onAppear {
+                count += 1
+                lost += 1
+                kept.values.append(count)
+                plain.values.append(lost)
+            }
+        }
+    }
+
+    struct Shells: View {
+        let shell: Shell
+        let page: Page
+        var body: some View { if shell.wide { HStack { page } } else { VStack { page } } }
+    }
+
+    private func swap(_ root: (Shells) -> some View) async throws -> (kept: [Int], plain: [Int]) {
+        let (shell, kept, plain) = (Shell(), Seen(), Seen())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: AnyView(root(Shells(shell: shell, page: Page(kept: kept, plain: plain)))))
+        for wide in [false, true, false] {
+            let before = kept.values.count
+            shell.wide = wide
+            for _ in 0..<100 where kept.values.count == before {
+                window.contentView?.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        return (kept.values, plain.values)
+    }
+
+    @Test func aSwappedLayoutKeepsItsState() async throws {
+        let seen = try await swap { $0.ouroKeepsState() }
+        #expect(seen.kept == [1, 2, 3])
+        #expect(seen.plain == [1, 1, 1], "if @State survives a swap, OuroKeptState has no reason to exist")
+    }
+
+    @Test func aFoldReaderKeepsItToo() async throws {
+        #expect(try await swap { shells in OuroFoldReader { _, _ in shells } }.kept == [1, 2, 3])
+    }
+
+    @Test func withNothingAroundItIsPlainState() async throws {
+        #expect(try await swap { $0 }.kept == [1, 1, 1])
+    }
+
+    @Test func forgettingASheetLeavesTheRest() {
+        let states = OuroKeptStates()
+        let sheet = OuroKeptStates.scope(in: "", of: Page.self)
+        let inner = OuroKeptStates.scope(in: sheet, of: Shells.self)
+        let next = OuroKeptStates.scope(in: "", of: Shells.self)
+        for scope in ["", sheet, inner, next] { states.box(scope + "typed", initial: "").value = "maya" }
+        states.forget(scope: sheet)
+        #expect(["", sheet, inner, next].map { states.box($0 + "typed", initial: "").value } == ["maya", "", "", "maya"])
+    }
+
+    private func settle(_ window: NSWindow, tries: Int = 100, until done: () -> Bool = { false }) async throws {
+        for _ in 0..<tries where !done() {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    enum Kind: CaseIterable { case ouroSheet, ouroFoldSheet }
+
+    struct SheetPage: View {
+        let kind: Kind
+        let seen: Seen
+        let close: Shell
+        @OuroKeptState private var open = false
+        var body: some View {
+            Group {
+                switch kind {
+                case .ouroSheet: Text("Page").ouroSheet(isPresented: $open, title: "Note") { Note(seen: seen) }
+                case .ouroFoldSheet: Text("Page").ouroFoldSheet(isPresented: $open) { Note(seen: seen) }
+                }
+            }
+            .task { if seen.values.isEmpty { open = true } }
+            .onChange(of: close.wide) { open.toggle() }
+        }
+    }
+
+    struct SheetShells: View {
+        let shell: Shell
+        let page: SheetPage
+        var body: some View { Group { if shell.wide { HStack { page } } else { VStack { page } } }.ouroKeepsState() }
+    }
+
+    /// The layout is swapped twice with a sheet open: it comes back each time with what was typed. Closed and opened
+    /// again, it is empty.
+    @Test(arguments: Kind.allCases) func anOpenSheetKeepsWhatWasTyped(kind: Kind) async throws {
+        let (shell, toggle, seen) = (Shell(), Shell(), Seen())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: SheetShells(shell: shell, page: SheetPage(kind: kind, seen: seen, close: toggle)))
+        try await settle(window) { seen.values.count == 1 }
+        for wide in [true, false] {
+            let before = seen.values.count
+            shell.wide = wide
+            try await settle(window) { seen.values.count > before }
+            try await settle(window, tries: 25)
+        }
+        #expect(seen.values == [0, 1, 2])
+        toggle.wide.toggle()
+        try await settle(window, tries: 25)
+        toggle.wide.toggle()
+        try await settle(window) { seen.values.count == 4 }
+        #expect(seen.values.last == 0, "closed and opened again, it should be empty")
+        toggle.wide.toggle()
+        try await settle(window, tries: 25)
+    }
+
+    @Observable final class Rows {
+        var ids = [1, 2]
+        var open: Int?
+    }
+
+    struct Note: View {
+        let seen: Seen
+        @OuroKeptState private var typed = 0
+        var body: some View { Text("\(typed)").onAppear { seen.values.append(typed); typed += 1 } }
+    }
+
+    struct Row: View {
+        let id: Int
+        let rows: Rows
+        let seen: Seen
+        var body: some View {
+            Text("\(id)").ouroFoldSheet(isPresented: Binding(get: { rows.open == id }, set: { if !$0 { rows.open = nil } })) { Note(seen: seen) }
+        }
+    }
+
+    struct List: View {
+        let rows: Rows
+        let seen: Seen
+        var body: some View { VStack { ForEach(rows.ids, id: \.self) { Row(id: $0, rows: rows, seen: seen) } }.ouroKeepsState() }
+    }
+
+    /// The last layout to show a sheet has it; the one before has been replaced, until it shows the sheet again.
+    @Test func aSheetBelongsToTheLastLayoutToShowIt() {
+        let (kept, tabs, page, other) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
+        kept.hold("sheet", tabs)
+        kept.hold("another", other)
+        kept.hold("sheet", page)
+        #expect([tabs, page, other].map(\.replaced) == [true, false, false])
+        kept.hold("sheet", tabs)
+        #expect([tabs, page, other].map(\.replaced) == [false, true, false])
+    }
+
+    /// Each row has the same sheet. One row's text is never in another's, even when the first row went with its sheet open.
+    @Test(arguments: [false, true]) func aRowsSheetStartsEmpty(firstRowGoes: Bool) async throws {
+        let (rows, seen) = (Rows(), Seen())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: List(rows: rows, seen: seen))
+        try await settle(window, tries: 5)
+        rows.open = 1
+        try await settle(window) { seen.values.count == 1 }
+        if firstRowGoes { rows.ids = [2] } else { rows.open = nil }
+        try await settle(window, tries: 25)
+        rows.open = 2
+        try await settle(window) { seen.values.count == 2 }
+        #expect(seen.values == [0, 0])
+        rows.open = nil
+        try await settle(window, tries: 25)
+    }
+}
+#endif

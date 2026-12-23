@@ -137,9 +137,11 @@ final class FoldPostureTests: XCTestCase {
         try hinge.shot("1-book-sheet-own")
         XCTAssertTrue(ownClose.isHittable, "in a book, the app's own sheet should have a Close button in reach")
         XCTAssertTrue(ownClose.frame.maxX <= ownBook.from + 0.5 || ownClose.frame.minX >= ownBook.to - 0.5, "the own sheet's Close sits across the fold (\(ownClose.frame))")
+        XCTAssertEqual(try ComponentClaimTests.stops(GalleryTreeReader(), own), ["textbox Menu name", "button Done", "button Close"], "in a book, VoiceOver should read the app's own sheet, then Close")
         own.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
         own.terminate()
+        try anOpenSheetSurvivesTheFold()
 
         // Turned a quarter and bent: held tall with the fold across the middle, a tabletop.
         try hinge.rotateRight()
@@ -160,6 +162,39 @@ final class FoldPostureTests: XCTestCase {
         // Back as it was: flat, then three more quarter turns.
         try hinge.set(.open)
         for _ in 0..<3 { try hinge.rotateRight() }
+    }
+
+    /// With `-foldLayouts 1` the gallery draws tabs when shut, a split view in a book and a plain page between, so the
+    /// page and its sheet are built again at each. What they keep (`OuroKeptState`) is still there, and there is never
+    /// more than one sheet: not at the end, and not on the way.
+    private func anOpenSheetSurvivesTheFold() throws {
+        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+        let field = app.textFields["fold.sheet.own.name"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
+        field.tap()
+        field.typeText("Suppers for six")
+        for posture in [OuroDuoHinge.Posture.closed, .open] {
+            var looks: [Int] = []
+            try hinge.set(posture) { looks.append(app.textFields.matching(identifier: "fold.sheet.own.name").count) }
+            XCTContext.runActivity(named: "\(posture): sheets at each look, \(looks)") { _ in }
+            XCTAssertGreaterThan(looks.count, 3, "\(posture): too few looks to say how many sheets there were")
+            XCTAssertLessThanOrEqual(looks.max() ?? 0, 1, "\(posture): the sheet was on screen more than once (\(looks))")
+            let kept = field.waitForExistence(timeout: 20)
+            try hinge.shot("1-book-sheet-kept-\(posture)")
+            XCTAssertTrue(kept, "\(posture): the open sheet should survive the fold")
+            XCTAssertEqual(kept ? field.value as? String : nil, "Suppers for six", "\(posture): what was typed should survive the fold")
+        }
+        let book = self.posture(app)
+        XCTAssertEqual(book.name, "book")
+        XCTAssertLessThanOrEqual(field.frame.maxX, book.from + 0.5, "opened with the sheet up, it should rest on one page (\(field.frame), fold from \(book.from))")
+        // Shut again, the sheet closes and another opens: no sheet a layout left behind is in the way.
+        try hinge.set(.closed)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "shut again, the sheet should close")
+        app.buttons["sheet.open"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "after the folds, the next sheet should open")
+        app.terminate()
+        try hinge.set(.open)
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

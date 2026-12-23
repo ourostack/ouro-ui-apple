@@ -21,6 +21,19 @@ Lay out around the iPhone Duo's fold: tabletop, book, closed or one page.
 ``OuroFoldReader`` reads the regions and the hinge with iOS 27.1's `reservedRegions(kind:options:)` and `onHingeChange`,
 behind `#available`; on earlier systems it always gives `.single`. ``OuroHinge/bend`` gives a spine shadow's depth.
 
+## State across the fold
+
+An app that draws a different layout in each posture builds its pages again at the fold, and SwiftUI drops their
+`@State`: an open sheet closes, and what was typed in it is gone. ``OuroKeptState`` is `@State` that survives the
+switch. Use it for what a person would miss: which sheet is open, and what they have picked or typed.
+
+```swift
+@OuroKeptState private var picking = false
+```
+
+``OuroFoldReader`` keeps the values. A layout switched on something else, such as size class, needs
+``SwiftUICore/View/ouroKeepsState()`` around the switch. What a sheet's content keeps is forgotten when the sheet closes.
+
 ## The components
 
 ``OuroFoldReader`` also puts the posture in the environment (`\.ouroFoldPosture`), so the kit's components inside it
@@ -44,7 +57,7 @@ follow the fold:
   `surface` you pass). There it has a Close button of its own (pass `closeLabel: nil` when the content has
   one); a tap on the dimmed page, Escape or VoiceOver's escape gesture closes it too, and the content closes itself
   with `@Environment(\.ouroFoldSheetClose)` in place of `\.dismiss`. Folding the Duo with the sheet up builds the
-  content again, so keep what was entered outside the content's own state. Held as a tabletop it
+  content again, so hold what was entered in ``OuroKeptState``. Held as a tabletop it
   stays a system sheet with its own detents.
 - **Item and card** have no posture of their own. Place them in a pane (`split.first` or `split.second`) and they
   lay out in that pane's width, as they do in any narrow container: rows keep their actions beside the words and
@@ -53,6 +66,8 @@ follow the fold:
 The gallery's `FoldPostureTests` checks both on an iPhone Duo simulator whose hinge Device Hub really moves: a sheet
 rests on one page of a book, where one asking for full height reaches the top half, and rests below the fold as a tabletop, and the items and
 cards pages, placed in a book's leading page, keep every control left of the fold and pass the accessibility audit.
+It also checks that in a book VoiceOver reads each sheet's Close last, and that a sheet open as the Duo shuts and
+opens keeps what was typed and is never on screen twice. The Duo simulator ignores Escape, so that is untested there.
 It needs Xcode 27.1 or later, an iPhone Duo and `ouro-devicehub serve`; elsewhere it skips.
 
 Credit: Spoonjoy's `TabletopLayout`, `FoldBand` and `FoldRegionChoice` (the tabletop split, margins and angle bands)

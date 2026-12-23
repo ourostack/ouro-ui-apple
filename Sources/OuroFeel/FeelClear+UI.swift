@@ -12,6 +12,9 @@ extension OuroFeel {
     /// iPhone Duo's cover, a column at the top right), the system's bars, and every control outside a scroll view that
     /// sits over one. Content in a scroll view may pass under a bar that runs across the window, never under the rest.
     ///
+    /// On a Mac the system's own part is the window's close, minimize and zoom buttons: nothing of the app's sits under
+    /// them, in its toolbar or out of it, and what scrolls passes under them only behind a toolbar.
+    ///
     /// Name in `ignoring`, by identifier or label, a control meant to float over what scrolls (a reader's glass
     /// buttons), and judge it with ``chromeFloats(_:over:content:toEnd:poses:)`` instead.
     public func clearOfChrome(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
@@ -33,7 +36,7 @@ extension OuroFeel {
             return FeelClear.check(content: [], chrome: [], window: .zero, statusRead: false, pose: pose)
         }
         let window = Self.mainWindow(root)
-        let read = Self.chromeAndContent(root, window: window, ignoring: ignoring)
+        let read = Self.chromeAndContent(root, window: window, ignoring: ignoring.union(Self.windowControls))
         var chrome = read.chrome
         var statusRead = true, note: FeelFinding?
         #if os(iOS)
@@ -41,6 +44,14 @@ extension OuroFeel {
         case .at(let frame): chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
         case .hidden: note = .note("no status area was on screen in \(pose)")
         case .unread: statusRead = false
+        }
+        #elseif os(macOS)
+        let corner = Self.windowCorner(root)
+        if let controls = corner.controls {
+            chrome.append(FeelChrome(kind: .status, key: FeelChrome.windowControls, frame: controls))
+            chrome += corner.under
+        } else {
+            note = .note("no close, minimize or zoom button was on screen in \(pose)")
         }
         #endif
         let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
@@ -57,7 +68,7 @@ extension OuroFeel {
         -> (chrome: [FeelChrome], content: [FeelElement]) {
         var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, across: Bool) {
-            let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
+            let type = node.elementType, identifier = node.identifier, label = said(node), frame = node.frame
             if type == .keyboard || type == .statusBar || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if barTypes.contains(type) {
                 if let drawn = drawnFrame(node, window: window) { chrome.append(FeelChrome(kind: .bar, key: key(node), frame: drawn)) }
@@ -105,6 +116,28 @@ extension OuroFeel {
         walk(bar)
         return drawn
     }
+
+    #if os(macOS)
+    static let windowControls: Set<String> = [XCUIIdentifierCloseWindow, XCUIIdentifierMinimizeWindow, XCUIIdentifierZoomWindow, XCUIIdentifierFullScreenWindow]
+
+    /// The space the window's close, minimize and zoom buttons take, and what the app's toolbar holds that is under them.
+    static func windowCorner(_ root: any XCUIElementSnapshot) -> (controls: CGRect?, under: [FeelChrome]) {
+        var controls: CGRect?, held: [FeelChrome] = []
+        func walk(_ node: any XCUIElementSnapshot, inBar: Bool) {
+            let type = node.elementType, frame = node.frame
+            if windowControls.contains(node.identifier) { controls = controls?.union(frame) ?? frame; return }
+            if inBar, controlTypes.contains(type) || (type == .staticText && !said(node).isEmpty) {
+                held.append(FeelChrome(kind: .floating, key: key(node), frame: frame))
+                return
+            }
+            for child in node.children { walk(child, inBar: inBar || barTypes.contains(type)) }
+        }
+        walk(root.children.first { $0.elementType == .window && $0.frame == mainWindow(root) } ?? root, inBar: false)
+        return (controls, held.filter { item in controls.map { $0.insetBy(dx: 1, dy: 1).intersects(item.frame) } ?? false })
+    }
+    #else
+    static let windowControls: Set<String> = []
+    #endif
 
     #if os(iOS)
     enum StatusArea { case at(CGRect), hidden, unread }

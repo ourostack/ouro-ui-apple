@@ -216,7 +216,12 @@ public struct OuroFeel {
     }
 
     static func key(_ node: any XCUIElementSnapshot) -> String {
-        node.identifier.isEmpty ? node.label : node.identifier
+        node.identifier.isEmpty ? said(node) : node.identifier
+    }
+
+    /// The words an element holds. On a Mac a text's words are its value, and its label is empty.
+    static func said(_ node: any XCUIElementSnapshot) -> String {
+        node.label.isEmpty && node.elementType == .staticText ? node.value as? String ?? "" : node.label
     }
 
     static func name(_ type: XCUIElement.ElementType) -> String {

@@ -47,6 +47,8 @@ struct FixtureApp: App {
             case "words": WordsPage()
             case "clear": ClearPage()
             case "whole": WholePage()
+            case "rows": RowsPage()
+            case "sent": SentPage()
             case "landing": LandingPage()
             case "turn-film": TurnFilmPage()
             case "late": LatePage()
@@ -1527,6 +1529,41 @@ struct WholePage: View {
             Text("Warming up…").font(.title2).accessibilityIdentifier("whole.own")
         }
         .padding(24)
+    }
+}
+
+/// Rows keep one rhythm. The bug: rows with a minimum height and no padding, so the one that wraps fills its row.
+struct RowsPage: View {
+    private let rows = ["Lemons", "Olive oil", "Flat-leaf parsley, leaves and thin stems, chopped as finely as you can bear to", "Salt", "Bread", "Butter"]
+
+    var body: some View {
+        List(rows, id: \.self) { row in
+            Text(row).font(.title2)
+                .padding(.vertical, bug ? 0 : 16)
+                .frame(minHeight: bug ? 60 : nil)
+                .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+        }
+        .listStyle(.plain)
+    }
+}
+
+/// What you send shows. The bug: the list makes room for the long message and draws nothing there, as Tandem did.
+struct SentPage: View {
+    static let message = "Train is late again, so start without me. The key is under the blue pot, the soup is in the fridge and needs ten minutes, and the good bread is in the tin by the window."
+    @State private var sent = false
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ScrollView {
+                if sent {
+                    Text(Self.message).foregroundStyle(bug ? .clear : .primary)
+                        .padding(12).background(.blue.opacity(0.15), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .padding(.horizontal, 24)
+                }
+            }
+            Button("Send") { sent = true }.accessibilityIdentifier("sent.send")
+        }
+        .padding(.vertical, 40)
     }
 }
 

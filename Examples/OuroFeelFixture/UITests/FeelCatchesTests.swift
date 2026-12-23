@@ -946,6 +946,32 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Rows keep one rhythm: the bug's wrapped row fills its minimum height.
+    func testRowsKeepOneRhythm() {
+        both("rows") { app, feel in
+            _ = app.staticTexts["Lemons"].waitForExistence(timeout: 10)
+            let result = feel.rowsKeepRhythm()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("Flat-leaf parsley") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
+    /// What you send shows: the bug gives the message its room and draws nothing in it.
+    func testWhatYouSendShows() {
+        both("sent") { app, feel in
+            let send = app.buttons["sent.send"]
+            _ = send.waitForExistence(timeout: 10)
+            send.tap()
+            let result = feel.sentWordsShow("Train is late again", within: 3)
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("nothing is drawn there") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
     /// page on the way; the fixed jump shows a plain veil, then the target.
     func testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump() {

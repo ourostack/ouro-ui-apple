@@ -439,8 +439,10 @@ covered or crowded out by chrome.
 | a notice gets out of the way | A banner or notice never stays over what you read: the content makes room for it, or it goes once you act or wait. | `feel.noticeGivesWay(_:content:within:after:then:)` |
 | words keep a margin from the sides | Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation. | `feel.wordsKeepMargin(minimum:ignoring:poses:)` |
 | words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(ignoring:)` |
-| content keeps clear of the chrome | No words and no control sit under the clock, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(ignoring:poses:)` |
+| content keeps clear of the chrome | No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(ignoring:poses:)` |
 | words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(ignoring:poses:)` |
+| rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
+| what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
 
 ### Inside the window
 
@@ -649,10 +651,16 @@ clock and battery's own frames from SpringBoard, wherever the device draws them;
 controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
 
 Content in a scroll view may pass under a bar that runs across the window (80% of its width or more), and under nothing
-else, because beside a rail or a button it doesn't come out the other side. A row's words can keep clear of the tabs
+else, because beside a rail or a button it doesn't come out the other side. Floating controls side by side (24 pt apart
+or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
 while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
 chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient
 there passes. A status area that is there but can't be placed is "could not check", which fails; hidden, it is a note.
+
+On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
+in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides
+them, that is a note. From Ouro MD, 2026-10-09: its page scrolled under the buttons and its sidebar button sat on them.
+The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`).
 
 Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
 `chromeFloats` instead.
@@ -678,6 +686,35 @@ feel.expect(feel.wordsAreWhole())
 ```
 
 From the same report. The fixture's `whole` page holds a long name to one line in its bug build (`testWordsAreWhole`).
+
+### Rows keep one rhythm
+
+Proves: from one row's words or picture to the next is the same distance all the way down the list on screen, to within
+6 pt or 30% of the usual gap. The picture says where a row's words are, because accessibility gives a SwiftUI text its
+padding too. A heading between two rows parts them on purpose. It reads the list's cells; for rows in a
+stack, give each an identifier with one `prefix`. Fewer than 4 rows is "could not check".
+
+```swift
+feel.expect(feel.rowsKeepRhythm())
+```
+
+From a recipe of Spoonjoy's, 2026-10-11 (Ari): rows had a minimum height and no padding, so an ingredient that wrapped sat
+close to its neighbours. Ouro check's `uneven-rows` holds web pages to the same. The fixture's `rows` page has that row
+in its bug build (`testRowsKeepOneRhythm`).
+
+### What you send shows
+
+Proves: words you just sent or saved are drawn within a second, top to bottom. Accessibility says where they are, and the
+picture of the screen says whether anything is drawn there; over 80 pt down a message with nothing drawn fails. Send a
+long message: a short one can draw where a long one leaves its room blank.
+
+```swift
+app.buttons["Send"].tap()
+feel.expect(feel.sentWordsShow("Train is late again"))
+```
+
+From Tandem, 2026-11-25: the list made room for a long message and drew nothing in it. The fixture's `sent` page does that
+in its bug build (`testWhatYouSendShows`).
 
 ## Posture changes re-lay out in place
 

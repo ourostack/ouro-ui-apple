@@ -4,9 +4,8 @@
     python3 -I scripts/ci-requeue-plan.py <gallery|feel> <run id>    # GH_TOKEN and GH_REPO set; writes `shards` to $GITHUB_OUTPUT
     python3 -I scripts/ci-requeue-plan.py --selftest
 
-A shard whose runner's simulator service is broken (scripts/ci-broken-runner.sh) ends green without running its tests,
-with a warning that carries MARK. This reads the annotations of every shard of the suite that ended green in the run's
-latest attempt (a job's id is its check run's id) and lists those that carry MARK, as the requeue job's matrix: `[{"shard": 3, "device": "iPhone"}]` for the gallery, `[{"shard":
+A shard whose runner failed (scripts/ci-broken-runner.sh) ends green with its tests not counted, and with a warning that carries MARK. This reads the annotations of every shard of the suite that ended green in the run's
+latest attempt (a job's id is its check run's id) and lists those that carry MARK, then or in an earlier attempt that attempt carried over (a rerun lists a green job again under a new id, without its annotations: job 157621122432 of run 51039766973), as the requeue job's matrix: `[{"shard": 3, "device": "iPhone"}]` for the gallery, `[{"shard":
 2}]` or `[{"shard": "ipad"}]` for Ouro Feel, `[]` when none. A log it cannot read fails the job, so the required check
 fails closed rather than counting an untested shard as passed. (Annotations, not logs: the workflow's own token could
 not read a job's log while its run was still going, on #196's proof run.)
@@ -37,11 +36,14 @@ def entry(suite, name):
 
 
 def plan(suite, jobs, log):
-    """`jobs`: [{"id", "name", "conclusion"}]; `log(id)`: that job's annotations, as text. The shards to requeue, in job order."""
+    """`jobs`: [{"id", "name", "conclusion", "run_attempt", "started_at"}], every attempt's; `log(id)`: that job's annotations,
+    as text. The shards to requeue, in job order."""
     out = []
-    for job in jobs:
+    latest = {j["name"]: j for j in sorted(jobs, key=lambda j: j["run_attempt"])}
+    for job in latest.values():
         e = entry(suite, job["name"])
-        if e is not None and job.get("conclusion") == "success" and MARK in log(job["id"]):
+        if e is not None and job.get("conclusion") == "success" and any(
+                MARK in log(j["id"]) for j in jobs if (j["name"], j["started_at"]) == (job["name"], job["started_at"])):
             out.append(e)
     return out
 
@@ -56,7 +58,7 @@ def main(argv):
     suite, run = argv
     repo = os.environ["GH_REPO"]
     jobs = []
-    for page in gh("--paginate", f"repos/{repo}/actions/runs/{run}/jobs?filter=latest&per_page=100", "--jq", ".jobs[]|{id,name,conclusion}").splitlines():
+    for page in gh("--paginate", f"repos/{repo}/actions/runs/{run}/jobs?filter=all&per_page=100", "--jq", ".jobs[]|{id,name,conclusion,run_attempt,started_at}").splitlines():
         jobs.append(json.loads(page))
     shards = plan(suite, jobs, lambda i: gh("--paginate", f"repos/{repo}/check-runs/{i}/annotations?per_page=100", "--jq", ".[].message"))
     print(f"{suite}: requeue {json.dumps(shards)}" if shards else f"{suite}: no shard needs a requeue")
@@ -73,11 +75,16 @@ def selftest():
             {"id": 5, "name": "Ouro Feel shard 2 of 3 (free macos-26, Xcode 26)", "conclusion": "success"},
             {"id": 6, "name": "Ouro Feel on an iPad, the iPhone fixture in compatibility mode (free macos-26, Xcode 26)", "conclusion": "success"},
             {"id": 7, "name": "Gallery UI tests, the component claims (free macos-26, Xcode 26)", "conclusion": "success"}]
+    jobs = [{"run_attempt": 1, "started_at": "10:58", **j} for j in jobs]
     marked = {1, 3, 4, 5, 6, 7}
     log = lambda i: f"...\n{MARK}\n" if i in marked else "Executed 4 tests, with 0 failures"
     assert plan("gallery", jobs, log) == [{"shard": 3, "device": "iPhone"}], \
         "a green marked first-run shard is requeued; a red one, a requeued one and the summary are not"
     assert plan("feel", jobs, log) == [{"shard": 2}, {"shard": "ipad"}], "Feel's shards and its iPad lane"
+    kept = [*jobs, {**jobs[0], "id": 8, "run_attempt": 2}]
+    assert plan("gallery", kept, log) == [{"shard": 3, "device": "iPhone"}], "a rerun's copy of a marked shard, under a new id with no mark"
+    again = [*jobs, {**jobs[0], "id": 8, "run_attempt": 2, "started_at": "12:10"}]
+    assert plan("gallery", again, log) == [], "a shard that really ran again, and passed"
     assert plan("gallery", jobs, lambda i: "") == [], "nothing marked, nothing requeued"
     print("ci-requeue-plan: selftest passed")
     return 0

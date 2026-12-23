@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
       slow_shard:
-        description: "Treat these Ouro Feel shards' runners as too slow, to prove the slow-runner requeue (#199), space-separated: feel-<shard>"
+        description: "Stop these shards' first runs after a minute, as a slow runner's is stopped (#199), space-separated, named as break_shard's"
         required: false
         default: ""
 
@@ -430,9 +430,9 @@ jobs:
     needs: [paths, gallery-build]
     if: needs.paths.outputs.gallery == 'true'
     runs-on: macos-26
-    # One run of a shard takes about 19 minutes, and an infrastructure retry (below) runs it again: 40 minutes cancelled
-    # the retry partway (#162).
-    timeout-minutes: 60
+    # Room for setup and one run, which scripts/ci-quiet-watch.sh stops after 45 minutes. A second run never fits, so
+    # it gets a fresh runner (#299).
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
@@ -443,7 +443,7 @@ jobs:
         device: ${{ fromJSON(github.event_name == 'pull_request' && '["iPhone"]' || '["iPhone", "iPad"]') }}
     env:
       OURO_SIM_FAMILY: ${{ matrix.device }}
-    # A runner whose simulator service is broken (#74) is known within about a minute: the shard marks it
+    # A runner whose simulator service is broken (#74) is known within two minutes: the shard marks it
     # (scripts/ci-broken-runner.sh), skips its other steps and ends, and gallery-requeue runs it on a fresh runner.
     steps: &gallery-shard-steps
       - uses: actions/checkout@v4
@@ -496,57 +496,28 @@ jobs:
       # the runner lost testmanagerd (main, run 42166414006). A boot that hangs or aborts gets one fresh device.
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
-        timeout-minutes: 16
+        timeout-minutes: 18
         run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Gallery UI tests, shard ${{ matrix.shard }}
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
           SHARD: ${{ matrix.shard }}
+          SLOW: ${{ inputs.slow_shard }}
         run: |
           set -u
-          mkdir -p .build
           only="$(python3 -I scripts/ui-shards.py gallery args "$SHARD")"
           pages="$(python3 -I scripts/ui-shards.py gallery pages "$SHARD")"
           echo "Shard $SHARD runs:"; echo "$only"; test -n "$pages" && echo "Audit pages: $pages"
-          gallery() {
-            # A hung xcodebuild (its log quiet for 10 minutes) is stopped, and counts as the machine's failure (#164).
-            # shellcheck disable=SC2086
-            sh scripts/ci-quiet-watch.sh 600 ".build/$1.log" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
-              -destination "id=$UDID" -resultBundlePath ".build/$1.xcresult" $only
-          }
-          # A runner that loses testmanagerd, never bootstraps or can't find the simulator it just booted (#42) ran
-          # nothing wrong in the app: that is the machine, so it gets one more run on a rebooted simulator, reported as an
-          # infrastructure retry. So does a run that lost the simulator's accessibility (#84), and one whose only failures
-          # are screenshot requests the simulator never answered (#43); a real assertion failure next to one still fails.
-          # Any other failure fails. The check is scripts/ci-ui-infra.sh, shared with the Ouro Feel shards.
-          infra() { sh scripts/ci-ui-infra.sh ".build/$1.log" ".build/$1.xcresult"; }
           name="gallery-ui-$SHARD-$OURO_SIM_FAMILY"
-          status=0; gallery "$name" || status=$?
+          if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $SLOW " | grep -q " gallery-$SHARD-$OURO_SIM_FAMILY "; then export OURO_RUN_LIMIT=60; fi
+          status=0
+          # shellcheck disable=SC2086
+          sh scripts/ci-quiet-watch.sh 600 ".build/$name.log" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+            -destination "id=$UDID" -resultBundlePath ".build/$name.xcresult" $only || status=$?
           grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | tail -80
-          # A simulator service that went away mid-run doesn't come back on this runner (#74): requeue the shard on a
-          # fresh one rather than rebooting here.
-          if [ "$status" -ne 0 ] && cause="$(infra "$name")" && echo "$cause" | grep -qE "wrote nothing|active applications|Unable to find a device"; then
-            if [ -e ".build/$name.xcresult" ]; then mv ".build/$name.xcresult" ".build/$name-attempt-1.xcresult"; fi
-            mv ".build/$name.log" ".build/$name-attempt-1.log"
+          # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
+          if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
             sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\""; exit $?
-          fi
-          if [ "$status" -ne 0 ] && cause="$(infra "$name")"; then
-            echo "::warning title=Infrastructure retry::Gallery UI shard $SHARD: \"$cause\". Rebooting the simulator and running it once more; the first attempt's log, and its result bundle where one was written, are kept as $name-attempt-1."
-            # A runner that never bootstrapped may have left no bundle; one that did must move it, or xcodebuild
-            # refuses to write the next.
-            if [ -e ".build/$name.xcresult" ]; then mv ".build/$name.xcresult" ".build/$name-attempt-1.xcresult"; fi
-            mv ".build/$name.log" ".build/$name-attempt-1.log"
-            xcrun simctl shutdown "$UDID" || true
-            xcrun simctl boot "$UDID"
-            xcrun simctl bootstatus "$UDID" -b >/dev/null
-            status=0; gallery "$name" || status=$?
-            grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | tail -80
-            # The machine again, after the reboot: a fresh runner, not a third run here.
-            if [ "$status" -ne 0 ] && cause="$(infra "$name")"; then
-              mv ".build/$name.log" ".build/$name-attempt-2.log"
-              if [ -e ".build/$name.xcresult" ]; then mv ".build/$name.xcresult" ".build/$name-attempt-2.xcresult"; fi
-              sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD, after a reboot: \"$cause\""; exit $?
-            fi
           fi
           if [ "$status" -eq 0 ]; then
             # A shard that ran nothing, or an audit that ran no page, would pass on nothing: what ran must be the plan.
@@ -602,7 +573,7 @@ jobs:
     needs: [paths, gallery-build, gallery-requeue-plan]
     if: always() && needs.gallery-requeue-plan.result == 'success' && needs.gallery-requeue-plan.outputs.shards != '[]'
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
@@ -890,7 +861,7 @@ jobs:
     needs: [paths, feel-build]
     if: needs.paths.outputs.feel == 'true'
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read
@@ -959,63 +930,21 @@ jobs:
           SLOW: ${{ inputs.slow_shard }}
         run: |
           set -u
-          python3 -I scripts/ci-slow-watch.py --selftest
-          # A manual run that asks for it (`slow_shard`) takes the first measured test to end as too slow, on the first run only.
-          if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $SLOW " | grep -q " feel-$SHARD "; then export OURO_SLOW_FORCE=1; fi
+          if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $SLOW " | grep -q " feel-$SHARD "; then export OURO_RUN_LIMIT=60; fi
           if [ "$SHARD" = ipad ]; then
             only="-only-testing:OuroFeelFixtureUITests/FeelCatchesTests/testTheClockIsBlankedInPortrait -only-testing:OuroFeelFixtureUITests/FeelCatchesTests/testTheClockIsBlankedInLandscape"
           else
             only="$(python3 -I scripts/ui-shards.py feel args "$SHARD")"
           fi
           echo "Shard $SHARD runs:"; echo "$only"
-          fixture() {
-            # A runner far slower than the measured times stops here, to be requeued, rather than run out of time (#199).
-            : > .build/feel-fixture.log
-            python3 -I scripts/ci-slow-watch.py feel .build/feel-fixture.log .build/feel-slow.txt & watch=$!
-            # shellcheck disable=SC2086
-            xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "id=$UDID" \
-              -resultBundlePath .build/feel-fixture.xcresult $only 2>&1 | tee .build/feel-fixture.log |
-              { grep --line-buffered -E "\[ouro-feel\]|error|failed|passed|Executed|TEST" || true; }
-            # Shown as it runs, so a hung run still shows how far it got; the full log is uploaded below. The status is
-            # xcodebuild's own, not the filter's.
-            local code="${PIPESTATUS[0]}"
-            kill "$watch" 2>/dev/null || true
-            return "$code"
-          }
-          # Stopped as too slow: the runner's fault, so a fresh runner, keeping this attempt's log and bundle.
-          slow() {
-            [ -s .build/feel-slow.txt ] || return 0
-            mv .build/feel-fixture.log ".build/feel-fixture-attempt-$1.log"
-            if [ -e .build/feel-fixture.xcresult ]; then mv .build/feel-fixture.xcresult ".build/feel-fixture-attempt-$1.xcresult"; fi
-            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: $(cat .build/feel-slow.txt)"; exit $?
-          }
-          status=0; fixture || status=$?
-          slow 1
-          # A simulator service that went away mid-run doesn't come back on this runner (#74): a fresh runner.
-          if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-fixture.log .build/feel-fixture.xcresult)" && echo "$cause" | grep -qE "wrote nothing|active applications|Unable to find a device"; then
-            if [ -e .build/feel-fixture.xcresult ]; then mv .build/feel-fixture.xcresult .build/feel-fixture-attempt-1.xcresult; fi
-            mv .build/feel-fixture.log .build/feel-fixture-attempt-1.log
-            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\""; exit $?
-          fi
-          # The machine, not the app (scripts/ci-ui-infra.sh, #84): one more run on a rebooted simulator, as the
-          # gallery's shards get. The retry reruns the whole shard, so a real failure still fails.
+          status=0
+          # shellcheck disable=SC2086
+          sh scripts/ci-quiet-watch.sh 600 .build/feel-fixture.log xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+            -destination "id=$UDID" -resultBundlePath .build/feel-fixture.xcresult $only || status=$?
+          grep -E "\[ouro-feel\]|error|failed|passed|Executed|TEST" .build/feel-fixture.log || true
+          # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-fixture.log .build/feel-fixture.xcresult)"; then
-            echo "::warning title=Infrastructure retry::Ouro Feel shard $SHARD: \"$cause\". Rebooting the simulator and running it once more; the first attempt's log and result bundle are kept as feel-fixture-attempt-1."
-            if [ -e .build/feel-fixture.xcresult ]; then mv .build/feel-fixture.xcresult .build/feel-fixture-attempt-1.xcresult; fi
-            mv .build/feel-fixture.log .build/feel-fixture-attempt-1.log
-            # The second run's reports start empty; the first run's go up beside them, as attempt-1.
-            mv .build/feel-reports .build/feel-reports-attempt-1; mkdir -p .build/feel-reports
-            xcrun simctl shutdown "$UDID" || true
-            xcrun simctl boot "$UDID"
-            xcrun simctl bootstatus "$UDID" -b >/dev/null
-            status=0; fixture || status=$?
-            slow 2
-            # The machine again, after the reboot: a fresh runner, not a third run here.
-            if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-fixture.log .build/feel-fixture.xcresult)"; then
-              mv .build/feel-fixture.log .build/feel-fixture-attempt-2.log
-              if [ -e .build/feel-fixture.xcresult ]; then mv .build/feel-fixture.xcresult .build/feel-fixture-attempt-2.xcresult; fi
-              sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD, after a reboot: \"$cause\""; exit $?
-            fi
+            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\""; exit $?
           fi
           # A shard that ran nothing would pass on nothing: what ran must be the plan.
           if [ "$status" -eq 0 ] && [ "$SHARD" = ipad ]; then
@@ -1027,10 +956,8 @@ jobs:
         name: Pack the reports and result bundle
         run: |
           mkdir -p .build/feel-reports
-          if [ -d .build/feel-reports-attempt-1 ]; then mv .build/feel-reports-attempt-1 .build/feel-reports/attempt-1; fi
-          bundles="$(cd .build && ls -d feel-fixture*.xcresult 2>/dev/null || true)"
-          test -n "$bundles" && tar -czf .build/feel-reports/feel-fixture-xcresult.tgz -C .build $bundles || true
-          cp .build/feel-fixture*.log .build/feel-reports/ 2>/dev/null || true
+          test -d .build/feel-fixture.xcresult && tar -czf .build/feel-reports/feel-fixture-xcresult.tgz -C .build feel-fixture.xcresult || true
+          cp .build/feel-fixture.log .build/feel-reports/ 2>/dev/null || true
       - id: upload6
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true
@@ -1069,7 +996,7 @@ jobs:
     needs: [paths, feel-build, feel-requeue-plan]
     if: always() && needs.feel-requeue-plan.result == 'success' && needs.feel-requeue-plan.outputs.shards != '[]'
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: read

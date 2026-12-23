@@ -73,6 +73,8 @@ targets:
     sources: [UITests/ActionPressTests.swift]
     dependencies:
       - target: OuroHXGalleryMac
+      - package: OuroUIApple
+        product: OuroFeel
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.hx.gallery.mac.uitests

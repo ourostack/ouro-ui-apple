@@ -1,6 +1,6 @@
 # ``OuroHXTesting``
 
-Test helpers for apps that use Ouro HX: snapshots, accessibility audits, core's same-tree and same-screen rules, and the iPhone Duo hinge.
+Test helpers for apps that use Ouro HX: snapshots, accessibility audits, core's same-tree and same-screen rules, the iPhone Duo hinge, and two-phone walks.
 
 ## Overview
 
@@ -17,6 +17,10 @@ Test helpers for apps that use Ouro HX: snapshots, accessibility audits, core's 
 - ``OuroSameScreen`` is ouro-ui-core's same-screen rule: a native screen reads as its web version. Run one of core's journeys (`OuroSameScreen/journeyFile(named:)`), read the screen after every step as a ``OuroSameScreen/Reading``, and ``OuroSameScreen/sameScreenProblems(web:native:allow:today:)`` says, in core's words, each difference from web's reading that the journey doesn't write down as a convention or a gap. It ports core's `src/same-screen.mts` and passes core's cases; the gallery's `testTheListJourneyIsReadAfterEveryStep` runs the list journey.
 - ``OuroDuoHinge`` folds and opens the iPhone Duo simulator from a UI test. A Mac job runs
   `swift run ouro-devicehub serve "$DIR"` and the test gets `TEST_RUNNER_OURO_DUO_POSTURE_DIR=$DIR`.
+- `OuroPhone` (iOS) is one phone of a two-phone walk: two UI tests run at once on two simulators, allow notifications,
+  and, on a physical Mac, wait for the real push the other caused. ``OuroPhoneSignals`` is how they tell each other what happened.
+  Its `tap`, `focus` and `type` wait until a control holds still, since iOS drops taps on a moving screen.
+  `scripts/two-phones.py` runs both.
 
 Credit: the Duo request files are Spoonjoy's `DuoHinge`; `ouro-devicehub` is the `devicehub.swift` that Spoonjoy and
 Gatefold each carried.
@@ -28,3 +32,5 @@ Gatefold each carried.
 - ``OuroSameTree``
 - ``OuroSameScreen``
 - ``OuroDuoHinge``
+- ``OuroPhoneSignals``
+- ``OuroPhoneRole``

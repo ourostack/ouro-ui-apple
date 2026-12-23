@@ -116,7 +116,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | Product | For | What it has |
 |---|---|---|
 | `OuroHX` | your app | the components: `OuroButton` (solid, soft, outline, plain, glass; rounded or pill; `name:` for one that shows only an icon), `OuroBadge` (solid, soft, outline), `OuroCard` (outline or plain), `OuroItem` and `OuroItemGroup` (rows and lists of them), `OuroTextField` (a labelled field with its keyboard, autofill, error and show password), `OuroSegmentedControl` (one of a few views, 44 points to touch), `OuroCheckbox` (checked, not or mixed), `OuroField`, `OuroSwitch`, `OuroSelect` (a labelled control with its description and error, an on-and-off setting, a menu of choices), `OuroTabs` (panels switched in place), `OuroDialog` and `OuroConfirmDialog` (`.ouroDialog` and `.ouroConfirmDialog` over a scrim), `OuroSidebar` and `OuroConversationList` (where you are and what is open), `OuroMessage`, `OuroMessageList`, `OuroComposer` and `OuroReactionBar` (a chat, down to Send and Stop), `OuroTable` (sortable data), `OuroSeparator` (a line, with words in it or not), `OuroDescriptionList` (terms and their details), `OuroAvatar` (a picture or initials in a hue that matches web's, with presence), `OuroSkeleton`, `OuroSpinner` and `OuroProgress` (loading, known and unknown), `OuroPageHeader` (a page's or section's title, eyebrow, description, actions and picture), `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus` (saved, saving, offline, not saved, with Retry), `.ouroSheet`, and toasts (`.ouroToaster()` at the root, then `@Environment(\.ouroToast)`), `.ouroImmersiveControls` (a top and a bottom bar over a page, photo or video that never moves for them, in the bands beside the camera and over the home indicator); `.ouroTheme(.pearl)`, `ouroColors` and radii in the environment; `OuroColor` (contrast, increased contrast, adaptive colours); `OuroAccessibleName` (core's rule for a name a screen reader speaks, which every component checks its names by); `OuroMotion` (core's spring and curves, polite under Reduce Motion); `OuroHaptics` (one named table of moments); `OuroFoldPosture` and `OuroFoldReader` (tabletop, book, closed) |
-| `OuroHXTesting` | your tests | `OuroSnapshot` (light, dark, increased contrast), `ouroAccessibilityAudit`, `OuroDuoHinge` (fold the Duo simulator from a UI test), `OuroSameTree` (core's theme rule: compare the accessibility tree you read under each theme, scheme and contrast setting), `OuroSameScreen` (core's same-screen rule: compare your reading of a journey's screen, step by step, with web's) |
+| `OuroHXTesting` | your tests | `OuroSnapshot` (light, dark, increased contrast), `ouroAccessibilityAudit`, `OuroDuoHinge` (fold the Duo simulator from a UI test), `OuroPhone` (one phone of a [two-phone walk](#apps-walk-their-first-run-on-two-phones)), `OuroSameTree` (core's theme rule: compare the accessibility tree you read under each theme, scheme and contrast setting), `OuroSameScreen` (core's same-screen rule: compare your reading of a journey's screen, step by step, with web's) |
 | `OuroAX` | your app | `OuroAX.Outcome` and `OuroAX.Problem` (web's `ax-outcome` and `ax-problem`, field for field), exit codes, entity queries with fuzzy matching, `OuroAXOutcomeIntent`, `OuroAXPackage` |
 | `OuroAXTesting` | your tests | Siri evaluation wordings and pass rates; the App Intents X-ray's checks, reports and Siri scenario sets (`AXXray`) |
 | `ouro-ax-xray` | you and CI | X-rays a built app's App Intents against Ouro AX for Apple's claims: `swift run ouro-ax-xray --app path/to/App.app --out report` |
@@ -431,6 +431,74 @@ build configuration, a shell step before the build or after the tests, variables
 a probe) are described at its top. It runs on the billed `xcode-27` runner, so call it on `main`, on releases and on
 demand, not on every pull request. [Ouro check](https://ui.ouroboros.bot/docs/guardrails/#an-iphone-app-lays-out-for-iphone-duo)
 finds an iPhone app that has no fold layout or no Duo run.
+
+## Apps walk their first run on two phones
+
+An app people use together needs its whole first run walked by two people at once: A signs up and invites, B joins, A
+gets the push, B drops one, A reacts. One runner every app shares ([`two-phones.py`](scripts/two-phones.py)) runs two
+UI tests together on two iPhone simulators, against one backend. It runs in two places, because a simulator gets a push
+token only on a physical Mac ([why](docs/decisions/2026-12-22-two-phones.md)):
+
+**On every pull request**, on the free `macos-26` runner, through [`two-phones.yml`](.github/workflows/two-phones.yml).
+It checks everything but the pushes, and its result says so:
+
+```yaml
+jobs:
+  two-phones:
+    uses: ourostack/ouro-ui-apple/.github/workflows/two-phones.yml@main
+    with:
+      name: My App
+      project: MyApp.xcodeproj
+      scheme: MyApp
+      phone-a: MyAppUITests/TwoPhones/testInviter
+      phone-b: MyAppUITests/TwoPhones/testJoiner
+      backend: cd api && npx wrangler dev --port $OURO_BACKEND_PORT
+      backend-url: http://127.0.0.1:$OURO_BACKEND_PORT/health
+```
+
+**On a physical Mac**, with real pushes from Apple's sandbox push service. Start it by hand, on a commit you have read,
+and never from a workflow: a pull request to a public repository could otherwise run its code on your Mac. `--status` puts the result on the pull
+request's commit as "Two phones, real pushes", which a branch rule can require:
+
+```sh
+OURO_BACKEND_ENV="$KEYS" python3 -I scripts/two-phones.py run --push --status \
+  --project MyApp.xcodeproj --scheme MyApp --out .build/two-phones \
+  --a MyAppUITests/TwoPhones/testInviter --b MyAppUITests/TwoPhones/testJoiner \
+  --backend 'cd api && npx wrangler dev --port $OURO_BACKEND_PORT' --backend-url 'http://127.0.0.1:$OURO_BACKEND_PORT/health'
+```
+
+It builds, starts the backend and waits up to 5 minutes for it to answer, then boots one simulator at a time, each once the 1-minute load is under 10 per core; if that
+takes over 15 minutes, it stops before any test. (A GitHub-hosted runner goes on after 10 minutes instead, and the result says if it was still overloaded. There it also removes the jobs a new iPhone runs on its first day, such as indexing and widgets, once each simulator is up. If your app needs one, name it: `--keep-job com.apple.chronod`, or `keep-jobs` in the workflow.) `OURO_BACKEND_ENV` holds lines of `NAME=value`, such as the APNs key, that only the backend gets. The backend command must keep running: if it ends, the walk stops and shows the end of its log. If your Mac has its own rules for booting simulators, name the program that applies them with `--boot-command`; it gets a UDID and exits 0 when that simulator is ready, or 75 for "not now". It must leave `com.apple.apsd` running, or no push can arrive. If your Mac should run only one simulator, `--b-command 'node scripts/joiner.mjs'` in place of `--b` lets a program play phone B through the backend; the result then says "One phone", never "Two phones". When a `--push` walk fails, `--out` gets a `private` folder with each simulator's push logs: they can hold device tokens, so don't publish them. `--out` must be a new
+folder that git ignores. Each test holds one phone (`OuroPhone`, in `OuroHXTesting`):
+
+```swift
+let phone = try OuroPhone(self)
+try phone.type("Jordan", into: app.textFields["name"])
+try phone.tap(app.buttons["save"])                // waits until it holds still: a sliding screen drops taps
+try phone.allowNotifications()                    // presses Allow on the system's prompt
+try phone.post("invite", code)                    // phone B reads it: try phone.wait(for: "invite")
+if phone.getsPushes {                             // false on a hosted runner
+    phone.goHome()
+    try phone.waitForPush(containing: "said yes").tap()
+}
+```
+
+iOS drops a tap that comes while a screen or sheet is still moving, so use `phone.tap`, `phone.focus` and `phone.type`
+rather than XCUITest's own. For what can drop even a tap on a still screen, such as the share sheet, say what the tap should
+do: `phone.tap(copy) { copy.waitForNonExistence(timeout: 5) }` taps until that is so.
+
+Every walk picks two free ports, so two at once never share a backend: the backend command gets `OURO_BACKEND_PORT` and
+`OURO_BACKEND_PORT_2`, `--backend-url` may name them, and a test reads `phone.backendPort` and `phone.backendPort2`. Keep
+what the backend stores apart too, for example in a folder named after the port. A fixed port still works.
+
+Keep the walk inside the app: pass an invite's code with `post`, and don't open `sms:`. On a CI simulator, Messages hung
+and blocked every later launch (Poopalz, 2026-12-22).
+
+The walk passes only when both tests ran and passed. A skip fails it, and so does a name that matches no test. With `--push`,
+so does a walk in which no phone saw a push. When one
+phone's test ends, the other stops waiting for it. Nothing here fakes a push: `--push` stops before the tests on a
+virtual machine, or when the app isn't signed with `aps-environment`. The fixture is
+[`Examples/OuroTwoPhonesFixture`](Examples/OuroTwoPhonesFixture).
 
 ## Working on it
 

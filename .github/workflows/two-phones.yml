@@ -1,0 +1,133 @@
+name: Two phones (reusable)
+
+# An app's first-run journey on two iPhone simulators at once, against one backend. Phone A runs one UI
+# test while phone B runs another: A signs up and invites, B joins, both see it. The tests talk through
+# OuroPhone (OuroHXTesting); scripts/two-phones.py boots, builds, runs and judges. An app's own CI calls it on every
+# pull request:
+#
+#   jobs:
+#     two-phones:
+#       uses: ourostack/ouro-ui-apple/.github/workflows/two-phones.yml@main   # or the first release that carries it
+#       with:
+#         name: Poopalz
+#         project: Poopalz.xcodeproj
+#         scheme: Poopalz
+#         phone-a: PoopalzUITests/TwoPhones/testInviter
+#         phone-b: PoopalzUITests/TwoPhones/testJoiner
+#         backend: cd api && npx wrangler dev --port $OURO_BACKEND_PORT
+#         backend-url: http://127.0.0.1:$OURO_BACKEND_PORT/health
+#       secrets:
+#         backend-env: ${{ secrets.TWO_PHONES_BACKEND_ENV }}     # lines of NAME=value, for the backend only
+#
+# Real pushes need a physical Mac: a simulator gets its push token with its host's device certificate, and a virtual
+# machine, which every GitHub-hosted runner is, has none. So a hosted walk checks everything but the pushes, and says so
+# in its result. The same walk runs with them on a physical Mac: scripts/two-phones.py run … --push --status. That is started by hand,
+# on a commit someone has read, and never by a workflow: a pull request could otherwise run its code on that Mac.
+#
+# A walk passes only when both tests ran and passed: a skip, or a name that matches no test, fails it.
+# A simulator reaches a server on this runner at 127.0.0.1. A pull request from a fork gets no secrets, so its backend
+# must start without them.
+on:
+  workflow_call:
+    inputs:
+      name: { description: "The app's name, in the job's name and the artifact's.", type: string, required: true }
+      scheme: { description: "The scheme whose UI tests run.", type: string, required: true }
+      phone-a: { description: "Phone A's UI test, as Target/Class/test.", type: string, required: true }
+      phone-b: { description: "Phone B's UI test, as Target/Class/test.", type: string, required: true }
+      project: { description: "Path of the .xcodeproj, from the app's checkout. Give this or workspace.", type: string, default: "" }
+      workspace: { description: "Path of the .xcworkspace, from the app's checkout. Give this or project.", type: string, default: "" }
+      configuration: { description: "Build configuration.", type: string, default: "Debug" }
+      prepare: { description: "Shell, run in the app's checkout before the build: generate the project, install what the build and the backend need.", type: string, default: "" }
+      backend: { description: "Shell that starts the app's backend and stays running, from the app's checkout. OURO_BACKEND_PORT and OURO_BACKEND_PORT_2 hold two free ports.", type: string, default: "" }
+      backend-url: { description: "The address that answers once the backend is up; it may name $OURO_BACKEND_PORT. The tests wait for it.", type: string, default: "" }
+      build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
+      test-environment: { description: "Lines of NAME=value both tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret.", type: string, default: "" }
+      keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed: see FIRST_BOOT_JOBS in scripts/two-phones.py.", type: string, default: "" }
+      app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
+      app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
+      tooling-ref: { description: "Ref of ouro-ui-apple whose scripts run.", type: string, default: "main" }
+      runner: { description: "The runner's label.", type: string, default: "macos-26" }
+      xcode: { description: "The oldest Xcode to use; the newest on the runner is picked.", type: string, default: "26.0" }
+      timeout-minutes: { description: "The whole job's limit.", type: number, default: 60 }
+    secrets:
+      backend-env: { description: "Lines of NAME=value that only the backend command gets. Leave the APNs key out: no push can arrive here. Write a key's line breaks as \\n.", required: false }
+
+permissions:
+  contents: read
+
+jobs:
+  two-phones:
+    name: ${{ inputs.name }} on two phones
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ourostack/ouro-ui-apple
+          ref: ${{ inputs.tooling-ref }}
+          path: tooling
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.app-repo || github.repository }}
+          ref: ${{ inputs.app-ref }}
+          path: app
+          persist-credentials: false
+      - run: sh tooling/scripts/select-xcode.sh "$XCODE"
+        env:
+          XCODE: ${{ inputs.xcode }}
+      - name: Prepare the app
+        if: inputs.prepare != ''
+        working-directory: app
+        env:
+          PREPARE: ${{ inputs.prepare }}
+        run: bash -eo pipefail -c "$PREPARE"
+      - name: Walk it on both phones
+        working-directory: app
+        env:
+          PROJECT: ${{ inputs.project }}
+          WORKSPACE: ${{ inputs.workspace }}
+          SCHEME: ${{ inputs.scheme }}
+          CONFIGURATION: ${{ inputs.configuration }}
+          PHONE_A: ${{ inputs.phone-a }}
+          PHONE_B: ${{ inputs.phone-b }}
+          BACKEND: ${{ inputs.backend }}
+          BACKEND_URL: ${{ inputs.backend-url }}
+          BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
+          TEST_ENVIRONMENT: ${{ inputs.test-environment }}
+          KEEP_JOBS: ${{ inputs.keep-jobs }}
+          OURO_BACKEND_ENV: ${{ secrets.backend-env }}
+        run: |
+          set -eu
+          set -- --scheme "$SCHEME" --configuration "$CONFIGURATION" --a "$PHONE_A" --b "$PHONE_B" \
+            --out "$RUNNER_TEMP/two-phones" --derived-data "$RUNNER_TEMP/two-phones-build"
+          if [ -n "$PROJECT" ]; then set -- "$@" --project "$PROJECT"; fi
+          if [ -n "$WORKSPACE" ]; then set -- "$@" --workspace "$WORKSPACE"; fi
+          if [ -n "$BACKEND" ]; then set -- "$@" --backend "$BACKEND" --backend-url "$BACKEND_URL"; fi
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then set -- "$@" "--build-argument=$line"; fi
+          done <<EOF
+          $BUILD_ARGUMENTS
+          EOF
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then set -- "$@" "--test-environment=$line"; fi
+          done <<EOF
+          $TEST_ENVIRONMENT
+          EOF
+          while IFS= read -r line; do
+            if [ -n "$line" ]; then set -- "$@" "--keep-job=$line"; fi
+          done <<EOF
+          $KEEP_JOBS
+          EOF
+          python3 -I "$GITHUB_WORKSPACE/tooling/scripts/two-phones.py" run "$@"
+      - uses: actions/upload-artifact@v4
+        # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
+        continue-on-error: true
+        if: always()
+        with:
+          name: two-phones-${{ inputs.name }}
+          path: |
+            ${{ runner.temp }}/two-phones
+            !${{ runner.temp }}/two-phones/derived-*
+            !${{ runner.temp }}/two-phones/private/**
+          retention-days: 14

@@ -57,7 +57,8 @@ sim = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sim)
 
 PHONES = ("A", "B")
-BOOT_LIMIT = 300
+# A second simulator booting beside the first took over 300 s in 2 of 3 hosted walks, and booted when given another go.
+BOOT_LIMIT = 600
 BACKEND_LIMIT = 120
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10

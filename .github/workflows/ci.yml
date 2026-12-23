@@ -118,6 +118,10 @@ jobs:
         run: sh scripts/test-ci-ui-infra.sh
       - name: A two-phone walk fails on a skip, a missing test or a phone that never ran
         run: python3 -I scripts/two-phones.py --selftest
+      - name: The simulator script passes its own test, as an iPhone shard and as an iPad shard
+        run: |
+          OURO_SIM_FAMILY=iPhone python3 -I scripts/ci-simulator.py --selftest
+          OURO_SIM_FAMILY=iPad python3 -I scripts/ci-simulator.py --selftest
 
   xcode-27:
     name: Build and test with Xcode 27 (main only)

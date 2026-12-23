@@ -1701,14 +1701,10 @@ struct TurnFilmPage: View {
 }
 
 /// Content readiness (gatefold run 46076998864, where covered content was reported as finding no content in a book's
-/// page on a loaded runner). Fixed: the page's words and its ready signal arrive `-lateBy` seconds after the page appears (8 by default), as
-/// a slow first page does. The bug: they never arrive.
+/// page on a loaded runner). Fixed: the page's words and its ready signal arrive at the first tick of the app's own
+/// clock (``FixtureClock``), so the test decides when, however slow the machine. The bug: they never arrive.
 struct LatePage: View {
-    @State private var shown = false
-    private var lateBy: Double {
-        let v = UserDefaults.standard.double(forKey: "lateBy")
-        return v > 0 ? v : 8
-    }
+    private var shown: Bool { FixtureClock.shared.ticks > 0 && !bug }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1728,9 +1724,5 @@ struct LatePage: View {
         }
         .padding(.horizontal, 24)
         .padding(.top, 24)
-        .task {
-            try? await Task.sleep(for: .seconds(lateBy))
-            if !bug { shown = true }
-        }
     }
 }

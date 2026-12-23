@@ -13,7 +13,7 @@ name: Ouro Feel on every iPhone (reusable)
 #         only-testing: PoopalzUITests/FeelUITests
 #         prepare: brew install xcodegen && xcodegen generate
 #
-# The iPhone Duo needs the billed runner and a hinge that moves, so it has its own: duo-tour.yml. An app needs both.
+# The iPhone Duo needs the xcode-27 runner and a hinge that moves, so it has its own: duo-tour.yml. An app needs both.
 #
 # Why: Poopalz ran Ouro Feel on one phone, and its layout broke on another (Ari, 2026-12-22).
 on:

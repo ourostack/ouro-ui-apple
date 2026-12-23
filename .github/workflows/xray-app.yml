@@ -18,7 +18,7 @@ name: X-ray an app (reusable)
 #
 # macOS needs the Apple Development certificate: AppIntentsTesting there runs only for a probe signed by the app's own
 # team. Without it the macOS behaviour claims skip, saying so. iOS and the metadata-only stage need no certificate.
-# It runs on the billed xcode-27 runner, so call it on main and on releases, not on every pull request.
+# It runs on the xcode-27 runner, whose Macs are few, so call it on main and on releases, not on every pull request.
 on:
   workflow_call:
     inputs:

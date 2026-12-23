@@ -103,6 +103,9 @@ private struct OuroBookSheetPage: View {
         .frame(width: page.width, height: page.height)
         .clipped()
         .offset(x: page.minX, y: page.minY)
+        // A container first: without it SwiftUI gives the trait and the action to the sheet inside, which becomes one
+        // element with nothing in it for VoiceOver to reach.
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         // VoiceOver's two-finger scrub closes it, as it does a system sheet.
         .accessibilityAction(.escape) { item.close() }

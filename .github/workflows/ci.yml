@@ -43,6 +43,7 @@ jobs:
       gallery: ${{ steps.diff.outputs.gallery }}
       feel: ${{ steps.diff.outputs.feel }}
       readme: ${{ steps.diff.outputs.readme }}
+      phones: ${{ steps.diff.outputs.phones }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -53,9 +54,20 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -eu
-          # Pushes run every simulator job; these outputs only narrow pull requests.
+          # The two-phone walk on Xcode 27 is the one job a push can skip: it takes a scarce Mac, and the walk on macos-26 runs
+          # on every push. When git can't say what the push changed, it runs. The list is the walk's own files, on purpose: not all
+          # it builds (OuroHX, OuroDeviceHub, the rest of OuroHXTesting), since these Macs are scarce.
+          if [ "$EVENT" = push ]; then
+            phones=true
+            if git -c core.quotePath=false diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA" > pushed.txt; then
+              grep -E '^(scripts/(two-phones\.py|ci-simulator\.py|select-xcode\.sh|install-xcodegen\.sh)$|Package\.swift$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
+            fi
+            echo "phones=$phones" >> "$GITHUB_OUTPUT"
+          fi
+          # Pushes run every other simulator job; these outputs only narrow pull requests.
           if [ "$EVENT" != pull_request ]; then printf 'xray=false\ngallery=true\nfeel=true\nreadme=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only "$BASE...$HEAD" > changed.txt
           shared='|\.github/workflows/|scripts/(ci-simulator\.py|ui-shards\.py|ci-wait-for-build\.sh|ci-ui-infra\.sh)$|Package\.(swift|resolved)$'
@@ -652,6 +664,32 @@ jobs:
     uses: ./.github/workflows/two-phones.yml
     with:
       name: Fixture
+      project: Examples/OuroTwoPhonesFixture/OuroTwoPhonesFixture.xcodeproj
+      scheme: OuroTwoPhonesFixture
+      phone-a: OuroTwoPhonesFixtureUITests/TwoPhonesTests/testPhoneA
+      phone-b: OuroTwoPhonesFixtureUITests/TwoPhonesTests/testPhoneB
+      prepare: |
+        scripts/install-xcodegen.sh
+        # The script puts XcodeGen on the path of later steps; this is the same step.
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroTwoPhonesFixture && xcodegen generate)
+      backend: node Examples/OuroTwoPhonesFixture/backend.mjs
+      backend-url: http://127.0.0.1:$OURO_BACKEND_PORT/
+      tooling-ref: ${{ github.sha }}
+
+  two-phones-ios-27:
+    # The same walk with Xcode 27 on iOS 27, whose first-day jobs and push daemon the runner must also find and remove. Only
+    # on a push to main that changes the walk's own files (the `paths` job), never on a pull request: these Macs are few.
+    # Exactly Xcode 27.2, as in the jobs above: it takes the newest iOS up to its SDK's, and an iOS before 27 fails the walk.
+    needs: paths
+    if: github.event_name == 'push' && needs.paths.outputs.phones == 'true'
+    uses: ./.github/workflows/two-phones.yml
+    with:
+      name: Fixture, iOS 27
+      runner: xcode-27
+      xcode: "27.2"
+      xcode-exact: true
+      min-ios: "27.0"
       project: Examples/OuroTwoPhonesFixture/OuroTwoPhonesFixture.xcodeproj
       scheme: OuroTwoPhonesFixture
       phone-a: OuroTwoPhonesFixtureUITests/TwoPhonesTests/testPhoneA

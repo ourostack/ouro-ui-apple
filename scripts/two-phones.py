@@ -34,7 +34,7 @@ walk then stops if something already answers there.
 On a GitHub-hosted runner it removes the jobs a new iPhone runs on its first day (indexing, photo analysis, widgets, Siri and
 the like: FIRST_BOOT_JOBS) once each simulator is up, since two of them overload its 3 cores for longer than the tests take. The push daemon, com.apple.apsd, goes too: no push
 can arrive on a virtual machine, and there it retries without a pause. --keep-job com.apple.chronod keeps one the app needs,
-here for its widgets. Anywhere else every job stays. If the tests still
+here for its widgets. Anywhere else every job stays. --min-ios 27.0 stops the walk when a simulator runs an older iOS. If the tests still
 start on an overloaded Mac, the result says so.
 
 --boot-command (or OURO_SIM_BOOT) names a program that boots a simulator in place of `simctl boot`, for a Mac with rules
@@ -370,6 +370,7 @@ def quiet(phone, udid, keep=(), ask=ask, files=job_files, clock=time.monotonic):
         listed = ask(udid, "launchctl", "list")
         return None if listed is None else {line.split("\t")[-1] for line in listed.splitlines()} & set(wanted)
 
+    before = running()
     paths = [known[job] for job in wanted if job in known]
     if paths:
         ask(udid, "launchctl", "bootout", "system", *paths)
@@ -378,7 +379,13 @@ def quiet(phone, udid, keep=(), ask=ask, files=job_files, clock=time.monotonic):
         ask(udid, "launchctl", "remove", job, limit=30)
     left = running() if left is None or left else left
     said = "launchd gave no list, so nobody knows which jobs run" if left is None else f"still running: {', '.join(sorted(left)) or 'none'}"
-    print(f"Phone {phone}: removed first-boot jobs in {clock() - start:.0f} s; {said}", flush=True)
+    if PUSH_DAEMON in keep:
+        daemon = "kept"
+    elif left is None or before is None:
+        daemon = "unknown, since launchd gave no list"
+    else:
+        daemon = "still running" if PUSH_DAEMON in left else "removed" if PUSH_DAEMON in before else "not found, so not removed"
+    print(f"Phone {phone}: removed first-boot jobs in {clock() - start:.0f} s; {said}; push daemon: {daemon}", flush=True)
 
 
 def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic, keep=(), alone=None):
@@ -398,6 +405,22 @@ def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic, 
             now = settle(f"after booting phone {phone}")
         patience = max(0, SETTLE_LIMIT - (clock() - ready))
     return now
+
+
+def check_ios(udids, least):
+    """Says which iOS each phone runs, and stops the walk when one is older than --min-ios: ci-simulator takes the newest the
+    Mac has for this Xcode, which after an image change can be last year's."""
+    try:
+        listed = json.loads(sim.simctl("list", "devices", "-j", timeout=sim.LIST_LIMIT).stdout)["devices"]
+    except (subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        listed = {}  # no answer: unknown, which stops only a walk that asked for an iOS
+    for phone, udid in udids.items():
+        runtime = next((name for name, devices in listed.items() if any(device["udid"] == udid for device in devices)), "")
+        found = re.search(r"\.iOS-(\d+(?:-\d+)*)$", runtime)
+        ios = found.group(1).replace("-", ".") if found else None
+        print(f"Phone {phone}: iOS {ios or 'unknown'}", flush=True)
+        if least and (not ios or sim.version(ios) < sim.version(least)):
+            raise Problem(f"phone {phone} runs iOS {ios or 'unknown'}, and this walk needs {least} or later. No test ran")
 
 
 def check_still_up(udids):
@@ -640,6 +663,7 @@ def walk(args):
             BACKEND["process"] = start_backend(args.backend, string.Template(args.backend_url).safe_substitute(ports),
                                                {**os.environ, **secrets, **ports}, out / "backend.log")
         load = boot_one_by_one(names, udids, args.boot_command, out, keep=args.keep_job)
+        check_ios(udids, args.min_ios)
         if args.boot_command:
             check_still_up(udids)
         commands = {}
@@ -739,6 +763,7 @@ def parse(argv):
     p.add_argument("--build-argument", action="append", default=[])
     p.add_argument("--test-environment", action="append", default=[], metavar="NAME=value")
     p.add_argument("--boot-command", default=os.environ.get("OURO_SIM_BOOT"), help="a program that boots the simulator whose UDID it is given")
+    p.add_argument("--min-ios", metavar="27.0", help="the oldest iOS the simulators may run; an older one stops the walk")
     p.add_argument("--keep-job", action="append", default=[], metavar="com.apple.name", help="a first-boot job the app needs, which a hosted runner would remove")
     p.add_argument("--limit", type=int, default=1500, help="seconds both tests have, from their start")
     return p.parse_args(argv)
@@ -778,6 +803,7 @@ walk.sim.quietly = quietly
 walk.boot_phone = lambda phone, name, udids, *a: udids.update({phone: "udid-" + phone.lower()})
 walk.settle = lambda when: 0.0
 walk.quiet = lambda *a: None
+walk.check_ios = lambda *a: None
 if os.environ["STAGE"] == "backend":
     # The backend ends while phone A boots.
     walk.boot_phone = lambda phone, name, udids, *a: (udids.update(A="udid-a"), [walk.pause(0.1) for _ in range(600)])
@@ -843,7 +869,7 @@ def check_a_dead_backend_stops_the_walk(folder):
 
 def check_order(folder):
     """Build, then the backend, then a phone at a time, then the tests: a backend started beside a new simulator was too slow to answer."""
-    did, busy, names = [], [], ("build", "start_backend", "settle", "boot_phone", "run_phones", "report", "clean_up", "end_on_signals")
+    did, busy, names = [], [], ("build", "start_backend", "settle", "boot_phone", "check_ios", "run_phones", "report", "clean_up", "end_on_signals")
     real = {name: globals()[name] for name in names}
 
     def note(name, result=None):
@@ -856,7 +882,7 @@ def check_order(folder):
     finally:
         globals().update(real)
     assert did == ["end_on_signals", "build", "start_backend", "settle", "boot A", "settle", "boot B", "settle",
-                   "run_phones", "report", "clean_up"], did
+                   "check_ios", "run_phones", "report", "clean_up"], did
     assert "99999" in busy[0], "the result has to know how busy the Mac was when the tests started"
 
 
@@ -1115,6 +1141,45 @@ def check_waiting():
     assert round(waiting(lambda: 7.0, lambda: now[0], nap)) == 7, "a load that never moves is the count"
 
 
+def check_the_ios(folder):
+    """A walk that asks for iOS 27 fails on an older one, on either phone, and says what each runs."""
+    listed = {f"com.apple.CoreSimulator.SimRuntime.{name}": [{"udid": udid}] for name, udid in (("iOS-26-5", "old"), ("iOS-27-2", "new"), ("iOS-27-0", "first"), ("xrOS-27-0", "headset"))}
+    real, sim.simctl = sim.simctl, lambda *a, **k: subprocess.CompletedProcess(a, 0, json.dumps({"devices": listed}), "")
+    said = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(said):
+            check_ios({"A": "new", "B": "first"}, "27.0")
+            check_ios({"A": "old", "B": "headset"}, None)
+            for udids, why in (({"A": "old", "B": "new"}, "phone A runs iOS 26.5"), ({"A": "new", "B": "old"}, "phone B runs iOS 26.5"),
+                               ({"A": "new", "B": "gone"}, "phone B runs iOS unknown"), ({"A": "new", "B": "headset"}, "phone B runs iOS unknown")):
+                try:
+                    check_ios(udids, "27.0")
+                    raise AssertionError(why)
+                except Problem as e:
+                    assert why in str(e) and "No test ran" in str(e), e
+            def hung(*a, **k):
+                raise subprocess.TimeoutExpired(a, k["timeout"])
+
+            for broken in (hung, lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "no service")):
+                sim.simctl = broken
+                check_ios({"A": "new"}, None)
+                try:
+                    check_ios({"A": "new"}, "27.0")
+                    raise AssertionError("no answer is not iOS 27")
+                except Problem as e:
+                    assert "phone A runs iOS unknown" in str(e), e
+    finally:
+        sim.simctl = real
+    assert "Phone A: iOS 27.2" in said.getvalue() and said.getvalue().endswith("Phone A: iOS unknown\n" * 4), said.getvalue()
+    asked, was = [], {name: globals()[name] for name in ("walk",)}
+    globals()["walk"] = lambda args: asked.append(args.min_ios) or 0
+    try:
+        main(["run", "--project", "p", "--scheme", "s", "--a", "a", "--b", "b", "--out", str(folder), "--min-ios", "27.0"])
+    finally:
+        globals().update(was)
+    assert asked == ["27.0"], asked
+
+
 def check_quiet():
     """The jobs go on a hosted runner alone, after each boot and before the one wait, and nothing a test needs is among them."""
     for needed in ("SpringBoard", "usernotificationsd", "testmanagerd", "backboardd", "installd"):
@@ -1136,14 +1201,20 @@ def check_quiet():
             quiet("A", "a", files=lambda udid: files, **more)
         return text.getvalue()
 
-    assert "still running: none" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.SpringBoard", "com.apple.chronod"}, up
-    assert [what[1] for what in asked] == ["bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
+    assert "still running: none; push daemon: removed" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.SpringBoard", "com.apple.chronod"}, up
+    assert [what[1] for what in asked] == ["list", "bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
     up.add(PUSH_DAEMON)
-    assert "still running: none" in said(ask=phone, keep=[PUSH_DAEMON]) and PUSH_DAEMON in up, "an app can keep the push daemon"
+    assert "push daemon: kept" in said(ask=phone, keep=[PUSH_DAEMON]) and PUSH_DAEMON in up, "an app can keep the push daemon"
     up.discard(PUSH_DAEMON)
     up.add("com.apple.homed")
     assert "still running: com.apple.homed" in said(ask=lambda *a, **k: phone(*a, stuck=["com.apple.homed"], **k)), "a job that stays is named"
     assert "nobody knows" in said(ask=lambda *a, **k: None), "no answer is not success"
+    assert "push daemon: unknown" in said(ask=lambda *a, **k: None)
+    assert "push daemon: not found" in said(ask=phone), "an iOS that renamed it must not read as removed"
+    up.add(PUSH_DAEMON)
+    assert "push daemon: still running" in said(ask=lambda *a, **k: phone(*a, stuck=[PUSH_DAEMON], **k))
+    files.clear()
+    assert "push daemon: removed" in said(ask=phone) and PUSH_DAEMON not in up, "without its file it goes by name"
 
     did, real = [], {name: globals()[name] for name in ("settle", "boot_phone", "quiet")}
     globals().update(settle=lambda when: (did.append("settle"), 0.0)[1], quiet=lambda phone, udid, keep: did.append(f"quiet {udid} {keep}"),
@@ -1183,7 +1254,10 @@ def selftest():
     check_settling_on_a_hosted_runner()
     check_waiting()
     check_the_result_says_overloaded()
+    with tempfile.TemporaryDirectory() as folder:
+        check_the_ios(Path(folder) / "ios")
     check_quiet()
+    globals()["check_ios"] = lambda *a: None  # the simulators below are made up
     globals()["quiet"] = lambda *a: None  # the walks below are made up, and CI runs this on a hosted runner
     quiet = contextlib.redirect_stdout(io.StringIO())
     with quiet:

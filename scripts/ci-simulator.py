@@ -63,8 +63,8 @@ def version(v):
     return [int(p) for p in v.split(".")]
 
 
-def newest_ios_runtime(runtimes, sdk, family="iPhone"):
-    """The newest available iOS runtime at or below the SDK that lists one of the family's devices, as its path: the
+def newest_ios_runtime(runtimes, sdk, family=None):
+    """The newest available iOS runtime at or below the SDK that lists one of `devices(family)`, as its path: the
     xcode-27 image has two iOS 27.2 runtimes, one of them for the iPhone Duo only."""
     top = version(sdk)[:2]
     ios = [r for r in runtimes if r.get("platform") == "iOS" and r.get("isAvailable") and version(r["version"])[:2] <= top]
@@ -108,7 +108,7 @@ def list_runtimes(run=simctl):
 def create(name):
     sdk = subprocess.run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], capture_output=True, text=True,
                          check=True, timeout=60).stdout.strip()
-    runtime = newest_ios_runtime(list_runtimes(), sdk, os.environ.get("OURO_SIM_FAMILY", "iPhone"))
+    runtime = newest_ios_runtime(list_runtimes(), sdk)
     for device in devices():
         try:
             out = simctl("create", name, device, runtime, timeout=CREATE_LIMIT)
@@ -213,6 +213,9 @@ def selftest():
            {"platform": "iOS", "isAvailable": True, "version": "27.1", "bundlePath": "iOS-27-1-Duo", "supportedDeviceTypes": [{"name": "iPhone Duo"}]}]
     assert newest_ios_runtime(duo, "27.1", "Duo") == "iOS-27-1-Duo", "the Duo needs a runtime that lists it"
     assert newest_ios_runtime(duo, "27.1") == newest_ios_runtime(duo[::-1], "27.1") == "iOS-27-1", "an iPhone never gets the Duo's"
+    os.environ["OURO_SIM_DEVICE"] = "iPhone Duo"
+    assert newest_ios_runtime(duo, "27.1") == "iOS-27-1-Duo", "a phone asked for by name gets a runtime that lists it (poopalz run 51321932003)"
+    del os.environ["OURO_SIM_DEVICE"]
     try:
         newest_ios_runtime(runtimes[2:], "30.0")
         raise AssertionError("no runtime must fail")

@@ -38,6 +38,8 @@ the first run together.
    A hosted runner boots them one at a time too. Booting both while it built was tried first: two walks passed, then one
    [ran out of time launching the app](https://github.com/ourostack/ouro-ui-apple/actions/runs/51208332791) and one
    [never booted phone A](https://github.com/ourostack/ouro-ui-apple/actions/runs/51209627263), on its 3 cores.
+   The backend starts before either phone: on a shared Mac still busy from booting two, one took over 2 minutes to answer.
+   A Mac with its own rules for booting simulators can give the walk a program to boot them with (`--boot-command`).
 5. **The backend's secrets reach only the backend.** They come in `OURO_BACKEND_ENV`, leave the runner's environment
    before the build starts, and are taken out of the backend's log before it is uploaded.
 

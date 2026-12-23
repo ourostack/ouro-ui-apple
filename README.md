@@ -467,8 +467,8 @@ OURO_BACKEND_ENV="$KEYS" python3 -I scripts/two-phones.py run --push --status \
   --backend 'cd api && npx wrangler dev --port $OURO_BACKEND_PORT' --backend-url 'http://127.0.0.1:$OURO_BACKEND_PORT/health'
 ```
 
-There it builds first, then boots one simulator at a time, each once the 1-minute load is under 10 per core; if that
-takes over 15 minutes, it stops before any test. (A GitHub-hosted runner goes on after 5 minutes instead.) `OURO_BACKEND_ENV` holds lines of `NAME=value`, such as the APNs key, that only the backend gets. `--out` must be a new
+It builds, starts the backend and waits up to 5 minutes for it to answer, then boots one simulator at a time, each once the 1-minute load is under 10 per core; if that
+takes over 15 minutes, it stops before any test. (A GitHub-hosted runner goes on after 5 minutes instead.) `OURO_BACKEND_ENV` holds lines of `NAME=value`, such as the APNs key, that only the backend gets. The backend command must keep running: if it ends, the walk stops and shows the end of its log. If your Mac has its own rules for booting simulators, name the program that applies them with `--boot-command`; it gets a UDID and exits 0 when that simulator is ready, or 75 for "not now". It must leave `com.apple.apsd` running, or no push can arrive. `--out` must be a new
 folder that git ignores. Each test holds one phone (`OuroPhone`, in `OuroHXTesting`):
 
 ```swift

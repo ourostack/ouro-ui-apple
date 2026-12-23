@@ -6,9 +6,9 @@
         [--backend 'npm run dev -- --port $OURO_BACKEND_PORT' --backend-url 'http://127.0.0.1:$OURO_BACKEND_PORT/health'] [--push] [--status] [--build-argument NAME=value ...]
     python3 -I scripts/two-phones.py --selftest
 
-It builds the tests once, then boots one simulator at a time, each once the Mac has settled. A Mac that stays busy stops
-the walk, except a GitHub-hosted runner, where the walk is all there is to wait for. It starts the backend and waits for it
-to answer, then runs both tests together. Each run reads its phone (OURO_PHONE, A or B) and the folder they share
+It builds the tests once, starts the backend and waits for it to answer, then boots one simulator at a time, each once the
+Mac has settled. A Mac that stays busy stops the walk, except a GitHub-hosted runner, where the walk is all there is to
+wait for. Then it runs both tests together. The backend command must keep running: if it ends, the walk stops at once. Each run reads its phone (OURO_PHONE, A or B) and the folder they share
 (OURO_PHONES_DIR) through OuroPhone (OuroHXTesting).
 
 It passes only when both tests ran and passed. A test that failed, was skipped or never ran fails the walk, and so does a
@@ -31,6 +31,12 @@ as OURO_BACKEND_PORT and OURO_BACKEND_PORT_2 (OuroPhone.backendPort and backendP
 'http://127.0.0.1:$OURO_BACKEND_PORT/health', in single quotes so the shell leaves it alone. A fixed port works too; the
 walk then stops if something already answers there.
 
+--boot-command (or OURO_SIM_BOOT) names a program that boots a simulator in place of `simctl boot`, for a Mac with rules
+about that. It gets the UDID as its one argument and returns once that simulator is ready: exit 0 is ready, 75 is "not
+now, try later" and anything else is a failed boot. A 75 for phone A stops the walk; for phone B, whose turn comes while
+the Mac is still busy from phone A, it is tried again for up to 15 minutes. Every simulator the walk boots goes through it.
+With --push it must leave the simulator's push daemon, com.apple.apsd, running: without it there is no push token.
+
 Variables named OURO_BACKEND_ENV hold secrets for the backend: lines of NAME=value that only the backend command gets.
 The build and the tests never see them.
 """
@@ -40,6 +46,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import socket
 import string
@@ -59,7 +66,9 @@ spec.loader.exec_module(sim)
 PHONES = ("A", "B")
 # A second simulator booting beside the first took over 300 s in 2 of 3 hosted walks, and booted when given another go.
 BOOT_LIMIT = 600
-BACKEND_LIMIT = 120
+BACKEND_LIMIT = 300
+NOT_NOW = 75
+NOT_NOW_PAUSE = 30
 SETTLE_LIMIT = 900
 SETTLED_LOAD_PER_CORE = 10
 # A hosted runner has 3 cores and nothing else to do, so its load falls once a new simulator's first-boot work is done.
@@ -69,6 +78,10 @@ SIGN_LOCALLY = ["CODE_SIGN_IDENTITY=-", "CODE_SIGN_STYLE=Manual", "DEVELOPMENT_T
 
 
 class Problem(Exception):
+    pass
+
+
+class BackendProblem(Problem):
     pass
 
 
@@ -191,18 +204,23 @@ def end_on_signals():
         signal.signal(sign, leave)
 
 
-def boot_phones(names, udids):
-    """Fills `udids` as it goes, so the caller can delete whichever phones exist when this stops halfway."""
-    for phone, name in names.items():
-        udids[phone] = sim.create(name)
-        sim.boot(udids[phone])
+BACKEND = {"process": None}
 
 
-def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=time.sleep, alone=None):
+def pause(seconds):
+    """Every wait after the backend is up goes through here, so a backend that ends stops the walk straight away."""
+    process = BACKEND["process"]
+    if process and process.poll() is not None:
+        raise BackendProblem(f"the backend stopped with exit code {process.returncode} during the walk")
+    time.sleep(seconds)
+
+
+def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=pause, alone=None, limit=None):
     """Waits until the Mac's 1-minute load is low enough to add to. Going on regardless slows every session on it, and the
     test runners then time out before any test runs. On a hosted runner nobody else is slowed, so it goes on after a while."""
     alone = sim.alone_on_this_mac() if alone is None else alone
-    per_core, limit = (HOSTED_SETTLED_LOAD_PER_CORE, HOSTED_SETTLE_LIMIT) if alone else (SETTLED_LOAD_PER_CORE, SETTLE_LIMIT)
+    per_core, most_wait = (HOSTED_SETTLED_LOAD_PER_CORE, HOSTED_SETTLE_LIMIT) if alone else (SETTLED_LOAD_PER_CORE, SETTLE_LIMIT)
+    limit = most_wait if limit is None else limit
     most, start, first = per_core * (os.cpu_count() or 1), clock(), load()
     now = first
     while now >= most and clock() - start < limit:
@@ -211,31 +229,64 @@ def settle(when, load=lambda: os.getloadavg()[0], clock=time.monotonic, nap=time
     print(f"Load {when}: {first:.0f}, then {now:.0f} after {clock() - start:.0f} s (settled is under {most})", flush=True)
     if now >= most and not alone:
         raise Problem(f"this Mac is too busy {when}: its 1-minute load is {now:.0f}, and stayed at {most} or more for "
-                      f"{limit} s. No test ran. Try again when it is quiet")
+                      f"{limit:.0f} s. No test ran. Try again when it is quiet")
 
 
-def boot_one_by_one(names, udids):
-    settle("to boot a simulator")
-    for phone in PHONES:
-        boot_phones({phone: names[phone]}, udids)
-        wait_phones(udids, names, (phone,))
-        settle(f"after booting phone {phone}")
+def boot(udid, command, log):
+    """Boots one simulator and waits for it: the exit code, or None when it wasn't ready in time, and what the command said."""
+    if not command:
+        sim.boot(udid)
+        return sim.wait_boot(udid, BOOT_LIMIT, nap=pause), ""
+    process, end = launch([command, udid], log), time.monotonic() + BOOT_LIMIT
+    while process.poll() is None and time.monotonic() < end:
+        pause(0.2)
+    code = process.poll()
+    stop(process)
+    return code, " ".join(log.read_text(errors="replace").split())[-600:]
 
 
-def wait_phones(udids, names, phones=PHONES):
-    """Both booted. One that hung is replaced once, as ci-simulator does (spoonjoy-apple#218)."""
-    for phone in phones:
-        code = sim.wait_boot(udids[phone], BOOT_LIMIT)
+def boot_phone(phone, name, udids, command, log, patience, clock=time.monotonic, nap=pause):
+    """One phone, ready to use. One that failed or hung is replaced once, as ci-simulator does (spoonjoy-apple#218). A boot
+    command that says "not now" is asked again for `patience` seconds. Fills `udids` first, so whatever exists gets deleted."""
+    for last in (False, True):
+        udids[phone] = sim.create(name)
+        end = clock() + patience
+        code, said = boot(udids[phone], command, log)
+        while command and code == NOT_NOW:
+            if clock() + NOT_NOW_PAUSE > end:
+                raise Problem(f"the boot command would not boot phone {phone} now: {said} No test ran. Try again later")
+            nap(NOT_NOW_PAUSE)
+            settle(f"to try phone {phone} again", limit=max(0, end - clock()))
+            code, said = boot(udids[phone], command, log)
         if code == 0:
-            continue
-        print(f"::warning title=Infrastructure retry::Phone {phone}: {sim.describe(code, BOOT_LIMIT)}. Booting a fresh one.", flush=True)
+            return
+        why = f"no boot within {BOOT_LIMIT} s" if code is None else f"its boot exited {code}"
+        why += f" ({said})" if said else ""
+        if last:
+            raise Problem(f"phone {phone} did not boot, on two simulators: {why}. No app code ran.")
+        print(f"::warning title=Infrastructure retry::Phone {phone}: {why}. Booting a fresh one.", flush=True)
         sim.quietly("shutdown", udids[phone])
         sim.quietly("delete", udids[phone])
-        udids[phone] = sim.create(names[phone])
-        sim.boot(udids[phone])
-        code = sim.wait_boot(udids[phone], BOOT_LIMIT)
-        if code != 0:
-            raise Problem(f"phone {phone} did not boot, on two simulators: {sim.describe(code, BOOT_LIMIT)}. No app code ran.")
+        patience = SETTLE_LIMIT  # the failed boot has just raised the load
+
+
+def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic):
+    settle("to boot a simulator")
+    patience = 0
+    for phone in PHONES:
+        boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience)
+        ready = clock()
+        settle(f"after booting phone {phone}")
+        patience = max(0, SETTLE_LIMIT - (clock() - ready))
+
+
+def check_still_up(udids):
+    """xcodebuild boots a simulator that is down by itself, which would go around the boot command."""
+    listed = json.loads(sim.simctl("list", "devices", "-j").stdout)["devices"]
+    up = {device["udid"] for devices in listed.values() for device in devices if device["state"] == "Booted"}
+    for phone, udid in udids.items():
+        if udid not in up:
+            raise Problem(f"phone {phone} shut down after it booted. No test ran")
 
 
 def build(args, out, derived):
@@ -340,9 +391,12 @@ def start_backend(command, url, env, log):
     process = launch(["bash", "-eo", "pipefail", "-c", command], log, env)
     end = time.monotonic() + BACKEND_LIMIT
     while url and not answers(url):
-        if process.poll() is not None or time.monotonic() > end:
+        if process.poll() is not None:
             stop(process)
-            raise Problem(f"the backend did not answer {url} within {BACKEND_LIMIT} s; see {log}")
+            raise BackendProblem(f"the backend stopped with exit code {process.returncode} before it answered {url}")
+        if time.monotonic() > end:
+            stop(process)
+            raise BackendProblem(f"the backend did not answer {url} within {BACKEND_LIMIT} s")
         time.sleep(1)
     return process
 
@@ -360,7 +414,7 @@ def scrub(log, secrets):
     log.write_bytes(data)
 
 
-def run_phones(commands, folder, limit, clock=time.monotonic, nap=time.sleep):
+def run_phones(commands, folder, limit, clock=time.monotonic, nap=pause):
     """Runs both phones' commands at once. `<phone>.ended` tells the other phone not to wait for a signal that can't come."""
     running = {}
     for phone, (command, env, log) in commands.items():
@@ -388,6 +442,8 @@ def walk(args):
         raise Problem(f"{out} already has files in it: give --out a new folder, so old results can't pass for new ones")
     if args.push:
         check_push_host(is_virtual(), os.environ)
+    if args.boot_command and not shutil.which(args.boot_command):
+        raise Problem(f"the boot command {args.boot_command} is not a program this can run")
     commit = status_target() if args.status else None
     folder = out / "phones"
     (folder / "shots").mkdir(parents=True)
@@ -401,10 +457,14 @@ def walk(args):
         xctestrun = build(args, out, derived)
         if args.push:
             check_push_entitlement(derived)
-        boot_one_by_one(names, udids)
         ports = free_ports()
+        # Before the phones: a new simulator keeps the Mac busy for minutes, and a backend is slow to start then.
         if args.backend:
-            start_backend(args.backend, string.Template(args.backend_url).safe_substitute(ports), {**os.environ, **secrets, **ports}, out / "backend.log")
+            BACKEND["process"] = start_backend(args.backend, string.Template(args.backend_url).safe_substitute(ports),
+                                               {**os.environ, **secrets, **ports}, out / "backend.log")
+        boot_one_by_one(names, udids, args.boot_command, out)
+        if args.boot_command:
+            check_still_up(udids)
         commands = {}
         for phone, test in zip(PHONES, (args.a, args.b)):
             env = {**os.environ, "TEST_RUNNER_OURO_PHONE": phone, "TEST_RUNNER_OURO_PHONES_DIR": str(folder),
@@ -421,7 +481,13 @@ def walk(args):
         if commit:
             post_status(commit, args.push, status == 0)
         return status
+    except BackendProblem:
+        stop_all()
+        scrub(out / "backend.log", secrets)
+        print("The end of the backend's log:", *(out / "backend.log").read_text(errors="replace").splitlines()[-40:], sep="\n", flush=True)
+        raise
     finally:
+        BACKEND["process"] = None
         clean_up(list(udids.values()))
         scrub(out / "backend.log", secrets)
 
@@ -473,6 +539,7 @@ def parse(argv):
     p.add_argument("--status", action="store_true", help="put the result on the commit, on GitHub")
     p.add_argument("--build-argument", action="append", default=[])
     p.add_argument("--test-environment", action="append", default=[], metavar="NAME=value")
+    p.add_argument("--boot-command", default=os.environ.get("OURO_SIM_BOOT"), help="a program that boots the simulator whose UDID it is given")
     p.add_argument("--limit", type=int, default=1500, help="seconds both tests have, from their start")
     return p.parse_args(argv)
 
@@ -508,9 +575,11 @@ def quietly(*what):
     pids = open(os.environ["PIDS"]).read().split()
     print(what[0], what[1], "alive:", [p for p in pids if alive(p)], flush=True)
 walk.sim.quietly = quietly
-walk.boot_phones = lambda names, udids: udids.update(A="udid-a", B="udid-b")
-walk.wait_phones = lambda *a: None
+walk.boot_phone = lambda phone, name, udids, *a: udids.update({phone: "udid-" + phone.lower()})
 walk.settle = lambda when: None
+if os.environ["STAGE"] == "backend":
+    # The backend ends while phone A boots.
+    walk.boot_phone = lambda phone, name, udids, *a: (udids.update(A="udid-a"), [walk.pause(0.1) for _ in range(600)])
 if os.environ["STAGE"] == "starting":
     # The signal lands once the command is up and before the runner has it on its list.
     popen = walk.subprocess.Popen
@@ -557,6 +626,38 @@ def check_nothing_outlives_the_walk(folder):
         assert len((here / "pids").read_text().split()) >= wanted * 2, "the stand-ins did start"
 
 
+def check_a_dead_backend_stops_the_walk(folder):
+    (folder / "bin").mkdir(parents=True)
+    (folder / "bin/xcodebuild").write_text(STAND_IN)
+    (folder / "bin/xcodebuild").chmod(0o755)
+    env = {**os.environ, "PATH": f"{folder / 'bin'}:{os.environ['PATH']}", "PIDS": str(folder / "pids"), "STAGE": "backend", "DERIVED": str(folder / "dd"),
+           "OURO_BACKEND_ENV": "KEY=a-made-up-secret"}
+    done = subprocess.run([sys.executable, "-I", "-c", DRIVER, str(Path(__file__).resolve()), "run", "--project", "p", "--scheme", "s", "--a", "a", "--b", "b",
+                           "--out", str(folder / "out"), "--derived-data", str(folder / "dd"), "--backend", 'sleep 2; echo "it broke: $KEY"; exit 3'],
+                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=50)
+    assert done.returncode == 1 and "stopped with exit code 3" in done.stdout, done.stdout
+    assert "it broke: ***" in done.stdout and "a-made-up-secret" not in done.stdout, "its log is shown, without secrets"
+    assert "delete udid-a" in done.stdout and not (folder / "out/A.log").exists(), "the simulators go, and no test started"
+
+
+def check_order(folder):
+    """Build, then the backend, then a phone at a time, then the tests: a backend started beside a new simulator was too slow to answer."""
+    did, names = [], ("build", "start_backend", "settle", "boot_phone", "run_phones", "report", "clean_up", "end_on_signals")
+    real = {name: globals()[name] for name in names}
+
+    def note(name, result=None):
+        return lambda *a, **k: (did.append(name), result)[1]
+
+    globals().update({name: note(name) for name in names}, report=note("report", 0),
+                     boot_phone=lambda phone, name, udids, *a: (did.append("boot " + phone), udids.update({phone: phone})))
+    try:
+        assert main(["run", "--project", "p", "--scheme", "s", "--a", "a", "--b", "b", "--out", str(folder), "--backend", "serve"]) == 0
+    finally:
+        globals().update(real)
+    assert did == ["end_on_signals", "build", "start_backend", "settle", "boot A", "settle", "boot B", "settle",
+                   "run_phones", "report", "clean_up"], did
+
+
 def check_ports(folder):
     """Two backends at once, each on its run's own port; then a fixed port, which works until something else holds it."""
     server = f"{shlex.quote(sys.executable)} -m http.server $OURO_BACKEND_PORT --bind 127.0.0.1 --directory {shlex.quote(str(folder))}"
@@ -578,15 +679,64 @@ def check_ports(folder):
     assert string.Template("$OURO_BACKEND_PORT_2 $OURO_BACKEND_PORT").safe_substitute(OURO_BACKEND_PORT="1", OURO_BACKEND_PORT_2="2") == "2 1"
 
 
-def check_one_phone_at_a_time():
-    did, now, real = [], [0.0], (boot_phones, wait_phones, settle)
-    globals().update(boot_phones=lambda names, udids: did.append("boot " + "".join(names)),
-                     wait_phones=lambda udids, names, phones: did.append("wait " + "".join(phones)), settle=lambda when: did.append("settle"))
+def check_boot_command(folder):
+    """A made-up boot command that exits as each case says. Nothing may boot a simulator but it."""
+    folder.mkdir()
+    fake, asked, exits = folder / "boot it", folder / "asked", folder / "exits"
+    fake.write_text(f"""#!/bin/bash
+echo "$# $1" >> {shlex.quote(str(asked))}
+read -r code < {shlex.quote(str(exits))}; sed -i.old 1d {shlex.quote(str(exits))}
+echo "the Mac said $code"; exit $code
+""")
+    fake.chmod(0o755)
+    now, made, real, real_sim = [0.0], [], (settle, boot_phone), (sim.create, sim.boot, sim.quietly)
+    clock, nap = (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
+
+    def ran(codes):
+        now[0], problem = 0.0, None
+        made.clear()
+        asked.write_text("")
+        exits.write_text("".join(f"{c}\n" for c in codes))
+        try:
+            with sim.contextlib.redirect_stdout(sim.io.StringIO()):
+                boot_one_by_one({"A": "a", "B": "b"}, {}, str(fake), folder, clock)
+        except Problem as e:
+            problem = str(e)
+        return asked.read_text().split("\n")[:-1], problem
+
+    def no_other_boot(udid):
+        raise AssertionError("a boot went around the boot command")
+
+    globals().update(settle=lambda when, limit=None: None, boot_phone=lambda *a: real[1](*a, clock=clock, nap=nap))
+    sim.create, sim.boot, sim.quietly = (lambda name: (made.append(name), f"{name}{len(made)}")[1]), no_other_boot, lambda *a: None
     try:
-        boot_one_by_one({"A": "a", "B": "b"}, {})
+        assert ran([0, 0]) == (["1 a1", "1 b2"], None), "the UDID is its one argument"
+        boots, problem = ran([75])
+        assert boots == ["1 a1"] and "No test ran" in problem and "the Mac said 75" in problem, (boots, problem)
+        assert ran([0, 75, 75, 0]) == (["1 a1", "1 b2", "1 b2", "1 b2"], None), "phone B is tried again, on the same simulator"
+        boots, problem = ran([0] + [75] * 99)
+        assert "phone B" in problem and "No test ran" in problem and now[0] <= SETTLE_LIMIT, (now, problem)
+        assert ran([1, 75, 0, 0]) == (["1 a1", "1 a2", "1 a2", "1 b3"], None), "a replacement goes through it too"
+        boots, problem = ran([1, 1])
+        assert boots == ["1 a1", "1 a2"] and "on two simulators" in problem, (boots, problem)
     finally:
-        globals().update(zip(("boot_phones", "wait_phones", "settle"), real))
-    assert did == ["settle", "boot A", "wait A", "settle", "boot B", "wait B", "settle"], did
+        globals().update(settle=real[0], boot_phone=real[1])
+        sim.create, sim.boot, sim.quietly = real_sim
+    booted = sim.simctl
+    sim.simctl = lambda *a: subprocess.CompletedProcess(a, 0, json.dumps({"devices": {"iOS": [{"udid": "a", "state": "Booted"}, {"udid": "b", "state": "Shutdown"}]}}))
+    try:
+        check_still_up({"A": "a"})
+        try:
+            check_still_up({"A": "a", "B": "b"})
+            raise AssertionError("xcodebuild must not boot a phone that went down")
+        except Problem as e:
+            assert "phone B" in str(e)
+    finally:
+        sim.simctl = booted
+
+
+def check_settling():
+    now = [0.0]
     clock, nap = (lambda: now[0]), (lambda s: now.__setitem__(0, now[0] + s))
     busy = SETTLED_LOAD_PER_CORE * (os.cpu_count() or 1)
     settle("", lambda: busy + 1 if now[0] < 60 else busy - 1, clock, nap, alone=False)
@@ -602,7 +752,8 @@ def check_one_phone_at_a_time():
 
 
 def selftest():
-    check_one_phone_at_a_time()
+    os.environ.pop("OURO_SIM_BOOT", None)
+    check_settling()
     ok = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}
     assert verdict(ok) is None
     assert "never ran" in verdict(None)
@@ -659,6 +810,9 @@ def selftest():
         assert "line 2" in str(e) and "hunter2" not in str(e), "a bad line may be a secret"
     with tempfile.TemporaryDirectory() as d:
         folder = Path(d)
+        check_order(folder / "order")
+        check_boot_command(folder / "boot")
+        check_a_dead_backend_stops_the_walk(folder / "dead")
         check_ports(folder)
         check_nothing_outlives_the_walk(folder)
         listing = " 7 /X/xcodebuild test -destination id=OURS\n 8 /X/simctl diagnose --udid=OURS\n 9 /X/simctl boot THEIRS\n10 vi OURS"

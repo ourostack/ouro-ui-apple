@@ -101,9 +101,10 @@ public enum OuroMessageMetrics {
     public static let jumpLabel = "Jump to latest"
     /// How long a send takes before its clock shows, so a quick one never flashes.
     public static let pendingDelay: Duration = .seconds(1)
-    /// What is left of ``pendingDelay`` for a send that started at `since`.
-    static func pendingWait(since: Date?, now: Date) -> Duration {
-        guard let since else { return pendingDelay }
+    /// What is left of ``pendingDelay`` for a send that started at `since`, drawn before as `before`. One that starts
+    /// sending while it is on screen, as on Retry, is a new try, even when the app still says when the first began.
+    static func pendingWait(since: Date?, before: OuroMessageDelivery?, now: Date) -> Duration {
+        guard let since, before == nil || before == .pending else { return pendingDelay }
         return max(.zero, pendingDelay - .seconds(max(0, now.timeIntervalSince(since))))
     }
 
@@ -186,7 +187,7 @@ private struct OuroMessageRowLayout: Layout {
 ///
 /// ```swift
 /// OuroMessage(role: .user) { Text(sent.text) }
-///     .pending(sent.isSending, since: sent.at)
+///     .pending(sent.isSending, since: sent.triedAt)
 ///     .unconfirmed(sent.lostTheAnswer)
 ///     .failed(sent.failed, onRetry: { resend(sent) }, onDelete: { drop(sent) })
 /// ```
@@ -222,6 +223,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     private var labels = OuroMessageLabels()
     var delivery: OuroMessageDelivery { isFailed ? .failed : isUnconfirmed ? .unconfirmed : isPending ? .pending : .none }
     @State private var clockShown = false
+    @State private var drawn: OuroMessageDelivery?
     @AccessibilityFocusState private var focused: Bool
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -305,8 +307,10 @@ public struct OuroMessage<Content: View, Footer: View>: View {
         .padding(.top, continued ? OuroMessageMetrics.continuedSpacing : OuroMessageMetrics.spacing)
         .task(id: delivery) {
             clockShown = false
+            let before = drawn
+            drawn = delivery
             guard delivery == .pending else { return }
-            let wait = OuroMessageMetrics.pendingWait(since: pendingSince, now: .now)
+            let wait = OuroMessageMetrics.pendingWait(since: pendingSince, before: before, now: .now)
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { clockShown = true }
@@ -319,8 +323,8 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     }
 
     /// The person sent it and the app has not heard back yet. A send that takes longer than a second shows a small
-    /// clock beside the bubble, which takes no room, and VoiceOver hears "Sending" once. Pass when it started as
-    /// `since`, so a list that draws the message again neither waits nor says it again. `failed` takes its place.
+    /// clock beside the bubble, which takes no room, and VoiceOver hears "Sending" once. Pass when its latest
+    /// try started as `since`, so a list that draws the message again neither waits nor says it again. `failed` takes its place.
     public func pending(_ isPending: Bool, since: Date? = nil, labels: OuroMessageLabels? = nil) -> Self {
         var copy = self
         copy.isPending = isPending

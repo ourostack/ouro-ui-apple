@@ -181,10 +181,12 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
 
     @Test func theClockWaitsASecondFromTheSendNotFromTheDrawing() {
         let now = Date(timeIntervalSince1970: 1000)
-        #expect(OuroMessageMetrics.pendingWait(since: nil, now: now) == .seconds(1))
-        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-0.25), now: now) == .milliseconds(750))
-        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-60), now: now) == .zero)
-        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(60), now: now) == .seconds(1), "a clock that is ahead")
+        #expect(OuroMessageMetrics.pendingWait(since: nil, before: nil, now: now) == .seconds(1))
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-0.25), before: nil, now: now) == .milliseconds(750))
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-60), before: nil, now: now) == .zero, "drawn again by a list")
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-60), before: .pending, now: now) == .zero, "back on screen")
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(-60), before: .failed, now: now) == .seconds(1), "a retry is heard, even with the first try's time")
+        #expect(OuroMessageMetrics.pendingWait(since: now.addingTimeInterval(60), before: nil, now: now) == .seconds(1), "a clock that is ahead")
     }
 
     @Test func aBylineNamesWhoAndWhen() {

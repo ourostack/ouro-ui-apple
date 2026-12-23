@@ -58,6 +58,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
   (README, "The gallery"), and adds its page to the gallery: one file in `Examples/OuroHXGallery/Sources/Pages/`
   (a `GalleryComponentPage` subclass) and one in `UITests/Pages/` (a `GalleryPageClaims` subclass with its VoiceOver
   checks and any audit excuse). Both register themselves; don't add the page to a shared list.
+- Pull requests run none of the macOS tests, so before you merge a component change, start the full CI on its branch (`gh workflow run ci.yml --ref <branch>`) and read the result. #436 merged without it, and `main` stayed red until its fix.
 - The gallery's Actions page draws core's generated `OuroActions.swift` (core's shopping fixture, vendored in `Examples/OuroHXGallery/Sources/Actions/` and pinned in `core-provenance.json`'s `tree`): re-vendor it, never edit it. `ActionPressTests` presses its button by pointer, keyboard and the accessibility tree and fails unless every press makes one identical call. The Mac gallery runs it in `.github/workflows/gallery-mac-presses.yml`, which turns on keyboard navigation (`AppleKeyboardUIMode`) for the Space press: do that only on a throwaway runner, never on a shared Mac.
 - Spacing follows web's metrics until core has spacing tokens. Decisions: `docs/decisions/2026-11-04-hx-components.md`.
 

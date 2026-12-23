@@ -22,6 +22,8 @@ final class ChatPageClaims: GalleryPageClaims {
         XCTAssertEqual(app.buttons.matching(identifier: "Retry").count, 1, "chat: only a message that did not go offers Retry")
         app.buttons["Retry"].tap()
         XCTAssertTrue(app.staticTexts["Not sent"].waitForNonExistence(timeout: 5), "chat: Retry leaves the message marked not sent")
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", "Message Ouro", [XCUIElement.ElementType.textField, .textView].map(\.rawValue)))
+        XCTAssertTrue(field.firstMatch.exists, "chat: the message box is not named")
         // The composer's Send waits for words.
         XCTAssertFalse(app.buttons["Send"].isEnabled, "chat: Send works with nothing written")
     }

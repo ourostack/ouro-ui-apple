@@ -32,6 +32,8 @@ on:
       before-tests: { description: "Shell, run in the app's checkout on each phone before its tests, with UDID (the booted simulator) and PRODUCTS (the built products' folder) set: install the app and write the content its screens need. A line TEST_RUNNER_NAME=value it adds to $GITHUB_ENV reaches the tests as NAME.", type: string, default: "" }
       runner: { description: "The runner's label.", type: string, default: "macos-26" }
       at-once: { description: "How many phones run at the same time. Lower it where the account's Macs are few: a waiting phone holds none.", type: number, default: 6 }
+      app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
+      app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose simulator script runs.", type: string, default: "main" }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
 
@@ -45,7 +47,7 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
-        with: { path: app, persist-credentials: false }
+        with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
       - uses: actions/checkout@v4
         with:
           repository: ourostack/ouro-ui-apple
@@ -150,7 +152,7 @@ jobs:
         run: tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP" && echo "PRODUCTS=$RUNNER_TEMP/Products" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         if: env.OURO_BROKEN_RUNNER != '1' && inputs.before-tests != ''
-        with: { path: app, persist-credentials: false }
+        with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
       - name: What the app's screens need
         if: env.OURO_BROKEN_RUNNER != '1' && inputs.before-tests != ''
         working-directory: app

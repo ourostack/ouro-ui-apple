@@ -66,8 +66,8 @@ follow the fold:
 The gallery's `FoldPostureTests` checks both on an iPhone Duo simulator whose hinge Device Hub really moves: a sheet
 rests on one page of a book, where one asking for full height reaches the top half, and rests below the fold as a tabletop, and the items and
 cards pages, placed in a book's leading page, keep every control left of the fold and pass the accessibility audit.
-It also checks that in a book Escape closes each kind of sheet and
-VoiceOver reads its Close last, and that a sheet open as the Duo shuts and opens keeps what was typed.
+It also checks that in a book VoiceOver reads each sheet's Close last, and that a sheet open as the Duo shuts and
+opens keeps what was typed and is never on screen twice. The Duo simulator ignores Escape, so that is untested there.
 It needs Xcode 27.1 or later, an iPhone Duo and `ouro-devicehub serve`; elsewhere it skips.
 
 Credit: Spoonjoy's `TabletopLayout`, `FoldBand` and `FoldRegionChoice` (the tabletop split, margins and angle bands)

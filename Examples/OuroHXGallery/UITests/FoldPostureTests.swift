@@ -72,14 +72,20 @@ final class FoldPostureTests: XCTestCase {
         let frame = left.frame
         XCTAssertLessThanOrEqual(frame.maxX, book.from)
         XCTAssertGreaterThanOrEqual(open.frame.minX, book.to)
-        let origin = app.frame.origin
-        let point = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: frame.midX - origin.x, dy: frame.midY - origin.y))
+        // On the open Duo the application sent the tap to display 0, but the button was on display 3
+        // (run 51395037628, duo.xcresult). Use its window, which stays available while the sheet is modal.
+        let window = app.windows.firstMatch
+        let bounds = window.frame
+        XCTAssertTrue(bounds.contains(frame))
+        let point = window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.midX - bounds.minX, dy: frame.midY - bounds.minY))
+        print("Facing page: window \(bounds), button \(frame), fold \(book.from) to \(book.to), tapping \(point.screenPoint)")
         point.tap()
-        XCTAssertTrue(app.staticTexts["Left count: 1"].waitForExistence(timeout: 5))
-        XCTAssertEqual(left.frame, frame)
-        print("Facing page: \(frame), fold \(book.from) to \(book.to), tap \(point.screenPoint) without sheet: 0 -> 1")
+        let counted = app.staticTexts["Left count: 1"].waitForExistence(timeout: 5)
         try hinge.shot("facing-baseline")
+        XCTAssertTrue(counted, "The left tap at \(point.screenPoint) did not advance the count to 1 without a sheet")
+        XCTAssertEqual(left.frame, frame)
+        print("Facing page: tap \(point.screenPoint) without sheet: 0 -> 1")
 
         open.tap()
         let initial = app.staticTexts["Sheet count: 1"]
@@ -87,6 +93,7 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(initial.frame.minX, book.to)
         XCTAssertTrue(close.isHittable)
         XCTAssertGreaterThanOrEqual(close.frame.minX, book.to)
+        XCTAssertEqual(window.frame, bounds)
         try hinge.shot("facing-sheet-before")
         // Tap the same screen point, not the button through the modal accessibility tree.
         print("Facing page: sheet count 1 at \(initial.frame), Close at \(close.frame), tapping \(point.screenPoint)")

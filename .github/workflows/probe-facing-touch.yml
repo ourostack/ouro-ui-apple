@@ -16,4 +16,4 @@ jobs:
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       tooling-ref: ${{ github.sha }}
       after: |
-        grep -E 'Facing page:|Tap .* at |Test Case ' "$RUNNER_TEMP/duo-out/test.log"
+        grep -E 'Facing page:|Tap .* -> |Test Case ' "$RUNNER_TEMP/duo-out/test.log"

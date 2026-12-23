@@ -7,25 +7,23 @@ extension OuroFeel {
     /// Rows keep one rhythm (the content is the canvas): from one row's words or picture to the next is the same
     /// distance all the way down a list. A row that starts or ends off screen is left out.
     ///
-    /// It reads the list's cells. For rows that are not cells (a stack in a scroll view), give each an identifier that
+    /// The picture says where a row's words are: accessibility gives a SwiftUI text its padding too. It reads the
+    /// list's cells. For rows that are not cells (a stack in a scroll view), give each an identifier that
     /// starts with `prefix`.
     public func rowsKeepRhythm(prefix: String? = nil) -> FeelResult {
-        var rows: [FeelElement] = [], others: [CGRect] = []
-        if let root = try? app.snapshot() {
+        var rows: [FeelElement] = [], others: [CGRect] = [], bars: [CGRect] = []
+        if let root = try? app.snapshot(), let picture = picture() {
             let window = Self.mainWindow(root)
-            func ink(_ node: any XCUIElementSnapshot) -> CGRect {
-                let type = node.elementType, frame = node.frame
-                if type == .staticText || type == .image { return frame }
-                var all = CGRect.null
-                for child in node.children { all = all.union(ink(child)) }
-                return all
-            }
             func walk(_ node: any XCUIElementSnapshot, within: CGRect) {
-                let type = node.elementType, identifier = node.identifier, frame = node.frame
-                if Self.systemPlaced.contains(type) { return }
-                if prefix.map(identifier.hasPrefix) ?? (type == .cell) {
-                    let drawn = ink(node)
-                    if !drawn.isNull, within.contains(frame) { rows.append(FeelElement(key: Self.firstWords(node), type: "row", frame: drawn)) }
+                let type = node.elementType, frame = node.frame
+                if Self.barTypes.contains(type) { bars.append(frame) }
+                if Self.systemPlaced.contains(type) || Self.barTypes.contains(type) { return }
+                if prefix.map(node.identifier.hasPrefix) ?? (type == .cell) {
+                    let ink = within.contains(frame) ? Self.ink(in: frame, of: picture, window: window) : []
+                    if let top = ink.firstIndex(of: true), let bottom = ink.lastIndex(of: true) {
+                        rows.append(FeelElement(key: Self.firstWords(node), type: "row", frame: CGRect(
+                            x: frame.minX, y: frame.minY + CGFloat(top), width: frame.width, height: CGFloat(bottom - top + 1))))
+                    }
                     return
                 }
                 if type == .staticText { others.append(frame) }
@@ -33,6 +31,8 @@ extension OuroFeel {
                 for child in node.children { walk(child, within: inner) }
             }
             walk(root, within: window)
+            // Under a bar, the picture shows the bar.
+            rows.removeAll { row in bars.contains { $0.intersects(row.frame) } }
         }
         var result = FeelRows.check(rows: rows.sorted { $0.frame.minY < $1.frame.minY }, others: others)
         result.environment = environment

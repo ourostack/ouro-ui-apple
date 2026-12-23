@@ -690,7 +690,8 @@ From the same report. The fixture's `whole` page holds a long name to one line i
 ### Rows keep one rhythm
 
 Proves: from one row's words or picture to the next is the same distance all the way down the list on screen, to within
-6 pt or 40% of the usual gap. A heading between two rows parts them on purpose. It reads the list's cells; for rows in a
+6 pt or 30% of the usual gap. The picture says where a row's words are, because accessibility gives a SwiftUI text its
+padding too. A heading between two rows parts them on purpose. It reads the list's cells; for rows in a
 stack, give each an identifier with one `prefix`. Fewer than 4 rows is "could not check".
 
 ```swift

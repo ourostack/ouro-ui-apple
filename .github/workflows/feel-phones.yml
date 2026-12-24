@@ -213,6 +213,10 @@ jobs:
           if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
             echo "::error::No test ran: check only-testing."; status=1
           fi
+          # Tests that never call Ouro Feel prove nothing here, however green (Housesitter had none, 2026-12-24).
+          if [ "$status" = 0 ] && ! grep -q '^\[ouro-feel\] ' "$out/test.log"; then
+            echo "::error::No Ouro Feel check ran: link OuroFeel into the UI tests and call it on each main screen."; status=1
+          fi
           # What accessibility lost while the screen kept drawing it. The check passes, but VoiceOver may have lost it too.
           lost="$(grep -h '^\[ouro-feel\] accessibility only: ' "$out/test.log" | sed 's/^[^:]*: //' | sort -u || true)"
           if [ -n "$lost" ]; then

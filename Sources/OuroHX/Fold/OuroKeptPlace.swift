@@ -95,6 +95,8 @@ final class OuroKeptPlaces {
     var caret: NSRange?
     /// Until then, a field that begins editing is one put back: give it `caret`.
     var returnsCaretUntil: ContinuousClock.Instant?
+    /// The field about to be given it. If the layout is swapped again first, `caret` stays as it was.
+    private var caretGoesTo: ObjectIdentifier?
     private var seats: [String: OuroKeptSeat] = [:]
     /// Each scroll view's place, by its name.
     var scrolls: [String: OuroScrollPlace] = [:]
@@ -534,7 +536,8 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
                 // sheet's isn't until it has risen.
                 while places.mayReturn(scope + name), !Task.isCancelled {
                     if let value = places.focusToReturn(scope + name)?.base as? Value, focus != value {
-                        places.returnsCaretUntil = .now + .seconds(1)
+                        // On a Duo being shut, the field began editing 1.6 seconds after this.
+                        places.returnsCaretUntil = .now + OuroKeptPlaces.moment
                         focus = value
                     }
                     try? await Task.sleep(for: .milliseconds(50))
@@ -569,15 +572,17 @@ extension View {
 #if os(iOS) || os(visionOS)
 extension OuroKeptPlaces {
     @MainActor func ended(_ field: Any?) {
-        guard let field = field as? any UITextInput, let range = field.selectedTextRange else { return }
+        guard let field = field as? any UITextInput, caretGoesTo != ObjectIdentifier(field), let range = field.selectedTextRange else { return }
         caret = NSRange(location: field.offset(from: field.beginningOfDocument, to: range.start), length: field.offset(from: range.start, to: range.end))
     }
 
     @MainActor func began(_ field: Any?) {
         guard let until = returnsCaretUntil, .now < until, let caret, let field = field as? any UITextInput else { return }
         returnsCaretUntil = nil
+        caretGoesTo = ObjectIdentifier(field)
         // SwiftUI puts the caret at the end as the field begins; this comes after.
         Task { @MainActor in
+            caretGoesTo = nil
             guard let start = field.position(from: field.beginningOfDocument, offset: caret.location),
                   let end = field.position(from: start, offset: caret.length) else { return }
             field.selectedTextRange = field.textRange(from: start, to: end)

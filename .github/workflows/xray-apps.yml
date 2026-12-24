@@ -48,6 +48,16 @@ jobs:
               -derivedDataPath "$PWD/.xray-derived" CODE_SIGNING_ALLOWED=NO build
             product: .xray-derived/Build/Products/Debug-iphonesimulator/Gatefold.app
             disposable: false
+          - name: Poopalz
+            app-repo: ourostack/poopalz
+            platform: ios
+            build: >-
+              xcodegen generate &&
+              xcodebuild -project Poopalz.xcodeproj -scheme Poopalz -configuration Debug -destination "generic/platform=iOS Simulator"
+              -derivedDataPath "$PWD/.xray-derived" CODE_SIGNING_ALLOWED=NO build
+            product: .xray-derived/Build/Products/Debug-iphonesimulator/Poopalz.app
+            # A Debug build talks to production unless it is launched with -PoopalzFakeAPI, so no refusal runs or read-backs.
+            disposable: false
     uses: ./.github/workflows/xray-app.yml
     with:
       name: ${{ matrix.name }}

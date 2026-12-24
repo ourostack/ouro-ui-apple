@@ -179,7 +179,7 @@ private struct OuroMessageRowLayout: Layout {
 ///
 /// ```swift
 /// OuroMessage(role: .user, name: "Ari", time: "9:41 AM") { Text("How long do I rest the dough?") }
-/// OuroMessage(role: .assistant, name: "Ouro", streaming: !reply.done) { Text(reply.text) } footer: {
+/// OuroMessage(role: .assistant, name: "Ouro", streaming: !reply.done) { OuroMarkdown(reply.text) } footer: {
 ///     OuroReactionBar(reactions: reply.reactions) { toggle($0) }
 /// }
 /// ```

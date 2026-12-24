@@ -14,6 +14,10 @@ final class ChatPageClaims: GalleryPageClaims {
         let updated = app.buttons["Like, 3"]
         XCTAssertTrue(updated.exists, "chat: pressing a reaction does not add the person's own")
         XCTAssertTrue(updated.isSelected, "chat: pressing a reaction does not mark it selected")
+        // A reply's Markdown is read as its words, its link is a link, and its code can be copied.
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '**' OR label CONTAINS '```' OR label CONTAINS ']('")).count, 0, "chat: Markdown's own marks are read out")
+        XCTAssertTrue(app.links["the bread notes"].exists, "chat: a link in a reply is not a link")
+        XCTAssertTrue(app.buttons["Copy code"].exists, "chat: code in a reply cannot be copied")
         // A send that is taking a while says so, and one that failed says so with a way on; Retry sends it again.
         XCTAssertTrue(app.images["Sending"].exists, "chat: a message on its way does not say so")
         XCTAssertTrue(app.staticTexts["Not sent"].exists, "chat: a message that failed does not say so")

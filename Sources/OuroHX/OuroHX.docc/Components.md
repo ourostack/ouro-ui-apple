@@ -63,6 +63,7 @@ struct SettingsScreen: View {
 | `MessageList` | ``OuroMessageList`` | A labelled, scrolling conversation that opens at the newest message, follows new text while the reader is at the end, and otherwise shows "Jump to latest". Sending shows your own message when `sent` has its ID. `announcement` is read once, politely. |
 | `Composer` | ``OuroComposer`` | A message box that grows from one line, in one frame with one focus ring inside it. Return sends, Shift+Return starts a line (or Command+Return sends); Send becomes Stop while a reply is written; `sendDisabledReason` says why sending is off; slots for actions and attachments. |
 | `ReactionBar` | ``OuroReactionBar`` | Reaction pills with counts, the person's own tinted and selected, quick reactions and "Add reaction". A toggle to VoiceOver ("Like, 3"), a selection tick and "Added Like" announced; read-only without `onReact`. |
+| `Markdown` | ``OuroMarkdown`` | An agent's reply written in Markdown: headings, lists, quotes, tables, code with Copy, bold, italic, strikethrough and links to web and mail addresses only. HTML shows as text and images as links. Web's `streaming` and `onLinkClick` have no counterpart: use SwiftUI's `openURL` for links. |
 | `Table` | ``OuroTable`` | A caption, column headers and rows that scroll sideways in their own region. A sortable header sorts ascending then reverses, and says "Sorted ascending" to VoiceOver; numbers sort as numbers; `striped`, `dense`, `hideCaption`. |
 | `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and it is modal to VoiceOver. Fades and grows over `slow`; only fades under Reduce Motion. |
 | `ConfirmDialog` | ``OuroConfirmDialog`` | A question that names its action, with Cancel focused first, presented with `.ouroConfirmDialog`. An outside press does not close it; `onConfirm` may be async, showing progress, closing on success and staying open on failure; a destructive `tone` warns with a haptic. |
@@ -334,6 +335,8 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroReaction``
 - ``OuroReactionBarPalette``
 - ``OuroReactionBarMetrics``
+- ``OuroMarkdown``
+- ``OuroMarkdownPalette``
 - ``OuroTable``
 - ``OuroTableColumn``
 - ``OuroTableSort``

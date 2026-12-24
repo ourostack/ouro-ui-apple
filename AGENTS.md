@@ -128,7 +128,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   side; iPad: portrait and landscape), and a reader runs it in every reading mode. An app without it is missing a
   check, not done. Gatefold build 39 shipped jank Feel could have caught, because it never linked it.
 - **Every iPhone app runs its Feel tests on the whole iPhone lineup, on every pull request,** by calling
-  `.github/workflows/feel-phones.yml`. Each primary screen runs `feel.clearOfChrome()` and `feel.wordsAreWhole()` there
+  `.github/workflows/feel-phones.yml`. Each primary screen runs `feel.expect(feel.look())` there (clear of the
+  chrome, words whole, margins kept, words for people; a new check of that kind joins it here, so no app adds a call)
   and, in the app's Duo tour, on the closed Duo's cover. A tour that only takes pictures checks nothing: Poopalz's
   photographed its own bug and passed (2026-12-22).
   A public app whose own organization is short of Macs checks its smallest and newest phones on its pull requests, and

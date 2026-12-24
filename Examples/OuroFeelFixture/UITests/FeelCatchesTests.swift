@@ -937,6 +937,29 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// One look runs every still-screen check, so each page's bug fails its own check in it, and the panel form judges only
+    /// the panel.
+    func testOneLookCatchesEveryStillScreenBug() {
+        for (page, sign, check) in [("margins", "margins.title", FeelCheck.wordsKeepMargin), ("words", "words.title", .wordsAreForPeople),
+                                    ("clear", "clear.heading", .clearOfChrome)] {
+            both(page) { app, feel in
+                _ = app.staticTexts[sign].waitForExistence(timeout: 10)
+                let results = feel.look()
+                XCTAssertEqual(results.count, 4)
+                return (results.first { $0.check == check.name } ?? results[0], nil)
+            }
+        }
+        both("panel") { app, feel in
+            _ = app.staticTexts["panel.heading"].waitForExistence(timeout: 10)
+            let results = feel.look(on: "panel")
+            for result in results { XCTAssertFalse(result.text.contains("of the page behind the panel"), result.text) }
+            if !isBugBuild(app) {
+                for result in feel.look(on: "no such panel") { XCTAssertFalse(result.passed, result.text) }
+            }
+            return (results[0], nil)
+        }
+    }
+
     /// Content keeps clear of the chrome, which the check finds itself: the bug's + floats over the heading.
     func testContentKeepsClearOfTheChrome() {
         both("clear") { app, feel in

@@ -127,14 +127,14 @@
         },
         {
           "calls" : [
-            "feel.wordsKeepMargin(minimum:ignoring:poses:)"
+            "feel.wordsKeepMargin(on:minimum:ignoring:poses:)"
           ],
           "good" : "Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation.",
           "name" : "words keep a margin from the sides"
         },
         {
           "calls" : [
-            "feel.wordsAreForPeople(ignoring:)"
+            "feel.wordsAreForPeople(on:ignoring:)"
           ],
           "good" : "No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain.",
           "name" : "words are for people"

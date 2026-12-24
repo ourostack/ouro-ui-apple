@@ -221,14 +221,14 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let wordsKeepMargin = FeelCheck(
         name: "words keep a margin from the sides",
         good: "Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation.",
-        principle: .canvas, calls: ["feel.wordsKeepMargin(minimum:ignoring:poses:)"])
+        principle: .canvas, calls: ["feel.wordsKeepMargin(on:minimum:ignoring:poses:)"])
 
     /// Words are for people, never a value the program meant for itself. A miss Ari spotted by eye: a screen that said
     /// `CancellationError`.
     public static let wordsAreForPeople = FeelCheck(
         name: "words are for people",
         good: "No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain.",
-        principle: .canvas, calls: ["feel.wordsAreForPeople(ignoring:)"])
+        principle: .canvas, calls: ["feel.wordsAreForPeople(on:ignoring:)"])
 
     /// The screen shows only the before, the after or a veil. From Gatefold, 2026-11-27 (ourostack/gatefold#648,
     /// #649): turns went through stretched, tiny and doubled frames.

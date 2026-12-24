@@ -424,6 +424,7 @@ let hinge = try OuroDuoHinge()
 try hinge.set(.partiallyOpen)       // a tabletop or a book, by how the Duo is turned
 try hinge.rotateRight()
 try hinge.shot("cook-mode-tabletop") // the Mac's picture of every Duo display, in the run's artifact
+try hinge.appHasKeys("com.my.app")   // false when iOS kept the keyboard to itself after a fold (#460): start afresh
 ```
 
 A skipped test fails the run, because a skip means nothing was folded. The workflow's other inputs (a workspace, a

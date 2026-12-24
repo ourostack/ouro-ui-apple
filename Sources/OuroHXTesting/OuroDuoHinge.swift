@@ -45,12 +45,28 @@ public final class OuroDuoHinge {
         try send("shot \(name)", file: file, line: line)
     }
 
+    /// Whether iOS sends the keys to the app. After a fold it now and then keeps them for itself: a field then loses the
+    /// keyboard, or keeps its caret and gets none of what the test types (ouro-ui-apple#460). An app can't change that, so
+    /// ask before checking a field's focus or typing, and start afresh when the answer is no.
+    ///
+    /// - Parameter bundleID: the app's, such as `app.spoonjoy`.
+    public func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
+        let answer = try ask("keys \(bundleID)", file: file, line: line, look: nil)
+        guard answer != OuroDuoDriver.keysElsewhere else { return false }
+        XCTAssertEqual(answer, "ok", "The posture driver could not say where the keys go.", file: file, line: line)
+        return true
+    }
+
     /// Sends any request and fails the test unless the driver answers "ok" within ``timeout``. With no answer it throws too, so the test stops.
     public func send(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
         try send(text, file: file, line: line, look: nil)
     }
 
     private func send(_ text: String, file: StaticString, line: UInt, look: (() -> Void)?) throws {
+        XCTAssertEqual(try ask(text, file: file, line: line, look: look), "ok", "The posture driver could not do \"\(text)\".", file: file, line: line)
+    }
+
+    private func ask(_ text: String, file: StaticString, line: UInt, look: (() -> Void)?) throws -> String {
         let request = try channel.write(text)
         let path = request.done.path
         let deadline = Date(timeIntervalSinceNow: timeout)
@@ -63,7 +79,7 @@ public final class OuroDuoHinge {
             // The hinge may not have moved, so what the test checks next would fail for that and hide the cause.
             throw why
         }
-        XCTAssertEqual(try OuroDuoRequests.outcome(of: request), "ok", "The posture driver could not do \"\(text)\".", file: file, line: line)
+        return try OuroDuoRequests.outcome(of: request)
     }
 }
 #endif

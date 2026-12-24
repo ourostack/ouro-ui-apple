@@ -8,6 +8,8 @@ import os
     /// The sheet's header, body and actions, for a page this many points tall.
     @ObservationIgnored var make: @MainActor (CGFloat) -> AnyView = { _ in AnyView(EmptyView()) }
     @ObservationIgnored var close: @MainActor () -> Void = {}
+    /// What is around the view the sheet is attached to, which the sheet is given too, as a system sheet is.
+    @ObservationIgnored let around = OSAllocatedUnfairLock(uncheckedState: EnvironmentValues())
     /// Whether the sheet's owner is on a book's page now. A class holds it so that a closure SwiftUI kept from an
     /// earlier draw (a system sheet's binding, as that sheet is withdrawn for the page) reads what is true now.
     @ObservationIgnored var onPage = false
@@ -171,6 +173,17 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
 #endif
 
 extension View {
+    /// Keeps `item.around` as it is here. `@Environment(\.self)` can't: SwiftUI brings that copy up to date only when a
+    /// value the view has read from it changes, so a sheet's first opening got the colour scheme, text size and theme
+    /// from before.
+    func ouroKeepsSurroundings(for item: OuroBookSheetItem) -> some View {
+        transformEnvironment(\.self) { now in
+            let now = now
+            item.around.withLockUnchecked { $0 = now }
+            Task { @MainActor in if item.onPage { item.tick &+= 1 } }
+        }
+    }
+
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)

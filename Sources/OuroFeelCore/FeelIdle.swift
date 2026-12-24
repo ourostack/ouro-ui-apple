@@ -97,10 +97,15 @@ public enum FeelIdle {
 
     /// What came or went once and stayed that way, with its frame: the changes a picture from between the first two
     /// looks and one from between the last two can judge, since the looks on each side of a picture agree about it.
-    /// With `pictureFirst`, one was taken before the first look too, so a change by the second look can be judged.
     /// Accessibility can lose a control that is still drawn: a simulator's lost Poopalz's whole tab bar while its film
     /// shows the bar standing still (poopalz run 51311638050, 2026-12-23).
-    public static func changedOnce(_ samples: [FeelIdleSample], pictureFirst: Bool = false) -> [String: CGRect] {
+    public static func changedOnce(_ samples: [FeelIdleSample]) -> [String: CGRect] {
+        changedOnce(samples, pictureFirst: false)
+    }
+
+    /// The same, where `pictureFirst` says one was taken before the first look too, so a change by the second look can
+    /// be judged.
+    public static func changedOnce(_ samples: [FeelIdleSample], pictureFirst: Bool) -> [String: CGRect] {
         guard samples.count > leastLooks else { return [:] }
         var once: [String: CGRect] = [:]
         for key in Set(samples.flatMap(\.elements.keys)) {

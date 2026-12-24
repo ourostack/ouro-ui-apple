@@ -396,6 +396,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
             Label(labels.failed, systemImage: "exclamationmark.circle")
                 .foregroundStyle(Color(palette.failed))
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44) // as tall as a button, with or without one beside it
             if let onRetry {
                 word(labels.retry, palette.retry) {
                     focused = true // the button goes when the app sends again, so VoiceOver stays on the message
@@ -408,6 +409,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
             Label(labels.unconfirmed, systemImage: "questionmark.circle")
                 .foregroundStyle(Color(palette.meta))
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 44)
             if let unconfirmedAction { word(unconfirmedAction.label, palette.retry, action: unconfirmedAction.run) }
         }
     }

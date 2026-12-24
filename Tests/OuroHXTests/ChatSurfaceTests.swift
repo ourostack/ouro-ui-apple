@@ -145,6 +145,22 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
         }
     }
 
+    /// Its status is pulled up against the bubble, as far as the buttons' empty room beside "Not sent" reaches.
+    @MainActor @Test func aStatusWithNoButtonStaysClearOfItsBubble() throws {
+        func height(_ message: OuroMessage<Text, EmptyView>) throws -> Int { try #require(ImageRenderer(content: message.frame(width: 300)).cgImage).height }
+        #expect(try height(message().unconfirmed(true)) >= height(message()) + 36)
+    }
+
+    @MainActor @Test func aPictureNeedsNoName() throws {
+        let red = ImageRenderer(content: Color(red: 1, green: 0, blue: 0).frame(width: 8, height: 8))
+        let picture = Image(decorative: try #require(red.cgImage), scale: 1)
+        let drawn = try #require(ImageRenderer(content: OuroAvatar(name: nil, image: picture, alt: "", shape: .agent)).cgImage)
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(drawn, in: CGRect(x: -drawn.width / 2, y: -drawn.height / 2, width: drawn.width, height: drawn.height))
+        #expect(pixel[0] > 200 && pixel[1] < 80 && pixel[2] < 80, "\(pixel)")
+    }
+
     @Test func theListFollowsOnlyWhileTheReaderIsAtTheEnd() {
         #expect(OuroMessageMetrics.isAtEnd(offset: 600, container: 400, content: 1000))
         #expect(OuroMessageMetrics.isAtEnd(offset: 590, container: 400, content: 1000))

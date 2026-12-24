@@ -53,6 +53,27 @@ import Testing
         #expect(new.visit != old.visit, "a page still open underneath keeps what is its own")
     }
 
+    /// SwiftUI can build a page twice in a swap, show the first and drop the second.
+    @Test func aPageBuiltTwiceIsStillThereAtTheNextSwap() {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        places.swap(at: now)
+        let page = places.take("recipe", at: now)
+        var left = false
+        page.whenLeft = { left = true }
+        page.shows(true, at: now)
+        let twin = places.take("recipe", at: now)
+        old.drop(at: now)
+        twin.drop(at: now + .seconds(2))
+        #expect(page.isShown && !left, "the one on screen has its say again")
+        places.swap(at: now + .seconds(10))
+        let next = places.take("recipe", at: now + .seconds(10))
+        #expect(next.replaces && next.visit == old.visit)
+        page.drop(at: now + .seconds(10))
+        next.drop(at: now + .seconds(20))
+        #expect(!places.take("recipe", at: now + .seconds(21)).replaces, "left in the end")
+    }
+
     @Test func aPageLeftBeforeTheSwapIsLeft() {
         let places = OuroKeptPlaces()
         places.take("recipe", at: now).drop(at: now)

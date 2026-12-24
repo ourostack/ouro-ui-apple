@@ -102,7 +102,7 @@ final class OuroKeptPlaces {
     /// The app gives its pages another layout now. Opening a Duo does so more than once, over some seconds: what is still
     /// on its way to the last layout goes on to this one.
     func swap(at now: ContinuousClock.Instant = .now) {
-        for seat in seats.values where seat.holder != nil && (seat.dropped == nil || seat.isSwapping(now)) { seat.swapped = now }
+        for seat in seats.values where seat.dropped == nil || seat.isSwapping(now) { seat.swapped = now }
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }
         lastSwap = now
         guard givenBack < Self.mostGivenBack else { return returning = nil }
@@ -163,10 +163,12 @@ final class OuroKeptPlaces {
 
 /// Who has a name now, and what became of them.
 private final class OuroKeptSeat {
-    var holder: ObjectIdentifier?
+    /// The views of this visit that are still there, and since when each has been hidden; the last has the name. SwiftUI
+    /// can build a page twice, show the first and drop the second: the first has the name again then.
+    var holders: [(lease: ObjectIdentifier, hidden: ContinuousClock.Instant?)] = []
     /// Counts the times the page was opened: each has its own state.
     var visit = 0
-    /// When the view was last on screen; nil while it is.
+    /// When the last of them was hidden, once all have gone.
     var hidden: ContinuousClock.Instant?
     /// When SwiftUI dropped the view's state, which for a page that was left can be as late as its next update.
     var dropped: ContinuousClock.Instant?
@@ -187,35 +189,41 @@ final class OuroKeptLease {
     /// Run once the view has gone and nothing can take its place any more.
     var whenLeft: () -> Void = {}
     private var isDropped = false
-    var isCurrent: Bool { seat.holder == ObjectIdentifier(self) }
-    var isShown: Bool { isCurrent && seat.hidden == nil }
+    var isCurrent: Bool { seat.holders.last?.lease == ObjectIdentifier(self) }
+    var isShown: Bool { isCurrent && seat.holders.last?.hidden == nil }
 
     fileprivate init(_ seat: OuroKeptSeat, at now: ContinuousClock.Instant) {
         self.seat = seat
         replaces = seat.isSwapping(now) || seat.wentInASwap
-        if !replaces { seat.visit += 1 }
-        visit = seat.visit
         // Under another page it stays hidden, until it appears.
-        if !replaces { seat.hidden = nil }
+        let hidden = replaces ? seat.holders.last?.hidden ?? seat.hidden : nil
+        if !replaces {
+            seat.visit += 1
+            seat.holders = []
+        }
+        visit = seat.visit
         seat.dropped = nil
         seat.wentInASwap = false
         // SwiftUI may build a page twice as it changes the layout, so not nil at once.
         seat.swapped = replaces ? min(seat.swapped ?? now, now - OuroKeptPlaces.moment + .seconds(1)) : nil
-        seat.holder = ObjectIdentifier(self)
+        seat.holders.append((ObjectIdentifier(self), hidden))
     }
 
-    func shows(_ shows: Bool, at now: ContinuousClock.Instant = .now) { if isCurrent { seat.hidden = shows ? nil : seat.hidden ?? now } }
+    func shows(_ shows: Bool, at now: ContinuousClock.Instant = .now) {
+        guard let mine = seat.holders.firstIndex(where: { $0.lease == ObjectIdentifier(self) }) else { return }
+        seat.holders[mine].hidden = shows ? nil : seat.holders[mine].hidden ?? now
+    }
 
     func drop(at now: ContinuousClock.Instant = .now) {
         guard !isDropped else { return }
         isDropped = true
-        let inASwap = seat.isSwapping(now)
-        if isCurrent {
-            shows(false, at: now)
-            seat.dropped = now
-            if inASwap, let hidden = seat.hidden, let swapped = seat.swapped { seat.wentInASwap = hidden < swapped }
-        }
-        if isCurrent ? !inASwap : seat.visit != visit { whenLeft() }
+        shows(false, at: now)
+        guard let mine = seat.holders.firstIndex(where: { $0.lease == ObjectIdentifier(self) }) else { return whenLeft() }
+        let hidden = seat.holders.remove(at: mine).hidden
+        guard seat.holders.isEmpty else { return }
+        (seat.hidden, seat.dropped) = (hidden, now)
+        guard seat.isSwapping(now) else { return whenLeft() }
+        if let hidden, let swapped = seat.swapped { seat.wentInASwap = hidden < swapped }
     }
 
     deinit { drop() }

@@ -300,6 +300,24 @@ import Testing
         #expect(times == OuroKeptPlaces.mostGivenBack)
     }
 
+    /// The keyboard makes the layout change back and forth around one field, which loses and gets the focus each time.
+    @Test func oneFieldIsNotGivenTheFocusForever() {
+        let places = typing()
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now)
+        var times = 0
+        for turn in 1...20 {
+            let at = now + .milliseconds(600 * turn)
+            guard let value = places.focusToReturn("note", at: at) else { break }
+            places.focusMoved("note", to: value, holder: ObjectIdentifier(new), at: at)
+            places.focusMoved("note", to: nil, holder: ObjectIdentifier(new), at: at + .milliseconds(400))
+            places.swap(at: at + .milliseconds(500))
+            times += 1
+        }
+        #expect(times <= OuroKeptPlaces.mostGivenBack)
+    }
+
     @Test func focusStaysWithTheCopyThatStays() {
         let (places, leaving) = (typing(), NSObject())
         places.swap(at: now)

@@ -163,10 +163,8 @@ final class OuroKeptPlaces {
             if var on = returning, now < on.until, on.focus.name == name, on.focus.holder != holder {
                 // One name can stand for a page's fields: the person may have gone on to the next.
                 on.focus.value = value
-                if had == nil {
-                    on.until = now + Self.moment
-                    givenBack += 1
-                }
+                if had == nil { on.until = now + Self.moment }
+                if had?.lost != nil || had == nil { givenBack += 1 }
                 returning = on
                 settle(at: now)
             } else {

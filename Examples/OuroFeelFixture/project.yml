@@ -16,6 +16,8 @@ targets:
     dependencies:
       - package: OuroUIApple
         product: OuroFeelRecorder
+      - package: OuroUIApple
+        product: OuroHX
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.feel.fixture

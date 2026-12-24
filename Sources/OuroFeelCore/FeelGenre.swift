@@ -263,11 +263,36 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room.",
         principle: .canvas, calls: ["feel.sentWordsShow(_:within:)"])
 
+    /// A list shows its rows, never a blank. From Ari's recording of a chat that opened blank (2026-12-24).
+    public static let listStaysFilled = FeelCheck(
+        name: "a list stays filled",
+        good: "A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes.",
+        principle: .canvas, calls: ["feel.listStaysFilled(_:for:during:)"])
+
+    /// What scrolls under a bar runs to both sides. From the same recording: the bar's blur stopped short of the clock.
+    public static let listReachesTheSides = FeelCheck(
+        name: "a list reaches both sides",
+        good: "What scrolls under a bar runs the window's whole width, so the bar's blur never stops partway across.",
+        principle: .canvas, calls: ["feel.listReachesTheSides(_:)"])
+
+    /// The keyboard can be put away. From the same recording: dragging the messages moved the sheet, not the keyboard.
+    public static let keyboardHasAWayDown = FeelCheck(
+        name: "the keyboard has a way down",
+        good: "Once the keyboard is up, a button you can see or a drag down what you are reading puts it away.",
+        principle: .intent, calls: ["feel.keyboardHasAWayDown(in:)"])
+
+    /// The clock and battery can be read. From Ari's recording of Poopalz's clock turning black on brown (2026-12-24).
+    public static let clockStaysReadable = FeelCheck(
+        name: "the clock stays readable",
+        good: "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
+        principle: .motion, calls: ["feel.clockStaysReadable(scrolling:swipes:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
         clearsTheFold, laysOutFresh, placeSurvivesTurns, landsInClearView, noticeGivesWay, landsOnItsOwn, targetsBigEnough,
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow,
+        listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
     ]
 }

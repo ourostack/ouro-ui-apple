@@ -177,7 +177,9 @@ extension OuroFeel {
 
     /// Where the clock and battery are drawn. SpringBoard holds a status bar for every display, and on the iPhone Duo's
     /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts.
-    func statusArea(window: CGRect) -> StatusArea {
+    func statusArea(window: CGRect) -> StatusArea { statusBar(window: window).area }
+
+    func statusBar(window: CGRect) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
         var others = false
         for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
             guard let root = try? owner.snapshot() else { continue }
@@ -192,21 +194,27 @@ extension OuroFeel {
                 guard let parts = Self.parts(bar, window: window) else { continue }
                 guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
                 else { others = true; continue }
-                return .at(frame.height < window.height * 0.2 ? frame : parts)
+                return (.at(frame.height < window.height * 0.2 ? frame : parts), Self.eachPart(bar, window: window))
             }
         }
         // Turned on its side an iPhone hides its status bar, while SpringBoard keeps the upright one's frame.
-        return others && window.height >= window.width ? .unread : .hidden
+        return (others && window.height >= window.width ? .unread : .hidden, [])
     }
 
     /// The space the parts of a status bar take: its clock, battery and signal, not the containers around them.
     static func parts(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
-        var found: CGRect?
+        let frames = eachPart(bar, window: window).map(\.frame)
+        return frames.isEmpty ? nil : frames.reduce(CGRect.null) { $0.union($1) }
+    }
+
+    /// Each of those parts, with its name.
+    static func eachPart(_ bar: any XCUIElementSnapshot, window: CGRect) -> [(name: String, frame: CGRect)] {
+        var found: [(name: String, frame: CGRect)] = []
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType, frame = node.frame, children = node.children, isLeaf = children.isEmpty
             if type == .staticText || type == .image || isLeaf, !frame.isEmpty,
                frame.width * frame.height < window.width * window.height * 0.1 {
-                found = found?.union(frame) ?? frame
+                found.append((said(node), frame))
             }
             for child in children { walk(child) }
         }

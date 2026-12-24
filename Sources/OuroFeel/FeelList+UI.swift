@@ -1,0 +1,95 @@
+#if canImport(XCTest) && os(iOS)
+import CoreGraphics
+public import Foundation
+public import OuroFeelCore
+public import XCTest
+
+extension OuroFeel {
+    /// A list stays filled (the content is the canvas): from `action` on, the list named by identifier or label shows its
+    /// rows for `seconds`, and never rests past its last one. Run it as the list opens, after a jump to its end, and as
+    /// the keyboard comes up.
+    public func listStaysFilled(_ list: String, for seconds: TimeInterval = 2, during action: (() -> Void)? = nil) -> FeelResult {
+        action?()
+        let start = Date()
+        var looks: [FeelListLook] = []
+        repeat {
+            let t = Date().timeIntervalSince(start)
+            if let read = readList(list) { looks.append(FeelListLook(t: t, shown: read.shown, rows: read.rows)) }
+        } while Date().timeIntervalSince(start) < seconds
+        var result = FeelList.check(looks, list: list)
+        result.environment = environment
+        return result
+    }
+
+    /// A list reaches both sides (the content is the canvas): the list named by identifier or label runs the window's
+    /// whole width under its bar, unless something else is drawn beside it.
+    public func listReachesTheSides(_ list: String) -> FeelResult {
+        let read = readList(list)
+        var result = FeelList.reaches(read?.frame ?? .zero, beside: read?.beside ?? [], window: read?.window ?? .zero, name: list)
+        result.environment = environment
+        return result
+    }
+
+    /// The keyboard has a way down (your intent is the unit). Call it with the keyboard up. It presses a button named for
+    /// the keyboard when there is one, then drags down inside the list named by identifier or label, and passes when either
+    /// puts the keyboard away.
+    public func keyboardHasAWayDown(in list: String) -> FeelResult {
+        var ways: [(name: String, worked: Bool)] = []
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.waitForExistence(timeout: 5) {
+            let button = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'keyboard' AND NOT label CONTAINS[c] 'next'")).firstMatch
+            if button.exists, button.isHittable, button.frame.maxY <= keyboard.frame.minY + 1 {
+                button.tap()
+                ways.append(("pressing \"\(button.label)\"", keyboard.waitForNonExistence(timeout: 3)))
+            }
+            if !ways.contains(where: \.worked), let shown = readList(list)?.shown, shown.height > 20 {
+                let window = app.windows.firstMatch, origin = window.coordinate(withNormalizedOffset: .zero), top = window.frame.origin
+                func at(_ y: CGFloat) -> XCUICoordinate { origin.withOffset(CGVector(dx: shown.midX - top.x, dy: y - top.y)) }
+                at(shown.minY + shown.height * 0.2).press(forDuration: 0.05, thenDragTo: at(shown.maxY - 4))
+                ways.append(("a drag down \"\(list)\"", keyboard.waitForNonExistence(timeout: 3)))
+            }
+        }
+        var result = FeelList.keyboard(ways)
+        result.environment = environment
+        return result
+    }
+
+    struct ListRead { var window, frame, shown: CGRect, rows, beside: [CGRect] }
+
+    /// The list from one snapshot: its frame, the part of it a person can see, its rows, and what is drawn beside it.
+    func readList(_ list: String) -> ListRead? {
+        guard let root = try? app.snapshot() else { return nil }
+        var found: (any XCUIElementSnapshot)?
+        func find(_ node: any XCUIElementSnapshot, named: Bool) {
+            guard found == nil else { return }
+            let named = named || node.identifier == list || node.label == list
+            if named, Self.scrollTypes.contains(node.elementType) { found = node; return }
+            for child in node.children { find(child, named: named) }
+        }
+        find(root, named: false)
+        guard let found else { return nil }
+        let frame = found.frame
+        var shown = frame, rows: [CGRect] = [], beside: [CGRect] = []
+        func inside(_ node: any XCUIElementSnapshot) {
+            if (node.elementType == .staticText && !Self.said(node).isEmpty) || Self.controlTypes.contains(node.elementType) { rows.append(node.frame) }
+            for child in node.children { inside(child) }
+        }
+        inside(found)
+        func around(_ node: any XCUIElementSnapshot) {
+            let type = node.elementType, at = node.frame
+            if Self.scrollTypes.contains(type), at == frame { return }
+            if type == .keyboard, at.height > 0 { shown.size.height = min(shown.maxY, at.minY) - shown.minY; return }
+            if type == .navigationBar, at.minY <= frame.midY, at.maxY > shown.minY {
+                shown = CGRect(x: shown.minX, y: at.maxY, width: shown.width, height: max(0, shown.maxY - at.maxY))
+                return
+            }
+            if [.textField, .textView].contains(type), at.minY > shown.minY { shown.size.height = min(shown.maxY, at.minY - 8) - shown.minY }
+            if (type == .staticText && !Self.said(node).isEmpty) || Self.controlTypes.contains(type), at.minY < shown.maxY { beside.append(at) }
+            for child in node.children { around(child) }
+        }
+        around(root)
+        shown.size.height = max(0, shown.height)
+        return ListRead(window: Self.mainWindow(root), frame: frame, shown: shown, rows: rows, beside: beside)
+    }
+}
+#endif

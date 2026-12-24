@@ -9,8 +9,8 @@ extension OuroFeel {
     ///
     /// Left out: text in the system's bars, keyboard and menus, whose places are the system's, and text in a row that
     /// scrolls sideways, which runs off the side on purpose. So is anything whose identifier or label is in
-    /// `ignoring`: a row read as one element that fills the window's width with its words inset, or a caption meant to
-    /// run edge to edge. Accessibility doesn't say where a notch is, so in landscape text under one still passes.
+    /// `ignoring`, such as a caption meant to run edge to edge. A frame wider than its words passes when the picture
+    /// shows them keeping the margin. Accessibility doesn't say where a notch is, so in landscape text under one still passes.
     public func wordsKeepMargin(minimum: CGFloat = FeelMargins.minimum, ignoring: [String] = [],
                                 poses: [FeelPose] = [.current]) -> FeelResult {
         wordsKeepMargin(onPanel: nil, minimum: minimum, ignoring: ignoring, poses: poses)
@@ -29,6 +29,9 @@ extension OuroFeel {
             pose.apply(self)
             let read = words(on: panel, ignoring: Set(ignoring))
             var result = FeelMargins.check(read.words, window: read.window, minimum: minimum, pose: pose.name)
+            if !result.detections.isEmpty {
+                result = FeelMargins.check(read.words, lines: readLines(window: read.window), window: read.window, minimum: minimum, pose: pose.name)
+            }
             if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose.name)")) }
             results.append(result)
         }
@@ -69,15 +72,15 @@ extension OuroFeel {
         guard let root = try? app.snapshot() else { return (.zero, [], [], false) }
         let window = Self.mainWindow(root)
         var found: [FeelElement] = [], labels: [String] = []
-        func walk(_ node: any XCUIElementSnapshot, across: Bool) {
+        func walk(_ node: any XCUIElementSnapshot, across: Bool, web: Bool = false) {
             let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             if Self.systemPlaced.contains(type) || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if type == .staticText, !label.isEmpty {
-                found.append(FeelElement(key: Self.key(node), type: "text", frame: frame, scrollsHorizontally: across))
+                found.append(FeelElement(key: Self.key(node), type: web ? FeelMargins.webText : "text", frame: frame, scrollsHorizontally: across))
                 labels.append(label)
             }
             let inner = Self.scrollTypes.contains(type) ? Self.sideways(node) : across
-            for child in node.children { walk(child, across: inner) }
+            for child in node.children { walk(child, across: inner, web: web || type == .webView) }
         }
         if let panel {
             guard let on = Self.named(panel, in: root) else { return (window, [], [], false) }

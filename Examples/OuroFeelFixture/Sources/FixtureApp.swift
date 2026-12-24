@@ -1494,7 +1494,8 @@ struct WordsPage: View {
     }
 }
 
-/// Words keep a margin from the sides. An article, with a row of tags that scrolls off the side in both builds. The bug:
+/// Words keep a margin from the sides. An article, with a row of tags that scrolls off the side, a centred line whose
+/// frame is as wide as the page, and a value for tests in the corner, in both builds. The bug:
 /// the article has no side padding, as poopalz.org/45 shipped.
 struct MarginsPage: View {
     var body: some View {
@@ -1509,9 +1510,14 @@ struct MarginsPage: View {
                 HStack { ForEach(1...12, id: \.self) { Text("Tag \($0)").padding(8) } }
             }
             .frame(height: 44)
+            Text("Ask your doctor").frame(maxWidth: .infinity).accessibilityElement().accessibilityLabel("Ask your doctor")
+                .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("margins.centred")
             Spacer()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .topLeading) {
+            Text("for tests").font(.system(size: 1)).opacity(0.01).accessibilityIdentifier("margins.probe")
+        }
     }
 }
 

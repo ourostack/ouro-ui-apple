@@ -618,16 +618,20 @@ page for it in its fixed one (`testANoticeGetsOutOfTheWay`).
 Proves: in each pose, every piece of text on screen is at least 16 points from the window's left and right sides
 (`FeelMargins.minimum`; pass `minimum:` for another line). Text in the system's bars, keyboard and menus is left out,
 and so is text in a row that scrolls sideways. A window wider than 1024 points is not judged. Name in `ignoring:` what
-is meant to reach the side, and a row that reads as one element as wide as the window with its words inset, whose
-frame can't tell the two apart; that is why a finding is marked inference. Accessibility doesn't say where a notch is,
-so text under one in landscape still passes.
+is meant to reach the side. Accessibility doesn't say where a notch is, so text under one in landscape still passes.
+
+A frame can be wider than its words, so a frame too close to a side is checked against the picture of the screen, as
+words are whole reads it: words drawn off the side pass. Where the picture has no words, the frame decides, except in a
+web view, where another page's words can have a place on this one; a note counts those. Text under 4 points high, a
+value an app leaves on screen for its own tests, is not judged.
 
 ```swift
 feel.expect(feel.wordsKeepMargin(poses: FeelPose.roundTrip))
 ```
 
 From a page of Ari's, 2026-12-22 (ourostack/ouro-ui#6922): an article's words ran along the edge of the phone. Ouro
-check's `edge-gutter` holds web pages to the same 16. The fixture's `margins` page drops its side padding in its bug
+check's `edge-gutter` holds web pages to the same 16. Anyhoo's reader, 2026-12-24, failed on frames alone: its book's
+other pages and its tests' hidden values, with every word on screen 22 points or more from the sides. The fixture's `margins` page drops its side padding in its bug
 build (`testWordsKeepAMarginFromTheSides`).
 
 ### Words are for people

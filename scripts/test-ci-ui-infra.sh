@@ -25,6 +25,10 @@ check "accessibility never loaded, so the runner never started (#289)" retry \
   "Testing failed:" \
   "	OuroFeelFixtureUITests-Runner (5323) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out waiting for AX loaded notification))" \
   "** TEST EXECUTE FAILED **"
+check "accessibility never loaded, in other words (poopalz run 51539325780)" retry \
+  "Testing failed:" \
+  "	PoopalzUITests-Runner (15038) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out while loading Accessibility.))" \
+  "** TEST FAILED **"
 check "only screenshot timeouts (#43)" retry \
   "<unknown>:0: error: -[G testA] : Failed to get screenshot: Timed out while requesting screenshot"
 check "only an unanswered read of the screen" retry \

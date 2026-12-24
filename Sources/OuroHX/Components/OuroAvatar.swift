@@ -294,7 +294,7 @@ public struct OuroAvatar: View {
     }
 
     @ViewBuilder private func face(_ palette: OuroAvatarPalette) -> some View {
-        if name == nil {
+        if name == nil, image == nil, url == nil {
             Rectangle().fill(Color(palette.fill)).opacity(0.6)
         } else if let image {
             image.resizable().scaledToFill()

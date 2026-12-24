@@ -1049,6 +1049,32 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A long chat with the keyboard up, as Ari used it (2026-12-24): it stays filled as it opens and after a jump, reaches
+    /// both sides, nothing floats over the message being read, and the keyboard can be put away.
+    func testAChatReadsWellWithTheKeyboardUp() throws {
+        for bug in [true, false] {
+            let (app, feel) = launch("chat", bug: bug, ["-typing", "1"]), list = "Conversation"
+            _ = app.buttons["Close"].waitForExistence(timeout: 10)
+            func judge(_ result: FeelResult, _ name: String, catches: Bool) {
+                feel.record(result, name: "chat-\(name)-\(bug ? "bug" : "fixed")")
+                if bug, catches { XCTAssertFalse(result.detections.isEmpty, result.text) }
+                if !bug { XCTAssertTrue(result.passed, result.text) }
+            }
+            judge(feel.listStaysFilled(list, for: 4), "opens", catches: false)
+            judge(feel.listReachesTheSides(list), "sides", catches: true)
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message' AND elementType IN {49, 52}")).firstMatch
+            box.tap()
+            try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no software keyboard on this simulator")
+            judge(feel.listStaysFilled(list), "keyboard-up", catches: false)
+            judge(feel.keyboardHasAWayDown(in: list), "keyboard-down", catches: true)
+            app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+            let jump = app.buttons["Jump to latest"]
+            XCTAssertTrue(jump.waitForExistence(timeout: 5), "scrolled up, the chat offers no way back to the end")
+            judge(feel.clearOfChrome(), "reading", catches: true)
+            judge(feel.listStaysFilled(list) { jump.tap() }, "jumped", catches: false)
+        }
+    }
+
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
     /// page on the way; the fixed jump shows a plain veil, then the target.
     func testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump() {

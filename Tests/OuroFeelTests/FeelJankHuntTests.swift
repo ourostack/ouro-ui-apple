@@ -397,6 +397,28 @@ private func button(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement
         #expect(FeelMargins.check([text("wide", edge)], window: CGRect(x: 0, y: 0, width: 1440, height: 900), pose: "p").detections.isEmpty)
     }
 
+    @Test func theWordsAsDrawnDecide() {
+        func line(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat) -> FeelReadLine { FeelReadLine(text: "words", frame: CGRect(x: x, y: y, width: width, height: 18)) }
+        func web(_ y: CGFloat) -> FeelElement { FeelElement(key: "paragraph", type: FeelMargins.webText, frame: CGRect(x: 0, y: y, width: phone.width, height: 40)) }
+        let label = text("label", CGRect(x: 0, y: 80, width: phone.width, height: 40))
+        func passes(_ words: [FeelElement], _ lines: [FeelReadLine]) -> Bool { FeelMargins.check(words, lines: lines, window: phone, pose: "p").passed }
+
+        #expect(passes([label], [line(120, 90, 160)]), "a centred line in a full-width label")
+        #expect(!passes([label], [line(2, 90, 160)]), "drawn at the left side")
+        #expect(!passes([label], [line(120, 90, phone.width - 121)]), "drawn at the right side")
+        #expect(!passes([label], [line(120, 82, 160), line(3, 102, 200)]), "one of its two lines at the side")
+        #expect(!passes([label], [line(120, 300, 160)]), "nothing read where it stands")
+        #expect(!passes([label], []), "nothing read at all")
+
+        // Anyhoo's reader, 2026-12-24: a book's paragraphs, some of them another page's, and the values its tests read.
+        #expect(passes([web(80)], [line(24, 90, 350)]))
+        #expect(!passes([web(80)], [line(4, 90, 350)]))
+        let elsewhere = FeelMargins.check([web(80)], lines: [line(24, 300, 350)], window: phone, pose: "p")
+        #expect(elsewhere.passed && elsewhere.text.contains("1 piece of web text"), "\(elsewhere.text)")
+        #expect(!passes([web(80)], []))
+        #expect(passes([text("for tests", CGRect(x: 0, y: 0, width: 5, height: 1.3))], []))
+    }
+
     @Test func posesCombine() {
         let good = FeelMargins.check([text("a", CGRect(x: 20, y: 80, width: 90, height: 20))], window: phone, pose: "portrait")
         let bad = FeelMargins.check([text("a", CGRect(x: 2, y: 80, width: 90, height: 20))], window: phone, pose: "landscape")

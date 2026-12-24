@@ -43,7 +43,8 @@ caught.
 
 Every app built with Ouro UI links `OuroFeel` into its UI test target and runs a Feel walk in CI: every primary
 screen, in every device posture the app supports (on an iPhone Duo: closed, open in portrait and open on its side; on
-an iPad: portrait and landscape), with every check below that fits the screen. A reader also runs its place checks in
+an iPad: portrait and landscape), with every check below that fits the screen. On each screen the walk stops on, one
+call runs every check that needs only a look at it: `feel.expect(feel.look())`. A reader also runs its place checks in
 each reading mode (paged and scrolling).
 
 When a person reports jank, the first job is the missing check: write the Feel check (or the step) that would have
@@ -437,8 +438,8 @@ covered or crowded out by chrome.
 | chrome floats over content | Glass and overlays float over the content: it runs underneath them, never shrinks or is cropped to make room, and its end can always be brought clear of them. | `feel.chromeFloats(_:over:content:toEnd:poses:)` |
 | what you asked for lands in clear view | A jump's target (a search hit, a linked passage, a chosen chapter) lands wholly inside the window and under no chrome. | `feel.landsInClearView(_:chrome:over:within:jump:)` |
 | a notice gets out of the way | A banner or notice never stays over what you read: the content makes room for it, or it goes once you act or wait. | `feel.noticeGivesWay(_:content:within:after:then:)` |
-| words keep a margin from the sides | Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation. | `feel.wordsKeepMargin(minimum:ignoring:poses:)` |
-| words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(ignoring:)` |
+| words keep a margin from the sides | Text never runs along the edge of the screen: it keeps at least 16 points from each side, in every orientation. | `feel.wordsKeepMargin(on:minimum:ignoring:poses:)` |
+| words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(on:ignoring:)` |
 | content keeps clear of the chrome | No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(on:ignoring:poses:)` |
 | words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(on:ignoring:poses:)` |
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |

@@ -13,11 +13,24 @@ extension OuroFeel {
     /// run edge to edge. Accessibility doesn't say where a notch is, so in landscape text under one still passes.
     public func wordsKeepMargin(minimum: CGFloat = FeelMargins.minimum, ignoring: [String] = [],
                                 poses: [FeelPose] = [.current]) -> FeelResult {
+        wordsKeepMargin(onPanel: nil, minimum: minimum, ignoring: ignoring, poses: poses)
+    }
+
+    /// ``wordsKeepMargin(minimum:ignoring:poses:)`` for a panel that covers the page, named by identifier as in
+    /// ``clearOfChrome(on:ignoring:poses:)``: only its words are judged, against the window's sides.
+    public func wordsKeepMargin(on panel: String, minimum: CGFloat = FeelMargins.minimum, ignoring: [String] = [],
+                                poses: [FeelPose] = [.current]) -> FeelResult {
+        wordsKeepMargin(onPanel: panel, minimum: minimum, ignoring: ignoring, poses: poses)
+    }
+
+    private func wordsKeepMargin(onPanel panel: String?, minimum: CGFloat, ignoring: [String], poses: [FeelPose]) -> FeelResult {
         var results: [FeelResult] = []
         for pose in poses {
             pose.apply(self)
-            let read = words(ignoring: Set(ignoring))
-            results.append(FeelMargins.check(read.words, window: read.window, minimum: minimum, pose: pose.name))
+            let read = words(on: panel, ignoring: Set(ignoring))
+            var result = FeelMargins.check(read.words, window: read.window, minimum: minimum, pose: pose.name)
+            if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose.name)")) }
+            results.append(result)
         }
         #if os(iOS)
         if poses.contains(where: { $0.orientation != nil }) { FeelPose.portrait.apply(self) }
@@ -33,7 +46,18 @@ extension OuroFeel {
     ///
     /// Name in `ignoring`, by identifier or label, text people wrote themselves, such as a chat about code.
     public func wordsAreForPeople(ignoring: [String] = []) -> FeelResult {
-        var result = FeelWords.check(words(ignoring: Set(ignoring)).labels)
+        wordsAreForPeople(onPanel: nil, ignoring: ignoring)
+    }
+
+    /// ``wordsAreForPeople(ignoring:)`` for a panel that covers the page, named by identifier: only its words are judged.
+    public func wordsAreForPeople(on panel: String, ignoring: [String] = []) -> FeelResult {
+        wordsAreForPeople(onPanel: panel, ignoring: ignoring)
+    }
+
+    private func wordsAreForPeople(onPanel panel: String?, ignoring: [String]) -> FeelResult {
+        let read = words(on: panel, ignoring: Set(ignoring))
+        var result = FeelWords.check(read.labels)
+        if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen")) }
         result.environment = environment
         return result
     }

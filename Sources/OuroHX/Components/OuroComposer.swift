@@ -176,6 +176,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
                     .font(.caption)
                     .foregroundStyle(Color(palette.reason))
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 8)
             }
         }
         .padding(.horizontal, OuroComposerMetrics.padding)

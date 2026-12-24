@@ -491,7 +491,8 @@ extension OuroMessage where Footer == EmptyView {
 /// ```
 ///
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
-/// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears.
+/// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears in a
+/// row under the messages, never over one. Scrolling puts the keyboard away.
 /// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were.
 /// `announcement` is read to VoiceOver once, politely, when it changes to a new message from someone else (set it when
 /// a streamed reply finishes, never for history). Under Reduce Motion the jump does not animate.
@@ -502,7 +503,6 @@ public struct OuroMessageList<Content: View>: View {
     let sent: AnyHashable?
     let content: Content
     @State private var atEnd = true
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -521,34 +521,34 @@ public struct OuroMessageList<Content: View>: View {
     public var body: some View {
         let palette = OuroMessagePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(spacing: 0) { content }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
-                Color.clear.frame(height: 1).id("ouro.message-list.end")
-            }
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top)
-            } action: { _, now in
-                atEnd = now
-            }
-            .overlay(alignment: .bottom) {
+            VStack(spacing: 0) {
+                ScrollView {
+                    LazyVStack(spacing: 0) { content }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 16)
+                    Color.clear.frame(height: 1).id("ouro.message-list.end")
+                }
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                .scrollDismissesKeyboard(.immediately)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top)
+                } action: { _, now in
+                    atEnd = now
+                }
+                // A row of its own: floating, it covered the message being read.
                 if !atEnd {
                     Button { toEnd(proxy) } label: {
-                        // At the largest text the words would cover two lines of the message being read; VoiceOver still says them.
-                        Label { if !typeSize.isAccessibilitySize { Text(jumpLabel) } } icon: { Image(systemName: "arrow.down") }
+                        Label(jumpLabel, systemImage: "arrow.down")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Color(palette.jumpLabel))
                             .padding(.horizontal, 14)
                             .frame(minHeight: OuroSidebarMetrics.rowHeight(.current))
                             .background(Color(palette.jumpFill), in: Capsule(style: .continuous))
                     }
-                    .accessibilityLabel(Text(jumpLabel))
                     .buttonStyle(.ouroPress)
-                    .padding(.bottom, 12)
-                    .transition(OuroMotion.transition(.opacity.combined(with: .move(edge: .bottom)), reduceMotion: reduceMotion))
+                    .padding(.vertical, 4)
+                    .transition(.opacity)
                 }
             }
             .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)

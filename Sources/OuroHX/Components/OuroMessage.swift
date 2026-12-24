@@ -134,9 +134,10 @@ public enum OuroMessageMetrics {
         role != .system && (role == .user) == leftToRight
     }
 
-    /// Whether a list at this scroll position is at its end, so it follows what arrives.
-    public static func isAtEnd(offset: CGFloat, container: CGFloat, content: CGFloat) -> Bool {
-        offset + container >= content - followSlack
+    /// Whether a list at this scroll position is at its end, so it follows what arrives. `container` is what the bars
+    /// around it leave free, and the offset counts from under the top one, so give that bar's height as `topInset`.
+    public static func isAtEnd(offset: CGFloat, container: CGFloat, content: CGFloat, topInset: CGFloat = 0) -> Bool {
+        offset + topInset + container >= content - followSlack
     }
 
     /// What VoiceOver reads before a message's words: who and when.
@@ -525,7 +526,7 @@ public struct OuroMessageList<Content: View>: View {
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height)
+                OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top)
             } action: { _, now in
                 atEnd = now
             }

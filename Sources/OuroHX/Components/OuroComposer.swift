@@ -53,6 +53,8 @@ public enum OuroComposerMetrics {
     public static let maxLines = 8
     /// The Send button's drawn size, inside a touch target of 44 points.
     public static let buttonSide: CGFloat = 32
+    /// Its symbol grows with the text to here, the largest that stays inside the button.
+    public static let largestSymbol = DynamicTypeSize.xxxLarge
     public static let padding: CGFloat = 12
     public static let verticalPadding: CGFloat = 4
 
@@ -202,6 +204,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
         } label: {
             Image(systemName: showsStop ? "stop.fill" : "arrow.up")
                 .font(.body.weight(.bold))
+                .dynamicTypeSize(...OuroComposerMetrics.largestSymbol)
                 .foregroundStyle(Color(showsStop ? palette.stopLabel : palette.sendLabel))
                 .frame(width: OuroComposerMetrics.buttonSide, height: OuroComposerMetrics.buttonSide)
                 .background(Color(showsStop ? palette.stopFill : palette.sendFill), in: Circle())

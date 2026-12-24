@@ -57,6 +57,57 @@ extension OuroColors {
             sidebarRing: fill
         )
     }
+
+    /// These colours on another page: `background` becomes `page`, and everything else is unchanged. The kit reads its
+    /// text and lines against what is behind them, so give it the colour the app really draws there.
+    public func withBackground(_ page: Color) -> OuroColors {
+        OuroColors(
+            background: page,
+            foreground: foreground,
+            card: card,
+            cardForeground: cardForeground,
+            popover: popover,
+            popoverForeground: popoverForeground,
+            primary: primary,
+            primaryForeground: primaryForeground,
+            secondary: secondary,
+            secondaryForeground: secondaryForeground,
+            muted: muted,
+            mutedForeground: mutedForeground,
+            accent: accent,
+            accentForeground: accentForeground,
+            destructive: destructive,
+            destructiveForeground: destructiveForeground,
+            border: border,
+            input: input,
+            ring: ring,
+            success: success,
+            successForeground: successForeground,
+            warning: warning,
+            warningForeground: warningForeground,
+            chart1: chart1,
+            chart2: chart2,
+            chart3: chart3,
+            chart4: chart4,
+            chart5: chart5,
+            avatar1: avatar1,
+            avatar2: avatar2,
+            avatar3: avatar3,
+            avatar4: avatar4,
+            avatar5: avatar5,
+            avatar6: avatar6,
+            avatar7: avatar7,
+            avatar8: avatar8,
+            sidebar: sidebar,
+            sidebarForeground: sidebarForeground,
+            sidebarPrimary: sidebarPrimary,
+            sidebarPrimaryForeground: sidebarPrimaryForeground,
+            sidebarAccent: sidebarAccent,
+            sidebarAccentForeground: sidebarAccentForeground,
+            sidebarBorder: sidebarBorder,
+            sidebarRing: sidebarRing
+        )
+    }
 }
 
 extension OuroTheme {
@@ -79,5 +130,12 @@ extension OuroTheme {
         OuroTheme(name: name, light: self.light.withPrimary(light, label: lightLabel),
                   dark: self.dark.withPrimary(dark, label: darkLabel), radius: radius, extras: extras, heading: heading,
                   controlRadius: controlRadius)
+    }
+
+    /// This theme on an app's own page colour, in light and dark mode: what fields and the composer are filled with, and
+    /// what text and lines are checked against. Everything else is kept.
+    public func withBackground(light: Color, dark: Color) -> OuroTheme {
+        OuroTheme(name: name, light: self.light.withBackground(light), dark: self.dark.withBackground(dark), radius: radius,
+                  extras: extras, heading: heading, controlRadius: controlRadius)
     }
 }

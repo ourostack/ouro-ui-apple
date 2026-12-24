@@ -48,4 +48,17 @@ import Testing
             #expect(OuroColor.contrastRatio(c.primaryForeground.resolve(in: env), c.primary.resolve(in: env)) >= 4.5)
         }
     }
+
+    @Test(arguments: OuroThemeName.allCases)
+    func onlyTheBackgroundChangesOnAnotherPage(theme: OuroThemeName) {
+        let base = OuroTokens.theme(theme).withPrimary(light: Self.ribbon, dark: Self.night), env = EnvironmentValues()
+        let moved = base.withBackground(light: .mint, dark: .indigo)
+        for (before, after, page) in [(base.light, moved.light, Color.mint), (base.dark, moved.dark, .indigo)] {
+            var (old, new) = (Self.named(before), Self.named(after))
+            #expect(new.removeValue(forKey: "background") == page.resolve(in: env))
+            old["background"] = nil
+            #expect(old == new, "\(theme)")
+        }
+        #expect(moved.name == base.name && moved.radius == base.radius && moved.heading == base.heading && moved.controlRadius == base.controlRadius)
+    }
 }

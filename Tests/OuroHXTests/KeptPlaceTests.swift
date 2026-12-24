@@ -74,6 +74,39 @@ import Testing
         #expect(!places.take("recipe", at: now + .seconds(21)).replaces, "left in the end")
     }
 
+    /// The same, with the second dropped before the first appears.
+    @Test func aPageThatAppearsAfterItsTwinWentIsStillThere() {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        places.swap(at: now)
+        let page = places.take("recipe", at: now)
+        places.take("recipe", at: now).drop(at: now)
+        page.shows(true, at: now)
+        old.drop(at: now)
+        #expect(page.isShown)
+        places.swap(at: now + .seconds(10))
+        #expect(places.take("recipe", at: now + .seconds(10)).replaces)
+    }
+
+    /// SwiftUI can drop the layout before as late as after the page was left: that doesn't bring the page back.
+    @Test(arguments: [false, true]) func aLayoutDroppedLateDoesNotBringBackAPageThatWasLeft(swapsAgain: Bool) {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        old.shows(true, at: now)
+        places.swap(at: now + .seconds(10))
+        let page = places.take("recipe", at: now + .seconds(10))
+        var left = 0
+        page.whenLeft = { left += 1 }
+        page.shows(true, at: now + .seconds(10))
+        old.shows(false, at: now + .seconds(10))
+        page.shows(false, at: now + .seconds(12))
+        page.drop(at: now + .seconds(12))
+        #expect(left == 1)
+        if swapsAgain { places.swap(at: now + .seconds(13)) }
+        old.drop(at: now + .seconds(13))
+        #expect(!places.take("recipe", at: now + .seconds(14)).replaces)
+    }
+
     @Test func aPageLeftBeforeTheSwapIsLeft() {
         let places = OuroKeptPlaces()
         places.take("recipe", at: now).drop(at: now)

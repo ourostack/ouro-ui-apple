@@ -253,6 +253,53 @@ import Testing
         #expect(!places.mayReturn("note", at: now + .milliseconds(5300)), "the last copy has it for good")
     }
 
+    /// The field that got the focus back stays, and the person puts its keyboard away while another copy is still leaving.
+    @Test(arguments: [false, true]) func aKeyboardPutAwayWhileACopyLeavesStaysAway(swapsAgain: Bool) {
+        let (places, leaving, last) = (typing(), NSObject(), NSObject())
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        for field in [new, leaving] { places.field("note", ObjectIdentifier(field), isShown: true, at: now) }
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now + .seconds(1))
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(new), at: now + .milliseconds(2500))
+        if swapsAgain {
+            places.swap(at: now + .milliseconds(3500))
+            places.field("note", ObjectIdentifier(new), isShown: false, at: now + .milliseconds(3500))
+            places.field("note", ObjectIdentifier(last), isShown: true, at: now + .milliseconds(3500))
+        }
+        places.field("note", ObjectIdentifier(leaving), isShown: false, at: now + .milliseconds(3500))
+        #expect(places.focusToReturn("note", at: now + .milliseconds(3500)) == nil)
+    }
+
+    @Test func aTapLongAfterASwapDoesNotStartItAgain() {
+        let places = typing()
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now)
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(new), at: now + .seconds(20))
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now + .seconds(60))
+        #expect(!places.mayReturn("note", at: now + .seconds(60)))
+    }
+
+    /// The keyboard makes part of a page build its field anew, which is no swap.
+    @Test func aFieldTheKeyboardBuildsAnewIsLeftAlone() {
+        let places = typing()
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        var (fields, times) = ([NSObject()], 0)
+        for turn in 1...20 {
+            let at = now + .milliseconds(500 * turn)
+            places.field("note", ObjectIdentifier(fields[turn - 1]), isShown: true, at: at)
+            guard let value = places.focusToReturn("note", at: at) else { break }
+            places.focusMoved("note", to: value, holder: ObjectIdentifier(fields[turn - 1]), at: at)
+            places.focusMoved("note", to: nil, holder: ObjectIdentifier(fields[turn - 1]), at: at + .milliseconds(400))
+            places.field("note", ObjectIdentifier(fields[turn - 1]), isShown: false, at: at + .milliseconds(400))
+            fields.append(NSObject())
+            times += 1
+        }
+        #expect(times == OuroKeptPlaces.mostGivenBack)
+    }
+
     @Test func focusStaysWithTheCopyThatStays() {
         let (places, leaving) = (typing(), NSObject())
         places.swap(at: now)

@@ -77,6 +77,8 @@ final class OuroKeptPlaces {
         let name: String
         var value: AnyHashable
         let holder: ObjectIdentifier
+        /// When the holder got it.
+        let since: ContinuousClock.Instant
         /// When it was lost; nil while the field has it.
         var lost: ContinuousClock.Instant?
     }
@@ -108,6 +110,7 @@ final class OuroKeptPlaces {
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }
         lastSwap = now
         guard givenBack < Self.mostGivenBack else { return returning = nil }
+        if let away = putAway, away.duration(to: now) >= .milliseconds(500) { returning = nil }
         if let on = returning, now < on.until {
             returning = (focus.flatMap { $0.name == on.focus.name && $0.lost == nil ? $0 : nil } ?? on.focus, now + Self.moment)
             return
@@ -136,29 +139,42 @@ final class OuroKeptPlaces {
         settle(at: now)
     }
 
-    /// A sheet on its way out can take the keyboard with it as it goes, so the new field has it for good only a second
-    /// after it is the last of its name: SwiftUI can build a page more than once, and the copy that got the focus may go.
+    /// When the person put away the keyboard of a field that got the focus back: one that goes on being there without it.
+    /// A sheet on its way out can take the keyboard with it as it goes, but only in the first second.
+    private var putAway: ContinuousClock.Instant? {
+        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder, let lost = focus.lost,
+              focus.since.duration(to: lost) >= .seconds(1), fields[focus.name]?.contains(focus.holder) == true else { return nil }
+        return lost
+    }
+
+    /// The new field has the focus for good a second after it is the last of its name: SwiftUI can build a page more than
+    /// once, and the copy that got the focus may go.
     private func settle(at now: ContinuousClock.Instant) {
-        guard let on = returning, let focus, focus.lost == nil, focus.name == on.focus.name, focus.holder != on.focus.holder,
+        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder,
               fields[focus.name, default: []].subtracting([focus.holder]).isEmpty else { return }
-        returning = (on.focus, min(on.until, now + .seconds(1)))
+        if focus.lost == nil { returning = (on.focus, min(on.until, now + .seconds(1))) } else if putAway != nil { returning = nil }
     }
 
     /// `value` is nil when the field lost its focus. A view that no longer holds the focus has no say: it is on its way out.
     func focusMoved(_ name: String, to value: AnyHashable?, holder: ObjectIdentifier, at now: ContinuousClock.Instant = .now) {
         if let value {
-            focus = Focus(name: name, value: value, holder: holder)
-            if var on = returning, on.focus.name == name, on.focus.holder != holder {
+            let had = focus.flatMap { $0.name == name && $0.holder == holder ? $0 : nil }
+            focus = Focus(name: name, value: value, holder: holder, since: had.flatMap { $0.lost == nil ? $0.since : nil } ?? now)
+            if var on = returning, now < on.until, on.focus.name == name, on.focus.holder != holder {
                 // One name can stand for a page's fields: the person may have gone on to the next.
                 on.focus.value = value
-                returning = (on.focus, now + Self.moment)
-                givenBack += 1
+                if had == nil {
+                    on.until = now + Self.moment
+                    givenBack += 1
+                }
+                returning = on
                 settle(at: now)
             } else {
                 returning = nil
             }
         } else if focus?.holder == holder, focus?.name == name, focus?.lost == nil {
             focus?.lost = now
+            settle(at: now)
         }
     }
 
@@ -167,7 +183,7 @@ final class OuroKeptPlaces {
 
     /// The value to focus, once the field that had it has gone and only one of its name is there.
     func focusToReturn(_ name: String, at now: ContinuousClock.Instant = .now) -> AnyHashable? {
-        guard mayReturn(name, at: now), let focus = returning?.focus, let shown = fields[name], shown.count == 1, !shown.contains(focus.holder) else { return nil }
+        guard mayReturn(name, at: now), givenBack < Self.mostGivenBack, let focus = returning?.focus, let shown = fields[name], shown.count == 1, !shown.contains(focus.holder) else { return nil }
         return focus.value
     }
 }

@@ -146,11 +146,12 @@ public struct OuroFeel {
     ]
     static let scrollTypes: Set<XCUIElement.ElementType> = [.scrollView, .table, .collectionView, .webView]
 
-    /// Accessibility does not say which way a scroll view scrolls; a short, wide one whose content runs off its sides
-    /// is marked sideways; FeelLayout counts it as a carousel only while it is under 60% of the window's height.
+    /// Accessibility does not say which way a scroll view scrolls; one wider than it is tall, whose content runs off its
+    /// sides, is marked sideways (a row of book covers is about 0.7 as tall as an iPhone is wide). FeelLayout counts it
+    /// as a carousel only while it is under 60% of the window's height.
     static func sideways(_ node: any XCUIElementSnapshot) -> Bool {
         let f = node.frame
-        guard f.width > f.height * 1.5 else { return false }
+        guard f.width > f.height else { return false }
         // A scroll view inside is a world of its own: a landscape shelf (a vertical list, wide in landscape) is not
         // sideways because the "Reading Now" row inside it runs off the side (#67).
         func extends(_ n: any XCUIElementSnapshot) -> Bool {

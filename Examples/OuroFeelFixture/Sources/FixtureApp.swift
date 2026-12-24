@@ -1509,7 +1509,8 @@ struct MarginsPage: View {
             ScrollView(.horizontal) {
                 HStack { ForEach(1...12, id: \.self) { Text("Tag \($0)").padding(8) } }
             }
-            .frame(height: 44)
+            // As tall as a row of book covers, three quarters of the phone's width (Anyhoo's Reading Now).
+            .frame(height: 300)
             Text("Ask your doctor").frame(maxWidth: .infinity).accessibilityElement().accessibilityLabel("Ask your doctor")
                 .accessibilityAddTraits(.isStaticText).accessibilityIdentifier("margins.centred")
             Spacer()

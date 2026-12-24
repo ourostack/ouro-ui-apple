@@ -22,7 +22,7 @@ struct ChatPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            OuroMessageList("Conversation with Ouro") {
+            OuroMessageList("Conversation with Ouro", sent: sent.count) {
                 OuroMessage(role: .system) { Text("Today") }
                 OuroMessage(role: .user, name: "Ari", time: "9:41 AM") { Text("How long do I rest the dough?") }
                 OuroMessage(role: .assistant, name: "Ouro", time: "9:41 AM") {

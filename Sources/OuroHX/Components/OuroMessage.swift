@@ -492,25 +492,29 @@ extension OuroMessage where Footer == EmptyView {
 ///
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
 /// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears.
+/// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were.
 /// `announcement` is read to VoiceOver once, politely, when it changes to a new message from someone else (set it when
 /// a streamed reply finishes, never for history). Under Reduce Motion the jump does not animate.
 public struct OuroMessageList<Content: View>: View {
     let label: String
     let announcement: String?
     let jumpLabel: String
+    let sent: AnyHashable?
     let content: Content
     @State private var atEnd = true
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(_ label: String, announcement: String? = nil, jumpLabel: String = OuroMessageMetrics.jumpLabel, @ViewBuilder content: () -> Content) {
+    public init(_ label: String, announcement: String? = nil, sent: AnyHashable? = nil, jumpLabel: String = OuroMessageMetrics.jumpLabel, @ViewBuilder content: () -> Content) {
         OuroAccessibleName.check(label, as: "OuroMessageList's label")
         OuroAccessibleName.check(jumpLabel, as: "OuroMessageList's jumpLabel")
         self.label = label
         self.announcement = announcement
         self.jumpLabel = jumpLabel
+        self.sent = sent
         self.content = content()
     }
 
@@ -532,28 +536,33 @@ public struct OuroMessageList<Content: View>: View {
             }
             .overlay(alignment: .bottom) {
                 if !atEnd {
-                    Button {
-                        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) }
-                    } label: {
-                        Label(jumpLabel, systemImage: "arrow.down")
+                    Button { toEnd(proxy) } label: {
+                        // At the largest text the words would cover two lines of the message being read; VoiceOver still says them.
+                        Label { if !typeSize.isAccessibilitySize { Text(jumpLabel) } } icon: { Image(systemName: "arrow.down") }
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(Color(palette.jumpLabel))
                             .padding(.horizontal, 14)
                             .frame(minHeight: OuroSidebarMetrics.rowHeight(.current))
                             .background(Color(palette.jumpFill), in: Capsule(style: .continuous))
                     }
+                    .accessibilityLabel(Text(jumpLabel))
                     .buttonStyle(.ouroPress)
                     .padding(.bottom, 12)
                     .transition(OuroMotion.transition(.opacity.combined(with: .move(edge: .bottom)), reduceMotion: reduceMotion))
                 }
             }
             .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
+            .onChange(of: sent) { _, now in if now != nil { toEnd(proxy) } }
         }
         .onChange(of: announcement) { _, text in
             if let text { OuroAnnounce.post(text, priority: .default) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
+    }
+
+    private func toEnd(_ proxy: ScrollViewProxy) {
+        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) }
     }
 }
 

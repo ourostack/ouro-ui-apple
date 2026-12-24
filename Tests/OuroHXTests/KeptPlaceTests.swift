@@ -53,6 +53,60 @@ import Testing
         #expect(new.visit != old.visit, "a page still open underneath keeps what is its own")
     }
 
+    /// SwiftUI can build a page twice in a swap, show the first and drop the second.
+    @Test func aPageBuiltTwiceIsStillThereAtTheNextSwap() {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        places.swap(at: now)
+        let page = places.take("recipe", at: now)
+        var left = false
+        page.whenLeft = { left = true }
+        page.shows(true, at: now)
+        let twin = places.take("recipe", at: now)
+        old.drop(at: now)
+        twin.drop(at: now + .seconds(2))
+        #expect(page.isShown && !left, "the one on screen has its say again")
+        places.swap(at: now + .seconds(10))
+        let next = places.take("recipe", at: now + .seconds(10))
+        #expect(next.replaces && next.visit == old.visit)
+        page.drop(at: now + .seconds(10))
+        next.drop(at: now + .seconds(20))
+        #expect(!places.take("recipe", at: now + .seconds(21)).replaces, "left in the end")
+    }
+
+    /// The same, with the second dropped before the first appears.
+    @Test func aPageThatAppearsAfterItsTwinWentIsStillThere() {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        places.swap(at: now)
+        let page = places.take("recipe", at: now)
+        places.take("recipe", at: now).drop(at: now)
+        page.shows(true, at: now)
+        old.drop(at: now)
+        #expect(page.isShown)
+        places.swap(at: now + .seconds(10))
+        #expect(places.take("recipe", at: now + .seconds(10)).replaces)
+    }
+
+    /// SwiftUI can drop the layout before as late as after the page was left: that doesn't bring the page back.
+    @Test(arguments: [false, true]) func aLayoutDroppedLateDoesNotBringBackAPageThatWasLeft(swapsAgain: Bool) {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        old.shows(true, at: now)
+        places.swap(at: now + .seconds(10))
+        let page = places.take("recipe", at: now + .seconds(10))
+        var left = 0
+        page.whenLeft = { left += 1 }
+        page.shows(true, at: now + .seconds(10))
+        old.shows(false, at: now + .seconds(10))
+        page.shows(false, at: now + .seconds(12))
+        page.drop(at: now + .seconds(12))
+        #expect(left == 1)
+        if swapsAgain { places.swap(at: now + .seconds(13)) }
+        old.drop(at: now + .seconds(13))
+        #expect(!places.take("recipe", at: now + .seconds(14)).replaces)
+    }
+
     @Test func aPageLeftBeforeTheSwapIsLeft() {
         let places = OuroKeptPlaces()
         places.take("recipe", at: now).drop(at: now)
@@ -95,6 +149,21 @@ import Testing
     }
 
     /// Shut and opened again on the recipe: the list is built again twice, and never seen.
+    /// The list is built twice under the recipe, and one of the two is dropped late.
+    @Test func aPageUnderneathIsKeptWhenACopyOfItGoesLate() {
+        let places = OuroKeptPlaces()
+        let old = places.take("list", at: now)
+        old.shows(true, at: now)
+        old.shows(false, at: now + .seconds(5))
+        places.swap(at: now + .seconds(60))
+        let first = places.take("list", at: now + .seconds(60))
+        let second = places.take("list", at: now + .seconds(60))
+        old.drop(at: now + .seconds(60))
+        second.drop(at: now + .seconds(60))
+        first.drop(at: now + .seconds(62))
+        #expect(places.take("list", at: now + .seconds(300)).replaces)
+    }
+
     @Test func aPageUnderneathIsKeptThroughTwoSwaps() {
         let places = OuroKeptPlaces()
         var list = places.take("list", at: now)
@@ -164,6 +233,101 @@ import Testing
         places.field("note", ObjectIdentifier(new), isShown: false)
         places.field("note", ObjectIdentifier(last), isShown: true)
         #expect(places.focusToReturn("note", at: now + .seconds(7)) == AnyHashable(true))
+    }
+
+    /// Opening a Duo built three copies of a page at once. The one that got the focus was on its way out for two seconds
+    /// more, and took it along.
+    @Test func focusGoesOnFromACopyThatLeaves() {
+        let (places, leaving, staying) = (typing(), NSObject(), NSObject())
+        places.swap(at: now)
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(leaving), isShown: true, at: now)
+        places.field("note", ObjectIdentifier(staying), isShown: true, at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(leaving), at: now + .seconds(2))
+        #expect(places.mayReturn("note", at: now + .seconds(4)), "the other copy still waits")
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(leaving), at: now + .seconds(4))
+        places.field("note", ObjectIdentifier(leaving), isShown: false, at: now + .milliseconds(4300))
+        #expect(places.focusToReturn("note", at: now + .milliseconds(4300)) == AnyHashable(true))
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(staying), at: now + .milliseconds(4300))
+        #expect(!places.mayReturn("note", at: now + .milliseconds(5300)), "the last copy has it for good")
+    }
+
+    /// The field that got the focus back stays, and the person puts its keyboard away while another copy is still leaving.
+    @Test(arguments: [false, true]) func aKeyboardPutAwayWhileACopyLeavesStaysAway(swapsAgain: Bool) {
+        let (places, leaving, last) = (typing(), NSObject(), NSObject())
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        for field in [new, leaving] { places.field("note", ObjectIdentifier(field), isShown: true, at: now) }
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now + .seconds(1))
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(new), at: now + .milliseconds(2500))
+        if swapsAgain {
+            places.swap(at: now + .milliseconds(3500))
+            places.field("note", ObjectIdentifier(new), isShown: false, at: now + .milliseconds(3500))
+            places.field("note", ObjectIdentifier(last), isShown: true, at: now + .milliseconds(3500))
+        }
+        places.field("note", ObjectIdentifier(leaving), isShown: false, at: now + .milliseconds(3500))
+        #expect(places.focusToReturn("note", at: now + .milliseconds(3500)) == nil)
+    }
+
+    @Test func aTapLongAfterASwapDoesNotStartItAgain() {
+        let places = typing()
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now)
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(new), at: now + .seconds(20))
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now + .seconds(60))
+        #expect(!places.mayReturn("note", at: now + .seconds(60)))
+    }
+
+    /// The keyboard makes part of a page build its field anew, which is no swap.
+    @Test func aFieldTheKeyboardBuildsAnewIsLeftAlone() {
+        let places = typing()
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        var (fields, times) = ([NSObject()], 0)
+        for turn in 1...20 {
+            let at = now + .milliseconds(500 * turn)
+            places.field("note", ObjectIdentifier(fields[turn - 1]), isShown: true, at: at)
+            guard let value = places.focusToReturn("note", at: at) else { break }
+            places.focusMoved("note", to: value, holder: ObjectIdentifier(fields[turn - 1]), at: at)
+            places.focusMoved("note", to: nil, holder: ObjectIdentifier(fields[turn - 1]), at: at + .milliseconds(400))
+            places.field("note", ObjectIdentifier(fields[turn - 1]), isShown: false, at: at + .milliseconds(400))
+            fields.append(NSObject())
+            times += 1
+        }
+        #expect(times == OuroKeptPlaces.mostGivenBack)
+    }
+
+    /// The keyboard makes the layout change back and forth around one field, which loses and gets the focus each time.
+    @Test func oneFieldIsNotGivenTheFocusForever() {
+        let places = typing()
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now)
+        var times = 0
+        for turn in 1...20 {
+            let at = now + .milliseconds(600 * turn)
+            guard let value = places.focusToReturn("note", at: at) else { break }
+            places.focusMoved("note", to: value, holder: ObjectIdentifier(new), at: at)
+            places.focusMoved("note", to: nil, holder: ObjectIdentifier(new), at: at + .milliseconds(400))
+            places.swap(at: at + .milliseconds(500))
+            times += 1
+        }
+        #expect(times <= OuroKeptPlaces.mostGivenBack)
+    }
+
+    @Test func focusStaysWithTheCopyThatStays() {
+        let (places, leaving) = (typing(), NSObject())
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now)
+        places.field("note", ObjectIdentifier(leaving), isShown: true, at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now)
+        places.field("note", ObjectIdentifier(leaving), isShown: false, at: now + .seconds(1))
+        #expect(places.mayReturn("note", at: now + .milliseconds(1900)))
+        #expect(!places.mayReturn("note", at: now + .seconds(2)), "a keyboard put away from then on stays away")
     }
 
     @Test func theNextFieldIsNotTakenBack() {

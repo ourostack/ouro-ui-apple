@@ -27,7 +27,7 @@ public struct OuroFoldReader<Content: View>: View {
         GeometryReader { proxy in
             let posture = OuroFoldPosture.resolve(size: proxy.size, hinge: hinge, regions: Self.divisions(in: proxy), rules: rules)
             ZStack(alignment: .topLeading) {
-                content(posture, hinge)
+                OuroFoldLayout(posture: posture) { content(posture, hinge) }
                     // So the kit's components inside follow the posture too (an `.ouroSheet` rests below a tabletop's
                     // fold, and on one page of a book).
                     .environment(\.ouroFoldPosture, posture)
@@ -57,6 +57,24 @@ public struct OuroFoldReader<Content: View>: View {
         #endif
         return []
     }
+}
+
+/// What the reader draws, telling what is kept (`OuroKeptPlaces`) when the posture gives the app another layout.
+private struct OuroFoldLayout<Content: View>: View {
+    let posture: OuroFoldPosture
+    @ViewBuilder let content: () -> Content
+    @Environment(\.ouroKeptStates) private var states
+
+    private var name: String {
+        switch posture {
+        case .single: "single"
+        case .closed: "closed"
+        case .tabletop: "tabletop"
+        case .book: "book"
+        }
+    }
+
+    var body: some View { content().modifier(OuroNotesLayout(layout: name, places: states?.places)) }
 }
 
 private struct OuroHingeObserver: ViewModifier {

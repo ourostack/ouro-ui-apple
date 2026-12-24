@@ -11,12 +11,12 @@ final class TextFieldsGalleryPage: GalleryComponentPage {
 /// Text fields as an app's sign-in and editor screens use them: an email with a description, a password, a field
 /// with an error, a search with a clear button, a large field, a plain one in the app's own frame and a disabled one.
 struct TextFieldsPage: View {
-    @State private var email = "cook@example.com"
-    @State private var password = "lemon-orzo"
-    @State private var title = ""
-    @State private var query = "orzo"
-    @State private var servings = "6"
-    @State private var note = ""
+    @OuroKeptState private var email = "cook@example.com"
+    @OuroKeptState private var password = "lemon-orzo"
+    @OuroKeptState private var title = ""
+    @OuroKeptState private var query = "orzo"
+    @OuroKeptState private var servings = "6"
+    @OuroKeptState private var note = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {

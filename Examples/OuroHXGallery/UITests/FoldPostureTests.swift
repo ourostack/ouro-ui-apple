@@ -168,12 +168,16 @@ final class FoldPostureTests: XCTestCase {
     /// page and its sheet are built again at each. What they keep (`OuroKeptState`) is still there, and there is never
     /// more than one sheet: not at the end, and not on the way.
     private func anOpenSheetSurvivesTheFold() throws {
-        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "Suppers for| six"])
         let field = app.textFields["fold.sheet.own.name"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
         field.tap()
         field.typeText("Suppers for six")
-        for posture in [OuroDuoHinge.Posture.closed, .open] {
+        // The caret goes mid-word (`-caretIn`), and each letter typed after a fold lands where it was.
+        field.typeText("a")
+        var typed = "Suppers fora six"
+        XCTAssertEqual(field.value as? String, typed, "the caret should start mid-word")
+        for (posture, letter, then) in [(OuroDuoHinge.Posture.closed, "b", "Suppers forab six"), (.open, "c", "Suppers forabc six")] {
             var looks: [Int] = []
             try hinge.set(posture) { looks.append(app.textFields.matching(identifier: "fold.sheet.own.name").count) }
             XCTContext.runActivity(named: "\(posture): sheets at each look, \(looks)") { _ in }
@@ -182,7 +186,12 @@ final class FoldPostureTests: XCTestCase {
             let kept = field.waitForExistence(timeout: 20)
             try hinge.shot("1-book-sheet-kept-\(posture)")
             XCTAssertTrue(kept, "\(posture): the open sheet should survive the fold")
-            XCTAssertEqual(kept ? field.value as? String : nil, "Suppers for six", "\(posture): what was typed should survive the fold")
+            XCTAssertEqual(kept ? field.value as? String : nil, typed, "\(posture): what was typed should survive the fold")
+            let focused = app.textFields.matching(NSPredicate(format: "identifier == 'fold.sheet.own.name' AND hasKeyboardFocus == true")).firstMatch
+            XCTAssertTrue(focused.waitForExistence(timeout: 10), "\(posture): the field should still have the keyboard")
+            focused.typeText(letter)
+            typed = then
+            XCTAssertEqual(focused.value as? String, typed, "\(posture): the caret should be where it was")
         }
         let book = self.posture(app)
         XCTAssertEqual(book.name, "book")

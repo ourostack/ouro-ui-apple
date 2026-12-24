@@ -34,6 +34,30 @@ switch. Use it for what a person would miss: which sheet is open, and what they 
 ``OuroFoldReader`` keeps the values. A layout switched on something else, such as size class, needs
 ``SwiftUICore/View/ouroKeepsState()`` around the switch. What a sheet's content keeps is forgotten when the sheet closes.
 
+An app with several pages marks each one with its route (``SwiftUICore/View/ouroKeptPage(_:)``). What a page keeps is
+then its own, so a recipe on one tab doesn't open the sheet of a recipe on another, and is forgotten once the person
+leaves it.
+
+### Where the person was
+
+Values are not all a new layout loses: the page is back at its top, and the keyboard goes. Two more keep them.
+
+```swift
+ScrollView { ForEach(steps) { StepCard($0).ouroScrollMark($0.id) } }
+    .ouroKeepsScroll("recipe.\(recipe.id)")
+
+TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
+```
+
+- ``SwiftUICore/View/ouroKeepsScroll(_:position:file:line:column:)`` keeps a scroll view's place by the marks above and below
+  it, not by its offset, so it holds when a wider page wraps to fewer lines. It holds the same place while an iPad
+  window is dragged wider. Give the scroll views of two layouts one name to hand a place from one to the other.
+- `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
+  ``OuroTextField`` does this itself.
+
+Both are for a layout taking over from another, which ``OuroFoldReader`` and size class tell. A layout chosen by anything
+else says so with ``SwiftUICore/View/ouroKeepsState(layout:)``: a page left and opened again starts at its top, with no keyboard.
+
 ## The components
 
 ``OuroFoldReader`` also puts the posture in the environment (`\.ouroFoldPosture`), so the kit's components inside it

@@ -18,8 +18,9 @@ public import SwiftUI
 ///   type on screen together, such as rows of a list, would share it: give each a name of its own
 ///   (`_note = OuroKeptState(wrappedValue: "", "note.\(id)")`), or use `@State`.
 /// - It outlives its view. Inside an `.ouroSheet` or `.ouroFoldSheet` it is forgotten when the sheet closes, so the
-///   sheet opens empty the next time; anywhere else, set it back yourself. A view that appears with its sheet already
-///   open is taken for a swapped layout, and the sheet keeps what it held.
+///   sheet opens empty the next time; in an ``SwiftUICore/View/ouroKeptPage(_:)``, once the person
+///   has left the page; anywhere else, set it back yourself. A view that appears with its sheet already open is taken
+///   for a swapped layout, and the sheet keeps what it held.
 @propertyWrapper public struct OuroKeptState<Value>: DynamicProperty {
     private let name: String
     @Environment(\.ouroKeptStates) private var states
@@ -45,7 +46,8 @@ public import SwiftUI
 }
 
 extension View {
-    /// Keeps every ``OuroKeptState`` inside while the layout inside is swapped, for as long as this view is on screen.
+    /// Keeps every ``OuroKeptState``, scroll place (``SwiftUICore/View/ouroKeepsScroll(_:position:file:line:column:)``) and
+    /// focused field (`.ouroKeepsFocus`) inside while the layout inside is swapped, for as long as this view is on screen.
     /// Put it outside the switch:
     ///
     /// ```swift
@@ -54,14 +56,33 @@ extension View {
     /// ```
     ///
     /// Inside another one, or inside an ``OuroFoldReader``, the outer one keeps the state.
-    public func ouroKeepsState() -> some View { modifier(OuroKeepsState()) }
+    ///
+    /// Scroll places, focus and pages (``SwiftUICore/View/ouroKeptPage(_:)``) are handed over only when the layout changes,
+    /// which this knows from the size class. An app that chooses its layout by something else says what:
+    /// ``SwiftUICore/View/ouroKeepsState(layout:)``.
+    public func ouroKeepsState() -> some View { modifier(OuroKeepsState(layout: 0)) }
+
+    /// The same for a layout chosen by `layout`, such as whether a Mac window is wide enough for a sidebar.
+    public func ouroKeepsState(layout: some Hashable) -> some View { modifier(OuroKeepsState(layout: AnyHashable(layout))) }
 }
 
 private struct OuroKeepsState: ViewModifier {
+    let layout: AnyHashable
     @Environment(\.ouroKeptStates) private var outer
     @State private var states = OuroKeptStates()
+    #if os(iOS) || os(visionOS)
+    @Environment(\.horizontalSizeClass) private var width
+    #else
+    private let width = 0
+    #endif
 
-    func body(content: Content) -> some View { content.environment(\.ouroKeptStates, outer ?? states) }
+    func body(content: Content) -> some View {
+        let states = outer ?? self.states
+        content
+            .modifier(OuroNotesLayout(layout: [AnyHashable(width), layout], places: states.places))
+            .environment(\.ouroKeptStates, states)
+            .ouroKeepsCaret(states.places)
+    }
 }
 
 @Observable final class OuroKeptBox<Value> {
@@ -71,6 +92,8 @@ private struct OuroKeepsState: ViewModifier {
 
 /// The values kept, by scope and name. A sheet's content has a scope of its own (`scope(in:of:)`).
 final class OuroKeptStates {
+    /// The scroll places and the focused field.
+    let places = OuroKeptPlaces()
     private struct Holder { weak var sheet: OuroBookSheetItem? }
     private var boxes: [String: AnyObject] = [:]
     /// The view that last had each sheet open, by the sheet's scope.
@@ -93,7 +116,10 @@ final class OuroKeptStates {
         return box
     }
 
-    func forget(scope: String) { boxes = boxes.filter { !$0.key.hasPrefix(scope) } }
+    func forget(scope: String) {
+        boxes = boxes.filter { !$0.key.hasPrefix(scope) }
+        places.forget(scope: scope)
+    }
 
     /// The scope of a sheet, by its content's type: the same sheet in either layout. Rows that each have the sheet share
     /// it, so it is forgotten as a sheet opens as well as when it closes: a row that went with its sheet open leaves

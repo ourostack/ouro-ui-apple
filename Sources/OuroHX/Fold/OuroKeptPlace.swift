@@ -165,7 +165,7 @@ final class OuroKeptPlaces {
 private final class OuroKeptSeat {
     var holder: ObjectIdentifier?
     /// This visit's views that are on screen. SwiftUI can build a page twice, show the first and drop the second, which
-    /// had the name: the first has it again then.
+    /// had the name. The first has it again then, or once it appears.
     var onScreen: [ObjectIdentifier] = []
     /// Counts the times the page was opened: each has its own state.
     var visit = 0
@@ -181,13 +181,13 @@ private final class OuroKeptSeat {
     func isSwapping(_ now: ContinuousClock.Instant) -> Bool { swapped.map { $0.duration(to: now) < OuroKeptPlaces.moment } ?? false }
 }
 
-/// One view's hold on a name, until another view takes it.
+/// One view's hold on a name, until another view takes it; it can come back.
 final class OuroKeptLease {
     private let seat: OuroKeptSeat
     /// Whether the view takes the place of one in the layout before.
     let replaces: Bool
     let visit: Int
-    /// Run once the view has gone and nothing can take its place any more.
+    /// Run once the view that has the name has gone, outside a swap, with no other of its page on screen.
     var whenLeft: () -> Void = {}
     private var isDropped = false
     var isCurrent: Bool { seat.holder == ObjectIdentifier(self) }
@@ -213,12 +213,12 @@ final class OuroKeptLease {
         seat.onScreen.removeAll { $0 == me }
         if shows {
             seat.onScreen.append(me)
-            if seat.dropped != nil { takeBack(me) }
+            if seat.dropped != nil { giveName(to: me) }
         }
         if isCurrent { seat.hidden = shows ? nil : seat.hidden ?? now }
     }
 
-    private func takeBack(_ view: ObjectIdentifier) {
+    private func giveName(to view: ObjectIdentifier) {
         (seat.holder, seat.hidden, seat.dropped, seat.wentInASwap) = (view, nil, nil, false)
     }
 
@@ -228,7 +228,7 @@ final class OuroKeptLease {
         let inASwap = seat.isSwapping(now)
         shows(false, at: now)
         if isCurrent {
-            if let other = seat.onScreen.last { return takeBack(other) }
+            if let other = seat.onScreen.last { return giveName(to: other) }
             seat.dropped = now
             if inASwap, let hidden = seat.hidden, let swapped = seat.swapped { seat.wentInASwap = hidden < swapped }
         }

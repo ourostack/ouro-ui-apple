@@ -149,6 +149,21 @@ import Testing
     }
 
     /// Shut and opened again on the recipe: the list is built again twice, and never seen.
+    /// The list is built twice under the recipe, and one of the two is dropped late.
+    @Test func aPageUnderneathIsKeptWhenACopyOfItGoesLate() {
+        let places = OuroKeptPlaces()
+        let old = places.take("list", at: now)
+        old.shows(true, at: now)
+        old.shows(false, at: now + .seconds(5))
+        places.swap(at: now + .seconds(60))
+        let first = places.take("list", at: now + .seconds(60))
+        let second = places.take("list", at: now + .seconds(60))
+        old.drop(at: now + .seconds(60))
+        second.drop(at: now + .seconds(60))
+        first.drop(at: now + .seconds(62))
+        #expect(places.take("list", at: now + .seconds(300)).replaces)
+    }
+
     @Test func aPageUnderneathIsKeptThroughTwoSwaps() {
         let places = OuroKeptPlaces()
         var list = places.take("list", at: now)

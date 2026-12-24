@@ -46,6 +46,13 @@
           ],
           "good" : "Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim.",
           "name" : "every target is big enough to hit"
+        },
+        {
+          "calls" : [
+            "feel.keyboardHasAWayDown(in:)"
+          ],
+          "good" : "Once the keyboard is up, a button you can see or a drag down what you are reading puts it away.",
+          "name" : "the keyboard has a way down"
         }
       ],
       "id" : "intent",
@@ -166,6 +173,20 @@
           ],
           "good" : "Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room.",
           "name" : "what you send shows"
+        },
+        {
+          "calls" : [
+            "feel.listStaysFilled(_:for:during:)"
+          ],
+          "good" : "A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes.",
+          "name" : "a list stays filled"
+        },
+        {
+          "calls" : [
+            "feel.listReachesTheSides(_:)"
+          ],
+          "good" : "What scrolls under a bar runs the window's whole width, so the bar's blur never stops partway across.",
+          "name" : "a list reaches both sides"
         }
       ],
       "id" : "canvas",
@@ -258,6 +279,13 @@
           ],
           "good" : "Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page.",
           "name" : "the screen shows only the before, the after or a veil"
+        },
+        {
+          "calls" : [
+            "feel.clockStaysReadable(scrolling:swipes:)"
+          ],
+          "good" : "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
+          "name" : "the clock stays readable"
         }
       ],
       "id" : "motion",

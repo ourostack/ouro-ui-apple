@@ -170,6 +170,13 @@ private final class FakeClock {
         #expect(FeelIdle.changedOnce(looks([true, true, true, true])).isEmpty, "never changed")
     }
 
+    @Test func aPictureBeforeTheFirstLookJudgesAChangeByTheSecond() {
+        // Poopalz run 51550570195 (iPhone SE): the tabs' names became their icons' names while the bar was drawn the same.
+        #expect(FeelIdle.changedOnce(looks([true, false, false, false]), pictureFirst: true) == ["tab": close])
+        #expect(FeelIdle.changedOnce(looks([true, true, true, false]), pictureFirst: true).isEmpty, "gone at the last look")
+        #expect(FeelIdle.changedOnce(looks([true, false, true, true]), pictureFirst: true).isEmpty, "went and came back")
+    }
+
     @Test func whatIsStillDrawnIsNotedAndNotFailed() {
         let samples = looks([true, true, true, false, false])
         let failed = FeelIdle.check(samples, pose: "p")

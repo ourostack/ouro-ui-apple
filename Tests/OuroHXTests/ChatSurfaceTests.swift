@@ -161,6 +161,13 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
         #expect(pixel[0] > 200 && pixel[1] < 80 && pixel[2] < 80, "\(pixel)")
     }
 
+    /// Numbers SwiftUI gave for lists scrolled to their end between a 68-point and a 48-point bar.
+    @Test func aBarAboveTheListDoesNotHideItsEnd() {
+        #expect(OuroMessageMetrics.isAtEnd(offset: 448, container: 384, content: 900, topInset: 68))
+        #expect(OuroMessageMetrics.isAtEnd(offset: -68, container: 384, content: 380, topInset: 68))
+        #expect(!OuroMessageMetrics.isAtEnd(offset: 300, container: 384, content: 900, topInset: 68))
+    }
+
     @Test func theListFollowsOnlyWhileTheReaderIsAtTheEnd() {
         #expect(OuroMessageMetrics.isAtEnd(offset: 600, container: 400, content: 1000))
         #expect(OuroMessageMetrics.isAtEnd(offset: 590, container: 400, content: 1000))

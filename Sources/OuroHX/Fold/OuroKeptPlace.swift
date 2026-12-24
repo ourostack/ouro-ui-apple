@@ -130,21 +130,30 @@ final class OuroKeptPlaces {
         seats = seats.filter { !$0.key.hasPrefix(scope) }
     }
 
-    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool) {
+    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool, at now: ContinuousClock.Instant = .now) {
         if isShown { fields[name, default: []].insert(holder) } else { fields[name]?.remove(holder) }
         if fields[name]?.isEmpty == true { fields[name] = nil }
+        settle(at: now)
+    }
+
+    /// A sheet on its way out can take the keyboard with it as it goes, so the new field has it for good only a second
+    /// after it is the last of its name: SwiftUI can build a page more than once, and the copy that got the focus may go.
+    private func settle(at now: ContinuousClock.Instant) {
+        guard let on = returning, let focus, focus.lost == nil, focus.name == on.focus.name, focus.holder != on.focus.holder,
+              fields[focus.name, default: []].subtracting([focus.holder]).isEmpty else { return }
+        returning = (on.focus, min(on.until, now + .seconds(1)))
     }
 
     /// `value` is nil when the field lost its focus. A view that no longer holds the focus has no say: it is on its way out.
     func focusMoved(_ name: String, to value: AnyHashable?, holder: ObjectIdentifier, at now: ContinuousClock.Instant = .now) {
         if let value {
             focus = Focus(name: name, value: value, holder: holder)
-            // A sheet on its way out can take the keyboard with it as it goes, so the new field has it for good a second later.
             if var on = returning, on.focus.name == name, on.focus.holder != holder {
                 // One name can stand for a page's fields: the person may have gone on to the next.
                 on.focus.value = value
-                returning = (on.focus, min(on.until, now + .seconds(1)))
+                returning = (on.focus, now + Self.moment)
                 givenBack += 1
+                settle(at: now)
             } else {
                 returning = nil
             }

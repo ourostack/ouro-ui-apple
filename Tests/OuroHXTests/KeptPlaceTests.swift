@@ -235,6 +235,36 @@ import Testing
         #expect(places.focusToReturn("note", at: now + .seconds(7)) == AnyHashable(true))
     }
 
+    /// Opening a Duo built three copies of a page at once. The one that got the focus was on its way out for two seconds
+    /// more, and took it along.
+    @Test func focusGoesOnFromACopyThatLeaves() {
+        let (places, leaving, staying) = (typing(), NSObject(), NSObject())
+        places.swap(at: now)
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(leaving), isShown: true, at: now)
+        places.field("note", ObjectIdentifier(staying), isShown: true, at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(leaving), at: now + .seconds(2))
+        #expect(places.mayReturn("note", at: now + .seconds(4)), "the other copy still waits")
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(leaving), at: now + .seconds(4))
+        places.field("note", ObjectIdentifier(leaving), isShown: false, at: now + .milliseconds(4300))
+        #expect(places.focusToReturn("note", at: now + .milliseconds(4300)) == AnyHashable(true))
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(staying), at: now + .milliseconds(4300))
+        #expect(!places.mayReturn("note", at: now + .milliseconds(5300)), "the last copy has it for good")
+    }
+
+    @Test func focusStaysWithTheCopyThatStays() {
+        let (places, leaving) = (typing(), NSObject())
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now)
+        places.field("note", ObjectIdentifier(leaving), isShown: true, at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now)
+        places.field("note", ObjectIdentifier(leaving), isShown: false, at: now + .seconds(1))
+        #expect(places.mayReturn("note", at: now + .milliseconds(1900)))
+        #expect(!places.mayReturn("note", at: now + .seconds(2)), "a keyboard put away from then on stays away")
+    }
+
     @Test func theNextFieldIsNotTakenBack() {
         let places = typing()
         places.swap(at: now)

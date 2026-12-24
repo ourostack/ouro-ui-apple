@@ -1,0 +1,342 @@
+import Foundation
+@testable import OuroHX
+import SwiftUI
+import Testing
+
+/// Where a person was on a page is handed to the layout that takes over, and to nothing else (`OuroKeptPlaces`).
+@Suite struct KeptPlaceTests {
+    private let now = ContinuousClock.now
+    private let place = OuroScrollPlace(mark: 3, toNext: 0.5, overall: 0.4)
+
+    // MARK: The scroll place
+
+    @Test func aPlaceIsBetweenTheSameMarksInEveryLayout() {
+        let tall = OuroScrollPlace.Page(top: 0, end: 1000, marks: [1: 400, 2: 600, 3: 800])
+        let wide = OuroScrollPlace.Page(top: 0, end: 500, marks: [1: 40, 2: 100, 3: 300])
+        for (line, there) in [(0, 0), (200, 20), (400, 40), (500, 70), (600, 100), (650, 150), (1000, 500)] as [(CGFloat, CGFloat)] {
+            #expect(abs(OuroScrollPlace(at: line, on: tall).y(on: wide) - there) < 0.01, "from \(line)")
+        }
+    }
+
+    @Test func withoutMarksItIsHowFarDownThePageItIs() {
+        let place = OuroScrollPlace(at: 250, on: .init(top: 0, end: 1000))
+        #expect(place.y(on: .init(top: -100, end: 300)) == 0)
+    }
+
+    @Test func aMarkNotBuiltYetIsFoundByHowFarDownThePageItIs() {
+        #expect(place.y(on: .init(top: 0, end: 500, marks: [1: 10])) == 200)
+    }
+
+    // MARK: Who takes over
+
+    @Test func aViewTakesOverWhenTheLayoutIsSwapped() {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        #expect(!old.replaces)
+        places.swap(at: now)
+        let new = places.take("recipe", at: now)
+        #expect(new.replaces, "the old layout is still there")
+        #expect([old, new].map(\.isCurrent) == [false, true], "a layout on its way out has no say")
+        new.drop(at: now)
+        #expect(places.take("recipe", at: now).replaces, "it went in the swap")
+    }
+
+    /// Back, and the same page again at once. SwiftUI can drop a page's state as late as that, or later.
+    @Test(arguments: [false, true]) func aPageOpenedAgainStartsAfresh(dropped: Bool) {
+        let places = OuroKeptPlaces()
+        places.swap(at: now - .seconds(60))
+        let old = places.take("recipe", at: now)
+        old.shows(false, at: now)
+        if dropped { old.drop(at: now) }
+        let new = places.take("recipe", at: now)
+        #expect(!new.replaces)
+        #expect(new.visit != old.visit, "a page still open underneath keeps what is its own")
+    }
+
+    @Test func aPageLeftBeforeTheSwapIsLeft() {
+        let places = OuroKeptPlaces()
+        places.take("recipe", at: now).drop(at: now)
+        places.swap(at: now + .milliseconds(500))
+        #expect(!places.take("recipe", at: now + .seconds(1)).replaces)
+    }
+
+    /// Opening the Duo and going straight back is still leaving the page.
+    @Test func aPageLeftJustAfterASwapIsLeft() {
+        let places = OuroKeptPlaces()
+        let old = places.take("recipe", at: now)
+        places.swap(at: now)
+        let page = places.take("recipe", at: now)
+        #expect(page.replaces && !old.isCurrent)
+        page.shows(false, at: now + .seconds(1))
+        page.drop(at: now + .seconds(1))
+        #expect(!places.take("recipe", at: now + .seconds(3)).replaces)
+    }
+
+    /// Opening a Duo changes the size class and the posture, one after the other, and a sheet rises again last.
+    @Test func aViewDroppedBetweenTwoSwapsIsReplacedLate() {
+        let places = OuroKeptPlaces()
+        let old = places.take("sheet", at: now)
+        places.swap(at: now)
+        old.drop(at: now + .milliseconds(100))
+        places.swap(at: now + .milliseconds(200))
+        #expect(places.take("sheet", at: now + .seconds(4)).replaces)
+    }
+
+    /// The list under a recipe has been off screen since the recipe was opened. It is built again with the recipe, or
+    /// only when the person goes back to it.
+    @Test(arguments: [0, 300]) func aPageUnderTheOneOnScreenIsKept(secondsUntilBack: Int) {
+        let places = OuroKeptPlaces()
+        let list = places.take("list", at: now)
+        list.shows(false, at: now)
+        let swap = now + .seconds(60)
+        places.swap(at: swap)
+        if secondsUntilBack > 0 { list.drop(at: swap) }
+        #expect(places.take("list", at: swap + .seconds(secondsUntilBack)).replaces)
+    }
+
+    /// Shut and opened again on the recipe: the list is built again twice, and never seen.
+    @Test func aPageUnderneathIsKeptThroughTwoSwaps() {
+        let places = OuroKeptPlaces()
+        var list = places.take("list", at: now)
+        list.shows(false, at: now)
+        for seconds in [60, 120] {
+            let swap = now + .seconds(seconds)
+            places.swap(at: swap)
+            let next = places.take("list", at: swap)
+            #expect(next.replaces)
+            list = next
+        }
+        places.swap(at: now + .seconds(180))
+        list.drop(at: now + .seconds(180))
+        #expect(places.take("list", at: now + .seconds(400)).replaces)
+    }
+
+    @Test func whatAPageKeptIsForgottenOnceItIsLeftButNotInASwap() {
+        for swaps in [false, true] {
+            let places = OuroKeptPlaces()
+            var left = false
+            let page = places.take("recipe", at: now)
+            page.whenLeft = { left = true }
+            if swaps { places.swap(at: now) }
+            page.drop(at: now)
+            #expect(left != swaps)
+        }
+    }
+
+    // MARK: The focused field
+
+    private let old = NSObject(), new = NSObject()
+
+    /// "note" on screen with the focus.
+    private func typing() -> OuroKeptPlaces {
+        let places = OuroKeptPlaces()
+        places.field("note", ObjectIdentifier(old), isShown: true)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(old), at: now)
+        return places
+    }
+
+    @Test func focusGoesToTheFieldThatTakesOverOnce() {
+        let places = typing()
+        places.swap(at: now)
+        #expect(places.mayReturn("note", at: now))
+        #expect(places.focusToReturn("note", at: now) == nil, "the field that has it is still there")
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true)
+        #expect(places.focusToReturn("note", at: now) == nil, "a keyboard put away is not a field that has gone")
+        places.field("note", ObjectIdentifier(old), isShown: false)
+        #expect(places.focusToReturn("note", at: now) == AnyHashable(true))
+        #expect(places.focusToReturn("title", at: now) == nil)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now)
+        #expect(!places.mayReturn("note", at: now + .seconds(1)), "it has been given back")
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        #expect(places.focus?.lost == nil, "the field that went has no say once the new one has focus")
+    }
+
+    /// Opening a Duo: shut, one page, a book. The field between has the keyboard for a moment, or never.
+    @Test(arguments: [false, true]) func focusGoesOnThroughALayoutBetween(taken: Bool) {
+        let (places, last) = (typing(), NSObject())
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false)
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        places.field("note", ObjectIdentifier(new), isShown: true)
+        if taken { places.focusMoved("note", to: true, holder: ObjectIdentifier(new), at: now + .seconds(3)) }
+        places.swap(at: now + .milliseconds(3500))
+        places.field("note", ObjectIdentifier(new), isShown: false)
+        places.field("note", ObjectIdentifier(last), isShown: true)
+        #expect(places.focusToReturn("note", at: now + .seconds(7)) == AnyHashable(true))
+    }
+
+    @Test func theNextFieldIsNotTakenBack() {
+        let places = typing()
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false)
+        places.field("note", ObjectIdentifier(new), isShown: true)
+        places.focusMoved("note", to: "title", holder: ObjectIdentifier(new), at: now)
+        places.focusMoved("note", to: "yield", holder: ObjectIdentifier(new), at: now)
+        #expect(places.focusToReturn("note", at: now) == AnyHashable("yield"))
+    }
+
+    /// The keyboard that comes back swaps the layout again, which takes it away.
+    @Test func aLayoutTheKeyboardChangesIsLeftAlone() {
+        let places = typing()
+        var (field, times) = (old, 0)
+        for turn in 1...20 {
+            let at = now + .milliseconds(500 * turn)
+            places.swap(at: at)
+            places.focusMoved("note", to: nil, holder: ObjectIdentifier(field), at: at)
+            places.field("note", ObjectIdentifier(field), isShown: false)
+            let next = NSObject()
+            places.field("note", ObjectIdentifier(next), isShown: true)
+            guard let value = places.focusToReturn("note", at: at) else { break }
+            places.focusMoved("note", to: value, holder: ObjectIdentifier(next), at: at)
+            (field, times) = (next, times + 1)
+        }
+        #expect(times == OuroKeptPlaces.mostGivenBack)
+    }
+
+    /// Another row, or the next page, with a field of the same label; or the same sheet opened again at once.
+    @Test func withNoSwapNoFieldTakesTheFocus() {
+        let places = typing()
+        #expect(!places.mayReturn("note", at: now))
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false)
+        #expect(!places.mayReturn("note", at: now))
+    }
+
+    @Test func aKeyboardPutAwayBeforeTheSwapStaysAway() {
+        let places = typing()
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        places.swap(at: now + .seconds(1))
+        #expect(!places.mayReturn("note", at: now + .seconds(1)))
+    }
+
+    @Test func twoFieldsOfOneNameAreNotGuessedBetween() {
+        let places = typing()
+        places.field("note", ObjectIdentifier(new), isShown: true)
+        places.swap(at: now)
+        #expect(!places.mayReturn("note", at: now))
+    }
+
+    @Test func norBetweenTwoThatOnlyTheNewLayoutHas() {
+        let (places, other) = (typing(), NSObject())
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false)
+        for field in [new, other] { places.field("note", ObjectIdentifier(field), isShown: true) }
+        #expect(places.focusToReturn("note", at: now) == nil)
+    }
+
+    @Test func aFieldThatNeverComesIsGivenUpOn() {
+        let places = typing()
+        places.swap(at: now)
+        #expect(!places.mayReturn("note", at: now + .seconds(6)))
+    }
+}
+
+#if os(macOS)
+import AppKit
+
+/// A real scroll view keeps its place when its layout is swapped or its window's width changes (`ouroKeepsScroll`).
+@MainActor @Suite struct KeptScrollTests {
+    @Observable final class Shell { var wide = false; var shown = true }
+    final class Rows { var tops: [Int: CGRect] = [:] }
+
+    struct Page: View {
+        let rows: Rows
+        let keeps: Bool
+        var body: some View {
+            let scroll = ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(0..<40) { row in
+                        // Rows wrap by different amounts, so neither the offset nor its share of the page holds.
+                        Text(String(repeating: "words that wrap ", count: row < 12 ? 24 : 4))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .ouroScrollMark(row)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rows.tops[row] = $0 }
+                    }
+                }
+            }
+            if keeps { scroll.ouroKeepsScroll("page") } else { scroll }
+        }
+    }
+
+    struct Shells: View {
+        let shell: Shell
+        let page: Page
+        var body: some View {
+            Group {
+                if !shell.shown { Text("Elsewhere") } else if shell.wide { HStack { Text("Sidebar"); page } } else { VStack { page } }
+            }
+            .ouroKeepsState(layout: shell.wide)
+        }
+    }
+
+    private func settle(_ window: NSWindow, for tries: Int = 60) async throws {
+        for _ in 0..<tries {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func scroller(in view: NSView?) -> NSScrollView? {
+        (view as? NSScrollView) ?? view?.subviews.lazy.compactMap { self.scroller(in: $0) }.first
+    }
+
+    /// The row at the top of the scroll view, and how much of it is above.
+    private func reading(_ rows: Rows, _ window: NSWindow) throws -> Double {
+        let view = try #require(scroller(in: window.contentView))
+        let height = try #require(window.contentView).bounds.height
+        let top = height - view.convert(view.bounds, to: nil).maxY
+        let row = try #require(rows.tops.filter { $0.value.minY <= top + 1 }.max { $0.value.minY < $1.value.minY })
+        return Double(row.key) + Double(min(1, max(0, (top - row.value.minY) / row.value.height)))
+    }
+
+    private func open(keeps: Bool) async throws -> (NSWindow, Shell, Rows) {
+        let (shell, rows) = (Shell(), Rows())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 400), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Shells(shell: shell, page: Page(rows: rows, keeps: keeps)))
+        try await settle(window)
+        let view = try #require(scroller(in: window.contentView))
+        view.contentView.scroll(to: CGPoint(x: 0, y: 900))
+        view.reflectScrolledClipView(view.contentView)
+        try await settle(window)
+        return (window, shell, rows)
+    }
+
+    @Test func aSwappedLayoutAndANewWidthKeepThePlace() async throws {
+        let (window, shell, rows) = try await open(keeps: true)
+        let start = try reading(rows, window)
+        #expect(start > 2, "the page did not scroll")
+        for wide in [true, false] {
+            rows.tops = [:]
+            window.setContentSize(CGSize(width: wide ? 700 : 300, height: 400))
+            shell.wide = wide
+            try await settle(window)
+            #expect(abs(try reading(rows, window) - start) < 0.15, "wide: \(wide)")
+        }
+        // The same layout, its window made wider and narrower.
+        for width in [500, 300] {
+            window.setContentSize(CGSize(width: width, height: 400))
+            try await settle(window)
+            #expect(abs(try reading(rows, window) - start) < 0.15, "\(width) points wide")
+        }
+    }
+
+    @Test func aPageLeftAndOpenedAgainIsAtItsTop() async throws {
+        let (window, shell, rows) = try await open(keeps: true)
+        shell.shown = false
+        try await settle(window, for: 10)
+        rows.tops = [:]
+        shell.shown = true
+        try await settle(window)
+        #expect(try reading(rows, window) < 0.1)
+    }
+
+    @Test func withoutItThePlaceIsLost() async throws {
+        let (window, shell, rows) = try await open(keeps: false)
+        rows.tops = [:]
+        shell.wide = true
+        try await settle(window)
+        #expect(try reading(rows, window) < 0.1, "if SwiftUI keeps the place by itself, ouroKeepsScroll has no reason to exist")
+    }
+}
+#endif

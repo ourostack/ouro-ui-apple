@@ -299,6 +299,7 @@ public struct OuroTextField: View {
         .textFieldStyle(.plain)
         .foregroundStyle(Color(palette.text))
         .focused($focused)
+        .ouroKeepsFocus($focused, "OuroTextField.\(label)")
         .literalInput(type, number: number)
         .submitLabel(type == .search ? .search : .done)
         .onSubmit { onSubmit?() }

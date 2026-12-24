@@ -57,6 +57,42 @@ import Testing
         #expect(try await swap { shells in OuroFoldReader { _, _ in shells } }.kept == [1, 2, 3])
     }
 
+    @Observable final class Route { var id: String? = "soup" }
+
+    struct Pages: View {
+        let shell: Shell
+        let route: Route
+        let page: Page
+        var body: some View {
+            Group {
+                if let id = route.id {
+                    if shell.wide { HStack { page.ouroKeptPage(id) } } else { VStack { page.ouroKeptPage(id) } }
+                } else {
+                    Text("Elsewhere")
+                }
+            }
+            .ouroKeepsState(layout: shell.wide)
+        }
+    }
+
+    /// A page is kept through a swapped layout, apart from the next page, and starts afresh once it has been left.
+    @Test func aPageIsKeptUntilItIsLeft() async throws {
+        let (shell, route, kept) = (Shell(), Route(), Seen())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Pages(shell: shell, route: route, page: Page(kept: kept, plain: Seen())))
+        try await settle(window) { kept.values.count == 1 }
+        shell.wide = true
+        try await settle(window) { kept.values.count == 2 }
+        #expect(kept.values == [1, 2])
+        // For a second after a swap the page may be built twice; after that, back and in again at once is another visit.
+        try await settle(window, tries: 110)
+        route.id = nil
+        try await settle(window, tries: 5)
+        route.id = "soup"
+        try await settle(window) { kept.values.count == 3 }
+        #expect(kept.values == [1, 2, 1])
+    }
+
     @Test func withNothingAroundItIsPlainState() async throws {
         #expect(try await swap { $0 }.kept == [1, 1, 1])
     }

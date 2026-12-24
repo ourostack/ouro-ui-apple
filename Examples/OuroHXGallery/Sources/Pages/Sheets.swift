@@ -184,5 +184,21 @@ private struct OwnSheet: View {
             OuroButton("Done", fullWidth: true) { close() }
         }
         .padding(20)
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification)) { Self.placeCaret(in: $0.object) }
+        #endif
     }
+
+    #if os(iOS)
+    /// `-caretIn "Suppers for| six"`: once that has been typed, the caret goes to the bar. For FoldPostureTests: neither a
+    /// tap nor an arrow key from XCUITest moves it on a Duo.
+    private static func placeCaret(in field: Any?) {
+        guard let parts = UserDefaults.standard.string(forKey: "caretIn")?.components(separatedBy: "|"), parts.count == 2,
+              let field = field as? UITextField, field.text == parts.joined() else { return }
+        Task { @MainActor in
+            guard let caret = field.position(from: field.beginningOfDocument, offset: parts[0].utf16.count) else { return }
+            field.selectedTextRange = field.textRange(from: caret, to: caret)
+        }
+    }
+    #endif
 }

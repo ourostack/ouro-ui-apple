@@ -91,7 +91,8 @@ public enum OuroDuoDriver {
             } else if request.text.hasPrefix("shot ") {
                 outcome = shot(String(request.text.dropFirst(5)), in: directory)
             } else if request.text.hasPrefix("keys ") {
-                outcome = keys(String(request.text.dropFirst(5)))
+                let words = request.text.split(separator: " ").map(String.init)
+                outcome = words.count == 3 ? keys(on: words[1], to: words[2]) : "unsupported: \(request.text)"
             } else {
                 outcome = "unsupported: \(request.text)"
             }
@@ -100,7 +101,7 @@ public enum OuroDuoDriver {
         return handled
     }
 
-    /// The answer to "keys <bundle ID>" when iOS sends what is typed somewhere other than to that app.
+    /// The answer to "keys <simulator> <bundle ID>" when iOS sends what is typed somewhere other than to that app.
     package static let keysElsewhere = "elsewhere"
 
     /// Whether iOS sends the keys to `app`, from the simulator's log: the last route it wrote names the scenes the keys
@@ -110,18 +111,18 @@ public enum OuroDuoDriver {
         return log[last.upperBound...].prefix { $0 != "]" }.contains("sceneID%3A\(app)-")
     }
 
-    private static func keys(_ app: String) -> String {
+    private static func keys(on simulator: String, to app: String) -> String {
         #if os(macOS)
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        // The workflow's Duo, or the one simulator that is running.
-        p.arguments = ["simctl", "spawn", ProcessInfo.processInfo.environment["UDID"] ?? "booted", "log", "show", "--last", "3m", "--style", "compact", "--predicate",
+        p.arguments = ["simctl", "spawn", simulator, "log", "show", "--last", "3m", "--style", "compact", "--predicate",
                        #"process == "backboardd" AND eventMessage CONTAINS "chain did update" AND eventMessage CONTAINS "<keyboardFocus>;" AND eventMessage CONTAINS "selectionPath: primary""#]
         let out = Pipe()
         p.standardOutput = out
         do { try p.run() } catch { return "failed: \(error.localizedDescription)" }
         let log = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         p.waitUntilExit()
+        guard p.terminationStatus == 0 else { return "failed: simctl exited \(p.terminationStatus)" }
         return keysReach(app, log: log).map { $0 ? "ok" : keysElsewhere } ?? "failed: the simulator's log doesn't say where the keys go"
         #else
         return "unsupported: the simulator's log needs the Mac"

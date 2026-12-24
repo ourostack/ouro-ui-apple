@@ -188,7 +188,7 @@ jobs:
             if [ "$status" = 0 ]; then echo "The tests passed with the hinge moved by Device Hub; $shots picture(s) are in the artifact."; else echo "The tests failed (exit $status); $shots picture(s), the test log and Device Hub's log are in the artifact."; fi
             echo
             echo '```'
-            grep -E "Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$RUNNER_TEMP/duo-out/test.log" | tail -40
+            grep -E "Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests|iOS kept the keys" "$RUNNER_TEMP/duo-out/test.log" | tail -40
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status

@@ -143,7 +143,7 @@ final class FoldPostureTests: XCTestCase {
         own.terminate()
         // Only a fold after which iOS kept the keys for itself earns another go: what the page loses fails at once.
         var goes = 1
-        while try !anOpenSheetSurvivesTheFold() {
+        while try !anOpenSheetSurvivesTheFold(go: goes) {
             goes += 1
             guard goes <= 3 else { XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)"); break }
         }
@@ -173,7 +173,7 @@ final class FoldPostureTests: XCTestCase {
     /// page and its sheet are built again at each. What they keep (`OuroKeptState`) is still there, and there is never
     /// more than one sheet: not at the end, and not on the way. False if iOS kept the keys from the app, so that what is
     /// typed can't be checked.
-    private func anOpenSheetSurvivesTheFold() throws -> Bool {
+    private func anOpenSheetSurvivesTheFold(go: Int) throws -> Bool {
         let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "Suppers for| six"])
         let field = app.textFields["fold.sheet.own.name"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
@@ -190,11 +190,12 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertGreaterThan(looks.count, 3, "\(posture): too few looks to say how many sheets there were")
             XCTAssertLessThanOrEqual(looks.max() ?? 0, 1, "\(posture): the sheet was on screen more than once (\(looks))")
             let kept = field.waitForExistence(timeout: 20)
-            try hinge.shot("1-book-sheet-kept-\(posture)")
+            try hinge.shot("1-book-sheet-kept-\(posture)" + (go > 1 ? "-go-\(go)" : ""))
             XCTAssertTrue(kept, "\(posture): the open sheet should survive the fold")
             XCTAssertEqual(kept ? field.value as? String : nil, typed, "\(posture): what was typed should survive the fold")
             guard try hinge.appHasKeys("bot.ouro.hx.gallery") else {
-                XCTContext.runActivity(named: "\(posture): iOS kept the keys from the app, so this starts afresh (#460)") { _ in }
+                // `duo-tour.yml` puts this line in the job's summary, so that a rise in how often is seen.
+                print("iOS kept the keys from the app after a fold: \(posture), go \(go) (#460)")
                 app.terminate()
                 try hinge.set(.open)
                 return false

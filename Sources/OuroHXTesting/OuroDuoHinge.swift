@@ -51,7 +51,8 @@ public final class OuroDuoHinge {
     ///
     /// - Parameter bundleID: the app's, such as `app.spoonjoy`.
     public func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
-        let answer = try ask("keys \(bundleID)", file: file, line: line, look: nil)
+        let udid = ProcessInfo.processInfo.environment["SIMULATOR_UDID"] ?? "booted"
+        let answer = try ask("keys \(udid) \(bundleID)", file: file, line: line, look: nil)
         guard answer != OuroDuoDriver.keysElsewhere else { return false }
         XCTAssertEqual(answer, "ok", "The posture driver could not say where the keys go.", file: file, line: line)
         return true
@@ -63,7 +64,9 @@ public final class OuroDuoHinge {
     }
 
     private func send(_ text: String, file: StaticString, line: UInt, look: (() -> Void)?) throws {
-        XCTAssertEqual(try ask(text, file: file, line: line, look: look), "ok", "The posture driver could not do \"\(text)\".", file: file, line: line)
+        // On its own line: XCTest would catch what `ask` throws inside the assertion, and the test would go on.
+        let answer = try ask(text, file: file, line: line, look: look)
+        XCTAssertEqual(answer, "ok", "The posture driver could not do \"\(text)\".", file: file, line: line)
     }
 
     private func ask(_ text: String, file: StaticString, line: UInt, look: (() -> Void)?) throws -> String {

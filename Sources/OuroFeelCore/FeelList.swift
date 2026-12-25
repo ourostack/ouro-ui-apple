@@ -32,6 +32,16 @@ public enum FeelList {
         return "it rested past its end, with \(FeelResult.number(room)) of \(FeelResult.number(shown.height)) pt empty under its last row"
     }
 
+    /// Where a message box starts: the top of its text field, or of the row of controls or text stacked right above it
+    /// inside the box (an attachment, what the message is about).
+    public static func top(ofBox field: CGRect, beside: [CGRect]) -> CGFloat {
+        var top = field.minY
+        for row in beside.sorted(by: { $0.maxY > $1.maxY }) where row.minY < top && row.maxY > top - 24 && row.midX > field.minX - 24 && row.midX < field.maxX {
+            top = row.minY
+        }
+        return top
+    }
+
     public static func check(_ looks: [FeelListLook], list: String) -> FeelResult {
         var findings: [FeelFinding] = [], since: Double?, reported = false
         for look in looks {

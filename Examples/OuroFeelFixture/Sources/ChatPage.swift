@@ -2,7 +2,8 @@ import OuroHX
 import SwiftUI
 
 /// A long chat in a sheet, as Housesitter's: the messages arrive a second after it opens, and the newest is taller than
-/// the screen. `-typing 1` has the keyboard up first. The bug is Ouro HX 1.18's list (Ari's recording, 2026-12-24).
+/// the screen. `-cached 120` has messages from the start, as a chat that kept them does, and `-find 119` opens on that
+/// one, as a tapped notification does. `-typing 1` has the keyboard up first. The bug is Ouro HX 1.18's list (Ari's recording, 2026-12-24).
 struct ChatPage: View {
     @State private var open = false
     @State private var before = ""
@@ -22,13 +23,16 @@ struct ChatPage: View {
 private struct Chat: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft = ""
-    @State private var count = 0
+    @State private var count = UserDefaults.standard.integer(forKey: "cached")
     @State private var sent: Int?
 
     var body: some View {
         NavigationStack {
-            Group {
-                if bug { OldList { rows }.padding(.horizontal) } else { OuroMessageList("Conversation", sent: sent) { rows } }
+            ScrollViewReader { page in
+                Group {
+                    if bug { OldList { rows }.padding(.horizontal) } else { OuroMessageList("Conversation", sent: sent) { rows } }
+                }
+                .onAppear { if let found = UserDefaults.standard.string(forKey: "find").flatMap(Int.init) { Task { page.scrollTo(found, anchor: .top) } } }
             }
             .background { Color(red: 0.05, green: 0.2, blue: 0.12).ignoresSafeArea() }
             .safeAreaInset(edge: .bottom) {
@@ -43,7 +47,7 @@ private struct Chat: View {
         .environment(\.colorScheme, .dark)
         .task {
             try? await Task.sleep(for: .seconds(1))
-            count = 60
+            if count == 0 { count = 60 }
         }
     }
 
@@ -51,7 +55,7 @@ private struct Chat: View {
         if count == 0 { OuroMessage(role: .system) { Text("Getting your conversation…") } }
         ForEach(0..<count, id: \.self) { i in
             OuroMessage(role: i % 3 == 0 ? .user : .assistant, name: "Housesitter") {
-                Text(verbatim: "Message \(i). " + String(repeating: "The kitchen Mac is awake and well. ", count: i == 59 ? 30 : i * 7 % 12))
+                Text(verbatim: "Message \(i). " + String(repeating: "The kitchen Mac is awake and well. ", count: i == 59 ? 30 : i % 9 == 4 ? 60 : i * 7 % 12))
             }
         }
     }

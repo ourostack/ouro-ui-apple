@@ -1,63 +1,45 @@
 import SwiftUI
 
-/// Poopalz's brown frame over a list whose rows go from white to black: the bug is a clock that changes colour with the
-/// row passing behind the brown (Ari's recording, 2026-12-24). `-way` picks how the brown is painted.
+/// Poopalz's brown frame over a list whose rows go from white to black (Ari's recording, 2026-12-24). The bug is iOS's
+/// scroll edge effect left on at the top: on an iPhone Duo it recolours the clock for the row passing behind the brown,
+/// so the clock goes black on brown. An ordinary iPhone has no brown side, so there the bug is a white strip over it.
 struct ClockPage: View {
     private let brown = Color(red: 0.36, green: 0.22, blue: 0.13)
-    private var way: String { UserDefaults.standard.string(forKey: "way") ?? "overlay" }
 
     var body: some View {
-        switch way {
-        case "bare": stack // no brown at the side
-        case "dark": stack.overlay { sides }.preferredColorScheme(.dark)
-        case "nobar": stack.overlay { sides } // no toolbarColorScheme
-        case "soft": stack.overlay { sides }
-        case "clip": stack // the list itself ends where the brown starts
-        default: stack.overlay { sides }
-        }
-    }
-
-    private var stack: some View {
         NavigationStack {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(0..<60, id: \.self) { i in
+                        let light = i / 4 % 2 == 0
                         Text("Row \(i)").frame(maxWidth: .infinity, minHeight: 90)
-                            .foregroundStyle(i / 4 % 2 == 0 ? .black : .white)
-                            .background(i / 4 % 2 == 0 ? Color.white : .black, ignoresSafeAreaEdges: way == "clip" ? [] : .horizontal)
+                            .foregroundStyle(light ? .black : .white)
+                            .background(light ? Color.white : .black, ignoresSafeAreaEdges: .horizontal)
                     }
                 }
             }
             .accessibilityIdentifier("clock.list")
-            .modifier(Edge(way: way))
-            .background { if way == "clip" { brown.ignoresSafeArea() } }
+            .modifier(TopEdge())
             .navigationTitle("Feed")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(brown, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(way == "nobar" ? nil : .dark, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
         }
-    }
-
-    private var sides: some View {
-        GeometryReader { proxy in
-            let safe = proxy.safeAreaInsets, height = proxy.size.height + safe.top + safe.bottom
-            brown.frame(width: safe.leading, height: height).offset(x: -safe.leading, y: -safe.top)
-            brown.frame(width: safe.trailing, height: height).offset(x: proxy.size.width, y: -safe.top)
-        }
-        .allowsHitTesting(false)
-    }
-
-    private struct Edge: ViewModifier {
-        let way: String
-        func body(content: Content) -> some View {
-            if way == "soft", #available(iOS 26.0, *) {
-                content.scrollEdgeEffectHidden(true, for: .all)
-            } else if way == "clip" {
-                content.clipped()
-            } else {
-                content
+        .overlay {
+            GeometryReader { proxy in
+                let safe = proxy.safeAreaInsets, height = proxy.size.height + safe.top + safe.bottom
+                brown.frame(width: safe.leading, height: height).offset(x: -safe.leading, y: -safe.top)
+                brown.frame(width: safe.trailing, height: height).offset(x: proxy.size.width, y: -safe.top)
+                if bug, safe.leading + safe.trailing == 0 { Color.white.frame(height: safe.top).offset(y: -safe.top) }
             }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private struct TopEdge: ViewModifier {
+        func body(content: Content) -> some View {
+            if !bug, #available(iOS 26.0, *) { content.scrollEdgeEffectHidden(true, for: .top) } else { content }
         }
     }
 }

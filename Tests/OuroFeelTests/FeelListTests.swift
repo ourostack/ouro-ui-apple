@@ -28,6 +28,13 @@ import Testing
         #expect(FeelList.check([look(0, []), look(0.3, [(110, 380)])], list: "Chat").passed)
     }
 
+    @Test func aRowInsideTheMessageBoxIsNotBlankSpace() {
+        let field = CGRect(x: 40, y: 330, width: 200, height: 24), studio = CGRect(x: 40, y: 266, width: 60, height: 44)
+        let close = CGRect(x: 390, y: 290, width: 44, height: 44), reply = CGRect(x: 40, y: 100, width: 200, height: 60)
+        #expect(FeelList.top(ofBox: field, beside: [reply, close, studio]) == 266)
+        #expect(FeelList.top(ofBox: field, beside: [reply, close]) == 330)
+    }
+
     @Test func aListThatIsNotThereCouldNotBeChecked() {
         let result = FeelList.check([], list: "Chat")
         #expect(!result.passed && result.detections.isEmpty)

@@ -1079,6 +1079,17 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
+    func testTheClockStaysReadable() {
+        for bug in [true, false] {
+            let (app, feel) = launch("clock", bug: bug)
+            _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
+            let result = feel.clockStaysReadable(scrolling: "clock.list", swipes: 6)
+            feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
+            if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
+        }
+    }
+
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
     /// page on the way; the fixed jump shows a plain veil, then the target.
     func testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump() {

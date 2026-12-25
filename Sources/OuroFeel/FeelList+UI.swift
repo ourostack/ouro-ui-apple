@@ -69,7 +69,7 @@ extension OuroFeel {
         find(root, named: false)
         guard let found else { return nil }
         let frame = found.frame
-        var shown = frame, rows: [CGRect] = [], beside: [CGRect] = []
+        var shown = frame, box: CGRect?, rows: [CGRect] = [], beside: [CGRect] = []
         func inside(_ node: any XCUIElementSnapshot) {
             if (node.elementType == .staticText && !Self.said(node).isEmpty) || Self.controlTypes.contains(node.elementType) { rows.append(node.frame) }
             for child in node.children { inside(child) }
@@ -83,11 +83,12 @@ extension OuroFeel {
                 shown = CGRect(x: shown.minX, y: at.maxY, width: shown.width, height: max(0, shown.maxY - at.maxY))
                 return
             }
-            if [.textField, .textView].contains(type), at.minY > shown.minY { shown.size.height = min(shown.maxY, at.minY - 8) - shown.minY }
+            if [.textField, .textView].contains(type), at.minY > shown.minY, at.minY < shown.maxY { box = at }
             if (type == .staticText && !Self.said(node).isEmpty) || Self.controlTypes.contains(type), at.minY < shown.maxY { beside.append(at) }
             for child in node.children { around(child) }
         }
         around(root)
+        if let box { shown.size.height = min(shown.maxY, FeelList.top(ofBox: box, beside: beside) - 8) - shown.minY }
         shown.size.height = max(0, shown.height)
         return ListRead(window: Self.mainWindow(root), frame: frame, shown: shown, rows: rows, beside: beside)
     }

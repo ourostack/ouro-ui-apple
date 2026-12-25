@@ -435,8 +435,11 @@ struct OuroScrollPlace: Equatable {
     private var isShown = false
     private var save: (OuroScrollPlace) -> Void = { _ in }
     private var place: OuroScrollPlace?
-    /// In the scroll view's own space (`space`), so everything moves as it scrolls; 0 is the top of what a person sees, under the bars.
+    /// Everything moves as it scrolls. For the page, 0 is the top of what a person sees; for its fields and marks, the scroll view's own (`space`).
     private var page: OuroScrollPlace.Page?
+    /// What covers the scroll view: its bars and margins, and the part of them that `space` already leaves out.
+    private var insets = EdgeInsets()
+    private var safeArea = EdgeInsets()
     private var fields: [ObjectIdentifier: Field] = [:]
     private var typedIn: (field: ObjectIdentifier, lost: ContinuousClock.Instant?)?
     private var marks: [AnyHashable: CGFloat] = [:]
@@ -454,6 +457,8 @@ struct OuroScrollPlace: Equatable {
         var name: String
         var top, end, room: CGFloat
         var shows: Bool { top >= -1 && end <= room + 1 }
+
+        func under(_ top: CGFloat, over bottom: CGFloat) -> Field { .init(name: name, top: self.top - top, end: end - top, room: room - top - bottom) }
     }
 
     var space: NamedCoordinateSpace { .named(ObjectIdentifier(self)) }
@@ -471,10 +476,16 @@ struct OuroScrollPlace: Equatable {
         follow()
     }
 
-    func pageMoved(top: CGFloat, end: CGFloat, width: CGFloat, isAtEnd: Bool) {
+    func pageMoved(top: CGFloat, end: CGFloat, insets: EdgeInsets, width: CGFloat, isAtEnd: Bool) {
+        self.insets = insets
         self.isAtEnd = isAtEnd
         page = .init(top: top, end: end)
         measured(width, by: .page)
+    }
+
+    func safeAreaMoved(_ insets: EdgeInsets) {
+        safeArea = insets
+        follow()
     }
 
     func markMoved(_ id: AnyHashable, to y: CGFloat, width: CGFloat) {
@@ -508,9 +519,12 @@ struct OuroScrollPlace: Equatable {
         }
     }
 
+    /// What covers `space` itself, such as a margin that makes room for something floating over the page.
+    private var covered: (top: CGFloat, bottom: CGFloat) { (insets.top - safeArea.top, insets.bottom - safeArea.bottom) }
+
     private func named(_ name: String?) -> Field? {
         let all = fields.values.filter { $0.name == name }
-        return all.count == 1 ? all[0] : nil
+        return all.count == 1 ? all[0].under(covered.top, over: covered.bottom) : nil
     }
 
     /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
@@ -547,7 +561,7 @@ struct OuroScrollPlace: Equatable {
 
     private func followNow() {
         guard var page, let lease else { return }
-        page.marks = marks
+        page.marks = marks.mapValues { [top = covered.top] in $0 - top }
         if let until = returnsUntil, let place, .responsive < until {
             var off = place.y(on: page)
             off += further(than: off, for: place.field)
@@ -567,7 +581,7 @@ struct OuroScrollPlace: Equatable {
         } else if lease.isShown {
             returnsUntil = nil
             var now = OuroScrollPlace(at: 0, on: page)
-            if let field = typedIn.flatMap({ fields[$0.field] }), field.shows { now.field = named(field.name)?.name }
+            if let field = named(typedIn.flatMap { fields[$0.field]?.name }), field.shows { now.field = field.name }
             place = now
             save(now)
         }
@@ -584,19 +598,20 @@ private struct OuroKeepsScroll: ViewModifier {
     @State private var own = OuroKeptPlaces()
     @State private var ownPosition = ScrollPosition()
 
-    private struct Extent: Equatable { var top, end, width: CGFloat; var isAtEnd: Bool }
+    private struct Extent: Equatable { var top, end, width: CGFloat; var insets: EdgeInsets; var isAtEnd: Bool }
 
     func body(content: Content) -> some View {
         content
             .environment(\.ouroScrollKeeper, keeper)
             .coordinateSpace(keeper.space)
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { keeper.safeAreaMoved($0) }
             .scrollPosition(position ?? $ownPosition)
             .onScrollGeometryChange(for: Extent.self) {
                 let top = -$0.contentOffset.y - $0.contentInsets.top
-                return Extent(top: top, end: top + $0.contentSize.height, width: $0.containerSize.width,
+                return Extent(top: top, end: top + $0.contentSize.height, width: $0.containerSize.width, insets: $0.contentInsets,
                               isAtEnd: $0.visibleRect.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1)
             } action: { _, now in
-                keeper.pageMoved(top: now.top, end: now.end, width: now.width, isAtEnd: now.isAtEnd)
+                keeper.pageMoved(top: now.top, end: now.end, insets: now.insets, width: now.width, isAtEnd: now.isAtEnd)
             }
             .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { keeper.personScrolls() } }
             .onChange(of: scope + name, initial: true) { _, key in

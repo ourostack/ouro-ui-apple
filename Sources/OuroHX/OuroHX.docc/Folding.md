@@ -55,7 +55,8 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
 - `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
   ``OuroTextField`` does this itself.
   A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout shows less of the
-  page, `.ouroKeepsScroll` scrolls just far enough to show it. Give each field on a page its own name.
+  page, `.ouroKeepsScroll` scrolls just far enough to show it, unless it is in a lazy stack that hasn't built it. Give each
+  field on a page its own name.
 
 Both are for a layout taking over from another, which ``OuroFoldReader`` and size class tell. A layout chosen by anything
 else says so with ``SwiftUICore/View/ouroKeepsState(layout:)``: a page left and opened again starts at its top, with no keyboard.

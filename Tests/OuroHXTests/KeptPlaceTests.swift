@@ -561,6 +561,8 @@ import AppKit
     @Observable final class Form {
         var wide = false
         var nested = false
+        /// The bars are margins of the scroll view's own.
+        var margins = false
         var field: CGRect = .zero
         var header: CGRect = .zero
         var focused = false
@@ -584,9 +586,11 @@ import AppKit
                     Color.clear.frame(height: 1600)
                 }
             }
+            .contentMargins(.top, form.margins ? 60 : 0)
+            .contentMargins(.bottom, form.margins ? 50 : 0)
             .ouroKeepsScroll("page")
-            .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: 60) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.gray.frame(height: 50) }
+            .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: form.margins ? 0 : 60) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.gray.frame(height: form.margins ? 0 : 50) }
             .onChange(of: form.wantsFocus) { _, wants in focused = wants }
             .onChange(of: focused) { _, now in form.focused = now }
         }
@@ -614,9 +618,10 @@ import AppKit
     }
 
     /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.
-    private func shorter(scrolledTo y: CGFloat, leaves: Bool = false, nested: Bool = false, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
+    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, margins: Bool = false, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
         let form = Form()
         form.nested = nested
+        form.margins = margins
         let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 700), styleMask: [], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Shells(form: form))
         try await settle(window)
@@ -629,9 +634,9 @@ import AppKit
             view.reflectScrolledClipView(view.contentView)
         }
         try await settle(window, for: 0.4)
-        if leaves {
+        if let leaves {
             form.wantsFocus = false
-            try await settle(window)
+            try await settle(window, for: leaves)
         }
         window.setContentSize(CGSize(width: swaps ? 600 : 400, height: 300))
         if swaps { form.wide = true }
@@ -646,10 +651,21 @@ import AppKit
         }
     }
 
+    /// As for something that floats over the page.
+    @Test func aMarginOfThePageCoversItToo() async throws {
+        #expect(abs(try await shorter(scrolledTo: 100, margins: true).field.maxY - 250) < 2)
+        #expect(abs(try await shorter(scrolledTo: 200, margins: true).page - 200) < 2, "the field shows already")
+    }
+
+    /// As the keyboard falls when the phone starts to fold.
+    @Test func aFieldLeftJustBeforeStillCounts() async throws {
+        #expect(abs(try await shorter(scrolledTo: 100, leaves: 0.2).field.maxY - 250) < 2)
+    }
+
     @Test func otherwiseThePlaceIsKept() async throws {
         #expect(abs(try await shorter(scrolledTo: 200).page - 200) < 2, "the field shows already")
         #expect(abs(try await shorter(scrolledTo: 600).page - 600) < 2, "the person had scrolled away from it")
-        #expect(abs(try await shorter(scrolledTo: 100, leaves: true).page - 100) < 2, "the person had left the field")
+        #expect(abs(try await shorter(scrolledTo: 100, leaves: 1.2).page - 100) < 2, "the person had left the field")
     }
 
     /// Its place in the inner one says nothing of the page, which once ran to its end.

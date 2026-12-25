@@ -166,7 +166,7 @@ public enum OuroButtonMetrics {
     public static let disabledOutlineContrast = 1.5
 
     /// The room at each end of a plain button's words in what is drawn behind them: its press shade, or its disabled chip.
-    static let plainRoom: CGFloat = 12
+    static let plainRoom: CGFloat = 8
 
     /// Core's press scale while pressed, or none under Reduce Motion.
     public static func pressScale(isPressed: Bool, reduceMotion: Bool) -> Double {

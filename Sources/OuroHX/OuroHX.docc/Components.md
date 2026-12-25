@@ -139,8 +139,9 @@ What the components don't do for you, and how to match them:
 - **Disabled buttons** all look the same: a muted chip with an outline and a label that still reads at the target,
   not web's half opacity, which Xcode's audit fails. SwiftUI tells VoiceOver they are dimmed. A `loading` button is
   disabled too but keeps its tone: it is busy, not unavailable.
-- **Plain buttons** are only words, on the page's margin. The shade of a press and the disabled chip reach 12 points
-  past them on each side and move nothing, so leave that much room beside one. With `fullWidth` that room is inside.
+- **Plain buttons** are only words, on the page's margin. The shade of a press and the disabled chip reach 8 points
+  past them on each side and move nothing, so leave that much beside one and 20 between two. With `fullWidth` that
+  room is inside.
 - **Auditing.** In a UI test, `OuroHXTesting`'s `ouroAccessibilityAudit()` runs Xcode's audit and excuses only the
   "Text clipped" it reports inside a sheet that iOS draws at 96% (``OuroSheetMetrics/drawnScale``), a sheet below
   full height on iOS 26 and later, which it recognises by its close button being drawn small. That leaves real

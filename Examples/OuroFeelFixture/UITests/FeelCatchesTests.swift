@@ -221,17 +221,34 @@ final class FeelCatchesTests: XCTestCase {
     /// asked for its way back (the bug build hides it) and is no overlay, in both builds.
     func testAPushUnderATabBar() { aPushUnderATabBar() }
 
-    /// The same when the entry's screen lands 3 s after its tap, as on a busy runner (main run 51693248670): the walk
-    /// waits for it, rather than walk the launch screen under the entry's name and pass. The launch screen's button moves
-    /// at the tap and, on iOS 26.5, the system renames its tabs: neither is the entry landing (main run 51763616517).
-    func testAnEntryThatLandsLate() { aPushUnderATabBar(["-late", "3"]) }
+    /// The same when the entry's screen lands 8 s after its tap, as on a busy runner (main runs 51693248670 and, over
+    /// 5 s late, 51808780707): the walk waits for it, rather than walk the launch screen under the entry's name and
+    /// pass. The launch screen's button moves at the tap and, on iOS 26.5, the system renames its tabs: neither is the
+    /// entry landing (main run 51763616517).
+    func testAnEntryThatLandsLate() { aPushUnderATabBar(["-late", "8"]) }
+
+    /// An entry whose screen never comes is not checked: the launch screen never passes under its name (#510). The tab
+    /// the app launches on changes nothing when tapped, and is walked.
+    func testAnEntryThatNeverLands() {
+        var (_, feel) = launch("push", bug: false, ["-late", "600"])
+        feel.readyTimeout = 3
+        let follow = FeelFollow(types: [], prefixes: ["none."])
+        let never = feel.record(feel.wayBack(from: [chefs], follow: follow), name: "entry-never-lands")
+        XCTAssertFalse(never.passed, never.text)
+        XCTAssertTrue(never.findings.contains { $0.what.contains("Chefs: the launch screen was still showing") }, never.text)
+        let tab = feel.record(feel.wayBack(from: [.tab("Kitchen")], follow: follow), name: "entry-launch-tab")
+        XCTAssertFalse(tab.findings.contains { $0.what.contains("still showing") }, "the launch tab is there:\n\(tab.text)")
+    }
+
+    private var chefs: FeelEntry {
+        FeelEntry("Chefs") { app in
+            let link = app.buttons["push.chefs"].firstMatch
+            if link.waitForExistence(timeout: 10) { link.tap() }
+        }
+    }
 
     private func aPushUnderATabBar(_ extra: [String] = []) {
         both("push", extra) { app, feel in
-            let chefs = FeelEntry("Chefs") { app in
-                let link = app.buttons["push.chefs"].firstMatch
-                if link.waitForExistence(timeout: 10) { link.tap() }
-            }
             let result = feel.wayBack(from: [chefs], follow: FeelFollow(types: [.button]), depth: 1)
             XCTAssertEqual(result.measures["overlays"] ?? 0, 0, "a push is no overlay:\n\(result.text)")
             XCTAssertGreaterThanOrEqual(result.measures["screens"] ?? 0, 1, "the pushed profile is a screen:\n\(result.text)")

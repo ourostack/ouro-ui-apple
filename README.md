@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.18.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.19.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -381,15 +381,15 @@ every public declaration, not starting with an underscore, in the library produc
 it, or raise the toolchain it needs. Not covered: the executables' output, the gallery, snapshots and what the
 components look like, which follow the design and may change in any release.
 
-Every pull request runs `scripts/api-break.sh`, which compares the API with the last release tag through
+`main` runs `scripts/api-break.sh` before any release, and so does the full CI on a branch. It compares the API with the
+last release tag through
 [`swift package diagnose-api-breaking-changes`](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/PackageManagerDocs/Documentation.docc/Package/PackageDiagnoseAPIBreakingChange.md).
-From 0.9.0 a break fails it, unless the pull request's title starts `Breaking:`; before that it is reported in the
-run's summary.
+A break fails it, unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
 
 ## CI
 
 - **Free GitHub-hosted runners** (`ubuntu-latest`, `macos-26`) run on every pull request and push: core provenance, `swift build` and `swift test`, the skills linter, the iOS Simulator build, DocC and the gallery. The README's first screen is built as a new app from this README, for the Mac and the iOS Simulator, when the README, `OuroHX` or the workflow changes and on every push (`scripts/readme-app.sh`). The gallery's macOS build runs `ActionPressTests` when the gallery or `OuroHX` changes, on pull requests and on `main` (`gallery-mac-presses.yml`, not a required check). The gallery's UI tests run on an iPhone on pull requests, and on an iPhone and a 13-inch iPad on `main`. When a change touches Ouro Feel or its fixture, the fixture's tests run in three shards on an iPhone, and its clock-blanking tests run on an iPad, where the iPhone fixture runs in compatibility mode. A shard whose runner has a broken simulator service stops within about a minute and runs again on a fresh runner. Their Xcode 26 has no iOS 27 SDK, so the hinge APIs, AppIntentsTesting and the Siri AI parts compile out behind SDK checks (`#if canImport(SwiftUICore, _version: 8.0.85)` and `canImport`), never compiler checks: Xcode 27.0 and 27.1 have Swift 6.4 but older SDKs.
-- **The `xcode-27` runner** costs a public repository nothing, but our Macs are few, so it runs only what needs Xcode 27 or an iOS 27 OS: the Xcode 27 build and test, builds with Xcode 27.0's and 27.1's older SDKs (which also print each SDK's SwiftUICore version), the fixture X-ray lanes, the Siri AI compile lane, the gallery's fold tests on a folded iPhone Duo simulator (`gallery-duo`, which calls the same `duo-tour.yml` an app calls), and the two-phone walk on iOS 27 (`two-phones-ios-27`, only when a push changes the walk's own files). These run on pushes to `main`. The one exception is the X-ray lanes, which also run on a pull request that changes the X-ray, Ouro Feel, their fixtures or the workflow, so a break is caught before merge. `xray-apps.yml` runs on releases only. `ios27-claims.yml` runs the component claims on iOS 27 when dispatched for a release candidate (RELEASING.md).
+- **The `xcode-27` runner** costs a public repository nothing, but our Macs are few, so it runs only what needs Xcode 27 or an iOS 27 OS: the Xcode 27 build and test, builds with Xcode 27.0's and 27.1's older SDKs (which also print each SDK's SwiftUICore version), the fixture X-ray lanes, the Siri AI compile lane, the gallery's fold tests on a folded iPhone Duo simulator (`gallery-duo`, which calls the same `duo-tour.yml` an app calls), and the two-phone walk on iOS 27 (`two-phones-ios-27`, only when the walk's own files changed since the last finished run). These run on pushes to `main`, one commit at a time: the newest push waits, and an older one still waiting is replaced (`ci.yml`, `concurrency`). The one exception is the X-ray lanes, which also run on a pull request that changes the X-ray, Ouro Feel, their fixtures or the workflow, so a break is caught before merge. `xray-apps.yml` runs on releases only. `ios27-claims.yml` runs the component claims on iOS 27 when dispatched for a release candidate (RELEASING.md).
 - **When the free image ships Xcode 27,** drop the lane: point those jobs at `macos-26` (or `macos-latest`), delete their `if:` gates, and remove this paragraph.
 - No self-hosted runners.
 

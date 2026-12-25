@@ -215,6 +215,71 @@ import Testing
         #expect(places.take("list", at: now + .seconds(400)).replaces)
     }
 
+    /// A pane that only the open Duo shows, shut for five minutes, in a page that is open all the while. Without a page
+    /// nothing tells when it was left, so it isn't kept.
+    @Test(arguments: [true, false]) func aPaneTheNextLayoutDoesNotShowIsKeptWithItsPage(inAPage: Bool) {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: inAPage, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        pane.drop(at: now + .seconds(60))
+        places.swap(at: now + .seconds(360))
+        #expect(places.take("recipe#1/ingredients", inAPage: inAPage, at: now + .seconds(360)).replaces == inAPage)
+        places.forget(scope: "recipe#1/")
+        #expect(!places.take("recipe#1/ingredients", inAPage: inAPage, at: now + .seconds(420)).replaces)
+    }
+
+    /// SwiftUI can drop the pane's state long after the pane went.
+    @Test func aPaneDroppedLateIsKept() {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        pane.shows(false, at: now + .seconds(60))
+        pane.drop(at: now + .seconds(90))
+        places.swap(at: now + .seconds(360))
+        #expect(places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(360)).replaces)
+    }
+
+    @Test func aPaneBuiltTwiceAsItReturnsIsKeptInBoth() {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        pane.drop(at: now + .seconds(60))
+        places.swap(at: now + .seconds(360))
+        let first = places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(360))
+        let second = places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(360))
+        #expect(first.replaces && second.replaces)
+        first.shows(true, at: now + .seconds(360))
+        second.drop(at: now + .seconds(361))
+        #expect(first.isShown)
+    }
+
+    /// Three seconds after a change of layout, in the view that stayed or in the one that took its place.
+    @Test(arguments: [false, true]) func aPaneClosedSoonAfterASwapStartsAfresh(rebuilt: Bool) {
+        let places = OuroKeptPlaces()
+        var pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        if rebuilt {
+            pane = places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(60))
+            pane.shows(true, at: now + .seconds(60))
+        }
+        pane.shows(false, at: now + .seconds(63))
+        pane.drop(at: now + .seconds(63))
+        #expect(!places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(363)).replaces)
+    }
+
+    /// The person closes a pane, with no change of layout.
+    @Test func aPaneClosedInItsPageStartsAfresh() {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        pane.drop(at: now + .seconds(60))
+        #expect(!places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(61)).replaces)
+    }
+
     @Test func whatAPageKeptIsForgottenOnceItIsLeftButNotInASwap() {
         for swaps in [false, true] {
             let places = OuroKeptPlaces()
@@ -490,14 +555,21 @@ import AppKit
         return Double(row.key) + Double(min(1, max(0, (top - row.value.minY) / row.value.height)))
     }
 
+    /// Holds on to no view: a pane that was dropped goes at once.
+    private func scroll(_ window: NSWindow, to y: CGFloat) throws {
+        try autoreleasepool {
+            let view = try #require(scroller(in: window.contentView))
+            view.contentView.scroll(to: CGPoint(x: 0, y: y))
+            view.reflectScrolledClipView(view.contentView)
+        }
+    }
+
     private func open(keeps: Bool) async throws -> (NSWindow, Shell, Rows) {
         let (shell, rows) = (Shell(), Rows())
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 400), styleMask: [], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Shells(shell: shell, page: Page(rows: rows, keeps: keeps)))
         try await settle(window)
-        let view = try #require(scroller(in: window.contentView))
-        view.contentView.scroll(to: CGPoint(x: 0, y: 900))
-        view.reflectScrolledClipView(view.contentView)
+        try scroll(window, to: 900)
         try await settle(window)
         return (window, shell, rows)
     }
@@ -547,6 +619,57 @@ import AppKit
         #expect(try reading(rows, window) < 0.1)
     }
 
+    /// A page beside a pane when its window is wide.
+    struct PaneShells: View {
+        let shell: Shell
+        let pane: Page
+        var body: some View {
+            GeometryReader { proxy in
+                let wide = proxy.size.width > 500
+                Group {
+                    if !shell.shown {
+                        Text("Elsewhere")
+                    } else {
+                        Group {
+                            if wide { HStack { pane; Text("Method") } } else { Text("Method") }
+                        }
+                        .ouroKeepsState(layout: wide)
+                        .ouroKeptPage("recipe")
+                    }
+                }
+            }
+            .ouroKeepsState()
+        }
+    }
+
+    /// The window is dragged narrower, so the pane goes, and stays narrow for longer than a layout takes to come.
+    @Test(arguments: [false, true]) func aPaneOnlyOneLayoutShowsKeepsItsPlaceUntilItsPageIsLeft(leaves: Bool) async throws {
+        let (shell, rows) = (Shell(), Rows())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 400), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: PaneShells(shell: shell, pane: Page(rows: rows, keeps: true)))
+        try await settle(window)
+        try scroll(window, to: 900)
+        try await settle(window)
+        let start = try reading(rows, window)
+        #expect(start > 2, "the pane did not scroll")
+        for width in stride(from: 650, through: 300, by: -50) {
+            window.setContentSize(CGSize(width: width, height: 400))
+            try await settle(window, for: 3)
+        }
+        try await settle(window, for: 300)
+        if leaves {
+            shell.shown = false
+            try await settle(window, for: 10)
+            shell.shown = true
+            try await settle(window, for: 10)
+        }
+        rows.tops = [:]
+        window.setContentSize(CGSize(width: 700, height: 400))
+        try await settle(window)
+        let back = try reading(rows, window)
+        #expect(leaves ? back < 0.1 : abs(back - start) < 0.15, "at \(back), was at \(start)")
+    }
+
     @Test func withoutItThePlaceIsLost() async throws {
         let (window, shell, rows) = try await open(keeps: false)
         rows.tops = [:]
@@ -561,8 +684,12 @@ import AppKit
     @Observable final class Form {
         var wide = false
         var nested = false
+        /// The field is a header that stays at the top as the page scrolls.
+        var pinned = false
         /// The bars are margins of the scroll view's own.
         var margins = false
+        /// How tall what is above the field is.
+        var above: CGFloat = 300
         var field: CGRect = .zero
         var header: CGRect = .zero
         var focused = false
@@ -578,12 +705,22 @@ import AppKit
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.field = $0 }
         }
 
+        private var above: some View {
+            Color.clear.frame(height: form.above).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
+        }
+
         var body: some View {
             ScrollView {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
-                    if form.nested { ScrollView { field }.frame(height: 40) } else { field }
-                    Color.clear.frame(height: 1600)
+                if form.pinned {
+                    LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                        Section { VStack(spacing: 0) { above; Color.clear.frame(height: 1600) } } header: { field }
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        above
+                        if form.nested { ScrollView { field }.frame(height: 40) } else { field }
+                        Color.clear.frame(height: 1600)
+                    }
                 }
             }
             .contentMargins(.top, form.margins ? 60 : 0)
@@ -618,9 +755,10 @@ import AppKit
     }
 
     /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.
-    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, margins: Bool = false, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
+    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, pinned: Bool = false, margins: Bool = false, wideHeader: CGFloat = 300, swaps: Bool = true, backAfter: Double? = nil) async throws -> (page: CGFloat, field: CGRect) {
         let form = Form()
         form.nested = nested
+        form.pinned = pinned
         form.margins = margins
         let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 700), styleMask: [], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Shells(form: form))
@@ -642,7 +780,14 @@ import AppKit
             while left.duration(to: .now) < .seconds(leaves) { try await settle(window, for: 0.02) }
         }
         window.setContentSize(CGSize(width: swaps ? 600 : 400, height: 300))
+        form.above = wideHeader
         if swaps { form.wide = true }
+        if let backAfter {
+            try await settle(window, for: backAfter)
+            window.setContentSize(CGSize(width: 300, height: 700))
+            form.above = 300
+            form.wide = false
+        }
         try await settle(window, for: 2.5)
         return (60 - form.header.minY, form.field)
     }
@@ -658,6 +803,29 @@ import AppKit
     @Test func aMarginOfThePageCoversItToo() async throws {
         #expect(abs(try await shorter(scrolledTo: 100, margins: true).field.maxY - 250) < 2)
         #expect(abs(try await shorter(scrolledTo: 200, margins: true).page - 200) < 2, "the field shows already")
+    }
+
+    /// In a wider layout the text above takes fewer lines, and the same way down the page is past the field.
+    @Test func theFieldComesOutFromUnderTheTopBar() async throws {
+        for margins in [false, true] {
+            let now = try await shorter(scrolledTo: 280, margins: margins, wideHeader: 100)
+            #expect(abs(now.field.minY - 60) < 2, "margins: \(margins): just under the top bar, not at \(now.field)")
+        }
+    }
+
+    /// As when a window is dragged wider and straight back.
+    @Test func showingTheFieldForAMomentDoesNotLoseThePlace() async throws {
+        for swaps in [true, false] {
+            let page = try await shorter(scrolledTo: 280, wideHeader: 100, swaps: swaps, backAfter: 0.4).page
+            #expect(abs(page - 280) < 2, "swaps: \(swaps): not at \(page)")
+        }
+    }
+
+    /// It is always at the top, wherever the page is.
+    @Test func aFieldThatStaysAtTheTopLeavesThePlaceAlone() async throws {
+        // The field is 40 points tall, above what `page` is measured from.
+        let now = try await shorter(scrolledTo: 900, pinned: true)
+        #expect(abs(now.page - 860) < 2, "not at \(now.page), with the field at \(now.field)")
     }
 
     /// As the keyboard falls when the phone starts to fold.

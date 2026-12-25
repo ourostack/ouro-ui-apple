@@ -10,6 +10,7 @@ jobs:
     permissions:
       actions: write
       contents: read
+      pull-requests: read
     uses: ourostack/.github/.github/workflows/closed-pr-runs-reusable.yml@main
     with:
       dispatched: ci.yml

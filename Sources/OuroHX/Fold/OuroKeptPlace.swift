@@ -1,4 +1,5 @@
 public import SwiftUI
+import Synchronization
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -105,7 +106,8 @@ final class OuroKeptPlaces {
 
     /// The app gives its pages another layout now. Opening a Duo does so more than once, over some seconds: what is still
     /// on its way to the last layout goes on to this one.
-    func swap(at now: ContinuousClock.Instant = .now) {
+    func swap(at now: ContinuousClock.Instant = .responsive) {
+        OuroResponsiveTime.follow()
         for seat in seats.values where seat.holder != nil && (seat.dropped == nil || seat.isSwapping(now)) { seat.swapped = now }
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }
         lastSwap = now
@@ -121,7 +123,7 @@ final class OuroKeptPlaces {
     }
 
     /// Takes over `name` for a view that has just come.
-    func take(_ name: String, at now: ContinuousClock.Instant = .now) -> OuroKeptLease {
+    func take(_ name: String, at now: ContinuousClock.Instant = .responsive) -> OuroKeptLease {
         let seat = seats[name] ?? OuroKeptSeat()
         seats[name] = seat
         return OuroKeptLease(seat, at: now)
@@ -133,7 +135,7 @@ final class OuroKeptPlaces {
         seats = seats.filter { !$0.key.hasPrefix(scope) }
     }
 
-    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool, at now: ContinuousClock.Instant = .now) {
+    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool, at now: ContinuousClock.Instant = .responsive) {
         if isShown { fields[name, default: []].insert(holder) } else { fields[name]?.remove(holder) }
         if fields[name]?.isEmpty == true { fields[name] = nil }
         settle(at: now)
@@ -156,7 +158,7 @@ final class OuroKeptPlaces {
     }
 
     /// `value` is nil when the field lost its focus. A view that no longer holds the focus has no say: it is on its way out.
-    func focusMoved(_ name: String, to value: AnyHashable?, holder: ObjectIdentifier, at now: ContinuousClock.Instant = .now) {
+    func focusMoved(_ name: String, to value: AnyHashable?, holder: ObjectIdentifier, at now: ContinuousClock.Instant = .responsive) {
         if let value {
             let had = focus.flatMap { $0.name == name && $0.holder == holder ? $0 : nil }
             focus = Focus(name: name, value: value, holder: holder, since: had.flatMap { $0.lost == nil ? $0.since : nil } ?? now)
@@ -171,19 +173,72 @@ final class OuroKeptPlaces {
                 returning = nil
             }
         } else if focus?.holder == holder, focus?.name == name, focus?.lost == nil {
+            OuroResponsiveTime.follow()
             focus?.lost = now
             settle(at: now)
         }
     }
 
     /// Whether a field that has just come may be the one that had focus when the layout was swapped.
-    func mayReturn(_ name: String, at now: ContinuousClock.Instant = .now) -> Bool { returning.map { $0.focus.name == name && now < $0.until } ?? false }
+    func mayReturn(_ name: String, at now: ContinuousClock.Instant = .responsive) -> Bool { returning.map { $0.focus.name == name && now < $0.until } ?? false }
 
     /// The value to focus, once the field that had it has gone and only one of its name is there.
-    func focusToReturn(_ name: String, at now: ContinuousClock.Instant = .now) -> AnyHashable? {
+    func focusToReturn(_ name: String, at now: ContinuousClock.Instant = .responsive) -> AnyHashable? {
         guard mayReturn(name, at: now), givenBack < Self.mostGivenBack, let focus = returning?.focus, let shown = fields[name], shown.count == 1, !shown.contains(focus.holder) else { return nil }
         return focus.value
     }
+}
+
+/// Time in which the app answers. The limits here tell a new layout from a page left and opened again, which takes a tap,
+/// and a slow device can be seconds building a layout, answering none. So while a limit may be running, the main thread's
+/// stalls count for a tenth of a second each. A device that stalls all the time has longer limits for it.
+struct OuroResponsiveTime {
+    static let longestStall: Duration = .milliseconds(100)
+    /// Longer than this the app was suspended rather than busy, and all of it counts.
+    static let suspended: Duration = .seconds(30)
+    private static let shared = Mutex(OuroResponsiveTime(at: .now))
+
+    private var real: ContinuousClock.Instant
+    private var counted: ContinuousClock.Instant
+    /// When every limit will have run out; nil once they have.
+    private(set) var until: ContinuousClock.Instant?
+
+    init(at now: ContinuousClock.Instant) { (real, counted) = (now, now) }
+
+    func now(at now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        let since = real.duration(to: now)
+        return counted + (until == nil || since > Self.suspended ? since : min(since, Self.longestStall))
+    }
+
+    mutating func tick(at now: ContinuousClock.Instant) {
+        (counted, real) = (self.now(at: now), now)
+        if let until, counted >= until { self.until = nil }
+    }
+
+    /// Whether it was following already.
+    mutating func follow(from now: ContinuousClock.Instant) -> Bool {
+        let wasFollowing = until != nil
+        (counted, real) = (self.now(at: now), now)
+        until = counted + OuroScrollKeeper.patience + OuroKeptPlaces.moment
+        return wasFollowing
+    }
+
+    static var now: ContinuousClock.Instant { shared.withLock { $0.now(at: .now) } }
+
+    /// Call as a limit starts.
+    static func follow() {
+        guard !shared.withLock({ $0.follow(from: .now) }) else { return }
+        Task { @MainActor in
+            while shared.withLock({ $0.until }) != nil {
+                try? await Task.sleep(for: .milliseconds(50))
+                shared.withLock { $0.tick(at: .now) }
+            }
+        }
+    }
+}
+
+extension ContinuousClock.Instant {
+    static var responsive: Self { OuroResponsiveTime.now }
 }
 
 /// Who has a name now, and what became of them.
@@ -232,7 +287,7 @@ final class OuroKeptLease {
         seat.holder = ObjectIdentifier(self)
     }
 
-    func shows(_ shows: Bool, at now: ContinuousClock.Instant = .now) {
+    func shows(_ shows: Bool, at now: ContinuousClock.Instant = .responsive) {
         guard seat.visit == visit else { return }
         let me = ObjectIdentifier(self)
         seat.onScreen.removeAll { $0 == me }
@@ -247,7 +302,7 @@ final class OuroKeptLease {
         (seat.holder, seat.hidden, seat.dropped, seat.wentInASwap) = (view, nil, nil, false)
     }
 
-    func drop(at now: ContinuousClock.Instant = .now) {
+    func drop(at now: ContinuousClock.Instant = .responsive) {
         guard !isDropped else { return }
         isDropped = true
         let inASwap = seat.isSwapping(now)
@@ -390,7 +445,7 @@ struct OuroScrollPlace: Equatable {
 
     enum Source { case page, mark }
     /// How long a page may take to grow long enough for its place, unless the person scrolls first.
-    static let patience: Duration = .seconds(10)
+    nonisolated static let patience: Duration = .seconds(10)
 
     func hold(_ name: String, in places: OuroKeptPlaces) {
         lease?.drop()
@@ -399,7 +454,7 @@ struct OuroScrollPlace: Equatable {
         self.lease = lease
         place = lease.replaces ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
-        returnsUntil = place == nil ? nil : .now + Self.patience
+        returnsUntil = place == nil ? nil : .responsive + Self.patience
         follow()
     }
 
@@ -426,7 +481,10 @@ struct OuroScrollPlace: Equatable {
 
     /// At a new width the text wraps anew under an offset that stays: go back to the place rather than save where it slid to.
     private func measured(_ width: CGFloat, by source: Source) {
-        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 { returnsUntil = .now + Self.patience }
+        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 {
+            OuroResponsiveTime.follow()
+            returnsUntil = .responsive + Self.patience
+        }
         follow()
     }
 
@@ -443,12 +501,12 @@ struct OuroScrollPlace: Equatable {
     private func followNow() {
         guard var page, let lease else { return }
         page.marks = marks
-        if let until = returnsUntil, let place, ContinuousClock.now < until {
+        if let until = returnsUntil, let place, .responsive < until {
             let off = place.y(on: page) - line
             let length = page.end - page.top
             if abs(off) <= 1 {
                 // There. What is still settling moves it for a moment more.
-                returnsUntil = min(until, .now + .seconds(1))
+                returnsUntil = min(until, .responsive + .seconds(1))
             } else if off > 0, isAtEnd {
                 tooShort = length
             } else if tooShort == length {
@@ -560,7 +618,7 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
                 while places.mayReturn(scope + name), !Task.isCancelled {
                     if let value = places.focusToReturn(scope + name)?.base as? Value, focus != value {
                         // On a Duo being shut, the field began editing 1.6 seconds after this.
-                        places.returnsCaretUntil = .now + OuroKeptPlaces.moment
+                        places.returnsCaretUntil = .responsive + OuroKeptPlaces.moment
                         focus = value
                     }
                     try? await Task.sleep(for: .milliseconds(50))
@@ -600,7 +658,7 @@ extension OuroKeptPlaces {
     }
 
     @MainActor func began(_ field: Any?) {
-        guard let until = returnsCaretUntil, .now < until, let caret, let field = field as? any UITextInput else { return }
+        guard let until = returnsCaretUntil, .responsive < until, let caret, let field = field as? any UITextInput else { return }
         returnsCaretUntil = nil
         caretGoesTo = ObjectIdentifier(field)
         // SwiftUI puts the caret at the end as the field begins; this comes after.

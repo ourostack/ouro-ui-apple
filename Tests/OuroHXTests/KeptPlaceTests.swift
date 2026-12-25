@@ -434,54 +434,6 @@ import Testing
 #if os(macOS)
 import AppKit
 
-/// The field being typed in stays in view on a shorter screen, unless the person had scrolled it away.
-@MainActor @Suite struct KeptFieldTests {
-    @MainActor private final class Scroller {
-        let keeper = OuroScrollKeeper()
-        let page = Page()
-        var top: CGFloat = 0
-        final class Page {}
-
-        /// A page 2,000 points long, its field at 500 to 580.
-        func lay(height: CGFloat) {
-            keeper.pageMoved(top: top, end: top + 2000, line: 0, bottom: height, width: 400, isAtEnd: false)
-            keeper.fieldMoved("step", ObjectIdentifier(page), top: top + 500, end: top + 580)
-        }
-    }
-
-    /// Where a new, shorter layout ends up after the person scrolled to `y` with the field focused.
-    private func shorterLayout(scrolledTo y: CGFloat, focused: Bool = true, height: CGFloat = 200) async throws -> CGFloat {
-        let places = OuroKeptPlaces()
-        let old = Scroller()
-        old.keeper.shows(true)
-        old.keeper.hold("page", in: places)
-        old.top = -y
-        old.lay(height: 800)
-        old.keeper.fieldFocused(ObjectIdentifier(old.page), focused)
-        try await Task.sleep(for: .milliseconds(30))
-        places.swap()
-        old.keeper.fieldFocused(ObjectIdentifier(old.page), false)
-        let new = Scroller()
-        new.keeper.scroll = { new.top = -$0; new.lay(height: height) }
-        new.keeper.shows(true)
-        new.keeper.hold("page", in: places)
-        new.lay(height: height)
-        try await Task.sleep(for: .milliseconds(100))
-        return -new.top
-    }
-
-    @Test func theFieldComesIntoViewOnAShorterScreen() async throws {
-        #expect(abs(try await shorterLayout(scrolledTo: 100) - 380) < 1.5, "its end is at the bottom of the screen")
-        #expect(abs(try await shorterLayout(scrolledTo: 100, height: 50) - 500) < 1.5, "one taller than the screen shows its top")
-    }
-
-    @Test func otherwiseThePlaceIsKept() async throws {
-        #expect(abs(try await shorterLayout(scrolledTo: 450) - 450) < 1.5, "it shows already")
-        #expect(abs(try await shorterLayout(scrolledTo: 900) - 900) < 1.5, "the person had scrolled away from it")
-        #expect(abs(try await shorterLayout(scrolledTo: 100, focused: false) - 100) < 1.5, "nothing was being typed")
-    }
-}
-
 /// A real scroll view keeps its place when its layout is swapped or its window's width changes (`ouroKeepsScroll`).
 @MainActor @Suite struct KeptScrollTests {
     @Observable final class Shell { var wide = false; var shown = true; var copy = 0 }
@@ -601,6 +553,109 @@ import AppKit
         shell.wide = true
         try await settle(window)
         #expect(try reading(rows, window) < 0.1, "if SwiftUI keeps the place by itself, ouroKeepsScroll has no reason to exist")
+    }
+}
+
+/// The field being typed in stays in view on a shorter screen, unless the person had left it or scrolled away from it.
+@MainActor @Suite(.serialized) struct KeptFieldTests {
+    @Observable final class Form {
+        var wide = false
+        var nested = false
+        var field: CGRect = .zero
+        var header: CGRect = .zero
+        var focused = false
+        var wantsFocus = false
+    }
+
+    struct Page: View {
+        let form: Form
+        @FocusState private var focused: Bool
+
+        private var field: some View {
+            TextField("Step", text: .constant("Tear the basil")).focused($focused).frame(height: 40).ouroKeepsFocus($focused, "step")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.field = $0 }
+        }
+
+        var body: some View {
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
+                    if form.nested { ScrollView { field }.frame(height: 40) } else { field }
+                    Color.clear.frame(height: 1600)
+                }
+            }
+            .ouroKeepsScroll("page")
+            .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: 60) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.gray.frame(height: 50) }
+            .onChange(of: form.wantsFocus) { _, wants in focused = wants }
+            .onChange(of: focused) { _, now in form.focused = now }
+        }
+    }
+
+    struct Shells: View {
+        let form: Form
+        var body: some View {
+            Group { if form.wide { HStack { Page(form: form) } } else { VStack { Page(form: form) } } }.ouroKeepsState(layout: form.wide)
+        }
+    }
+
+    /// Without a title bar, a window's fields can't have the focus unless it says so.
+    private final class KeyWindow: NSWindow { override var canBecomeKey: Bool { true } }
+
+    private func settle(_ window: NSWindow, for seconds: Double = 1.2) async throws {
+        for _ in 0..<Int(seconds * 50) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func scroller(in view: NSView?) -> NSScrollView? {
+        (view as? NSScrollView) ?? view?.subviews.lazy.compactMap { self.scroller(in: $0) }.first
+    }
+
+    /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.
+    private func shorter(scrolledTo y: CGFloat, leaves: Bool = false, nested: Bool = false, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
+        let form = Form()
+        form.nested = nested
+        let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 700), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Shells(form: form))
+        try await settle(window)
+        form.wantsFocus = true
+        try await settle(window, for: 0.4)
+        try #require(form.focused, "the field did not take the focus")
+        if y > 0 {
+            let view = try #require(scroller(in: window.contentView))
+            view.contentView.scroll(to: CGPoint(x: 0, y: y - 60))
+            view.reflectScrolledClipView(view.contentView)
+        }
+        try await settle(window, for: 0.4)
+        if leaves {
+            form.wantsFocus = false
+            try await settle(window)
+        }
+        window.setContentSize(CGSize(width: swaps ? 600 : 400, height: 300))
+        if swaps { form.wide = true }
+        try await settle(window, for: 2.5)
+        return (60 - form.header.minY, form.field)
+    }
+
+    @Test func theFieldComesIntoViewOnAShorterScreen() async throws {
+        for (y, swaps) in [(0.0, true), (100, true), (0, false)] {
+            let now = try await shorter(scrolledTo: y, swaps: swaps)
+            #expect(abs(now.field.maxY - 250) < 2, "from \(y), swaps: \(swaps): just above the bottom bar, not at \(now.field)")
+        }
+    }
+
+    @Test func otherwiseThePlaceIsKept() async throws {
+        #expect(abs(try await shorter(scrolledTo: 200).page - 200) < 2, "the field shows already")
+        #expect(abs(try await shorter(scrolledTo: 600).page - 600) < 2, "the person had scrolled away from it")
+        #expect(abs(try await shorter(scrolledTo: 100, leaves: true).page - 100) < 2, "the person had left the field")
+    }
+
+    /// Its place in the inner one says nothing of the page, which once ran to its end.
+    @Test func aFieldInAScrollViewOfItsOwnComesIntoViewToo() async throws {
+        let now = try await shorter(scrolledTo: 100, nested: true)
+        #expect(abs(now.page - 150) < 2, "not at \(now.page)")
     }
 }
 #endif

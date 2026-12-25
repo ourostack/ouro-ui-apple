@@ -73,6 +73,8 @@ extension View {
 final class OuroKeptPlaces {
     /// How long after a swap the new layout's views may still come: a sheet has to close and rise again.
     static let moment: Duration = .seconds(5)
+    /// A field that lost the focus this recently lost it to the change of layout.
+    static let lapse: Duration = .milliseconds(500)
 
     struct Focus {
         let name: String
@@ -112,14 +114,14 @@ final class OuroKeptPlaces {
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }
         lastSwap = now
         guard givenBack < Self.mostGivenBack else { return returning = nil }
-        if let away = putAway, away.duration(to: now) >= .milliseconds(500) { returning = nil }
+        if let away = putAway, away.duration(to: now) >= Self.lapse { returning = nil }
         if let on = returning, now < on.until {
             returning = (focus.flatMap { $0.name == on.focus.name && $0.lost == nil ? $0 : nil } ?? on.focus, now + Self.moment)
             return
         }
         guard let focus, fields[focus.name, default: []].count < 2 else { return }
         // A keyboard may go just before the size changes; one the person put away earlier stays away.
-        if focus.lost.map({ $0.duration(to: now) < .milliseconds(500) }) ?? true { returning = (focus, now + Self.moment) }
+        if focus.lost.map({ $0.duration(to: now) < Self.lapse }) ?? true { returning = (focus, now + Self.moment) }
     }
 
     /// Takes over `name` for a view that has just come.
@@ -433,14 +435,10 @@ struct OuroScrollPlace: Equatable {
     private var isShown = false
     private var save: (OuroScrollPlace) -> Void = { _ in }
     private var place: OuroScrollPlace?
-    /// In the scroll view's own space, so everything moves as it scrolls.
+    /// In the scroll view's own space (`space`), so everything moves as it scrolls; 0 is the top of what a person sees, under the bars.
     private var page: OuroScrollPlace.Page?
-    /// The top of what a person sees, under the bars.
-    private var line: CGFloat = 0
-    /// The bottom of what they see, above the bars and the keyboard.
-    private var bottom: CGFloat = 0
-    private var fields: [ObjectIdentifier: (name: String, top: CGFloat, end: CGFloat)] = [:]
-    private var typedIn: ObjectIdentifier?
+    private var fields: [ObjectIdentifier: Field] = [:]
+    private var typedIn: (field: ObjectIdentifier, lost: ContinuousClock.Instant?)?
     private var marks: [AnyHashable: CGFloat] = [:]
     private var widths: [Source: CGFloat] = [:]
     private var returnsUntil: ContinuousClock.Instant?
@@ -450,6 +448,15 @@ struct OuroScrollPlace: Equatable {
     private var isFollowing = false
 
     enum Source { case page, mark }
+
+    /// Where a field is, and how much of the scroll view shows, between the bars and above the keyboard.
+    struct Field: Equatable {
+        var name: String
+        var top, end, room: CGFloat
+        var shows: Bool { top >= -1 && end <= room + 1 }
+    }
+
+    var space: NamedCoordinateSpace { .named(ObjectIdentifier(self)) }
     /// How long a page may take to grow long enough for its place, unless the person scrolls first.
     nonisolated static let patience: Duration = .seconds(10)
 
@@ -464,11 +471,9 @@ struct OuroScrollPlace: Equatable {
         follow()
     }
 
-    func pageMoved(top: CGFloat, end: CGFloat, line: CGFloat, bottom: CGFloat = .infinity, width: CGFloat, isAtEnd: Bool) {
+    func pageMoved(top: CGFloat, end: CGFloat, width: CGFloat, isAtEnd: Bool) {
         self.isAtEnd = isAtEnd
-        self.bottom = bottom
         page = .init(top: top, end: end)
-        self.line = line
         measured(width, by: .page)
     }
 
@@ -479,27 +484,39 @@ struct OuroScrollPlace: Equatable {
 
     func markGone(_ id: AnyHashable) { marks[id] = nil }
 
-    func fieldMoved(_ name: String, _ holder: ObjectIdentifier, top: CGFloat, end: CGFloat) {
-        fields[holder] = (name, top, end)
+    func fieldMoved(_ holder: ObjectIdentifier, to field: Field) {
+        fields[holder] = field
         follow()
     }
 
-    func fieldGone(_ holder: ObjectIdentifier) {
-        fields[holder] = nil
-        if typedIn == holder { typedIn = nil }
+    func fieldGone(_ holder: ObjectIdentifier) { fields[holder] = nil }
+
+    /// A field loses the focus as its layout goes, or as the keyboard falls just before, so it still counts for half a second.
+    func fieldFocused(_ holder: ObjectIdentifier, _ isFocused: Bool, at now: ContinuousClock.Instant = .responsive) {
+        if isFocused {
+            typedIn = (holder, nil)
+            follow()
+        } else if typedIn?.field == holder, typedIn?.lost == nil {
+            OuroResponsiveTime.follow()
+            typedIn?.lost = now
+            Task {
+                while let lost = typedIn?.lost, lost.duration(to: .responsive) < OuroKeptPlaces.lapse { try? await Task.sleep(for: .milliseconds(50)) }
+                guard typedIn?.lost != nil else { return }
+                typedIn = nil
+                follow()
+            }
+        }
     }
 
-    /// Losing the focus saves nothing: a field loses it as its layout goes.
-    func fieldFocused(_ holder: ObjectIdentifier, _ isFocused: Bool) {
-        if isFocused { typedIn = holder } else if typedIn == holder { typedIn = nil }
-        if isFocused { follow() }
+    private func named(_ name: String?) -> Field? {
+        let all = fields.values.filter { $0.name == name }
+        return all.count == 1 ? all[0] : nil
     }
 
     /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
     private func further(than off: CGFloat, for name: String?) -> CGFloat {
-        let named = fields.values.filter { $0.name == name }
-        guard named.count == 1, let field = named.first else { return 0 }
-        return max(0, min(field.end - off - bottom, field.top - off - line))
+        guard let field = named(name) else { return 0 }
+        return max(0, min(field.end - off - field.room, field.top - off))
     }
 
     func shows(_ shows: Bool) {
@@ -511,7 +528,7 @@ struct OuroScrollPlace: Equatable {
 
     /// At a new width the text wraps anew under an offset that stays: go back to the place rather than save where it slid to.
     private func measured(_ width: CGFloat, by source: Source) {
-        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 {
+        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 || place.field != nil {
             OuroResponsiveTime.follow()
             returnsUntil = .responsive + Self.patience
         }
@@ -532,7 +549,7 @@ struct OuroScrollPlace: Equatable {
         guard var page, let lease else { return }
         page.marks = marks
         if let until = returnsUntil, let place, .responsive < until {
-            var off = place.y(on: page) - line
+            var off = place.y(on: page)
             off += further(than: off, for: place.field)
             let length = page.end - page.top
             if abs(off) <= 1 {
@@ -545,12 +562,12 @@ struct OuroScrollPlace: Equatable {
                 returnsUntil = nil
             } else {
                 tooShort = nil
-                scroll(line - page.top + off)
+                scroll(off - page.top)
             }
         } else if lease.isShown {
             returnsUntil = nil
-            var now = OuroScrollPlace(at: line, on: page)
-            now.field = typedIn.flatMap { fields[$0] }.flatMap { $0.top >= line - 1 && $0.end <= bottom + 1 ? $0.name : nil }
+            var now = OuroScrollPlace(at: 0, on: page)
+            if let field = typedIn.flatMap({ fields[$0.field] }), field.shows { now.field = named(field.name)?.name }
             place = now
             save(now)
         }
@@ -567,18 +584,19 @@ private struct OuroKeepsScroll: ViewModifier {
     @State private var own = OuroKeptPlaces()
     @State private var ownPosition = ScrollPosition()
 
-    private struct Extent: Equatable { var top, end, line, bottom, width: CGFloat; var isAtEnd: Bool }
+    private struct Extent: Equatable { var top, end, width: CGFloat; var isAtEnd: Bool }
 
     func body(content: Content) -> some View {
         content
             .environment(\.ouroScrollKeeper, keeper)
+            .coordinateSpace(keeper.space)
             .scrollPosition(position ?? $ownPosition)
             .onScrollGeometryChange(for: Extent.self) {
-                Extent(top: -$0.contentOffset.y, end: $0.contentSize.height - $0.contentOffset.y, line: $0.contentInsets.top,
-                       bottom: $0.bounds.height - $0.contentInsets.bottom, width: $0.containerSize.width,
-                       isAtEnd: $0.bounds.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1)
+                let top = -$0.contentOffset.y - $0.contentInsets.top
+                return Extent(top: top, end: top + $0.contentSize.height, width: $0.containerSize.width,
+                              isAtEnd: $0.visibleRect.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1)
             } action: { _, now in
-                keeper.pageMoved(top: now.top, end: now.end, line: now.line, bottom: now.bottom, width: now.width, isAtEnd: now.isAtEnd)
+                keeper.pageMoved(top: now.top, end: now.end, width: now.width, isAtEnd: now.isAtEnd)
             }
             .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { keeper.personScrolls() } }
             .onChange(of: scope + name, initial: true) { _, key in
@@ -599,9 +617,9 @@ private struct OuroScrollMark: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: Spot?.self) { proxy in
-                // The scroll view's bounds in this view's own space.
-                proxy.bounds(of: .scrollView(axis: .vertical)).map { Spot(y: -$0.minY, width: $0.width) }
+            .onGeometryChange(for: Spot?.self) { [space = keeper?.space] proxy in
+                // The scroll view's bounds in this view's own space; none in a sheet the page opened.
+                space.flatMap { proxy.bounds(of: $0) }.map { Spot(y: -$0.minY, width: $0.width) }
             } action: { spot in
                 if let spot { keeper?.markMoved(id, to: spot.y, width: spot.width) }
             }
@@ -625,8 +643,7 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     @Environment(\.ouroScrollKeeper) private var keeper
     @State private var holder = Holder()
 
-    private final class Holder {}
-    private struct Spot: Equatable { var top, end: CGFloat }
+    private final class Holder { var spot: OuroScrollKeeper.Field? }
 
     init(focus: FocusState<Value>.Binding, idle: Value, name: String) {
         _focus = focus
@@ -639,15 +656,24 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
         states?.places.focusMoved(scope + name, to: value == idle ? nil : AnyHashable(value), holder: ObjectIdentifier(holder))
     }
 
+    /// Not for a page whose fields share one focus: which of them has it is not known.
+    private func tellKeeper() {
+        if Value.self == Bool.self, let spot = holder.spot { keeper?.fieldMoved(ObjectIdentifier(holder), to: spot) }
+    }
+
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: Spot?.self) { proxy in
-                proxy.bounds(of: .scrollView(axis: .vertical)).map { Spot(top: -$0.minY, end: proxy.size.height - $0.minY) }
+            .onGeometryChange(for: OuroScrollKeeper.Field?.self) { [space = keeper?.space, name] proxy in
+                space.flatMap { proxy.bounds(of: $0) }.map { .init(name: name, top: -$0.minY, end: proxy.size.height - $0.minY, room: $0.height) }
             } action: { spot in
-                if let spot { keeper?.fieldMoved(name, ObjectIdentifier(holder), top: spot.top, end: spot.end) }
+                holder.spot = spot
+                tellKeeper()
             }
             .onChange(of: focus) { _, now in moved(to: now) }
-            .onAppear { states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true) }
+            .onAppear {
+                tellKeeper()
+                states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true)
+            }
             .onDisappear {
                 moved(to: idle)
                 keeper?.fieldGone(ObjectIdentifier(holder))

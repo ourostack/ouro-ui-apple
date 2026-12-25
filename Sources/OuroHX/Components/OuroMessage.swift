@@ -503,6 +503,8 @@ public struct OuroMessageList<Content: View>: View {
     let sent: AnyHashable?
     let content: Content
     @State private var atEnd = true
+    @State private var still = true
+    private struct Place: Equatable { var atEnd: Bool, room: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -531,10 +533,12 @@ public struct OuroMessageList<Content: View>: View {
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .defaultScrollAnchor(.bottom, for: .sizeChanges)
                 .scrollDismissesKeyboard(.immediately)
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top)
-                } action: { _, now in
-                    atEnd = now
+                .onScrollPhaseChange { _, now in still = now == .idle }
+                .onScrollGeometryChange(for: Place.self) { geometry in
+                    Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height)
+                } action: { was, now in
+                    // The keyboard took the room, not the reader's finger: stay at the end.
+                    if atEnd, still, !now.atEnd, now.room != was.room { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) } else { atEnd = now.atEnd }
                 }
                 // A row of its own: floating, it covered the message being read.
                 if !atEnd {

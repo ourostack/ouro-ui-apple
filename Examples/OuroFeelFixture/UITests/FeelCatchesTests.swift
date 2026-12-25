@@ -1066,9 +1066,13 @@ final class FeelCatchesTests: XCTestCase {
             box.tap()
             try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no software keyboard on this simulator")
             judge(feel.listStaysFilled(list), "keyboard-up", catches: false)
-            judge(feel.keyboardHasAWayDown(in: list), "keyboard-down", catches: true)
-            app.scrollViews.firstMatch.swipeDown(velocity: .slow)
             let jump = app.buttons["Jump to latest"]
+            if !bug { XCTAssertFalse(jump.exists, "the keyboard pushed the end of the chat out of view") }
+            judge(feel.keyboardHasAWayDown(in: list), "keyboard-down", catches: true)
+            // On the messages above the box: lower down is the keyboard, which reads a swipe as a word.
+            let page = app.windows.firstMatch, x = box.frame.midX, bottom = box.frame.minY - 20
+            func at(_ y: CGFloat) -> XCUICoordinate { page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+            at(bottom - 90).press(forDuration: 0.02, thenDragTo: at(bottom))
             XCTAssertTrue(jump.waitForExistence(timeout: 5), "scrolled up, the chat offers no way back to the end")
             judge(feel.clearOfChrome(), "reading", catches: true)
             judge(feel.listStaysFilled(list) { jump.tap() }, "jumped", catches: false)

@@ -10,6 +10,9 @@
 # takes about 25 minutes at most. Either way this appends the reason to the log, stops the command and exits 124.
 # scripts/ci-ui-infra.sh counts that line as the machine's failure, so the shard runs again on a fresh runner.
 # Otherwise it exits with the command's own status.
+#
+# When the log says an app's main thread was busy for 30 s, this samples the app at once, beside the log: the stack says
+# whether the app hung or iOS held it (#477).
 set -u
 quiet="$1"; log="$2"; shift 2
 limit="${OURO_RUN_LIMIT:-2700}"
@@ -17,11 +20,19 @@ limit="${OURO_RUN_LIMIT:-2700}"
 began="$(date +%s)"
 "$@" >> "$log" 2>&1 &
 pid=$!
-nap="${OURO_QUIET_WATCH_NAP:-15}"
+nap="${OURO_QUIET_WATCH_NAP:-5}"
+stuck=0
+sample_apps() {
+  xcrun simctl spawn "${UDID:-booted}" launchctl list | awk '$3 ~ /^UIKitApplication:/ && $3 !~ /:com\.apple\.|xctrunner/ { print $1 }' |
+    while read -r app; do uptime; sample "$app" 3 -mayDie 2>&1; done > "${log%.log}-stuck-$(date +%H%M%S).txt"
+}
 # GNU stat first: its -f reads the file system, not the file.
 changed() { stat -c %Y "$log" 2>/dev/null || stat -f %m "$log"; }
 while kill -0 "$pid" 2>/dev/null; do
   sleep "$nap"
+  busy="$(grep -c 'process main thread busy' "$log")"
+  # In the background: a simulator that doesn't answer must not stop the watch.
+  if [ "$busy" -gt "$stuck" ]; then stuck="$busy"; sample_apps & fi
   now="$(date +%s)"; why=""
   if [ $((now - $(changed))) -ge "$quiet" ]; then why="wrote nothing for $quiet s"
   elif [ $((now - began)) -ge "$limit" ]; then why="was still running after $limit s"; fi

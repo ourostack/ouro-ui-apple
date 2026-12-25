@@ -163,10 +163,8 @@ private struct OuroMarkdownBlocks: View {
         case .code(let code): AnyView(OuroMarkdownCode(code: code, palette: palette))
         case .rule: AnyView(Color(palette.body).opacity(OuroMarkdownPalette.lineTint).frame(height: 1).accessibilityHidden(true))
         case .table(let columns, let rows):
-            AnyView(ViewThatFits(in: .horizontal) {
-                table(columns, rows)
-                ScrollView(.horizontal) { table(columns, rows).padding(.bottom, 8) }
-            })
+            // One view at every text size: swapping in a second one for a wide table loses VoiceOver's place in it.
+            AnyView(ScrollView(.horizontal) { table(columns, rows) }.scrollBounceBehavior(.basedOnSize, axes: .horizontal))
         }
     }
 

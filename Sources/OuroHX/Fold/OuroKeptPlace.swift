@@ -449,9 +449,9 @@ struct OuroScrollPlace: Equatable {
     /// The page's length when its place was past its end: until it grows, there is nowhere further to go.
     private var tooShort: CGFloat?
     private var isFollowing = false
-    /// The field was seen above the screen, so it moves as the page scrolls: one in a pinned header never is, and going back
-    /// up for that one would undo the place.
-    private var fieldScrolls = false
+    /// How far back up from the place (`from`, on the page) the field was, once the page was there. Not worked out before: a
+    /// field in a pinned header stays where it is, and going back up for that one would undo the place.
+    private var back: (from: CGFloat, by: CGFloat)?
 
     enum Source { case page, mark }
 
@@ -459,9 +459,13 @@ struct OuroScrollPlace: Equatable {
     struct Field: Equatable {
         var name: String
         var top, end, room: CGFloat
+        /// The top of the innermost scroll view it is in: this one, or one on the page.
+        var inner: CGFloat
         var shows: Bool { top >= -1 && end <= room + 1 }
+        /// Above what shows, and there if the page scrolls back up: one that a scroll view further down hides is not.
+        var isAbove: Bool { top < -1 && end < room && inner <= 1 }
 
-        func under(_ top: CGFloat, over bottom: CGFloat) -> Field { .init(name: name, top: self.top - top, end: end - top, room: room - top - bottom) }
+        func under(_ top: CGFloat, over bottom: CGFloat) -> Field { .init(name: name, top: self.top - top, end: end - top, room: room - top - bottom, inner: inner - top) }
     }
 
     /// The name of the scroll view's coordinate space.
@@ -477,7 +481,7 @@ struct OuroScrollPlace: Equatable {
         place = lease.replaces ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
         returnsUntil = place == nil ? nil : .responsive + Self.patience
-        fieldScrolls = false
+        back = nil
         follow()
     }
 
@@ -532,11 +536,10 @@ struct OuroScrollPlace: Equatable {
         return all.count == 1 ? all[0].under(covered.top, over: covered.bottom) : nil
     }
 
-    /// How much further to scroll than `off`, or how much less, for the field that was being typed in to show, its top above all.
+    /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
     private func further(than off: CGFloat, for name: String?) -> CGFloat {
         guard let field = named(name) else { return 0 }
-        let more = min(max(0, field.end - off - field.room), field.top - off)
-        return fieldScrolls ? more : max(0, more)
+        return max(0, min(field.end - off - field.room, field.top - off))
     }
 
     func shows(_ shows: Bool) {
@@ -570,10 +573,12 @@ struct OuroScrollPlace: Equatable {
         page.marks = marks.mapValues { [top = covered.top] in $0 - top }
         if let until = returnsUntil, let place, .responsive < until {
             var off = place.y(on: page)
-            off += further(than: off, for: place.field)
+            let from = off - page.top
+            if let back, abs(back.from - from) > 1 { self.back = nil }
+            off += back?.by ?? further(than: off, for: place.field)
             let length = page.end - page.top
-            if abs(off) <= 1, !fieldScrolls, let field = named(place.field), field.top < -1, field.end < field.room {
-                fieldScrolls = true
+            if abs(off) <= 1, back == nil, let field = named(place.field), field.isAbove {
+                back = (from, field.top)
                 follow()
             } else if abs(off) <= 1 {
                 // There. What is still settling moves it for a moment more.
@@ -588,7 +593,7 @@ struct OuroScrollPlace: Equatable {
                 scroll(off - page.top)
             }
         } else if lease.isShown {
-            (returnsUntil, fieldScrolls) = (nil, false)
+            (returnsUntil, back) = (nil, nil)
             var now = OuroScrollPlace(at: 0, on: page)
             if let field = named(typedIn.flatMap { fields[$0.field]?.name }), field.shows { now.field = field.name }
             place = now
@@ -688,7 +693,9 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: OuroScrollKeeper.Field?.self) { [space = keeper?.space, name] proxy in
-                space.flatMap { proxy.bounds(of: .named($0)) }.map { .init(name: name, top: -$0.minY, end: proxy.size.height - $0.minY, room: $0.height) }
+                space.flatMap { proxy.bounds(of: .named($0)) }.map {
+                    .init(name: name, top: -$0.minY, end: proxy.size.height - $0.minY, room: $0.height, inner: (proxy.bounds(of: .scrollView)?.minY ?? $0.minY) - $0.minY)
+                }
             } action: { spot in
                 holder.spot = spot
                 tellKeeper()

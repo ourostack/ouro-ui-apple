@@ -684,8 +684,10 @@ import AppKit
 
     /// In a wider layout the text above takes fewer lines, and the same way down the page is past the field.
     @Test func theFieldComesOutFromUnderTheTopBar() async throws {
-        let now = try await shorter(scrolledTo: 280, wideHeader: 100)
-        #expect(abs(now.field.minY - 60) < 2, "just under the top bar, not at \(now.field)")
+        for margins in [false, true] {
+            let now = try await shorter(scrolledTo: 280, margins: margins, wideHeader: 100)
+            #expect(abs(now.field.minY - 60) < 2, "margins: \(margins): just under the top bar, not at \(now.field)")
+        }
     }
 
     /// As when a window is dragged wider and straight back.

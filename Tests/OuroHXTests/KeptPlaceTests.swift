@@ -688,8 +688,8 @@ import AppKit
         var pinned = false
         /// The bars are margins of the scroll view's own.
         var margins = false
-        /// How tall what is above the field is in the wide layout.
-        var wideHeader: CGFloat = 300
+        /// How tall what is above the field is.
+        var above: CGFloat = 300
         var field: CGRect = .zero
         var header: CGRect = .zero
         var focused = false
@@ -706,7 +706,7 @@ import AppKit
         }
 
         private var above: some View {
-            Color.clear.frame(height: form.wide ? form.wideHeader : 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
+            Color.clear.frame(height: form.above).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
         }
 
         var body: some View {
@@ -755,12 +755,11 @@ import AppKit
     }
 
     /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.
-    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, pinned: Bool = false, margins: Bool = false, wideHeader: CGFloat = 300, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
+    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, pinned: Bool = false, margins: Bool = false, wideHeader: CGFloat = 300, swaps: Bool = true, backAfter: Double? = nil) async throws -> (page: CGFloat, field: CGRect) {
         let form = Form()
         form.nested = nested
         form.pinned = pinned
         form.margins = margins
-        form.wideHeader = wideHeader
         let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 700), styleMask: [], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Shells(form: form))
         try await settle(window)
@@ -781,7 +780,14 @@ import AppKit
             while left.duration(to: .now) < .seconds(leaves) { try await settle(window, for: 0.02) }
         }
         window.setContentSize(CGSize(width: swaps ? 600 : 400, height: 300))
+        form.above = wideHeader
         if swaps { form.wide = true }
+        if let backAfter {
+            try await settle(window, for: backAfter)
+            window.setContentSize(CGSize(width: 300, height: 700))
+            form.above = 300
+            form.wide = false
+        }
         try await settle(window, for: 2.5)
         return (60 - form.header.minY, form.field)
     }
@@ -803,6 +809,14 @@ import AppKit
     @Test func theFieldComesOutFromUnderTheTopBar() async throws {
         let now = try await shorter(scrolledTo: 280, wideHeader: 100)
         #expect(abs(now.field.minY - 60) < 2, "just under the top bar, not at \(now.field)")
+    }
+
+    /// As when a window is dragged wider and straight back.
+    @Test func showingTheFieldForAMomentDoesNotLoseThePlace() async throws {
+        for swaps in [true, false] {
+            let page = try await shorter(scrolledTo: 280, wideHeader: 100, swaps: swaps, backAfter: 0.4).page
+            #expect(abs(page - 280) < 2, "swaps: \(swaps): not at \(page)")
+        }
     }
 
     /// It is always at the top, wherever the page is.

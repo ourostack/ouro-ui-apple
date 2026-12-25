@@ -465,6 +465,9 @@ struct OuroScrollPlace: Equatable {
     /// The page's length when its place was past its end: until it grows, there is nowhere further to go.
     private var tooShort: CGFloat?
     private var isFollowing = false
+    /// The field was seen above the screen, so it moves as the page scrolls: one in a pinned header never is, and going back
+    /// up for that one would undo the place.
+    private var fieldScrolls = false
 
     enum Source { case page, mark }
 
@@ -490,6 +493,7 @@ struct OuroScrollPlace: Equatable {
         place = lease.replaces ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
         returnsUntil = place == nil ? nil : .responsive + Self.patience
+        fieldScrolls = false
         follow()
     }
 
@@ -544,10 +548,11 @@ struct OuroScrollPlace: Equatable {
         return all.count == 1 ? all[0].under(covered.top, over: covered.bottom) : nil
     }
 
-    /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
+    /// How much further to scroll than `off`, or how much less, for the field that was being typed in to show, its top above all.
     private func further(than off: CGFloat, for name: String?) -> CGFloat {
         guard let field = named(name) else { return 0 }
-        return max(0, min(field.end - off - field.room, field.top - off))
+        let more = min(max(0, field.end - off - field.room), field.top - off)
+        return fieldScrolls ? more : max(0, more)
     }
 
     func shows(_ shows: Bool) {
@@ -583,13 +588,9 @@ struct OuroScrollPlace: Equatable {
             var off = place.y(on: page)
             off += further(than: off, for: place.field)
             let length = page.end - page.top
-            if abs(off) <= 1, let field = named(place.field), field.top < -1, field.end < field.room {
-                // There, and the field is above the screen: the place is now where it starts. Not known before, because a
-                // pinned field stays where it is however far the page scrolls.
-                var shown = OuroScrollPlace(at: field.top, on: page)
-                shown.field = field.name
-                self.place = shown
-                scroll(field.top - page.top)
+            if abs(off) <= 1, !fieldScrolls, let field = named(place.field), field.top < -1, field.end < field.room {
+                fieldScrolls = true
+                follow()
             } else if abs(off) <= 1 {
                 // There. What is still settling moves it for a moment more.
                 returnsUntil = min(until, .responsive + .seconds(1))
@@ -603,7 +604,7 @@ struct OuroScrollPlace: Equatable {
                 scroll(off - page.top)
             }
         } else if lease.isShown {
-            returnsUntil = nil
+            (returnsUntil, fieldScrolls) = (nil, false)
             var now = OuroScrollPlace(at: 0, on: page)
             if let field = named(typedIn.flatMap { fields[$0.field]?.name }), field.shows { now.field = field.name }
             place = now

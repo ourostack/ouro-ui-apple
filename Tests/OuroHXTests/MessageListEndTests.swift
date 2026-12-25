@@ -59,6 +59,27 @@ import Testing
 
     private let reply = String(repeating: "It still has power. ", count: 20)
 
+    @Test func probeStarved() async throws {
+        for hog in [0, 0.05, 0.1, 0.15] { for within in [800, 8, 1] as [CGFloat] { for again in 1...12 {
+            let chat = Chat()
+            let (window, scroll) = try await open(chat, .large)
+            try await scrollUp(scroll, 1500, in: window)
+            try await settle(window, 0.3)
+            let hogging = Task { while !Task.isCancelled { usleep(UInt32(hog * 1_000_000)); try? await Task.sleep(for: .milliseconds(3)) } }
+            send(chat)
+            try await settle(window, 0.02)
+            let start = ContinuousClock.now
+            while left(scroll) > within, start.duration(to: .now) < .seconds(5) { try await Task.sleep(for: .milliseconds(2)) }
+            let at = left(scroll), took = start.duration(to: .now)
+            chat.words.append(reply)
+            var seen: [Int] = []
+            for wait in [1.2, 4] { let end = ContinuousClock.now + .seconds(wait); while .now < end { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }; seen.append(Int(left(scroll))) }
+            hogging.cancel()
+            if again == 1 || seen.contains(where: { abs($0) >= 5 }) { print("PROBE hog \(hog) within \(within) #\(again): replied at \(at) after \(took); left at 1.2 and 5.2 s \(seen), view \(Int(scroll.contentView.bounds.height)) of \(Int(scroll.documentView?.frame.height ?? 0)), insets \(scroll.contentInsets.bottom)") }
+            window.isReleasedWhenClosed = false; window.close()
+        } } }
+    }
+
     /// When the reply comes, as points the scroll still has to go: on the way, or once it looks done but its spring
     /// hasn't stopped (#456).
     @Test(arguments: [DynamicTypeSize.large, .accessibility5], [nil, 800, 18, 4, 1] as [CGFloat?])

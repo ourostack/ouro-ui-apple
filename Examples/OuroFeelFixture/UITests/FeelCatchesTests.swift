@@ -1084,7 +1084,7 @@ final class FeelCatchesTests: XCTestCase {
         for bug in [true, false] {
             let (app, feel) = launch("clock", bug: bug)
             _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
-            let result = feel.clockStaysReadable(scrolling: "clock.list", swipes: 6)
+            let result = feel.clockStaysReadable(swipes: 6)
             feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
             if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
         }

@@ -841,10 +841,14 @@ swipe up and down a list. One low picture between two readable ones is iOS fadin
 row fail. XCUITest can't take a picture while a finger is down, so a change that lasts only as long as the drag is missed.
 
 ```swift
-feel.expect(feel.clockStaysReadable(scrolling: "feed.list"))
+feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another
 ```
 
-From Ari's recording of Poopalz on a folded iPhone Duo, 2026-12-24: the clock turned black on the app's brown.
+From Ari's recording of Poopalz on a folded iPhone Duo, 2026-12-24: the clock turned black on the app's brown. iOS's
+scroll edge effect picks the clock's colour from the rows passing behind, not from what an app paints over them. An app
+that paints its own colour there hides the effect with `.scrollEdgeEffectHidden(true, for: .top)`: on a shut Duo
+simulator (iOS 27.2) the clock then never changed, and with the effect left on it went black in every run
+([probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/51693245331)).
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 

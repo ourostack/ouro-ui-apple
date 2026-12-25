@@ -7,19 +7,20 @@ public import XCTest
 extension OuroFeel {
     /// The clock stays readable (motion and chrome never surprise): the clock and battery stand out from what the app
     /// paints behind them, at rest and after each of `swipes` slow swipes up and back down the list named by identifier or
-    /// label. XCUITest takes its pictures between swipes, while the list is still coming to rest, and once it has.
-    public func clockStaysReadable(scrolling list: String, swipes: Int = 3) -> FeelResult {
+    /// label, or the biggest list on screen (with none, at rest only). XCUITest takes its pictures between swipes, while the list is still coming to rest, and once it has.
+    public func clockStaysReadable(scrolling list: String? = nil, swipes: Int = 3) -> FeelResult {
         let looks = statusLooks(scrolling: list, swipes: swipes)
         var result = FeelStatus.check(looks)
         result.environment = environment
         return result
     }
 
-    func statusLooks(scrolling list: String, swipes: Int) -> [FeelStatusLook] {
+    func statusLooks(scrolling list: String?, swipes: Int) -> [FeelStatusLook] {
         // Not the unnamed spaces around the clock and battery, nor the signal bars: iOS draws those faint with no signal,
         // which a simulator never has.
         let window = windowFrame, parts = statusBar(window: window).parts.filter { !$0.name.isEmpty && $0.name != "Cellular" }
-        guard !parts.isEmpty, let read = readList(list) else { return [] }
+        let read = readList(list)
+        guard !parts.isEmpty, list == nil || read != nil else { return [] }
         let start = Date()
         var looks: [FeelStatusLook] = []
         func look(moving: Bool) {
@@ -31,6 +32,7 @@ extension OuroFeel {
             }
         }
         look(moving: false)
+        guard let read else { return looks }
         let page = app.windows.firstMatch, top = page.frame.origin
         func at(_ y: CGFloat) -> XCUICoordinate {
             page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: read.shown.midX - top.x, dy: y - top.y))

@@ -57,7 +57,8 @@ extension OuroFeel {
     struct ListRead { var window, frame, shown: CGRect, rows, beside: [CGRect] }
 
     /// The list from one snapshot: its frame, the part of it a person can see, its rows, and what is drawn beside it.
-    func readList(_ list: String) -> ListRead? {
+    /// With no name, the biggest list on screen.
+    func readList(_ list: String?) -> ListRead? {
         guard let root = try? app.snapshot() else { return nil }
         var found: (any XCUIElementSnapshot)?
         func find(_ node: any XCUIElementSnapshot, named: Bool) {
@@ -66,7 +67,11 @@ extension OuroFeel {
             if named, Self.scrollTypes.contains(node.elementType) { found = node; return }
             for child in node.children { find(child, named: named) }
         }
-        find(root, named: false)
+        func biggest(_ node: any XCUIElementSnapshot) {
+            if Self.scrollTypes.contains(node.elementType), node.frame.width * node.frame.height > (found?.frame ?? .zero).width * (found?.frame ?? .zero).height { found = node }
+            for child in node.children { biggest(child) }
+        }
+        if list == nil { biggest(root) } else { find(root, named: false) }
         guard let found else { return nil }
         let frame = found.frame
         var shown = frame, box: CGRect?, rows: [CGRect] = [], beside: [CGRect] = []

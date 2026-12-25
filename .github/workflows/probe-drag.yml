@@ -20,6 +20,7 @@ jobs:
           sed -i '' 's/return lines.first { a, b in .*$/return lines.first/' Sources/OuroFeelCore/FeelViewport.swift
           git diff --stat; try
   caret:
+    if: false
     runs-on: macos-26
     timeout-minutes: 45
     steps:

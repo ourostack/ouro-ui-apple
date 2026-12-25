@@ -53,6 +53,41 @@ import Testing
         #expect(new.visit != old.visit, "a page still open underneath keeps what is its own")
     }
 
+    @Test func aSlowDeviceStillHandsAPageOver() {
+        var time = OuroResponsiveTime(at: now)
+        _ = time.follow(from: now)
+        let places = OuroKeptPlaces()
+        let old = places.take("page", at: now)
+        places.swap(at: now)
+        // The main thread is busy with the layout for 6 seconds, and for 8 more before the page is built again.
+        let first = places.take("page", at: time.now(at: now + .seconds(6)))
+        time.tick(at: now + .seconds(6))
+        old.drop(at: time.now(at: now + .seconds(6)))
+        first.drop(at: time.now(at: now + .seconds(6)))
+        let second = places.take("page", at: time.now(at: now + .seconds(14)))
+        #expect(first.replaces && second.replaces)
+        // Two seconds in which the app answers are enough to leave the page and open it again.
+        for tick in 1...20 { time.tick(at: now + .seconds(14) + .milliseconds(100 * tick)) }
+        second.drop(at: time.now(at: now + .seconds(16)))
+        #expect(!places.take("page", at: time.now(at: now + .seconds(16))).replaces)
+    }
+
+    @Test func timeRunsAsUsualOnceALayoutHasSettled() {
+        var time = OuroResponsiveTime(at: now)
+        #expect(time.now(at: now + .seconds(60)) == now + .seconds(60))
+        _ = time.follow(from: now)
+        for tick in 1...150 { time.tick(at: now + .milliseconds(100 * tick)) }
+        #expect(time.until == nil)
+        #expect(time.now(at: now + .seconds(60)) == now + .seconds(60))
+    }
+
+    @Test func timeInTheBackgroundCounts() {
+        var time = OuroResponsiveTime(at: now)
+        _ = time.follow(from: now)
+        time.tick(at: now + .seconds(3600))
+        #expect(time.until == nil)
+    }
+
     /// SwiftUI can build a page twice in a swap, show the first and drop the second.
     @Test func aPageBuiltTwiceIsStillThereAtTheNextSwap() {
         let places = OuroKeptPlaces()
@@ -401,7 +436,7 @@ import AppKit
 
 /// A real scroll view keeps its place when its layout is swapped or its window's width changes (`ouroKeepsScroll`).
 @MainActor @Suite struct KeptScrollTests {
-    @Observable final class Shell { var wide = false; var shown = true }
+    @Observable final class Shell { var wide = false; var shown = true; var copy = 0 }
     final class Rows { var tops: [Int: CGRect] = [:] }
 
     struct Page: View {
@@ -430,6 +465,7 @@ import AppKit
             Group {
                 if !shell.shown { Text("Elsewhere") } else if shell.wide { HStack { Text("Sidebar"); page } } else { VStack { page } }
             }
+            .id(shell.copy)
             .ouroKeepsState(layout: shell.wide)
         }
     }
@@ -483,6 +519,22 @@ import AppKit
             try await settle(window)
             #expect(abs(try reading(rows, window) - start) < 0.15, "\(width) points wide")
         }
+    }
+
+    /// Holds up the main thread.
+    private func stall(for seconds: Double) { Thread.sleep(forTimeInterval: seconds) }
+
+    /// SwiftUI can build a page again after a swap. On a slow device that copy came seconds after the one before.
+    @Test func aCopyBuiltAfterAStallKeepsThePlace() async throws {
+        let (window, shell, rows) = try await open(keeps: true)
+        let start = try reading(rows, window)
+        shell.wide = true
+        try await settle(window, for: 5)
+        stall(for: 2)
+        rows.tops = [:]
+        shell.copy += 1
+        try await settle(window)
+        #expect(abs(try reading(rows, window) - start) < 0.15)
     }
 
     @Test func aPageLeftAndOpenedAgainIsAtItsTop() async throws {

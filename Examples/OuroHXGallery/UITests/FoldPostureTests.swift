@@ -179,9 +179,12 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
         field.tap()
         field.typeText("Suppers for six")
+        // A slow simulator shows the words late, and the caret moves only once they are in: "a" typed sooner lands at the end.
+        XCTAssertTrue(ComponentClaimTests.waitUntil(20) { field.value as? String == "Suppers for six" }, "the typed words never reached the field")
         // The caret goes mid-word (`-caretIn`), and each letter typed after a fold lands where it was.
         field.typeText("a")
         var typed = "Suppers fora six"
+        _ = ComponentClaimTests.waitUntil(5) { field.value as? String == typed }
         XCTAssertEqual(field.value as? String, typed, "the caret should start mid-word")
         for (posture, letter, then) in [(OuroDuoHinge.Posture.closed, "b", "Suppers forab six"), (.open, "c", "Suppers forabc six")] {
             var looks: [Int] = []
@@ -204,6 +207,7 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertTrue(focused.waitForExistence(timeout: 10), "\(posture): the field should still have the keyboard")
             focused.typeText(letter)
             typed = then
+            _ = ComponentClaimTests.waitUntil(5) { focused.value as? String == typed }
             XCTAssertEqual(focused.value as? String, typed, "\(posture): the caret should be where it was")
         }
         let book = self.posture(app)

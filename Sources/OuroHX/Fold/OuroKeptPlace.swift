@@ -468,6 +468,8 @@ struct OuroScrollPlace: Equatable {
     /// How far back up from the place (`from`, on the page) the field was, once the page was there. Not worked out before: a
     /// field in a pinned header stays where it is, and going back up for that one would undo the place.
     private var back: (from: CGFloat, by: CGFloat)?
+    /// Once for each new width: in a lazy stack, going up can take away the mark the place is measured from.
+    private var mayGoBack = true
 
     enum Source { case page, mark }
 
@@ -478,8 +480,8 @@ struct OuroScrollPlace: Equatable {
         /// The top of the innermost scroll view it is in: this one, or one on the page.
         var inner: CGFloat
         var shows: Bool { top >= -1 && end <= room + 1 }
-        /// Above what shows, and there if the page scrolls back up: one that a scroll view further down hides is not.
-        var isAbove: Bool { top < -1 && end < room && inner <= 1 }
+        /// Above what shows, and there if the page scrolls back up: one in a scroll view of its own may be hidden by that.
+        var isAbove: Bool { top < -1 && end < room && abs(inner) <= 1 }
 
         func under(_ top: CGFloat, over bottom: CGFloat) -> Field { .init(name: name, top: self.top - top, end: end - top, room: room - top - bottom, inner: inner - top) }
     }
@@ -497,7 +499,7 @@ struct OuroScrollPlace: Equatable {
         place = lease.replaces ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
         returnsUntil = place == nil ? nil : .responsive + Self.patience
-        back = nil
+        (back, mayGoBack) = (nil, true)
         follow()
     }
 
@@ -570,6 +572,7 @@ struct OuroScrollPlace: Equatable {
         if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 || place.field != nil {
             OuroResponsiveTime.follow()
             returnsUntil = .responsive + Self.patience
+            (back, mayGoBack) = (nil, true)
         }
         follow()
     }
@@ -593,8 +596,8 @@ struct OuroScrollPlace: Equatable {
             if let back, abs(back.from - from) > 1 { self.back = nil }
             off += back?.by ?? further(than: off, for: place.field)
             let length = page.end - page.top
-            if abs(off) <= 1, back == nil, let field = named(place.field), field.isAbove {
-                back = (from, field.top)
+            if abs(off) <= 1, mayGoBack, let field = named(place.field), field.isAbove {
+                (back, mayGoBack) = ((from, field.top), false)
                 follow()
             } else if abs(off) <= 1 {
                 // There. What is still settling moves it for a moment more.
@@ -609,7 +612,7 @@ struct OuroScrollPlace: Equatable {
                 scroll(off - page.top)
             }
         } else if lease.isShown {
-            (returnsUntil, back) = (nil, nil)
+            (returnsUntil, back, mayGoBack) = (nil, nil, true)
             var now = OuroScrollPlace(at: 0, on: page)
             if let field = named(typedIn.flatMap { fields[$0.field]?.name }), field.shows { now.field = field.name }
             place = now

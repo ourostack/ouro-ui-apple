@@ -12,7 +12,9 @@ settles once, after both, and goes on after 10 minutes. Then it runs both tests 
 (OURO_PHONES_DIR) through OuroPhone (OuroHXTesting).
 
 It passes only when both tests ran and passed. A test that failed, was skipped or never ran fails the walk, and so does a
-name that matches no test: `xcodebuild` alone calls the last two a success. In --out it leaves, for each phone, the
+name that matches no test: `xcodebuild` alone calls the last two a success. On a GitHub-hosted runner, a walk that failed only
+because of the machine (scripts/ci-ui-infra.sh says which failures are) is walked once more on new phones, and the first
+go's results move to --out's `first-go`. In --out it leaves, for each phone, the
 result bundle and log, the pictures (phones/shots) and the backend's log.
 
 --push says the walk waits for real pushes from APNs, which takes two things. The Mac must be a physical one: a simulator
@@ -634,9 +636,35 @@ def run_phones(commands, folder, limit, script=None, clock=time.monotonic, nap=p
     return codes
 
 
-def walk(args):
+def machines_failure(codes, out):
+    """Why the walk failed, when that was the runner's doing and not the app's: scripts/ci-ui-infra.sh says which failures are.
+    A phone whose only failure is that the other one ended says nothing either way. None for any other failure."""
+    cause = None
+    for phone, code in codes.items():
+        failures = [line for line in (out / f"{phone}.log").read_text(errors="replace").splitlines() if ": error: -[" in line]
+        if code == 0 or failures and all("The other phone's test ended without posting" in line for line in failures):
+            continue
+        asked = subprocess.run(["sh", str(HERE / "ci-ui-infra.sh"), str(out / f"{phone}.log"), str(out / f"{phone}.xcresult")], capture_output=True, text=True)
+        if code is None or asked.returncode:
+            return None
+        cause = f"phone {phone}: {asked.stdout.strip()}"
+    return cause
+
+
+def set_aside(out):
+    """Moves the first go's results to first-go/, so the second go starts in an empty folder of its own."""
+    first = out.with_name(out.name + "-first-go")
+    out.rename(first)
+    for built in (first / "build", *first.glob("derived-*")):
+        shutil.rmtree(built, ignore_errors=True)
+    out.mkdir()
+    first.rename(out / "first-go")
+
+
+def walk(args, secrets, second_go=False):
+    """The walk's exit code, or None when only a hosted runner failed and it should walk again."""
     out = Path(args.out).resolve()
-    if out.exists() and any(out.iterdir()):
+    if out.exists() and any(there.name != "first-go" or not second_go for there in out.iterdir()):
         raise Problem(f"{out} already has files in it: give --out a new folder, so old results can't pass for new ones")
     if args.push:
         check_push_host(is_virtual(), os.environ)
@@ -645,8 +673,6 @@ def walk(args):
     commit = status_target() if args.status else None
     folder = out / "phones"
     (folder / "shots").mkdir(parents=True)
-    # The backend's secrets go to the backend alone, so they leave this process's own environment first.
-    secrets = backend_environment(os.environ.pop("OURO_BACKEND_ENV", ""))
     derived = Path(args.derived_data).resolve() if args.derived_data else out / "build"
     names = {phone: f"two-phones-{phone}-{os.getpid()}" for phone in (PHONES[:1] if args.b_command else PHONES)}
     udids = {}
@@ -683,6 +709,10 @@ def walk(args):
                       out / "B.log", Path(args.project or args.workspace).resolve().parent)
         began = time.monotonic()
         codes = run_phones(commands, folder, args.limit, script)
+        cause = None if second_go or not sim.alone_on_this_mac() else machines_failure(codes, out)
+        if cause:
+            print(f"::warning title=Infrastructure retry::The runner failed, not the app ({cause}). Walking once more on new phones.", flush=True)
+            return None
         status = report(codes, {phone: read_summary(out / f"{phone}.xcresult") for phone in names}, (args.a, args.b or args.b_command), args.push,
                         pushes_seen(folder, bool(script)), bool(script), overloaded(load))
         if commit:
@@ -773,7 +803,14 @@ def main(argv):
     if argv == ["--selftest"]:
         return selftest()
     try:
-        return walk(parse(argv))
+        args = parse(argv)
+        # The backend's secrets go to the backend alone, so they leave this process's own environment first.
+        secrets = backend_environment(os.environ.pop("OURO_BACKEND_ENV", ""))
+        status = walk(args, secrets)
+        if status is None:
+            set_aside(Path(args.out).resolve())
+            status = walk(args, secrets, second_go=True)
+        return status
     except Problem as e:
         print(f"::error title=Two-phone walk::{e}")
         return 1
@@ -1172,7 +1209,7 @@ def check_the_ios(folder):
         sim.simctl = real
     assert "Phone A: iOS 27.2" in said.getvalue() and said.getvalue().endswith("Phone A: iOS unknown\n" * 4), said.getvalue()
     asked, was = [], {name: globals()[name] for name in ("walk",)}
-    globals()["walk"] = lambda args: asked.append(args.min_ios) or 0
+    globals()["walk"] = lambda args, secrets: asked.append(args.min_ios) or 0
     try:
         main(["run", "--project", "p", "--scheme", "s", "--a", "a", "--b", "b", "--out", str(folder), "--min-ios", "27.0"])
     finally:
@@ -1227,6 +1264,52 @@ def check_quiet():
         assert did == ["settle", "boot A", "settle", "boot B", "settle"], "someone's own Mac keeps its simulators whole"
     finally:
         globals().update(real)
+
+
+def check_a_second_go(folder):
+    """Whole walks with made-up logs. The machine's failure earns one more go, on new phones, and nothing else does."""
+    ok, bad = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}, {"passedTests": 0, "failedTests": 1, "skippedTests": 0}
+    # What each phone of run 51717077391 left: B's test never began, and A's gave up on it.
+    machine = "encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out while loading Accessibility.))"
+    alone = """/x/OuroPhoneSignals.swift:70: error: -[T testA] : failed: caught error: "The other phone's test ended without posting "joined". Read its result first.\""""
+    app = '/x/T.swift:9: error: -[T testA] : XCTAssertTrue failed - no pal'
+    names = ("build", "boot_one_by_one", "run_phones", "read_summary", "clean_up", "end_on_signals")
+    real, hosted, secret = {name: globals()[name] for name in names}, sim.alone_on_this_mac, os.environ.get("OURO_BACKEND_ENV")
+
+    def walked(name, *goes, on_github=True):
+        out, left, deleted = folder / name, list(goes), []
+
+        def run(commands, *rest):
+            go = left.pop(0)
+            for phone, text in go.items():
+                commands[phone][2].write_text(text or "")
+            return {phone: 65 if text else 0 for phone, text in go.items()}
+        globals().update(build=lambda *a: "x", boot_one_by_one=lambda names, udids, *a, **k: (udids.update(names), 0)[1], run_phones=run,
+                         read_summary=lambda bundle: bad if bundle.with_suffix(".log").read_text() else ok,
+                         clean_up=lambda udids: (stop_all(), deleted.append(len(udids))), end_on_signals=lambda: None)
+        sim.alone_on_this_mac = lambda: on_github
+        os.environ["OURO_BACKEND_ENV"] = "KEY=a-made-up-secret"
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            status = main(["run", "--project", "p", "--scheme", "s", "--a", "a", "--b", "b", "--out", str(out), "--backend", "echo ${KEY:?}; sleep 60"])
+        assert deleted == [2] * (len(goes) - len(left)), "each go's phones are deleted"
+        return status, len(goes) - len(left), said.getvalue(), out
+    fine = {"A": None, "B": None}
+    try:
+        status, goes, said, out = walked("machine", {"A": alone, "B": machine}, fine)
+        assert (status, goes) == (0, 2) and "Timed out while loading Accessibility" in said and "::error" not in said, said
+        assert machine in (out / "first-go/B.log").read_text() and (out / "B.log").read_text() == "", "the first go's results are kept"
+        assert walked("twice", {"A": alone, "B": machine}, {"A": alone, "B": machine}, fine)[:2] == (1, 2), "one more go, not more"
+        for name, go in {"app": {"A": app, "B": None}, "both": {"A": app, "B": machine}, "beside": {"A": alone + "\n" + app, "B": machine},
+                         "app-b": {"A": alone, "B": app}, "no-cause": {"A": alone, "B": "exited early"}}.items():
+            assert walked(name, go, fine)[:2] == (1, 1), f"{name}: a failure that isn't the machine's stays red"
+        assert walked("own-mac", {"A": alone, "B": machine}, fine, on_github=False)[:2] == (1, 1), "a shared Mac is not walked twice unasked"
+    finally:
+        globals().update(real)
+        sim.alone_on_this_mac = hosted
+        os.environ.pop("OURO_BACKEND_ENV", None)
+        if secret is not None:
+            os.environ["OURO_BACKEND_ENV"] = secret
 
 
 def check_the_result_says_overloaded():
@@ -1312,6 +1395,7 @@ def selftest():
         check_simulator_logs(folder / "logs")
         check_a_script_as_phone_b(folder / "script")
         check_boot_command(folder / "boot")
+        check_a_second_go(folder / "second-go")
         check_a_dead_backend_stops_the_walk(folder / "dead")
         check_ports(folder)
         check_nothing_outlives_the_walk(folder)

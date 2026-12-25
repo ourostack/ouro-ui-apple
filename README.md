@@ -495,7 +495,9 @@ what the backend stores apart too, for example in a folder named after the port.
 Keep the walk inside the app: pass an invite's code with `post`, and don't open `sms:`. On a CI simulator, Messages hung
 and blocked every later launch (Poopalz, 2026-12-22).
 
-The walk passes only when both tests ran and passed. A skip fails it, and so does a name that matches no test. With `--push`,
+The walk passes only when both tests ran and passed. A skip fails it, and so does a name that matches no test. On a
+GitHub-hosted runner, a walk that failed only because of the machine, such as a test runner that never started, is walked
+once more on new phones; the first go's results are in the artifact's `first-go` folder. With `--push`,
 so does a walk in which no phone saw a push. When one
 phone's test ends, the other stops waiting for it. Nothing here fakes a push: `--push` stops before the tests on a
 virtual machine, or when the app isn't signed with `aps-environment`. The fixture is

@@ -63,6 +63,10 @@ check "only a key press the simulator never took (#385)" retry \
   "<unknown>:0: error: -[G testA] : Failed to synthesize event: Timed out while synthesizing event."
 check "a test runner the simulator didn't know (run 51693362658, #420)" retry \
   "2026-12-25 02:25:43.153 xcodebuild[7884:29195] [MT] IDELaunchReport: x:Launching XrayProbeUITests Finished with error: Simulator device failed to launch bot.ouro.ax.xray-probe-uitests.xctrunner."
+check "a test runner that crashed before any test (run 51327979674, #420)" retry "Testing failed:" \
+  "	XrayProbeUITests-Runner (7729) encountered an error (The test runner crashed while preparing to run tests: XrayProbeUITests-Runner at -[XCTWaiter(StallHandling) handleStalledWait:])"
+check "an app that crashed under its own unit tests" fail "Testing failed:" \
+  "	OuroHXGallery (7729) encountered an error (The test runner crashed while preparing to run tests: OuroHXGallery at main)"
 check "an app the simulator didn't know" fail \
   "2026-12-25 02:25:43.153 xcodebuild[7884:29195] [MT] IDELaunchReport: x:Launching G Finished with error: Simulator device failed to launch bot.ouro.hx.gallery."
 check "a turn it never confirmed and a launch it never made" retry \

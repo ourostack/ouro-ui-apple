@@ -190,17 +190,24 @@ private struct OuroMarkdownBlocks: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { offset, row in
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { column, cell in
-                        words(cell)
-                            .fontWeight(offset == 0 ? .semibold : nil)
-                            .frame(maxWidth: 220, alignment: .leading)
-                            .fixedSize()
+                        OuroMarkdownCell { words(cell).fontWeight(offset == 0 ? .semibold : nil) }
                             .gridColumnAlignment(columns[column] == .right ? .trailing : columns[column] == .center ? .center : .leading)
                     }
                 }
-                .accessibilityElement(children: .combine)
                 if offset < rows.count - 1 { Color(palette.line).frame(height: 1).gridCellUnsizedAxes(.horizontal).accessibilityHidden(true) }
             }
         }
+    }
+}
+
+/// A table's cell is as wide as its words, up to a comfortable line, and then wraps. A frame can't: it measures the unwrapped line's height.
+private struct OuroMarkdownCell: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first.map { $0.sizeThatFits(ProposedViewSize(width: min($0.sizeThatFits(.unspecified).width, 220), height: nil)) } ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 

@@ -479,20 +479,25 @@ struct OverlayPage: View {
 /// pushed page's long content scrolls under, navigation bars with no title, and the Chefs screen's only other control
 /// (a status banner's close button) on the pushed page too. The walk enters at Chefs, one push in, as Spoonjoy's does.
 /// The bug: the profile hides its back button, so it has no way back; in both builds it is a screen, never an overlay.
-/// `-late <seconds>` makes the first push land that long after its tap, as on a busy machine.
+/// `-late <seconds>` makes the first push land that long after its tap, as on a busy machine, and its button move at once,
+/// so a walk that takes any change for the page having landed walks this screen instead.
 struct PushPage: View {
     @State private var chefs = false
+    @State private var tapped = false
+    private let late = UserDefaults.standard.double(forKey: "late")
     var body: some View {
         TabView {
             Tab("Kitchen", systemImage: "house") {
                 // Titled but showing no title, so Chefs' back button says "Kitchen" and the profile's says "Back".
                 NavigationStack {
                     Button("Chefs") {
+                        tapped = late > 0
                         Task {
-                            try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "late")))
+                            try? await Task.sleep(for: .seconds(late))
                             chefs = true
                         }
                     }
+                        .padding(.top, tapped ? 40 : 0)
                         .navigationDestination(isPresented: $chefs) { ChefsList() }
                         .accessibilityIdentifier("push.chefs")
                         .navigationTitle("Kitchen")
@@ -1147,14 +1152,12 @@ struct IdlePage: View {
 /// across never judges. The bug, as Gatefold's reading page (2026-11-27): the page also scrolls sideways and its lines
 /// run wider than the window, so a drag across pans the text and cuts off its leading edge.
 ///
-/// A card fills the middle of the page. A drag that starts and ends on it presses it, and its sheet shows the same lines
-/// 24 points over, which reads as a pan (Poopalz's Me, 2026-12-25).
+/// A card fills the middle of the page. A drag that starts and ends on it presses it and opens its sheet, whose words can
+/// read as a pan (Poopalz's Me, 2026-12-25).
 struct ViewportPage: View {
     @State private var open = false
 
-    var body: some View { page.sheet(isPresented: $open) { page.offset(x: 24) } }
-
-    private var page: some View {
+    var body: some View {
         ScrollView(bug ? [.vertical, .horizontal] : .vertical) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Chapter One").font(.headline).accessibilityIdentifier("viewport.title")
@@ -1186,6 +1189,7 @@ struct ViewportPage: View {
             .padding(.horizontal, 24)
         }
         .accessibilityIdentifier("viewport.page")
+        .sheet(isPresented: $open) { Text("Your year so far").accessibilityIdentifier("viewport.sheet") }
     }
 }
 

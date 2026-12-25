@@ -1012,6 +1012,10 @@ final class FeelCatchesTests: XCTestCase {
             if isBugBuild(app) {
                 XCTAssertEqual(result.detections.count, 1, result.text)
                 XCTAssertTrue(result.detections.first?.what.contains("\"whole.name\" is cut short") == true, result.text)
+            } else {
+                // On its side the words are read too, not reported as a picture with nothing to read.
+                let wide = feel.wordsAreWhole(poses: [.landscape])
+                XCTAssertTrue(wide.passed, wide.text)
             }
             return (result, nil)
         }

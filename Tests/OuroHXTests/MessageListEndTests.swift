@@ -162,6 +162,13 @@ import Testing
         #expect(left(scroll) > 200 && scroll.contentView.bounds.minY > 200, "at \(scroll.contentView.bounds.minY), \(left(scroll)) from the end")
     }
 
+    /// A short chat under a title bar went for past its end, and then stayed at its older messages when the rest came (macOS 26).
+    @Test func onlyAChatLongerThanItsRoomCanBePastItsEnd() {
+        #expect(!OuroMessageMetrics.isPastEnd(offset: 0, container: 500, content: 68, topInset: 28))
+        #expect(!OuroMessageMetrics.isPastEnd(offset: 6364, container: 500, content: 6864))
+        #expect(OuroMessageMetrics.isPastEnd(offset: 6408, container: 500, content: 6864))
+    }
+
     /// A scroll still aimed at the end from before "Jump to latest" folded away landed its height past it, and stayed
     /// there: 2 of 192 tries on a slowed Mac (2026-12-25).
     @Test func aListLeftPastItsEndGoesBackToIt() async throws {

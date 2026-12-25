@@ -140,9 +140,9 @@ public enum OuroMessageMetrics {
         offset + topInset + container >= content - followSlack
     }
 
-    /// Whether blank space shows under the last message. A chat shorter than its room, which can't scroll, has none to lose.
+    /// Whether a chat longer than its room has gone past its last message, onto blank space.
     static func isPastEnd(offset: CGFloat, container: CGFloat, content: CGFloat, topInset: CGFloat = 0) -> Bool {
-        offset + topInset > 1 && offset + topInset + container > content + 1
+        content > container && offset + topInset + container > content + 1
     }
 
     /// What VoiceOver reads before a message's words: who and when.
@@ -560,7 +560,7 @@ public struct OuroMessageList<Content: View>: View {
                 past = now.past
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 // Past it, on blank space, is where a scroll lands that set out before the row below folded away.
-                if still, past || atEnd && !now.atEnd && (arriving || now.room != was.room || now.top == was.top) { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+                if still, now.past || atEnd && !now.atEnd && (arriving || now.room != was.room || now.top == was.top) { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
             }
             // A row of its own: floating, it covered the message being read.
             if !atEnd {

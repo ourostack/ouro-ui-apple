@@ -561,7 +561,8 @@ public struct OuroMessageList<Content: View>: View {
                 if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
             }
             // A scroll that set out before the row below folded away lands past the end, on blank space, and stays there.
-            // SwiftUI also passes the end for a moment as messages arrive, and comes back by itself: wait that out.
+            // One reading as messages arrive says so too, and SwiftUI is still on its way to the end: moving the list then
+            // left it a screen short on macOS 26. So wait.
             .task(id: past && still) {
                 guard past, still, (try? await Task.sleep(for: .seconds(0.2))) != nil else { return }
                 spot.scrollTo(edge: .bottom)

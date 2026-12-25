@@ -137,7 +137,7 @@ import Testing
         #expect(left(scroll) > 200 && scroll.contentView.bounds.minY > 200, "at \(scroll.contentView.bounds.minY), \(left(scroll)) from the end")
     }
 
-    /// A short chat under a title bar went for past its end, and then stayed at its older messages when the rest came (macOS 26).
+    /// A chat shorter than its room has blank space whatever it does, so it's never past its end.
     @Test func onlyAChatLongerThanItsRoomCanBePastItsEnd() {
         #expect(!OuroMessageMetrics.isPastEnd(offset: 0, container: 500, content: 68, topInset: 28))
         #expect(!OuroMessageMetrics.isPastEnd(offset: 6364, container: 500, content: 6864))

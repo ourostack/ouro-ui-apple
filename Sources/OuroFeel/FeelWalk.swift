@@ -138,6 +138,25 @@ extension OuroFeel {
         return parts.joined(separator: "|")
     }
 
+    /// What is on screen, wherever it is: the navigation bars and buttons by name, and which tab is selected; nil when
+    /// the screen could not be read. ``layout()`` also changes when a bar or a button moves, or a
+    /// tab is renamed, on a screen that stays.
+    private func namesOnScreen() -> [String]? {
+        guard let root = try? app.snapshot() else { return nil }
+        var parts: [String] = []
+        func walk(_ node: any XCUIElementSnapshot, tabs: Bool) {
+            let tabs = tabs || node.elementType == .tabBar
+            if node.elementType == .button, tabs {
+                parts.append(node.isSelected ? "selected tab" : "tab")  // The system renames these (``signature(_:)``).
+            } else if node.elementType == .navigationBar || node.elementType == .button {
+                parts.append(Self.key(node))
+            }
+            node.children.forEach { walk($0, tabs: tabs) }
+        }
+        walk(root, tabs: false)
+        return parts
+    }
+
     /// The navigation bars on screen, each by its title and back buttons (``FeelWayBack/barIdentity(key:backLabels:)``).
     func barTitles() -> [String] {
         guard let root = try? app.snapshot() else { return [] }
@@ -363,10 +382,13 @@ extension OuroFeel {
             pause(1)
         } else {
             // A busy machine can hold the entry's tap for seconds. Walked before it lands, the launch screen would be
-            // checked under the entry's name, and could pass for it.
-            let launched = landed()
+            // checked under the entry's name, and could pass for it. A bar or button that only moves,
+            // or a tab the system renames, is still the launch screen.
+            landed()
+            var launched: [String]?
+            _ = wait(timeout) { launched = namesOnScreen(); return launched != nil }
             entry.open(app)
-            if !wait(timeout, until: { layout() != launched }) { print("[ouro-feel] \(entry.name): still on the launch screen after \(Int(timeout)) s, so that is what is walked") }
+            if !wait(timeout, until: { namesOnScreen().map { $0 != launched } ?? false }) { print("[ouro-feel] \(entry.name): still on the launch screen after \(Int(timeout)) s, so that is what is walked") }
             landed()
         }
         for key in path {
@@ -940,7 +962,7 @@ extension OuroFeel {
             let diagnostic = steps.joined(separator: "; ")
             print("[ouro-feel] gesture back from \(name.joined(separator: " › ")): \(gesture ?? "none"); \(diagnostic)")
             if gesture != nil {
-                target.tap()
+                if target.exists { target.tap() }
                 pause(0.8)
                 landed()
                 if signature(follow) != there {

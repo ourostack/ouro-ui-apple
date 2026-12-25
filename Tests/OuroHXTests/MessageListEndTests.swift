@@ -63,6 +63,50 @@ import Testing
         #expect(left(scroll) < 40, "\(left(scroll)) points short")
     }
 
+    struct Notified: View {
+        let chat: Chat
+        var body: some View {
+            ScrollViewReader { page in
+                Page(chat: chat).onChange(of: chat.words.count) { page.scrollTo(20, anchor: .top) }
+            }
+        }
+    }
+
+    /// A tapped notification opens its message, not the newest, even when both arrive at once.
+    @Test func aMessageTheAppJumpsToAsTheyArriveStaysInView() async throws {
+        let chat = Chat(), all = chat.words
+        chat.words = ["Getting your conversation"]
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Notified(chat: chat).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        chat.words = all
+        try await settle(window, 1)
+        let scroll = try #require(scroller(window.contentView!))
+        #expect(left(scroll) > 200 && scroll.contentView.bounds.minY > 200, "at \(scroll.contentView.bounds.minY), \(left(scroll)) from the end")
+    }
+
+    /// An answer that lands while the list still moves to your message is reached too: it stopped 176 points short (2026-12-25).
+    @Test(arguments: [400, 18, 13, 4] as [CGFloat])
+    func anAnswerWhileTheListMovesIsReached(near: CGFloat) async throws {
+        let chat = Chat()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        for _ in 0..<20 {
+            let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 75, wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try #require(NSEvent(cgEvent: turn)))
+            try await settle(window, 0.02)
+        }
+        try await settle(window, 0.3)
+        chat.words.append("Will I lose my work if you restart it?")
+        chat.sent = chat.words.count
+        for _ in 0..<200 where left(scroll) > near { try await settle(window, 0.02) }
+        chat.words.append(String(repeating: "It still has power. ", count: 40))
+        try await settle(window, 2)
+        #expect(left(scroll) < 40, "answered \(near) points before the end, \(left(scroll)) short")
+    }
+
     @Test(arguments: zip([DynamicTypeSize.large, .accessibility5], [false, true]))
     func sendingShowsYourMessageWhereverYouWere(size: DynamicTypeSize, answeredMidway: Bool) async throws {
         let chat = Chat()

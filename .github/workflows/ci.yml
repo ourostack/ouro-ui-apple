@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { push: [running, stopped], copy: [1, 2, 3] }
+      matrix: { push: [all-first-boot-jobs-removed], copy: [1, 2, 3] }
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version; sysctl hw.ncpu hw.memsize
@@ -26,10 +26,13 @@ jobs:
           ls .build/gallery/Build .build/gallery/Build/*
           nohup python3 -I scripts/probe-load.py > .build/load.txt 2>&1 &
       - run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 && date -u "+booted %H:%M:%S"
-      - if: matrix.push == 'stopped'
-        run: |
-          xcrun simctl spawn "$UDID" launchctl disable system/com.apple.apsd; echo "disable exited $?"
-          xcrun simctl spawn "$UDID" launchctl bootout system/com.apple.apsd || echo "bootout exited $?"
+      - run: |
+          python3 - <<'P'
+          import importlib.util, os, sys
+          sys.path.insert(0, "scripts")
+          spec = importlib.util.spec_from_file_location("two_phones", "scripts/two-phones.py"); m = importlib.util.module_from_spec(spec); sys.modules["two_phones"] = m; spec.loader.exec_module(m)
+          m.quiet("A", os.environ["UDID"])
+          P
       - run: |
           date -u "+tests start %H:%M:%S"
           xcodebuild test-without-building -xctestrun "$(ls "$PWD"/.build/gallery/Build/Products/*.xctestrun)" -destination "id=$UDID" \

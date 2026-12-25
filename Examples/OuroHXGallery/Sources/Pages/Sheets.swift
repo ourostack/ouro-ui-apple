@@ -166,18 +166,38 @@ private struct CookbookRow: View {
 /// only so did the keyboard hide the last message (a stacked message box, as on the Chat page, never did).
 private struct OwnChat: View {
     @State private var draft = ""
+    @State private var more: [String] = []
+    @State private var sent: Int?
+    private let wait = UserDefaults.standard.double(forKey: "chatAnswer")
+
+    private func send(_ words: String) {
+        draft = ""
+        OuroListTrace.log("SEND \(more.count)")
+        more.append(words)
+        sent = more.count
+        Task {
+            try? await Task.sleep(for: .seconds(wait))
+            OuroListTrace.log("ANSWER \(more.count)")
+            more.append("Here is all of it. " + String(repeating: "The dough is resting and the oven is warm. ", count: 14))
+        }
+    }
 
     var body: some View {
         NavigationStack {
-            OuroMessageList("Conversation") {
+            OuroMessageList("Conversation", sent: sent) {
                 ForEach(1...40, id: \.self) { i in
                     OuroMessage(role: i % 3 == 0 ? .user : .assistant, name: "Ouro") {
                         Text(verbatim: "Message \(i). " + String(repeating: "The dough is resting. ", count: i * 7 % 12))
                             .accessibilityIdentifier(i == 40 ? "fold.chat.last" : "")
                     }
                 }
+                ForEach(Array(more.enumerated()), id: \.offset) { row in
+                    OuroMessage(role: row.offset % 2 == 0 ? .user : .assistant, name: "Ouro") {
+                        Text(verbatim: row.element).accessibilityIdentifier("fold.chat.more.\(row.offset)")
+                    }
+                }
             }
-            .safeAreaInset(edge: .bottom) { OuroComposer("Message Ouro", text: $draft) { _ in draft = "" }.padding(12) }
+            .safeAreaInset(edge: .bottom) { OuroComposer("Message Ouro", text: $draft) { _ in send(draft) }.padding(12) }
             .navigationTitle("Chat")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

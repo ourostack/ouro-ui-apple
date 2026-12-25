@@ -83,6 +83,37 @@ final class FoldPostureTests: XCTestCase {
         }
     }
 
+    /// Throwaway: ten sends on the shut Duo, the keyboard up, each answered a little later.
+    func testTheAnswerComesIntoView() throws {
+        try hinge.set(.closed)
+        for wait in [2, 5] {
+            let trace = NSTemporaryDirectory() + "trace-\(wait).txt"
+            let app = XCUIApplication()
+            app.launchArguments = ["-theme", "pearl", "-page", "sheet", "-scheme", "light", "-foldSheet", "chat", "-chatAnswer", "\(wait)"]
+            app.launchEnvironment["OURO_LIST_TRACE"] = trace
+            app.launch()
+            sleep(3)
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+            XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+            var short = 0
+            for turn in 0..<10 {
+                box.tap()
+                box.typeText("tell me in full")
+                app.buttons["Send"].firstMatch.tap()
+                sleep(UInt32(wait + 4))
+                let answer = app.staticTexts["fold.chat.more.\(turn * 2 + 1)"].firstMatch
+                let jump = app.buttons["Jump to latest"].exists
+                let good = answer.exists && answer.frame.maxY <= box.frame.minY + 2 && !jump
+                if !good { short += 1 }
+                print("[send] wait \(wait) turn \(turn): \(good ? "in view" : "SHORT") answer \(answer.exists ? "\(answer.frame)" : "none") box \(box.frame) jump \(jump)")
+                attach(app, "send-\(wait)-\(turn)")
+            }
+            print("[send] wait \(wait): \(short) of 10 short")
+            for line in ((try? String(contentsOfFile: trace, encoding: .utf8)) ?? "no trace").split(separator: "\n") { print("[trace \(wait)] \(line)") }
+            app.terminate()
+        }
+    }
+
     func testEachComponentFollowsTheFold() throws {
         // Open flat: the inner screen is wide and folds down the middle, a book.
         try hinge.set(.open)

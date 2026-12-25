@@ -1,3 +1,4 @@
+import Foundation
 public import SwiftUI
 
 /// Who a message is from, which places and colours it, as web's `Message` `role`.
@@ -516,7 +517,7 @@ public struct OuroMessageList<Content: View>: View {
     @State private var spot = ScrollPosition(edge: .bottom)
     @State private var past = false
     @State private var before: CGFloat?
-    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
+    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat, tall: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -546,7 +547,8 @@ public struct OuroMessageList<Content: View>: View {
             .defaultScrollAnchor(.bottom)
             .scrollPosition($spot)
             .scrollDismissesKeyboard(.immediately)
-            .onScrollPhaseChange { _, now in
+            .onScrollPhaseChange { old, now in
+                OuroListTrace.log("phase \(old)->\(now) atEnd \(atEnd) arriving \(arriving)")
                 still = now == .idle
                 if now == .tracking || now == .interacting { arriving = false }
                 guard still, arriving else { return }
@@ -555,9 +557,10 @@ public struct OuroMessageList<Content: View>: View {
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
-                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
+                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y, tall: geometry.contentSize.height)
             } action: { was, now in
                 past = now.past
+                OuroListTrace.log("geo top \(was.top)->\(now.top) room \(was.room)->\(now.room) tall \(was.tall)->\(now.tall) nowEnd \(now.atEnd) past \(now.past) | atEnd \(atEnd) still \(still) arriving \(arriving) before \(before ?? -1)")
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top || now.top == before { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
@@ -610,6 +613,7 @@ public struct OuroMessageList<Content: View>: View {
     }
 
     private func toEnd() {
+        OuroListTrace.log("toEnd")
         arriving = true
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { spot.scrollTo(edge: .bottom) }
     }
@@ -635,5 +639,18 @@ private struct OuroRetryFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         if on { content.accessibilityFocused(focused) } else { content }
+    }
+}
+
+/// Throwaway: the list's readings, one a line, in the file OURO_LIST_TRACE names.
+public enum OuroListTrace {
+    static let path = ProcessInfo.processInfo.environment["OURO_LIST_TRACE"]
+    public static func log(_ line: String) {
+        guard let path else { return }
+        if !FileManager.default.fileExists(atPath: path) { FileManager.default.createFile(atPath: path, contents: nil) }
+        guard let file = FileHandle(forWritingAtPath: path) else { return }
+        file.seekToEndOfFile()
+        file.write(Data((String(format: "%.3f ", ProcessInfo.processInfo.systemUptime) + line + "\n").utf8))
+        try? file.close()
     }
 }

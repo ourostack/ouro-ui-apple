@@ -1046,8 +1046,10 @@ def check_simulator_logs(folder):
 def check_ports(folder):
     """Two backends at once, each on its run's own port; then a fixed port, which works until something else holds it."""
     server = f"{shlex.quote(sys.executable)} -m http.server $OURO_BACKEND_PORT --bind 127.0.0.1 --directory {shlex.quote(str(folder))}"
-    url, runs = "http://127.0.0.1:$OURO_BACKEND_PORT/", [free_ports(), free_ports()]
-    for number, ports in enumerate(runs):
+    url, runs = "http://127.0.0.1:$OURO_BACKEND_PORT/", []
+    for number in range(2):
+        # Picked once the first backend holds its port, as a second walk would: ports let go may be picked again (#508).
+        runs.append(ports := free_ports())
         assert ports["OURO_BACKEND_PORT"] != ports["OURO_BACKEND_PORT_2"]
         start_backend(server, string.Template(url).safe_substitute(ports), {**os.environ, **ports}, folder / f"port-{number}.log")
     assert runs[0]["OURO_BACKEND_PORT"] != runs[1]["OURO_BACKEND_PORT"], "a second walk gets a port of its own"

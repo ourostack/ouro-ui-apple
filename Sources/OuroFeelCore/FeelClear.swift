@@ -97,7 +97,8 @@ public enum FeelClear {
     /// Text this short is not words anyone can read. Apps put a value for their tests in text 1 pt tall at the top of the
     /// screen; 44 of those in one reader read as content under the clock (anyhoo run 51320886122).
     public static let unreadable: CGFloat = 3
-    /// The share of the window's width from which chrome is a bar that content may scroll under.
+    /// The share of the width from which chrome is a bar that content may scroll under: the window's width, less the
+    /// clock's column where the clock is at the side.
     public static let across: CGFloat = 0.8
 
     /// - Parameters:
@@ -116,13 +117,14 @@ public enum FeelClear {
             return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
         }
         let pieces = chrome.filter { FeelCover.visible($0.frame, in: window) }
+        let room = besideTheClock(pieces, window)
         var findings: [FeelFinding] = []
         for piece in pieces {
-            let isAcross = spans(piece, with: pieces, window)
+            let isAcross = spans(piece, with: pieces, room)
             for item in shown where covers(piece.frame, item.frame) {
                 // A list may pass under a bar that runs across the window; nothing else may be under one.
                 // On a Mac that bar is the toolbar, with the window's controls in its corner.
-                if item.scroll != nil, isAcross || behindBar(piece.frame.intersection(item.frame), pieces, window) { continue }
+                if item.scroll != nil, isAcross || behindBar(piece.frame.intersection(item.frame), pieces, room) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
                     + "\(size(piece.frame.intersection(item.frame))) pt in \(pose)"))
             }
@@ -211,6 +213,16 @@ public enum FeelClear {
     /// The widest gap between two floating controls that read as one bar: the space the system leaves between its
     /// search field and the Close beside it, with room to spare.
     static let gap: CGFloat = 24
+
+    /// The part of the window an app has for its page. On the iPhone Duo's cover the clock is a column at the side, and a bar
+    /// that fills the rest is as wide as a bar can be: Housesitter's is 334 of 466 pt (run 51753967283, iOS 27.2).
+    static func besideTheClock(_ pieces: [FeelChrome], _ window: CGRect) -> CGRect {
+        guard let clock = pieces.first(where: { $0.kind == .status && $0.key != FeelChrome.windowControls })?.frame,
+              clock.height > clock.width, clock.width < window.width / 4 else { return window }
+        return clock.midX > window.midX
+            ? CGRect(x: window.minX, y: window.minY, width: clock.minX - window.minX, height: window.height)
+            : CGRect(x: clock.maxX, y: window.minY, width: window.maxX - clock.maxX, height: window.height)
+    }
 
     /// Whether the piece runs across the window, alone or as one of a row of floating controls that together do, such as
     /// a search field with its Close beside it. A lone button, or two at opposite edges, is no bar.

@@ -1,0 +1,21 @@
+name: Probe Feel's drag over a button
+on: { push: { branches: [probe/drag-off-buttons] } }
+permissions: { contents: read }
+jobs:
+  drag:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I scripts/ci-simulator.py start probe
+      - run: scripts/install-xcodegen.sh
+      - run: (cd Examples/OuroFeelFixture && xcodegen generate)
+      - run: python3 -I scripts/ci-simulator.py wait probe
+      - run: |
+          try() {
+            xcodebuild test -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture -destination "id=$UDID" ARCHS="$(uname -m)" -derivedDataPath .build/probe CODE_SIGNING_ALLOWED=NO -only-testing OuroFeelFixtureUITests/FeelCatchesTests/testViewportHoldsStill 2>&1 | grep -E "ouro-feel|error:|Test Case|Press Target" | cut -c1-400 || true
+          }
+          echo "==== with the fix"; try
+          echo "==== without it"
+          sed -i '' 's/return lines.first { a, b in .*$/return lines.first/' Sources/OuroFeelCore/FeelViewport.swift
+          git diff --stat; try

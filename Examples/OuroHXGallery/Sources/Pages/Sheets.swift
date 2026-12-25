@@ -182,7 +182,7 @@ private struct OwnChat: View {
             said.append(words)
             sending = nil
             working = true
-            try? await Task.sleep(for: .seconds(2))
+            try? await Task.sleep(for: .seconds(max(2, UserDefaults.standard.double(forKey: "answerAfter"))))
             said.append("Here is **all** of it.\n\n- The oven is warm.\n- The tin is lined.\n\n" + String(repeating: "The dough is resting and the oven is warm. ", count: 14) + "\n\nThat is the end of answer \(said.count / 2 + 1).")
             working = false
         }

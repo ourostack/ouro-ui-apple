@@ -133,7 +133,7 @@ final class FoldPostureTests: XCTestCase {
     /// Scroll up while the chat is on its way to what you sent, and the answer doesn't pull you back.
     func testScrollingUpAfterASendStaysThere() throws {
         try hinge.set(.closed)
-        let app = launch("sheet", ["-foldSheet", "chat"])
+        let app = launch("sheet", ["-foldSheet", "chat", "-answerAfter", "8"])
         let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
         let title = app.navigationBars.firstMatch
@@ -143,7 +143,9 @@ final class FoldPostureTests: XCTestCase {
             let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: box.frame.midX, dy: title.frame.maxY + 40))
             let send = app.buttons["Send"].firstMatch
             send.tap()
-            from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 160)), withVelocity: .fast, thenHoldForDuration: 0)
+            // Scrolling hides the keyboard, which gives the list 270 points more: a shorter drag ends where the chat does.
+            from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 420)), withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssertTrue(app.buttons["Jump to latest"].firstMatch.waitForExistence(timeout: 4), "turn \(turn): the drag never left the chat's end, so this shows nothing")
             let end = app.staticTexts["That is the end of answer \(turn)."].firstMatch
             XCTAssertTrue(end.waitForExistence(timeout: 20), "answer \(turn) never came")
             sleep(2)

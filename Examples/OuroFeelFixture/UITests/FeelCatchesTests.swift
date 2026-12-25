@@ -223,7 +223,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// The same when the entry's screen lands 3 s after its tap, as on a busy runner (main run 51693248670): the walk
     /// waits for it, rather than walk the launch screen under the entry's name and pass. The launch screen's button moves
-    /// at the tap, which is not the entry landing (main run 51763616517).
+    /// at the tap and, on iOS 26.5, the system renames its tabs: neither is the entry landing (main run 51763616517).
     func testAnEntryThatLandsLate() { aPushUnderATabBar(["-late", "3"]) }
 
     private func aPushUnderATabBar(_ extra: [String] = []) {

@@ -139,7 +139,8 @@ extension OuroFeel {
     }
 
     /// What is on screen, wherever it is: the navigation bars and buttons by name, and which tab is selected; nil when
-    /// the screen could not be read. ``layout()`` also changes when a bar or a button moves on a screen that stays.
+    /// the screen could not be read. ``layout()`` also changes when a bar or a button moves, or a
+    /// tab is renamed, on a screen that stays.
     private func namesOnScreen() -> [String]? {
         guard let root = try? app.snapshot() else { return nil }
         var parts: [String] = []
@@ -381,7 +382,8 @@ extension OuroFeel {
             pause(1)
         } else {
             // A busy machine can hold the entry's tap for seconds. Walked before it lands, the launch screen would be
-            // checked under the entry's name, and could pass for it. A launch screen that only moves has not been left.
+            // checked under the entry's name, and could pass for it. A bar or button that only moves,
+            // or a tab the system renames, is still the launch screen.
             landed()
             var launched: [String]?
             _ = wait(timeout) { launched = namesOnScreen(); return launched != nil }

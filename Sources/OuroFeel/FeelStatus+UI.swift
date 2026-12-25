@@ -16,8 +16,9 @@ extension OuroFeel {
     }
 
     func statusLooks(scrolling list: String, swipes: Int) -> [FeelStatusLook] {
-        // Only what has a name: the rest are the spaces around the clock and battery, with nothing drawn in them.
-        let window = windowFrame, parts = statusBar(window: window).parts.filter { !$0.name.isEmpty }
+        // Not the unnamed spaces around the clock and battery, nor the signal bars: iOS draws those faint with no signal,
+        // which a simulator never has.
+        let window = windowFrame, parts = statusBar(window: window).parts.filter { !$0.name.isEmpty && $0.name != "Cellular" }
         guard !parts.isEmpty, let read = readList(list) else { return [] }
         let start = Date()
         var looks: [FeelStatusLook] = []

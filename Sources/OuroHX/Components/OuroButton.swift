@@ -165,6 +165,9 @@ public enum OuroButtonMetrics {
     /// the chip where a theme's tone is close to its muted grey.
     public static let disabledOutlineContrast = 1.5
 
+    /// The room at each end of a plain button's words in what is drawn behind them: its press shade, or its disabled chip.
+    static let plainRoom: CGFloat = 12
+
     /// Core's press scale while pressed, or none under Reduce Motion.
     public static func pressScale(isPressed: Bool, reduceMotion: Bool) -> Double {
         OuroMotion.pressScale(isPressed: isPressed, reduceMotion: reduceMotion)
@@ -249,6 +252,9 @@ public struct OuroButtonStyle: ButtonStyle {
         @Environment(\.ouroButtonOwnsLabel) private var ownsLabel
         @Environment(\.ouroAction) private var action
         @Environment(\.ouroHeldPress) private var heldPress
+        private var fills: Bool { style.fullWidth || fillsWidth }
+        /// Words with nothing behind them, until a press or being disabled draws it.
+        private var isWords: Bool { style.variant == .plain && !style.iconOnly }
 
         var body: some View {
             let palette = OuroButtonPalette(tone: style.resolvedTone(for: configuration.role), variant: style.variant, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast), isEnabled: isEnabled, action: (action ?? theme.action)?.colors(for: scheme))
@@ -272,12 +278,15 @@ public struct OuroButtonStyle: ButtonStyle {
                 .foregroundStyle(Color(palette.label))
                 // An icon-only button has no padding at its sides, as on web: its height sets its width, below.
                 .padding(.horizontal, style.iconOnly ? 0 : style.size.horizontalPadding(for: style.variant))
+                // Centred, not on the margin, so the words can have the room inside.
+                .padding(.horizontal, isWords && fills ? OuroButtonMetrics.plainRoom : 0)
                 .padding(.vertical, 7)
-                .frame(maxWidth: style.fullWidth || fillsWidth ? .infinity : nil, minHeight: visual)
+                .frame(maxWidth: fills ? .infinity : nil, minHeight: visual)
                 .modifier(DrawnWidth(iconOnly: style.iconOnly, targetWidth: targetWidth))
                 // The shade fades in on its own curve, as web's does, not on the press spring below.
                 .background {
                     background(palette, shape: shape, pressed: pressed)
+                        .padding(.horizontal, isWords && !fills ? -OuroButtonMetrics.plainRoom : 0)
                         .animation(OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation, value: pressed)
                 }
                 .modifier(GlassIfNeeded(enabled: style.variant == .glass, interactive: isEnabled, shape: shape,

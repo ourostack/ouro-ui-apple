@@ -16,7 +16,8 @@ extension OuroFeel {
     }
 
     func statusLooks(scrolling list: String, swipes: Int) -> [FeelStatusLook] {
-        let window = windowFrame, parts = statusBar(window: window).parts
+        // Only what has a name: the rest are the spaces around the clock and battery, with nothing drawn in them.
+        let window = windowFrame, parts = statusBar(window: window).parts.filter { !$0.name.isEmpty }
         guard !parts.isEmpty, let read = readList(list) else { return [] }
         let start = Date()
         var looks: [FeelStatusLook] = []
@@ -25,7 +26,7 @@ extension OuroFeel {
             guard let picture = picture() else { return }
             for part in parts {
                 let rgba = Self.rgba(in: part.frame, of: picture, window: window)
-                if let seen = FeelStatusLook(t: t, part: part.name.isEmpty ? "the status area" : "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }
+                if let seen = FeelStatusLook(t: t, part: "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }
             }
         }
         look(moving: false)

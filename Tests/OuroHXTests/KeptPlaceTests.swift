@@ -229,6 +229,48 @@ import Testing
         #expect(!places.take("recipe#1/ingredients", inAPage: inAPage, at: now + .seconds(420)).replaces)
     }
 
+    /// SwiftUI can drop the pane's state long after the pane went.
+    @Test func aPaneDroppedLateIsKept() {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        pane.shows(false, at: now + .seconds(60))
+        pane.drop(at: now + .seconds(90))
+        places.swap(at: now + .seconds(360))
+        #expect(places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(360)).replaces)
+    }
+
+    @Test func aPaneBuiltTwiceAsItReturnsIsKeptInBoth() {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        pane.drop(at: now + .seconds(60))
+        places.swap(at: now + .seconds(360))
+        let first = places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(360))
+        let second = places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(360))
+        #expect(first.replaces && second.replaces)
+        first.shows(true, at: now + .seconds(360))
+        second.drop(at: now + .seconds(361))
+        #expect(first.isShown)
+    }
+
+    /// Three seconds after a change of layout, in the view that stayed or in the one that took its place.
+    @Test(arguments: [false, true]) func aPaneClosedSoonAfterASwapStartsAfresh(rebuilt: Bool) {
+        let places = OuroKeptPlaces()
+        var pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        if rebuilt {
+            pane = places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(60))
+            pane.shows(true, at: now + .seconds(60))
+        }
+        pane.shows(false, at: now + .seconds(63))
+        pane.drop(at: now + .seconds(63))
+        #expect(!places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(363)).replaces)
+    }
+
     /// The person closes a pane, with no change of layout.
     @Test func aPaneClosedInItsPageStartsAfresh() {
         let places = OuroKeptPlaces()

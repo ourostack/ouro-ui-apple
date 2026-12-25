@@ -254,6 +254,8 @@ private final class OuroKeptSeat {
     var visit = 0
     /// When the view was last on screen; nil while it is.
     var hidden: ContinuousClock.Instant?
+    /// Went off screen with the layout, so the person didn't close it.
+    var hiddenByASwap = false
     /// When SwiftUI dropped the view's state, which for a page that was left can be as late as its next update.
     var dropped: ContinuousClock.Instant?
     /// When the layout was last swapped with the view there, until another takes its place.
@@ -284,12 +286,14 @@ final class OuroKeptLease {
         replaces = seat.isSwapping(now) || seat.wentInASwap
         if !replaces { seat.visit += 1 }
         visit = seat.visit
+        seat.hiddenByASwap = false
         // Under another page it stays hidden, until it appears.
         if !replaces { (seat.hidden, seat.onScreen) = (nil, []) }
+        // SwiftUI may build a page twice as it changes the layout, so not nil at once.
+        let last = seat.wentInASwap ? now : seat.swapped ?? now
+        seat.swapped = replaces ? min(last, now - OuroKeptPlaces.moment + .seconds(1)) : nil
         seat.dropped = nil
         seat.wentInASwap = false
-        // SwiftUI may build a page twice as it changes the layout, so not nil at once.
-        seat.swapped = replaces ? min(seat.swapped ?? now, now - OuroKeptPlaces.moment + .seconds(1)) : nil
         seat.holder = ObjectIdentifier(self)
     }
 
@@ -301,11 +305,18 @@ final class OuroKeptLease {
             seat.onScreen.append(me)
             if seat.dropped != nil { giveName(to: me) }
         }
-        if isCurrent { seat.hidden = shows ? nil : seat.hidden ?? now }
+        guard isCurrent else { return }
+        if shows {
+            (seat.hidden, seat.hiddenByASwap) = (nil, false)
+        } else if seat.hidden == nil {
+            seat.hidden = now
+            // A layout takes it at once; a person needs longer to close it.
+            seat.hiddenByASwap = seat.swapped.map { $0.duration(to: now) < .seconds(1) } ?? false
+        }
     }
 
     private func giveName(to view: ObjectIdentifier) {
-        (seat.holder, seat.hidden, seat.dropped, seat.wentInASwap) = (view, nil, nil, false)
+        (seat.holder, seat.hidden, seat.hiddenByASwap, seat.dropped, seat.wentInASwap) = (view, nil, false, nil, false)
     }
 
     func drop(at now: ContinuousClock.Instant = .responsive) {
@@ -316,7 +327,8 @@ final class OuroKeptLease {
         if isCurrent {
             if let other = seat.onScreen.last { return giveName(to: other) }
             seat.dropped = now
-            if inASwap, let hidden = seat.hidden, let swapped = seat.swapped { seat.wentInASwap = inAPage || hidden < swapped }
+            let wasUnder = inASwap && seat.hidden.flatMap { hidden in seat.swapped.map { hidden < $0 } } == true
+            seat.wentInASwap = wasUnder || (inAPage && seat.hiddenByASwap)
         }
         if isCurrent ? !inASwap : seat.visit != visit { whenLeft() }
     }

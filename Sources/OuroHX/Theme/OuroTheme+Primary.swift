@@ -108,6 +108,58 @@ extension OuroColors {
             sidebarRing: sidebarRing
         )
     }
+
+    /// These colours with an app's own surfaces: `raised` is what sheets, menus and cards are drawn on, `quiet` the fill
+    /// of what stays in the background (a switch's track, a disabled or secondary button), and `line` every border.
+    /// The words on them are kept, so pick surfaces as dark or as light as the theme's own.
+    public func withSurfaces(raised: Color, quiet: Color, line: Color) -> OuroColors {
+        OuroColors(
+            background: background,
+            foreground: foreground,
+            card: raised,
+            cardForeground: cardForeground,
+            popover: raised,
+            popoverForeground: popoverForeground,
+            primary: primary,
+            primaryForeground: primaryForeground,
+            secondary: quiet,
+            secondaryForeground: secondaryForeground,
+            muted: quiet,
+            mutedForeground: mutedForeground,
+            accent: quiet,
+            accentForeground: accentForeground,
+            destructive: destructive,
+            destructiveForeground: destructiveForeground,
+            border: line,
+            input: line,
+            ring: ring,
+            success: success,
+            successForeground: successForeground,
+            warning: warning,
+            warningForeground: warningForeground,
+            chart1: chart1,
+            chart2: chart2,
+            chart3: chart3,
+            chart4: chart4,
+            chart5: chart5,
+            avatar1: avatar1,
+            avatar2: avatar2,
+            avatar3: avatar3,
+            avatar4: avatar4,
+            avatar5: avatar5,
+            avatar6: avatar6,
+            avatar7: avatar7,
+            avatar8: avatar8,
+            sidebar: sidebar,
+            sidebarForeground: sidebarForeground,
+            sidebarPrimary: sidebarPrimary,
+            sidebarPrimaryForeground: sidebarPrimaryForeground,
+            sidebarAccent: sidebarAccent,
+            sidebarAccentForeground: sidebarAccentForeground,
+            sidebarBorder: sidebarBorder,
+            sidebarRing: sidebarRing
+        )
+    }
 }
 
 extension OuroTheme {
@@ -136,6 +188,18 @@ extension OuroTheme {
     /// what text and lines are checked against. Everything else is kept.
     public func withBackground(light: Color, dark: Color) -> OuroTheme {
         OuroTheme(name: name, light: self.light.withBackground(light), dark: self.dark.withBackground(dark), radius: radius,
+                  extras: extras, heading: heading, controlRadius: controlRadius)
+    }
+
+    /// This theme on an app's own surfaces in dark mode, for an app whose dark is a colour rather than a gray. Light
+    /// mode and everything else are kept.
+    ///
+    /// ```swift
+    /// // Drift's dusk: sheets in deep plum, never gray.
+    /// static let dusk = OuroTokens.pearl.withDarkSurfaces(raised: plum, quiet: violet, line: haze)
+    /// ```
+    public func withDarkSurfaces(raised: Color, quiet: Color, line: Color) -> OuroTheme {
+        OuroTheme(name: name, light: light, dark: dark.withSurfaces(raised: raised, quiet: quiet, line: line), radius: radius,
                   extras: extras, heading: heading, controlRadius: controlRadius)
     }
 }

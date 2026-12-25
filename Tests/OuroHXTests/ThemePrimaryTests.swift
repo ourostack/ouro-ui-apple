@@ -61,4 +61,17 @@ import Testing
         }
         #expect(moved.name == base.name && moved.radius == base.radius && moved.heading == base.heading && moved.controlRadius == base.controlRadius)
     }
+
+    @Test(arguments: OuroThemeName.allCases)
+    func onlyTheSurfacesChangeAndOnlyInTheDark(theme: OuroThemeName) {
+        let base = OuroTokens.theme(theme), env = EnvironmentValues()
+        let moved = base.withDarkSurfaces(raised: .mint, quiet: .indigo, line: .brown)
+        #expect(Self.named(moved.light) == Self.named(base.light))
+        var expected = Self.named(base.dark)
+        for key in ["card", "popover"] { expected[key] = Color.mint.resolve(in: env) }
+        for key in ["secondary", "muted", "accent"] { expected[key] = Color.indigo.resolve(in: env) }
+        for key in ["border", "input"] { expected[key] = Color.brown.resolve(in: env) }
+        #expect(Self.named(moved.dark) == expected, "\(theme)")
+        #expect(moved.name == base.name && moved.radius == base.radius && moved.heading == base.heading && moved.controlRadius == base.controlRadius)
+    }
 }

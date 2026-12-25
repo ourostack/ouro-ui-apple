@@ -53,6 +53,13 @@
           ],
           "good" : "Once the keyboard is up, a button you can see or a drag down what you are reading puts it away.",
           "name" : "the keyboard has a way down"
+        },
+        {
+          "calls" : [
+            "feel.nothingOpensUnasked(for:ignoring:)"
+          ],
+          "good" : "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
+          "name" : "nothing opens unasked"
         }
       ],
       "id" : "intent",
@@ -187,6 +194,20 @@
           ],
           "good" : "What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across.",
           "name" : "a list reaches both sides"
+        },
+        {
+          "calls" : [
+            "FeelOutline.check(_:named:)"
+          ],
+          "good" : "Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant.",
+          "name" : "curves meet smoothly"
+        },
+        {
+          "calls" : [
+            "feel.sheetSitsEven()"
+          ],
+          "good" : "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
+          "name" : "a sheet sits even"
         }
       ],
       "id" : "canvas",

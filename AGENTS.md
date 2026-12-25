@@ -143,7 +143,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
 - **Principles and their checks** (the guide's tables, and `docs/ouro-feel/checks.json`, which ui.ouroboros.bot reads):
   - *your intent is the unit:* the way back (`feel.wayBack`), overlay dismissal (`feel.overlays`), tap landing
     (`feel.tapLanding`, `feel.osBaseline`), one action finishes the intent (`feel.finishesIntent`), a jump lands on
-    its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`);
+    its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`), nothing opens unasked
+    (`feel.nothingOpensUnasked`, straight after each launch);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights
     you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`);
@@ -152,7 +153,9 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     `feel.uncovered` for chrome over the text or under the status bar), viewport holds still (`feel.viewportHolds`, with
     `scrolling:` for a pager), chrome floats over content (`feel.chromeFloats`), what you asked for lands in clear
     view (`feel.landsInClearView`), a notice gets out of the way (`feel.noticeGivesWay`), words keep a margin from the
-    sides (`feel.wordsKeepMargin`), words are for people (`feel.wordsAreForPeople`);
+    sides (`feel.wordsKeepMargin`), words are for people (`feel.wordsAreForPeople`), curves meet smoothly
+    (`FeelOutline.check`, a unit test for each shape the app draws), a sheet sits even (`feel.sheetSitsEven`, which
+    `feel.look()` runs whenever a sheet is open);
   - *posture changes re-lay out in place:* content clears the fold (`feel.clearsTheFold`, on a fold the app declares
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and

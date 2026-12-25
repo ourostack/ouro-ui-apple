@@ -1147,6 +1147,30 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Each kind of thing that can open by itself, and a quiet launch.
+    func testNothingOpensUnasked() {
+        // The iOS question comes last: it stays up until it is answered, over whatever launches next.
+        for kind in ["sheet", "uikit", "cover", "alert", "dialog", "popover", "card", "permission"] {
+            both("unasked", ["-kind", kind], builds: [true]) { _, feel in (feel.nothingOpensUnasked(), nil) }
+        }
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.firstMatch
+        if question.exists { question.tap() }
+        both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
+    }
+
+    /// A sheet sits even, and one look at a screen with a sheet open checks it.
+    func testASheetSitsEven() {
+        both("sides") { app, feel in
+            XCTAssertEqual(feel.look().count, 4, "with nothing open there is no sheet to judge")
+            app.buttons["sides.open"].tap()
+            XCTAssertTrue(app.buttons["sides.save"].waitForExistence(timeout: 10))
+            let result = feel.look().last ?? feel.sheetSitsEven()
+            XCTAssertEqual(result.check, FeelCheck.sheetSitsEven.name)
+            XCTAssertNotNil(result.measures["right"], "the sheet's sides were not judged: \(result.text)")
+            return (result, nil)
+        }
+    }
+
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
     func testTheClockStaysReadable() {
         for bug in [true, false] {

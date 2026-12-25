@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 import OuroFeelCore
 import Testing
@@ -44,6 +45,54 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         // A control that small is still a control.
         let button = FeelElement(key: "thin", type: "button", frame: CGRect(x: 400, y: 90, width: 30, height: 3), scroll: nil)
         #expect(!check(button).passed)
+    }
+
+    /// A list's row whose frame reaches the screen's edge, with nothing drawn past its words, is not under the clock. Words
+    /// that run under it are, and so is a picture nobody could read.
+    @Test func aRowsEmptyEndUnderTheClockIsNotCovered() {
+        let chapter = CGRect(x: 20, y: 90, width: 440, height: 50), time = CGRect(x: 395, y: 85, width: 48, height: 18)
+        func blank(_ colour: (CGPoint) -> [UInt8]?) -> Bool {
+            FeelClear.nothingDrawn(of: chapter, under: clock.frame, parts: [time], colour: colour)
+        }
+        let white: [UInt8] = [255, 255, 255], ink: [UInt8] = [20, 20, 20]
+        #expect(blank { $0.x < 380 || time.contains($0) ? ink : white })
+        #expect(!blank { $0.x < 388 ? ink : white })
+        #expect(!blank { $0.x > 420 && $0.y > 120 ? ink : white })
+        #expect(!blank { _ in nil })
+        // A filled button is one flat colour too, and differs from the page above and below it.
+        #expect(!blank { chapter.contains($0) ? ink : white })
+        // iOS names the Wi-Fi symbol, not the battery's ring around it (Anyhoo's Contents, the iPhone Duo's cover, 2026-12-25).
+        let named = [CGRect(x: 399.7, y: 83, width: 37, height: 19.3), CGRect(x: 409, y: 123.3, width: 18.3, height: 13.3)]
+        func ringed(_ stray: CGRect = .null) -> Bool {
+            FeelClear.nothingDrawn(of: CGRect(x: 20, y: 87, width: 440, height: 50), under: CGRect(x: 399.7, y: 83, width: 37, height: 53.7), parts: named) {
+                let away = hypot($0.x - 418.2, $0.y - 130.5)
+                return (17...20.5).contains(away) || named[1].contains($0) || stray.contains($0) ? ink : white
+            }
+        }
+        #expect(ringed())
+        #expect(!ringed(CGRect(x: 380, y: 104, width: 40, height: 3)))
+        #expect(!ringed(CGRect(x: 380, y: 125, width: 15, height: 8)))
+        // Hidden whole behind the clock, with nothing drawn around it.
+        #expect(!FeelClear.nothingDrawn(of: time.insetBy(dx: 4, dy: 4), under: clock.frame, parts: [time]) { _ in white })
+    }
+
+    @Test func aTimeInThePictureIsAClock() {
+        for line in ["1:43", "13.05", "9:41 AM", " 12:00 ", "1:43 Chapter", "she rose 9:41 AM"] { #expect(FeelClear.holdsTime(line), "\(line)") }
+        for line in ["Chapter VII", "143", "at 1:43 she rose", "1:4", "42%"] { #expect(!FeelClear.holdsTime(line), "\(line)") }
+    }
+
+    /// A bar's edge is level; a sheet's round corner is lower the nearer the side it is read (Spoonjoy's Add a recipe on
+    /// the iPhone Duo's cover, 2026-12-24).
+    @Test func aSheetsRoundCornerIsNoBar() {
+        func down(_ edge: Int) -> [[UInt8]] { (0..<60).map { $0 < edge ? [200, 200, 195] : [253, 251, 245] } }
+        func passes(beside: [[UInt8]]) -> Bool {
+            var strip = FeelStrip(chrome: clock, top: 30, colours: down(18))
+            strip.beside = beside
+            return FeelClear.check(content: [row("Me", y: 200, width: 300)], chrome: [clock], strips: [strip], window: cover, pose: "closed").passed
+        }
+        #expect(!passes(beside: []))
+        #expect(!passes(beside: down(18)))
+        #expect(passes(beside: down(11)))
     }
 
     @Test func rowsBesideTheRailAndTheClockPass() {

@@ -491,7 +491,10 @@ extension OuroMessage where Footer == EmptyView {
 /// ```
 ///
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
-/// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears.
+/// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears in a
+/// row under the messages, never over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to
+/// both sides, under the bar's whole blur, keeps its words out of the safe area, and holds the navigation title in place.
+/// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
 /// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were.
 /// `announcement` is read to VoiceOver once, politely, when it changes to a new message from someone else (set it when
 /// a streamed reply finishes, never for history). Under Reduce Motion the jump does not animate.
@@ -501,10 +504,12 @@ public struct OuroMessageList<Content: View>: View {
     let jumpLabel: String
     let sent: AnyHashable?
     let content: Content
+    @State private var sides = EdgeInsets()
     @State private var atEnd = true
-    /// On its way to the end, from the call until the scroll stops or a person takes hold of it.
-    @State private var heading = false
-    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var still = true
+    @State private var arriving = false
+    @State private var spot = ScrollPosition(edge: .bottom)
+    private struct Place: Equatable { var atEnd: Bool, room: CGFloat, top: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -522,43 +527,50 @@ public struct OuroMessageList<Content: View>: View {
 
     public var body: some View {
         let palette = OuroMessagePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
-        ScrollViewReader { proxy in
+        VStack(spacing: 0) {
             ScrollView {
-                LazyVStack(spacing: 0) { content }
-                    .padding(.horizontal, 16)
+                // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
+                VStack(spacing: 0) { content }
+                    .padding(.leading, 16 + sides.leading)
+                    .padding(.trailing, 16 + sides.trailing)
                     .padding(.bottom, 16)
-                Color.clear.frame(height: 1).id("ouro.message-list.end")
             }
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top)
-            } action: { _, now in
-                atEnd = now
+            .ignoresSafeArea(.container, edges: .horizontal)
+            .defaultScrollAnchor(.bottom)
+            .scrollPosition($spot)
+            .scrollDismissesKeyboard(.immediately)
+            .onScrollPhaseChange { _, now in
+                still = now == .idle
+                if now == .tracking || now == .interacting { arriving = false }
+                guard still, arriving else { return }
+                // An answer that came on the way made the end further, and SwiftUI goes back to the old one as the row below folds.
+                if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
             }
-            // A scroll keeps the end it set out for until its spring stops, so what arrives before then needs a new one.
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in if heading { toEnd(proxy) } }
-            .onScrollPhaseChange { _, now in if now != .animating { heading = false } }
-            .overlay(alignment: .bottom) {
-                if !atEnd {
-                    Button { toEnd(proxy) } label: {
-                        // At the largest text the words would cover two lines of the message being read; VoiceOver still says them.
-                        Label { if !typeSize.isAccessibilitySize { Text(jumpLabel) } } icon: { Image(systemName: "arrow.down") }
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color(palette.jumpLabel))
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: OuroSidebarMetrics.rowHeight(.current))
-                            .background(Color(palette.jumpFill), in: Capsule(style: .continuous))
-                    }
-                    .accessibilityLabel(Text(jumpLabel))
-                    .buttonStyle(.ouroPress)
-                    .padding(.bottom, 12)
-                    .transition(OuroMotion.transition(.opacity.combined(with: .move(edge: .bottom)), reduceMotion: reduceMotion))
+            .onScrollGeometryChange(for: Place.self) { geometry in
+                Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
+            } action: { was, now in
+                // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
+                if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+            }
+            // A row of its own: floating, it covered the message being read.
+            if !atEnd {
+                Button { toEnd() } label: {
+                    Label(jumpLabel, systemImage: "arrow.down")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color(palette.jumpLabel))
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: OuroSidebarMetrics.rowHeight(.current))
+                        .background(Color(palette.jumpFill), in: Capsule(style: .continuous))
                 }
+                .buttonStyle(.ouroPress)
+                .padding(.vertical, 4)
+                .transition(.opacity)
             }
-            .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
-            .onChange(of: sent) { _, now in if now != nil { toEnd(proxy) } }
         }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
+        .modifier(OuroTitleStays())
+        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
+        .onChange(of: sent) { _, now in if now != nil { toEnd() } }
         .onChange(of: announcement) { _, text in
             if let text { OuroAnnounce.post(text, priority: .default) }
         }
@@ -566,9 +578,21 @@ public struct OuroMessageList<Content: View>: View {
         .accessibilityLabel(Text(label))
     }
 
-    private func toEnd(_ proxy: ScrollViewProxy) {
-        heading = true
-        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) }
+    private func toEnd() {
+        arriving = true
+        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { spot.scrollTo(edge: .bottom) }
+    }
+}
+
+/// iOS 27 hides the title on a small screen as a list scrolls. A chat scrolls itself at each message, so its title came
+/// and went (Housesitter, 2026-12-24).
+private struct OuroTitleStays: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS) && canImport(SwiftUICore, _version: 8.0.85)
+        if #available(iOS 27, *) { content.toolbarMinimizationBehavior(.never, for: .navigationBar) } else { content }
+        #else
+        content
+        #endif
     }
 }
 

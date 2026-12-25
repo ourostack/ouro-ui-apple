@@ -53,6 +53,8 @@ struct FixtureApp: App {
             case "landing": LandingPage()
             case "turn-film": TurnFilmPage()
             case "late": LatePage()
+            case "chat": ChatPage()
+            case "clock": ClockPage()
             default: NavPage()
             }
         }

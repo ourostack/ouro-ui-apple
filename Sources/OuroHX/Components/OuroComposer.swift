@@ -49,6 +49,8 @@ public enum OuroComposerMetrics {
     public static let sendLabel = "Send"
     public static let stopLabel = "Stop"
     public static let defaultPlaceholder = "Message"
+    /// The button that puts the keyboard away, shown while the person is typing on a phone or tablet.
+    public static let hideKeyboardLabel = "Hide keyboard"
     /// How many lines the text grows to before it scrolls.
     public static let maxLines = 8
     /// The Send button's drawn size, inside a touch target of 44 points.
@@ -94,7 +96,7 @@ public enum OuroComposerMetrics {
 /// ```
 ///
 /// Return sends and Shift+Return starts a new line (`sendOn: .modEnter` sends on Command+Return instead); on a
-/// software keyboard Return starts a line and the Send button sends. A press anywhere in the frame puts the caret in
+/// software keyboard Return starts a line, the Send button sends and Hide keyboard puts the keyboard away. A press anywhere in the frame puts the caret in
 /// the text. While a reply is being written (`isResponding` with `onStop`) Send becomes Stop. `sendDisabledReason`
 /// turns sending off and says why, to VoiceOver as Send's hint, while the person can still write. The buttons are 44
 /// points to touch, and the frame's corners are continuous.
@@ -169,6 +171,20 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
                         return .handled
                     }
                     .accessibilityHint(Text(sendOn == .enter ? "Return sends. Shift Return starts a new line." : "Command Return sends."))
+                #if os(iOS)
+                if focused {
+                    Button { focused = false } label: {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .font(.body)
+                            .dynamicTypeSize(...OuroComposerMetrics.largestSymbol)
+                            .foregroundStyle(Color(palette.placeholder))
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.ouroPress)
+                    .accessibilityLabel(Text(OuroComposerMetrics.hideKeyboardLabel))
+                }
+                #endif
                 button(palette)
             }
             if let reason = sendDisabledReason {

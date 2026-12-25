@@ -130,6 +130,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | one action finishes the intent | A tap that starts slow work (a download, a load, a sign-in) finishes what you asked for when the work is done; you never tap it twice. | `feel.finishesIntent(_:opens:within:quiet:)`, `feel.finishesIntent(_:named:within:quiet:done:)` |
 | a jump lands on its own, on time | A jump (a contents entry, a search hit, a scrubber drop) lands on its target within its budget, with no further tap. | `feel.landsOnItsOwn(_:on:budget:within:nudge:)`, `feel.landsOnItsOwn(named:budget:within:nudge:jump:landed:)` |
 | every target is big enough to hit | Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim. | `feel.targetsBigEnough(minimum:ignoring:poses:)` |
+| the keyboard has a way down | Once the keyboard is up, a button you can see or a drag down what you are reading puts it away. | `feel.keyboardHasAWayDown(in:)` |
 
 ### The way back
 
@@ -447,6 +448,8 @@ covered or crowded out by chrome.
 | words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(on:ignoring:poses:)` |
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
+| a list stays filled | A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes. | `feel.listStaysFilled(_:for:during:)` |
+| a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 
 ### Inside the window
 
@@ -730,6 +733,27 @@ feel.expect(feel.sentWordsShow("Train is late again"))
 From Tandem, 2026-11-25: the list made room for a long message and drew nothing in it. The fixture's `sent` page does that
 in its bug build (`testWhatYouSendShows`).
 
+### A chat, with the keyboard up
+
+Run these on every chat, on the smallest screen it ships to (a folded iPhone Duo), with a conversation longer than the
+screen. Name the list by its identifier or its VoiceOver label.
+
+```swift
+feel.expect(feel.listStaysFilled("Conversation", for: 4))      // as it opens
+feel.expect(feel.listReachesTheSides("Conversation"))
+app.textFields["Message"].tap()
+feel.expect(feel.keyboardHasAWayDown(in: "Conversation"))
+app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+feel.expect(feel.clearOfChrome())                              // nothing floats over the message you scrolled to
+```
+
+"A list stays filled" fails when no row is in view for half a second, or when the list rests with more than a quarter of
+its height empty under its last row while there are rows above. A short list with room to spare passes. "A list reaches
+both sides" excuses a list with something drawn beside it, such as a column. Both are iOS only.
+
+From Ari's recordings of Housesitter's chat on a folded iPhone Duo, 2026-12-24. The fixture's `chat` page has Ouro HX
+1.18's list in its bug build (`testAChatReadsWellWithTheKeyboardUp`).
+
 ## Posture changes re-lay out in place
 
 When the device turns, folds or unfolds, the screen lays out as if it had launched that way: nothing lingers from the
@@ -808,6 +832,24 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | flicker | Each thing changes once on its way to where it ends; nothing flips back and forth before it settles. With no input, nothing changes at all. | `film.flickers(of:within:changes:)`; for the whole screen, `feel.screenFilm(...).flickers(within:states:)`; with no input, `feel.stillWhileIdle(for:watch:poses:)` |
 | hitches (a measure) | Motion runs at the display's pace with no visible stall. | `FeelHitches.analyze(timestamps:refresh:)`, `film.hitches()`, `feel.measureHitches(in:)` |
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
+| the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
+
+### The clock stays readable
+
+Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
+a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
+readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
+be taken while the page moved, the result is "could not check".
+
+```swift
+feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another
+```
+
+From Ari's recording of Poopalz on a folded iPhone Duo, 2026-12-24: the clock turned black on the app's brown. iOS's
+scroll edge effect picks the clock's colour from the rows passing behind, not from what an app paints over them. An app
+that paints its own colour there hides the effect with `.scrollEdgeEffectHidden(true, for: .top)`: on a shut Duo
+simulator (iOS 27.2) the clock then never changed, and with the effect left on it went black in every run
+([probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/51693245331)).
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 

@@ -1057,6 +1057,54 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A long chat with the keyboard up, as Ari used it (2026-12-24): it stays filled as it opens and after a jump, reaches
+    /// both sides, nothing floats over the message being read, and the keyboard can be put away.
+    func testAChatReadsWellWithTheKeyboardUp() throws {
+        let (_, blank) = launch("chat", bug: true, ["-cached", "60", "-blank", "1"])
+        let rested = blank.listStaysFilled("Conversation", for: 4)
+        blank.record(rested, name: "chat-blank-bug")
+        XCTAssertFalse(rested.detections.isEmpty, rested.text)
+        for bug in [true, false] {
+            let (app, feel) = launch("chat", bug: bug, ["-typing", "1"]), list = "Conversation"
+            _ = app.buttons["Close"].waitForExistence(timeout: 10)
+            func judge(_ result: FeelResult, _ name: String, catches: Bool) {
+                feel.record(result, name: "chat-\(name)-\(bug ? "bug" : "fixed")")
+                if bug, catches { XCTAssertFalse(result.detections.isEmpty, result.text) }
+                if !bug { XCTAssertTrue(result.passed, result.text) }
+            }
+            judge(feel.listStaysFilled(list, for: 4), "opens", catches: false)
+            let jump = app.buttons["Jump to latest"]
+            XCTAssertFalse(jump.exists, "the chat didn't open at its newest message")
+            judge(feel.listReachesTheSides(list), "sides", catches: true)
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "(label == 'Message' OR placeholderValue == 'Message') AND elementType IN {49, 52}")).firstMatch
+            box.tap()
+            try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no software keyboard on this simulator")
+            judge(feel.listStaysFilled(list), "keyboard-up", catches: false)
+            if !bug { XCTAssertTrue(app.staticTexts["Chat"].exists, "the chat lost its title") }
+            if !bug { XCTAssertFalse(jump.exists, "the keyboard pushed the end of the chat out of view") }
+            judge(feel.keyboardHasAWayDown(in: list), "keyboard-down", catches: true)
+            // On the messages above the box: lower down is the keyboard, which reads a swipe as a word.
+            let page = app.windows.firstMatch, x = box.frame.midX, bottom = box.frame.minY - 20
+            func at(_ y: CGFloat) -> XCUICoordinate { page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+            at(bottom - 90).press(forDuration: 0.02, thenDragTo: at(bottom))
+            XCTAssertTrue(jump.waitForExistence(timeout: 5), "scrolled up, the chat offers no way back to the end")
+            judge(feel.clearOfChrome(), "reading", catches: true)
+            judge(feel.listStaysFilled(list) { jump.tap() }, "jumped", catches: false)
+            XCTAssertTrue(jump.waitForNonExistence(timeout: 5), "Jump to latest stopped short of the end")
+        }
+    }
+
+    /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
+    func testTheClockStaysReadable() {
+        for bug in [true, false] {
+            let (app, feel) = launch("clock", bug: bug)
+            _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
+            let result = feel.clockStaysReadable(swipes: 6)
+            feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
+            if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
+        }
+    }
+
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
     /// page on the way; the fixed jump shows a plain veil, then the target.
     func testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump() {

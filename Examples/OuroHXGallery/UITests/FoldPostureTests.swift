@@ -63,7 +63,7 @@ final class FoldPostureTests: XCTestCase {
         for pose in [OuroDuoHinge.Posture.open, .partiallyOpen] {
             try hinge.set(pose)
             let app = launch("sheet", ["-foldSheet", "chat"])
-            let last = app.buttons["Remove from this phone"].firstMatch
+            let last = app.staticTexts["fold.chat.last"].firstMatch
             let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
             XCTAssertTrue(box.waitForExistence(timeout: 10), "\(pose): the chat did not open")
             func check(_ when: String) {

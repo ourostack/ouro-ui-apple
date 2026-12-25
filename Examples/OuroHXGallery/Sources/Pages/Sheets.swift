@@ -27,7 +27,7 @@ struct SheetsPage: View {
     // `-foldSheet 1` opens a sheet of the app's own design at launch (`.ouroFoldSheet`), for FoldPostureTests on an
     // iPhone Duo. Nothing on the page opens it, so the page reads the same without the flag. Kept: with `-foldLayouts 1`
     // the gallery builds this page again as the Duo opens and shuts, and the sheet stays open. `-foldSheet chat` opens
-    // the Chat page in it.
+    // a chat in it.
     @OuroKeptState private var own = UserDefaults.standard.string(forKey: "foldSheet") != nil
     @Environment(\.ouroToast) private var toast
 
@@ -61,7 +61,7 @@ struct SheetsPage: View {
         }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
         .ouroFoldSheet(isPresented: $own) {
-            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { ChatPage() } else { OwnSheet().presentationDetents([.medium]) }
+            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents([.medium]) }
         }
         // A sheet with a field that takes focus, the keyboard up: with it, at the largest sizes, the words above scroll
         // and the action keeps its height.
@@ -159,6 +159,30 @@ private struct CookbookRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(picked == name ? .isSelected : [])
+    }
+}
+
+/// A chat in `.ouroFoldSheet`, its message box over the list's bottom edge in a navigation stack, as Housesitter's is:
+/// only so did the keyboard hide the last message (a stacked message box, as on the Chat page, never did).
+private struct OwnChat: View {
+    @State private var draft = ""
+
+    var body: some View {
+        NavigationStack {
+            OuroMessageList("Conversation") {
+                ForEach(1...40, id: \.self) { i in
+                    OuroMessage(role: i % 3 == 0 ? .user : .assistant, name: "Ouro") {
+                        Text(verbatim: "Message \(i). " + String(repeating: "The dough is resting. ", count: i * 7 % 12))
+                            .accessibilityIdentifier(i == 40 ? "fold.chat.last" : "")
+                    }
+                }
+            }
+            .safeAreaInset(edge: .bottom) { OuroComposer("Message Ouro", text: $draft) { _ in draft = "" }.padding(12) }
+            .navigationTitle("Chat")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
     }
 }
 

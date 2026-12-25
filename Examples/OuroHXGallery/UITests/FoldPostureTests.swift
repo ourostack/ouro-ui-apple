@@ -101,7 +101,7 @@ final class FoldPostureTests: XCTestCase {
                 box.typeText("tell me in full")
                 app.buttons["Send"].firstMatch.tap()
                 sleep(UInt32(wait + 4))
-                let answer = app.staticTexts["fold.chat.more.\(turn * 2 + 1)"].firstMatch
+                let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'That is the end.' AND elementType == 48")).allElementsBoundByIndex.last ?? app.staticTexts["none"]
                 let jump = app.buttons["Jump to latest"].exists
                 let good = answer.exists && answer.frame.maxY <= box.frame.minY + 2 && !jump
                 if !good { short += 1 }

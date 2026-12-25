@@ -167,18 +167,27 @@ private struct CookbookRow: View {
 private struct OwnChat: View {
     @State private var draft = ""
     @State private var more: [String] = []
+    @State private var waiting: String?
+    @State private var working = false
     @State private var sent: Int?
     private let wait = UserDefaults.standard.double(forKey: "chatAnswer")
 
     private func send(_ words: String) {
         draft = ""
         OuroListTrace.log("SEND \(more.count)")
-        more.append(words)
+        waiting = words
         sent = more.count
         Task {
+            try? await Task.sleep(for: .seconds(0.3))
+            OuroListTrace.log("TAKEN")
+            more.append(words)
+            waiting = nil
+            sent = nil
+            working = true
             try? await Task.sleep(for: .seconds(wait))
             OuroListTrace.log("ANSWER \(more.count)")
-            more.append("Here is all of it. " + String(repeating: "The dough is resting and the oven is warm. ", count: 14))
+            more.append("Here is **all** of it.\n\n- The oven is warm.\n- The tin is lined.\n\n" + String(repeating: "The dough is resting and the oven is warm. ", count: 14) + "\n\nThat is the end.")
+            working = false
         }
     }
 
@@ -192,10 +201,14 @@ private struct OwnChat: View {
                     }
                 }
                 ForEach(Array(more.enumerated()), id: \.offset) { row in
-                    OuroMessage(role: row.offset % 2 == 0 ? .user : .assistant, name: "Ouro") {
-                        Text(verbatim: row.element).accessibilityIdentifier("fold.chat.more.\(row.offset)")
+                    if row.offset % 2 == 0 {
+                        OuroMessage(role: .user) { Text(verbatim: row.element) } footer: { Text(working ? "Not read yet" : "Read").font(.footnote) }
+                    } else {
+                        OuroMessage(role: .assistant, name: "Ouro") { OuroMarkdown(row.element) }
                     }
                 }
+                if let waiting { OuroMessage(role: .user) { Text(waiting) }.pending(true) }
+                if working { OuroMessage(role: .assistant, name: "Ouro", streaming: true) { Text("Has your message and is working on it").font(.subheadline) } }
             }
             .safeAreaInset(edge: .bottom) { OuroComposer("Message Ouro", text: $draft) { _ in send(draft) }.padding(12) }
             .navigationTitle("Chat")

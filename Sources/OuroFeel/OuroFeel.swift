@@ -268,7 +268,13 @@ public struct OuroFeel {
     /// A point in app coordinates.
     /// A point in `target`'s coordinates (the app under test unless given; the OS baseline taps Settings).
     func point(_ x: CGFloat, _ y: CGFloat, in target: XCUIApplication? = nil) -> XCUICoordinate {
-        (target ?? app).coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+        #if os(macOS)
+        // A Mac app has no finite frame of its own, so measure from its window, whose frame is on the screen.
+        let window = (target ?? app).windows.firstMatch, origin = window.frame.origin
+        return window.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x - origin.x, dy: y - origin.y))
+        #else
+        return (target ?? app).coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+        #endif
     }
 
     // MARK: Inside the window

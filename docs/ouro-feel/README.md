@@ -140,7 +140,8 @@ a gesture (an edge swipe, else a swipe down) that returns. It also checks each r
 the window (`alsoInsideWindow: false` turns that off).
 
 Flags: `from:` entry points (`.launch`, `.tab("Kitchen")`, or `FeelEntry("name") { app in … }`, whose screen the walk
-waits up to 5 s for, since a busy machine can hold a tap that long); `follow:` what it
+waits for, up to `readyTimeout`, since a busy machine can hold a tap for seconds; one that never leaves the launch screen is
+reported as not checked, so start from `.launch` for the screen the app launches on); `follow:` what it
 may tap (cells and links by default; `FeelFollow(types: [.cell, .link, .button])` reaches sheets and covers too;
 `FeelFollow(types: [], prefixes: ["recipe."])` for only your own identifiers). It never taps a back control, a menu
 button (a SwiftUI `Menu` shows up as a plain button, so the walk taps it and checks the menu as an overlay), anything inside a tab bar, segmented control, picker or menu (they switch what a screen shows), or one whose
@@ -1209,7 +1210,10 @@ the reader's own ready probe had passed (`settled()` fails the test otherwise). 
 covered content failed. The log withholds the check's own text, so that it found no text in `reader.page` is
 unverified here (it was reported to us as "no content was on screen"), and that the page's words were not yet in the
 snapshot is inference.
-Only iOS is proved on the fixture; macOS is unverified.
+Only iOS is proved on the fixture. On a Mac, `viewportHolds` and `chromeFloats` are proved on one app, Ouro MD: its
+current build passes both, a page wider than its window fails the first, and an older release whose toolbar took room
+from the page fails the second. They scroll there instead of dragging, because a drag selects text. The other checks are
+unverified on macOS.
 
 ## Proof
 

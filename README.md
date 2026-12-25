@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.18.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.19.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -381,10 +381,10 @@ every public declaration, not starting with an underscore, in the library produc
 it, or raise the toolchain it needs. Not covered: the executables' output, the gallery, snapshots and what the
 components look like, which follow the design and may change in any release.
 
-Every pull request runs `scripts/api-break.sh`, which compares the API with the last release tag through
+`main` runs `scripts/api-break.sh` before any release, and so does the full CI on a branch. It compares the API with the
+last release tag through
 [`swift package diagnose-api-breaking-changes`](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/PackageManagerDocs/Documentation.docc/Package/PackageDiagnoseAPIBreakingChange.md).
-From 0.9.0 a break fails it, unless the pull request's title starts `Breaking:`; before that it is reported in the
-run's summary.
+A break fails it, unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
 
 ## CI
 

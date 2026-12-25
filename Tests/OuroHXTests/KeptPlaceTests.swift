@@ -636,7 +636,10 @@ import AppKit
         try await settle(window, for: 0.4)
         if let leaves {
             form.wantsFocus = false
-            try await settle(window, for: leaves)
+            while form.focused { try await settle(window, for: 0.02) }
+            // By the clock: on a slow Mac, 0.2 s of short waits took longer than the 0.5 s a field still counts for.
+            let left = ContinuousClock.now
+            while left.duration(to: .now) < .seconds(leaves) { try await settle(window, for: 0.02) }
         }
         window.setContentSize(CGSize(width: swaps ? 600 : 400, height: 300))
         if swaps { form.wide = true }

@@ -108,7 +108,7 @@ if [ "$got" -eq 3 ] && grep -q two "$work/busy.log" && ! grep -q "wrote nothing"
   echo "ok: a command that finishes keeps its status and output"
 else echo "FAIL: a command that finishes (status $got)"; failures=$((failures + 1)); fi
 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 3 "$work/stall.log" sh -c 'sleep 8; echo done' & watch=$!
-sleep 1; kill -STOP "$watch"; sleep 5; kill -CONT "$watch"; wait "$watch"; got=$?
+sleep 1.5; kill -STOP "$watch"; sleep 5; kill -CONT "$watch"; wait "$watch"; got=$?
 if [ "$got" -eq 0 ] && grep -q "the Mac stalled: a 1 s wait took" "$work/stall.log" && grep -q done "$work/stall.log"; then
   echo "ok: a watch that was held up says so, and doesn't blame the command"
 else echo "FAIL: a watch that was held up (status $got)"; cat "$work/stall.log"; failures=$((failures + 1)); fi

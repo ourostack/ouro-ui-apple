@@ -122,7 +122,7 @@ extension OuroFeel {
         var avoid: [CGRect] = [], buttons: [CGRect] = [], counts: [String: Int] = [:]
         var unnamed: [String: Int] = [:]
         func walk(_ node: any XCUIElementSnapshot, in index: Int, cell: CGRect?) {
-            let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
+            let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             let enabled = node.isEnabled
             if type == .keyboard { return }
             if Self.dragAvoid.contains(type) { avoid.append(frame) }
@@ -165,7 +165,12 @@ extension OuroFeel {
             }
             for child in node.children { walk(child, in: current, cell: cell) }
         }
+        #if os(macOS)
+        // A Mac app's menus are its children too, beside its windows, and are not in the window being judged.
+        for child in root.children where child.elementType == .window { walk(child, in: 0, cell: nil) }
+        #else
         walk(root, in: 0, cell: nil)
+        #endif
         // Guess each undeclared scroll view's axes from its content, its nested viewports included.
         for i in nodes.indices where i > 0 && nodes[i].read.inferred {
             let r = nodes[i].read
@@ -222,12 +227,14 @@ extension OuroFeel {
     }
 
     func anchorFrame(_ a: ViewportAnchor) -> CGRect? {
-        let predicate = a.byIdentifier ? NSPredicate(format: "identifier == %@", a.query) : NSPredicate(format: "label == %@", a.query)
+        // A Mac's text has its words in its value, not its label.
+        let predicate = a.byIdentifier ? NSPredicate(format: "identifier == %@", a.query)
+            : NSPredicate(format: "label == %@ OR value == %@", a.query, a.query)
         return (try? app.descendants(matching: a.type).matching(predicate).firstMatch.snapshot())?.frame
     }
 
-    /// Drags from `from` to `to`, slowly with a hold, reading the anchors every tenth of a second while the finger is
-    /// down (XCUITest's drag keeps the main run loop turning) and once more after it lifts.
+    /// Drags from `from` to `to`, slowly with a hold (on a Mac, scrolls that far), reading the anchors every tenth of a
+    /// second while the finger is down (XCUITest's drag keeps the main run loop turning) and once more after it lifts.
     func drag(_ viewport: String, axis: FeelAxis, from: XCUICoordinate, to: XCUICoordinate, anchors: [ViewportAnchor]) -> FeelDrag {
         var start: [String: CGRect] = [:]
         for a in anchors { start[a.key] = anchorFrame(a) }
@@ -244,7 +251,16 @@ extension OuroFeel {
             }
         }
         RunLoop.main.add(timer, forMode: .common)
+        #if os(macOS)
+        // On a Mac a drag selects text; two fingers on the trackpad pan. Scroll the same distance in steps.
+        let steps: CGFloat = 8, by = CGVector(dx: to.screenPoint.x - from.screenPoint.x, dy: to.screenPoint.y - from.screenPoint.y)
+        for _ in 0..<Int(steps) {
+            from.scroll(byDeltaX: by.dx / steps, deltaY: by.dy / steps)
+            pause(0.12)
+        }
+        #else
         from.press(forDuration: 0.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.6)
+        #endif
         timer.invalidate()
         pause(0.8)
         var after: [String: CGRect] = [:]
@@ -304,9 +320,14 @@ extension OuroFeel {
             let first = endMark(rest.content)
             var last = first, steady = 0
             for _ in 0..<15 where !visible.isNull {
+                #if os(macOS)
+                // A Mac's drag selects text, so the trackpad brings the end on screen, a few pages at a time.
+                point(visible.midX, visible.midY).scroll(byDeltaX: 0, deltaY: -visible.height * 3)
+                #else
                 point(visible.midX, visible.minY + visible.height * 0.75)
                     .press(forDuration: 0.05, thenDragTo: point(visible.midX, visible.minY + visible.height * 0.15),
                            withVelocity: .fast, thenHoldForDuration: 0)
+                #endif
                 pause(0.6)
                 let now = endMark(floatRead(chrome, over: key, content: content).content)
                 steady = now == last ? steady + 1 : 0
@@ -336,7 +357,7 @@ extension OuroFeel {
         var bars: [String: FeelElement] = [:]
         var best: (any XCUIElementSnapshot)?
         func find(_ node: any XCUIElementSnapshot) {
-            let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
+            let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             let name = chromeKeys.contains(identifier) ? identifier : chromeKeys.contains(label) ? label : nil
             if let name, bars[name] == nil { bars[name] = FeelElement(key: name, type: Self.kind(type), frame: frame) }
             if let key {
@@ -352,7 +373,7 @@ extension OuroFeel {
         guard let best else { return (window, nil, Array(bars.values), []) }
         var items: [FeelElement] = []
         func collect(_ node: any XCUIElementSnapshot) {
-            let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
+            let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             if chromeKeys.contains(identifier) || chromeKeys.contains(label) { return }
             let wanted = contentKeys.isEmpty ? (type == .staticText || type == .image) && !label.isEmpty
                 : contentKeys.contains(identifier) || contentKeys.contains(label)

@@ -106,6 +106,14 @@ if [ "$got" -eq 3 ] && grep -q two "$work/busy.log" && ! grep -q "wrote nothing"
   echo "ok: a command that finishes keeps its status and output"
 else echo "FAIL: a command that finishes (status $got)"; failures=$((failures + 1)); fi
 
+# The watch samples the app that stopped answering, not the test runner or iOS's own apps, and once for each time (#477).
+mkdir -p "$work/stuck"
+printf '#!/bin/sh\nprintf "11\\t0\\tUIKitApplication:com.a.app[1]\\n12\\t0\\tUIKitApplication:com.a.xctrunner[1]\\n13\\t0\\tUIKitApplication:com.apple.b[1]\\n14\\t0\\tcom.a.daemon\\n"\n' > "$work/stuck/xcrun"
+printf '#!/bin/sh\necho "sampled $1"\n' > "$work/stuck/sample"; chmod +x "$work/stuck/xcrun" "$work/stuck/sample"
+PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 9 "$work/stuck.log" sh -c 'echo "process main thread busy for 30.0s"; sleep 4'
+if [ "$(cat "$work"/stuck-stuck-*.txt | grep sampled)" = "sampled 11" ]; then echo "ok: an app that stops answering is sampled once"
+else echo "FAIL: an app that stops answering is sampled once"; failures=$((failures + 1)); fi
+
 # phone <what> <expected: pass|fail|fresh> <first go: exit, log> <second go: exit, log>: the step feel-phones.yml runs its
 # tests in, with a pretend xcodebuild that says each go's log in turn. `fresh` is a pass that asks for a fresh runner.
 awk '/^        run: \|/ { on = 1; body = ""; next } on && /[^ ]/ && !/^          / { if (body ~ /set_aside 2/) printf "%s", body; on = 0 } on { body = body substr($0, 11) "\n" }' \

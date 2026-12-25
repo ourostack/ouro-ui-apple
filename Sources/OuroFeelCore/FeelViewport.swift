@@ -147,6 +147,20 @@ public enum FeelViewport {
             inferred: viewport.inferred)
     }
 
+    /// Where a drag along `axis` runs in `visible`: the first of five lines whose two ends are `clear`. A drag that
+    /// starts and ends on one button presses it, and a sheet that opens can show the same words somewhere else, which
+    /// reads as a pan (Poopalz's Me, 2026-12-25), so a line on one button is taken only when every clear line is.
+    public static func dragLine(across visible: CGRect, axis: FeelAxis, buttons: [CGRect],
+                                clear: (CGPoint) -> Bool) -> (CGPoint, CGPoint)? {
+        let lines = [0.5, 0.35, 0.65, 0.25, 0.75].map { (share: CGFloat) -> (CGPoint, CGPoint) in
+            func at(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+                CGPoint(x: visible.minX + visible.width * x, y: visible.minY + visible.height * y)
+            }
+            return axis == .horizontal ? (at(0.75, share), at(0.3, share)) : (at(share, 0.7), at(share, 0.3))
+        }.filter { clear($0.0) && clear($0.1) }
+        return lines.first { a, b in !buttons.contains { $0.contains(a) && $0.contains(b) } } ?? lines.first
+    }
+
     /// Whether the drag changed what is on screen (a page turn, a new screen) rather than moving it: most of what it
     /// watched was gone once the finger lifted.
     public static func changedScreen(_ drag: FeelDrag) -> Bool {

@@ -1,0 +1,22 @@
+name: Probe a jump back after a send (throwaway)
+on: { push: { branches: [probe/chat-jump-back] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          set +e
+          L=Sources/OuroHX/Components/OuroMessage.swift
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; grep -E "error:|✘|✔ Test run" "$2" | cut -c1-300 | head -60 | tee -a "$GITHUB_STEP_SUMMARY"; }
+          swift test --filter "MessageListEndTests|ChatSurface" > fixed.log 2>&1; say "FIXED exit $?" fixed.log
+          # The test file names OuroWayToEnd, which the older lists lack: give them the type, unused, so they build.
+          sed -n '/^struct OuroWayToEnd/,/^}/p' $L > way.txt
+          for old in origin/main v1.19.0; do
+            { git show "$old:$L"; cat way.txt; } > old.swift; cp old.swift $L
+            swift test --filter "aJumpBack|anAnswerComesIntoView" > old.log 2>&1; say "$old exit $?" old.log
+          done
+          exit 0

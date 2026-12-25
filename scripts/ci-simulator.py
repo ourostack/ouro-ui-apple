@@ -24,8 +24,11 @@ runner (scripts/ci-broken-runner.sh).
 Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, inside a
 16-minute step limit; an iPad has a fourth device type to try, so 1020 s, inside 18 minutes.
 """
+import contextlib
+import io
 import json
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -51,6 +54,19 @@ def devices(family=None):
     return FAMILIES[family]
 CREATE_LIMIT = 90
 LIST_LIMIT = 120
+# On a virtual machine the push daemon can't get the certificate it needs, so it retries without a pause. Without it a
+# simulator logged about 13,000 lines a minute instead of 130,000 (run 51303712133). No push can arrive there either way.
+PUSH_DAEMON = "com.apple.apsd"
+# What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk looks at any of it. Never put a job
+# here that a test needs: SpringBoard, usernotificationsd, testmanagerd.
+FIRST_BOOT_JOBS = ["com.apple." + job for job in """PosterBoard chronod knowledgeconstructiond amsengagementd mediaanalysisd
+    mediaanalysisd.service photoanalysisd searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd
+    suggestd siriactionsd siriknowledged contacts.postersyncd assetsd.nebulad cloudphotod managedassetsd homed weatherd triald
+    icloudmailagent ScreenTimeAgent gamed intelligenceplatformd modelmanagerd newsd familycircled findmy.findmylocated remindd
+    assistantd fitcore ap.adprivacyd financed SafariBookmarksSyncAgent FamilyControlsAgent email.maild navd intelligencetasksd parsecd
+    ClipServices.clipserviced GameController.gamecontrollerd jetpackassetd nanotimekitcompaniond videosubscriptionsd siriinferenced
+    Safari.passwordbreachd ap.promotedcontentd modelcatalogd wcd sirittsd imautomatichistorydeletionagent avatarsd fileindexerd
+    Safari.SafeBrowsing.Service geoanalyticsd generativeexperiencesd voicebankingd""".split()]
 
 
 def state_dir():
@@ -89,6 +105,60 @@ def quietly(*args):
 def alone_on_this_mac(environ=os.environ):
     """Whether this is a GitHub-hosted runner, which one job has to itself. A self-hosted runner's Mac is shared."""
     return environ.get("GITHUB_ACTIONS") == "true" and environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+
+
+def ask(udid, *what, limit=120):
+    """A command inside the simulator: its output, or None when it failed or gave no answer in time."""
+    try:
+        done = subprocess.run(["xcrun", "simctl", "spawn", udid, *what], capture_output=True, text=True, timeout=limit, stdin=subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def job_files(udid):
+    """{job: its launchd file in this simulator's iOS}. PosterBoard, for one, has none."""
+    files = {}
+    try:
+        root = simctl("getenv", udid, "IPHONE_SIMULATOR_ROOT").stdout.strip()
+    except subprocess.TimeoutExpired:
+        root = ""
+    for kind in ("LaunchDaemons", "LaunchAgents") if root else ():
+        for path in sorted(Path(root, "System/Library", kind).glob("*.plist")):
+            try:
+                files[plistlib.loads(path.read_bytes()).get("Label")] = str(path)
+            except Exception:
+                continue  # one unreadable file is one job left running
+    return files
+
+
+def quiet(label, udid, wanted, ask=ask, files=job_files, clock=time.monotonic):
+    """Removes background jobs from a new simulator. For a hosted runner only: nobody else uses that Mac, and it is thrown away.
+    `simctl boot --disabledJob` is accepted and does nothing. One bootout takes every job with a file at once, where removing
+    them one by one takes seconds each. Its exit code says nothing (113 with every job gone), so launchd's own list decides.
+    A job that stays costs time, not the run."""
+    start, known = clock(), files(udid)
+
+    def running():
+        listed = ask(udid, "launchctl", "list")
+        return None if listed is None else {line.split("\t")[-1] for line in listed.splitlines()} & set(wanted)
+
+    before = running()
+    paths = [known[job] for job in wanted if job in known]
+    if paths:
+        ask(udid, "launchctl", "bootout", "system", *paths)
+    left = running()
+    for job in sorted(left if left is not None else [job for job in wanted if job not in known]):
+        ask(udid, "launchctl", "remove", job, limit=30)
+    left = running() if left is None or left else left
+    said = "launchd gave no list, so nobody knows which jobs run" if left is None else f"still running: {', '.join(sorted(left)) or 'none'}"
+    if PUSH_DAEMON not in wanted:
+        daemon = "kept"
+    elif left is None or before is None:
+        daemon = "unknown, since launchd gave no list"
+    else:
+        daemon = "still running" if PUSH_DAEMON in left else "removed" if PUSH_DAEMON in before else "not found, so not removed"
+    print(f"{label}: removed background jobs in {clock() - start:.0f} s; {said}; push daemon: {daemon}", flush=True)
 
 
 def list_runtimes(run=simctl):
@@ -154,6 +224,13 @@ def describe(code, limit):
     return f"no boot within {limit} s" if code is None else f"bootstatus exited {code}"
 
 
+def booted(udid):
+    print(f"{udid} booted", flush=True)
+    if alone_on_this_mac():
+        quiet(udid, udid, [PUSH_DAEMON])
+    return 0
+
+
 def main(argv):
     if argv == ["--selftest"]:
         return selftest()
@@ -167,8 +244,7 @@ def main(argv):
         udid = os.environ["UDID"]
         code = wait_boot(udid, limit)
         if code == 0:
-            print(f"{udid} booted")
-            return 0
+            return booted(udid)
         tail = (state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:]
         print(f"::warning title=Infrastructure retry::Simulator {udid}: {describe(code, limit)}. Deleting it and booting a fresh one (spoonjoy-apple#218).")
         print(tail)
@@ -179,13 +255,59 @@ def main(argv):
         boot(udid)
         code = wait_boot(udid, limit)
         if code == 0:
-            print(f"{udid} booted")
-            return 0
+            return booted(udid)
         print((state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:])
         print(f"::error title=Simulator did not boot::A fresh simulator also failed: {describe(code, limit)}. No app code ran.")
         return 1
     print(__doc__, file=sys.stderr)
     return 2
+
+
+def check_quiet():
+    """Every job asked for goes, one that stays is named, and `wait` removes the push daemon on a hosted runner alone."""
+    asked, up = [], set(FIRST_BOOT_JOBS) | {PUSH_DAEMON, "com.apple.SpringBoard"}
+    files = {job: f"/x/{job}.plist" for job in up if job != "com.apple.PosterBoard"}
+
+    def phone(udid, *what, limit=0, stuck=()):
+        asked.append(what)
+        if what[1] == "list":
+            return "PID\tStatus\tLabel\n" + "".join(f"-\t0\t{job}\n" for job in up)
+        gone = {what[2]} if what[1] == "remove" else {job for job, path in files.items() if path in what}
+        up.difference_update(gone - set(stuck))
+        return None  # as the real bootout: an error, with the jobs gone
+
+    def said(keep=(), **more):
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            quiet("A", "a", [job for job in [PUSH_DAEMON, *FIRST_BOOT_JOBS] if job not in keep], files=lambda udid: files, **more)
+        return text.getvalue()
+
+    assert "still running: none; push daemon: removed" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.SpringBoard", "com.apple.chronod"}, up
+    assert [what[1] for what in asked] == ["list", "bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
+    up.add(PUSH_DAEMON)
+    assert "push daemon: kept" in said(ask=phone, keep=[PUSH_DAEMON]) and PUSH_DAEMON in up, "an app can keep the push daemon"
+    up.discard(PUSH_DAEMON)
+    up.add("com.apple.homed")
+    assert "still running: com.apple.homed" in said(ask=lambda *a, **k: phone(*a, stuck=["com.apple.homed"], **k)), "a job that stays is named"
+    assert "nobody knows" in said(ask=lambda *a, **k: None), "no answer is not success"
+    assert "push daemon: unknown" in said(ask=lambda *a, **k: None)
+    assert "push daemon: not found" in said(ask=phone), "an iOS that renamed it must not read as removed"
+    up.add(PUSH_DAEMON)
+    assert "push daemon: still running" in said(ask=lambda *a, **k: phone(*a, stuck=[PUSH_DAEMON], **k))
+    files.clear()
+    assert "push daemon: removed" in said(ask=phone) and PUSH_DAEMON not in up, "without its file it goes by name"
+
+    was, did = {name: globals()[name] for name in ("quiet", "alone_on_this_mac", "wait_boot")}, []
+    os.environ["UDID"] = "a"
+    try:
+        for alone in (True, False):
+            globals().update(quiet=lambda label, udid, wanted: did.append((udid, wanted)), alone_on_this_mac=lambda: alone, wait_boot=lambda *a: 0)
+            with contextlib.redirect_stdout(io.StringIO()):
+                assert main(["wait", "any"]) == 0
+            assert did == [("a", [PUSH_DAEMON])], "someone's own Mac keeps its simulators whole"
+    finally:
+        globals().update(was)
+        del os.environ["UDID"]
 
 
 def selftest():
@@ -247,6 +369,7 @@ def selftest():
             raise AssertionError(f"{why}: must fail")
         except SystemExit as e:
             assert why in str(e) and "no app code ran (#74)" in str(e), e
+    check_quiet()
     print("ci-simulator: selftest passed")
     return 0
 

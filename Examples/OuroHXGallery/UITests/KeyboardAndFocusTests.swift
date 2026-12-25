@@ -30,7 +30,7 @@ extension ComponentClaimTests {
         XCTAssertTrue(Self.pressEscape(app, closing: app.buttons["Cancel"]), "confirm dialog: Escape did not close it")
         XCTAssertFalse(app.staticTexts["Recipe deleted."].exists, "confirm dialog: Escape ran its action")
 
-        // From iOS 27, a launch in about ten opens a menu that ignores every Command-period, a plain SwiftUI Menu's too
+        // From iOS 27, about one launch in seven opens a menu that ignores every Command-period, a plain SwiftUI Menu's too
         // (#429). A select that never closes fails; iOS's odd launch is only said.
         let closed = (1...(Self.beforeiOS27 ? 1 : 3)).contains { go in
             let closed = escapeClosesTheSelect()

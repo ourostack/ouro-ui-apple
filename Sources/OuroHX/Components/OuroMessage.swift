@@ -1,4 +1,5 @@
-public import SwiftUI
+public import Foundation
+import SwiftUI
 
 /// Who a message is from, which places and colours it, as web's `Message` `role`.
 public enum OuroMessageRole: String, CaseIterable, Sendable {
@@ -557,14 +558,19 @@ public struct OuroMessageList<Content: View>: View {
                       past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
             } action: { was, now in
                 past = now.past
+                probe("PLACE top \(was.top) -> \(now.top) room \(was.room) -> \(now.room) atEnd \(now.atEnd) past \(now.past) still \(still) held \(atEnd)")
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+            }
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, g in
+                probe("RAW y \(g.contentOffset.y) container \(g.containerSize.height) content \(g.contentSize.height) top \(g.contentInsets.top) bottom \(g.contentInsets.bottom) visible \(g.visibleRect.minY)...\(g.visibleRect.maxY) bounds \(g.bounds.height)")
             }
             // A scroll that set out before the row below folded away lands past the end, on blank space, and stays there.
             // One reading as messages arrive says so too, and SwiftUI is still on its way to the end: moving the list then
             // left it a screen short on macOS 26. So wait.
             .task(id: past && still) {
                 guard past, still, (try? await Task.sleep(for: .seconds(0.2))) != nil else { return }
+                probe("PULLED BACK")
                 spot.scrollTo(edge: .bottom)
             }
             // A row of its own: floating, it covered the message being read.
@@ -620,4 +626,10 @@ private struct OuroRetryFocus: ViewModifier {
     func body(content: Content) -> some View {
         if on { content.accessibilityFocused(focused) } else { content }
     }
+}
+
+/// Throwaway: a simulator's app can write the Mac's /tmp.
+private func probe(_ line: String) {
+    guard let out = fopen("/tmp/ouro-place.txt", "a") else { return }
+    fputs("\(Date().timeIntervalSince1970) \(line)\n", out); fclose(out)
 }

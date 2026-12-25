@@ -1,0 +1,36 @@
+name: Probe the chat's keyboard
+on: { push: { branches: [probe/late-messages] } }
+permissions: { contents: read }
+jobs:
+  phone:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I scripts/ci-simulator.py start probe
+      - run: scripts/install-xcodegen.sh
+      - run: |
+          (cd Examples/OuroFeelFixture && xcodegen generate)
+          xcodebuild build-for-testing -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" -derivedDataPath .build/probe CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD" 
+      - run: python3 -I scripts/ci-simulator.py wait probe
+      - run: |
+          xcodebuild test-without-building -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture -destination "id=$UDID" -derivedDataPath .build/probe -only-testing OuroFeelFixtureUITests/ProbeTests -resultBundlePath probe.xcresult 2>&1 | grep -E "PROBE|error:|Test Case|EXECUTE" || true
+      - if: always()
+        run: cat /tmp/ouro-place.txt || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: probe-phone, path: probe.xcresult }
+  duo:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Probe
+      project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
+      scheme: OuroFeelFixture
+      only-testing: OuroFeelFixtureUITests/ProbeTests
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroFeelFixture && xcodegen generate)
+      after: cp /tmp/ouro-place.txt "$DUO_DIR/shots/" && cat /tmp/ouro-place.txt
+      tooling-ref: ${{ github.sha }}
+      report-only: true

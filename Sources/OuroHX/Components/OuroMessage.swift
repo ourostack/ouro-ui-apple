@@ -548,7 +548,6 @@ public struct OuroMessageList<Content: View>: View {
             .onScrollPhaseChange { _, now in
                 still = now == .idle
                 if now == .tracking || now == .interacting { arriving = false }
-                if still, past { spot.scrollTo(edge: .bottom) }
                 guard still, arriving else { return }
                 // An answer that came on the way made the end further, and SwiftUI goes back to the old one as the row below folds.
                 if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
@@ -559,8 +558,13 @@ public struct OuroMessageList<Content: View>: View {
             } action: { was, now in
                 past = now.past
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
-                // Past it, on blank space, is where a scroll lands that set out before the row below folded away.
-                if still, now.past || atEnd && !now.atEnd && (arriving || now.room != was.room || now.top == was.top) { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+                if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+            }
+            // A scroll that set out before the row below folded away lands past the end, on blank space, and stays there.
+            // SwiftUI also passes the end for a moment as messages arrive, and comes back by itself: wait that out.
+            .task(id: past && still) {
+                guard past, still, (try? await Task.sleep(for: .seconds(0.2))) != nil else { return }
+                spot.scrollTo(edge: .bottom)
             }
             // A row of its own: floating, it covered the message being read.
             if !atEnd {

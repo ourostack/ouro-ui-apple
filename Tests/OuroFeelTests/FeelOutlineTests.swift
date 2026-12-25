@@ -3,30 +3,34 @@ import Testing
 @testable import OuroFeelCore
 
 @Suite struct FeelOutlineTests {
-    /// Poopalz's teardrop at f78ce89: 32 degrees either side of the top, curving in to a point 1.25 radii out.
-    private func teardrop(smooth: Bool) -> CGPath {
-        let r: CGFloat = 50, c = CGPoint(x: 50, y: 50), spread: CGFloat = 32 * .pi / 180, reach = 1.25 * r
-        let y = c.y - cos(spread) * r, out = sin(spread) * r
-        // Smooth, each side sets off along the circle, whose direction there climbs at `spread`.
-        let dx = smooth ? out * 0.6 : out * 0.65, up = smooth ? dx * tan(spread) : (reach - r) * 0.2
+    /// Poopalz's teardrop: at f78ce89 its sides leave the circle at an angle, and as redrawn they set off along it.
+    private func teardrop(redrawn: Bool) -> CGPath {
+        let r: CGFloat = 50, c = CGPoint(x: 50, y: 50), spread: CGFloat = (redrawn ? 36 : 32) * .pi / 180, reach = 1.25 * r
+        let out = sin(spread) * r, y = c.y - cos(spread) * r, tip = CGPoint(x: c.x, y: c.y - reach)
         var path = Path()
         path.move(to: CGPoint(x: c.x + out, y: y))
         path.addArc(center: c, radius: r, startAngle: .radians(-.pi / 2 + spread), endAngle: .radians(-.pi / 2 - spread + 2 * .pi), clockwise: false)
-        path.addQuadCurve(to: CGPoint(x: c.x, y: c.y - reach), control: CGPoint(x: c.x - out + dx, y: y - up))
-        path.addQuadCurve(to: CGPoint(x: c.x + out, y: y), control: CGPoint(x: c.x + out - dx, y: y - up))
+        if redrawn {
+            let run = tan(spread) * r / 2, dx = cos(spread) * run, up = sin(spread) * run
+            path.addCurve(to: tip, control1: CGPoint(x: c.x - out + dx, y: y - up), control2: CGPoint(x: tip.x - 0.112 * r, y: tip.y + 0.16 * r))
+            path.addCurve(to: CGPoint(x: c.x + out, y: y), control1: CGPoint(x: tip.x + 0.112 * r, y: tip.y + 0.16 * r), control2: CGPoint(x: c.x + out - dx, y: y - up))
+        } else {
+            path.addQuadCurve(to: tip, control: CGPoint(x: c.x - out * 0.35, y: y - (reach - r) * 0.2))
+            path.addQuadCurve(to: CGPoint(x: c.x + out, y: y), control: CGPoint(x: c.x + out * 0.35, y: y - (reach - r) * 0.2))
+        }
         path.closeSubpath()
         return path.cgPath
     }
 
     @Test func aTeardropWhoseSidesLeaveItsCircleAtAnAngleFails() {
-        let result = FeelOutline.check(teardrop(smooth: false), named: "Teardrop")
+        let result = FeelOutline.check(teardrop(redrawn: false), named: "Teardrop")
         #expect(!result.passed)
         #expect(result.findings.count == 2, "\(result.text)")
         #expect(result.findings.allSatisfy { $0.what.contains("bends 24 degrees") }, "\(result.text)")
     }
 
     @Test func aTeardropWhoseSidesCarryTheCircleOnPassesWithItsPoint() {
-        let result = FeelOutline.check(teardrop(smooth: true), named: "Teardrop")
+        let result = FeelOutline.check(teardrop(redrawn: true), named: "Teardrop")
         #expect(result.passed, "\(result.text)")
     }
 

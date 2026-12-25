@@ -1215,6 +1215,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Every tab is saved from its top to its end, and an app with no tab bar says so rather than passing with nothing.
+    func testSavingEveryPageLeavesNoneOut() {
+        let (app, feel) = launch("push", bug: false)
+        let result = feel.expect(feel.savePages())
+        XCTAssertEqual(result.measures["pages"], 2)
+        XCTAssertTrue(app.tabBars.buttons.element(boundBy: 1).isSelected, "it went through the tabs")
+        app.terminate()
+        let (_, none) = launch("keyboard", bug: false)
+        XCTAssertFalse(none.record(none.savePages(), name: "no-tab-bar").passed)
+        XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
+    }
+
     /// Not a pass or fail: one `XCTHitchMetric` reading of the fixed motion page, so the result bundle shows what the
     /// simulator reports (a proxy; gate hitches on a device).
     func testHitchMetricReading() throws {

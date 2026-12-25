@@ -140,6 +140,11 @@ public enum OuroMessageMetrics {
         offset + topInset + container >= content - followSlack
     }
 
+    /// Whether blank space shows under the last message. A chat shorter than its room, which can't scroll, has none to lose.
+    static func isPastEnd(offset: CGFloat, container: CGFloat, content: CGFloat, topInset: CGFloat = 0) -> Bool {
+        offset + topInset > 1 && offset + topInset + container > content + 1
+    }
+
     /// What VoiceOver reads before a message's words: who and when.
     public static func byline(name: String?, time: String?) -> String? {
         let parts = [name, time].compactMap { $0 }.filter { !$0.isEmpty }
@@ -509,7 +514,8 @@ public struct OuroMessageList<Content: View>: View {
     @State private var still = true
     @State private var arriving = false
     @State private var spot = ScrollPosition(edge: .bottom)
-    private struct Place: Equatable { var atEnd: Bool, room: CGFloat, top: CGFloat }
+    @State private var past = false
+    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -542,15 +548,19 @@ public struct OuroMessageList<Content: View>: View {
             .onScrollPhaseChange { _, now in
                 still = now == .idle
                 if now == .tracking || now == .interacting { arriving = false }
+                if still, past { spot.scrollTo(edge: .bottom) }
                 guard still, arriving else { return }
                 // An answer that came on the way made the end further, and SwiftUI goes back to the old one as the row below folds.
                 if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
-                Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
+                Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
+                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
             } action: { was, now in
+                past = now.past
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
-                if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+                // Past it, on blank space, is where a scroll lands that set out before the row below folded away.
+                if still, past || atEnd && !now.atEnd && (arriving || now.room != was.room || now.top == was.top) { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
             }
             // A row of its own: floating, it covered the message being read.
             if !atEnd {

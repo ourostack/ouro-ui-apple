@@ -44,8 +44,13 @@ public enum OuroAuditExcuse {
     /// from the app; on a slow runner the element read can come back empty, and then every word on the screen reads as
     /// text with no element (CI, iOS 26.5, the buttons page at the largest text size, #191). Text that really is
     /// missing from the accessibility tree comes back in the second pass, and fails there.
+    ///
+    /// So does "Dynamic Type font sizes are partially unsupported": the audit changes the text size and
+    /// looks at the words again, and an unchanged buttons page failed it once, title included, on a commit that touched only
+    /// the README (CI, iOS 26.5, run 51600877310). Words that really stop growing fail both passes.
     public static func rereads(_ issue: String, element: CGRect?) -> Bool {
         issue.contains("Potentially inaccessible text") && (element?.isEmpty ?? true)
+            || issue.contains("Dynamic Type font sizes are partially unsupported")
     }
 
     private static func isToastsOwn(_ element: CGRect, toasts: [CGRect], contents: [CGRect]?) -> Bool {

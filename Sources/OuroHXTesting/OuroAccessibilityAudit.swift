@@ -12,8 +12,8 @@ extension XCUIApplication {
     /// clipping in such a sheet unchecked, so audit it once more at full height: present it with `detents: [.large]`
     /// from a launch argument your app reads, as the gallery's `-sheetDetent large` does.
     ///
-    /// "Potentially inaccessible text" that names no element doesn't fail the first pass: the pass runs once more, and
-    /// fails if it comes back (see ``OuroAuditExcuse/rereads(_:element:)``).
+    /// "Potentially inaccessible text" that names no element, and Dynamic Type "partially unsupported", don't fail the
+    /// first pass: the pass runs once more, and fails if either comes back (see ``OuroAuditExcuse/rereads(_:element:)``).
     ///
     /// On iOS, a system notification's banner over the screen is not the app's: each pass waits for one to leave first,
     /// swiping up one that stays, and a pass whose issues come back while a banner is showing runs once more after it
@@ -59,7 +59,7 @@ extension XCUIApplication {
             }
             if firstPass, OuroAuditExcuse.rereads(issue.compactDescription, element: issue.element?.frame) {
                 held += 1
-                print("audit issue held for a second pass: \(issue.compactDescription) with no element")
+                print("audit issue held for a second pass: \(issue.compactDescription) \(issue.element.map { "\"\($0.label)\"" } ?? "with no element")")
                 return true
             }
             if knownIssues.contains(where: { issue.compactDescription.contains($0) || issue.detailedDescription.contains($0) }) {

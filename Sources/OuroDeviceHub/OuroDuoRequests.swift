@@ -105,10 +105,11 @@ public enum OuroDuoDriver {
     package static let keysElsewhere = "elsewhere"
 
     /// Whether iOS sends the keys to `app`, from the simulator's log: the last route it wrote names the scenes the keys
-    /// go through. Nil when the log has no route.
+    /// go through. Nil when the log has no route, or ends before its last one does.
     static func keysReach(_ app: String, log: String) -> Bool? {
         guard let last = log.range(of: "chain did update", options: .backwards) else { return nil }
-        return log[last.upperBound...].prefix { $0 != "]" }.contains("sceneID%3A\(app)-")
+        let route = log[last.upperBound...]
+        return route.firstIndex(of: "]").map { route[..<$0].contains("sceneID%3A\(app)-") }
     }
 
     private static func keys(on simulator: String, to app: String) -> String {

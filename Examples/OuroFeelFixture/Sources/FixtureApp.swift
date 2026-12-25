@@ -1366,6 +1366,8 @@ struct TurnPlacePage: View {
 struct JumpPage: View {
     @State private var page = 1
     @State private var pending: Int?
+    /// Whether the tap on Contents has reached the app, which the test waits for before it times the jump.
+    @State private var tapped = false
 
     var body: some View {
         ZStack {
@@ -1376,12 +1378,14 @@ struct JumpPage: View {
             VStack {
                 Spacer()
                 Button {
+                    tapped = true
                     if bug { pending = 30 } else { page = 30 }
                 } label: {
                     Text("Contents: page 30").padding(.horizontal, 20).padding(.vertical, 12)
                 }
                 .background(.thinMaterial, in: Capsule(style: .continuous))
                 .accessibilityIdentifier("jump.contents")
+                .accessibilityValue(tapped ? "tapped" : "")
                 .padding(.bottom, 40)
             }
         }

@@ -96,7 +96,8 @@ jobs:
           overwrite: true
 
   phone:
-    name: ${{ inputs.name }} on ${{ matrix.phone }}
+    # apple-distribution-kit reads this name before it sends an iPhone build: a run for another commit must say which.
+    name: ${{ inputs.name }} on ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
@@ -285,7 +286,7 @@ jobs:
           echo "phones=$phones" >> "$GITHUB_OUTPUT"
 
   phone-again:
-    name: ${{ inputs.name }} on ${{ matrix.phone }}, on a fresh runner
+    name: ${{ inputs.name }} on ${{ matrix.phone }}, on a fresh runner${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: broken
     if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
     runs-on: ${{ inputs.runner }}

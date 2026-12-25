@@ -516,6 +516,7 @@ public struct OuroMessageList<Content: View>: View {
     @State private var spot = ScrollPosition(edge: .bottom)
     @State private var past = false
     @State private var short = false
+    @State private var top: CGFloat = 0
     @State private var way = OuroWayToEnd()
     @State private var before: CGFloat?
     private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
@@ -558,6 +559,7 @@ public struct OuroMessageList<Content: View>: View {
             } action: { was, now in
                 past = now.past
                 short = !now.atEnd
+                top = now.top
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
@@ -567,11 +569,11 @@ public struct OuroMessageList<Content: View>: View {
                 }
             }
             // The end moves while a scroll is on its way there: the message box grows as it sends, and the answer comes.
-            // SwiftUI then stops at the old end, sometimes with no scroll phase to say so (iOS 27.3, 4 of 20 sends). So go
-            // again until it rests at its end.
+            // SwiftUI then stops at the old end, or puts back the place the list had before the send, sometimes with no scroll
+            // phase to say so (iOS 27.3). So go again until it has rested at its end for a second, or a finger takes it.
             .task(id: arriving) {
                 while arriving, (try? await Task.sleep(for: .seconds(0.1))) != nil {
-                    switch way.look(short: short, still: still, at: .now) {
+                    switch way.look(short: short, top: top, at: .now) {
                     case .wait: break
                     case .again: scrollToEnd()
                     case .there: arriving = false
@@ -638,18 +640,22 @@ public struct OuroMessageList<Content: View>: View {
     }
 }
 
-/// A list on its way to its end, looked at every tenth of a second: it is there once it has rested for half a second. After
-/// three seconds away from its end, still or not, it gives up, and "Jump to latest" comes back.
+/// A list on its way to its end, looked at every tenth of a second: it is there once it has rested for ten looks. It rests when
+/// it is where it was at the last look, since SwiftUI doesn't always say that a scroll stopped. After three seconds away from its
+/// end, moving or not, it gives up, and "Jump to latest" comes back.
 struct OuroWayToEnd {
     enum Step { case wait, again, there, givenUp }
     var away = ContinuousClock.now
     var rested = 0
+    var last: CGFloat?
 
-    mutating func look(short: Bool, still: Bool, at now: ContinuousClock.Instant) -> Step {
+    mutating func look(short: Bool, top: CGFloat, at now: ContinuousClock.Instant) -> Step {
+        let still = top == last
+        last = top
         rested = short || !still ? 0 : rested + 1
         guard short else {
             away = now
-            return rested < 5 ? .wait : .there
+            return rested < 10 ? .wait : .there
         }
         return now - away >= .seconds(3) ? .givenUp : still ? .again : .wait
     }

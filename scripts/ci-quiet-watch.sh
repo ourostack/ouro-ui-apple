@@ -12,7 +12,8 @@
 # Otherwise it exits with the command's own status.
 #
 # When the log says an app's main thread was busy for 30 s, this samples the app at once, beside the log: the stack says
-# whether the app hung or iOS held it (#477).
+# whether the app hung or iOS held it (#477). Before it stops a run it keeps the same for the app, the test runner, iOS's
+# home screen, xcodebuild and Device Hub's driver, and a picture of the Mac's screen: what was stuck is gone afterwards (#518).
 set -u
 quiet="$1"; log="$2"; shift 2
 limit="${OURO_RUN_LIMIT:-2700}"
@@ -26,6 +27,22 @@ sample_apps() {
   xcrun simctl spawn "${UDID:-booted}" launchctl list | awk '$3 ~ /^UIKitApplication:/ && $3 !~ /:com\.apple\.|xctrunner/ { print $1 }' |
     while read -r app; do uptime; sample "$app" 3 -mayDie 2>&1; done > "${log%.log}-stuck-$(date +%H%M%S).txt"
 }
+# Each on its own and for 20 s at most: something stuck may never answer.
+sample_all() {
+  to="${log%.log}-stopped"; kept=""
+  uptime > "$to.txt"; ps -Arwwxo pid,stat,pcpu,rss,etime,comm | head -40 >> "$to.txt"
+  screencapture -x "$to.png" 2>/dev/null & kept="$kept $!"
+  sample_apps & kept="$kept $!"
+  for each in $(pgrep -f 'xctrunner|-Runner$|SpringBoard.app/SpringBoard|/xcodebuild |ouro-devicehub serve'); do
+    sample "$each" 3 -mayDie > "$to-$each.txt" 2>&1 & kept="$kept $!"
+  done
+  for second in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    running=0; for each in $kept; do kill -0 "$each" 2>/dev/null && running=1; done
+    [ "$running" = 1 ] || return 0
+    sleep 1
+  done
+  for each in $kept; do kill -KILL "$each" 2>/dev/null; done
+}
 # GNU stat first: its -f reads the file system, not the file.
 changed() { stat -c %Y "$log" 2>/dev/null || stat -f %m "$log"; }
 while kill -0 "$pid" 2>/dev/null; do
@@ -38,6 +55,7 @@ while kill -0 "$pid" 2>/dev/null; do
   elif [ $((now - began)) -ge "$limit" ]; then why="was still running after $limit s"; fi
   if [ -n "$why" ] && kill -0 "$pid" 2>/dev/null; then
     echo "ci-quiet-watch: xcodebuild $why; stopped it (#164, #199)" >> "$log"
+    sample_all 2>/dev/null
     kill -TERM "$pid" 2>/dev/null
     sleep 10
     kill -KILL "$pid" 2>/dev/null

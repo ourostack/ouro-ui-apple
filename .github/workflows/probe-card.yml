@@ -1,0 +1,34 @@
+name: Probe a chat in a card
+on: { push: { branches: [probe/card-keyboard-3] } }
+permissions: { contents: read }
+jobs:
+  fixed:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Fixed
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testAChatOnOnePageKeepsItsLastMessage
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      report-only: true
+  unfixed:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Unfixed
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testAChatOnOnePageKeepsItsLastMessage
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        git fetch -q --depth 1 origin aae04c1d04d724a4d5ebaf12639b11c5d73f5a89
+        git checkout FETCH_HEAD -- Sources/OuroHX/Components/OuroMessage.swift
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      report-only: true

@@ -1,0 +1,48 @@
+name: Probe the chat fix (throwaway)
+on: { push: { branches: [probe/chat-fix] } }
+permissions: { contents: read }
+jobs:
+  sends:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Sends with the fix
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testEachAnswerComesIntoView
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      report-only: true
+      xcode: "27.3"
+  released:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Sends with the 1.19.0 list
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testEachAnswerComesIntoView
+      prepare: |
+        cp probe/list-1.19.0.txt Sources/OuroHX/Components/OuroMessage.swift
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      report-only: true
+      xcode: "27.3"
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set +e
+          swift test --filter "MessageListEndTests|ChatSurface" > fixed.log 2>&1; echo "FIXED exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|✘|✔ Test run" fixed.log | cut -c1-300 | head -40 | tee -a "$GITHUB_STEP_SUMMARY"
+          cp probe/list-main.txt Sources/OuroHX/Components/OuroMessage.swift
+          swift test --filter anAnswerComesIntoView > main.log 2>&1; echo "MAIN exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|✘|✔ Test run" main.log | cut -c1-300 | head -40 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0

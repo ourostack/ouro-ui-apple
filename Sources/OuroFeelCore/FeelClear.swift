@@ -140,6 +140,38 @@ public enum FeelClear {
                                  findings: findings)
     }
 
+    /// Whether an item's frame only reaches under the clock's column, with nothing of the item drawn there: a list's row
+    /// ends before the column, but its frame runs on to the screen's edge (Anyhoo on the iPhone Duo's cover, 2026-12-24).
+    /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included.
+    ///
+    /// - Parameters:
+    ///   - item: what shows of the item.
+    ///   - parts: the clock, battery and signal, which are drawn over whatever is there.
+    ///   - colour: red, green and blue, 0 to 255, at a point of the screen; nil outside the picture.
+    public static func nothingDrawn(of item: CGRect, under status: CGRect, parts: [CGRect], colour: (CGPoint) -> [UInt8]?) -> Bool {
+        let area = item.intersection(status.insetBy(dx: -room, dy: 0))
+        guard !area.isNull else { return true }
+        let drawnOver = parts.map { $0.insetBy(dx: -4, dy: -4) }
+        var first: [UInt8]?
+        for y in stride(from: area.minY + 0.5, to: area.maxY, by: 1) {
+            for x in stride(from: area.minX + 0.5, to: area.maxX, by: 1) {
+                let point = CGPoint(x: x, y: y)
+                if drawnOver.contains(where: { $0.contains(point) }) { continue }
+                guard let seen = colour(point) else { continue }
+                if let first { if FeelStrip.apart(first, seen) > FeelStrip.evenness { return false } } else { first = seen }
+            }
+        }
+        return first != nil
+    }
+
+    /// How far to each side of the clock's column words that run under it would show.
+    static let room: CGFloat = 8
+
+    /// Whether a line read from the picture is a clock: "1:43", "13.05", "9:41 AM".
+    public static func isTime(_ line: String) -> Bool {
+        line.wholeMatch(of: /\s*\d{1,2}[:.]\d{2}(\s?[AaPp]\.?[Mm]\.?)?\s*/) != nil
+    }
+
     /// Several poses as one result: it passes only if every pose does.
     public static func combine(_ results: [FeelResult]) -> FeelResult {
         guard results.count > 1 else { return results.first ?? check(content: [], chrome: [], window: .zero, pose: "no pose") }

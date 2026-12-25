@@ -6,8 +6,10 @@ public import XCTest
 
 extension OuroFeel {
     /// The clock stays readable (motion and chrome never surprise): the clock and battery stand out from what the app
-    /// paints behind them, at rest and after each of `swipes` slow swipes up and back down the list named by identifier or
-    /// label, or the biggest list on screen (with none, at rest only). XCUITest takes its pictures between swipes, while the list is still coming to rest, and once it has.
+    /// paints behind them, at rest and while a finger drags the list named by identifier or label, or the biggest list on
+    /// screen (with none, at rest only). It pulls the list past its top and holds it there, then drags `swipes` times up
+    /// and `swipes` times back, taking pictures all the while: past an end the page behind the rows shows, and iOS can
+    /// recolour the clock for that alone (Poopalz's cream page behind its brown side, 2026-12-24).
     public func clockStaysReadable(scrolling list: String? = nil, swipes: Int = 3) -> FeelResult {
         let looks = statusLooks(scrolling: list, swipes: swipes)
         var result = FeelStatus.check(looks)
@@ -16,36 +18,57 @@ extension OuroFeel {
     }
 
     func statusLooks(scrolling list: String?, swipes: Int) -> [FeelStatusLook] {
-        // Not the unnamed spaces around the clock and battery, nor the signal bars: iOS draws those faint with no signal,
-        // which a simulator never has.
-        let window = windowFrame, parts = statusBar(window: window).parts.filter { !$0.name.isEmpty && $0.name != "Cellular" }
+        // Not the signal bars: iOS draws those faint with no signal, which a simulator never has.
+        let window = windowFrame, parts = clockArea(window: window).parts.filter { !$0.name.isEmpty && $0.name != "Cellular" }
         let read = readList(list)
         guard !parts.isEmpty, list == nil || read != nil else { return [] }
-        let start = Date()
-        var looks: [FeelStatusLook] = []
+        let watch = StatusWatch(feel: self, parts: parts, window: window)
+        watch.look(moving: false)
+        guard let read else { return watch.looks }
+        let page = app.windows.firstMatch, top = page.frame.origin
+        func at(_ share: CGFloat) -> XCUICoordinate {
+            page.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: read.shown.midX - top.x, dy: read.shown.minY + read.shown.height * share - top.y))
+        }
+        for i in 0...(swipes * 2) {
+            let up = 1...max(1, swipes) ~= i
+            watch.during { at(up ? 0.8 : 0.2).press(forDuration: 0.02, thenDragTo: at(up ? 0.2 : 0.8), withVelocity: .slow, thenHoldForDuration: 1) }
+            pause(1.5)
+            watch.look(moving: false)
+        }
+        return watch.looks
+    }
+
+    /// Takes pictures of the clock and battery, also while XCUITest is busy with a gesture: it turns the main run loop as
+    /// it waits, so a timer there still fires.
+    @MainActor private final class StatusWatch {
+        let feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect, start = Date()
+        var looks: [FeelStatusLook] = [], looking = false
+
+        init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect) {
+            (self.feel, self.parts, self.window) = (feel, parts, window)
+        }
+
         func look(moving: Bool) {
+            // Taking a picture turns the run loop too.
+            guard !looking else { return }
+            looking = true
+            defer { looking = false }
             let t = Date().timeIntervalSince(start)
-            guard let picture = picture() else { return }
+            guard let picture = feel.picture() else { return }
             for part in parts {
-                let rgba = Self.rgba(in: part.frame, of: picture, window: window)
+                let rgba = OuroFeel.rgba(in: part.frame, of: picture, window: window)
                 if let seen = FeelStatusLook(t: t, part: "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }
             }
         }
-        look(moving: false)
-        guard let read else { return looks }
-        let page = app.windows.firstMatch, top = page.frame.origin
-        func at(_ y: CGFloat) -> XCUICoordinate {
-            page.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: read.shown.midX - top.x, dy: y - top.y))
+
+        func during(_ gesture: () -> Void) {
+            let timer = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated { self.look(moving: true) } }
+            RunLoop.main.add(timer, forMode: .common)
+            gesture()
+            timer.invalidate()
+            look(moving: true)
         }
-        let high = read.shown.minY + read.shown.height * 0.2, low = read.shown.minY + read.shown.height * 0.8
-        for i in 0..<(swipes * 2) {
-            let up = i < swipes
-            at(up ? low : high).press(forDuration: 0.02, thenDragTo: at(up ? high : low), withVelocity: .slow, thenHoldForDuration: 0)
-            for _ in 0..<3 { look(moving: true) }
-            pause(1.5)
-            look(moving: false)
-        }
-        return looks
     }
 
     /// The pixels of `frame` in a picture of the app, as red, green, blue and alpha bytes, at the picture's own size.

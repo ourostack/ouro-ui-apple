@@ -50,13 +50,27 @@ extension OuroFeel {
         }
         let window = Self.mainWindow(root)
         let read = Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls))
-        var chrome = read.chrome
+        var chrome = read.chrome, content = read.content
         var statusRead = true, note: FeelFinding?
         #if os(iOS)
-        switch statusArea(window: window) {
-        case .at(let frame): chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
+        let status = clockArea(window: window)
+        switch status.area {
+        case .at(let frame):
+            chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
+            if frame.width < window.width / 2, let picture = picture() {
+                let pixels = Self.rgba(in: window, of: picture, window: window), scale = CGFloat(picture.width) / window.width
+                content.removeAll { item in
+                    let shown = item.scroll.map(item.frame.intersection) ?? item.frame
+                    return FeelClear.nothingDrawn(of: shown, under: frame, parts: status.parts.map(\.frame)) { point in
+                        let i = (Int((point.y - window.minY) * scale) * picture.width + Int((point.x - window.minX) * scale)) * 4
+                        return pixels.indices.contains(i) && pixels.indices.contains(i + 2) ? Array(pixels[i..<(i + 3)]) : nil
+                    } && shown.intersects(frame)
+                }
+            }
         case .hidden: note = .note("no status area was on screen in \(pose)")
-        case .unread: statusRead = false
+        // A reader hides its clock, and SpringBoard still holds the bars of the other displays.
+        case .unread where readLines(window: window).contains { FeelClear.isTime($0.text) }: statusRead = false
+        case .unread: note = .note("no clock was on screen in \(pose)")
         }
         #elseif os(macOS)
         let corner = Self.windowCorner(root)
@@ -68,7 +82,7 @@ extension OuroFeel {
         }
         #endif
         let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
-        var result = FeelClear.check(content: read.content, chrome: chrome, strips: strips(beside: sides, window: window),
+        var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window),
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
@@ -177,9 +191,7 @@ extension OuroFeel {
 
     /// Where the clock and battery are drawn. SpringBoard holds a status bar for every display, and on the iPhone Duo's
     /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts.
-    func statusArea(window: CGRect) -> StatusArea { statusBar(window: window).area }
-
-    func statusBar(window: CGRect) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
+    func clockArea(window: CGRect) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
         var others = false
         for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
             guard let root = try? owner.snapshot() else { continue }
@@ -207,7 +219,8 @@ extension OuroFeel {
         return frames.isEmpty ? nil : frames.reduce(CGRect.null) { $0.union($1) }
     }
 
-    /// Each of those parts, with its name.
+    /// Each of those parts, with its name. The unnamed ones are the empty spaces around the rest, kept only when none has a
+    /// name: on the iPhone Duo's cover they reach up beside a sheet's round corner.
     static func eachPart(_ bar: any XCUIElementSnapshot, window: CGRect) -> [(name: String, frame: CGRect)] {
         var found: [(name: String, frame: CGRect)] = []
         func walk(_ node: any XCUIElementSnapshot) {
@@ -219,7 +232,8 @@ extension OuroFeel {
             for child in children { walk(child) }
         }
         for child in bar.children { walk(child) }
-        return found
+        let named = found.filter { !$0.name.isEmpty }
+        return named.isEmpty ? found : named
     }
     #endif
 

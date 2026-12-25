@@ -46,6 +46,25 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!check(button).passed)
     }
 
+    /// A list's row whose frame reaches the screen's edge, with nothing drawn past its words, is not under the clock. Words
+    /// that run under it are, and so is a picture nobody could read.
+    @Test func aRowsEmptyEndUnderTheClockIsNotCovered() {
+        let chapter = CGRect(x: 20, y: 90, width: 440, height: 50), time = CGRect(x: 395, y: 85, width: 48, height: 18)
+        func blank(_ colour: (CGPoint) -> [UInt8]?) -> Bool {
+            FeelClear.nothingDrawn(of: chapter, under: clock.frame, parts: [time], colour: colour)
+        }
+        let white: [UInt8] = [255, 255, 255], ink: [UInt8] = [20, 20, 20]
+        #expect(blank { $0.x < 380 || time.contains($0) ? ink : white })
+        #expect(!blank { $0.x < 388 ? ink : white })
+        #expect(!blank { $0.x > 420 && $0.y > 120 ? ink : white })
+        #expect(!blank { _ in nil })
+    }
+
+    @Test func aTimeInThePictureIsAClock() {
+        for line in ["1:43", "13.05", "9:41 AM", " 12:00 "] { #expect(FeelClear.isTime(line), "\(line)") }
+        for line in ["Chapter VII", "143", "at 1:43 she rose", "1:4", "42%"] { #expect(!FeelClear.isTime(line), "\(line)") }
+    }
+
     @Test func rowsBesideTheRailAndTheClockPass() {
         let rows = [row("Me", y: 90, width: 360), row("Ethan", y: 500, width: 360)]
         #expect(FeelClear.check(content: rows, chrome: [clock, rail], window: cover, pose: "closed").passed)

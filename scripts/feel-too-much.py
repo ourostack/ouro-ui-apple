@@ -147,9 +147,9 @@ def report(now, before=None, read=None):
 
 def readers(pictures, ask):
     with ThreadPoolExecutor(READS) as pool:
-        said = [r["in_the_way"] for r in pool.map(lambda _: ask("opus", WALK % len(pictures), pictures), range(READS))]
+        said = [r["in_the_way"] for r in pool.map(lambda _: ask("opus", WALK % len(pictures), *pictures), range(READS))]
     entries = {f"{r}.{n}": f"{x['what']} ({x['why']})" for r, list_ in enumerate(said, 1) for n, x in enumerate(list_, 1)}
-    groups = ask("opus", SAME % "\n".join(f"{k}: {v}" for k, v in entries.items()), [])["groups"] if entries else []
+    groups = ask("opus", SAME % "\n".join(f"{k}: {v}" for k, v in entries.items()))["groups"] if entries else []
     left, things = dict(entries), []
     for g in groups:
         mine = [k for k in g["entries"] if left.pop(k, None)]
@@ -180,7 +180,7 @@ def selftest():
     assert "| Me | **1.0 → 1.7** | 1 | **0 → 2** | 6 |" in text or "| Me | **0.9 → 1.7**" in text, text
     assert "| Send (new) |" in text and "New things to press on Me: “Early bird 🔥, not yet”; “Sign out”" in text, text
     assert "- 🔥 “Early bird 🔥, not yet” (Me); “🔥 # days in a row” (Me)" in text, text
-    def ask(model, words, pictures):
+    def ask(model, words, *pictures):
         if pictures:
             return {"in_the_way": [{"what": "SEND doesn't send", "why": "it opens a sheet"}]}
         return {"groups": [{"thing": "SEND | opens a sheet.", "entries": ["1.1", "2.1", "2.1", "9.9"]}]}

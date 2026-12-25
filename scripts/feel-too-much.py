@@ -51,7 +51,7 @@ def parse(tree):
         frame, label = FRAME.search(rest), LABEL.search(rest)
         node = {"depth": depth, "kind": kind, "frame": tuple(map(float, frame.groups())) if frame else None,
                 "name": label[1].replace("\ufe0f", "").strip() if label else "", "off": bool(re.search(r"(?:^|, )Disabled\b", LABEL.sub("", rest))),
-                "up": {a["kind"] for a in up}}
+                "up": {a["kind"] for a in up}, "in": [(a["name"], a["frame"]) for a in reversed(up) if a["frame"]]}
         if window is None and kind.startswith("Window") and node["frame"] and node["frame"][2] > 0:
             window = node
         elif window and depth > window["depth"]:
@@ -85,7 +85,12 @@ def count(trees):
             if n["kind"] == "StaticText":
                 words[plain(n["name"])] = len(n["name"].split())
             for e in EMOJI.findall(n["name"]):
-                emoji[e].add(re.sub(r"^(\W+) #$", r"\1", plain(n["name"])))  # a tally beside it is the same use of it
+                text = re.sub(r"^(\W+) #$", r"\1", plain(n["name"]))  # a tally beside it is the same use of it
+                # By itself it says nothing, so quote what it sits in: a tile or a badge, never the whole page.
+                holder = next((plain(name) for name, f in n["in"] if re.search(r"[^\W\d_]", name) and f[3] < window[3] / 2), "")
+                if e in holder:
+                    continue  # the holder's own name already quotes it
+                emoji[e].add((text, "" if re.search(r"[^\W\d_]", text) else holder))
     return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
 
 
@@ -113,6 +118,8 @@ def cell(text):
 
 def report(now, before=None, read=None):
     out = ["# Is it getting to be too much?", "", "For whoever is building the app; it blocks nothing. A number says what changed, not that a screen is too much.", ""]
+    if not any(page.lower().startswith("first run") for page in now):
+        out += ["**First run is missing.** Nothing below covers what somebody new meets before the main screens. Save each step with `feel.savePage(\"First run 1: …\")`. An app with no first run has nothing to add.", ""]
     before = before or {}
     def step(page, value):
         new, old = value(now[page]), value(before[page]) if page in before else None
@@ -133,11 +140,11 @@ def report(now, before=None, read=None):
     places = defaultdict(set)
     for page, c in now.items():
         for e, texts in c["emoji"].items():
-            places[e] |= {(page, t) for t in texts}
+            places[e] |= {(page, f"“{cell(t)}”" + (f" in “{cell(holder)}”" if holder else "")) for t, holder in texts}
     many = sorted(((e, p) for e, p in places.items() if len({t for _, t in p}) > 1), key=lambda ep: (-len({t for _, t in ep[1]}), ep[0]))
     out += ["", "## Does each symbol mean one thing?", ""] + (["Every place each one appears. Does it mean the same in all of them?", ""] if many else ["No emoji appears in more than one piece of text. Emoji drawn as pictures can't be read, so look at those yourself."])
     for e, where in many:
-        out.append(f"- {e} " + "; ".join(f"“{cell(t)}” ({', '.join(cell(p) for p, x in sorted(where) if x == t)})" for t in sorted({t for _, t in where})))
+        out.append(f"- {e} " + "; ".join(f"{t} ({', '.join(cell(p) for p, x in sorted(where) if x == t)})" for t in sorted({t for _, t in where})))
     if read:
         out += ["", "## What got in a newcomer's way", "", f"{read['reads']} fresh readers saw only the pictures. Each thing is a question for you, not a fault: they name things on calm screens too.", ""]
         out += [f"- {n} of {read['reads']}: {cell(thing)}" for n, thing in read["things"]] or ["- Nothing."]
@@ -179,6 +186,10 @@ def selftest():
     text = report({"Me": c, "Send": sheet}, {"Me": count([top])})
     assert "| Me | **1.0 → 1.7** | 1 | **0 → 2** | 6 |" in text or "| Me | **0.9 → 1.7**" in text, text
     assert "| Send (new) |" in text and "New things to press on Me: “Early bird 🔥, not yet”; “Sign out”" in text, text
+    assert "First run is missing" in text and "First run is missing" not in report({"First run 1: Add a pal": c}), text
+    tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
+    said = report({"Me": tiles})
+    assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said
     assert "- 🔥 “Early bird 🔥, not yet” (Me); “🔥 # days in a row” (Me)" in text, text
     def ask(model, words, *pictures):
         if pictures:

@@ -8,7 +8,8 @@ extension OuroFeel {
     /// Saves every page on the tab bar, each from its top to its end, as a picture and an element tree per screenful.
     /// `scripts/feel-too-much.py` reads them to tell a builder what grew since the last release and what gets in a
     /// newcomer's way. It judges nothing about the pages: it fails when one could not be opened or read to its end, so none
-    /// is left out without anybody knowing. Save a screen that is on no tab with ``savePage(_:)``.
+    /// is left out without anybody knowing. Save a screen that is on no tab with ``savePage(_:)``, and each step
+    /// of a first run as "First run 1: …": the report says when there are none.
     public func savePages() -> FeelResult {
         let bar = app.tabBars.firstMatch
         let tabs = bar.waitForExistence(timeout: timeout) ? bar.buttons.allElementsBoundByIndex.map(\.label) : []

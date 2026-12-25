@@ -40,7 +40,9 @@ sample_all() {
   for each in $stuck_ones; do
     sample "$each" 3 -mayDie > "$to-$each.txt" 2>&1 & kept="$kept $!"
   done
-  for second in $(seq "${OURO_QUIET_WATCH_KEEP:-60}"); do
+  # By the clock: on a Mac that slow, sixty sleeps of a second take far longer than a minute.
+  until="$(($(date +%s) + ${OURO_QUIET_WATCH_KEEP:-60}))"
+  while [ "$(date +%s)" -lt "$until" ]; do
     running=0; for each in $kept; do kill -0 "$each" 2>/dev/null && running=1; done
     [ "$running" = 1 ] || return 0
     sleep 1

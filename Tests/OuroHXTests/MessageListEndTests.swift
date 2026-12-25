@@ -164,6 +164,24 @@ import Testing
         }
     }
 
+    /// Just after a send the list can jump back to above where it was, with no finger on it, and it rested there with the
+    /// answer out of view (Housesitter on 1.19.0, 2 of 60 sends, 2026-12-25).
+    @Test(arguments: [0.1, 0.3, 0.6])
+    func aJumpBackJustAfterASendDoesNotLeaveYouThere(after: Double) async throws {
+        let chat = Chat()
+        let (window, scroll) = try await open(chat, .large)
+        let clip = scroll.contentView, before = clip.bounds.minY
+        send(chat)
+        try await settle(window, after)
+        clip.scroll(to: CGPoint(x: 0, y: before - 100))
+        #expect(left(scroll) > 90, "the test moved it back")
+        try await settle(window, 1.5)
+        #expect(abs(left(scroll)) < 40, "moved back \(after) s after the send, it rests \(left(scroll)) points from the end")
+        chat.words.append(reply)
+        try await settle(window, 1)
+        #expect(abs(left(scroll)) < 40, "then the answer came: \(left(scroll)) points from the end")
+    }
+
     /// It rests before it is there, starts over when the end moves, and gives up after three seconds away from it, so "Jump
     /// to latest" comes back. An answer that keeps growing is no reason to give up.
     @Test func aListThatCannotReachItsEndGivesUp() {

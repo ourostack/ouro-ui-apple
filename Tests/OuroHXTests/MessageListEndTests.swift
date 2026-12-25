@@ -33,6 +33,22 @@ import Testing
         for _ in 0..<Int(seconds * 50) { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
     }
 
+    /// The list is as tall as its messages, not as tall as a guess: at the end of a guess the chat rested on blank space
+    /// until Ari dragged it (2026-12-24).
+    @Test func theListIsAsTallAsItsMessages() async throws {
+        let chat = Chat()
+        chat.words = (0..<200).map { "\($0): " + String(repeating: "a few more words ", count: $0 % 9 == 4 ? 60 : $0 * 7 % 12) }
+        let shown = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        shown.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl))
+        try await settle(shown, 0.5)
+        let scroll = try #require(scroller(shown.contentView!))
+        let rows = VStack(spacing: 0) { ForEach(Array(chat.words.enumerated()), id: \.offset) { row in OuroMessage(role: row.offset % 2 == 0 ? .user : .assistant) { Text(row.element) } } }
+        let real = NSHostingView(rootView: rows.padding(.horizontal, 16).padding(.bottom, 16).frame(width: scroll.contentView.bounds.width).ouroTheme(.pearl)).fittingSize.height
+        let guess = scroll.documentView?.frame.height ?? 0
+        // Its end marker, and the space above that, are the few points more.
+        #expect(abs(guess - real) < 20, "\(guess) points tall, and its messages take \(real)")
+    }
+
     @Test(arguments: zip([DynamicTypeSize.large, .accessibility5], [false, true]))
     func sendingShowsYourMessageWhereverYouWere(size: DynamicTypeSize, answeredMidway: Bool) async throws {
         let chat = Chat()

@@ -836,9 +836,10 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 
 ### The clock stays readable
 
-Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and after each slow
-swipe up and down a list. One low picture between two readable ones is iOS fading from one colour to the other; two in a
-row fail. XCUITest can't take a picture while a finger is down, so a change that lasts only as long as the drag is missed.
+Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
+a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
+readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
+be taken while the page moved, the result is "could not check".
 
 ```swift
 feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another

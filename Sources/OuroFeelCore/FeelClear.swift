@@ -142,7 +142,9 @@ public enum FeelClear {
 
     /// Whether an item's frame only reaches under the clock's column, with nothing of the item drawn there: a list's row
     /// ends before the column, but its frame runs on to the screen's edge (Anyhoo on the iPhone Duo's cover, 2026-12-24).
-    /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included.
+    /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included, and the
+    /// same colour as just above or below the item: a filled button is flat too. An item small enough to hide behind a
+    /// part counts as drawn.
     ///
     /// - Parameters:
     ///   - item: what shows of the item.
@@ -152,6 +154,7 @@ public enum FeelClear {
         let area = item.intersection(status.insetBy(dx: -room, dy: 0))
         guard !area.isNull else { return true }
         let drawnOver = parts.map { $0.insetBy(dx: -4, dy: -4) }
+        if drawnOver.contains(where: { $0.contains(item) }) { return false }
         var first: [UInt8]?
         for y in stride(from: area.minY + 0.5, to: area.maxY, by: 1) {
             for x in stride(from: area.minX + 0.5, to: area.maxX, by: 1) {
@@ -161,15 +164,20 @@ public enum FeelClear {
                 if let first { if FeelStrip.apart(first, seen) > FeelStrip.evenness { return false } } else { first = seen }
             }
         }
-        return first != nil
+        guard let first else { return false }
+        let around = [area.minY - 3, area.maxY + 3].flatMap { y in
+            stride(from: area.minX + 0.5, to: area.maxX, by: 4).map { CGPoint(x: $0, y: y) }
+        }.filter { point in !drawnOver.contains { $0.contains(point) } }.compactMap(colour)
+        return around.isEmpty || around.contains { FeelStrip.apart(first, $0) <= FeelStrip.evenness }
     }
 
     /// How far to each side of the clock's column words that run under it would show.
     static let room: CGFloat = 8
 
-    /// Whether a line read from the picture is a clock: "1:43", "13.05", "9:41 AM".
-    public static func isTime(_ line: String) -> Bool {
-        line.wholeMatch(of: /\s*\d{1,2}[:.]\d{2}(\s?[AaPp]\.?[Mm]\.?)?\s*/) != nil
+    /// Whether a line read from the picture holds a clock, alone or at either end of words it ran into: "1:43",
+    /// "9:41 AM Chapter". A time inside a sentence is not one.
+    public static func holdsTime(_ line: String) -> Bool {
+        line.firstMatch(of: /^\s*\d{1,2}[:.]\d{2}(\s|$)|\s\d{1,2}[:.]\d{2}(\s?[AaPp]\.?[Mm]\.?)?\s*$/) != nil
     }
 
     /// Several poses as one result: it passes only if every pose does.

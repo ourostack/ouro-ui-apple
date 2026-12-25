@@ -40,6 +40,11 @@ import Testing
         #expect(!result.passed && result.detections.isEmpty)
     }
 
+    @Test func aListTheKeyboardHidesWholeCouldNotBeChecked() {
+        let result = FeelList.check([FeelListLook(t: 0, shown: CGRect(x: 0, y: 100, width: 300, height: 0), rows: [])], list: "Chat")
+        #expect(!result.passed && result.detections.isEmpty)
+    }
+
     @Test func aListThatStopsShortIsCaughtUnlessSomethingStandsBesideIt() {
         let window = CGRect(x: 0, y: 0, width: 400, height: 800), narrow = CGRect(x: 16, y: 0, width: 368, height: 700)
         #expect(FeelList.reaches(narrow, beside: [], window: window, name: "Chat").detections.count == 2)
@@ -73,6 +78,12 @@ import Testing
     @Test func aFadeSeenOncePassesAndAClockLeftUnreadableDoesNot() {
         #expect(FeelStatus.check([look(0, ink: 255), look(1, ink: 60, moving: true), look(2, ink: 255)]).passed)
         #expect(!FeelStatus.check([look(0, ink: 255), look(1, ink: 60)]).passed)
+        #expect(!FeelStatus.check([look(0, ink: 255), look(1, ink: 60), look(2, ink: 255)]).passed, "at rest, once is enough")
+    }
+
+    @Test func aScrollNobodySawCouldNotBeChecked() {
+        let result = FeelStatus.check([look(0, ink: 255), look(1, ink: 255)], scrolled: true)
+        #expect(!result.passed && result.detections.isEmpty)
     }
 
     @Test func noClockCouldNotBeChecked() {

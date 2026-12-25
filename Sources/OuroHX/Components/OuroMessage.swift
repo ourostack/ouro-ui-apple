@@ -493,6 +493,7 @@ extension OuroMessage where Footer == EmptyView {
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
 /// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears in a
 /// row under the messages, never over one. Scrolling puts the keyboard away.
+/// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
 /// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were.
 /// `announcement` is read to VoiceOver once, politely, when it changes to a new message from someone else (set it when
 /// a streamed reply finishes, never for history). Under Reduce Motion the jump does not animate.
@@ -525,7 +526,8 @@ public struct OuroMessageList<Content: View>: View {
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
                 ScrollView {
-                    LazyVStack(spacing: 0) { content }
+                    // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
+                    VStack(spacing: 0) { content }
                         .padding(.horizontal, 16)
                         .padding(.bottom, 16)
                     Color.clear.frame(height: 1).id("ouro.message-list.end")

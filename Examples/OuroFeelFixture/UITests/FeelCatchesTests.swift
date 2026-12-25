@@ -1052,6 +1052,10 @@ final class FeelCatchesTests: XCTestCase {
     /// A long chat with the keyboard up, as Ari used it (2026-12-24): it stays filled as it opens and after a jump, reaches
     /// both sides, nothing floats over the message being read, and the keyboard can be put away.
     func testAChatReadsWellWithTheKeyboardUp() throws {
+        let (_, blank) = launch("chat", bug: true, ["-cached", "60", "-blank", "1"])
+        let rested = blank.listStaysFilled("Conversation", for: 4)
+        blank.record(rested, name: "chat-blank-bug")
+        XCTAssertFalse(rested.detections.isEmpty, rested.text)
         for bug in [true, false] {
             let (app, feel) = launch("chat", bug: bug, ["-typing", "1"]), list = "Conversation"
             _ = app.buttons["Close"].waitForExistence(timeout: 10)

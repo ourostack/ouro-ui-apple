@@ -114,6 +114,7 @@ import Testing
             OuroDialogMetrics.closeLabel, OuroMessageMetrics.typingLabel, OuroMessageMetrics.jumpLabel,
             OuroReactionBarMetrics.defaultLabel, OuroReactionBarMetrics.defaultMoreLabel, OuroTextFieldMetrics.clearLabel,
             OuroTextFieldMetrics.showPasswordLabel, OuroComposerMetrics.sendLabel, OuroComposerMetrics.stopLabel,
+            OuroComposerMetrics.hideKeyboardLabel,
             OuroLoadingMetrics.loadingLabel, OuroSidebarMetrics.collapseLabel, OuroSidebarMetrics.expandLabel,
             OuroSyncStatusLabels().retry,
         ]

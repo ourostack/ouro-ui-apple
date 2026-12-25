@@ -46,20 +46,25 @@ public enum FeelStatus {
     /// WCAG 1.4.11's least contrast for a graphic.
     public static let minimum = 3.0
 
-    /// One low look between two readable ones is iOS fading from one colour to the other. Two in a row, or one at the
-    /// end, is a clock a person can't read.
-    public static func check(_ looks: [FeelStatusLook], minimum: Double = minimum) -> FeelResult {
+    /// One low look between two readable ones while the page moves is iOS fading from one colour to the other. Two in a
+    /// row, or one at rest, is a clock a person can't read. `scrolled` says a list was dragged: with no look taken
+    /// meanwhile, that is "could not check".
+    public static func check(_ looks: [FeelStatusLook], scrolled: Bool = false, minimum: Double = minimum) -> FeelResult {
         var findings: [FeelFinding] = []
         for part in Set(looks.map(\.part)).sorted() {
             let seen = looks.filter { $0.part == part }
             let low = seen.indices.filter { i in
-                seen[i].contrast < minimum && (i + 1 == seen.count || seen[i + 1].contrast < minimum || (i > 0 && seen[i - 1].contrast < minimum))
+                seen[i].contrast < minimum && (!seen[i].moving || i + 1 == seen.count || seen[i + 1].contrast < minimum || (i > 0 && seen[i - 1].contrast < minimum))
             }.map { seen[$0] }
             guard let worst = low.min(by: { $0.contrast < $1.contrast }) else { continue }
             let when = low.contains(where: \.moving) ? (low.contains { !$0.moving } ? "while scrolling and at rest" : "while scrolling") : "at rest"
             findings.append(FeelFinding(what: "\(part) read at \(String(format: "%.1f", worst.contrast)):1 \(when), in \(low.count) of \(seen.count) looks"))
         }
-        if looks.isEmpty { findings = [.couldNotCheck("no clock or battery could be read from the screen")] }
+        if looks.isEmpty {
+            findings = [.couldNotCheck("no clock or battery could be read from the screen")]
+        } else if scrolled, !looks.contains(where: \.moving) {
+            findings.append(.couldNotCheck("no picture was taken while the page moved"))
+        }
         return FeelResult.judged(check: FeelCheck.clockStaysReadable.name, passing: "the clock and battery read at \(FeelResult.number(minimum)):1 or more in every look",
                                  failing: { "\($0) \($0 == 1 ? "part" : "parts") of the status area could not be read" },
                                  measures: looks.map(\.contrast).min().map { ["lowest contrast": $0, "looks": Double(looks.count)] } ?? [:],

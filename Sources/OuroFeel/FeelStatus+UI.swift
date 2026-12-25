@@ -12,7 +12,7 @@ extension OuroFeel {
     /// recolour the clock for that alone (Poopalz's cream page behind its brown side, 2026-12-24).
     public func clockStaysReadable(scrolling list: String? = nil, swipes: Int = 3) -> FeelResult {
         let looks = statusLooks(scrolling: list, swipes: swipes)
-        var result = FeelStatus.check(looks)
+        var result = FeelStatus.check(looks, scrolled: list != nil || readList(nil) != nil)
         result.environment = environment
         return result
     }
@@ -67,7 +67,6 @@ extension OuroFeel {
             RunLoop.main.add(timer, forMode: .common)
             gesture()
             timer.invalidate()
-            look(moving: true)
         }
     }
 

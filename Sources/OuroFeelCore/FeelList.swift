@@ -53,7 +53,7 @@ public enum FeelList {
                 reported = true
             }
         }
-        if looks.isEmpty { findings = [.couldNotCheck("\"\(list)\" was not on screen")] }
+        if !looks.contains(where: { $0.shown.height > 0 }) { findings = [.couldNotCheck("\"\(list)\" was not on screen")] }
         return FeelResult.judged(check: FeelCheck.listStaysFilled.name, passing: "\"\(list)\" stayed filled in \(looks.count) looks",
                                  failing: { _ in "\"\(list)\" showed a blank where its words should be" },
                                  measures: ["looks": Double(looks.count)], findings: findings)

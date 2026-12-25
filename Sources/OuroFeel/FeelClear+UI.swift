@@ -69,7 +69,7 @@ extension OuroFeel {
             }
         case .hidden: note = .note("no status area was on screen in \(pose)")
         // A reader hides its clock, and SpringBoard still holds the bars of the other displays.
-        case .unread where readLines(window: window).contains { FeelClear.isTime($0.text) }: statusRead = false
+        case .unread where readLines(window: window).contains { $0.frame.midY < window.minY + window.height * 0.4 && FeelClear.holdsTime($0.text) }: statusRead = false
         case .unread: note = .note("no clock was on screen in \(pose)")
         }
         #elseif os(macOS)

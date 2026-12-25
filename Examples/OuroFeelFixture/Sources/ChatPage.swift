@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A long chat in a sheet, as Housesitter's: the messages arrive a second after it opens, and the newest is taller than
 /// the screen. `-cached 120` has messages from the start, as a chat that kept them does, and `-find 119` opens on that
-/// one, as a tapped notification does. `-typing 1` has the keyboard up first. The bug is Ouro HX 1.18's list (Ari's recording, 2026-12-24).
+/// one, as a tapped notification does. `-typing 1` has the keyboard up first, and `-blank 1` rests the faulty list past its last message. The bug is Ouro HX 1.18's list (Ari's recording, 2026-12-24).
 struct ChatPage: View {
     @State private var open = false
     @State private var before = ""
@@ -36,7 +36,10 @@ private struct Chat: View {
             }
             .background { Color(red: 0.05, green: 0.2, blue: 0.12).ignoresSafeArea() }
             .safeAreaInset(edge: .bottom) {
-                OuroComposer("Message", text: $draft) { _ in draft = ""; count += 1; sent = count }
+                Group {
+                    // 1.18's message box had no way to put the keyboard away.
+                    if bug { TextField("Message", text: $draft, axis: .vertical).padding(12).background(.black, in: .rect(cornerRadius: 16)) } else { OuroComposer("Message", text: $draft) { _ in draft = ""; count += 1; sent = count } }
+                }
                     .padding(.horizontal, 24).padding(.vertical, 8)
                     .background { Color(red: 0.05, green: 0.2, blue: 0.12).ignoresSafeArea() }
             }
@@ -69,7 +72,7 @@ private struct OldList<Content: View>: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) { content }.padding(.horizontal, 16).padding(.bottom, 16)
+                LazyVStack(spacing: 0) { content }.padding(.horizontal, 16).padding(.bottom, UserDefaults.standard.bool(forKey: "blank") ? 600 : 16)
                 Color.clear.frame(height: 1).id("end")
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)

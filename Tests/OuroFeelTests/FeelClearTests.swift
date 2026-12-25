@@ -58,11 +58,15 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!blank { $0.x < 388 ? ink : white })
         #expect(!blank { $0.x > 420 && $0.y > 120 ? ink : white })
         #expect(!blank { _ in nil })
+        // A filled button is one flat colour too, and differs from the page above and below it.
+        #expect(!blank { chapter.contains($0) ? ink : white })
+        // Hidden whole behind the clock, with nothing drawn around it.
+        #expect(!FeelClear.nothingDrawn(of: time.insetBy(dx: 4, dy: 4), under: clock.frame, parts: [time]) { _ in white })
     }
 
     @Test func aTimeInThePictureIsAClock() {
-        for line in ["1:43", "13.05", "9:41 AM", " 12:00 "] { #expect(FeelClear.isTime(line), "\(line)") }
-        for line in ["Chapter VII", "143", "at 1:43 she rose", "1:4", "42%"] { #expect(!FeelClear.isTime(line), "\(line)") }
+        for line in ["1:43", "13.05", "9:41 AM", " 12:00 ", "1:43 Chapter", "she rose 9:41 AM"] { #expect(FeelClear.holdsTime(line), "\(line)") }
+        for line in ["Chapter VII", "143", "at 1:43 she rose", "1:4", "42%"] { #expect(!FeelClear.holdsTime(line), "\(line)") }
     }
 
     @Test func rowsBesideTheRailAndTheClockPass() {

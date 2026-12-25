@@ -382,11 +382,25 @@ extension OuroFeel {
         } else {
             // A busy machine can hold the entry's tap for seconds. Walked before it lands, the launch screen would be
             // checked under the entry's name, and could pass for it.
+            // PROBE: what the launch screen does after the entry's tap, read for 5 s, then a fresh launch for the real walk.
+            let before = landed(), names = namesOnScreen()
+            print("[ouro-feel] PROBE landed \(before)")
+            var last = before, lastNames = names
+            entry.open(app)
+            let tapped = Date()
+            while Date().timeIntervalSince(tapped) < 5 {
+                let now = layout(), nowNames = namesOnScreen()
+                if now != last { print(String(format: "[ouro-feel] PROBE %.2f s layout ", Date().timeIntervalSince(tapped)) + now); last = now }
+                if nowNames != lastNames { print(String(format: "[ouro-feel] PROBE %.2f s names ", Date().timeIntervalSince(tapped)) + "\(nowNames ?? ["unread"])"); lastNames = nowNames }
+            }
+            app.terminate()
+            app.launch()
             landed()
             let launched = namesOnScreen()
             entry.open(app)
             if !wait(timeout, until: { namesOnScreen().map { $0 != launched } ?? false }) { print("[ouro-feel] \(entry.name): still on the launch screen after \(Int(timeout)) s, so that is what is walked") }
             landed()
+            print("[ouro-feel] PROBE walks \(namesOnScreen() ?? ["unread"])")
         }
         for key in path {
             let e = element(key)

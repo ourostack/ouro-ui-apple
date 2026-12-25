@@ -115,29 +115,24 @@ import Testing
         #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
-    @Test func probeLate() async throws {
-        for hog in [0, 0.05, 0.1] { for again in 1...12 {
-            let chat = Chat(), all = chat.words
-            chat.words = ["Getting your conversation"]
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
-            window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl))
-            try await settle(window, 0.5)
-            let hogging = Task { while !Task.isCancelled { usleep(UInt32(hog * 1_000_000)); try? await Task.sleep(for: .milliseconds(3)) } }
-            chat.words = all
-            var seen: [String] = []
-            let begin = ContinuousClock.now
-            while begin.duration(to: .now) < .seconds(3) {
-                window.contentView?.layoutSubtreeIfNeeded()
-                try await Task.sleep(for: .milliseconds(20))
-                guard let scroll = scroller(window.contentView!) else { continue }
-                let l = "left \(Int(left(scroll))) doc \(Int(scroll.documentView?.frame.height ?? -1)) y \(Int(scroll.contentView.bounds.minY)) view \(Int(scroll.contentView.bounds.height))"
-                if seen.last?.hasPrefix(l + " @") != true { seen.append(l + " @\(begin.duration(to: .now).formatted(.units(allowed: [.milliseconds])))") }
-            }
-            hogging.cancel()
-            print("LATE hog \(hog) #\(again) (\(seen.count) places):", (seen.prefix(3) + ["..."] + seen.suffix(4)).joined(separator: " | "))
-            window.close()
-        } }
+    @Observable final class Room { var height: CGFloat = 500 }
+    struct Card: View {
+        let chat: Chat, room: Room
+        var body: some View { Page(chat: chat).frame(height: room.height).frame(maxHeight: .infinity, alignment: .top) }
+    }
+
+    /// The keyboard takes room from a card that holds the chat, and the newest message stays in view (an open iPhone Duo,
+    /// 2026-12-25).
+    @Test(arguments: [0, 0.25, 0.5], [40, 120, 250] as [CGFloat])
+    func theNewestMessageStaysAsTheRoomShrinks(seconds: Double, by: CGFloat) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Card(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        withAnimation(seconds == 0 ? nil : .spring(duration: seconds)) { room.height -= by }
+        try await settle(window, 1.5)
+        let scroll = try #require(scroller(window.contentView!))
+        #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
     struct Notified: View {

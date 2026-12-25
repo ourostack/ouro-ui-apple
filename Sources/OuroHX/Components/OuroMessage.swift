@@ -560,6 +560,9 @@ public struct OuroMessageList<Content: View>: View {
                 past = now.past
                 probe("PLACE top \(was.top) -> \(now.top) room \(was.room) -> \(now.room) atEnd \(now.atEnd) past \(now.past) still \(still) held \(atEnd)")
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
+                if atEnd, now.room < was.room, UserDefaults.standard.bool(forKey: "roomfix") || ProcessInfo.processInfo.environment["ROOMFIX"] != nil {
+                    Task { try? await Task.sleep(for: .seconds(0.05)); probe("LATE SCROLL"); spot.scrollTo(edge: .bottom) }
+                }
                 if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
             }
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, g in

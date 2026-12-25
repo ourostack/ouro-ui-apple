@@ -25,7 +25,7 @@ private struct ProbeSheet: ViewModifier {
     func body(content: Content) -> some View {
         if UserDefaults.standard.bool(forKey: "card") {
             // Fills its page, as Housesitter's does, so the card has the page's room.
-            content.frame(maxWidth: .infinity, maxHeight: .infinity).ouroFoldSheet(isPresented: $open, closeLabel: nil) { Chat() }
+            OuroFoldReader { _, _ in content.frame(maxWidth: .infinity, maxHeight: .infinity).ouroFoldSheet(isPresented: $open, closeLabel: nil) { Chat() } }
         } else { content.sheet(isPresented: $open) { Chat() } }
     }
 }

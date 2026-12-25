@@ -3,6 +3,7 @@ on: { push: { branches: [probe/late-messages] } }
 permissions: { contents: read }
 jobs:
   phone:
+    if: false
     runs-on: macos-26
     timeout-minutes: 40
     steps:
@@ -31,6 +32,6 @@ jobs:
         scripts/install-xcodegen.sh
         PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
         (cd Examples/OuroFeelFixture && xcodegen generate)
-      after: cp /tmp/ouro-place.txt "$DUO_DIR/shots/" && cat /tmp/ouro-place.txt
+      after: cat /tmp/ouro-place.txt
       tooling-ref: ${{ github.sha }}
       report-only: true

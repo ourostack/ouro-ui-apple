@@ -555,4 +555,123 @@ import AppKit
         #expect(try reading(rows, window) < 0.1, "if SwiftUI keeps the place by itself, ouroKeepsScroll has no reason to exist")
     }
 }
+
+/// The field being typed in stays in view on a shorter screen, unless the person had left it or scrolled away from it.
+@MainActor @Suite(.serialized) struct KeptFieldTests {
+    @Observable final class Form {
+        var wide = false
+        var nested = false
+        /// The bars are margins of the scroll view's own.
+        var margins = false
+        var field: CGRect = .zero
+        var header: CGRect = .zero
+        var focused = false
+        var wantsFocus = false
+    }
+
+    struct Page: View {
+        let form: Form
+        @FocusState private var focused: Bool
+
+        private var field: some View {
+            TextField("Step", text: .constant("Tear the basil")).focused($focused).frame(height: 40).ouroKeepsFocus($focused, "step")
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.field = $0 }
+        }
+
+        var body: some View {
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
+                    if form.nested { ScrollView { field }.frame(height: 40) } else { field }
+                    Color.clear.frame(height: 1600)
+                }
+            }
+            .contentMargins(.top, form.margins ? 60 : 0)
+            .contentMargins(.bottom, form.margins ? 50 : 0)
+            .ouroKeepsScroll("page")
+            .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: form.margins ? 0 : 60) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.gray.frame(height: form.margins ? 0 : 50) }
+            .onChange(of: form.wantsFocus) { _, wants in focused = wants }
+            .onChange(of: focused) { _, now in form.focused = now }
+        }
+    }
+
+    struct Shells: View {
+        let form: Form
+        var body: some View {
+            Group { if form.wide { HStack { Page(form: form) } } else { VStack { Page(form: form) } } }.ouroKeepsState(layout: form.wide)
+        }
+    }
+
+    /// Without a title bar, a window's fields can't have the focus unless it says so.
+    private final class KeyWindow: NSWindow { override var canBecomeKey: Bool { true } }
+
+    private func settle(_ window: NSWindow, for seconds: Double = 1.2) async throws {
+        for _ in 0..<Int(seconds * 50) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    private func scroller(in view: NSView?) -> NSScrollView? {
+        (view as? NSScrollView) ?? view?.subviews.lazy.compactMap { self.scroller(in: $0) }.first
+    }
+
+    /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.
+    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, margins: Bool = false, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
+        let form = Form()
+        form.nested = nested
+        form.margins = margins
+        let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 700), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Shells(form: form))
+        try await settle(window)
+        form.wantsFocus = true
+        try await settle(window, for: 0.4)
+        try #require(form.focused, "the field did not take the focus")
+        if y > 0 {
+            let view = try #require(scroller(in: window.contentView))
+            view.contentView.scroll(to: CGPoint(x: 0, y: y - 60))
+            view.reflectScrolledClipView(view.contentView)
+        }
+        try await settle(window, for: 0.4)
+        if let leaves {
+            form.wantsFocus = false
+            try await settle(window, for: leaves)
+        }
+        window.setContentSize(CGSize(width: swaps ? 600 : 400, height: 300))
+        if swaps { form.wide = true }
+        try await settle(window, for: 2.5)
+        return (60 - form.header.minY, form.field)
+    }
+
+    @Test func theFieldComesIntoViewOnAShorterScreen() async throws {
+        for (y, swaps) in [(0.0, true), (100, true), (0, false)] {
+            let now = try await shorter(scrolledTo: y, swaps: swaps)
+            #expect(abs(now.field.maxY - 250) < 2, "from \(y), swaps: \(swaps): just above the bottom bar, not at \(now.field)")
+        }
+    }
+
+    /// As for something that floats over the page.
+    @Test func aMarginOfThePageCoversItToo() async throws {
+        #expect(abs(try await shorter(scrolledTo: 100, margins: true).field.maxY - 250) < 2)
+        #expect(abs(try await shorter(scrolledTo: 200, margins: true).page - 200) < 2, "the field shows already")
+    }
+
+    /// As the keyboard falls when the phone starts to fold.
+    @Test func aFieldLeftJustBeforeStillCounts() async throws {
+        #expect(abs(try await shorter(scrolledTo: 100, leaves: 0.2).field.maxY - 250) < 2)
+    }
+
+    @Test func otherwiseThePlaceIsKept() async throws {
+        #expect(abs(try await shorter(scrolledTo: 200).page - 200) < 2, "the field shows already")
+        #expect(abs(try await shorter(scrolledTo: 600).page - 600) < 2, "the person had scrolled away from it")
+        #expect(abs(try await shorter(scrolledTo: 100, leaves: 1.2).page - 100) < 2, "the person had left the field")
+    }
+
+    /// Its place in the inner one says nothing of the page, which once ran to its end.
+    @Test func aFieldInAScrollViewOfItsOwnComesIntoViewToo() async throws {
+        let now = try await shorter(scrolledTo: 100, nested: true)
+        #expect(abs(now.page - 150) < 2, "not at \(now.page)")
+    }
+}
 #endif

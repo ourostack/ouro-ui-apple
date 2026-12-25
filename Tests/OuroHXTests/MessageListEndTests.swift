@@ -135,20 +135,25 @@ import Testing
         #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
-    /// The message box grows by a line as it sends and shrinks once the message is taken, so the end moves twice while the
+    struct Sending: View {
+        let chat: Chat, room: Room
+        var body: some View {
+            Card(chat: chat, room: room).onChange(of: chat.sent) { room.height += chat.sent == nil ? 30 : -30 }
+        }
+    }
+
+    /// The message box grows by a line just after it sends and shrinks once the message is taken, so the end moves twice while the
     /// list goes to it. Your message, then the answer, still come into view (Housesitter, 2026-12-25).
     @Test(arguments: [0.02, 0.06, 0.1, 0.15, 0.2, 0.3, 0.4])
     func anAnswerComesIntoViewAsTheMessageBoxGrowsAndShrinks(taken: Double) async throws {
         let chat = Chat(), room = Room()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = NSHostingView(rootView: Card(chat: chat, room: room).ouroTheme(.pearl))
+        window.contentView = NSHostingView(rootView: Sending(chat: chat, room: room).ouroTheme(.pearl))
         try await settle(window, 0.5)
         let scroll = try #require(scroller(window.contentView!))
         for turn in 1...4 {
-            withAnimation(.spring(duration: 0.3)) { room.height -= 30 }
             send(chat)
             try await settle(window, taken)
-            withAnimation(.spring(duration: 0.3)) { room.height += 30 }
             chat.sent = nil
             chat.words.append("Has your message and is working on it")
             try await settle(window, 1.5)

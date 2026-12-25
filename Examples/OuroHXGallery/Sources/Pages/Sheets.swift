@@ -170,6 +170,8 @@ private struct OwnChat: View {
     @State private var draft = ""
     @State private var said: [String] = []
     @State private var sending: String?
+    /// The message box's line comes a pass after the message, as in Housesitter: the end moves once the list has set out.
+    @State private var waiting = false
     @State private var working = false
 
     private func send(_ words: String) {
@@ -206,8 +208,9 @@ private struct OwnChat: View {
                 if working { OuroMessage(role: .assistant, name: "Ouro", streaming: true) { Text("Has your message and is working on it") } }
             }
             .safeAreaInset(edge: .bottom) {
-                OuroComposer("Message Ouro", text: $draft, sendDisabledReason: sending == nil ? nil : "Sending your last message") { send($0) }.padding(12)
+                OuroComposer("Message Ouro", text: $draft, sendDisabledReason: waiting ? "Sending your last message" : nil) { send($0) }.padding(12)
             }
+            .onChange(of: sending) { waiting = sending != nil }
             .navigationTitle("Chat")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

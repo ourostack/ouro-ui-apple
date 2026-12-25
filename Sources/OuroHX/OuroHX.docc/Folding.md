@@ -52,11 +52,12 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
 - ``SwiftUICore/View/ouroKeepsScroll(_:position:file:line:column:)`` keeps a scroll view's place by the marks above and below
   it, not by its offset, so it holds when a wider page wraps to fewer lines. It holds the same place while an iPad
   window is dragged wider. Give the scroll views of two layouts one name to hand a place from one to the other.
+  A pane that only one layout shows keeps its place until the ``SwiftUICore/View/ouroKeptPage(_:)`` or Ouro sheet it is in is left.
 - `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
   ``OuroTextField`` does this itself.
-  A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout shows less of the
-  page, `.ouroKeepsScroll` scrolls just far enough to show it, unless it is in a lazy stack that hasn't built it. Give each
-  field on a page its own name.
+  A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout would leave it
+  above the screen or below it, `.ouroKeepsScroll` scrolls just far enough to show it, unless it is in a lazy stack that
+  hasn't built it. Give each field on a page its own name.
 
 Both are for a layout taking over from another, which ``OuroFoldReader`` and size class tell. A layout chosen by anything
 else says so with ``SwiftUICore/View/ouroKeepsState(layout:)``: a page left and opened again starts at its top, with no keyboard.

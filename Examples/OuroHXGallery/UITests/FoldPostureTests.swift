@@ -83,6 +83,29 @@ final class FoldPostureTests: XCTestCase {
         }
     }
 
+    /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
+    /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).
+    func testAShutDuosSheetHasEvenSides() throws {
+        try hinge.set(.closed)
+        var closeEnds: [String: CGFloat] = [:]
+        for (name, arguments, button) in [("fitted", ["-open", "1"], "Save"), ("medium", ["-open", "1", "-sheetDetent", "medium"], "Save"),
+                                          ("large", ["-open", "1", "-sheetDetent", "large"], "Save"), ("own", ["-foldSheet", "1"], "Done")] {
+            let app = launch("sheet", arguments)
+            let wide = app.buttons[button].firstMatch
+            XCTAssertTrue(wide.waitForExistence(timeout: 10), "shut, the \(name) sheet did not open")
+            try hinge.shot("0-shut-sheet-\(name)")
+            let screen = app.windows.firstMatch.frame, left = wide.frame.minX, right = screen.maxX - wide.frame.maxX
+            if name == "large" {
+                XCTAssertGreaterThan(right, left + 1, "at full height, \(button) should keep clear of the clock's strip")
+            } else {
+                XCTAssertEqual(left, right, accuracy: 1, "\(name): \(button) has \(left) points on its left and \(right) on its right")
+            }
+            if app.buttons["Close"].firstMatch.exists { closeEnds[name] = app.buttons["Close"].firstMatch.frame.maxX }
+            app.terminate()
+        }
+        XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
+    }
+
     /// On the shut Duo with the keyboard up, the whole answer comes into view after each send. The chat stopped at your own
     /// message, the answer below it, because the message box grew as it sent (Housesitter on 1.19.0, 2026-12-25).
     func testEachAnswerComesIntoView() throws {

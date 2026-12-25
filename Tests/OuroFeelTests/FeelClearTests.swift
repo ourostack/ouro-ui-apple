@@ -69,6 +69,20 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         for line in ["Chapter VII", "143", "at 1:43 she rose", "1:4", "42%"] { #expect(!FeelClear.holdsTime(line), "\(line)") }
     }
 
+    /// A bar's edge is level; a sheet's round corner is lower the nearer the side it is read (Spoonjoy's Add a recipe on
+    /// the iPhone Duo's cover, 2026-12-24).
+    @Test func aSheetsRoundCornerIsNoBar() {
+        func down(_ edge: Int) -> [[UInt8]] { (0..<60).map { $0 < edge ? [200, 200, 195] : [253, 251, 245] } }
+        func passes(beside: [[UInt8]]) -> Bool {
+            var strip = FeelStrip(chrome: clock, top: 30, colours: down(18))
+            strip.beside = beside
+            return FeelClear.check(content: [row("Me", y: 200, width: 300)], chrome: [clock], strips: [strip], window: cover, pose: "closed").passed
+        }
+        #expect(!passes(beside: []))
+        #expect(!passes(beside: down(18)))
+        #expect(passes(beside: down(11)))
+    }
+
     @Test func rowsBesideTheRailAndTheClockPass() {
         let rows = [row("Me", y: 90, width: 360), row("Ethan", y: 500, width: 360)]
         #expect(FeelClear.check(content: rows, chrome: [clock, rail], window: cover, pose: "closed").passed)

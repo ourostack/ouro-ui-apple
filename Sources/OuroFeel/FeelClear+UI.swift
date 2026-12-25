@@ -250,22 +250,20 @@ extension OuroFeel {
             // The screen's corners are round, and the picture is black there.
             let top = max(piece.frame.minY, window.minY + 30), bottom = min(piece.frame.maxY, window.maxY - 30)
             guard bottom - top > CGFloat(2 * 6) else { return nil }
-            let height = picture.height
-            var pixels = [UInt8](repeating: 0, count: height * 4)
-            guard let column = picture.cropping(to: CGRect(x: ((x - window.minX) * scale).rounded(), y: 0, width: 1, height: CGFloat(height))) else { return nil }
-            let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-                guard let context = CGContext(data: buffer.baseAddress, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-                else { return false }
-                context.draw(column, in: CGRect(x: 0, y: 0, width: 1, height: height))
-                return true
+            func read(_ x: CGFloat) -> [[UInt8]] {
+                let column = Self.rgba(in: CGRect(x: x, y: window.minY, width: 1 / scale, height: window.height), of: picture, window: window)
+                guard !column.isEmpty else { return [] }
+                let wide = column.count / 4 / picture.height
+                return stride(from: top, to: bottom, by: 1).map { y in
+                    let i = min(max(Int((y - window.minY) * scale), 0), picture.height - 1) * wide * 4
+                    return Array(column[i..<(i + 3)])
+                }
             }
-            guard drawn else { return nil }
-            let colours = stride(from: top, to: bottom, by: 1).map { y -> [UInt8] in
-                let row = min(max(Int((y - window.minY) * scale), 0), height - 1) * 4
-                return Array(pixels[row..<(row + 3)])
-            }
-            return FeelStrip(chrome: piece, top: top, colours: colours)
+            let colours = read(x), nearer = min(right, left) / 4
+            guard !colours.isEmpty else { return nil }
+            var strip = FeelStrip(chrome: piece, top: top, colours: colours)
+            if nearer >= 2 { strip.beside = read(right <= left ? x - nearer : x + nearer) }
+            return strip
         }
         #else
         return []

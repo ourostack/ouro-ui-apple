@@ -39,6 +39,9 @@ public struct FeelStrip: Codable, Equatable, Sendable {
     /// Red, green and blue, 0 to 255, for each point down.
     public var colours: [[UInt8]]
 
+    /// The same heights read a few points nearer the piece; empty when there was no room to.
+    public var beside: [[UInt8]] = []
+
     public init(chrome: FeelChrome, top: CGFloat, colours: [[UInt8]]) {
         self.chrome = chrome
         self.top = top
@@ -47,14 +50,20 @@ public struct FeelStrip: Codable, Equatable, Sendable {
 
     /// Where one flat colour stops and another starts, in points down the screen. Both sides must be flat for
     /// ``flat`` points, so a photo, a gradient or words never count: only a bar, a row or a card that ends there.
+    /// With ``beside``, only an edge level across both columns counts: a sheet's own round corner slopes away.
     func edges() -> [CGFloat] {
-        var found: [CGFloat] = []
-        var i = Self.flat
-        while i + Self.flat <= colours.count {
-            let above = colours[(i - Self.flat)..<(i - 1)], below = colours[(i + 1)..<(i + Self.flat)]
-            if Self.even(above), Self.even(below), let a = above.last, let b = below.first, Self.apart(a, b) > Self.step {
-                found.append(top + CGFloat(i))
-                i += Self.flat
+        let level = beside.isEmpty ? nil : Self.edges(beside)
+        return Self.edges(colours).filter { edge in level?.contains { abs($0 - edge) <= 2 } ?? true }.map { top + CGFloat($0) }
+    }
+
+    private static func edges(_ colours: [[UInt8]]) -> [Int] {
+        var found: [Int] = []
+        var i = flat
+        while i + flat <= colours.count {
+            let above = colours[(i - flat)..<(i - 1)], below = colours[(i + 1)..<(i + flat)]
+            if even(above), even(below), let a = above.last, let b = below.first, apart(a, b) > step {
+                found.append(i)
+                i += flat
             } else {
                 i += 1
             }

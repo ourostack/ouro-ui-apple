@@ -71,7 +71,7 @@ extension OuroFeel {
     }
 
     /// The pixels of `frame` in a picture of the app, as red, green, blue and alpha bytes, at the picture's own size.
-    static func rgba(in frame: CGRect, of picture: CGImage, window: CGRect) -> [UInt8] {
+    nonisolated static func rgba(in frame: CGRect, of picture: CGImage, window: CGRect) -> [UInt8] {
         guard window.width > 0 else { return [] }
         let scale = CGFloat(picture.width) / window.width
         let area = CGRect(x: (frame.minX - window.minX) * scale, y: (frame.minY - window.minY) * scale, width: frame.width * scale, height: frame.height * scale).integral

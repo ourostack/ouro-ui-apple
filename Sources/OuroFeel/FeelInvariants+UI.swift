@@ -124,8 +124,7 @@ extension OuroFeel {
         func walk(_ node: any XCUIElementSnapshot, in index: Int, cell: CGRect?) {
             let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             let enabled = node.isEnabled
-            // A Mac app's menu bar is on the screen, not in its window.
-            if type == .keyboard || type == .menuBar { return }
+            if type == .keyboard { return }
             if Self.dragAvoid.contains(type) { avoid.append(frame) }
             if type == .button || type == .link { buttons.append(frame) }
             var current = index, cell = cell
@@ -166,7 +165,12 @@ extension OuroFeel {
             }
             for child in node.children { walk(child, in: current, cell: cell) }
         }
+        #if os(macOS)
+        // A Mac app's menus are its children too, beside its windows, and are not in the window being judged.
+        for child in root.children where child.elementType == .window { walk(child, in: 0, cell: nil) }
+        #else
         walk(root, in: 0, cell: nil)
+        #endif
         // Guess each undeclared scroll view's axes from its content, its nested viewports included.
         for i in nodes.indices where i > 0 && nodes[i].read.inferred {
             let r = nodes[i].read

@@ -81,6 +81,15 @@ public enum OuroSheetMetrics {
         return detents == nil ? min(fitted, room) : room
     }
 
+    /// Whether a sheet `height` points tall lays its content out to both edges. On a shut iPhone Duo iOS keeps a strip
+    /// down one side for the clock, all the way down, so a sheet that opens below the clock sits off centre. It does when
+    /// the sides differ and nothing in `occlusions` (in the sheet's points) reaches the sheet; not when nobody can say
+    /// where the clock is.
+    public static func evensSides(_ insets: EdgeInsets, height: CGFloat, occlusions: [CGRect]?) -> Bool {
+        guard let occlusions, insets.leading != insets.trailing else { return false }
+        return !occlusions.contains { $0.minY < height && $0.maxY > 0 }
+    }
+
     /// The widest a sheet is on a book's page, in points; a wider page keeps it centred.
     public static let bookMaxWidth: CGFloat = 560
     /// The corner radius of a sheet on a book's page, in points (a continuous corner).

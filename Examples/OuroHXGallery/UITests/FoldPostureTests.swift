@@ -1,3 +1,4 @@
+import OuroFeel
 import OuroHX
 import OuroHXTesting
 import XCTest
@@ -81,6 +82,44 @@ final class FoldPostureTests: XCTestCase {
             check("keyboard down")
             app.terminate()
         }
+    }
+
+    /// Ouro Feel's stray tap reaches the app on the open Duo. Aimed at the app it went nowhere, so a check that a stray
+    /// tap keeps your place passed with nothing tapped (ourostack/anyhoo#418). Here it lands on a message box, which
+    /// brings up the keyboard.
+    func testFeelsTapReachesTheOpenDuo() throws {
+        try hinge.set(.open)
+        let app = launch("sheet", ["-foldSheet", "chat"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let window = app.windows.firstMatch.frame
+        let at = CGPoint(x: (box.frame.midX - window.minX) / window.width, y: (box.frame.midY - window.minY) / window.height)
+        _ = OuroFeel(app).placeHeld(across: [.strayTap(at: at)], read: { box.exists ? "chat" : "" })
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Feel's tap at \(at) never reached the message box")
+        app.terminate()
+    }
+
+    /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
+    /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).
+    func testAShutDuosSheetHasEvenSides() throws {
+        try hinge.set(.closed)
+        var closeEnds: [String: CGFloat] = [:]
+        for (name, arguments, button) in [("fitted", ["-open", "1"], "Save"), ("medium", ["-open", "1", "-sheetDetent", "medium"], "Save"),
+                                          ("large", ["-open", "1", "-sheetDetent", "large"], "Save"), ("own", ["-foldSheet", "1"], "Done")] {
+            let app = launch("sheet", arguments)
+            let wide = app.buttons[button].firstMatch
+            XCTAssertTrue(wide.waitForExistence(timeout: 10), "shut, the \(name) sheet did not open")
+            try hinge.shot("0-shut-sheet-\(name)")
+            let screen = app.windows.firstMatch.frame, left = wide.frame.minX, right = screen.maxX - wide.frame.maxX
+            if name == "large" {
+                XCTAssertGreaterThan(right, left + 1, "at full height, \(button) should keep clear of the clock's strip")
+            } else {
+                XCTAssertEqual(left, right, accuracy: 1, "\(name): \(button) has \(left) points on its left and \(right) on its right")
+            }
+            if app.buttons["Close"].firstMatch.exists { closeEnds[name] = app.buttons["Close"].firstMatch.frame.maxX }
+            app.terminate()
+        }
+        XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
     }
 
     func testEachComponentFollowsTheFold() throws {

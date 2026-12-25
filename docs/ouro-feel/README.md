@@ -1282,7 +1282,10 @@ the reader's own ready probe had passed (`settled()` fails the test otherwise). 
 covered content failed. The log withholds the check's own text, so that it found no text in `reader.page` is
 unverified here (it was reported to us as "no content was on screen"), and that the page's words were not yet in the
 snapshot is inference.
-Only iOS is proved on the fixture; macOS is unverified.
+Only iOS is proved on the fixture. On a Mac, `viewportHolds` and `chromeFloats` are proved on one app, Ouro MD: its
+current build passes both, a page wider than its window fails the first, and an older release whose toolbar took room
+from the page fails the second. They scroll there instead of dragging, because a drag selects text. The other checks are
+unverified on macOS.
 
 ## Proof
 

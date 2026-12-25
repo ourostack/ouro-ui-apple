@@ -90,8 +90,11 @@ much, because no number we tried can tell (2026-12-25, Poopalz's busy screens ag
   two builds of which one had grown.
 - The same screen against its own last version did work: the counts named each thing that had been added.
 - On Poopalz's main against its last TestFlight build (2026-12-25) it named three of the four things a person had listed
-  as too much. The fourth was in the first run, which nobody had saved; the report now says when that is missing. The
+  as too much. The fourth was in the first run, which nobody had saved; the report now says when that is missing, and
+  with the first run saved all three readers named it. The
   readers hadn't seen that list, but the counts had been changed after an earlier look at it, and it is one app.
+- Two things all three readers named in one run were named by two of them in the next, on the same screens. So read 2 of 3
+  and 3 of 3 alike.
 
 What it can't see: a control an app draws by hand reads as one thing, however many choices it holds, and an emoji drawn as a
 picture reads as none. The trial's counts were changed once after its answers were scored, so they have yet to find something nobody

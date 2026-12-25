@@ -139,7 +139,8 @@ navigation bar's leading button, or a Back, Close, Done, Cancel or Dismiss butto
 a gesture (an edge swipe, else a swipe down) that returns. It also checks each reached screen's controls lie inside
 the window (`alsoInsideWindow: false` turns that off).
 
-Flags: `from:` entry points (`.launch`, `.tab("Kitchen")`, or `FeelEntry("name") { app in … }`); `follow:` what it
+Flags: `from:` entry points (`.launch`, `.tab("Kitchen")`, or `FeelEntry("name") { app in … }`, whose screen the walk
+waits up to 5 s for, since a busy machine can hold a tap that long); `follow:` what it
 may tap (cells and links by default; `FeelFollow(types: [.cell, .link, .button])` reaches sheets and covers too;
 `FeelFollow(types: [], prefixes: ["recipe."])` for only your own identifiers). It never taps a back control, a menu
 button (a SwiftUI `Menu` shows up as a plain button, so the walk taps it and checks the menu as an overlay), anything inside a tab bar, segmented control, picker or menu (they switch what a screen shows), or one whose

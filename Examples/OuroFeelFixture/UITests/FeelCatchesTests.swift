@@ -193,8 +193,14 @@ final class FeelCatchesTests: XCTestCase {
 
     /// A push under a tab bar, from a screen whose only other control the pushed page shares, is a new screen: it is
     /// asked for its way back (the bug build hides it) and is no overlay, in both builds.
-    func testAPushUnderATabBar() {
-        both("push") { app, feel in
+    func testAPushUnderATabBar() { aPushUnderATabBar() }
+
+    /// The same when the entry's screen lands 3 s after its tap, as on a busy runner (main run 51693248670): the walk
+    /// waits for it, rather than walk the launch screen under the entry's name and pass.
+    func testAnEntryThatLandsLate() { aPushUnderATabBar(["-late", "3"]) }
+
+    private func aPushUnderATabBar(_ extra: [String] = []) {
+        both("push", extra) { app, feel in
             let chefs = FeelEntry("Chefs") { app in
                 let link = app.buttons["push.chefs"].firstMatch
                 if link.waitForExistence(timeout: 10) { link.tap() }

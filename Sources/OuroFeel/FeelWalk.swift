@@ -110,28 +110,32 @@ extension OuroFeel {
     /// Waits (up to `limit` seconds) until the navigation bars and buttons on screen hold still between two looks
     /// 0.3 s apart: a push that is still sliding in ignores a back swipe, and the first push after launch can take
     /// longer than any fixed pause on a busy machine. This waits for the screen to land; it never repeats a gesture.
-    func landed(limit: TimeInterval = 4) {
-        func layout() -> String {
-            guard let root = try? app.snapshot() else { return "" }
-            var parts: [String] = []
-            func walk(_ node: any XCUIElementSnapshot) {
-                if node.elementType == .navigationBar || node.elementType == .button {
-                    let f = node.frame
-                    parts.append("\(Self.key(node))@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))")
-                }
-                node.children.forEach(walk)
-            }
-            walk(root)
-            return parts.joined(separator: "|")
-        }
+    @discardableResult
+    func landed(limit: TimeInterval = 4) -> String {
         let start = Date()
         var last = layout()
         while Date().timeIntervalSince(start) < limit {
             pause(0.3)
             let now = layout()
-            if now == last { return }
+            if now == last { break }
             last = now
         }
+        return last
+    }
+
+    /// The navigation bars and buttons on screen, where each is and which are selected.
+    private func layout() -> String {
+        guard let root = try? app.snapshot() else { return "" }
+        var parts: [String] = []
+        func walk(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .navigationBar || node.elementType == .button {
+                let f = node.frame
+                parts.append("\(Self.key(node))@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))\(node.isSelected ? " selected" : "")")
+            }
+            node.children.forEach(walk)
+        }
+        walk(root)
+        return parts.joined(separator: "|")
     }
 
     /// The navigation bars on screen, each by its title and back buttons (``FeelWayBack/barIdentity(key:backLabels:)``).
@@ -355,8 +359,16 @@ extension OuroFeel {
     func replay(_ entry: FeelEntry, _ path: [String]) -> Bool {
         app.terminate()
         app.launch()
-        entry.open(app)
-        pause(1)
+        if entry.name == FeelEntry.launch.name {
+            pause(1)
+        } else {
+            // A busy machine can hold the entry's tap for seconds. Walked before it lands, the launch screen would be
+            // checked under the entry's name, and could pass for it.
+            let launched = landed()
+            entry.open(app)
+            if !wait(timeout, until: { layout() != launched }) { print("[ouro-feel] \(entry.name): still on the launch screen after \(Int(timeout)) s, so that is what is walked") }
+            landed()
+        }
         for key in path {
             let e = element(key)
             guard e.waitForExistence(timeout: timeout) else { return false }

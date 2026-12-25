@@ -528,10 +528,10 @@ struct OuroScrollPlace: Equatable {
         return all.count == 1 ? all[0].under(covered.top, over: covered.bottom) : nil
     }
 
-    /// How much further to scroll than `off`, or how much less, for the field that was being typed in to show, its top above all.
+    /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
     private func further(than off: CGFloat, for name: String?) -> CGFloat {
         guard let field = named(name) else { return 0 }
-        return min(max(0, field.end - off - field.room), field.top - off)
+        return max(0, min(field.end - off - field.room, field.top - off))
     }
 
     func shows(_ shows: Bool) {
@@ -567,7 +567,14 @@ struct OuroScrollPlace: Equatable {
             var off = place.y(on: page)
             off += further(than: off, for: place.field)
             let length = page.end - page.top
-            if abs(off) <= 1 {
+            if abs(off) <= 1, let field = named(place.field), field.top < -1, field.end < field.room {
+                // There, and the field is above the screen: the place is now where it starts. Not known before, because a
+                // pinned field stays where it is however far the page scrolls.
+                var shown = OuroScrollPlace(at: field.top, on: page)
+                shown.field = field.name
+                self.place = shown
+                scroll(field.top - page.top)
+            } else if abs(off) <= 1 {
                 // There. What is still settling moves it for a moment more.
                 returnsUntil = min(until, .responsive + .seconds(1))
             } else if off > 0, isAtEnd {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Proves check-provenance's download retry without the network (#96): GitHub's 5xx, dropped connections and timeouts
-are tried again up to three times; a 4xx fails at once.
+are tried again for a minute; a 4xx fails at once.
 
     python3 -I scripts/test-check-provenance.py
 """
@@ -45,7 +45,8 @@ def check(name, ok):
     failures += 0 if ok else 1
 
 
-cp.time.sleep = lambda s: None
+waits = []
+cp.time.sleep = waits.append
 
 check("a tree file pinned at its own tag uses it", cp.tree_tag({"coreTag": "v0.13.0", "from": "x", "sha256": "y"}, "v0.9.0") == "v0.13.0")
 check("a tree file without one uses the section's tag", cp.tree_tag({"from": "x", "sha256": "y"}, "v0.9.0") == "v0.9.0")
@@ -56,11 +57,12 @@ check("a 504 then an answer returns the answer", cp.fetch("https://example.inval
 cp.urllib.request.urlopen, calls = scripted(urllib.error.URLError("reset"), TimeoutError(), b"data")
 check("a dropped connection and a timeout are tried again", cp.fetch("https://example.invalid/u") == b"data" and len(calls) == 3)
 
-cp.urllib.request.urlopen, calls = scripted(http(502), http(503), http(504))
+waits.clear()
+cp.urllib.request.urlopen, calls = scripted(*[http(503)] * 6)
 try:
-    cp.fetch("https://example.invalid/u"); check("three 5xx fail", False)
+    cp.fetch("https://example.invalid/u"); check("a minute of 5xx fails", False)
 except urllib.error.HTTPError as e:
-    check("three 5xx fail after three tries, and read as GitHub's side", len(calls) == 3 and cp.unreachable(e))
+    check("a minute of 5xx fails, and reads as GitHub's side", sum(waits) == 62 and len(calls) == 6 and cp.unreachable(e))
 
 cp.urllib.request.urlopen, calls = scripted(http(404), b"never")
 try:
@@ -68,7 +70,7 @@ try:
 except urllib.error.HTTPError as e:
     check("a 404 fails at once, and reads as a missing file", len(calls) == 1 and not cp.unreachable(e))
 
-cp.urllib.request.urlopen, calls = scripted(http(504), http(504), http(504), b"from the link")
+cp.urllib.request.urlopen, calls = scripted(*[http(504)] * 6, b"from the link")
 body = cp.release_asset("v9", "a.json", {"a.json": "https://api.github.com/repos/o/r/releases/assets/1"})
 check("an asset whose API endpoint keeps failing comes from the download link",
       body == b"from the link" and calls[0].startswith("https://api.github.com/") and calls[-1].endswith("/v9/a.json"))
@@ -76,6 +78,13 @@ check("an asset whose API endpoint keeps failing comes from the download link",
 cp.urllib.request.urlopen, calls = scripted(b"from the api")
 check("an asset comes from the API endpoint first",
       cp.release_asset("v9", "a.json", {"a.json": "https://api.github.com/x"}) == b"from the api" and len(calls) == 1)
+
+check("git's hash of a file is git's own", cp.blob(b"hello\n") == "ce013625030ba8dba906f756967f9e9ca394464a")
+cp.urllib.request.urlopen, calls = scripted(b'{"truncated": true, "tree": []}')
+try:
+    cp.tree_blobs("v9"); check("a list of files cut short fails", False)
+except ValueError:
+    check("a list of files cut short fails", True)
 
 api = cp.request("https://api.github.com/x")
 cp.os.environ["GITHUB_TOKEN"] = "t"

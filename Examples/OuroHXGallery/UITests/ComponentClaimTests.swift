@@ -361,17 +361,18 @@ final class ComponentClaimTests: XCTestCase {
                 XCTAssertTrue(keyboardUp(app), "\(name): the keyboard is not up")
                 let action = app.buttons["Create cookbook"].firstMatch
                 XCTAssertTrue(action.waitForExistence(timeout: 5), "\(name): no Create cookbook")
-                // Settled: the action stops moving once the keyboard has arrived (unmoved over two looks).
-                var last = CGRect.null, still = 0
+                let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+                // Settled: the action and the sheet stop moving once the keyboard has arrived (unmoved over two looks). The
+                // sheet was once read at a third of its size, alone, and nothing said what the rest read (#417).
+                var last: [CGRect] = [], still = 0
                 for _ in 0..<16 where still < 2 {
-                    let now = action.frame
+                    let now = [action.frame, sheet.frame]
                     still = now == last ? still + 1 : 0
                     last = now
                     Thread.sleep(forTimeInterval: 0.3)
                 }
                 let screen = app.windows.firstMatch.frame
-                let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
-                XCTAssertGreaterThanOrEqual(sheet.frame.minY, screen.minY + 40, "\(name): the sheet runs up under the status bar at \(sheet.frame)")
+                XCTAssertGreaterThanOrEqual(last[1].minY, screen.minY + 40, "\(name): the sheet runs up under the status bar at \(last[1]); the action is at \(last[0]), the keyboard at \(keyboard.frame), the window at \(screen)")
                 let inSight = CGRect(x: screen.minX, y: sheet.frame.minY, width: screen.width, height: keyboard.frame.minY - sheet.frame.minY + 1)
                 let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
                 XCTAssertTrue(field.exists && inSight.contains(field.frame), "\(name): the field being typed in is out of sight at \(field.frame)")

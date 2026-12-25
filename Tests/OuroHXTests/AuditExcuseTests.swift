@@ -94,7 +94,9 @@ import Testing
         }
     }
 
-    @Test func onlyElementlessInaccessibleTextIsReread() {
+    @Test func onlyWhatASlowRunnerMisreadsIsReread() {
+        #expect(OuroAuditExcuse.rereads("Dynamic Type font sizes are partially unsupported", element: CGRect(x: 32, y: 596, width: 224, height: 77)))
+        #expect(!OuroAuditExcuse.rereads("Dynamic Type font sizes are unsupported", element: CGRect(x: 32, y: 596, width: 224, height: 77)))
         #expect(OuroAuditExcuse.rereads("Potentially inaccessible text", element: nil))
         #expect(OuroAuditExcuse.rereads("Potentially inaccessible text", element: .zero))
         #expect(!OuroAuditExcuse.rereads("Potentially inaccessible text", element: CGRect(x: 16, y: 120, width: 260, height: 20)))

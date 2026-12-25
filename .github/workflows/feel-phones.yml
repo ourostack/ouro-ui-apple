@@ -100,7 +100,7 @@ jobs:
     name: ${{ inputs.name }} on ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}
@@ -213,8 +213,9 @@ jobs:
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
             fi
           fi
-          # A selector that matches nothing passes with no test run; that is not a pass here.
-          if [ "$status" = 0 ] && ! cat "$out"/test*.log | grep -E "Executed [1-9][0-9]* tests?" > /dev/null; then
+          # A selector that matches nothing passes with no test run; that is not a pass here, nor in a second go, whose
+          # test that never ran again would hide behind the first go's passes (#393).
+          if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
             echo "::error::No test ran: check only-testing."; status=1
           fi
           # Tests that never call Ouro Feel prove nothing here, however green (Housesitter had none, 2026-12-24).
@@ -248,7 +249,7 @@ jobs:
           exit $status
       - name: This phone's name, safe for an artifact
         if: always()
-        run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | sed 's/|.*//' | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
+        run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
       - name: This phone, for a fresh runner
         if: env.OURO_BROKEN_RUNNER == '1'
         run: mkdir -p "$RUNNER_TEMP/again" && printf '%s\n' "$OURO_SIM_DEVICE" > "$RUNNER_TEMP/again/$PHONE_FILE.txt"
@@ -296,7 +297,7 @@ jobs:
     needs: broken
     if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}

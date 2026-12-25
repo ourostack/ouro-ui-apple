@@ -867,7 +867,15 @@ final class FeelCatchesTests: XCTestCase {
         both("jump") { app, feel in
             let contents = app.buttons["jump.contents"]
             _ = contents.waitForExistence(timeout: 10)
-            let result = feel.landsOnItsOwn(contents, on: "Page 30")
+            // Timed from when the app has the tap: a loaded simulator held one for 16 s while the app answered every
+            // read of its screen, then handed it over with the check's second tap (#428).
+            let result = feel.landsOnItsOwn(named: "the jump from Contents to page 30") {
+                contents.tap()
+                let tapped = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'tapped'"), object: contents)
+                XCTAssertEqual(XCTWaiter().wait(for: [tapped], timeout: 60), .completed, "the tap on Contents never reached the app")
+            } landed: {
+                app.staticTexts["Page 30"].exists
+            }
             if isBugBuild(app) {
                 XCTAssertTrue(result.detections.contains { $0.what.contains("landed only after a tap") }, result.text)
             }

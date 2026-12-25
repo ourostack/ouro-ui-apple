@@ -78,12 +78,11 @@ extension ComponentClaimTests {
         return true
     }
 
-    /// Launches `page` with nothing open for a test that presses hardware keys, then presses Command-period once. On
-    /// GitHub's macOS 26 runner (Xcode 26.6, an iOS 26.5 simulator), once one launch had taken a key press, the next
-    /// launch lost its first Command press, Command-period or Command-K, and the presses after it arrived
-    /// (https://github.com/ourostack/ouro-ui-apple/actions/runs/49347224650). An iPhone menu open when its launch lost
-    /// that press ignored every Command-period after it, and one pressed before the menu opened let the next close it
-    /// (https://github.com/ourostack/ouro-ui-apple/actions/runs/49366936540). With nothing open, the gallery has
+    /// Launches `page` with nothing open for a test that presses hardware keys, then presses Command-period once. After
+    /// the first launch of a run, the simulator delivers a launch's first press without its modifier: `backboardd`'s log
+    /// shows the period reach the app and the Command key not, in every such launch of three runs on GitHub's macOS 26
+    /// runner (iOS 26.5, #457). An iPhone menu open when its launch lost that press ignored every Command-period after
+    /// it (https://github.com/ourostack/ouro-ui-apple/actions/runs/49366936540). With nothing open, the gallery has
     /// nothing Command-period presses, so this press only stands in for the lost one.
     func launchForKeys(_ page: String, extra: [String] = []) -> XCUIApplication {
         let app = launch(page, open: false, extra: extra)
@@ -127,7 +126,9 @@ extension ComponentClaimTests {
     /// between text inputs, so on the text fields page Tab from the first goes through every enabled one in the order
     /// VoiceOver reads them and round to the first again, and Shift+Tab goes the other way; the disabled one is no
     /// stop. It checks the order the gallery's fields took focus in (`-focusLog 1`), not what each press did: on iPad a
-    /// simulated press can leave focus where it was or, on a slow runner, move it twice (#337).
+    /// simulated press can leave focus where it was or, on a slow runner, move it twice (#337). The round is
+    /// judged from wherever the first move lands, because the simulator can keep a modifier's first press to itself: in
+    /// both failures of #454 and #457 the app got the Tab and never the Shift, and it got every Shift after that.
     func testTabAndShiftTabWalkTheFieldsInReadingOrder() throws {
         for (name, modifiers) in [("Tab", []), ("Shift+Tab", .shift)] as [(String, XCUIElement.KeyModifierFlags)] {
             let app = launchForKeys("textfields", extra: ["-focusLog", "1"])
@@ -138,12 +139,15 @@ extension ComponentClaimTests {
             func walked() -> [String] { log.label.replacingOccurrences(of: "Focused: ", with: "").components(separatedBy: " > ") }
             app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", first)).firstMatch.tap()
             XCTAssertTrue(Self.waitUntil(5) { walked() == [first] }, "text fields: tapping \"\(first)\" did not focus it")
-            let expected = [first] + (modifiers == .shift ? fields.reversed() : fields.dropFirst() + [first])
-            for _ in 1...(5 * fields.count) where walked().count < expected.count {
+            // The tapped field, then a round from wherever the first move landed.
+            for _ in 1...(5 * fields.count) where walked().count < fields.count + 2 {
                 app.typeKey(XCUIKeyboardKey.tab, modifierFlags: modifiers)
             }
-            _ = Self.waitUntil(5) { walked().count >= expected.count }
-            XCTAssertEqual(Array(walked().prefix(expected.count)), expected, "\(name) did not go through the inputs in order and round to the first")
+            XCTAssertTrue(Self.waitUntil(5) { walked().count >= fields.count + 2 }, "\(name) moved only through \(walked())")
+            let round = Array(walked().dropFirst().prefix(fields.count + 1))
+            let ring = modifiers == .shift ? Array(fields.reversed()) : fields
+            let from = ring.firstIndex(of: round.first ?? "") ?? 0
+            XCTAssertEqual(round, Array(ring[from...] + ring[...from]), "\(name) did not go through the inputs in order and round to where it began")
         }
     }
 

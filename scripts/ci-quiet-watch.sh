@@ -9,6 +9,7 @@
 # boot). A runner can also be so slow that the job's limit cancels a run that never went quiet (#199); a shard's run
 # takes about 25 minutes at most. Either way this appends the reason to the log, stops the command and exits 124.
 # scripts/ci-ui-infra.sh counts that line as the machine's failure, so the shard runs again on a fresh runner.
+# A Mac that stops for a while leaves the reason in the log too: the watch's own nap overran (#393, #425).
 # Otherwise it exits with the command's own status.
 set -u
 quiet="$1"; log="$2"; shift 2
@@ -21,8 +22,10 @@ nap="${OURO_QUIET_WATCH_NAP:-15}"
 # GNU stat first: its -f reads the file system, not the file.
 changed() { stat -c %Y "$log" 2>/dev/null || stat -f %m "$log"; }
 while kill -0 "$pid" 2>/dev/null; do
+  slept="$(date +%s)"
   sleep "$nap"
   now="$(date +%s)"; why=""
+  if [ $((now - slept)) -ge $((nap * 4)) ]; then echo "ci-quiet-watch: the Mac stalled: a $nap s wait took $((now - slept)) s" >> "$log"; fi
   if [ $((now - $(changed))) -ge "$quiet" ]; then why="wrote nothing for $quiet s"
   elif [ $((now - began)) -ge "$limit" ]; then why="was still running after $limit s"; fi
   if [ -n "$why" ] && kill -0 "$pid" 2>/dev/null; then

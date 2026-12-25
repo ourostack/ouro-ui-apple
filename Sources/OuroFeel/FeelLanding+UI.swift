@@ -27,6 +27,9 @@ extension OuroFeel {
     /// once `within` is over and `nudge` is on, it taps the middle of the window once: a jump that lands only then was
     /// waiting for input, and fails. One that never lands could not be checked. The default budget of 2 s is for a
     /// simulator on a loaded CI runner; set a device's own.
+    ///
+    /// A loaded simulator can hold a tap for many seconds before the app gets it (16 s once, #428). Where the app shows
+    /// that it has the tap (a pressed state, a count), end `jump` by waiting for that, so only the app's own time counts.
     public func landsOnItsOwn(named intent: String, budget: TimeInterval = 2, within: TimeInterval = 10, nudge: Bool = true,
                               jump: () -> Void, landed: () -> Bool) -> FeelResult {
         var trail = FeelJumpTrail(intent: intent, budget: budget, within: max(within, budget))
@@ -44,7 +47,7 @@ extension OuroFeel {
                 let window = windowFrame
                 point(window.midX, window.midY).tap()
                 let tapped = Date()
-                if wait(5, until: landed) { trail.landedAfterNudge = Date().timeIntervalSince(tapped) }
+                if wait(30, until: landed) { trail.landedAfterNudge = Date().timeIntervalSince(tapped) }
             }
         }
         var result = FeelJump.judge(trail)

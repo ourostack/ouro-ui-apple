@@ -111,7 +111,7 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
 - [`feel-phones.yml`](../../.github/workflows/feel-phones.yml), on every pull request: one build, then the app's Feel
   tests on the current lineup from the largest (Pro Max) through the Air, the base phone and the e to the smallest (the
   13 mini and the SE), on free runners. When a phone's only failures are the machine's
-  (`scripts/ci-ui-infra.sh`), it runs once more there, then on a fresh runner, all in the same run.
+  (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).

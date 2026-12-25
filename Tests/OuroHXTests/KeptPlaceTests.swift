@@ -563,6 +563,8 @@ import AppKit
         var nested = false
         /// The bars are margins of the scroll view's own.
         var margins = false
+        /// How tall what is above the field is in the wide layout.
+        var wideHeader: CGFloat = 300
         var field: CGRect = .zero
         var header: CGRect = .zero
         var focused = false
@@ -581,7 +583,7 @@ import AppKit
         var body: some View {
             ScrollView {
                 VStack(spacing: 0) {
-                    Color.clear.frame(height: 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
+                    Color.clear.frame(height: form.wide ? form.wideHeader : 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
                     if form.nested { ScrollView { field }.frame(height: 40) } else { field }
                     Color.clear.frame(height: 1600)
                 }
@@ -618,10 +620,11 @@ import AppKit
     }
 
     /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.
-    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, margins: Bool = false, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
+    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, margins: Bool = false, wideHeader: CGFloat = 300, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
         let form = Form()
         form.nested = nested
         form.margins = margins
+        form.wideHeader = wideHeader
         let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 700), styleMask: [], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Shells(form: form))
         try await settle(window)
@@ -658,6 +661,12 @@ import AppKit
     @Test func aMarginOfThePageCoversItToo() async throws {
         #expect(abs(try await shorter(scrolledTo: 100, margins: true).field.maxY - 250) < 2)
         #expect(abs(try await shorter(scrolledTo: 200, margins: true).page - 200) < 2, "the field shows already")
+    }
+
+    /// In a wider layout the text above takes fewer lines, and the same way down the page is past the field.
+    @Test func theFieldComesOutFromUnderTheTopBar() async throws {
+        let now = try await shorter(scrolledTo: 280, wideHeader: 100)
+        #expect(abs(now.field.minY - 60) < 2, "just under the top bar, not at \(now.field)")
     }
 
     /// As the keyboard falls when the phone starts to fold.

@@ -391,7 +391,7 @@ struct OuroScrollPlace: Equatable {
     var toNext: CGFloat
     /// How far down the whole page, for a layout that hasn't built the mark (a lazy stack).
     var overall: CGFloat
-    /// The field being typed in, when all of it was on screen: it stays in view where the screen is shorter.
+    /// The field being typed in, when all of it was on screen: it stays in view.
     var field: String?
 
     /// Where a page's top, end and marks are, in one coordinate space.
@@ -528,10 +528,10 @@ struct OuroScrollPlace: Equatable {
         return all.count == 1 ? all[0].under(covered.top, over: covered.bottom) : nil
     }
 
-    /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
+    /// How much further to scroll than `off`, or how much less, for the field that was being typed in to show, its top above all.
     private func further(than off: CGFloat, for name: String?) -> CGFloat {
         guard let field = named(name) else { return 0 }
-        return max(0, min(field.end - off - field.room, field.top - off))
+        return min(max(0, field.end - off - field.room), field.top - off)
     }
 
     func shows(_ shows: Bool) {

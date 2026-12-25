@@ -29,15 +29,24 @@ on:
 permissions:
   contents: read
 
+# One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
+# contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
+# behind them. A rerun of a main run has a group of its own, so no push replaces it: rerun a replaced commit's run to
+# release that commit (RELEASING.md). On a branch a newer run cancels the older one; a rerun waits instead.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
+    || format('{0}-{1}-{2}', github.ref, inputs.break_shard, inputs.slow_shard) }}
+  cancel-in-progress: ${{ github.event_name != 'push' && github.run_attempt == '1' }}
 
 jobs:
   paths:
     name: What this change touches
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       xray: ${{ steps.diff.outputs.xray }}
       gallery: ${{ steps.diff.outputs.gallery }}
@@ -54,15 +63,16 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           # The two-phone walk on Xcode 27 is the one job a push can skip: it takes a scarce Mac, and the walk on macos-26 runs
-          # on every push. When git can't say what the push changed, it runs. The list is the walk's own files, on purpose: not all
+          # on every push. It looks at everything since the last commit whose run finished, since a newer push replaces a waiting
+          # one, and runs when that can't be told. The list is the walk's own files, on purpose: not all
           # it builds (OuroHX, OuroDeviceHub, the rest of OuroHXTesting), since these Macs are scarce.
           if [ "$EVENT" = push ]; then
             phones=true
-            if git -c core.quotePath=false diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA" > pushed.txt; then
+            if since="$(sh scripts/last-finished-main.sh)" && git -c core.quotePath=false diff --no-renames --name-only "$since" "$GITHUB_SHA" > pushed.txt; then
               grep -E '^(scripts/(two-phones\.py|ci-ui-infra\.sh|ci-simulator\.py|select-xcode\.sh|install-xcodegen\.sh)$|Package\.swift$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
             fi
             echo "phones=$phones" >> "$GITHUB_OUTPUT"
@@ -126,6 +136,8 @@ jobs:
         run: sh scripts/test-ci-wait-for-build.sh
       - name: The release gate reads main's macOS proof
         run: sh scripts/test-release-gate.sh
+      - name: The last finished commit on main is found
+        run: sh scripts/test-last-finished-main.sh
       - name: UI shards retry the machine's failures, never the app's
         run: sh scripts/test-ci-ui-infra.sh
       - name: The report of what a stranger made of a screen says what they got wrong

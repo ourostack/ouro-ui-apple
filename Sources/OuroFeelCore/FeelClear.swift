@@ -162,7 +162,7 @@ public enum FeelClear {
     public static func nothingDrawn(of item: CGRect, under status: CGRect, parts: [CGRect], colour: (CGPoint) -> [UInt8]?) -> Bool {
         let area = item.intersection(status.insetBy(dx: -room, dy: 0))
         guard !area.isNull else { return true }
-        let drawnOver = parts.map { $0.insetBy(dx: -6, dy: -6) }
+        let drawnOver = parts.map { $0.insetBy(dx: -4, dy: -4) } + [batteryRing(parts, in: status)].compactMap(\.self)
         if drawnOver.contains(where: { $0.contains(item) }) { return false }
         var first: [UInt8]?
         for y in stride(from: area.minY + 0.5, to: area.maxY, by: 1) {
@@ -178,6 +178,14 @@ public enum FeelClear {
             stride(from: area.minX + 0.5, to: area.maxX, by: 4).map { CGPoint(x: $0, y: y) }
         }.filter { point in !drawnOver.contains { $0.contains(point) } }.compactMap(colour)
         return around.isEmpty || around.contains { FeelStrip.apart(first, $0) <= FeelStrip.evenness }
+    }
+
+    /// The battery's ring and the signal dots below it, which iOS draws around the symbol under the clock where the clock
+    /// is a column, and gives no name: 41 pt across on the iPhone Duo's cover (Anyhoo run 51725096113, iOS 27.2).
+    static func batteryRing(_ parts: [CGRect], in status: CGRect) -> CGRect? {
+        let down = parts.sorted { $0.minY < $1.minY }
+        guard status.height > status.width, down.count > 1 else { return nil }
+        return CGRect(x: down[1].midX, y: down[1].midY, width: 0, height: 0).insetBy(dx: -22, dy: -22)
     }
 
     /// How far to each side of the clock's column words that run under it would show.

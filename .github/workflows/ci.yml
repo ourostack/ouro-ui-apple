@@ -4,12 +4,12 @@ on: workflow_dispatch
 permissions: { contents: read, actions: read }
 jobs:
   probe:
-    name: Probe, tests ${{ matrix.after }} s after the boot, copy ${{ matrix.copy }}
+    name: Probe, push daemon ${{ matrix.push }}, copy ${{ matrix.copy }}
     runs-on: macos-26
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { after: [0, 240], copy: [1, 2] }
+      matrix: { push: [running, stopped], copy: [1, 2, 3] }
     steps:
       - uses: actions/checkout@v4
       - run: xcodebuild -version; sysctl hw.ncpu hw.memsize
@@ -26,11 +26,16 @@ jobs:
           ls .build/gallery/Build .build/gallery/Build/*
           nohup python3 -I scripts/probe-load.py > .build/load.txt 2>&1 &
       - run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 && date -u "+booted %H:%M:%S"
-      - run: sleep ${{ matrix.after }}
+      - if: matrix.push == 'stopped'
+        run: |
+          xcrun simctl spawn "$UDID" launchctl disable system/com.apple.apsd; echo "disable exited $?"
+          xcrun simctl spawn "$UDID" launchctl bootout system/com.apple.apsd || echo "bootout exited $?"
       - run: |
           date -u "+tests start %H:%M:%S"
           xcodebuild test-without-building -xctestrun "$(ls "$PWD"/.build/gallery/Build/Products/*.xctestrun)" -destination "id=$UDID" \
             -only-testing:OuroHXGalleryUITests/ActionPressTests -only-testing:OuroHXGalleryUITests/ButtonFramesTests > .build/t.log 2>&1 || true
           grep -E "error: -|Test Case.*(started|passed|failed)|Executed" .build/t.log; date -u "+tests end %H:%M:%S"
+      - if: always()
+        run: xcrun simctl spawn "$UDID" launchctl list | grep -i apsd || echo "apsd is not loaded"
       - if: always()
         run: cat .build/load.txt

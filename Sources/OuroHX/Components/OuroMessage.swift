@@ -515,6 +515,7 @@ public struct OuroMessageList<Content: View>: View {
     @State private var arriving = false
     @State private var spot = ScrollPosition(edge: .bottom)
     @State private var past = false
+    @State private var before: CGFloat?
     private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -557,8 +558,9 @@ public struct OuroMessageList<Content: View>: View {
                       past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
             } action: { was, now in
                 past = now.past
+                if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
-                if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+                if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top || now.top == before { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
             }
             // A scroll that set out before the row below folded away lands past the end, on blank space, and stays there.
             // One reading as messages arrive says so too, and SwiftUI is still on its way to the end: moving the list then
@@ -591,6 +593,20 @@ public struct OuroMessageList<Content: View>: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
+    }
+
+    /// In a card of set height, SwiftUI keeps the end in view as the keyboard takes the room, then puts back the place the
+    /// list had before (iOS 27.1, an open iPhone Duo). On the Mac it can stop short and still say it is at the end. So know
+    /// that place when it comes back, and go to the end once more, unless a finger or a jump has moved the list since.
+    private func roomShrank(from top: CGFloat) {
+        guard before == nil else { return }
+        before = top
+        Task {
+            try? await Task.sleep(for: .seconds(0.05))
+            if atEnd, still { spot.scrollTo(edge: .bottom) }
+            try? await Task.sleep(for: .seconds(0.45))
+            before = nil
+        }
     }
 
     private func toEnd() {

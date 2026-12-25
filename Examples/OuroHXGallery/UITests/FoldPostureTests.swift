@@ -57,6 +57,32 @@ final class FoldPostureTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
     }
 
+    /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
+    /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
+    func testAChatOnOnePageKeepsItsLastMessage() throws {
+        for pose in [OuroDuoHinge.Posture.open, .partiallyOpen] {
+            try hinge.set(pose)
+            let app = launch("sheet", ["-foldSheet", "chat"])
+            let last = app.staticTexts["fold.chat.last"].firstMatch
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+            XCTAssertTrue(box.waitForExistence(timeout: 10), "\(pose): the chat did not open")
+            func check(_ when: String) {
+                sleep(2)
+                print("[fold-chat] \(pose.rawValue), \(when): last message \(last.frame), message box \(box.frame), window \(app.windows.firstMatch.frame)")
+                XCTAssertTrue(last.isHittable && last.frame.maxY <= box.frame.minY, "\(pose), \(when): the last message (\(last.frame)) is not above the message box (\(box.frame))")
+                XCTAssertFalse(app.buttons["Jump to latest"].exists, "\(pose), \(when): the chat left its end")
+            }
+            check("opened")
+            box.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "\(pose): no keyboard")
+            check("keyboard up")
+            try hinge.shot("chat-\(pose.rawValue)-keyboard")
+            app.buttons["Hide keyboard"].firstMatch.tap()
+            check("keyboard down")
+            app.terminate()
+        }
+    }
+
     func testEachComponentFollowsTheFold() throws {
         // Open flat: the inner screen is wide and folds down the middle, a book.
         try hinge.set(.open)

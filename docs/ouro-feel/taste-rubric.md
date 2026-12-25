@@ -41,6 +41,26 @@ the review which device or simulator you used, cold or warm, and which observati
 - [ ] Words are plain, short and in the app's voice; buttons say what they do.
 - [ ] iPad, landscape and any foldable posture are designed layouts, not stretched phones.
 
+## Before the build goes out
+
+- [ ] For every screen whose words are new or changed, a stranger has said back what it means, and your answer to what
+      they got wrong is in the pull request: what you changed, or why you left it.
+
+Write what each screen is for first, as facts a person should come away with. Then run
+`python3 scripts/feel-say-back.py screens.json` (the script says what goes in the file) and put the report in the pull
+request. Fresh models get only the picture. A weak one reads it three times and is compared with what you wrote; a strong one lists
+the words it had to guess at. It blocks nothing, because it isn't reliable enough to:
+
+- The weak reader got something wrong on Poopalz's news sheet
+  ([#191](https://github.com/ourostack/poopalz/pull/191)) in 6 of 6 reads, taking "the same loo" for a real toilet.
+- It also misread screens we thought were fine: 3 of 11 in most of their reads. So a wrong answer is a question for you,
+  not a verdict.
+- The strong reader got every fact right on that sheet, so it can't say whether words are clear. Its list of guesses is
+  the useful part.
+- With clearer words the weak reader got the sheet right 6 times in 6, but those words were close to the facts it was
+  compared with, which made it a friendly test. It is also the only unclear screen tried so far. When the next one turns
+  up, run it through unchanged and add the result here.
+
 ## Surprise and delight
 
 - [ ] Something made you smile, and it would still be welcome the hundredth time.

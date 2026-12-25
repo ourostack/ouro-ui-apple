@@ -63,7 +63,7 @@ jobs:
           if [ "$EVENT" = push ]; then
             phones=true
             if git -c core.quotePath=false diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA" > pushed.txt; then
-              grep -E '^(scripts/(two-phones\.py|ci-simulator\.py|select-xcode\.sh|install-xcodegen\.sh)$|Package\.swift$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
+              grep -E '^(scripts/(two-phones\.py|ci-ui-infra\.sh|ci-simulator\.py|select-xcode\.sh|install-xcodegen\.sh)$|Package\.swift$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
             fi
             echo "phones=$phones" >> "$GITHUB_OUTPUT"
           fi

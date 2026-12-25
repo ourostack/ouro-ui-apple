@@ -474,6 +474,11 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     // At its full height when the whole sheet scrolls.
                     .scrollDisabled(wholeSheetScrolls)
                     .fixedSize(horizontal: false, vertical: wholeSheetScrolls)
+                    // With no actions under it, the body is drawn on down to the sheet's own bottom edge, as in Apple's
+                    // sheets: words being scrolled leave past the home indicator instead of being cut above a bare strip.
+                    // It still comes to rest above the indicator, and is still cut under the title.
+                    .scrollClipDisabled(Footer.self == EmptyView.self)
+                    .clipShape(OuroSheetBodyEdge(below: Footer.self == EmptyView.self ? restingBottom : 0))
                     // A sheet without detents fits its content: header, body and actions row, measured as laid out.
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in bodyHeight = h }
                 actionsRow
@@ -555,6 +560,14 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
+    }
+}
+
+/// Where a sheet's scrolling body is cut: at its own top and sides, and `below` its bottom.
+struct OuroSheetBodyEdge: Shape {
+    var below: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + max(0, below)))
     }
 }
 

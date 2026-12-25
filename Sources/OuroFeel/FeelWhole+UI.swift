@@ -51,7 +51,14 @@ extension OuroFeel {
         #if os(macOS)
         app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         #else
-        Self.upright(app.screenshot().image)
+        // On its side, XCTest's picture of the app has lost most of the screen (Drift Remote on an iPhone 17: 3 lines of
+        // Help read out of 14), while its picture of the whole screen has all of it. So an app that fills the screen is
+        // read from that one.
+        let screen = XCUIScreen.main.screenshot().image, frame = app.frame
+        if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
+            return Self.upright(screen)
+        }
+        return Self.upright(app.screenshot().image)
         #endif
     }
 

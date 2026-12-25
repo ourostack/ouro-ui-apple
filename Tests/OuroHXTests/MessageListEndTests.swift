@@ -186,14 +186,17 @@ import Testing
     /// to latest" comes back. An answer that keeps growing is no reason to give up.
     @Test func aListThatCannotReachItsEndGivesUp() {
         let start = ContinuousClock.now
-        func looks(_ short: [Bool]) -> [OuroWayToEnd.Step] {
+        func looks(_ short: [Bool], still: Bool = true) -> [OuroWayToEnd.Step] {
             var way = OuroWayToEnd(away: start)
-            return short.enumerated().map { way.look(short: $1, at: start + .milliseconds(100 * ($0 + 1))) }
+            return short.enumerated().map { way.look(short: $1, still: still, at: start + .milliseconds(100 * ($0 + 1))) }
         }
         #expect(looks([false, false, false, false, false]) == [.wait, .wait, .wait, .wait, .there])
         #expect(looks([false, false, true, false, false, false, false, false]) == [.wait, .wait, .again, .wait, .wait, .wait, .wait, .there])
         #expect(looks(Array(repeating: true, count: 30)) == Array(repeating: .again, count: 29) + [.givenUp])
         #expect(!looks((0..<100).map { $0 % 3 != 0 }).contains(.givenUp))
+        // A scroll that never says it stopped: it waits, never rests, and still gives up.
+        #expect(looks(Array(repeating: true, count: 30), still: false) == Array(repeating: .wait, count: 29) + [.givenUp])
+        #expect(looks(Array(repeating: false, count: 30), still: false) == Array(repeating: .wait, count: 30))
     }
 
     struct Notified: View {

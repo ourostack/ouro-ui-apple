@@ -112,7 +112,8 @@ enum OuroMarkdownBlock: Equatable {
 /// Headings, paragraphs, lists, quotes, tables, rules and fenced code with a Copy button, and bold, italic, strikethrough,
 /// inline code and links inside them. It takes the size of the text around it. HTML shows as text, a link opens only an
 /// `http:`, `https:` or `mailto:` address, and an image is its words as a link, so a reply never fetches or runs anything.
-/// Long lines of code wrap, and a table too wide for the message scrolls sideways in place. Use `Text` for the app's own words and for what the
+/// Long lines of code wrap, and a table too wide for the message scrolls sideways in place, and
+/// fades at the edge that hides more of it. Use `Text` for the app's own words and for what the
 /// person typed, which should show as they typed it.
 public struct OuroMarkdown: View {
     private let blocks: [OuroMarkdownBlock]
@@ -164,7 +165,7 @@ private struct OuroMarkdownBlocks: View {
         case .rule: AnyView(Color(palette.body).opacity(OuroMarkdownPalette.lineTint).frame(height: 1).accessibilityHidden(true))
         case .table(let columns, let rows):
             // One view at every text size: swapping in a second one for a wide table loses VoiceOver's place in it.
-            AnyView(ScrollView(.horizontal) { table(columns, rows) }.scrollBounceBehavior(.basedOnSize, axes: .horizontal))
+            AnyView(ScrollView(.horizontal) { table(columns, rows) }.scrollBounceBehavior(.basedOnSize, axes: .horizontal).scrollIndicators(.hidden).modifier(OuroFadesWhereMore()))
         }
     }
 
@@ -194,6 +195,28 @@ private struct OuroMarkdownBlocks: View {
                 if offset < rows.count - 1 { Color(palette.body).opacity(OuroMarkdownPalette.lineTint).frame(height: 1).gridCellUnsizedAxes(.horizontal).accessibilityHidden(true) }
             }
         }
+    }
+}
+
+/// Fades the edge a sideways scroll has more behind. Cut off in the middle of a word, it looked broken (Housesitter, 2026-12-25).
+struct OuroFadesWhereMore: ViewModifier {
+    struct More: Equatable { var left = false, right = false }
+    @State private var more = More()
+
+    /// Whether anything is out of sight on each side. Half a point is rounding, not words.
+    static func more(offset: CGFloat, width: CGFloat, content: CGFloat) -> More { More(left: offset > 0.5, right: content - width - offset > 0.5) }
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: More.self) { Self.more(offset: $0.contentOffset.x, width: $0.containerSize.width, content: $0.contentSize.width) } action: { _, now in more = now }
+            .mask {
+                HStack(spacing: 0) {
+                    LinearGradient(colors: [.black.opacity(more.left ? 0 : 1), .black], startPoint: .leading, endPoint: .trailing).frame(width: 32)
+                    Color.black
+                    LinearGradient(colors: [.black, .black.opacity(more.right ? 0 : 1)], startPoint: .leading, endPoint: .trailing).frame(width: 32)
+                }
+                .environment(\.layoutDirection, .leftToRight) // the sides are the screen's, whichever way the words run
+            }
     }
 }
 

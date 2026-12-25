@@ -1,0 +1,14 @@
+name: Probe an answer that comes later, on a Mac (throwaway)
+on: { push: { branches: [probe/answer-later-mac] } }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set +e
+          swift test --filter MessageListEndTests > unit.log 2>&1; echo "UNIT exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|✘|Test run|anAnswer" unit.log | head -60 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0

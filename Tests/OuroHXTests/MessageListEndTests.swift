@@ -79,6 +79,22 @@ import Testing
         #expect(abs(left(scroll)) < 40, "\(size), answered within \(answeredWithin ?? -1): \(left(scroll)) points from the end")
     }
 
+    /// An answer that comes seconds after your message, once the list has settled, comes into view. On a shut iPhone Duo it
+    /// stayed below, under "Jump to latest", after 9 of 10 sends (Housesitter on 1.19.0, 2026-12-25).
+    @Test(arguments: [DynamicTypeSize.large, .accessibility5], [0.7, 2])
+    func anAnswerThatComesLaterIsInView(size: DynamicTypeSize, seconds: Double) async throws {
+        let chat = Chat()
+        let (window, scroll) = try await open(chat, size)
+        for turn in 0..<5 {
+            send(chat)
+            try await settle(window, seconds)
+            #expect(abs(left(scroll)) < 40, "send \(turn): your message is \(left(scroll)) points from the end")
+            chat.words.append(reply + reply)
+            try await settle(window, 1.5)
+            #expect(abs(left(scroll)) < 40, "send \(turn): the answer is \(left(scroll)) points from the end")
+        }
+    }
+
     /// The list is as tall as its messages, not as tall as a guess: at the end of a guess the chat rested on blank space
     /// until Ari dragged it (2026-12-24).
     @Test func theListIsAsTallAsItsMessages() async throws {

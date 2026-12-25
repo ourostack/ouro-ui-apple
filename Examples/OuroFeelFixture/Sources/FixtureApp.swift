@@ -55,6 +55,7 @@ struct FixtureApp: App {
             case "late": LatePage()
             case "chat": ChatPage()
             case "clock": ClockPage()
+            case "unasked": UnaskedPage()
             default: NavPage()
             }
         }

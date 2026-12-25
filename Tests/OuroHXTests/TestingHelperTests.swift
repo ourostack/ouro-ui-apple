@@ -133,6 +133,8 @@ private func scratch() throws -> URL {
         #expect(OuroDuoDriver.keysReach("bot.ouro.hx.gallery", log: toApp + toSpringBoard) == false)
         #expect(OuroDuoDriver.keysReach("bot.ouro.hx", log: toApp) == false, "another app whose ID starts the same")
         #expect(OuroDuoDriver.keysReach("bot.ouro.hx.gallery", log: "Timestamp") == nil)
+        let cutShort = String(toSpringBoard[..<toSpringBoard.range(of: "pid: 1768")!.lowerBound])
+        #expect(OuroDuoDriver.keysReach("bot.ouro.hx.gallery", log: toApp + cutShort) == nil, "a route the log cuts short says nothing")
     }
 
     @Test func theDriverPressesPosturesAndRefusesTheRest() throws {

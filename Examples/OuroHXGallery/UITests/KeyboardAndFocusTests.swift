@@ -30,13 +30,13 @@ extension ComponentClaimTests {
         XCTAssertTrue(Self.pressEscape(app, closing: app.buttons["Cancel"]), "confirm dialog: Escape did not close it")
         XCTAssertFalse(app.staticTexts["Recipe deleted."].exists, "confirm dialog: Escape ran its action")
 
-        app = launchForKeys("forms")
-        let course = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Course'")).firstMatch
-        let before = course.value as? String
-        course.tap()
-        // The menu's option is a button; once chosen, the select also shows "Starter" as text.
-        let starter = app.buttons.matching(NSPredicate(format: "label == 'Starter'")).firstMatch
-        XCTAssertTrue(starter.waitForExistence(timeout: 5), "select: \"Course\" did not open its menu")
+        // From iOS 27, about one launch in seven opens a menu that ignores every Command-period, a plain SwiftUI Menu's too
+        // (#429). A select that never closes fails; iOS's odd launch is only said.
+        let closed = (1...(Self.beforeiOS27 ? 1 : 3)).contains { go in
+            let closed = escapeClosesTheSelect()
+            if !closed { print("iOS's menu ignored Escape, launch \(go) (#429)") }
+            return closed
+        }
         // Before iOS 27, iOS's own menu stayed open after every Command-period XCUITest pressed on CI's runner: on
         // iPad in every run, and on iPhone in one run of six, the spare press included
         // (docs/decisions/2026-12-14-keyboard-and-focus.md, decision 4).
@@ -44,9 +44,22 @@ extension ComponentClaimTests {
         menuMayStayOpen.isStrict = false
         menuMayStayOpen.isEnabled = Self.beforeiOS27
         XCTExpectFailure("iOS 26.5's menu ignores Command-period from XCUITest on CI's runner", options: menuMayStayOpen) {
-            XCTAssertTrue(Self.pressEscape(app, closing: starter), "select: Escape did not close its menu")
+            XCTAssertTrue(closed, "select: Escape did not close its menu")
         }
+    }
+
+    /// Opens the select's menu in a launch of its own and presses Escape: whether the menu closed. Escape chooses nothing.
+    private func escapeClosesTheSelect() -> Bool {
+        let app = launchForKeys("forms")
+        let course = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Course'")).firstMatch
+        let before = course.value as? String
+        course.tap()
+        // The menu's option is a button; once chosen, the select also shows "Starter" as text.
+        let starter = app.buttons.matching(NSPredicate(format: "label == 'Starter'")).firstMatch
+        XCTAssertTrue(starter.waitForExistence(timeout: 5), "select: \"Course\" did not open its menu")
+        let closed = Self.pressEscape(app, closing: starter)
         XCTAssertEqual(course.value as? String, before, "select: Escape chose an option")
+        return closed
     }
 
     /// Presses Escape as Command-period, once. Command-period is the key Apple's guidelines give to cancel beside
@@ -78,12 +91,11 @@ extension ComponentClaimTests {
         return true
     }
 
-    /// Launches `page` with nothing open for a test that presses hardware keys, then presses Command-period once. On
-    /// GitHub's macOS 26 runner (Xcode 26.6, an iOS 26.5 simulator), once one launch had taken a key press, the next
-    /// launch lost its first Command press, Command-period or Command-K, and the presses after it arrived
-    /// (https://github.com/ourostack/ouro-ui-apple/actions/runs/49347224650). An iPhone menu open when its launch lost
-    /// that press ignored every Command-period after it, and one pressed before the menu opened let the next close it
-    /// (https://github.com/ourostack/ouro-ui-apple/actions/runs/49366936540). With nothing open, the gallery has
+    /// Launches `page` with nothing open for a test that presses hardware keys, then presses Command-period once. After
+    /// the first launch of a run, the simulator delivers a launch's first press without its modifier: `backboardd`'s log
+    /// shows the period reach the app and the Command key not, in every such launch of three runs on GitHub's macOS 26
+    /// runner (iOS 26.5, #457). An iPhone menu open when its launch lost that press ignored every Command-period after
+    /// it (https://github.com/ourostack/ouro-ui-apple/actions/runs/49366936540). With nothing open, the gallery has
     /// nothing Command-period presses, so this press only stands in for the lost one.
     func launchForKeys(_ page: String, extra: [String] = []) -> XCUIApplication {
         let app = launch(page, open: false, extra: extra)
@@ -127,7 +139,9 @@ extension ComponentClaimTests {
     /// between text inputs, so on the text fields page Tab from the first goes through every enabled one in the order
     /// VoiceOver reads them and round to the first again, and Shift+Tab goes the other way; the disabled one is no
     /// stop. It checks the order the gallery's fields took focus in (`-focusLog 1`), not what each press did: on iPad a
-    /// simulated press can leave focus where it was or, on a slow runner, move it twice (#337).
+    /// simulated press can leave focus where it was or, on a slow runner, move it twice (#337). The round is
+    /// judged from wherever the first move lands, because the simulator can keep a modifier's first press to itself: in
+    /// both failures of #454 and #457 the app got the Tab and never the Shift, and it got every Shift after that.
     func testTabAndShiftTabWalkTheFieldsInReadingOrder() throws {
         for (name, modifiers) in [("Tab", []), ("Shift+Tab", .shift)] as [(String, XCUIElement.KeyModifierFlags)] {
             let app = launchForKeys("textfields", extra: ["-focusLog", "1"])
@@ -138,12 +152,15 @@ extension ComponentClaimTests {
             func walked() -> [String] { log.label.replacingOccurrences(of: "Focused: ", with: "").components(separatedBy: " > ") }
             app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", first)).firstMatch.tap()
             XCTAssertTrue(Self.waitUntil(5) { walked() == [first] }, "text fields: tapping \"\(first)\" did not focus it")
-            let expected = [first] + (modifiers == .shift ? fields.reversed() : fields.dropFirst() + [first])
-            for _ in 1...(5 * fields.count) where walked().count < expected.count {
+            // The tapped field, then a round from wherever the first move landed.
+            for _ in 1...(5 * fields.count) where walked().count < fields.count + 2 {
                 app.typeKey(XCUIKeyboardKey.tab, modifierFlags: modifiers)
             }
-            _ = Self.waitUntil(5) { walked().count >= expected.count }
-            XCTAssertEqual(Array(walked().prefix(expected.count)), expected, "\(name) did not go through the inputs in order and round to the first")
+            XCTAssertTrue(Self.waitUntil(5) { walked().count >= fields.count + 2 }, "\(name) moved only through \(walked())")
+            let round = Array(walked().dropFirst().prefix(fields.count + 1))
+            let ring = modifiers == .shift ? Array(fields.reversed()) : fields
+            let from = ring.firstIndex(of: round.first ?? "") ?? 0
+            XCTAssertEqual(round, Array(ring[from...] + ring[...from]), "\(name) did not go through the inputs in order and round to where it began")
         }
     }
 

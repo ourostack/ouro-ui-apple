@@ -34,7 +34,8 @@ extension OuroFeel {
             let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
             start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        var place = settled(whereThingsAre), looks = 0, atEnd = false
+        let top = settled(whereThingsAre)
+        var place = top, looks = 0, atEnd = false
         while !atEnd, looks < 40 {
             attach(name, looks)
             looks += 1
@@ -43,7 +44,8 @@ extension OuroFeel {
             atEnd = now == place
             place = now
         }
-        for _ in 1..<max(looks, 2) { drag(from: 0.3, to: 0.85) }
+        // No further than the top: one more drag down closes a sheet.
+        for _ in 0..<looks where place != top { drag(from: 0.3, to: 0.85); place = settled(whereThingsAre) }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
     }
 

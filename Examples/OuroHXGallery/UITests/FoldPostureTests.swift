@@ -1,3 +1,4 @@
+import OuroFeel
 import OuroHX
 import OuroHXTesting
 import XCTest
@@ -81,6 +82,21 @@ final class FoldPostureTests: XCTestCase {
             check("keyboard down")
             app.terminate()
         }
+    }
+
+    /// Ouro Feel's stray tap reaches the app on the open Duo. Aimed at the app it went nowhere, so a check that a stray
+    /// tap keeps your place passed with nothing tapped (ourostack/anyhoo#418). Here it lands on a message box, which
+    /// brings up the keyboard.
+    func testFeelsTapReachesTheOpenDuo() throws {
+        try hinge.set(.open)
+        let app = launch("sheet", ["-foldSheet", "chat"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let window = app.windows.firstMatch.frame
+        let at = CGPoint(x: (box.frame.midX - window.minX) / window.width, y: (box.frame.midY - window.minY) / window.height)
+        _ = OuroFeel(app).placeHeld(across: [.strayTap(at: at)], read: { box.exists ? "chat" : "" })
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Feel's tap at \(at) never reached the message box")
+        app.terminate()
     }
 
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and

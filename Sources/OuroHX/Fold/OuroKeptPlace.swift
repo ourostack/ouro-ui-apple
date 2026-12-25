@@ -461,7 +461,8 @@ struct OuroScrollPlace: Equatable {
         func under(_ top: CGFloat, over bottom: CGFloat) -> Field { .init(name: name, top: self.top - top, end: end - top, room: room - top - bottom) }
     }
 
-    var space: NamedCoordinateSpace { .named(ObjectIdentifier(self)) }
+    /// The name of the scroll view's coordinate space.
+    var space: ObjectIdentifier { .init(self) }
     /// How long a page may take to grow long enough for its place, unless the person scrolls first.
     nonisolated static let patience: Duration = .seconds(10)
 
@@ -603,7 +604,7 @@ private struct OuroKeepsScroll: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.ouroScrollKeeper, keeper)
-            .coordinateSpace(keeper.space)
+            .coordinateSpace(.named(keeper.space))
             .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { keeper.safeAreaMoved($0) }
             .scrollPosition(position ?? $ownPosition)
             .onScrollGeometryChange(for: Extent.self) {
@@ -634,7 +635,7 @@ private struct OuroScrollMark: ViewModifier {
         content
             .onGeometryChange(for: Spot?.self) { [space = keeper?.space] proxy in
                 // The scroll view's bounds in this view's own space; none in a sheet the page opened.
-                space.flatMap { proxy.bounds(of: $0) }.map { Spot(y: -$0.minY, width: $0.width) }
+                space.flatMap { proxy.bounds(of: .named($0)) }.map { Spot(y: -$0.minY, width: $0.width) }
             } action: { spot in
                 if let spot { keeper?.markMoved(id, to: spot.y, width: spot.width) }
             }
@@ -679,7 +680,7 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: OuroScrollKeeper.Field?.self) { [space = keeper?.space, name] proxy in
-                space.flatMap { proxy.bounds(of: $0) }.map { .init(name: name, top: -$0.minY, end: proxy.size.height - $0.minY, room: $0.height) }
+                space.flatMap { proxy.bounds(of: .named($0)) }.map { .init(name: name, top: -$0.minY, end: proxy.size.height - $0.minY, room: $0.height) }
             } action: { spot in
                 holder.spot = spot
                 tellKeeper()

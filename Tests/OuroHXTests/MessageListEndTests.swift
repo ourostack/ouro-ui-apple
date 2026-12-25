@@ -24,7 +24,11 @@ import Testing
 
     /// A chat as Housesitter keeps it: your message waits, then is sent with a row under it that says it is being worked on,
     /// and the answer takes that row's place.
-    @Observable final class Work { var waiting: String?, turn: Int?, working = false }
+    @Observable final class Work {
+        var waiting: String?
+        var turn: Int?
+        var working = false
+    }
     struct WorkPage: View {
         let chat: Chat, work: Work
         var body: some View {

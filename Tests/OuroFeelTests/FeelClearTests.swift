@@ -116,6 +116,18 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!FeelClear.check(content: fixed, chrome: bars, window: phone, pose: "portrait").passed)
     }
 
+    /// Housesitter on the iPhone Duo's cover (run 51753967283, iOS 27.2): its bar fills everything beside the clock, 334 of
+    /// 466 pt, and the page scrolls out from under it.
+    @Test func aBarThatFillsTheRoomBesideTheClockRunsAcross() {
+        let ask = FeelChrome(kind: .floating, key: "Ask Housesitter", frame: CGRect(x: 24, y: 588, width: 334, height: 52))
+        #expect(FeelClear.check(content: [row("Studio", x: 56, y: 600, width: 270)], chrome: [clock, ask], window: cover, pose: "closed").passed)
+        #expect(!FeelClear.check(content: [row("fixed", x: 56, y: 600, width: 270, scroll: nil)], chrome: [clock, ask], window: cover, pose: "closed").passed)
+        // The same bar with no clock beside it leaves room it could have filled, and a shorter one covers a row for good.
+        #expect(!FeelClear.check(content: [row("Studio", x: 56, y: 600, width: 270)], chrome: [ask], window: cover, pose: "closed").passed)
+        let short = FeelChrome(kind: .floating, key: "Add", frame: CGRect(x: 24, y: 588, width: 280, height: 52))
+        #expect(!FeelClear.check(content: [row("Studio", x: 56, y: 600, width: 270)], chrome: [clock, short], window: cover, pose: "closed").passed)
+    }
+
     /// Spoonjoy's Search tab on an iPhone 17e with the keyboard up (2026-12-23): results scroll behind the field and its Close.
     @Test func aSearchFieldAndItsCloseAreOneBar() {
         let window = CGRect(x: 0, y: 0, width: 390, height: 844)

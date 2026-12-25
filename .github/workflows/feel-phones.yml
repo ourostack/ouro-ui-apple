@@ -192,17 +192,20 @@ jobs:
           status=0; feel "$@" || status=$?
           said
           # A run whose only failures are the machine's (scripts/ci-ui-infra.sh) gets one more on a rebooted simulator,
-          # then a fresh runner. A simulator service that went away doesn't come back here, so that goes straight there.
+          # without the tests that passed (a second whole run outlasted the job, poopalz run 51728977965), then a fresh
+          # runner. A simulator service that went away doesn't come back here, so that goes straight there.
           if [ "$status" -ne 0 ] && cause="$(infra)"; then
             set_aside 1
             if echo "$cause" | grep -qE "wrote nothing|active applications|Unable to find a device"; then
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""; exit $?
             fi
-            echo "::warning title=Infrastructure retry::$APP_NAME on $OURO_SIM_DEVICE: \"$cause\". Rebooting the simulator and running it once more."
+            echo "::warning title=Infrastructure retry::$APP_NAME on $OURO_SIM_DEVICE: \"$cause\". Rebooting the simulator and running what has not passed."
             xcrun simctl shutdown "$UDID" || true
             if ! { xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null; }; then
               sh tooling/scripts/ci-broken-runner.sh "The simulator did not boot again"; exit $?
             fi
+            while IFS= read -r passed; do set -- "$@" "-skip-testing:$passed"; done < <(
+              sed -nE "s/^Test Case '-\[([^.]+)\.([^ ]+) ([^]]+)\]' passed.*/\1\/\2\/\3/p" "$out/test-attempt-1.log")
             status=0; feel "$@" || status=$?
             said
             if [ "$status" -ne 0 ] && cause="$(infra)"; then
@@ -211,15 +214,15 @@ jobs:
             fi
           fi
           # A selector that matches nothing passes with no test run; that is not a pass here.
-          if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
+          if [ "$status" = 0 ] && ! cat "$out"/test*.log | grep -E "Executed [1-9][0-9]* tests?" > /dev/null; then
             echo "::error::No test ran: check only-testing."; status=1
           fi
           # Tests that never call Ouro Feel prove nothing here, however green (Housesitter had none, 2026-12-24).
-          if [ "$status" = 0 ] && ! grep -q '^\[ouro-feel\] ' "$out/test.log"; then
+          if [ "$status" = 0 ] && ! cat "$out"/test*.log | grep '^\[ouro-feel\] ' > /dev/null; then
             echo "::error::No Ouro Feel check ran: link OuroFeel into the UI tests and call it on each main screen."; status=1
           fi
           # What accessibility lost while the screen kept drawing it. The check passes, but VoiceOver may have lost it too.
-          lost="$(grep -h '^\[ouro-feel\] accessibility only: ' "$out/test.log" | sed 's/^[^:]*: //' | sort -u || true)"
+          lost="$(grep -h '^\[ouro-feel\] accessibility only: ' "$out"/test*.log | sed 's/^[^:]*: //' | sort -u || true)"
           if [ -n "$lost" ]; then
             on="$OURO_SIM_DEVICE, iOS $(xcrun simctl getenv "$UDID" SIMULATOR_RUNTIME_VERSION 2>/dev/null || echo unknown)"
             printf '%s\n' "$lost" | while IFS= read -r what; do
@@ -231,12 +234,15 @@ jobs:
               echo
             } >> "$GITHUB_STEP_SUMMARY"
           fi
-          mkdir -p "$out/shots"
-          xcrun xcresulttool export attachments --path "$out/feel.xcresult" --output-path "$out/shots" >/dev/null 2>&1 || true
+          for result in "$out"/feel*.xcresult; do
+            [ -e "$result" ] || continue
+            shots="$out/shots$(basename "$result" .xcresult | sed 's/^feel//')"; mkdir -p "$shots"
+            xcrun xcresulttool export attachments --path "$result" --output-path "$shots" >/dev/null 2>&1 || true
+          done
           {
             echo "### $APP_NAME on $OURO_SIM_DEVICE"
             echo '```'
-            grep -E "Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -40 || true
+            grep -E "Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" -h "$out"/test*.log | tail -40 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status

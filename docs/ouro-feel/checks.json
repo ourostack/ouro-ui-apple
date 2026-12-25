@@ -53,6 +53,13 @@
           ],
           "good" : "Once the keyboard is up, a button you can see or a drag down what you are reading puts it away.",
           "name" : "the keyboard has a way down"
+        },
+        {
+          "calls" : [
+            "feel.nothingOpensUnasked(for:ignoring:)"
+          ],
+          "good" : "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
+          "name" : "nothing opens unasked"
         }
       ],
       "id" : "intent",

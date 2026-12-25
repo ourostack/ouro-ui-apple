@@ -13,12 +13,13 @@ struct UnaskedPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
+        ScrollView {
             Text("Kitchen").font(.title).accessibilityIdentifier("unasked.title")
             Button("What's new") { open = "sheet" }.accessibilityIdentifier("unasked.ask")
                 .popover(isPresented: shows("popover")) { news.presentationCompactAdaptation(.popover) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .overlay(alignment: .bottom) { if open == "card" { news.background(.regularMaterial, in: .rect(cornerRadius: 16)) } }
         .sheet(isPresented: shows("sheet")) { news.presentationDetents([.medium]) }
         .fullScreenCover(isPresented: shows("cover")) { news }
         .alert("What's new", isPresented: shows("alert")) { Button("Got it") {} }

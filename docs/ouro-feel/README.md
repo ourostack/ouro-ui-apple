@@ -131,6 +131,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | a jump lands on its own, on time | A jump (a contents entry, a search hit, a scrubber drop) lands on its target within its budget, with no further tap. | `feel.landsOnItsOwn(_:on:budget:within:nudge:)`, `feel.landsOnItsOwn(named:budget:within:nudge:jump:landed:)` |
 | every target is big enough to hit | Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim. | `feel.targetsBigEnough(minimum:ignoring:poses:)` |
 | the keyboard has a way down | Once the keyboard is up, a button you can see or a drag down what you are reading puts it away. | `feel.keyboardHasAWayDown(in:)` |
+| nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
 
 ### The way back
 
@@ -340,6 +341,29 @@ From the Gatefold jank hunt, 2026-11-27: the hunt's own notes (not public, and n
 iPhone Duo's reader with `reader.close` at a 14 by 14 point accessibility frame, and call it unverified as a real
 tap-size problem; it is cheap to check everywhere. The fixture's `targets`
 page has a 14-point close button in its bug build (`testEveryTargetIsBigEnoughToHit`).
+
+### Nothing opens unasked
+
+Proves: for 6 seconds after a launch, with nothing tapped, no sheet, cover, alert, dialog, popover or iOS permission question
+opens, and no card floats over the page waiting to be put away. It counts the layers iOS puts over the page in the app's
+window, and reads iOS's own questions from SpringBoard. A card has no layer of its own, so it is found by a button named to put
+something away (Close, Not now, Got it), drawn over what scrolls and still there at the end; a toast goes by itself.
+
+Call it before the test touches anything, at a fresh launch and at one with the state an updated person has.
+
+```swift
+app.launch()
+feel.expect(feel.nothingOpensUnasked())
+```
+
+It can't see a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
+draws in a window of its own. A button that is there because the person asked, such as Close over the book they left open, goes
+in `ignoring:`.
+
+From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "popups just answer a question nobody had asked
+yet." The rule for every platform is core's
+[things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
+`unasked` page opens each kind by itself (`testNothingOpensUnasked`).
 
 ## Your place is yours
 

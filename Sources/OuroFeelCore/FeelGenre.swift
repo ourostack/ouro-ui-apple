@@ -293,6 +293,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant.",
         principle: .canvas, calls: ["FeelOutline.check(_:named:)"])
 
+    /// Nothing opens unasked. From the news sheet Poopalz showed at launch (Ari, 2026-12-25).
+    public static let nothingOpensUnasked = FeelCheck(
+        name: "nothing opens unasked",
+        good: "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
+        principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -300,6 +306,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
-        curvesMeetSmoothly,
+        curvesMeetSmoothly, nothingOpensUnasked,
     ]
 }

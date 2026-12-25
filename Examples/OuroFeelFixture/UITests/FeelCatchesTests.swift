@@ -1130,6 +1130,17 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Each kind of thing that can open by itself, and a quiet launch.
+    func testNothingOpensUnasked() {
+        // The iOS question comes last: it stays up until it is answered, over whatever launches next.
+        for kind in ["sheet", "uikit", "cover", "alert", "dialog", "popover", "card", "permission"] {
+            both("unasked", ["-kind", kind], builds: [true]) { _, feel in (feel.nothingOpensUnasked(), nil) }
+        }
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.firstMatch
+        if question.exists { question.tap() }
+        both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
+    }
+
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
     func testTheClockStaysReadable() {
         for bug in [true, false] {

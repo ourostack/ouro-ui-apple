@@ -149,6 +149,17 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(OuroSheetMetrics.bookHeight(nil, fitted: 300, page: 10) == 0)
     }
 
+    /// The insets and the clock's frame are a shut iPhone Duo's (iOS 27.1 simulator).
+    @Test func aSheetBelowTheClockHasEvenSides() {
+        let shut = EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 76), clock = CGRect(x: 374, y: -8, width: 84, height: 174)
+        #expect(OuroSheetMetrics.evensSides(shut, height: 356, occlusions: []))
+        #expect(OuroSheetMetrics.evensSides(shut, height: 356, occlusions: [clock.offsetBy(dx: 0, dy: -272)]))
+        #expect(!OuroSheetMetrics.evensSides(shut, height: 636, occlusions: [clock]), "it would run under the clock")
+        #expect(!OuroSheetMetrics.evensSides(shut, height: 356, occlusions: nil), "nobody can say where the clock is")
+        #expect(!OuroSheetMetrics.evensSides(EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 59), height: 356, occlusions: []),
+                "an iPhone held sideways is already even")
+    }
+
     @Test func everyOtherPostureKeepsTheSheetsOwnDetents() {
         let book = OuroFoldPosture.resolve(size: wide, hinge: .fullyOpen, regions: [.init(frame: CGRect(x: 399, y: 0, width: 2, height: 600), isActive: false)])
         #expect(book.book != nil)

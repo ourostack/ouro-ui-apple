@@ -9,7 +9,7 @@ extension KeptFieldTests {
     /// A field that the page's own scrolling can't always bring into view.
     @MainActor @Suite(.serialized) struct InPart {
         enum Kind { case sections, inner, lazy }
-        @Observable final class Form { var kind = Kind.sections; var a: CGFloat = 1000; var field: CGRect = .zero; var focused = false; var wants = false }
+        @Observable final class Form { var kind = Kind.sections; var a: CGFloat = 1000; var field: CGRect = .zero; var section: CGRect = .zero; var focused = false; var wants = false }
         struct Page: View {
             let form: Form
             @FocusState private var focused: Bool
@@ -21,7 +21,8 @@ extension KeptFieldTests {
                 ScrollView {
                     if form.kind == .sections {
                         LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
-                            Section { Color.clear.frame(height: form.a).ouroScrollMark("A") } header: { field }
+                            Section { Color.clear.frame(height: form.a).ouroScrollMark("A")
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.section = $0 } } header: { field }
                             Section { Color.clear.frame(height: 1000).ouroScrollMark("B") } header: { Color.gray.frame(height: 40) }
                         }
                     } else if form.kind == .lazy {
@@ -59,13 +60,14 @@ extension KeptFieldTests {
             let (form, window, page) = try await open(.sections, 1000)
             to(990, page)
             try await settle(window, 0.4)
+            let place = form.section.minY
             window.setContentSize(CGSize(width: 600, height: 500)); form.a = 800
             try await settle(window, 0.4)
             #expect(abs(form.field.minY) < 2, "all of it shows, not from \(form.field.minY)")
             window.setContentSize(CGSize(width: 300, height: 500)); form.a = 1000
             try await settle(window, 2.5)
-            let back = page.contentView.bounds.minY
-            #expect(back > 1500, "about where a page that never went back up ends (1517), not at \(back)")
+            // On screen: the page's own offset also counts what a lazy stack guesses for the parts it hasn't built.
+            #expect(abs(form.section.minY - place) < 2, "the section is at \(form.section.minY), not at \(place)")
         }
 
         /// Going up the page would lose the place and still not show it, wherever its own scroll view is.

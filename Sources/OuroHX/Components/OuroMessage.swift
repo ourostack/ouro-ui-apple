@@ -502,6 +502,8 @@ public struct OuroMessageList<Content: View>: View {
     let sent: AnyHashable?
     let content: Content
     @State private var atEnd = true
+    /// On its way to the end, from the call until the scroll stops or a person takes hold of it.
+    @State private var heading = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -534,6 +536,9 @@ public struct OuroMessageList<Content: View>: View {
             } action: { _, now in
                 atEnd = now
             }
+            // A scroll keeps the end it set out for until its spring stops, so what arrives before then needs a new one.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, _ in if heading { toEnd(proxy) } }
+            .onScrollPhaseChange { _, now in if now != .animating { heading = false } }
             .overlay(alignment: .bottom) {
                 if !atEnd {
                     Button { toEnd(proxy) } label: {
@@ -562,6 +567,7 @@ public struct OuroMessageList<Content: View>: View {
     }
 
     private func toEnd(_ proxy: ScrollViewProxy) {
+        heading = true
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) }
     }
 }

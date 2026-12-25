@@ -49,6 +49,20 @@ import Testing
         #expect(abs(guess - real) < 20, "\(guess) points tall, and its messages take \(real)")
     }
 
+    /// Messages that arrive after the chat opened still open it at the newest: it stayed at the oldest (the iPhone Duo's
+    /// cover, 2026-12-25).
+    @Test func messagesThatArriveLateOpenAtTheNewest() async throws {
+        let chat = Chat(), all = chat.words
+        chat.words = ["Getting your conversation"]
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        chat.words = all
+        try await settle(window, 1)
+        let scroll = try #require(scroller(window.contentView!))
+        #expect(left(scroll) < 40, "\(left(scroll)) points short")
+    }
+
     @Test(arguments: zip([DynamicTypeSize.large, .accessibility5], [false, true]))
     func sendingShowsYourMessageWhereverYouWere(size: DynamicTypeSize, answeredMidway: Bool) async throws {
         let chat = Chat()

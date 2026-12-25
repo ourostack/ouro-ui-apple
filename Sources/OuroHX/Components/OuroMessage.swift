@@ -506,7 +506,7 @@ public struct OuroMessageList<Content: View>: View {
     let content: Content
     @State private var atEnd = true
     @State private var still = true
-    private struct Place: Equatable { var atEnd: Bool, room: CGFloat }
+    private struct Place: Equatable { var atEnd: Bool, room: CGFloat, tall: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -542,10 +542,10 @@ public struct OuroMessageList<Content: View>: View {
                     .scrollDismissesKeyboard(.immediately)
                     .onScrollPhaseChange { _, now in still = now == .idle }
                     .onScrollGeometryChange(for: Place.self) { geometry in
-                        Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height)
+                        Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, tall: geometry.contentSize.height)
                     } action: { was, now in
-                        // The keyboard took the room, not the reader's finger: stay at the end.
-                        if atEnd, still, !now.atEnd, now.room != was.room { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) } else { atEnd = now.atEnd }
+                        // The keyboard took the room or messages came, not the reader's finger: stay at the end.
+                        if atEnd, still, !now.atEnd, now.room != was.room || now.tall != was.tall { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) } else { atEnd = now.atEnd }
                     }
                 }
                 // A row of its own: floating, it covered the message being read.

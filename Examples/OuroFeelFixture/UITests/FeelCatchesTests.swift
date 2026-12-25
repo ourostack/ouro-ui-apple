@@ -1065,13 +1065,14 @@ final class FeelCatchesTests: XCTestCase {
                 if !bug { XCTAssertTrue(result.passed, result.text) }
             }
             judge(feel.listStaysFilled(list, for: 4), "opens", catches: false)
+            let jump = app.buttons["Jump to latest"]
+            XCTAssertFalse(jump.exists, "the chat didn't open at its newest message")
             judge(feel.listReachesTheSides(list), "sides", catches: true)
             let box = app.descendants(matching: .any).matching(NSPredicate(format: "(label == 'Message' OR placeholderValue == 'Message') AND elementType IN {49, 52}")).firstMatch
             box.tap()
             try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no software keyboard on this simulator")
             judge(feel.listStaysFilled(list), "keyboard-up", catches: false)
             if !bug { XCTAssertTrue(app.staticTexts["Chat"].exists, "the chat lost its title") }
-            let jump = app.buttons["Jump to latest"]
             if !bug { XCTAssertFalse(jump.exists, "the keyboard pushed the end of the chat out of view") }
             judge(feel.keyboardHasAWayDown(in: list), "keyboard-down", catches: true)
             // On the messages above the box: lower down is the keyboard, which reads a swipe as a word.
@@ -1081,6 +1082,7 @@ final class FeelCatchesTests: XCTestCase {
             XCTAssertTrue(jump.waitForExistence(timeout: 5), "scrolled up, the chat offers no way back to the end")
             judge(feel.clearOfChrome(), "reading", catches: true)
             judge(feel.listStaysFilled(list) { jump.tap() }, "jumped", catches: false)
+            XCTAssertTrue(jump.waitForNonExistence(timeout: 5), "Jump to latest stopped short of the end")
         }
     }
 

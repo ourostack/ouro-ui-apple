@@ -19,3 +19,16 @@ jobs:
           echo "==== without it"
           sed -i '' 's/return lines.first { a, b in .*$/return lines.first/' Sources/OuroFeelCore/FeelViewport.swift
           git diff --stat; try
+  caret:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I scripts/ci-simulator.py start probe
+      - run: scripts/install-xcodegen.sh
+      - run: (cd Examples/OuroHXGallery && xcodegen generate)
+      - run: python3 -I scripts/ci-simulator.py wait probe
+      - run: |
+          for n in 1 2 3 4 5; do
+            xcodebuild test -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination "id=$UDID" ARCHS="$(uname -m)" -derivedDataPath .build/probe CODE_SIGNING_ALLOWED=NO -only-testing OuroHXGalleryUITests/KeptPlaceTests/testTheCaretStaysWhereItWasWhenTheLayoutIsSwapped 2>&1 | grep -E "error:|Test Case" | cut -c1-400 || true
+          done

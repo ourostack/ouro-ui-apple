@@ -389,6 +389,8 @@ struct OuroScrollPlace: Equatable {
     var toNext: CGFloat
     /// How far down the whole page, for a layout that hasn't built the mark (a lazy stack).
     var overall: CGFloat
+    /// The field being typed in, when all of it was on screen: it stays in view where the screen is shorter.
+    var field: String?
 
     /// Where a page's top, end and marks are, in one coordinate space.
     struct Page: Equatable {
@@ -435,6 +437,10 @@ struct OuroScrollPlace: Equatable {
     private var page: OuroScrollPlace.Page?
     /// The top of what a person sees, under the bars.
     private var line: CGFloat = 0
+    /// The bottom of what they see, above the bars and the keyboard.
+    private var bottom: CGFloat = 0
+    private var fields: [ObjectIdentifier: (name: String, top: CGFloat, end: CGFloat)] = [:]
+    private var typedIn: ObjectIdentifier?
     private var marks: [AnyHashable: CGFloat] = [:]
     private var widths: [Source: CGFloat] = [:]
     private var returnsUntil: ContinuousClock.Instant?
@@ -458,8 +464,9 @@ struct OuroScrollPlace: Equatable {
         follow()
     }
 
-    func pageMoved(top: CGFloat, end: CGFloat, line: CGFloat, width: CGFloat, isAtEnd: Bool) {
+    func pageMoved(top: CGFloat, end: CGFloat, line: CGFloat, bottom: CGFloat = .infinity, width: CGFloat, isAtEnd: Bool) {
         self.isAtEnd = isAtEnd
+        self.bottom = bottom
         page = .init(top: top, end: end)
         self.line = line
         measured(width, by: .page)
@@ -471,6 +478,29 @@ struct OuroScrollPlace: Equatable {
     }
 
     func markGone(_ id: AnyHashable) { marks[id] = nil }
+
+    func fieldMoved(_ name: String, _ holder: ObjectIdentifier, top: CGFloat, end: CGFloat) {
+        fields[holder] = (name, top, end)
+        follow()
+    }
+
+    func fieldGone(_ holder: ObjectIdentifier) {
+        fields[holder] = nil
+        if typedIn == holder { typedIn = nil }
+    }
+
+    /// Losing the focus saves nothing: a field loses it as its layout goes.
+    func fieldFocused(_ holder: ObjectIdentifier, _ isFocused: Bool) {
+        if isFocused { typedIn = holder } else if typedIn == holder { typedIn = nil }
+        if isFocused { follow() }
+    }
+
+    /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
+    private func further(than off: CGFloat, for name: String?) -> CGFloat {
+        let named = fields.values.filter { $0.name == name }
+        guard named.count == 1, let field = named.first else { return 0 }
+        return max(0, min(field.end - off - bottom, field.top - off - line))
+    }
 
     func shows(_ shows: Bool) {
         isShown = shows
@@ -502,7 +532,8 @@ struct OuroScrollPlace: Equatable {
         guard var page, let lease else { return }
         page.marks = marks
         if let until = returnsUntil, let place, .responsive < until {
-            let off = place.y(on: page) - line
+            var off = place.y(on: page) - line
+            off += further(than: off, for: place.field)
             let length = page.end - page.top
             if abs(off) <= 1 {
                 // There. What is still settling moves it for a moment more.
@@ -518,7 +549,8 @@ struct OuroScrollPlace: Equatable {
             }
         } else if lease.isShown {
             returnsUntil = nil
-            let now = OuroScrollPlace(at: line, on: page)
+            var now = OuroScrollPlace(at: line, on: page)
+            now.field = typedIn.flatMap { fields[$0] }.flatMap { $0.top >= line - 1 && $0.end <= bottom + 1 ? $0.name : nil }
             place = now
             save(now)
         }
@@ -535,17 +567,18 @@ private struct OuroKeepsScroll: ViewModifier {
     @State private var own = OuroKeptPlaces()
     @State private var ownPosition = ScrollPosition()
 
-    private struct Extent: Equatable { var top, end, line, width: CGFloat; var isAtEnd: Bool }
+    private struct Extent: Equatable { var top, end, line, bottom, width: CGFloat; var isAtEnd: Bool }
 
     func body(content: Content) -> some View {
         content
             .environment(\.ouroScrollKeeper, keeper)
             .scrollPosition(position ?? $ownPosition)
             .onScrollGeometryChange(for: Extent.self) {
-                Extent(top: -$0.contentOffset.y, end: $0.contentSize.height - $0.contentOffset.y, line: $0.contentInsets.top, width: $0.containerSize.width,
+                Extent(top: -$0.contentOffset.y, end: $0.contentSize.height - $0.contentOffset.y, line: $0.contentInsets.top,
+                       bottom: $0.bounds.height - $0.contentInsets.bottom, width: $0.containerSize.width,
                        isAtEnd: $0.bounds.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1)
             } action: { _, now in
-                keeper.pageMoved(top: now.top, end: now.end, line: now.line, width: now.width, isAtEnd: now.isAtEnd)
+                keeper.pageMoved(top: now.top, end: now.end, line: now.line, bottom: now.bottom, width: now.width, isAtEnd: now.isAtEnd)
             }
             .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { keeper.personScrolls() } }
             .onChange(of: scope + name, initial: true) { _, key in
@@ -589,9 +622,11 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     let name: String
     @Environment(\.ouroKeptStates) private var states
     @Environment(\.ouroKeptScope) private var scope
+    @Environment(\.ouroScrollKeeper) private var keeper
     @State private var holder = Holder()
 
     private final class Holder {}
+    private struct Spot: Equatable { var top, end: CGFloat }
 
     init(focus: FocusState<Value>.Binding, idle: Value, name: String) {
         _focus = focus
@@ -600,15 +635,22 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     }
 
     private func moved(to value: Value) {
+        keeper?.fieldFocused(ObjectIdentifier(holder), value != idle)
         states?.places.focusMoved(scope + name, to: value == idle ? nil : AnyHashable(value), holder: ObjectIdentifier(holder))
     }
 
     func body(content: Content) -> some View {
         content
+            .onGeometryChange(for: Spot?.self) { proxy in
+                proxy.bounds(of: .scrollView(axis: .vertical)).map { Spot(top: -$0.minY, end: proxy.size.height - $0.minY) }
+            } action: { spot in
+                if let spot { keeper?.fieldMoved(name, ObjectIdentifier(holder), top: spot.top, end: spot.end) }
+            }
             .onChange(of: focus) { _, now in moved(to: now) }
             .onAppear { states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true) }
             .onDisappear {
                 moved(to: idle)
+                keeper?.fieldGone(ObjectIdentifier(holder))
                 states?.places.field(scope + name, ObjectIdentifier(holder), isShown: false)
             }
             .task {

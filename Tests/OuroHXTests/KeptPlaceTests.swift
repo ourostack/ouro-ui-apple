@@ -434,6 +434,54 @@ import Testing
 #if os(macOS)
 import AppKit
 
+/// The field being typed in stays in view on a shorter screen, unless the person had scrolled it away.
+@MainActor @Suite struct KeptFieldTests {
+    @MainActor private final class Scroller {
+        let keeper = OuroScrollKeeper()
+        let page = Page()
+        var top: CGFloat = 0
+        final class Page {}
+
+        /// A page 2,000 points long, its field at 500 to 580.
+        func lay(height: CGFloat) {
+            keeper.pageMoved(top: top, end: top + 2000, line: 0, bottom: height, width: 400, isAtEnd: false)
+            keeper.fieldMoved("step", ObjectIdentifier(page), top: top + 500, end: top + 580)
+        }
+    }
+
+    /// Where a new, shorter layout ends up after the person scrolled to `y` with the field focused.
+    private func shorterLayout(scrolledTo y: CGFloat, focused: Bool = true, height: CGFloat = 200) async throws -> CGFloat {
+        let places = OuroKeptPlaces()
+        let old = Scroller()
+        old.keeper.shows(true)
+        old.keeper.hold("page", in: places)
+        old.top = -y
+        old.lay(height: 800)
+        old.keeper.fieldFocused(ObjectIdentifier(old.page), focused)
+        try await Task.sleep(for: .milliseconds(30))
+        places.swap()
+        old.keeper.fieldFocused(ObjectIdentifier(old.page), false)
+        let new = Scroller()
+        new.keeper.scroll = { new.top = -$0; new.lay(height: height) }
+        new.keeper.shows(true)
+        new.keeper.hold("page", in: places)
+        new.lay(height: height)
+        try await Task.sleep(for: .milliseconds(100))
+        return -new.top
+    }
+
+    @Test func theFieldComesIntoViewOnAShorterScreen() async throws {
+        #expect(abs(try await shorterLayout(scrolledTo: 100) - 380) < 1.5, "its end is at the bottom of the screen")
+        #expect(abs(try await shorterLayout(scrolledTo: 100, height: 50) - 500) < 1.5, "one taller than the screen shows its top")
+    }
+
+    @Test func otherwiseThePlaceIsKept() async throws {
+        #expect(abs(try await shorterLayout(scrolledTo: 450) - 450) < 1.5, "it shows already")
+        #expect(abs(try await shorterLayout(scrolledTo: 900) - 900) < 1.5, "the person had scrolled away from it")
+        #expect(abs(try await shorterLayout(scrolledTo: 100, focused: false) - 100) < 1.5, "nothing was being typed")
+    }
+}
+
 /// A real scroll view keeps its place when its layout is swapped or its window's width changes (`ouroKeepsScroll`).
 @MainActor @Suite struct KeptScrollTests {
     @Observable final class Shell { var wide = false; var shown = true; var copy = 0 }

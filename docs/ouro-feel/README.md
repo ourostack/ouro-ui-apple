@@ -753,9 +753,11 @@ let result = FeelOutline.check(path, named: "Teardrop")
 ```
 
 A joint fails when at least one side of it is curved and it turns between 5 and 50 degrees. Those two numbers are our
-judgement. Smooth joints, sharper corners and shapes made only of straight lines pass. It can't find the shapes for
-you, and it can't see a lump in the middle of one curve: look at each shape at full size too
-([taste rubric](taste-rubric.md)).
+judgement. Smooth joints, sharper corners and shapes made only of straight lines pass. It can't see a lump in the
+middle of one curve, so look at each shape at full size too ([taste rubric](taste-rubric.md)).
+
+It reads only the shapes a test hands it. `feel-phones.yml` lists the ones nobody handed over in its build job's
+summary, and never fails for them. To see the list yourself: `python3 -I scripts/feel-shapes.py <the app's folder>`.
 
 ### A chat, with the keyboard up
 

@@ -684,6 +684,8 @@ import AppKit
     @Observable final class Form {
         var wide = false
         var nested = false
+        /// The field is a header that stays at the top as the page scrolls.
+        var pinned = false
         /// The bars are margins of the scroll view's own.
         var margins = false
         /// How tall what is above the field is in the wide layout.
@@ -703,12 +705,22 @@ import AppKit
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.field = $0 }
         }
 
+        private var above: some View {
+            Color.clear.frame(height: form.wide ? form.wideHeader : 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
+        }
+
         var body: some View {
             ScrollView {
-                VStack(spacing: 0) {
-                    Color.clear.frame(height: form.wide ? form.wideHeader : 300).onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { form.header = $0 }
-                    if form.nested { ScrollView { field }.frame(height: 40) } else { field }
-                    Color.clear.frame(height: 1600)
+                if form.pinned {
+                    LazyVStack(spacing: 0, pinnedViews: .sectionHeaders) {
+                        Section { VStack(spacing: 0) { above; Color.clear.frame(height: 1600) } } header: { field }
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        above
+                        if form.nested { ScrollView { field }.frame(height: 40) } else { field }
+                        Color.clear.frame(height: 1600)
+                    }
                 }
             }
             .contentMargins(.top, form.margins ? 60 : 0)
@@ -743,9 +755,10 @@ import AppKit
     }
 
     /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.
-    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, margins: Bool = false, wideHeader: CGFloat = 300, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
+    private func shorter(scrolledTo y: CGFloat, leaves: Double? = nil, nested: Bool = false, pinned: Bool = false, margins: Bool = false, wideHeader: CGFloat = 300, swaps: Bool = true) async throws -> (page: CGFloat, field: CGRect) {
         let form = Form()
         form.nested = nested
+        form.pinned = pinned
         form.margins = margins
         form.wideHeader = wideHeader
         let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 700), styleMask: [], backing: .buffered, defer: false)
@@ -790,6 +803,13 @@ import AppKit
     @Test func theFieldComesOutFromUnderTheTopBar() async throws {
         let now = try await shorter(scrolledTo: 280, wideHeader: 100)
         #expect(abs(now.field.minY - 60) < 2, "just under the top bar, not at \(now.field)")
+    }
+
+    /// It is always at the top, wherever the page is.
+    @Test func aFieldThatStaysAtTheTopLeavesThePlaceAlone() async throws {
+        // The field is 40 points tall, above what `page` is measured from.
+        let now = try await shorter(scrolledTo: 900, pinned: true)
+        #expect(abs(now.page - 860) < 2, "not at \(now.page), with the field at \(now.field)")
     }
 
     /// As the keyboard falls when the phone starts to fold.

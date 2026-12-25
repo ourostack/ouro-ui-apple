@@ -24,29 +24,22 @@ extension OuroFeel {
 
     /// What is open over the page now; nil while the page itself isn't there to read.
     private func opened() -> (popups: [String], cards: [String])? {
-        guard let root = try? app.snapshot() else { return nil }
-        let layers = Self.layers(in: root)
-        guard let page = layers.first else { return nil }
+        guard let titles = FeelLayers.titles(app.debugDescription), !titles.isEmpty else { return nil }
         // iOS's own questions are SpringBoard's, not the app's.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex.map(\.label)
-        return (layers.dropFirst().map(\.words) + system, Self.cards(over: page.layer))
+        let page = titles.count == 1 ? (try? app.snapshot()).flatMap { Self.layers(in: $0).first } : nil
+        return (titles.dropFirst() + system, page.map(Self.cards) ?? [])
     }
 
-    /// The page, which is the window's first layer with anything in it, then the one iOS adds for each thing open over it.
-    static func layers(in root: any XCUIElementSnapshot) -> [(words: String, layer: any XCUIElementSnapshot)] {
+    /// What the main window holds that has anything in it. With a sheet or the like open, that is only the front one.
+    static func layers(in root: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
         let window = root.children.filter { $0.elementType == .window }
             .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
-        return (window?.children ?? []).compactMap { layer in firstWords(in: layer).map { ($0, layer) } }
+        return (window?.children ?? []).filter(hasSomething)
     }
 
-    /// A layer's title, or the first words in it.
-    private static func firstWords(in node: any XCUIElementSnapshot) -> String? {
-        let type = node.elementType, label = node.label
-        if [.alert, .sheet, .staticText, .button, .image, .textField, .textView].contains(type), !label.isEmpty { return label }
-        for child in node.children {
-            if let words = firstWords(in: child) { return words }
-        }
-        return nil
+    private static func hasSomething(_ node: any XCUIElementSnapshot) -> Bool {
+        (node.elementType != .other && !node.label.isEmpty) || node.children.contains(where: hasSomething)
     }
 
     /// The buttons that put something away, drawn over what scrolls and not part of it or of a bar.

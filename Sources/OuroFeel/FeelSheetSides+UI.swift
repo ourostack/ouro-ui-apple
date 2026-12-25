@@ -18,7 +18,8 @@ extension OuroFeel {
 
     /// Nil when nothing is open over the page.
     func openSheetSitsEven() -> FeelResult? {
-        guard let root = try? app.snapshot(), let sheet = Self.layers(in: root).dropFirst().last else { return nil }
+        guard FeelLayers.titles(app.debugDescription)?.count ?? 0 > 1, let root = try? app.snapshot(),
+              let sheet = Self.layers(in: root).last else { return nil }
         var controls: [CGRect] = [], words: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType
@@ -32,7 +33,7 @@ extension OuroFeel {
             if Self.scrollTypes.contains(type), Self.sideways(node) { return }
             node.children.forEach(walk)
         }
-        walk(sheet.layer)
+        walk(sheet)
         let window = Self.mainWindow(root)
         var result = FeelSheetSides.check(controls: controls, words: words, window: window,
                                           clockBottom: clockArea(window: window).parts.map(\.frame.maxY).max() ?? window.minY)

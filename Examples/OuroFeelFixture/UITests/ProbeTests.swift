@@ -17,11 +17,11 @@ import XCTest
     func testChat() {
         let hinge = try? OuroDuoHinge()
         let poses: [OuroDuoHinge.Posture?] = hinge == nil ? [nil] : [.closed, .open, .partiallyOpen]
-        for pose in poses { for again in 1...2 {
-            let name = "\(pose?.rawValue ?? "phone") \(again)"
+        for pose in poses { for card in [true, false] {
+            let name = "\(pose?.rawValue ?? "phone") \(card ? "card" : "sheet")"
             if let pose { do { try hinge?.set(pose) } catch { say("\(name) hinge \(error)") } }
             let app = XCUIApplication()
-            app.launchArguments = ["-page", "chat", "-bug", "0", "-cached", "120"]
+            app.launchArguments = ["-page", "chat", "-bug", "0", "-cached", "120", "-card", card ? "1" : "0"]
             say("\(name) launch")
             app.launch()
             _ = app.buttons["Close"].waitForExistence(timeout: 10)

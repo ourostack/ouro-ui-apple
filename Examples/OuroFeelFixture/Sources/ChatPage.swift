@@ -16,7 +16,17 @@ struct ChatPage: View {
                 try? await Task.sleep(for: .seconds(1))
                 open = true
             }
-            .sheet(isPresented: $open) { Chat() }
+            .modifier(ProbeSheet(open: $open))
+    }
+}
+
+private struct ProbeSheet: ViewModifier {
+    @Binding var open: Bool
+    func body(content: Content) -> some View {
+        if UserDefaults.standard.bool(forKey: "card") {
+            // Fills its page, as Housesitter's does, so the card has the page's room.
+            content.frame(maxWidth: .infinity, maxHeight: .infinity).ouroFoldSheet(isPresented: $open, closeLabel: nil) { Chat() }
+        } else { content.sheet(isPresented: $open) { Chat() } }
     }
 }
 

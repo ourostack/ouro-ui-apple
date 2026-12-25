@@ -14,6 +14,8 @@
 # When the log says an app's main thread was busy for 30 s, this samples the app at once, beside the log: the stack says
 # whether the app hung or iOS held it (#477). Before it stops a run it keeps the same for the app, the test runner, iOS's
 # home screen, xcodebuild and Device Hub's driver, and a picture of the Mac's screen: what was stuck is gone afterwards (#518).
+# After a pause of the whole Mac these show it awake again, not what stopped it: a large GAP in ci-mac-record.mjs's record
+# means that, and its lines from before the gap are the evidence.
 set -u
 quiet="$1"; log="$2"; shift 2
 limit="${OURO_RUN_LIMIT:-2700}"

@@ -6,8 +6,9 @@
 // runs no later step for those (#518). An artifact that is already uploaded stays, so this uploads one while the job runs.
 // It takes turns between two names, because replacing one deletes it first and the Mac may stop right then.
 //
-// mac.log gets a line every 5 s. A gap says the Mac stopped: `clock` is the time of day that passed and `ran` the time the
-// Mac itself counted, so a Mac that was paused from outside shows a large `clock` and a small `ran`.
+// mac.log gets a line every 5 s. A gap says the Mac, or only this script, stopped: `clock` is the time of day that passed and
+// `ran` what the Mac's own counter says. That counter runs on through sleep, so the times it last slept and woke are beside
+// it; whether it stands still when the virtual machine is paused from outside isn't known.
 //
 // Start it from actions/github-script, whose process holds the token an upload needs; a `run:` step has none.
 import { execFile, spawn } from "node:child_process";
@@ -30,12 +31,12 @@ const ask = (command, ...args) => new Promise((done) =>
 
 /** Memory, swap and the busiest processes: what a line made without starting a process can't tell. */
 async function look() {
-  const [pressure, swap, boot, cpu, memory] = await Promise.all([
-    ask("sysctl", "-n", "kern.memorystatus_vm_pressure_level"), ask("sysctl", "-n", "vm.swapusage"), ask("sysctl", "-n", "kern.boottime"),
+  const [pressure, swap, times, cpu, memory] = await Promise.all([
+    ask("sysctl", "-n", "kern.memorystatus_vm_pressure_level"), ask("sysctl", "-n", "vm.swapusage"), ask("sysctl", "kern.boottime", "kern.sleeptime", "kern.waketime"),
     ask("ps", "-Arcwwxo", "pcpu=,pid=,comm="), ask("ps", "-Amcwwxo", "rss=,pid=,comm="),
   ]);
   const top = (list) => list.split("\n").slice(0, 5).map((line) => line.trim().replace(/\s+/g, " ")).join(", ");
-  say(`  pressure ${pressure} | swap ${swap} | booted ${boot} | cpu %: ${top(cpu)} | memory KB: ${top(memory)}`);
+  say(`  pressure ${pressure} | swap ${swap} | ${times.replace(/kern\.|\{.*?\} /g, "").replaceAll("\n", ", ")} | cpu %: ${top(cpu)} | memory KB: ${top(memory)}`);
 }
 
 let turn = 0, sending = false;

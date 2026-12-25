@@ -10,9 +10,9 @@ public struct OuroMarkdownPalette: Sendable {
     public var quote: Color.Resolved
     public var codeFill: Color.Resolved
     public var codeLabel: Color.Resolved
-    public var line: Color.Resolved
     public var surface: Color.Resolved
     static let codeTint = 0.08
+    static let lineTint = 0.2
 
     public init(style: OuroHXStyle) {
         let c = style.colors
@@ -22,7 +22,6 @@ public struct OuroMarkdownPalette: Sendable {
         quote = OuroInk.readable(OuroInk.r(c.mutedForeground), on: surface, style)
         codeFill = OuroInk.tint(body, over: surface, Self.codeTint)
         codeLabel = OuroInk.readable(OuroInk.r(c.foreground), on: codeFill, style)
-        line = OuroColor.push(OuroInk.r(c.border), against: surface, to: style.contrast == .increased ? OuroColor.increasedLineContrast : 1.2)
     }
 }
 
@@ -160,9 +159,9 @@ private struct OuroMarkdownBlocks: View {
             AnyView(OuroMarkdownBlocks(blocks: blocks, palette: palette)
                 .foregroundStyle(Color(palette.quote))
                 .padding(.leading, 14)
-                .overlay(alignment: .leading) { Color(palette.line).frame(width: 2) })
+                .overlay(alignment: .leading) { Color(palette.body).opacity(OuroMarkdownPalette.lineTint).frame(width: 2) })
         case .code(let code): AnyView(OuroMarkdownCode(code: code, palette: palette))
-        case .rule: AnyView(Color(palette.line).frame(height: 1).accessibilityHidden(true))
+        case .rule: AnyView(Color(palette.body).opacity(OuroMarkdownPalette.lineTint).frame(height: 1).accessibilityHidden(true))
         case .table(let columns, let rows):
             AnyView(ViewThatFits(in: .horizontal) {
                 table(columns, rows)
@@ -194,7 +193,7 @@ private struct OuroMarkdownBlocks: View {
                             .gridColumnAlignment(columns[column] == .right ? .trailing : columns[column] == .center ? .center : .leading)
                     }
                 }
-                if offset < rows.count - 1 { Color(palette.line).frame(height: 1).gridCellUnsizedAxes(.horizontal).accessibilityHidden(true) }
+                if offset < rows.count - 1 { Color(palette.body).opacity(OuroMarkdownPalette.lineTint).frame(height: 1).gridCellUnsizedAxes(.horizontal).accessibilityHidden(true) }
             }
         }
     }

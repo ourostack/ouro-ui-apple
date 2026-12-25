@@ -140,6 +140,11 @@ public enum OuroMessageMetrics {
         offset + topInset + container >= content - followSlack
     }
 
+    /// Whether a chat longer than its room has gone past its last message, onto blank space.
+    static func isPastEnd(offset: CGFloat, container: CGFloat, content: CGFloat, topInset: CGFloat = 0) -> Bool {
+        content > container && offset + topInset + container > content + 1
+    }
+
     /// What VoiceOver reads before a message's words: who and when.
     public static func byline(name: String?, time: String?) -> String? {
         let parts = [name, time].compactMap { $0 }.filter { !$0.isEmpty }
@@ -509,7 +514,8 @@ public struct OuroMessageList<Content: View>: View {
     @State private var still = true
     @State private var arriving = false
     @State private var spot = ScrollPosition(edge: .bottom)
-    private struct Place: Equatable { var atEnd: Bool, room: CGFloat, top: CGFloat }
+    @State private var past = false
+    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -547,10 +553,19 @@ public struct OuroMessageList<Content: View>: View {
                 if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
-                Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
+                Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
+                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
             } action: { was, now in
+                past = now.past
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+            }
+            // A scroll that set out before the row below folded away lands past the end, on blank space, and stays there.
+            // One reading as messages arrive says so too, and SwiftUI is still on its way to the end: moving the list then
+            // left it a screen short on macOS 26. So wait.
+            .task(id: past && still) {
+                guard past, still, (try? await Task.sleep(for: .seconds(0.2))) != nil else { return }
+                spot.scrollTo(edge: .bottom)
             }
             // A row of its own: floating, it covered the message being read.
             if !atEnd {

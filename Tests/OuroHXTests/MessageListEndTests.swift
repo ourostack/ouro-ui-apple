@@ -48,7 +48,7 @@ import Testing
         window.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl).environment(\.dynamicTypeSize, size))
         try await settle(window, 0.5)
         let scroll = try #require(scroller(window.contentView!))
-        #expect(left(scroll) < 40, "it opens at the newest message")
+        #expect(abs(left(scroll)) < 40, "it opens at the newest message")
         return (window, scroll)
     }
 
@@ -76,7 +76,7 @@ import Testing
             chat.words.append(reply)
         }
         try await settle(window, 1.5)
-        #expect(left(scroll) < 40, "\(size), answered within \(answeredWithin ?? -1): \(left(scroll)) points short")
+        #expect(abs(left(scroll)) < 40, "\(size), answered within \(answeredWithin ?? -1): \(left(scroll)) points from the end")
     }
 
     /// The list is as tall as its messages, not as tall as a guess: at the end of a guess the chat rested on blank space
@@ -112,7 +112,7 @@ import Testing
         chat.words = all
         try await settle(window, 1)
         let scroll = try #require(scroller(window.contentView!))
-        #expect(left(scroll) < 40, "\(left(scroll)) points short")
+        #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
     struct Notified: View {
@@ -135,6 +135,27 @@ import Testing
         try await settle(window, 1)
         let scroll = try #require(scroller(window.contentView!))
         #expect(left(scroll) > 200 && scroll.contentView.bounds.minY > 200, "at \(scroll.contentView.bounds.minY), \(left(scroll)) from the end")
+    }
+
+    /// A chat shorter than its room has blank space whatever it does, so it's never past its end.
+    @Test func onlyAChatLongerThanItsRoomCanBePastItsEnd() {
+        #expect(!OuroMessageMetrics.isPastEnd(offset: 0, container: 500, content: 68, topInset: 28))
+        #expect(!OuroMessageMetrics.isPastEnd(offset: 6364, container: 500, content: 6864))
+        #expect(OuroMessageMetrics.isPastEnd(offset: 6408, container: 500, content: 6864))
+    }
+
+    /// A scroll still aimed at the end from before "Jump to latest" folded away landed its height past it, and stayed
+    /// there: 2 of 192 tries on a slowed Mac (2026-12-25).
+    @Test func aListLeftPastItsEndGoesBackToIt() async throws {
+        let (window, scroll) = try await open(Chat(), .large)
+        try await settle(window, 0.5)
+        let clip = scroll.contentView
+        for past in [44, 20] as [CGFloat] {
+            clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + left(scroll) + past))
+            #expect(left(scroll) < -10, "the test left it past its end")
+            try await settle(window, 1)
+            #expect(abs(left(scroll)) < 2, "left \(past) past, it rests at \(left(scroll))")
+        }
     }
 
     @Test func aReplyDoesNotPullYouBackWhenYouScrolledAwayFromYourMessage() async throws {

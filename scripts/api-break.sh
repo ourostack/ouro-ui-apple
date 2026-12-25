@@ -3,7 +3,8 @@
 #
 # Runs `swift package diagnose-api-breaking-changes` over every library product against the newest vX.Y.Z tag the
 # checkout contains. A break fails from 0.9.0 on, unless a commit since that tag starts "Breaking:"
-# (a merge takes its pull request's title); before 0.9.0 it is reported only. Exit 0 when nothing public changed that a caller would notice.
+# (a merge takes its pull request's title); before 0.9.0 it is reported only. Exit 0 when nothing public changed that a
+# caller would notice.
 set -uo pipefail
 base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
 if [ -z "$base" ]; then echo "No release tag in this checkout's history; fetch with tags (fetch-depth: 0)."; exit 1; fi
@@ -21,5 +22,5 @@ if [ -z "$breaks" ]; then echo "The comparison itself failed (exit $status), not
 { echo "### Public API: breaks since $base"; echo; printf '%s\n' "$breaks" | sed 's/^/- /'; } >> "$summary"
 if [ $enforced = 0 ]; then echo "Reported only: the gate fails from 0.9.0."; exit 0; fi
 if meant=$(git log --format=%s "$base..HEAD" | grep '^Breaking:'); then echo "Meant, so it waits for the next major: $meant"; exit 0; fi
-echo "This breaks the public API. Keep the old declaration (deprecate it), or title its pull request \"Breaking: ...\" so it waits for 2.0."
+echo "This breaks the public API. Put the old declaration back (deprecate it), or revert it and merge it again titled \"Breaking: ...\", for 2.0."
 exit 1

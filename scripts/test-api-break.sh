@@ -13,10 +13,10 @@ check() { # what, wanted exit, swift's exit, swift's words
   [ "$got" = "$2" ] || { echo "FAIL: $1: exit $got, wanted $2"; failures=$((failures + 1)); }
 }
 broke="  API breakage: func gone() has been removed"
-commit "Breaking: an old one"; git tag v1.2.0; commit "Fix a button (#1)"
+commit "Breaking: an old one"; git tag v1.2.0; commit "Not Breaking: words (#1)"
 check "no break" 0 0 ""
 check "a break nobody meant, though one before the release was" 1 1 "$broke"
 check "a comparison that failed" 3 3 "error: no such module"
-commit "Breaking: drop gone() (#2)"; commit "Not Breaking: words (#3)"
+commit "Breaking: drop gone() (#2)"; commit "Fix a button (#3)"
 check "a break an earlier merge since the release meant" 0 1 "$broke"
 [ "$failures" = 0 ] && echo "api-break.sh: 4 cases pass"

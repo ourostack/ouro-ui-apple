@@ -49,6 +49,12 @@ import Testing
         #expect(abs(guess - real) < 20, "\(guess) points tall, and its messages take \(real)")
     }
 
+    /// In a page that scrolls, it takes its messages' height: measuring its sides folded it to nothing (the gallery, 2026-12-25).
+    @Test func inAPageThatScrollsItKeepsItsHeight() {
+        let page = Page(chat: Chat()).frame(width: 390).fixedSize(horizontal: false, vertical: true).ouroTheme(.pearl)
+        #expect(NSHostingView(rootView: page).fittingSize.height > 2000)
+    }
+
     /// Messages that arrive after the chat opened still open it at the newest: it stayed at the oldest (the iPhone Duo's
     /// cover, 2026-12-25).
     @Test func messagesThatArriveLateOpenAtTheNewest() async throws {

@@ -504,6 +504,7 @@ public struct OuroMessageList<Content: View>: View {
     let jumpLabel: String
     let sent: AnyHashable?
     let content: Content
+    @State private var sides = EdgeInsets()
     @State private var atEnd = true
     @State private var still = true
     @State private var arriving = false
@@ -527,32 +528,29 @@ public struct OuroMessageList<Content: View>: View {
     public var body: some View {
         let palette = OuroMessagePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         VStack(spacing: 0) {
-            GeometryReader { page in
-                let sides = page.safeAreaInsets
-                ScrollView {
-                    // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
-                    VStack(spacing: 0) { content }
-                        .padding(.leading, 16 + sides.leading)
-                        .padding(.trailing, 16 + sides.trailing)
-                        .padding(.bottom, 16)
-                }
-                .ignoresSafeArea(.container, edges: .horizontal)
-                .defaultScrollAnchor(.bottom)
-                .scrollPosition($spot)
-                .scrollDismissesKeyboard(.immediately)
-                .onScrollPhaseChange { _, now in
-                    still = now == .idle
-                    if now == .tracking || now == .interacting { arriving = false }
-                    guard still, arriving else { return }
-                    // An answer that came on the way made the end further, and SwiftUI goes back to the old one as the row below folds.
-                    if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
-                }
-                .onScrollGeometryChange(for: Place.self) { geometry in
-                    Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
-                } action: { was, now in
-                    // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
-                    if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
-                }
+            ScrollView {
+                // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
+                VStack(spacing: 0) { content }
+                    .padding(.leading, 16 + sides.leading)
+                    .padding(.trailing, 16 + sides.trailing)
+                    .padding(.bottom, 16)
+            }
+            .ignoresSafeArea(.container, edges: .horizontal)
+            .defaultScrollAnchor(.bottom)
+            .scrollPosition($spot)
+            .scrollDismissesKeyboard(.immediately)
+            .onScrollPhaseChange { _, now in
+                still = now == .idle
+                if now == .tracking || now == .interacting { arriving = false }
+                guard still, arriving else { return }
+                // An answer that came on the way made the end further, and SwiftUI goes back to the old one as the row below folds.
+                if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
+            }
+            .onScrollGeometryChange(for: Place.self) { geometry in
+                Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
+            } action: { was, now in
+                // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
+                if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
             }
             // A row of its own: floating, it covered the message being read.
             if !atEnd {
@@ -569,6 +567,7 @@ public struct OuroMessageList<Content: View>: View {
                 .transition(.opacity)
             }
         }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
         .modifier(OuroTitleStays())
         .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
         .onChange(of: sent) { _, now in if now != nil { toEnd() } }

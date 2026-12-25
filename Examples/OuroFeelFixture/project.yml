@@ -37,6 +37,8 @@ targets:
       - target: OuroFeelFixture
       - package: OuroUIApple
         product: OuroFeel
+      - package: OuroUIApple
+        product: OuroHXTesting
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.feel.fixture.uitests

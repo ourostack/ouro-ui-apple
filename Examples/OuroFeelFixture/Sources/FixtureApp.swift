@@ -479,25 +479,20 @@ struct OverlayPage: View {
 /// pushed page's long content scrolls under, navigation bars with no title, and the Chefs screen's only other control
 /// (a status banner's close button) on the pushed page too. The walk enters at Chefs, one push in, as Spoonjoy's does.
 /// The bug: the profile hides its back button, so it has no way back; in both builds it is a screen, never an overlay.
-/// `-late <seconds>` makes the first push land that long after its tap, as on a busy machine, and its button move at once,
-/// so a walk that takes any change for the page having landed walks this screen instead.
+/// `-late <seconds>` makes the first push land that long after its tap, as on a busy machine.
 struct PushPage: View {
     @State private var chefs = false
-    @State private var tapped = false
-    private let late = UserDefaults.standard.double(forKey: "late")
     var body: some View {
         TabView {
             Tab("Kitchen", systemImage: "house") {
                 // Titled but showing no title, so Chefs' back button says "Kitchen" and the profile's says "Back".
                 NavigationStack {
                     Button("Chefs") {
-                        tapped = late > 0
                         Task {
-                            try? await Task.sleep(for: .seconds(late))
+                            try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "late")))
                             chefs = true
                         }
                     }
-                        .padding(.top, tapped ? 40 : 0)
                         .navigationDestination(isPresented: $chefs) { ChefsList() }
                         .accessibilityIdentifier("push.chefs")
                         .navigationTitle("Kitchen")

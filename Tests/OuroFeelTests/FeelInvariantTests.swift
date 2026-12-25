@@ -92,6 +92,23 @@ private func text(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement(k
         #expect(result.passed, "\(result.text)")
     }
 
+    @Test func aDragKeepsOffAButtonItWouldPress() throws {
+        let page = CGRect(x: 0, y: 0, width: 400, height: 800), card = CGRect(x: 20, y: 350, width: 360, height: 100)
+        func y(_ buttons: [CGRect], clear: (CGPoint) -> Bool = { _ in true }) -> CGFloat? {
+            FeelViewport.dragLine(across: page, axis: .horizontal, buttons: buttons, clear: clear)?.0.y
+        }
+        #expect(y([]) == 400)
+        #expect(y([card]) == 280)
+        // Two buttons side by side: the drag ends off the one it started on, which presses neither.
+        #expect(y([CGRect(x: 20, y: 350, width: 170, height: 100), CGRect(x: 210, y: 350, width: 170, height: 100)]) == 400)
+        // A page that is all one button is still dragged, and a line that isn't clear never is.
+        #expect(y([page]) == 400)
+        #expect(y([card]) { $0.y > 300 } == 520)
+        #expect(y([]) { _ in false } == nil)
+        let up = try #require(FeelViewport.dragLine(across: page, axis: .vertical, buttons: [CGRect(x: 150, y: 0, width: 100, height: 800)]) { _ in true })
+        #expect(up.0 == CGPoint(x: 140, y: 560) && up.1 == CGPoint(x: 140, y: 240))
+    }
+
     @Test func aDragThatChangesTheScreenIsAGestureNotAPan() {
         let start: [String: CGRect] = ["a": CGRect(x: 24, y: 80, width: 100, height: 22), "b": CGRect(x: 24, y: 110, width: 100, height: 22)]
         let drag = FeelDrag(viewport: "reader.page", axis: .horizontal, before: start, during: [], after: [:])

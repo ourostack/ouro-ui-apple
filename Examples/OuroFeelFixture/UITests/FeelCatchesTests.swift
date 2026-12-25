@@ -236,7 +236,9 @@ final class FeelCatchesTests: XCTestCase {
             XCTAssertEqual(result.measures["overlays"] ?? 0, 0, "a push is no overlay:\n\(result.text)")
             XCTAssertGreaterThanOrEqual(result.measures["screens"] ?? 0, 1, "the pushed profile is a screen:\n\(result.text)")
             if isBugBuild(app) {
-                XCTAssertTrue(result.detections.contains { $0.what.contains("push.chef") }, "the profile with no way back is named:\n\(result.text)")
+                // Not "push.chef" alone, which the launch screen's push.chefs also holds (main run 51770443528).
+                XCTAssertTrue(result.detections.contains { $0.what.contains("push.chef: no visible way back") },
+                              "the profile with no way back is named:\n\(result.text)")
             }
             return (result, nil)
         }
@@ -680,6 +682,7 @@ final class FeelCatchesTests: XCTestCase {
                               result.text)
                 XCTAssertTrue(result.detections.contains { $0.what.contains("moved its content") }, result.text)
             }
+            XCTAssertFalse(app.staticTexts["viewport.sheet"].exists, "a drag pressed the card it crossed")
             return (result, nil)
         }
     }

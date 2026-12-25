@@ -524,7 +524,9 @@ is fixed. Two readings judge it:
   moves one edge, is not a pan.
 
 A drag never starts in a viewport inside the one it judges (a carousel in a list: there the list scrolls the way the
-carousel doesn't, so no axis is fixed), nor on a switch, slider, picker or field. A list is never dragged sideways,
+carousel doesn't, so no axis is fixed), nor on a switch, slider, picker or field. It keeps off a line that starts and
+ends on one button while another line is clear, since that presses the button, and a sheet it opens can show the same
+words somewhere else (Poopalz's Me, 2026-12-25). A list is never dragged sideways,
 and no sideways drag starts or ends on a row: a row slides to show its swipe actions, and a full swipe fires one,
 which in a real app may delete something. So a list's sideways hold is judged by its overflow alone, and a list that
 is the largest viewport never makes the drags could-not-check. A drag that changed what was on screen (most of what it watched was gone: a page turn, a new

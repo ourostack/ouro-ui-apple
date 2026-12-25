@@ -100,6 +100,8 @@ extension OuroFeel {
         var nodes: [ViewportNode]
         /// Controls a drag must not start on: switches, sliders, fields.
         var avoid: [CGRect]
+        /// Buttons and links: a drag that starts and ends on one presses it.
+        var buttons: [CGRect]
         /// How many times each anchor's query matches on screen; only unique ones are watched.
         var counts: [String: Int]
     }
@@ -111,19 +113,20 @@ extension OuroFeel {
 
     /// Every viewport on screen (the window first, then each scroll view and web view) and the content drawn in it.
     func viewports(scrolling: [String: FeelAxes]) -> ViewportScreen {
-        guard let root = try? app.snapshot() else { return ViewportScreen(window: .zero, nodes: [], avoid: [], counts: [:]) }
+        guard let root = try? app.snapshot() else { return ViewportScreen(window: .zero, nodes: [], avoid: [], buttons: [], counts: [:]) }
         let window = Self.mainWindow(root)
         var nodes = [ViewportNode(read: FeelViewportRead(key: "window", kind: "window", frame: window, scrolls: [],
                                                          inferred: false, content: []),
                                   chain: [[]], anchors: [], depth: 0, parent: 0)]
         var nested: [Int: [CGRect]] = [:]
-        var avoid: [CGRect] = [], counts: [String: Int] = [:]
+        var avoid: [CGRect] = [], buttons: [CGRect] = [], counts: [String: Int] = [:]
         var unnamed: [String: Int] = [:]
         func walk(_ node: any XCUIElementSnapshot, in index: Int, cell: CGRect?) {
             let type = node.elementType, identifier = node.identifier, label = node.label, frame = node.frame
             let enabled = node.isEnabled
             if type == .keyboard { return }
             if Self.dragAvoid.contains(type) { avoid.append(frame) }
+            if type == .button || type == .link { buttons.append(frame) }
             var current = index, cell = cell
             if Self.scrollTypes.contains(type), frame.width > 0, frame.height > 0 {
                 // Computed apart, not in an `&&`: its autoclosure would send `node` across isolation, which Xcode 26's
@@ -174,7 +177,7 @@ extension OuroFeel {
         // A nested viewport's chain was built before its parent's guess: rebuild each from its parent's. Parents come
         // before children in `nodes`, so one pass in order is enough.
         for i in nodes.indices where i > 0 { nodes[i].chain = nodes[nodes[i].parent].chain + [nodes[i].read.scrolls] }
-        return ViewportScreen(window: window, nodes: nodes, avoid: avoid, counts: counts)
+        return ViewportScreen(window: window, nodes: nodes, avoid: avoid, buttons: buttons, counts: counts)
     }
 
     /// A table or collection view whose children are rows (cells), read as a list that scrolls up and down; a
@@ -198,20 +201,9 @@ extension OuroFeel {
             visible.contains(p) && !deeper.contains { $0.contains(p) } && !screen.avoid.contains { $0.contains(p) }
                 && !(axis == .horizontal && node.cells.contains { $0.contains(p) })
         }
-        for share in [0.5, 0.35, 0.65, 0.25, 0.75] as [CGFloat] {
-            let a: CGPoint, b: CGPoint
-            if axis == .horizontal {
-                let y = visible.minY + visible.height * share
-                a = CGPoint(x: visible.minX + visible.width * 0.75, y: y)
-                b = CGPoint(x: visible.minX + visible.width * 0.3, y: y)
-            } else {
-                let x = visible.minX + visible.width * share
-                a = CGPoint(x: x, y: visible.minY + visible.height * 0.7)
-                b = CGPoint(x: x, y: visible.minY + visible.height * 0.3)
-            }
-            if clear(a), clear(b) { return (point(a.x, a.y), point(b.x, b.y), a) }
+        return FeelViewport.dragLine(across: visible, axis: axis, buttons: screen.buttons, clear: clear).map { a, b in
+            (point(a.x, a.y), point(b.x, b.y), a)
         }
-        return nil
     }
 
     /// Up to four of the viewport's own texts (never the list row the drag starts on), spread through it, and two of

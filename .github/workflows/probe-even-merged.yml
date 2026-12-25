@@ -1,0 +1,18 @@
+name: Probe the centred sheets merged with main (throwaway)
+on: { push: { branches: [probe/even-merged] } }
+permissions: { contents: read }
+jobs:
+  duo:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Centred sheets merged
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      report-only: true

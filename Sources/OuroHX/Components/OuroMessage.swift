@@ -515,6 +515,7 @@ public struct OuroMessageList<Content: View>: View {
     @State private var arriving = false
     @State private var spot = ScrollPosition(edge: .bottom)
     @State private var past = false
+    @State private var short = false
     @State private var before: CGFloat?
     private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
     @Environment(\.ouroTheme) private var theme
@@ -548,19 +549,33 @@ public struct OuroMessageList<Content: View>: View {
             .scrollDismissesKeyboard(.immediately)
             .onScrollPhaseChange { _, now in
                 still = now == .idle
-                if now == .tracking || now == .interacting { arriving = false }
-                guard still, arriving else { return }
-                // An answer that came on the way made the end further, and SwiftUI goes back to the old one as the row below folds.
-                if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
+                if arriving, now == .tracking || now == .interacting { arriving = false; atEnd = !short }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
                       past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
             } action: { was, now in
                 past = now.past
+                short = !now.atEnd
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
-                if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top || now.top == before { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
+                if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
+                    if still { spot.scrollTo(edge: .bottom) }
+                } else {
+                    atEnd = now.atEnd
+                }
+            }
+            // The end moves while a scroll is on its way there: the message box grows as it sends, and the answer comes.
+            // SwiftUI then stops at the old end, sometimes with no scroll phase to say so (iOS 27.3, 4 of 20 sends). So go
+            // again until the list has rested at its end for half a second.
+            .task(id: arriving && still) {
+                var rested = 0
+                while arriving, still, rested < 5 {
+                    guard (try? await Task.sleep(for: .seconds(0.1))) != nil else { return }
+                    rested = short ? 0 : rested + 1
+                    if short { toEnd() }
+                }
+                if still { arriving = false }
             }
             // A scroll that set out before the row below folded away lands past the end, on blank space, and stays there.
             // One reading as messages arrive says so too, and SwiftUI is still on its way to the end: moving the list then
@@ -611,6 +626,7 @@ public struct OuroMessageList<Content: View>: View {
 
     private func toEnd() {
         arriving = true
+        atEnd = true
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { spot.scrollTo(edge: .bottom) }
     }
 }

@@ -8,19 +8,19 @@
 # failures:
 # - `runner`: the test runner or its simulator went away (#42, #84) or never started (#289, #420), or scripts/ci-quiet-watch.sh
 #   stopped xcodebuild, because its log went quiet (#164) or it ran too long (#199, #299), or the whole Mac stopped for
-#   a while, so a wait overran (`OuroDuoHinge`, scripts/ci-quiet-watch.sh, #425);
+#   a while, so a wait of the test's own overran (`OuroDuoHinge`, #425);
 # - `unanswered`: XCUITest asked the simulator for something and got no answer: a screenshot (#43), a launch (#267), a
-#   process for the app it launched, an end to one, a turn, a key press (#385).
-# `beside` is no cause by itself, only beside one of those: XCUITest tripping over a request the machine left hanging in
-# an earlier test, and a read of the screen that timed out. The app answers those reads on its main thread, so an app
-# that hangs now and then says the same, and a rerun would hide it (#393).
+#   process for the app it launched, an end to one, a turn, a read of the screen, a key press (#385). A read times out this way
+#   only when the app did answer and a slow Mac took over a minute to finish it. An app that hangs for 30 s fails with
+#   "process main thread busy" instead, which always exits 1 (#393).
+# `aftermath` is XCUITest tripping over a request the machine left hanging in an earlier test. It is no cause by itself.
 set -u
 log="$1"; bundle="${2:-}"
-runner='Lost connection to testmanagerd|never finished bootstrapping|Test runner exited before starting test execution|Simulator device failed to launch [^ ]+\.xctrunner|-Runner \([0-9]+\) encountered an error \(The test runner crashed while preparing to run tests|Failed to establish communication with the test runner|Unable to find a device matching the provided destination specifier|Failed to get list of active applications|Timed out (waiting for AX loaded notification|while loading Accessibility)|xcodebuild (wrote nothing for|was still running after) [0-9]+ s|ci-quiet-watch: the Mac stalled: a [0-9]+ s wait took [0-9]+ s|: error: -\[[^]]+\] : failed(: caught error: "| - )The Mac stalled: a [0-9]+ s wait took [0-9]+ s'
+runner='Lost connection to testmanagerd|never finished bootstrapping|Test runner exited before starting test execution|Simulator device failed to launch [^ ]+\.xctrunner|-Runner \([0-9]+\) encountered an error \(The test runner crashed while preparing to run tests|Failed to establish communication with the test runner|Unable to find a device matching the provided destination specifier|Failed to get list of active applications|Timed out (waiting for AX loaded notification|while loading Accessibility)|xcodebuild (wrote nothing for|was still running after) [0-9]+ s|: error: -\[[^]]+\] : failed(: caught error: "| - )The Mac stalled: a [0-9]+ s wait took [0-9]+ s'
 unanswered=': error: -\[[^]]+\] : Failed to (.*: Timed out (while [A-Za-z ]+|waiting for confirmation of orientation change|attempting to launch app)|terminate [^ ]+: Failed to terminate|get background assertion for target app|get launch progress for)|: error: -\[[^]]+\] : Application [^ ]+ does not have a process ID'
-beside=': error: -\[[^]]+\] : (Invalid usage accessing unfinished future result from nested run loop|Failed to [^:]*: Timed out while evaluating UI query)'
-grep ': error: -\[' "$log" | grep -qvE "$runner|$unanswered|$beside" && exit 1
+aftermath=': error: -\[[^]]+\] : Invalid usage accessing unfinished future result from nested run loop'
+grep ': error: -\[' "$log" | grep -qvE "$runner|$unanswered|$aftermath" && exit 1
 cause="$({ cat "$log"; test -n "$bundle" && xcrun xcresulttool get test-results summary --path "$bundle" 2>/dev/null; } |
-  grep -vE "$beside" | grep -m1 -oE "$runner|$unanswered" | head -1)"
+  grep -m1 -oE "$runner|$unanswered" | head -1)"
 [ -n "$cause" ] || exit 1
 echo "${cause#: error: }"

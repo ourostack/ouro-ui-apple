@@ -31,14 +31,10 @@ check "accessibility never loaded, in other words (poopalz run 51539325780)" ret
   "** TEST FAILED **"
 check "only screenshot timeouts (#43)" retry \
   "<unknown>:0: error: -[G testA] : Failed to get screenshot: Timed out while requesting screenshot"
-S="ci-quiet-watch: the Mac stalled: a 15 s wait took 75 s"
-for read in "get matching snapshots" "resolve query"; do
-  R="<unknown>:0: error: -[G testA] : Failed to $read: Timed out while evaluating UI query."
-  check "a read the app never answered: $read (#393)" fail "$R"
-  check "the same after the Mac stalled" retry "$S" "$R"
-  check "the same beside a lost runner" retry "$R" "Lost connection to testmanagerd"
-  check "the same after the Mac stalled, next to a real assertion" fail "$S" "$R" "$E"
-done
+check "only an unanswered read of the screen" retry \
+  "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Timed out while evaluating UI query."
+check "a read of an app that hung (#393)" fail \
+  "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Unable to perform work on main run loop, process main thread busy for 30.0s"
 check "an unanswered read of the screen next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Timed out while evaluating UI query." "$E"
 check "a screenshot timeout next to a real assertion" fail \
@@ -61,6 +57,8 @@ check "xcodebuild hung and the watch stopped it (#164)" retry \
   "ci-quiet-watch: xcodebuild wrote nothing for 600 s; stopped it (#164)"
 check "only a key press the simulator never took (#385)" retry \
   "<unknown>:0: error: -[G testA] : Failed to synthesize event: Timed out while synthesizing event."
+check "a query it never answered (run 51270230617)" retry \
+  "<unknown>:0: error: -[G testA] : Failed to resolve query: Timed out while evaluating UI query."
 check "a test runner the simulator didn't know (run 51693362658, #420)" retry \
   "2026-12-25 02:25:43.153 xcodebuild[7884:29195] [MT] IDELaunchReport: x:Launching XrayProbeUITests Finished with error: Simulator device failed to launch bot.ouro.ax.xray-probe-uitests.xctrunner."
 check "a test runner that crashed before any test (run 51327979674, #420)" retry "Testing failed:" \
@@ -107,9 +105,28 @@ OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 5 "$work/busy.log" sh -c 'ec
 if [ "$got" -eq 3 ] && grep -q two "$work/busy.log" && ! grep -q "wrote nothing" "$work/busy.log"; then
   echo "ok: a command that finishes keeps its status and output"
 else echo "FAIL: a command that finishes (status $got)"; failures=$((failures + 1)); fi
-OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 3 "$work/stall.log" sh -c 'sleep 8; echo done' & watch=$!
-sleep 1.5; kill -STOP "$watch"; sleep 5; kill -CONT "$watch"; wait "$watch"; got=$?
-if [ "$got" -eq 0 ] && grep -q "the Mac stalled: a 1 s wait took" "$work/stall.log" && grep -q done "$work/stall.log"; then
-  echo "ok: a watch that was held up says so, and doesn't blame the command"
-else echo "FAIL: a watch that was held up (status $got)"; cat "$work/stall.log"; failures=$((failures + 1)); fi
+
+# phone <what> <expected: pass|fail|fresh> <first go: exit, log> <second go: exit, log>: the step feel-phones.yml runs its
+# tests in, with a pretend xcodebuild that says each go's log in turn. `fresh` is a pass that asks for a fresh runner.
+awk '/^        run: \|/ { on = 1; body = ""; next } on && /[^ ]/ && !/^          / { if (body ~ /set_aside 2/) printf "%s", body; on = 0 } on { body = body substr($0, 11) "\n" }' \
+  "$here/../.github/workflows/feel-phones.yml" > "$work/step.sh"
+mkdir -p "$work/bin" "$work/products" "$work/tooling"; ln -s "$here" "$work/tooling/scripts"; : > "$work/products/a.xctestrun"
+printf '#!/bin/sh\nexit 0\n' > "$work/bin/xcrun"
+printf '#!/bin/sh\nn=$(($(cat "%s/goes") + 1)); echo $n > "%s/goes"; cat "%s/go$n"; exit "$(cat "%s/exit$n")"\n' "$work" "$work" "$work" "$work" > "$work/bin/xcodebuild"
+chmod +x "$work/bin/xcrun" "$work/bin/xcodebuild"
+phone() {
+  what="$1"; want="$2"; echo "$3" > "$work/exit1"; printf '%b' "$4" > "$work/go1"; echo "$5" > "$work/exit2"; printf '%b' "$6" > "$work/go2"
+  echo 0 > "$work/goes"; : > "$work/env"; rm -rf "$work/feel"
+  if (cd "$work" && PATH="$work/bin:$PATH" RUNNER_TEMP="$work" PRODUCTS="$work/products" ONLY_TESTING="" APP_NAME=App UDID=U OURO_SIM_DEVICE=Phone \
+    OURO_REQUEUED=0 OURO_QUIET_WATCH_NAP=1 GITHUB_ENV="$work/env" GITHUB_STEP_SUMMARY=/dev/null bash step.sh > "$work/said" 2>&1); then
+    if grep -q OURO_BROKEN_RUNNER=1 "$work/env"; then got=fresh; else got=pass; fi
+  else got=fail; fi
+  if [ "$got" = "$want" ]; then echo "ok: $what"; else echo "FAIL: $what (wanted $want, got $got)"; cat "$work/said"; failures=$((failures + 1)); fi
+}
+six="[ouro-feel] clear: ok\n$(for t in 1 2 3 4 5 6; do printf "%s" "Test Case '-[U.Feel test$t]' passed (1 seconds).\n"; done)"
+lost="${six}Lost connection to testmanagerd\nExecuted 7 tests, with 1 failure\n"
+phone "six pass, the seventh loses the simulator, and the second go runs nothing (#393)" fresh 65 "$lost" 0 "Executed 0 tests, with 0 failures\n"
+phone "the same, and the seventh passes on the second go" pass 65 "$lost" 0 "Executed 1 test, with 0 failures\n"
+phone "the same, and the seventh finds jank on the second go" fail 65 "$lost" 65 "$E\nExecuted 1 test, with 1 failure\n"
+phone "a selector that matches nothing" fail 0 "Executed 0 tests, with 0 failures\n" 0 ""
 test "$failures" -eq 0

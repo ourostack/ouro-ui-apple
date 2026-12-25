@@ -100,7 +100,7 @@ jobs:
     name: ${{ inputs.name }} on ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}
@@ -187,6 +187,7 @@ jobs:
               -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$out/feel.xcresult"
           }
           said() { grep -E "error:|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -80 || true; }
+          ran() { grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; }
           infra() { sh tooling/scripts/ci-ui-infra.sh "$out/test.log" "$out/feel.xcresult"; }
           set_aside() { mv "$out/test.log" "$out/test-attempt-$1.log"; if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi; }
           status=0; feel "$@" || status=$?
@@ -196,7 +197,7 @@ jobs:
           # runner. A simulator service that went away doesn't come back here, so that goes straight there.
           if [ "$status" -ne 0 ] && cause="$(infra)"; then
             set_aside 1
-            if echo "$cause" | grep -qE "wrote nothing|active applications|Unable to find a device"; then
+            if grep -qE "wrote nothing|active applications|Unable to find a device" <<< "$cause"; then
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""; exit $?
             fi
             echo "::warning title=Infrastructure retry::$APP_NAME on $OURO_SIM_DEVICE: \"$cause\". Rebooting the simulator and running what has not passed."
@@ -208,14 +209,14 @@ jobs:
               sed -nE "s/^Test Case '-\[([^.]+)\.([^ ]+) ([^]]+)\]' passed.*/\1\/\2\/\3/p" "$out/test-attempt-1.log")
             status=0; feel "$@" || status=$?
             said
-            if [ "$status" -ne 0 ] && cause="$(infra)"; then
+            # A second go that ran nothing would hide the lost test behind the first go's passes (#393).
+            if ! ran || { [ "$status" -ne 0 ] && cause="$(infra)"; }; then
               set_aside 2
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
             fi
           fi
-          # A selector that matches nothing passes with no test run; that is not a pass here, nor in a second go, whose
-          # test that never ran again would hide behind the first go's passes (#393).
-          if [ "$status" = 0 ] && ! grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; then
+          # A selector that matches nothing passes with no test run; that is not a pass here.
+          if [ "$status" = 0 ] && ! ran; then
             echo "::error::No test ran: check only-testing."; status=1
           fi
           # Tests that never call Ouro Feel prove nothing here, however green (Housesitter had none, 2026-12-24).
@@ -297,7 +298,7 @@ jobs:
     needs: broken
     if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 75
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}

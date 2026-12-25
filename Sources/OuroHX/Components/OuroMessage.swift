@@ -542,19 +542,19 @@ public struct OuroMessageList<Content: View>: View {
             .scrollDismissesKeyboard(.immediately)
             .onScrollPhaseChange { _, now in
                 still = now == .idle
-                NSLog("LISTTRACE phase %@ atEnd=%d arriving=%d", "\(now)", atEnd ? 1 : 0, arriving ? 1 : 0)
+                listTrace("phase %@ atEnd=%d arriving=%d", "\(now)", atEnd ? 1 : 0, arriving ? 1 : 0)
                 if now == .tracking || now == .interacting { arriving = false }
                 guard still, arriving else { return }
                 // An answer that came on the way made the end further, and SwiftUI goes back to the old one as the row below folds.
                 if atEnd { Task { try? await Task.sleep(for: .seconds(0.5)); arriving = false } } else { toEnd() }
             }
             .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentOffset.y, $0.contentInsets.top, $0.contentInsets.bottom, $0.containerSize.height, $0.contentSize.height] } action: { _, now in
-                NSLog("LISTTRACE raw offset %.1f insetTop %.1f insetBottom %.1f room %.1f content %.1f atEnd=%d still=%d arriving=%d", now[0], now[1], now[2], now[3], now[4], atEnd ? 1 : 0, still ? 1 : 0, arriving ? 1 : 0)
+                listTrace("raw offset %.1f insetTop %.1f insetBottom %.1f room %.1f content %.1f atEnd=%d still=%d arriving=%d", now[0], now[1], now[2], now[3], now[4], atEnd ? 1 : 0, still ? 1 : 0, arriving ? 1 : 0)
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
             } action: { was, now in
-                NSLog("LISTTRACE geo top %.1f>%.1f room %.1f>%.1f nowAtEnd=%d atEnd=%d still=%d arriving=%d", was.top, now.top, was.room, now.room, now.atEnd ? 1 : 0, atEnd ? 1 : 0, still ? 1 : 0, arriving ? 1 : 0)
+                listTrace("geo top %.1f>%.1f room %.1f>%.1f nowAtEnd=%d atEnd=%d still=%d arriving=%d", was.top, now.top, was.room, now.room, now.atEnd ? 1 : 0, atEnd ? 1 : 0, still ? 1 : 0, arriving ? 1 : 0)
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, still, !now.atEnd, arriving || now.room != was.room || now.top == was.top { spot.scrollTo(edge: .bottom) } else { atEnd = now.atEnd }
             }
@@ -576,7 +576,7 @@ public struct OuroMessageList<Content: View>: View {
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
         .modifier(OuroTitleStays())
         .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
-        .onChange(of: sent) { _, now in NSLog("LISTTRACE sent %@", now == nil ? "nil" : "id"); if now != nil { toEnd() } }
+        .onChange(of: sent) { _, now in listTrace("sent %@", now == nil ? "nil" : "id"); if now != nil { toEnd() } }
         .onChange(of: announcement) { _, text in
             if let text { OuroAnnounce.post(text, priority: .default) }
         }
@@ -585,7 +585,7 @@ public struct OuroMessageList<Content: View>: View {
     }
 
     private func toEnd() {
-        NSLog("LISTTRACE toEnd")
+        listTrace("toEnd")
         arriving = true
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { spot.scrollTo(edge: .bottom) }
     }
@@ -612,4 +612,11 @@ private struct OuroRetryFocus: ViewModifier {
     func body(content: Content) -> some View {
         if on { content.accessibilityFocused(focused) } else { content }
     }
+}
+
+/// Probe only: a line in a file on the Mac that runs the simulator.
+func listTrace(_ format: String, _ values: any CVarArg...) {
+    guard let file = fopen("/tmp/listtrace.log", "a") else { return }
+    fputs(String(format: "%.3f ", Date.now.timeIntervalSince1970) + String(format: format, arguments: values) + "\n", file)
+    fclose(file)
 }

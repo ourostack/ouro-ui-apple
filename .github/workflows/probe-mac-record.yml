@@ -1,0 +1,53 @@
+name: Probe, a Duo job whose Mac halts
+on: { push: { branches: ["probe/mac-record"] } }
+permissions: { contents: read }
+jobs:
+  halts:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tooling, persist-credentials: false }
+      - run: |
+          mkdir -p "$RUNNER_TEMP/duo-out"
+          (while :; do echo "test says $(date -u +%T)" >> "$RUNNER_TEMP/duo-out/test.log"; sleep 5; done) > /dev/null 2>&1 &
+      - name: Start the record
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { spawn } = require("node:child_process");
+            const out = `${process.env.RUNNER_TEMP}/duo-out`;
+            spawn(process.execPath, ["tooling/scripts/ci-mac-record.mjs", `${process.env.RUNNER_TEMP}/duo-mac`, "duo-mac-Halt", `${out}/test.log`],
+              { detached: true, stdio: "ignore" }).unref();
+      - name: A quiet run on this Mac is stopped, and leaves what was stuck
+        continue-on-error: true
+        run: |
+          udid="$(xcrun simctl list devices available | grep -oE 'iPhone[^(]*\([0-9A-F-]{36}\)' | grep -oE '[0-9A-F-]{36}' | head -1)"
+          xcrun simctl boot "$udid" && xcrun simctl bootstatus "$udid" -b | tail -1
+          export UDID="$udid"; xcrun simctl launch "$udid" com.apple.Preferences
+          mkdir -p "$RUNNER_TEMP/quiet"; sh tooling/scripts/ci-quiet-watch.sh 30 "$RUNNER_TEMP/quiet/test.log" sleep 600 || true
+        env: { OURO_QUIET_WATCH_NAP: "5" }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: stopped-by-the-watch, path: "${{ runner.temp }}/quiet" }
+      - name: Halt
+        run: |
+          sleep 90
+          date -u +"halting %T"
+          sudo halt -q
+          sleep 1500
+  gallery:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Gallery
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      report-only: true

@@ -12,6 +12,12 @@ the review which device or simulator you used, cold or warm, and which observati
       would. The rule is core's
       [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md).
 
+- [ ] You can say the one thing somebody new comes to this screen for, and it is the first thing they see. Ari, 2026-12-25:
+      "restraint is important, this is meant to be an app folks can grok immediately." For everything else on it, ask:
+      **what would somebody new lose if this weren't here?** If the answer is nothing, or nothing yet, leave it out or put it
+      where they will look for it.
+- [ ] Each symbol means one thing in the whole app, and a control does what it says when you press it.
+
 ## Before you start
 
 - [ ] The Feel checks for this build ran and passed, cold (`scripts/ouro-feel-cold.sh`), and you have their reports.
@@ -70,6 +76,23 @@ the words it had to guess at. It blocks nothing, because it isn't reliable enoug
 - With clearer words the weak reader got the sheet right 6 times in 6, but those words were close to the facts it was
   compared with, which made it a friendly test. It is also the only unclear screen tried so far. When the next one turns
   up, run it through unchanged and add the result here.
+
+- [ ] You have read what grew since the last release, and what got in a newcomer's way, and your answer to each is in the
+      pull request: what you took out, or why it stays.
+
+`scripts/feel-too-much.py` writes that report from the pages an app's Feel test saved (`feel.savePages()`), on this build and on the
+last release. It lists what is new to press, what can't be used yet, every place each emoji appears, and, with
+`--read`, what three fresh models named as in their way and how many named it. It blocks nothing and calls no screen too
+much, because no number we tried can tell (2026-12-25, Poopalz's busy screens against four calm ones picked beforehand):
+
+- Choices on the first screenful: the calm screens had 4, 8, 8 and 11; the busy feed had 2. Height and words overlapped too.
+- How many things a fresh model named: 0 to 2 on the calm screens on average, 0.7 to 4 on the busy ones, and about the same for
+  two builds of which one had grown.
+- The same screen against its own last version did work: the counts named each thing that had been added.
+
+What it can't see: a control an app draws by hand reads as one thing, however many choices it holds, and an emoji drawn as a
+picture reads as none. The trial's counts were changed once after its answers were scored, so they have yet to find something nobody
+had already listed. When they do, or fail to, add it here.
 
 ## Surprise and delight
 

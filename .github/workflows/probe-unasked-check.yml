@@ -1,0 +1,29 @@
+name: Probe the nothing-opens-unasked and even-sides checks (throwaway)
+on: { push: { branches: [probe/unasked-check-2] } }
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I scripts/ci-simulator.py start probe
+      - run: scripts/install-xcodegen.sh
+      - run: (cd Examples/OuroFeelFixture && xcodegen generate)
+      - run: |
+          set +e
+          swift test > unit.log 2>&1; echo "UNIT exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|✘|Test run" unit.log | head -40 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - run: python3 -I scripts/ci-simulator.py wait probe
+      - run: |
+          set +e
+          T=OuroFeelFixtureUITests/FeelCatchesTests
+          xcodebuild test -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture -destination "id=$UDID" ARCHS="$(uname -m)" -derivedDataPath .build/probe CODE_SIGNING_ALLOWED=NO \
+            -only-testing $T/testNothingOpensUnasked -only-testing $T/testASheetSitsEven -only-testing $T/testOneLookCatchesEveryStillScreenBug > ui.log 2>&1
+          echo "UI exit $?" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|Test Case|ouro-feel|(PASS|FAIL) |^  - " ui.log | cut -c1-600 | head -120 | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: logs, path: "*.log", retention-days: 14 }

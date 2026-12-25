@@ -299,6 +299,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
         principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"])
 
+    /// A sheet sits even. From Poopalz's news sheet on a shut iPhone Duo (2026-12-25, ouro-ui-apple#498).
+    public static let sheetSitsEven = FeelCheck(
+        name: "a sheet sits even",
+        good: "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
+        principle: .canvas, calls: ["feel.sheetSitsEven()"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -306,6 +312,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
-        curvesMeetSmoothly, nothingOpensUnasked,
+        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven,
     ]
 }

@@ -201,6 +201,13 @@
           ],
           "good" : "Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant.",
           "name" : "curves meet smoothly"
+        },
+        {
+          "calls" : [
+            "feel.sheetSitsEven()"
+          ],
+          "good" : "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
+          "name" : "a sheet sits even"
         }
       ],
       "id" : "canvas",

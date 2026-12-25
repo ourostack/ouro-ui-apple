@@ -476,6 +476,7 @@ covered or crowded out by chrome.
 | a list stays filled | A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes. | `feel.listStaysFilled(_:for:during:)` |
 | a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 | curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
+| a sheet sits even | A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too. | `feel.sheetSitsEven()` |
 
 ### Inside the window
 
@@ -761,6 +762,23 @@ feel.expect(feel.sentWordsShow("Train is late again"))
 
 From Tandem, 2026-11-25: the list made room for a long message and drew nothing in it. The fixture's `sent` page does that
 in its bug build (`testWhatYouSendShows`).
+
+### A sheet sits even
+
+Proves: what is in the sheet that is open has the same room on its left and its right, give or take 8 points (our
+judgement). `feel.look()` runs it whenever a sheet is open, so a walk that opens a sheet and looks has it already.
+
+```swift
+app.buttons["Edit"].tap()
+feel.expect(feel.look())
+```
+
+A shut iPhone Duo keeps a strip down one side of the screen for the clock, for the whole height, so a sheet that opens far
+below the clock still leaves the strip empty. Ouro HX's sheets fill it. A sheet that reaches up beside the clock keeps clear
+of it and is not judged, nor is one with no control that runs from side to side, or any sheet on an iPad.
+
+From Poopalz, 2026-12-25 ([#498](https://github.com/ourostack/ouro-ui-apple/issues/498)). The fixture's `sides` page keeps
+the strip empty in its bug build (`testASheetSitsEven`).
 
 ### Curves meet smoothly
 

@@ -154,7 +154,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     `scrolling:` for a pager), chrome floats over content (`feel.chromeFloats`), what you asked for lands in clear
     view (`feel.landsInClearView`), a notice gets out of the way (`feel.noticeGivesWay`), words keep a margin from the
     sides (`feel.wordsKeepMargin`), words are for people (`feel.wordsAreForPeople`), curves meet smoothly
-    (`FeelOutline.check`, a unit test for each shape the app draws);
+    (`FeelOutline.check`, a unit test for each shape the app draws), a sheet sits even (`feel.sheetSitsEven`, which
+    `feel.look()` runs whenever a sheet is open);
   - *posture changes re-lay out in place:* content clears the fold (`feel.clearsTheFold`, on a fold the app declares
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and

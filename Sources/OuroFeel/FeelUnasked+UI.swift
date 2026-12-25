@@ -24,15 +24,19 @@ extension OuroFeel {
 
     /// What is open over the page now; nil while the page itself isn't there to read.
     private func opened() -> (popups: [String], cards: [String])? {
-        guard let root = try? app.snapshot(),
-              let window = root.children.filter({ $0.elementType == .window })
-                .max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else { return nil }
-        // The page is the window's first layer with anything in it, and iOS adds one for each thing that opens over it.
-        let layers = window.children.compactMap { layer in Self.firstWords(in: layer).map { (words: $0, layer: layer) } }
+        guard let root = try? app.snapshot() else { return nil }
+        let layers = Self.layers(in: root)
         guard let page = layers.first else { return nil }
         // iOS's own questions are SpringBoard's, not the app's.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex.map(\.label)
         return (layers.dropFirst().map(\.words) + system, Self.cards(over: page.layer))
+    }
+
+    /// The page, which is the window's first layer with anything in it, then the one iOS adds for each thing open over it.
+    static func layers(in root: any XCUIElementSnapshot) -> [(words: String, layer: any XCUIElementSnapshot)] {
+        let window = root.children.filter { $0.elementType == .window }
+            .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+        return (window?.children ?? []).compactMap { layer in firstWords(in: layer).map { ($0, layer) } }
     }
 
     /// A layer's title, or the first words in it.

@@ -132,8 +132,9 @@ def report(now, before=None, read=None):
         out += ["", "Bold: last release → now."] + [f"\n**Gone:** {cell(page)}" for page in before if page not in now]
         for page in now:
             if page in before:
-                added = sorted((now[page]["choices"] | now[page]["not_yet"]) - (before[page]["choices"] | before[page]["not_yet"]))
-                if added:
+                things, were = (c["choices"] | c["not_yet"] for c in (now[page], before[page]))
+                added = sorted(things - were)
+                if len(things) > len(were):  # as many as before is one swapped for another, mostly sample data
                     out += ["", f"New things to press on {cell(page)}: " + "; ".join(f"“{cell(a)}”" for a in added)]
     else:
         out += ["", "Nothing to compare with: no pages saved from the last release."]
@@ -187,6 +188,8 @@ def selftest():
     assert "| Me | **1.0 → 1.7** | 1 | **0 → 2** | 6 |" in text or "| Me | **0.9 → 1.7**" in text, text
     assert "| Send (new) |" in text and "New things to press on Me: “Early bird 🔥, not yet”; “Sign out”" in text, text
     assert "First run is missing" in text and "First run is missing" not in report({"First run 1: Add a pal": c}), text
+    swap = lambda name: {"Me": count([tree(page, row("Button", 100.0, name))])}
+    assert "New things" not in report(swap("More for Felix"), swap("More for Josh"))
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said

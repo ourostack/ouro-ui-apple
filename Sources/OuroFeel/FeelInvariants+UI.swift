@@ -226,7 +226,7 @@ extension OuroFeel {
         return (try? app.descendants(matching: a.type).matching(predicate).firstMatch.snapshot())?.frame
     }
 
-    /// Drags from `from` to `to`, slowly with a hold, reading the anchors every tenth of a second while the finger is
+    /// Drags from `from` to `to`, slowly with a hold (on a Mac, scrolls that far), reading the anchors every tenth of a second while the finger is
     /// down (XCUITest's drag keeps the main run loop turning) and once more after it lifts.
     func drag(_ viewport: String, axis: FeelAxis, from: XCUICoordinate, to: XCUICoordinate, anchors: [ViewportAnchor]) -> FeelDrag {
         var start: [String: CGRect] = [:]
@@ -244,7 +244,16 @@ extension OuroFeel {
             }
         }
         RunLoop.main.add(timer, forMode: .common)
+        #if os(macOS)
+        // On a Mac a drag selects text; two fingers on the trackpad pan. Scroll the same distance in steps.
+        let steps: CGFloat = 8, by = CGVector(dx: to.screenPoint.x - from.screenPoint.x, dy: to.screenPoint.y - from.screenPoint.y)
+        for _ in 0..<Int(steps) {
+            from.scroll(byDeltaX: by.dx / steps, deltaY: by.dy / steps)
+            pause(0.12)
+        }
+        #else
         from.press(forDuration: 0.2, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.6)
+        #endif
         timer.invalidate()
         pause(0.8)
         var after: [String: CGRect] = [:]
@@ -304,9 +313,14 @@ extension OuroFeel {
             let first = endMark(rest.content)
             var last = first, steady = 0
             for _ in 0..<15 where !visible.isNull {
+                #if os(macOS)
+                // A Mac's drag selects text, so the trackpad brings the end on screen, a few pages at a time.
+                point(visible.midX, visible.midY).scroll(byDeltaX: 0, deltaY: -visible.height * 3)
+                #else
                 point(visible.midX, visible.minY + visible.height * 0.75)
                     .press(forDuration: 0.05, thenDragTo: point(visible.midX, visible.minY + visible.height * 0.15),
                            withVelocity: .fast, thenHoldForDuration: 0)
+                #endif
                 pause(0.6)
                 let now = endMark(floatRead(chrome, over: key, content: content).content)
                 steady = now == last ? steady + 1 : 0

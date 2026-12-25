@@ -1,0 +1,47 @@
+import SwiftUI
+import UIKit
+import UserNotifications
+
+/// Nothing opens unasked. A page whose button opens a sheet. The bug: `-kind` opens by itself, as Poopalz's news did at the
+/// first launch after an update (Ari, 2026-12-25: "i never ever ever ever want popups").
+struct UnaskedPage: View {
+    private static let kind = UserDefaults.standard.string(forKey: "kind") ?? "sheet"
+    @State private var open: String?
+
+    private func shows(_ kind: String) -> Binding<Bool> {
+        Binding { open == kind } set: { if !$0 { open = nil } }
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Text("Kitchen").font(.title).accessibilityIdentifier("unasked.title")
+            Button("What's new") { open = "sheet" }.accessibilityIdentifier("unasked.ask")
+                .popover(isPresented: shows("popover")) { news.presentationCompactAdaptation(.popover) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(isPresented: shows("sheet")) { news.presentationDetents([.medium]) }
+        .fullScreenCover(isPresented: shows("cover")) { news }
+        .alert("What's new", isPresented: shows("alert")) { Button("Got it") {} }
+        .confirmationDialog("What's new", isPresented: shows("dialog"), titleVisibility: .visible) { Button("Got it") {} }
+        .task {
+            guard bug else { return }
+            try? await Task.sleep(for: .seconds(1))
+            switch Self.kind {
+            case "uikit":
+                let sheet = UIHostingController(rootView: news)
+                sheet.sheetPresentationController?.detents = [.custom { _ in 300 }]
+                UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController?.present(sheet, animated: true)
+            case "permission": _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+            default: open = Self.kind
+            }
+        }
+    }
+
+    private var news: some View {
+        VStack(spacing: 20) {
+            Text("You might meet a pal's pal").accessibilityIdentifier("unasked.news")
+            Button("Got it") { open = nil }
+        }
+        .padding()
+    }
+}

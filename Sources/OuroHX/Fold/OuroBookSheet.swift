@@ -187,9 +187,38 @@ extension View {
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true))
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroSheetSides())
         #else
         self
         #endif
     }
 }
+
+#if os(iOS)
+/// PROBE: what iOS says of a sheet's sides on a shut iPhone Duo, and a candidate fix behind `-sheetSides 1`.
+struct OuroSheetSides: ViewModifier {
+    struct Room: Equatable, Sendable { var sides = EdgeInsets(), frame = CGRect.zero, covered: [CGRect] = [] }
+    @State private var room = Room()
+    private let on = UserDefaults.standard.bool(forKey: "sheetSides")
+
+    private var clear: Bool { !room.covered.contains { $0.minY < room.frame.height && $0.maxY > 0 } }
+
+    func body(content: Content) -> some View {
+        content
+            .ignoresSafeArea(.container, edges: on && clear ? .horizontal : [])
+            .onGeometryChange(for: Room.self) { Room(sides: $0.safeAreaInsets, frame: $0.frame(in: .global), covered: Self.covered($0)) } action: { room = $0 }
+            .overlay(alignment: .bottom) {
+                let bar = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.statusBarManager?.statusBarFrame }.first ?? .zero
+                Color.clear.frame(width: 1, height: 1).accessibilityElement().accessibilityIdentifier("probe.sides")
+                    .accessibilityLabel("insets \(room.sides) frame \(room.frame) covered \(room.covered) clear \(clear) statusBar \(bar)")
+            }
+    }
+
+    nonisolated static func covered(_ proxy: GeometryProxy) -> [CGRect] {
+        #if canImport(SwiftUICore, _version: 8.0.85)
+        if #available(iOS 27.1, *) { return proxy.reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame) }
+        #endif
+        return []
+    }
+}
+#endif

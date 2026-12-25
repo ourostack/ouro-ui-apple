@@ -29,9 +29,15 @@ on:
 permissions:
   contents: read
 
+# One run on main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
+# contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
+# behind them. A rerun of a main run has a group of its own, so no push replaces it: rerun a replaced commit's run to
+# release that commit (RELEASING.md). On a branch a newer run cancels the older one; a rerun waits instead.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
+    || format('{0}-{1}-{2}', github.ref, inputs.break_shard, inputs.slow_shard) }}
+  cancel-in-progress: ${{ github.event_name != 'push' && github.run_attempt == '1' }}
 
 jobs:
   paths:

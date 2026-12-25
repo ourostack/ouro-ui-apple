@@ -124,11 +124,12 @@ final class OuroKeptPlaces {
         if focus.lost.map({ $0.duration(to: now) < Self.lapse }) ?? true { returning = (focus, now + Self.moment) }
     }
 
-    /// Takes over `name` for a view that has just come.
-    func take(_ name: String, at now: ContinuousClock.Instant = .responsive) -> OuroKeptLease {
+    /// Takes over `name` for a view that has just come. One in a page (``SwiftUICore/View/ouroKeptPage(_:)``) that the next
+    /// layout doesn't show keeps the name until the page is left.
+    func take(_ name: String, inAPage: Bool = false, at now: ContinuousClock.Instant = .responsive) -> OuroKeptLease {
         let seat = seats[name] ?? OuroKeptSeat()
         seats[name] = seat
-        return OuroKeptLease(seat, at: now)
+        return OuroKeptLease(seat, inAPage: inAPage, at: now)
     }
 
     /// Forgets the places in a page that was left.
@@ -257,7 +258,8 @@ private final class OuroKeptSeat {
     var dropped: ContinuousClock.Instant?
     /// When the layout was last swapped with the view there, until another takes its place.
     var swapped: ContinuousClock.Instant?
-    /// Under another page when the layout was swapped, and dropped with it: built again when the person goes back to it.
+    /// Dropped with the layout while under another page, or as a pane of a page that the next layout shows without it:
+    /// built again when the person goes back to it.
     var wentInASwap = false
 
     func isSwapping(_ now: ContinuousClock.Instant) -> Bool { swapped.map { $0.duration(to: now) < OuroKeptPlaces.moment } ?? false }
@@ -271,12 +273,14 @@ final class OuroKeptLease {
     let visit: Int
     /// Run once the view that has the name has gone, outside a swap, with no other of its page on screen.
     var whenLeft: () -> Void = {}
+    private let inAPage: Bool
     private var isDropped = false
     var isCurrent: Bool { seat.holder == ObjectIdentifier(self) }
     var isShown: Bool { isCurrent && seat.hidden == nil }
 
-    fileprivate init(_ seat: OuroKeptSeat, at now: ContinuousClock.Instant) {
+    fileprivate init(_ seat: OuroKeptSeat, inAPage: Bool, at now: ContinuousClock.Instant) {
         self.seat = seat
+        self.inAPage = inAPage
         replaces = seat.isSwapping(now) || seat.wentInASwap
         if !replaces { seat.visit += 1 }
         visit = seat.visit
@@ -312,7 +316,7 @@ final class OuroKeptLease {
         if isCurrent {
             if let other = seat.onScreen.last { return giveName(to: other) }
             seat.dropped = now
-            if inASwap, let hidden = seat.hidden, let swapped = seat.swapped { seat.wentInASwap = hidden < swapped }
+            if inASwap, let hidden = seat.hidden, let swapped = seat.swapped { seat.wentInASwap = inAPage || hidden < swapped }
         }
         if isCurrent ? !inASwap : seat.visit != visit { whenLeft() }
     }
@@ -466,9 +470,9 @@ struct OuroScrollPlace: Equatable {
     /// How long a page may take to grow long enough for its place, unless the person scrolls first.
     nonisolated static let patience: Duration = .seconds(10)
 
-    func hold(_ name: String, in places: OuroKeptPlaces) {
+    func hold(_ name: String, inAPage: Bool, in places: OuroKeptPlaces) {
         lease?.drop()
-        let lease = places.take(name)
+        let lease = places.take(name, inAPage: inAPage)
         if isShown { lease.shows(true) }
         self.lease = lease
         place = lease.replaces ? places.scrolls[name] : nil
@@ -618,7 +622,7 @@ private struct OuroKeepsScroll: ViewModifier {
             .onChange(of: scope + name, initial: true) { _, key in
                 let position = position ?? $ownPosition
                 keeper.scroll = { position.wrappedValue.scrollTo(y: $0) }
-                keeper.hold(key, in: states?.places ?? own)
+                keeper.hold(key, inAPage: !scope.isEmpty, in: states?.places ?? own)
             }
             .onAppear { keeper.shows(true) }
             .onDisappear { keeper.shows(false) }

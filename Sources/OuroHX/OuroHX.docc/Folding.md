@@ -52,6 +52,7 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
 - ``SwiftUICore/View/ouroKeepsScroll(_:position:file:line:column:)`` keeps a scroll view's place by the marks above and below
   it, not by its offset, so it holds when a wider page wraps to fewer lines. It holds the same place while an iPad
   window is dragged wider. Give the scroll views of two layouts one name to hand a place from one to the other.
+  A pane that only one layout shows keeps its place while its ``SwiftUICore/View/ouroKeptPage(_:)`` is open.
 - `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
   ``OuroTextField`` does this itself.
   A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout would leave it

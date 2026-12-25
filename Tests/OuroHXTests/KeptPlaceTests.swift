@@ -215,6 +215,29 @@ import Testing
         #expect(places.take("list", at: now + .seconds(400)).replaces)
     }
 
+    /// A pane that only the open Duo shows, shut for five minutes, in a page that is open all the while. Without a page
+    /// nothing tells when it was left, so it isn't kept.
+    @Test(arguments: [true, false]) func aPaneTheNextLayoutDoesNotShowIsKeptWithItsPage(inAPage: Bool) {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: inAPage, at: now)
+        pane.shows(true, at: now)
+        places.swap(at: now + .seconds(60))
+        pane.drop(at: now + .seconds(60))
+        places.swap(at: now + .seconds(360))
+        #expect(places.take("recipe#1/ingredients", inAPage: inAPage, at: now + .seconds(360)).replaces == inAPage)
+        places.forget(scope: "recipe#1/")
+        #expect(!places.take("recipe#1/ingredients", inAPage: inAPage, at: now + .seconds(420)).replaces)
+    }
+
+    /// The person closes a pane, with no change of layout.
+    @Test func aPaneClosedInItsPageStartsAfresh() {
+        let places = OuroKeptPlaces()
+        let pane = places.take("recipe#1/ingredients", inAPage: true, at: now)
+        pane.shows(true, at: now)
+        pane.drop(at: now + .seconds(60))
+        #expect(!places.take("recipe#1/ingredients", inAPage: true, at: now + .seconds(61)).replaces)
+    }
+
     @Test func whatAPageKeptIsForgottenOnceItIsLeftButNotInASwap() {
         for swaps in [false, true] {
             let places = OuroKeptPlaces()
@@ -490,14 +513,21 @@ import AppKit
         return Double(row.key) + Double(min(1, max(0, (top - row.value.minY) / row.value.height)))
     }
 
+    /// Holds on to no view: a pane that was dropped goes at once.
+    private func scroll(_ window: NSWindow, to y: CGFloat) throws {
+        try autoreleasepool {
+            let view = try #require(scroller(in: window.contentView))
+            view.contentView.scroll(to: CGPoint(x: 0, y: y))
+            view.reflectScrolledClipView(view.contentView)
+        }
+    }
+
     private func open(keeps: Bool) async throws -> (NSWindow, Shell, Rows) {
         let (shell, rows) = (Shell(), Rows())
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 400), styleMask: [], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Shells(shell: shell, page: Page(rows: rows, keeps: keeps)))
         try await settle(window)
-        let view = try #require(scroller(in: window.contentView))
-        view.contentView.scroll(to: CGPoint(x: 0, y: 900))
-        view.reflectScrolledClipView(view.contentView)
+        try scroll(window, to: 900)
         try await settle(window)
         return (window, shell, rows)
     }
@@ -545,6 +575,57 @@ import AppKit
         shell.shown = true
         try await settle(window)
         #expect(try reading(rows, window) < 0.1)
+    }
+
+    /// A page beside a pane when its window is wide.
+    struct PaneShells: View {
+        let shell: Shell
+        let pane: Page
+        var body: some View {
+            GeometryReader { proxy in
+                let wide = proxy.size.width > 500
+                Group {
+                    if !shell.shown {
+                        Text("Elsewhere")
+                    } else {
+                        Group {
+                            if wide { HStack { pane; Text("Method") } } else { Text("Method") }
+                        }
+                        .ouroKeepsState(layout: wide)
+                        .ouroKeptPage("recipe")
+                    }
+                }
+            }
+            .ouroKeepsState()
+        }
+    }
+
+    /// The window is dragged narrower, so the pane goes, and stays narrow for longer than a layout takes to come.
+    @Test(arguments: [false, true]) func aPaneOnlyOneLayoutShowsKeepsItsPlaceUntilItsPageIsLeft(leaves: Bool) async throws {
+        let (shell, rows) = (Shell(), Rows())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 400), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: PaneShells(shell: shell, pane: Page(rows: rows, keeps: true)))
+        try await settle(window)
+        try scroll(window, to: 900)
+        try await settle(window)
+        let start = try reading(rows, window)
+        #expect(start > 2, "the pane did not scroll")
+        for width in stride(from: 650, through: 300, by: -50) {
+            window.setContentSize(CGSize(width: width, height: 400))
+            try await settle(window, for: 3)
+        }
+        try await settle(window, for: 300)
+        if leaves {
+            shell.shown = false
+            try await settle(window, for: 10)
+            shell.shown = true
+            try await settle(window, for: 10)
+        }
+        rows.tops = [:]
+        window.setContentSize(CGSize(width: 700, height: 400))
+        try await settle(window)
+        let back = try reading(rows, window)
+        #expect(leaves ? back < 0.1 : abs(back - start) < 0.15, "at \(back), was at \(start)")
     }
 
     @Test func withoutItThePlaceIsLost() async throws {

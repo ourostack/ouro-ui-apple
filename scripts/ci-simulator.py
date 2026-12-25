@@ -2,7 +2,7 @@
 """CI only: an iPhone simulator (an iPad with OURO_SIM_FAMILY=iPad, an iPhone Duo with Duo) that boots while the build runs.
 
     python3 -I scripts/ci-simulator.py start <name>      # create one, start booting it, write UDID to $GITHUB_ENV
-    python3 -I scripts/ci-simulator.py wait <name> [s]   # wait for $UDID to finish booting (default 300 s)
+    python3 -I scripts/ci-simulator.py wait <name> [s] [--no-first-boot-jobs]   # wait for $UDID to finish booting (default 300 s)
     python3 -I scripts/ci-simulator.py --selftest
 
 OURO_SIM_DEVICE names the phone itself ("iPhone SE (3rd generation)"), or several to try in order, separated by |
@@ -21,8 +21,15 @@ for the same reason. `simctl list runtimes` gets 120 s: a fresh runner's CoreSim
 answered on 24 of 24 runners, most in 4 to 7 s and the slowest in 49 s (run 51282972170). Restarting it at 20 s, as this
 once did, threw that start away and called the runner broken (#74, #231). One that never answers is requeued on a fresh
 runner (scripts/ci-broken-runner.sh).
-Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, inside a
-16-minute step limit; an iPad has a fourth device type to try, so 1020 s, inside 18 minutes.
+On a GitHub-hosted runner `wait` then removes the push daemon, which can only fail there, and with --no-first-boot-jobs
+everything a new iPhone does on its first day (FIRST_BOOT_JOBS). They overload the runner's 3 cores until the simulator
+leaves a test's launch, key press or screenshot unanswered for 30 s, and the shard fails (#502). Three gallery tests took
+194 to 227 s with every job, 108 to 217 s without the push daemon and 128 to 134 s without any of them, at half the load
+(runs 51828604566 and 51828677185, three each). Removing them all took 24 to 101 s. Apps' own workflows (duo-tour.yml,
+feel-phones.yml) lose only the push daemon: an app may need the others, for its widgets or for Siri.
+Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, and an
+iPad has a fourth device type to try, so 1020 s. Removing the jobs has taken 248 s at most (scripts/two-phones.py
+uses it too), so the step limit is 24 minutes.
 """
 import contextlib
 import io
@@ -57,7 +64,7 @@ LIST_LIMIT = 120
 # On a virtual machine the push daemon can't get the certificate it needs, so it retries without a pause. Without it a
 # simulator logged about 13,000 lines a minute instead of 130,000 (run 51303712133). No push can arrive there either way.
 PUSH_DAEMON = "com.apple.apsd"
-# What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk looks at any of it. Never put a job
+# What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk or shard here looks at any of it. Never put a job
 # here that a test needs: SpringBoard, usernotificationsd, testmanagerd.
 FIRST_BOOT_JOBS = ["com.apple." + job for job in """PosterBoard chronod knowledgeconstructiond amsengagementd mediaanalysisd
     mediaanalysisd.service photoanalysisd searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd
@@ -149,6 +156,8 @@ def quiet(label, udid, wanted, ask=ask, files=job_files, clock=time.monotonic):
         ask(udid, "launchctl", "bootout", "system", *paths)
     left = running()
     for job in sorted(left if left is not None else [job for job in wanted if job not in known]):
+        if clock() - start > 300:
+            break  # a machine this slow keeps the rest
         ask(udid, "launchctl", "remove", job, limit=30)
     left = running() if left is None or left else left
     said = "launchd gave no list, so nobody knows which jobs run" if left is None else f"still running: {', '.join(sorted(left)) or 'none'}"
@@ -224,10 +233,10 @@ def describe(code, limit):
     return f"no boot within {limit} s" if code is None else f"bootstatus exited {code}"
 
 
-def booted(udid):
+def booted(udid, first_boot_jobs_too):
     print(f"{udid} booted", flush=True)
     if alone_on_this_mac():
-        quiet(udid, udid, [PUSH_DAEMON])
+        quiet(udid, udid, [PUSH_DAEMON, *(FIRST_BOOT_JOBS if first_boot_jobs_too else [])])
     return 0
 
 
@@ -240,11 +249,13 @@ def main(argv):
         boot(udid)
         return 0
     if len(argv) >= 2 and argv[0] == "wait":
+        all_jobs = argv[-1] == "--no-first-boot-jobs"
+        argv = argv[:-1] if all_jobs else argv
         name, limit = argv[1], int(argv[2]) if len(argv) > 2 else 300
         udid = os.environ["UDID"]
         code = wait_boot(udid, limit)
         if code == 0:
-            return booted(udid)
+            return booted(udid, all_jobs)
         tail = (state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:]
         print(f"::warning title=Infrastructure retry::Simulator {udid}: {describe(code, limit)}. Deleting it and booting a fresh one (spoonjoy-apple#218).")
         print(tail)
@@ -255,7 +266,7 @@ def main(argv):
         boot(udid)
         code = wait_boot(udid, limit)
         if code == 0:
-            return booted(udid)
+            return booted(udid, all_jobs)
         print((state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:])
         print(f"::error title=Simulator did not boot::A fresh simulator also failed: {describe(code, limit)}. No app code ran.")
         return 1
@@ -303,8 +314,8 @@ def check_quiet():
         for alone in (True, False):
             globals().update(quiet=lambda label, udid, wanted: did.append((udid, wanted)), alone_on_this_mac=lambda: alone, wait_boot=lambda *a: 0)
             with contextlib.redirect_stdout(io.StringIO()):
-                assert main(["wait", "any"]) == 0
-            assert did == [("a", [PUSH_DAEMON])], "someone's own Mac keeps its simulators whole"
+                assert main(["wait", "any"]) == main(["wait", "any", "240", "--no-first-boot-jobs"]) == 0
+            assert did == [("a", [PUSH_DAEMON]), ("a", [PUSH_DAEMON, *FIRST_BOOT_JOBS])], "someone's own Mac keeps its simulators whole"
     finally:
         globals().update(was)
         del os.environ["UDID"]

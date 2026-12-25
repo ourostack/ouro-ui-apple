@@ -680,6 +680,7 @@ final class FeelCatchesTests: XCTestCase {
                               result.text)
                 XCTAssertTrue(result.detections.contains { $0.what.contains("moved its content") }, result.text)
             }
+            XCTAssertFalse(app.staticTexts["viewport.sheet"].exists, "a drag pressed the card it crossed")
             return (result, nil)
         }
     }

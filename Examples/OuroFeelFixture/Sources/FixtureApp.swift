@@ -1152,14 +1152,12 @@ struct IdlePage: View {
 /// across never judges. The bug, as Gatefold's reading page (2026-11-27): the page also scrolls sideways and its lines
 /// run wider than the window, so a drag across pans the text and cuts off its leading edge.
 ///
-/// A card fills the middle of the page. A drag that starts and ends on it presses it, and its sheet shows the same lines
-/// 24 points over, which reads as a pan (Poopalz's Me, 2026-12-25).
+/// A card fills the middle of the page. A drag that starts and ends on it presses it and opens its sheet, whose words can
+/// read as a pan (Poopalz's Me, 2026-12-25).
 struct ViewportPage: View {
     @State private var open = false
 
-    var body: some View { page.sheet(isPresented: $open) { page.offset(x: 24) } }
-
-    private var page: some View {
+    var body: some View {
         ScrollView(bug ? [.vertical, .horizontal] : .vertical) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Chapter One").font(.headline).accessibilityIdentifier("viewport.title")
@@ -1191,6 +1189,7 @@ struct ViewportPage: View {
             .padding(.horizontal, 24)
         }
         .accessibilityIdentifier("viewport.page")
+        .sheet(isPresented: $open) { Text("Your year so far").accessibilityIdentifier("viewport.sheet") }
     }
 }
 

@@ -90,7 +90,8 @@ final class FoldPostureTests: XCTestCase {
         let app = launch("sheet", ["-foldSheet", "chat"])
         let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
-        for turn in 1...10 {
+        let title = app.navigationBars.firstMatch
+        for turn in 1...30 {
             box.tap()
             box.typeText("tell me in full what you did")
             app.buttons["Send"].firstMatch.tap()
@@ -98,10 +99,36 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertTrue(end.waitForExistence(timeout: 20), "answer \(turn) never came")
             sleep(2)
             let jump = app.buttons["Jump to latest"].exists
-            print("[send] \(turn): the answer ends at \(end.frame.maxY), the message box starts at \(box.frame.minY), Jump to latest \(jump ? "shows" : "is gone")")
-            if jump || end.frame.maxY > box.frame.minY { attach(app, "answer \(turn) out of view") }
+            print("[send] \(turn): the answer ends at \(end.frame.maxY), the title ends at \(title.frame.maxY), the message box starts at \(box.frame.minY), Jump to latest \(jump ? "shows" : "is gone")")
+            if jump || end.frame.maxY > box.frame.minY || end.frame.minY < title.frame.maxY { attach(app, "answer \(turn) out of view") }
             XCTAssertLessThanOrEqual(end.frame.maxY, box.frame.minY, "answer \(turn) ends below the message box's top")
+            XCTAssertGreaterThanOrEqual(end.frame.minY, title.frame.maxY, "answer \(turn) ends above the list's top")
             XCTAssertFalse(jump, "answer \(turn): the chat left its end")
+        }
+    }
+
+    /// Scroll up while the chat is on its way to what you sent, and the answer doesn't pull you back.
+    func testScrollingUpAfterASendStaysThere() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldSheet", "chat"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let title = app.navigationBars.firstMatch
+        for turn in 1...5 {
+            box.tap()
+            box.typeText("tell me in full what you did")
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: box.frame.midX, dy: title.frame.maxY + 40))
+            let send = app.buttons["Send"].firstMatch
+            send.tap()
+            from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 160)), withVelocity: .fast, thenHoldForDuration: 0)
+            let end = app.staticTexts["That is the end of answer \(turn)."].firstMatch
+            XCTAssertTrue(end.waitForExistence(timeout: 20), "answer \(turn) never came")
+            sleep(2)
+            let jump = app.buttons["Jump to latest"].firstMatch
+            print("[scroll-up] \(turn): the answer ends at \(end.frame.maxY), the message box starts at \(box.frame.minY), Jump to latest \(jump.exists ? "shows" : "is gone")")
+            XCTAssertTrue(jump.exists, "answer \(turn) pulled the chat back to its end")
+            XCTAssertGreaterThan(end.frame.maxY, box.frame.minY, "answer \(turn) came into view though you had scrolled up")
+            if jump.exists { jump.tap(); sleep(1) }
         }
     }
 

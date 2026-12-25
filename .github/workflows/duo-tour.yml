@@ -100,6 +100,10 @@ jobs:
             if [ "$v" = "$XCODE_VERSION" ] || [ "$v" = "$XCODE_VERSION.0" ]; then echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"; echo "Using $app ($v)"; exit 0; fi
           done
           echo "::error::No Xcode $XCODE_VERSION on this runner. It has:"; ls -d /Applications/Xcode_*.app; exit 1
+      - name: iOS 27.3 (probe)
+        run: |
+          xcodebuild -downloadPlatform iOS | tail -2
+          xcrun simctl list runtimes
       - name: An iPhone Duo, booting while the app builds
         working-directory: tooling
         run: |
@@ -171,6 +175,7 @@ jobs:
           xcodebuild test-without-building "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
             -destination "id=$UDID" -derivedDataPath "$DERIVED" "$@" -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" > "$RUNNER_TEMP/duo-out/test.log" 2>&1 || status=$?
+          cp /tmp/listtrace.log "$RUNNER_TEMP/duo-out/" || true
           kill "$serve" 2>/dev/null || true
           grep -E "error|failed|passed|skipped|Executed|TEST" "$RUNNER_TEMP/duo-out/test.log" | tail -60
           echo "Device Hub driver:"; tail -20 "$RUNNER_TEMP/duo-out/devicehub.log"

@@ -637,3 +637,21 @@ private struct OuroRetryFocus: ViewModifier {
         if on { content.accessibilityFocused(focused) } else { content }
     }
 }
+
+/// A list on its way to its end, looked at every tenth of a second: it is there once it has rested for half a second. After
+/// three seconds away from its end it gives up, and "Jump to latest" comes back.
+struct OuroWayToEnd {
+    enum Step { case wait, again, there, givenUp }
+    var away = ContinuousClock.now
+    var rested = 0
+
+    mutating func look(short: Bool, at now: ContinuousClock.Instant) -> Step {
+        guard short else {
+            away = now
+            rested += 1
+            return rested < 5 ? .wait : .there
+        }
+        rested = 0
+        return now - away < .seconds(3) ? .again : .givenUp
+    }
+}

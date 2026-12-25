@@ -130,6 +130,13 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(abs(OuroEmptyStateMetrics.arrivalDelay(step: 3) - 0.12) < 1e-9)
     }
 
+    /// A sheet's body is drawn on past where it rests, never above its own top, where the title is.
+    @Test func aSheetsBodyIsCutUnderTheTitleAndDrawnOnBelow() {
+        let body = CGRect(x: 0, y: 80, width: 375, height: 640)
+        #expect(OuroSheetBodyEdge(below: 34).path(in: body).boundingRect == CGRect(x: 0, y: 80, width: 375, height: 674))
+        #expect(OuroSheetBodyEdge(below: 0).path(in: body).boundingRect == body)
+    }
+
     /// A sheet with one height has nothing to drag between, so it has no grabber; one with several heights shows it.
     @Test func aSheetShowsItsGrabberOnlyWithSeveralHeights() {
         #expect(!OuroSheetMetrics.showsGrabber(detents: nil))

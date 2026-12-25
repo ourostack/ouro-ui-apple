@@ -5,12 +5,12 @@ jobs:
   probe:
     runs-on: macos-26
     timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { list: [new, old] } }
+    strategy: { fail-fast: false, matrix: { list: [new, new-again] } }
     name: The ${{ matrix.list }} list
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - if: matrix.list == 'old'
         run: git checkout ef70dac76c7761d85caf5b81404c81ef467e78c2 -- Sources/OuroHX/Components/OuroMessage.swift
-      - run: swift test --filter "MessageListEndTests/probeLate" 2>&1 | grep -E "LATE|error|Test run" | tee out.txt || true
+      - run: swift test --filter "MessageListEndTests" 2>&1 | grep -E "LATE|error:|✘|✔|Test run" | tee out.txt || true
       - run: grep LATE out.txt >> "$GITHUB_STEP_SUMMARY" || true

@@ -29,16 +29,18 @@ sample_apps() {
   xcrun simctl spawn "${UDID:-booted}" launchctl list | awk '$3 ~ /^UIKitApplication:/ && $3 !~ /:com\.apple\.|xctrunner/ { print $1 }' |
     while read -r app; do uptime; sample "$app" 3 -mayDie 2>&1; done > "${log%.log}-stuck-$(date +%H%M%S).txt"
 }
-# Each on its own and for 20 s at most: something stuck may never answer.
+# Each on its own and for a minute at most: something stuck may never answer, and a busy Mac took over 20 s for one sample.
 sample_all() {
   to="${log%.log}-stopped"; kept=""
+  # Listed before sample_apps starts, whose own awk has "xctrunner" in its arguments.
+  stuck_ones="$(pgrep -f 'xctrunner|-Runner$|SpringBoard.app/SpringBoard|/xcodebuild |ouro-devicehub serve')"
   uptime > "$to.txt"; ps -Arwwxo pid,stat,pcpu,rss,etime,comm | head -40 >> "$to.txt"
   screencapture -x "$to.png" 2>/dev/null & kept="$kept $!"
   sample_apps & kept="$kept $!"
-  for each in $(pgrep -f 'xctrunner|-Runner$|SpringBoard.app/SpringBoard|/xcodebuild |ouro-devicehub serve'); do
+  for each in $stuck_ones; do
     sample "$each" 3 -mayDie > "$to-$each.txt" 2>&1 & kept="$kept $!"
   done
-  for second in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  for second in $(seq "${OURO_QUIET_WATCH_KEEP:-60}"); do
     running=0; for each in $kept; do kill -0 "$each" 2>/dev/null && running=1; done
     [ "$running" = 1 ] || return 0
     sleep 1

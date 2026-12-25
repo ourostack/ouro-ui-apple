@@ -121,9 +121,9 @@ else echo "FAIL: an app that stops answering is sampled once"; failures=$((failu
 printf '#!/bin/sh\necho 21; echo 22\n' > "$work/stuck/pgrep"; printf '#!/bin/sh\necho picture > "$2"\n' > "$work/stuck/screencapture"
 printf '#!/bin/sh\n[ "$1" = 22 ] && exec sleep 90\necho "sampled $1"\n' > "$work/stuck/sample"; chmod +x "$work"/stuck/*
 began="$(date +%s)"
-PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 2 "$work/halt.log" sleep 60; got=$?
+PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_KEEP=5 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 2 "$work/halt.log" sleep 60; got=$?
 if [ "$got" -eq 124 ] && grep -q "sampled 21" "$work/halt-stopped-21.txt" && grep -q "sampled 11" "$work"/halt-stuck-*.txt &&
-  [ -s "$work/halt-stopped.png" ] && [ -s "$work/halt-stopped.txt" ] && [ $(($(date +%s) - began)) -lt 50 ]; then
+  [ -s "$work/halt-stopped.png" ] && [ -s "$work/halt-stopped.txt" ] && [ $(($(date +%s) - began)) -lt 40 ]; then
   echo "ok: a stopped run keeps what was stuck"
 else echo "FAIL: a stopped run keeps what was stuck (status $got)"; ls "$work"; failures=$((failures + 1)); fi
 

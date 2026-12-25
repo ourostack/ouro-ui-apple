@@ -187,6 +187,13 @@
           ],
           "good" : "What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across.",
           "name" : "a list reaches both sides"
+        },
+        {
+          "calls" : [
+            "FeelOutline.check(_:named:)"
+          ],
+          "good" : "Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant.",
+          "name" : "curves meet smoothly"
         }
       ],
       "id" : "canvas",

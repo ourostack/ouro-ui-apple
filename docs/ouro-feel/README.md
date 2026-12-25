@@ -451,6 +451,7 @@ covered or crowded out by chrome.
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
 | a list stays filled | A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes. | `feel.listStaysFilled(_:for:during:)` |
 | a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
+| curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
 
 ### Inside the window
 
@@ -736,6 +737,25 @@ feel.expect(feel.sentWordsShow("Train is late again"))
 
 From Tandem, 2026-11-25: the list made room for a long message and drew nothing in it. The fixture's `sent` page does that
 in its bug build (`testWhatYouSendShows`).
+
+### Curves meet smoothly
+
+A shape the app draws itself can bend where two of its lines meet: too much to look smooth, too little to look like a
+corner. Poopalz's teardrop did, by 24 degrees, where its sides left its circle (Ari, 2026-12-25: "sorta janky no?").
+
+This check reads the outline, not a picture of it, so it runs in a unit test and needs no simulator. Hand it each `Shape`
+the app draws:
+
+```swift
+let path = Teardrop().path(in: CGRect(x: 0, y: 0, width: 100, height: 100)).cgPath
+let result = FeelOutline.check(path, named: "Teardrop")
+#expect(result.passed, "\(result.text)")
+```
+
+A joint fails when at least one side of it is curved and it turns between 5 and 50 degrees. Those two numbers are our
+judgement. Smooth joints, sharper corners and shapes made only of straight lines pass. It can't find the shapes for
+you, and it can't see a lump in the middle of one curve: look at each shape at full size too
+([taste rubric](taste-rubric.md)).
 
 ### A chat, with the keyboard up
 

@@ -287,6 +287,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
         principle: .motion, calls: ["feel.clockStaysReadable(scrolling:swipes:)"])
 
+    /// Curves meet smoothly. From Poopalz's teardrop, with a corner where its sides left its circle (Ari, 2026-12-25).
+    public static let curvesMeetSmoothly = FeelCheck(
+        name: "curves meet smoothly",
+        good: "Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant.",
+        principle: .canvas, calls: ["FeelOutline.check(_:named:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -294,5 +300,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
+        curvesMeetSmoothly,
     ]
 }

@@ -4,6 +4,14 @@ Run Ouro Feel first. Every genre in [README.md](README.md) has a deterministic c
 of them by hand is wasted. This list is what the checks cannot judge. Review on a device where it says so, and say in
 the review which device or simulator you used, cold or warm, and which observations are inference.
 
+## Before you design a screen
+
+- [ ] Nothing opens over the screen unless the person did something to open it: no sheet, alert, cover or permission
+      question at launch, after an update or on a timer. Ari, 2026-12-25: "yeah dude popups just answer a question nobody
+      had asked yet. gross" Ask first: **has the person asked this yet?** If not, the words belong at the moment they
+      would. The rule is core's
+      [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md).
+
 ## Before you start
 
 - [ ] The Feel checks for this build ran and passed, cold (`scripts/ouro-feel-cold.sh`), and you have their reports.
@@ -33,6 +41,8 @@ the review which device or simulator you used, cold or warm, and which observati
 - [ ] Spacing has a rhythm; edges and baselines line up; nothing looks nudged.
 - [ ] Light, dark and Increase Contrast each look intended, not inverted.
 - [ ] Empty, loading and error states have the same care as the full state.
+- [ ] You have looked at every shape the app draws itself at full size, filling the screen. `FeelOutline.check` finds a
+      bend where two lines meet; only a person sees a lump in a curve or a shape that is simply ugly.
 - [ ] No unnecessary cards: content sits in the open unless it really is a separate object.
 
 ## Platform fit

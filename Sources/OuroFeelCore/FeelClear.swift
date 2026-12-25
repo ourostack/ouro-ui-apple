@@ -162,7 +162,7 @@ public enum FeelClear {
     public static func nothingDrawn(of item: CGRect, under status: CGRect, parts: [CGRect], colour: (CGPoint) -> [UInt8]?) -> Bool {
         let area = item.intersection(status.insetBy(dx: -room, dy: 0))
         guard !area.isNull else { return true }
-        let drawnOver = parts.map { $0.insetBy(dx: -4, dy: -4) }
+        let drawnOver = parts.map { $0.insetBy(dx: -6, dy: -6) }
         if drawnOver.contains(where: { $0.contains(item) }) { return false }
         var first: [UInt8]?
         for y in stride(from: area.minY + 0.5, to: area.maxY, by: 1) {

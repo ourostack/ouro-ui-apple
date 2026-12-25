@@ -771,7 +771,7 @@ def quietly(*what):
 walk.sim.quietly = quietly
 walk.boot_phone = lambda phone, name, udids, *a: udids.update({phone: "udid-" + phone.lower()})
 walk.settle = lambda when: 0.0
-walk.quiet = lambda *a: None
+walk.sim.quiet = lambda *a: None
 walk.check_ios = lambda *a: None
 if os.environ["STAGE"] == "backend":
     # The backend ends while phone A boots.

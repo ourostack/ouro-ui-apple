@@ -1227,6 +1227,15 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
     }
 
+    /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).
+    func testSavingASheetLeavesItOpen() {
+        let (app, feel) = launch("viewport", bug: false)
+        app.buttons["viewport.card"].tap()
+        XCTAssertTrue(app.staticTexts["viewport.sheet"].waitForExistence(timeout: 5))
+        feel.expect(feel.savePage("Your year"))
+        XCTAssertTrue(app.staticTexts["viewport.sheet"].exists, "the sheet is still open")
+    }
+
     /// Not a pass or fail: one `XCTHitchMetric` reading of the fixed motion page, so the result bundle shows what the
     /// simulator reports (a proxy; gate hitches on a device).
     func testHitchMetricReading() throws {

@@ -22,6 +22,53 @@ import Testing
         }
     }
 
+    /// A chat as Housesitter keeps it: your message waits, then is sent with a row under it that says it is being worked on,
+    /// and the answer takes that row's place.
+    @Observable final class Work { var waiting: String?, turn: Int?, working = false }
+    struct WorkPage: View {
+        let chat: Chat, work: Work
+        var body: some View {
+            OuroMessageList("Chat", sent: work.turn) {
+                ForEach(Array(chat.words.enumerated()), id: \.offset) { row in
+                    if row.offset % 2 == 0 {
+                        OuroMessage(role: .user) { Text(row.element) } footer: { Text(work.working ? "Not read yet" : "Read").font(.footnote) }
+                    } else {
+                        OuroMessage(role: .assistant, name: "Ouro") { OuroMarkdown(row.element) }
+                    }
+                }
+                if let waiting = work.waiting { OuroMessage(role: .user) { Text(waiting) }.pending(true) }
+                if work.working { OuroMessage(role: .assistant, name: "Ouro", streaming: true) { Text("Has your message and is working on it").font(.subheadline) } }
+            }
+        }
+    }
+
+    /// The answer comes into view when it takes the place of the row that says it is being worked on. On a shut iPhone Duo
+    /// it stayed below, under "Jump to latest", after 9 of 10 sends (Housesitter on 1.19.0, 2026-12-25).
+    @Test(arguments: [DynamicTypeSize.large, .accessibility5], [0.7, 2])
+    func anAnswerThatTakesTheWorkingRowsPlaceIsInView(size: DynamicTypeSize, seconds: Double) async throws {
+        let chat = Chat(), work = Work()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: WorkPage(chat: chat, work: work).ouroTheme(.pearl).environment(\.dynamicTypeSize, size))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        for turn in 0..<5 {
+            OuroListTrace.log("=== size \(size) seconds \(seconds) SEND \(turn)")
+            (work.waiting, work.turn) = ("tell me in full", turn)
+            try await settle(window, 0.3)
+            OuroListTrace.log("TAKEN")
+            chat.words.append("tell me in full")
+            (work.waiting, work.turn, work.working) = (nil, nil, true)
+            try await settle(window, seconds)
+            #expect(abs(left(scroll)) < 40, "send \(turn): your message is \(left(scroll)) points from the end")
+            OuroListTrace.log("ANSWER")
+            chat.words.append("Here is **all** of it.\n\n- " + String(repeating: "The dough is resting. ", count: 6) + "\n- The oven is warm.\n\n" + reply + reply)
+            work.working = false
+            try await settle(window, 1.5)
+            OuroListTrace.log("LEFT \(left(scroll))")
+            #expect(abs(left(scroll)) < 40, "send \(turn): the answer is \(left(scroll)) points from the end")
+        }
+    }
+
     private func scroller(_ view: NSView) -> NSScrollView? {
         (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scroller($0) }.first
     }
@@ -77,6 +124,22 @@ import Testing
         }
         try await settle(window, 1.5)
         #expect(abs(left(scroll)) < 40, "\(size), answered within \(answeredWithin ?? -1): \(left(scroll)) points from the end")
+    }
+
+    /// An answer that comes seconds after your message, once the list has settled, comes into view. On a shut iPhone Duo it
+    /// stayed below, under "Jump to latest", after 9 of 10 sends (Housesitter on 1.19.0, 2026-12-25).
+    @Test(arguments: [DynamicTypeSize.large, .accessibility5], [0.7, 2])
+    func anAnswerThatComesLaterIsInView(size: DynamicTypeSize, seconds: Double) async throws {
+        let chat = Chat()
+        let (window, scroll) = try await open(chat, size)
+        for turn in 0..<5 {
+            send(chat)
+            try await settle(window, seconds)
+            #expect(abs(left(scroll)) < 40, "send \(turn): your message is \(left(scroll)) points from the end")
+            chat.words.append(reply + reply)
+            try await settle(window, 1.5)
+            #expect(abs(left(scroll)) < 40, "send \(turn): the answer is \(left(scroll)) points from the end")
+        }
     }
 
     /// The list is as tall as its messages, not as tall as a guess: at the end of a guess the chat rested on blank space

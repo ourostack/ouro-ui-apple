@@ -185,7 +185,7 @@
           "calls" : [
             "feel.listReachesTheSides(_:)"
           ],
-          "good" : "What scrolls under a bar runs the window's whole width, so the bar's blur never stops partway across.",
+          "good" : "What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across.",
           "name" : "a list reaches both sides"
         }
       ],

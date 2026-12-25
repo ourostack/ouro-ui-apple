@@ -449,7 +449,7 @@ covered or crowded out by chrome.
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
 | a list stays filled | A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes. | `feel.listStaysFilled(_:for:during:)` |
-| a list reaches both sides | What scrolls under a bar runs the window's whole width, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
+| a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 
 ### Inside the window
 

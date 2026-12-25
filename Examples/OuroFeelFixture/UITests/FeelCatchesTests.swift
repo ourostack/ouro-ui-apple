@@ -1066,10 +1066,11 @@ final class FeelCatchesTests: XCTestCase {
             }
             judge(feel.listStaysFilled(list, for: 4), "opens", catches: false)
             judge(feel.listReachesTheSides(list), "sides", catches: true)
-            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message' AND elementType IN {49, 52}")).firstMatch
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "(label == 'Message' OR placeholderValue == 'Message') AND elementType IN {49, 52}")).firstMatch
             box.tap()
             try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no software keyboard on this simulator")
             judge(feel.listStaysFilled(list), "keyboard-up", catches: false)
+            if !bug { XCTAssertTrue(app.staticTexts["Chat"].exists, "the chat lost its title") }
             let jump = app.buttons["Jump to latest"]
             if !bug { XCTAssertFalse(jump.exists, "the keyboard pushed the end of the chat out of view") }
             judge(feel.keyboardHasAWayDown(in: list), "keyboard-down", catches: true)

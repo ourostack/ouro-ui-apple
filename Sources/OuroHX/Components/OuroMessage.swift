@@ -492,7 +492,8 @@ extension OuroMessage where Footer == EmptyView {
 ///
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
 /// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears in a
-/// row under the messages, never over one. Scrolling puts the keyboard away.
+/// row under the messages, never over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to
+/// both sides, under the bar's whole blur, keeps its words out of the safe area, and holds the navigation title in place.
 /// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
 /// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were.
 /// `announcement` is read to VoiceOver once, politely, when it changes to a new message from someone else (set it when
@@ -525,22 +526,27 @@ public struct OuroMessageList<Content: View>: View {
         let palette = OuroMessagePalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         ScrollViewReader { proxy in
             VStack(spacing: 0) {
-                ScrollView {
-                    // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
-                    VStack(spacing: 0) { content }
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
-                    Color.clear.frame(height: 1).id("ouro.message-list.end")
-                }
-                .defaultScrollAnchor(.bottom, for: .initialOffset)
-                .defaultScrollAnchor(.bottom, for: .sizeChanges)
-                .scrollDismissesKeyboard(.immediately)
-                .onScrollPhaseChange { _, now in still = now == .idle }
-                .onScrollGeometryChange(for: Place.self) { geometry in
-                    Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height)
-                } action: { was, now in
-                    // The keyboard took the room, not the reader's finger: stay at the end.
-                    if atEnd, still, !now.atEnd, now.room != was.room { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) } else { atEnd = now.atEnd }
+                GeometryReader { page in
+                    let sides = page.safeAreaInsets
+                    ScrollView {
+                        // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
+                        VStack(spacing: 0) { content }
+                            .padding(.leading, 16 + sides.leading)
+                            .padding(.trailing, 16 + sides.trailing)
+                            .padding(.bottom, 16)
+                        Color.clear.frame(height: 1).id("ouro.message-list.end")
+                    }
+                    .ignoresSafeArea(.container, edges: .horizontal)
+                    .defaultScrollAnchor(.bottom, for: .initialOffset)
+                    .defaultScrollAnchor(.bottom, for: .sizeChanges)
+                    .scrollDismissesKeyboard(.immediately)
+                    .onScrollPhaseChange { _, now in still = now == .idle }
+                    .onScrollGeometryChange(for: Place.self) { geometry in
+                        Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height)
+                    } action: { was, now in
+                        // The keyboard took the room, not the reader's finger: stay at the end.
+                        if atEnd, still, !now.atEnd, now.room != was.room { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) } else { atEnd = now.atEnd }
+                    }
                 }
                 // A row of its own: floating, it covered the message being read.
                 if !atEnd {
@@ -557,6 +563,7 @@ public struct OuroMessageList<Content: View>: View {
                     .transition(.opacity)
                 }
             }
+            .modifier(OuroTitleStays())
             .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
             .onChange(of: sent) { _, now in if now != nil { toEnd(proxy) } }
         }
@@ -569,6 +576,18 @@ public struct OuroMessageList<Content: View>: View {
 
     private func toEnd(_ proxy: ScrollViewProxy) {
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { proxy.scrollTo("ouro.message-list.end", anchor: .bottom) }
+    }
+}
+
+/// iOS 27 hides the title on a small screen as a list scrolls. A chat scrolls itself at each message, so its title came
+/// and went (Housesitter, 2026-12-24).
+private struct OuroTitleStays: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(iOS) && canImport(SwiftUICore, _version: 8.0.85)
+        if #available(iOS 27, *) { content.toolbarMinimizationBehavior(.never, for: .navigationBar) } else { content }
+        #else
+        content
+        #endif
     }
 }
 

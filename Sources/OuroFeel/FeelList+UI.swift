@@ -21,13 +21,13 @@ extension OuroFeel {
         return result
     }
 
-    /// A list reaches both sides (the content is the canvas): the list named by identifier or label runs the window's
-    /// whole width under its bar, unless something else is drawn beside it.
+    /// A list reaches both sides (the content is the canvas): the list named by identifier or label runs as
+    /// wide as the bar over it (or the window, with none), unless something else is drawn beside it.
     public func listReachesTheSides(_ list: String) -> FeelResult {
         let read = readList(list)
         // Level with what shows of the list: a tab bar or a message box under it is no reason to be narrow.
         let beside = read.map { read in read.beside.filter { $0.maxY > read.shown.minY && $0.minY < read.shown.maxY } }
-        var result = FeelList.reaches(read?.frame ?? .zero, beside: beside ?? [], window: read?.window ?? .zero, name: list)
+        var result = FeelList.reaches(read?.frame ?? .zero, beside: beside ?? [], window: read?.across ?? .zero, name: list)
         result.environment = environment
         return result
     }
@@ -59,10 +59,11 @@ extension OuroFeel {
         return result
     }
 
-    struct ListRead { var window, frame, shown: CGRect, rows, beside: [CGRect] }
+    struct ListRead { var across, frame, shown: CGRect, rows, beside: [CGRect] }
 
     /// The list from one snapshot: its frame, the part of it a person can see, its rows, and what is drawn beside it.
-    /// With no name, the biggest list on screen.
+    /// With no name, the biggest list on screen. `across` is the bar over it, which a sheet holds in from the window's
+    /// sides, or the window.
     func readList(_ list: String?) -> ListRead? {
         guard let root = try? app.snapshot() else { return nil }
         var found: (any XCUIElementSnapshot)?
@@ -80,7 +81,7 @@ extension OuroFeel {
         if list == nil { biggest(root) } else { find(root, named: false) }
         guard let found else { return nil }
         let frame = found.frame
-        var shown = frame, box: CGRect?, rows: [CGRect] = [], beside: [CGRect] = []
+        var across = Self.mainWindow(root), shown = frame, box: CGRect?, rows: [CGRect] = [], beside: [CGRect] = []
         func inside(_ node: any XCUIElementSnapshot) {
             let type = node.elementType, said = Self.said(node)
             if (type == .staticText && !said.isEmpty) || Self.controlTypes.contains(type) { rows.append(node.frame) }
@@ -93,6 +94,7 @@ extension OuroFeel {
             if type == .tabBar || type == .toolbar { return }
             if type == .keyboard, at.height > 0 { shown.size.height = min(shown.maxY, at.minY) - shown.minY; return }
             if type == .navigationBar, at.minY <= frame.midY, at.maxY > shown.minY {
+                across = at
                 shown = CGRect(x: shown.minX, y: at.maxY, width: shown.width, height: max(0, shown.maxY - at.maxY))
                 return
             }
@@ -103,7 +105,7 @@ extension OuroFeel {
         around(root)
         if let box { shown.size.height = min(shown.maxY, FeelList.top(ofBox: box, beside: beside) - 8) - shown.minY }
         shown.size.height = max(0, shown.height)
-        return ListRead(window: Self.mainWindow(root), frame: frame, shown: shown, rows: rows, beside: beside)
+        return ListRead(across: across, frame: frame, shown: shown, rows: rows, beside: beside)
     }
 }
 #endif

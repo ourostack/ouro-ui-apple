@@ -272,7 +272,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     /// What scrolls under a bar runs to both sides. From the same recording: the bar's blur stopped short of the clock.
     public static let listReachesTheSides = FeelCheck(
         name: "a list reaches both sides",
-        good: "What scrolls under a bar runs the window's whole width, so the bar's blur never stops partway across.",
+        good: "What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across.",
         principle: .canvas, calls: ["feel.listReachesTheSides(_:)"])
 
     /// The keyboard can be put away. From the same recording: dragging the messages moved the sheet, not the keyboard.

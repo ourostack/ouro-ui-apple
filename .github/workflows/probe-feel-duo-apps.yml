@@ -1,0 +1,39 @@
+name: Probe our apps on a shut Duo (throwaway)
+on:
+  push: { branches: [probe/app-gates-on-1190] }
+permissions: { contents: read }
+jobs:
+  spoonjoy:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Spoonjoy
+      app-repo: spoonjoy/spoonjoy-apple
+      app-ref: c464e0594a2ef0a81aa0e1f601708c5cb2746d32
+      project: Spoonjoy.xcodeproj
+      scheme: Spoonjoy iOS
+      only-testing: SpoonjoyShoppingUITests/FeelUITests/testEveryScreenIsClearAndWhole
+      build-arguments: |
+        -configuration
+        BootstrapDebug
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      tooling-ref: ${{ github.sha }}
+      before-tests: |
+        mkdir -p "$RUNNER_TEMP/dd/Build" && ln -sfn "$PRODUCTS" "$RUNNER_TEMP/dd/Build/Products"
+        scripts/check-feel.sh "$UDID" "$RUNNER_TEMP/dd" --seed-only
+        for v in SPOONJOY_FEEL_CHECK=1 SPOONJOY_SCREENSHOT_AUTH=1 SPOONJOY_SCREENSHOT_RESTORE_CACHE_ONLY=1 SPOONJOY_SCREENSHOT_ACCOUNT_ID=chef_kitchen_capture; do echo "TEST_RUNNER_$v" >> "$GITHUB_ENV"; done
+  anyhoo:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Anyhoo
+      app-repo: ourostack/anyhoo
+      app-ref: 0c7fbbf049019a248c12cf12cc9c69e3b240fd39
+      project: Gatefold.xcodeproj
+      scheme: Gatefold
+      only-testing: GatefoldUITests/FeelEveryScreenUITests
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      tooling-ref: ${{ github.sha }}
+      prepare: |
+        xcodebuild -downloadComponent MetalToolchain
+        xcodegen generate

@@ -293,6 +293,21 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelWhole.check([name], labels: ["Ethan"], lines: read("Warming up…", y: 300), window: phone, pose: "p").passed)
     }
 
+    /// Housesitter run 51753967283: the last line of a message, scrolled half under the edge of its list, was taken for dots.
+    @Test func aLineCutByTheEdgeOfItsListIsNotCutShort() {
+        let list = CGRect(x: 0, y: 140, width: 390, height: 572)
+        func check(_ frame: CGRect, lineAt y: CGFloat, in scroll: CGRect?) -> FeelResult {
+            FeelWhole.check([FeelElement(key: "message", type: "text", frame: frame, scroll: scroll)], labels: ["turn it on, or read how."],
+                            lines: [FeelReadLine(text: "....", frame: CGRect(x: 58, y: y, width: 30, height: 8))], window: phone, pose: "p")
+        }
+        let pastTheEnd = CGRect(x: 58, y: 616, width: 272, height: 108), pastTheTop = CGRect(x: 58, y: 100, width: 272, height: 108)
+        #expect(check(pastTheEnd, lineAt: 704, in: list).passed)
+        #expect(check(pastTheTop, lineAt: 140, in: list).passed)
+        #expect(!check(pastTheEnd, lineAt: 680, in: list).passed, "a line clear of the edge is still judged")
+        #expect(!check(CGRect(x: 58, y: 616, width: 272, height: 96), lineAt: 704, in: list).passed, "the whole text is in view")
+        #expect(!check(pastTheEnd, lineAt: 704, in: nil).passed, "nothing scrolls")
+    }
+
     @Test func anUnreadPictureNeverPasses() {
         let result = FeelWhole.check([name], labels: ["Ethan"], lines: [], window: phone, pose: "p")
         #expect(!result.passed)

@@ -698,6 +698,7 @@ Proves: in each pose, no text on screen is cut short with an ellipsis its own wo
 gives a label in full, so the check reads the picture of the screen (Vision, on the device) and looks for a line ending
 in "…" inside the label's frame. Reading a picture is inference, and marked so. Name in `ignoring:` a preview that is
 meant to be cut. Text cut with no ellipsis is not caught.
+A line half scrolled past the edge of its list is not judged: a sliver of letters can be read as dots.
 
 ```swift
 feel.expect(feel.wordsAreWhole())

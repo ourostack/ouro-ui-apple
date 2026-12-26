@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import os
 
@@ -188,6 +189,17 @@ extension View {
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
         background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides())
+            .background(Color.clear.onGeometryChange(for: String.self) { "\($0.frame(in: .global)) insets \($0.safeAreaInsets.leading)/\($0.safeAreaInsets.trailing) clock \(String(describing: $0.ouroOcclusions))" } action: { ouroClockNote("EVEN WIDE \($0)") }.ignoresSafeArea())
+            .onAppear {
+                Task { @MainActor in
+                    for _ in 0..<3 {
+                        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                            ouroClockNote("EVEN SCENE statusBar \(String(describing: scene.statusBarManager?.statusBarFrame)) windows \(scene.windows.map { "\($0.frame) \($0.safeAreaInsets)" })")
+                        }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
+                }
+            }
         #else
         self
         #endif
@@ -202,7 +214,15 @@ private struct OuroEvenSides: ViewModifier {
         content
             .ignoresSafeArea(.container, edges: even ? .horizontal : [])
             .onGeometryChange(for: Bool.self) {
-                OuroSheetMetrics.evensSides($0.safeAreaInsets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+                let even = OuroSheetMetrics.evensSides($0.safeAreaInsets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+                ouroClockNote("EVEN \(even) height \($0.size.height) global \($0.frame(in: .global)) insets \($0.safeAreaInsets.leading)/\($0.safeAreaInsets.trailing) top \($0.safeAreaInsets.top) clock \(String(describing: $0.ouroOcclusions))")
+                return even
             } action: { even = $0 }
     }
+}
+
+func ouroClockNote(_ line: String) {
+    let file = "/tmp/ouro-even.log", data = Data("\(ProcessInfo.processInfo.systemUptime) \(ProcessInfo.processInfo.arguments.suffix(4)) \(line)\n".utf8)
+    if let handle = FileHandle(forWritingAtPath: file) { handle.seekToEndOfFile(); handle.write(data); try? handle.close() }
+    else { FileManager.default.createFile(atPath: file, contents: data) }
 }

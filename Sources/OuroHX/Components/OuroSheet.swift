@@ -293,6 +293,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
+            .onGeometryChange(for: String.self) { "\($0.frame(in: .global)) insets \($0.safeAreaInsets.leading)/\($0.safeAreaInsets.trailing) clock \(String(describing: $0.ouroOcclusions))" } action: { ouroClockNote("EVEN PRESENTER \($0)") }
             .onAppear { bookSheet.gone = false; shown = isPresented; if shown { kept?.hold(scope, bookSheet) }; placeBookSheet() }
             .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
             .onChange(of: onBookPage) { placeBookSheet() }

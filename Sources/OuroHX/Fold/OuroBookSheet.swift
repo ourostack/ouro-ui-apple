@@ -196,25 +196,24 @@ extension View {
 
 /// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498).
 private struct OuroEvenSides: ViewModifier {
-    /// The whole sheet, the strip beside its content included.
-    private struct Whole: Equatable {
-        var height: CGFloat = 0
-        var occlusions: [CGRect]?
-    }
-
-    @State private var insets = EdgeInsets()
-    @State private var whole = Whole()
+    /// The answer alone: a sheet moves on every frame while it opens or closes, and keeping its measurements here would
+    /// draw everything in it again each time.
+    @State private var even = false
 
     func body(content: Content) -> some View {
         content
-            .ignoresSafeArea(.container, edges: OuroSheetMetrics.evensSides(insets, height: whole.height, occlusions: whole.occlusions) ? .horizontal : [])
-            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+            .ignoresSafeArea(.container, edges: even ? .horizontal : [])
             // Asked across the whole sheet: iOS 27.2 tells a view about the clock only when the view reaches under it,
             // and the content stops short of it (anyhoo#1444).
             .background {
-                Color.clear
-                    .onGeometryChange(for: Whole.self) { Whole(height: $0.size.height, occlusions: $0.ouroOcclusions) } action: { whole = $0 }
-                    .ignoresSafeArea()
+                GeometryReader { sheet in
+                    let insets = sheet.safeAreaInsets
+                    Color.clear
+                        .onGeometryChange(for: Bool.self) {
+                            OuroSheetMetrics.evensSides(insets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+                        } action: { even = $0 }
+                        .ignoresSafeArea()
+                }
             }
     }
 }

@@ -121,18 +121,20 @@ public enum FeelClear {
         var findings: [FeelFinding] = []
         for piece in pieces {
             let isAcross = spans(piece, with: pieces, room)
-            for item in shown where covers(piece.frame, item.frame) {
+            for item in shown {
+                guard let area = covered(item.frame, by: piece, window) else { continue }
                 // A list may pass under a bar that runs across the window; nothing else may be under one.
                 // On a Mac that bar is the toolbar, with the window's controls in its corner.
-                if item.scroll != nil, isAcross || behindBar(piece.frame.intersection(item.frame), pieces, room) { continue }
+                if item.scroll != nil, isAcross || behindBar(area, pieces, room) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
-                    + "\(size(piece.frame.intersection(item.frame))) pt in \(pose)"))
+                    + "\(size(area)) pt in \(pose)"))
             }
         }
         for status in pieces where status.kind == .status {
-            for piece in pieces where piece.kind == .floating && covers(status.frame, piece.frame) {
+            for piece in pieces where piece.kind == .floating {
+                guard let area = covered(piece.frame, by: status, window) else { continue }
                 findings.append(FeelFinding(what: "the \(name(piece)) is under the \(name(status)) by "
-                    + "\(size(status.frame.intersection(piece.frame))) pt in \(pose)"))
+                    + "\(size(area)) pt in \(pose)"))
             }
         }
         for strip in strips {
@@ -155,7 +157,8 @@ public enum FeelClear {
     /// ends before the column, but its frame runs on to the screen's edge (Anyhoo on the iPhone Duo's cover, 2026-12-24).
     /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included, and the
     /// same colour as just above or below the item: a filled button is flat too. An item small enough to hide behind a
-    /// part counts as drawn.
+    /// part counts as drawn, and so does one whose middle is in the column: iOS fades what is drawn there, so a Close
+    /// button can leave nothing to see (Poopalz's drawing sheet, run 51963283978).
     ///
     /// - Parameters:
     ///   - item: what shows of the item.
@@ -164,6 +167,7 @@ public enum FeelClear {
     public static func nothingDrawn(of item: CGRect, under status: CGRect, parts: [CGRect], colour: (CGPoint) -> [UInt8]?) -> Bool {
         let area = item.intersection(status.insetBy(dx: -room, dy: 0))
         guard !area.isNull else { return true }
+        if (status.minX...status.maxX).contains(item.midX), item.midY <= status.maxY { return false }
         let drawnOver = parts.map { $0.insetBy(dx: -4, dy: -4) } + [batteryRing(parts, in: status)].compactMap(\.self)
         if drawnOver.contains(where: { $0.contains(item) }) { return false }
         var first: [UInt8]?
@@ -235,6 +239,15 @@ public enum FeelClear {
             row = row.union(others.remove(at: next).frame)
         }
         return row.width >= window.width * across
+    }
+
+    /// What of `frame` the piece hides; nil when nothing is. Where the clock is a column at the side, so is the space above
+    /// it, where iOS 27.2 reports the camera, but only for something whose middle is there: a wide row may just reach in.
+    static func covered(_ frame: CGRect, by piece: FeelChrome, _ window: CGRect) -> CGRect? {
+        if covers(piece.frame, frame) { return piece.frame.intersection(frame) }
+        guard piece.kind == .status, piece.frame.height > piece.frame.width, piece.frame.width < window.width / 4 else { return nil }
+        let above = CGRect(x: piece.frame.minX, y: window.minY, width: piece.frame.width, height: piece.frame.minY - window.minY)
+        return above.contains(CGPoint(x: frame.midX, y: frame.midY)) ? above.intersection(frame) : nil
     }
 
     static func covers(_ a: CGRect, _ b: CGRect) -> Bool {

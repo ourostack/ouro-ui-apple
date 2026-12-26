@@ -662,12 +662,20 @@ jobs:
     # only, never on a pull request.
     # A dispatch that only proves the requeue (`break_shard`, #74, or `slow_shard`, #199) skips it.
     if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
+    # And its shut sheet on iOS 27.2, which says where the clock is in fewer places than 27.1 does (anyhoo#1444).
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { xcode: "27.1", tests: OuroHXGalleryUITests/FoldPostureTests }
+          - { xcode: "27.2", tests: OuroHXGalleryUITests/FoldPostureTests/testAShutDuosSheetHasEvenSides }
     uses: ./.github/workflows/duo-tour.yml
     with:
-      name: Gallery
+      name: Gallery ${{ matrix.xcode }}
+      xcode: ${{ matrix.xcode }}
       project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
       scheme: OuroHXGallery
-      only-testing: OuroHXGalleryUITests/FoldPostureTests
+      only-testing: ${{ matrix.tests }}
       prepare: |
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.

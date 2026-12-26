@@ -14,6 +14,8 @@ public struct FeelChrome: Codable, Equatable, Sendable {
 
     /// The key of a Mac window's close, minimize and zoom buttons.
     public static let windowControls = "window controls"
+    /// The label of the handle at the top of a sheet. iOS draws it and places it, so where it sits is not the app's.
+    static let sheetGrabber = "Sheet Grabber"
 
     public var kind: Kind
     public var key: String
@@ -112,11 +114,12 @@ public enum FeelClear {
         // What a scroll view shows of an item is only what lies inside it.
         let shown = content.compactMap { item -> FeelElement? in
             if item.type == "text", item.frame.height <= unreadable { return nil }
+            if item.key == FeelChrome.sheetGrabber { return nil }
             var item = item
             if let scroll = item.scroll { item.frame = item.frame.intersection(scroll) }
             return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
         }
-        let pieces = chrome.filter { FeelCover.visible($0.frame, in: window) }
+        let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
         let room = besideTheClock(pieces, window)
         var findings: [FeelFinding] = []
         for piece in pieces {

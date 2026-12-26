@@ -47,6 +47,23 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!check(button).passed)
     }
 
+    /// Poopalz's sources sheet pulled up on an iPhone 13 mini and 17e: iOS put its handle under the status area, 76×5 pt
+    /// (poopalz run 51984743803). What the app put there still fails.
+    @Test func iOSPlacesASheetsHandle() {
+        let status = FeelChrome(kind: .status, key: "status area", frame: CGRect(x: 0, y: 0, width: 402, height: 60))
+        let handle = CGRect(x: 163, y: 53, width: 76, height: 5)
+        func check(_ key: String, floats: Bool = false) -> FeelResult {
+            let words = row("Where our health facts come from", y: 90, width: 300)
+            return floats
+                ? FeelClear.check(content: [words], chrome: [status, FeelChrome(kind: .floating, key: key, frame: handle)], window: phone, pose: "portrait")
+                : FeelClear.check(content: [words, FeelElement(key: key, type: "button", frame: handle, scroll: nil)], chrome: [status], window: phone, pose: "portrait")
+        }
+        #expect(check("Sheet Grabber").passed)
+        #expect(check("Sheet Grabber", floats: true).passed)
+        #expect(!check("Close").passed)
+        #expect(!check("Close", floats: true).passed)
+    }
+
     /// A list's row whose frame reaches the screen's edge, with nothing drawn past its words, is not under the clock. Words
     /// that run under it are, and so is a picture nobody could read.
     @Test func aRowsEmptyEndUnderTheClockIsNotCovered() {

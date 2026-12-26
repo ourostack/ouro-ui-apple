@@ -257,14 +257,16 @@ jobs:
       - name: This phone's name, safe for an artifact
         if: always()
         run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
-      - name: This phone, for a fresh runner
-        if: env.OURO_BROKEN_RUNNER == '1'
+      - name: This phone, for the job that lists the phones to run again
+        if: always()
         run: mkdir -p "$RUNNER_TEMP/again" && printf '%s\n' "$OURO_SIM_DEVICE" > "$RUNNER_TEMP/again/$PHONE_FILE.txt"
-      # Not continue-on-error: a phone whose name is lost here would go untested and unnoticed.
-      - if: env.OURO_BROKEN_RUNNER == '1'
+      # A runner that lost its network can't ask for another (#539), so a phone that leaves neither name runs again too. A
+      # rerun can't tell that from a phone it didn't run, so there a lost request still fails the job.
+      - if: always()
+        continue-on-error: ${{ github.run_attempt == '1' || env.OURO_BROKEN_RUNNER != '1' }}
         uses: actions/upload-artifact@v4
         with:
-          name: feel-again-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          name: feel-${{ env.OURO_BROKEN_RUNNER == '1' && 'again' || 'ran' }}-${{ inputs.name }}-${{ env.PHONE_FILE }}
           path: ${{ runner.temp }}/again
           retention-days: 1
           overwrite: true
@@ -292,11 +294,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { pattern: "feel-again-${{ inputs.name }}-*", path: "${{ runner.temp }}/again", merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "feel-ran-${{ inputs.name }}-*", path: "${{ runner.temp }}/ran", merge-multiple: true }
       - id: list
+        env:
+          PHONES: ${{ inputs.phones }}
         run: |
           set -eo pipefail
-          mkdir -p "$RUNNER_TEMP/again"
-          phones="$(find "$RUNNER_TEMP/again" -name '*.txt' -exec cat {} + | jq -Rnc '[inputs | select(length > 0)]')"
+          mkdir -p "$RUNNER_TEMP/again" "$RUNNER_TEMP/ran"
+          names() { find "$RUNNER_TEMP/$1" -name '*.txt' -exec cat {} + | jq -Rnc '[inputs | select(length > 0)]'; }
+          phones="$(jq -nc --argjson all "$PHONES" --argjson ran "$(names ran)" --argjson again "$(names again)" '$again + ($all - $ran - $again)')"
           echo "To run again: $phones"
           echo "phones=$phones" >> "$GITHUB_OUTPUT"
 

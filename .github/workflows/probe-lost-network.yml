@@ -1,0 +1,79 @@
+name: probe requeue
+'on':
+  push:
+    branches:
+    - probe/lost-network
+permissions:
+  contents: read
+env:
+  NAME: Probe App
+  ALL: '["iPhone 17","iPhone SE","iPhone Air","iPhone Duo"]'
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        phone:
+        - iPhone 17
+        - iPhone SE
+        - iPhone Air
+        - iPhone Duo
+    env:
+      OURO_SIM_DEVICE: ${{ matrix.phone }}
+    steps:
+    - if: matrix.phone == 'iPhone Air'
+      run: echo OURO_BROKEN_RUNNER=1 >> $GITHUB_ENV
+    - if: matrix.phone == 'iPhone Duo'
+      continue-on-error: true
+      run: echo a Feel check failed; exit 1
+    - name: This phone's name, safe for an artifact
+      if: always()
+      run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
+    - name: This phone, for the job that lists the phones to run again
+      if: always()
+      run: mkdir -p "$RUNNER_TEMP/again" && printf '%s\n' "$OURO_SIM_DEVICE" > "$RUNNER_TEMP/again/$PHONE_FILE.txt"
+    - if: always() && matrix.phone != 'iPhone SE'
+      continue-on-error: ${{ github.run_attempt == '1' || env.OURO_BROKEN_RUNNER != '1' }}
+      uses: actions/upload-artifact@v4
+      with:
+        name: feel-${{ env.OURO_BROKEN_RUNNER == '1' && 'again' || 'ran' }}-${{ env.NAME }}-${{ env.PHONE_FILE }}
+        path: ${{ runner.temp }}/again
+        retention-days: 1
+        overwrite: true
+  broken:
+    name: Phones a broken runner stopped (#74)
+    needs: phone
+    if: always() && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      phones: ${{ steps.list.outputs.phones }}
+    steps:
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: feel-again-${{ env.NAME }}-*
+        path: ${{ runner.temp }}/again
+        merge-multiple: true
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: feel-ran-${{ env.NAME }}-*
+        path: ${{ runner.temp }}/ran
+        merge-multiple: true
+    - id: list
+      env:
+        PHONES: ${{ env.ALL }}
+      run: 'set -eo pipefail
+
+        mkdir -p "$RUNNER_TEMP/again" "$RUNNER_TEMP/ran"
+
+        names() { find "$RUNNER_TEMP/$1" -name ''*.txt'' -exec cat {} + | jq -Rnc ''[inputs | select(length > 0)]''; }
+
+        phones="$(jq -nc --argjson all "$PHONES" --argjson ran "$(names ran)" --argjson again "$(names again)" ''$again + ($all - $ran - $again)'')"
+
+        echo "To run again: $phones"
+
+        echo "phones=$phones" >> "$GITHUB_OUTPUT"
+
+        '
+    - run: 'test ''${{ steps.list.outputs.phones }}'' = ''["iPhone Air","iPhone SE"]'' && echo ''PROBE: right phones'''

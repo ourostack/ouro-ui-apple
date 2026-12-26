@@ -160,6 +160,23 @@ private let wide = CGSize(width: 800, height: 600)
                 "an iPhone held sideways is already even")
     }
 
+    /// Poopalz's send page widened and wrapped its words again as it slid away (#556).
+    @Test func aSheetKeepsItsMarginsAsItSlidesAway() {
+        let shut = EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 76), clock = CGRect(x: 374, y: -8, width: 84, height: 174)
+        var beside: CGFloat?
+        func evens(_ height: CGFloat, _ occlusions: [CGRect], _ insets: EdgeInsets? = nil) -> Bool {
+            OuroSheetMetrics.Sides(insets ?? shut, height: height, occlusions: occlusions).evens(besideClock: &beside)
+        }
+        #expect(!evens(636, [clock]), "at rest beside the clock")
+        #expect(!evens(636, [clock.offsetBy(dx: 0, dy: -100)]), "partway down, still beside it")
+        #expect(!evens(636, []), "past the clock on its way out")
+        #expect(evens(356, []), "resting lower down, it fills both sides")
+        #expect(!evens(636, [clock]), "back up beside the clock")
+        #expect(!evens(636, [], EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 0)), "an open Duo has no strip to fill")
+        beside = nil
+        #expect(evens(356, []), "a sheet that never met the clock")
+    }
+
     @Test func everyOtherPostureKeepsTheSheetsOwnDetents() {
         let book = OuroFoldPosture.resolve(size: wide, hinge: .fullyOpen, regions: [.init(frame: CGRect(x: 399, y: 0, width: 2, height: 600), isActive: false)])
         #expect(book.book != nil)

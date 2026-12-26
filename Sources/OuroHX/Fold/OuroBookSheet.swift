@@ -199,6 +199,8 @@ private struct OuroEvenSides: ViewModifier {
     /// The answer alone, never the measurements: those can change on every frame while a sheet opens or closes, and each
     /// change to state here runs this modifier again.
     @State private var even = false
+    /// The sheet's height when the clock last touched it. The body never reads it, so it redraws nothing.
+    @State private var besideClock: CGFloat?
 
     func body(content: Content) -> some View {
         content
@@ -209,9 +211,9 @@ private struct OuroEvenSides: ViewModifier {
                 GeometryReader { sheet in
                     let insets = sheet.safeAreaInsets
                     Color.clear
-                        .onGeometryChange(for: Bool.self) {
-                            OuroSheetMetrics.evensSides(insets, height: $0.size.height, occlusions: $0.ouroOcclusions)
-                        } action: { even = $0 }
+                        .onGeometryChange(for: OuroSheetMetrics.Sides.self) {
+                            OuroSheetMetrics.Sides(insets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+                        } action: { even = $0.evens(besideClock: &besideClock) }
                         .ignoresSafeArea()
                 }
             }

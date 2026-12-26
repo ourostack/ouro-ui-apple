@@ -96,9 +96,13 @@ much, because no number we tried can tell (2026-12-25, Poopalz's busy screens ag
 - Two things all three readers named in one run were named by two of them in the next, on the same screens. So read 2 of 3
   and 3 of 3 alike.
 
+- On Poopalz's next change (2026-12-25, `less-at-once`) the counts only got better: Me went from 2.7 screens to 1.6 and from
+  15 choices to 7. The readers caught two faults on the screens it changed: a full-height sheet with no way to close it, and
+  a Back button too pale to read. When a fix to that button hadn't worked, one reader of three named it, so look at the
+  pictures yourself as well.
+
 What it can't see: a control an app draws by hand reads as one thing, however many choices it holds, and an emoji drawn as a
-picture reads as none. The trial's counts were changed once after its answers were scored, so they have yet to find something nobody
-had already listed. When they do, or fail to, add it here.
+picture reads as none. The counts have yet to find something nobody had already listed. When they do, add it here.
 
 ## Surprise and delight
 

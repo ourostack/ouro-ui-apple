@@ -135,6 +135,75 @@ import Testing
         #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
+    struct Sending: View {
+        let chat: Chat, room: Room
+        var body: some View {
+            Card(chat: chat, room: room).onChange(of: chat.sent) { room.height += chat.sent == nil ? 30 : -30 }
+        }
+    }
+
+    /// The message box grows by a line just after it sends and shrinks once the message is taken, so the end moves twice while the
+    /// list goes to it. Your message, then the answer, still come into view (Housesitter, 2026-12-25).
+    @Test(arguments: [0.02, 0.06, 0.1, 0.15, 0.2, 0.3, 0.4])
+    func anAnswerComesIntoViewAsTheMessageBoxGrowsAndShrinks(taken: Double) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Sending(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        for turn in 1...4 {
+            send(chat)
+            try await settle(window, taken)
+            chat.sent = nil
+            chat.words.append("Has your message and is working on it")
+            try await settle(window, 1.5)
+            #expect(abs(left(scroll)) < 40, "send \(turn), taken after \(taken) s: \(left(scroll)) points from the end")
+            chat.words[chat.words.count - 1] = reply
+            try await settle(window, 0.5)
+            #expect(abs(left(scroll)) < 40, "answer \(turn), taken after \(taken) s: \(left(scroll)) points from the end")
+        }
+    }
+
+    /// Just after a send SwiftUI puts back the place the list had before it, with no finger on it, and it rested there with the
+    /// answer out of view (Housesitter on 1.19.0, 2 of 60 sends, 2026-12-25). Timed by the clock: a busy Mac settles slowly.
+    @Test(arguments: [0.02, 0.08, 0.16, 0.3, 0.6])
+    func aJumpBackJustAfterASendDoesNotLeaveYouThere(after: Double) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Sending(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        let clip = scroll.contentView, before = clip.bounds.minY, sent = ContinuousClock.now
+        send(chat)
+        repeat { try await settle(window, 0.02) } while ContinuousClock.now - sent < .seconds(after)
+        clip.scroll(to: CGPoint(x: 0, y: before))
+        #expect(left(scroll) > 40, "the test moved it back")
+        try await settle(window, 1.5)
+        #expect(abs(left(scroll)) < 40, "moved back \(after) s after the send, it rests \(left(scroll)) points from the end")
+        chat.sent = nil
+        chat.words.append(reply)
+        try await settle(window, 1)
+        #expect(abs(left(scroll)) < 40, "then the answer came: \(left(scroll)) points from the end")
+    }
+
+    /// It rests before it is there, starts over when the end moves, and gives up after three seconds away from it, so "Jump
+    /// to latest" comes back. An answer that keeps growing is no reason to give up.
+    @Test func aListThatCannotReachItsEndGivesUp() {
+        let start = ContinuousClock.now
+        func looks(_ short: [Bool], moving: Bool = false) -> [OuroWayToEnd.Step] {
+            var way = OuroWayToEnd(away: start, last: 0)
+            return short.enumerated().map { way.look(short: $1, top: moving ? CGFloat($0 + 1) : 0, at: start + .milliseconds(100 * ($0 + 1))) }
+        }
+        let rest = Array(repeating: OuroWayToEnd.Step.wait, count: 9) + [.there]
+        #expect(looks(Array(repeating: false, count: 10)) == rest)
+        #expect(looks([false, false, true] + Array(repeating: false, count: 10)) == [.wait, .wait, .again] + rest)
+        #expect(looks(Array(repeating: true, count: 30)) == Array(repeating: .again, count: 29) + [.givenUp])
+        #expect(!looks((0..<100).map { $0 % 3 != 0 }).contains(.givenUp))
+        // A list that never stops moving: it waits, never rests, and still gives up.
+        #expect(looks(Array(repeating: true, count: 30), moving: true) == Array(repeating: .wait, count: 29) + [.givenUp])
+        #expect(looks(Array(repeating: false, count: 30), moving: true) == Array(repeating: .wait, count: 30))
+    }
+
     struct Notified: View {
         let chat: Chat
         var body: some View {

@@ -122,6 +122,57 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
     }
 
+    /// On the shut Duo with the keyboard up, the whole answer comes into view after each send. The chat stopped at your own
+    /// message, the answer below it, because the message box grew as it sent (Housesitter on 1.19.0, 2026-12-25).
+    func testEachAnswerComesIntoView() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldSheet", "chat"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let title = app.navigationBars.firstMatch
+        for turn in 1...10 {
+            box.tap()
+            box.typeText("tell me in full what you did")
+            app.buttons["Send"].firstMatch.tap()
+            let end = app.staticTexts["That is the end of answer \(turn)."].firstMatch
+            XCTAssertTrue(end.waitForExistence(timeout: 20), "answer \(turn) never came")
+            sleep(2)
+            let jump = app.buttons["Jump to latest"].exists
+            print("[send] \(turn): the answer ends at \(end.frame.maxY), the title ends at \(title.frame.maxY), the message box starts at \(box.frame.minY), Jump to latest \(jump ? "shows" : "is gone")")
+            if jump || end.frame.maxY > box.frame.minY || end.frame.minY < title.frame.maxY { attach(app, "answer \(turn) out of view") }
+            XCTAssertLessThanOrEqual(end.frame.maxY, box.frame.minY, "answer \(turn) ends below the message box's top")
+            XCTAssertGreaterThanOrEqual(end.frame.minY, title.frame.maxY, "answer \(turn) ends above the list's top")
+            XCTAssertFalse(jump, "answer \(turn): the chat left its end")
+        }
+    }
+
+    /// Scroll up while the chat is on its way to what you sent, and the answer doesn't pull you back.
+    func testScrollingUpAfterASendStaysThere() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldSheet", "chat", "-answerAfter", "8"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let title = app.navigationBars.firstMatch
+        for turn in 1...5 {
+            box.tap()
+            box.typeText("tell me in full what you did")
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: box.frame.midX, dy: title.frame.maxY + 40))
+            let send = app.buttons["Send"].firstMatch
+            send.tap()
+            // Scrolling hides the keyboard, which gives the list 270 points more: a shorter drag ends where the chat does.
+            from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 420)), withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssertTrue(app.buttons["Jump to latest"].firstMatch.waitForExistence(timeout: 4), "turn \(turn): the drag never left the chat's end, so this shows nothing")
+            let end = app.staticTexts["That is the end of answer \(turn)."].firstMatch
+            XCTAssertTrue(end.waitForExistence(timeout: 20), "answer \(turn) never came")
+            sleep(2)
+            let jump = app.buttons["Jump to latest"].firstMatch
+            print("[scroll-up] \(turn): the answer ends at \(end.frame.maxY), the message box starts at \(box.frame.minY), Jump to latest \(jump.exists ? "shows" : "is gone")")
+            XCTAssertTrue(jump.exists, "answer \(turn) pulled the chat back to its end")
+            XCTAssertGreaterThan(end.frame.maxY, box.frame.minY, "answer \(turn) came into view though you had scrolled up")
+            if jump.exists { jump.tap(); sleep(1) }
+        }
+    }
+
     func testEachComponentFollowsTheFold() throws {
         // Open flat: the inner screen is wide and folds down the middle, a book.
         try hinge.set(.open)

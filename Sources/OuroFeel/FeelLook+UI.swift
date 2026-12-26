@@ -15,14 +15,16 @@ extension OuroFeel {
     /// `on` is a panel meant to cover the page, by identifier: only what is on it is judged. `floating` names the controls
     /// meant to float over what scrolls, as `ignoring` does in ``clearOfChrome(ignoring:poses:)``; no other check skips them.
     public func look(on panel: String? = nil, floating: [String] = []) -> [FeelResult] {
+        // Each result says why its own reads failed, before the next check reads.
+        func read(_ result: FeelResult) -> FeelResult { Self.screenRead.explain(result) }
         var results = if let panel {
-            [clearOfChrome(on: panel, ignoring: floating), wordsAreWhole(on: panel), wordsKeepMargin(on: panel), wordsAreForPeople(on: panel)]
+            [read(clearOfChrome(on: panel, ignoring: floating)), read(wordsAreWhole(on: panel)), read(wordsKeepMargin(on: panel)), read(wordsAreForPeople(on: panel))]
         } else {
-            [clearOfChrome(ignoring: floating), wordsAreWhole(), wordsKeepMargin(), wordsAreForPeople()]
+            [read(clearOfChrome(ignoring: floating)), read(wordsAreWhole()), read(wordsKeepMargin()), read(wordsAreForPeople())]
         }
         #if os(iOS)
-        if let sheet = openSheetShowsAWayOut() { results.append(sheet) }
-        if let sheet = openSheetSitsEven() { results.append(sheet) }
+        if let sheet = openSheetShowsAWayOut() { results.append(read(sheet)) }
+        if let sheet = openSheetSitsEven() { results.append(read(sheet)) }
         #endif
         return results
     }

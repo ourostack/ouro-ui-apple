@@ -45,7 +45,7 @@ extension OuroFeel {
     }
 
     func clearOfChromeNow(on panel: String?, ignoring: Set<String>, pose: String) -> FeelResult {
-        guard let root = try? app.snapshot() else {
+        guard let root = readScreen() else {
             return FeelClear.check(content: [], chrome: [], window: .zero, statusRead: false, pose: pose)
         }
         let window = Self.mainWindow(root)

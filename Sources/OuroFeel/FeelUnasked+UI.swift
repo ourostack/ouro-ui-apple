@@ -27,7 +27,7 @@ extension OuroFeel {
         guard let titles = FeelLayers.titles(app.debugDescription), !titles.isEmpty else { return nil }
         // iOS's own questions are SpringBoard's, not the app's.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex.map(\.label)
-        let page = titles.count == 1 ? (try? app.snapshot()).flatMap { Self.layers(in: $0).first } : nil
+        let page = titles.count == 1 ? readScreen().flatMap { Self.layers(in: $0).first } : nil
         return (titles.dropFirst() + system, page.map(Self.cards) ?? [])
     }
 

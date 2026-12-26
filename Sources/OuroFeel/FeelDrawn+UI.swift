@@ -19,7 +19,7 @@ extension OuroFeel {
     }
 
     func drawn(_ words: [String]) -> [FeelDrawnWords] {
-        guard let root = try? app.snapshot() else { return words.map { FeelDrawnWords(words: $0, frame: nil) } }
+        guard let root = readScreen() else { return words.map { FeelDrawnWords(words: $0, frame: nil) } }
         let window = Self.mainWindow(root), picture = picture()
         return words.map { words in
             let found = Self.place(of: words, in: root, within: window)

@@ -4,7 +4,7 @@ public import OuroFeelCore
 extension OuroFeel {
     /// Every check that needs only a look at the screen as it is, for each screen an app's walk stops on: content keeps
     /// clear of the chrome, words are whole, words keep a margin from the sides, words are for people and, with a sheet open,
-    /// the sheet sits even.
+    /// the sheet shows a way out and sits even.
     ///
     /// ```swift
     /// feel.expect(feel.look())
@@ -21,6 +21,7 @@ extension OuroFeel {
             [clearOfChrome(ignoring: floating), wordsAreWhole(), wordsKeepMargin(), wordsAreForPeople()]
         }
         #if os(iOS)
+        if let sheet = openSheetShowsAWayOut() { results.append(sheet) }
         if let sheet = openSheetSitsEven() { results.append(sheet) }
         #endif
         return results

@@ -189,6 +189,40 @@ public enum FeelClear {
         return around.isEmpty || around.contains { FeelStrip.apart(first, $0) <= FeelStrip.evenness }
     }
 
+    /// What shows of an item that scrolls behind a row pinned over its page, such as "Saved copy" and its Close. The row
+    /// lies inside the scroll view's own frame, so only the picture says that the page is cut off below it (#507).
+    ///
+    /// The item is cut short of the control only when words that don't scroll stand beside it, and nothing else is drawn
+    /// at its height from one side of the window to the other. A lone button over the page is no such row.
+    ///
+    /// - Parameters:
+    ///   - row: the words that don't scroll.
+    ///   - others: everything else that is drawn over the page.
+    ///   - colour: red, green and blue, 0 to 255, at a point of the screen; nil outside the picture.
+    public static func shown(of item: CGRect, behind control: CGRect, row: [CGRect], others: [CGRect], window: CGRect,
+                             colour: (CGPoint) -> [UInt8]?) -> CGRect {
+        guard covers(control, item) else { return item }
+        let top = max(item.minY, control.minY), bottom = min(item.maxY, control.maxY)
+        guard row.contains(where: { $0.minY < bottom && $0.maxY > top }) else { return item }
+        let drawnOver = ([control] + row + others).map { $0.insetBy(dx: -4, dy: -4) }
+        var first: [UInt8]?, read = 0
+        for y in stride(from: top + 0.5, to: bottom, by: 1) {
+            for x in stride(from: window.minX + 0.5, to: window.maxX, by: 1) {
+                let point = CGPoint(x: x, y: y)
+                if drawnOver.contains(where: { $0.contains(point) }) { continue }
+                guard let seen = colour(point) else { return item }
+                if FeelStrip.apart(first ?? seen, seen) > FeelStrip.step { return item }
+                first = first ?? seen
+                if item.contains(point) { read += 1 }
+            }
+        }
+        // Too little of it beside the row to say that it isn't there.
+        guard CGFloat(read) >= 4 * (bottom - top) else { return item }
+        let above = CGRect(x: item.minX, y: item.minY, width: item.width, height: top - item.minY)
+        let below = CGRect(x: item.minX, y: bottom, width: item.width, height: item.maxY - bottom)
+        return below.height >= above.height ? below : above
+    }
+
     /// The battery's ring and the signal dots below it, which iOS draws around the symbol under the clock where the clock
     /// is a column, and gives no name: 41 pt across on the iPhone Duo's cover (Anyhoo run 51725096113, iOS 27.2).
     static func batteryRing(_ parts: [CGRect], in status: CGRect) -> CGRect? {

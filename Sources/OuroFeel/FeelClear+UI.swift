@@ -53,18 +53,25 @@ extension OuroFeel {
         var chrome = read.chrome, content = read.content
         var statusRead = true, note: FeelFinding?
         #if os(iOS)
+        let floating = chrome.filter { $0.kind == .floating }.map(\.frame)
+        if content.contains(where: { item in item.scroll != nil && floating.contains(where: item.frame.intersects) }), let colour = colours(window) {
+            let row = content.filter { $0.scroll == nil && $0.type == "text" }.map(\.frame)
+            let others = chrome.map(\.frame) + content.filter { $0.scroll == nil && $0.type != "text" }.map(\.frame)
+            for i in content.indices where content[i].scroll != nil {
+                for control in floating {
+                    content[i].frame = FeelClear.shown(of: content[i].frame, behind: control, row: row, others: others, window: window, colour: colour)
+                }
+            }
+        }
         let status = clockArea(window: window)
         switch status.area {
         case .at(let frame):
             chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
-            if frame.width < window.width / 2, let picture = picture() {
-                let pixels = Self.rgba(in: window, of: picture, window: window), scale = CGFloat(picture.width) / window.width
+            if frame.width < window.width / 2, let colour = colours(window) {
                 content.removeAll { item in
                     let shown = item.scroll.map(item.frame.intersection) ?? item.frame
-                    return FeelClear.nothingDrawn(of: shown, under: frame, parts: status.parts.map(\.frame)) { point in
-                        let i = (Int((point.y - window.minY) * scale) * picture.width + Int((point.x - window.minX) * scale)) * 4
-                        return pixels.indices.contains(i) && pixels.indices.contains(i + 2) ? Array(pixels[i..<(i + 3)]) : nil
-                    } && shown.intersects(frame)
+                    return FeelClear.nothingDrawn(of: shown, under: frame, parts: status.parts.map(\.frame), colour: colour)
+                        && shown.intersects(frame)
                 }
             }
         case .hidden: note = .note("no status area was on screen in \(pose)")
@@ -88,6 +95,18 @@ extension OuroFeel {
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
         return result
     }
+
+    #if os(iOS)
+    /// The screen as it is now: red, green and blue, 0 to 255, at any point of the window.
+    private func colours(_ window: CGRect) -> ((CGPoint) -> [UInt8]?)? {
+        guard let picture = picture() else { return nil }
+        let pixels = Self.rgba(in: window, of: picture, window: window), scale = CGFloat(picture.width) / window.width
+        return { point in
+            let i = (Int((point.y - window.minY) * scale) * picture.width + Int((point.x - window.minX) * scale)) * 4
+            return pixels.indices.contains(i) && pixels.indices.contains(i + 2) ? Array(pixels[i..<(i + 3)]) : nil
+        }
+    }
+    #endif
 
     static let barTypes: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar]
 

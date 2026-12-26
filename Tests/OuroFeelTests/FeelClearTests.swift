@@ -150,6 +150,31 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(result.detections.first?.what.contains("floating control \"pals.addButton\"") == true)
     }
 
+    /// Spoonjoy's Kitchen on an iPhone 17 (run 51729235464, #507): "Saved copy" and its Close are pinned over the page,
+    /// which is cut off just below them.
+    @Test func whatScrolledBehindAPinnedRowIsNotCovered() {
+        let close = CGRect(x: 118, y: 134, width: 12, height: 12), saved = CGRect(x: 28, y: 132, width: 81, height: 16)
+        let paper: [UInt8] = [252, 250, 245], ink: [UInt8] = [38, 34, 28]
+        func shown(_ item: CGRect, row: [CGRect] = [saved], _ colour: (CGPoint) -> [UInt8]?) -> CGRect {
+            FeelClear.shown(of: item, behind: close, row: row, others: [], window: phone, colour: colour)
+        }
+        let line = CGRect(x: 42, y: 130, width: 118, height: 18), letter = CGRect(x: 60, y: 40, width: 280, height: 146)
+        // The row is on white paper of its own.
+        let hidden: (CGPoint) -> [UInt8]? = { CGRect(x: 16, y: 124, width: 127, height: 32).contains($0) ? [255, 255, 255] : paper }
+        func covered(_ frame: CGRect) -> Int {
+            FeelClear.check(content: [FeelElement(key: "line", type: "text", frame: frame, scroll: phone)],
+                            chrome: [FeelChrome(kind: .floating, key: "xmark.circle", frame: close)], window: phone, pose: "portrait").detections.count
+        }
+        #expect(covered(line) == 1)
+        #expect(covered(shown(line, hidden)) == 0)
+        #expect(shown(letter, hidden) == CGRect(x: 60, y: 40, width: 280, height: 94), "the taller part is above the row")
+
+        #expect(shown(line) { line.contains($0) && Int($0.x) % 6 < 3 ? ink : paper } == line, "its words show beside the button")
+        #expect(shown(line, row: [], hidden) == line, "a lone button is no row")
+        #expect(shown(close.insetBy(dx: 1, dy: 1), hidden) == close.insetBy(dx: 1, dy: 1), "all of it is under the button")
+        #expect(shown(line) { _ in nil } == line, "an unread picture hides nothing")
+    }
+
     @Test func aListMayPassUnderBarsThatRunAcross() {
         let bars = [FeelChrome(kind: .status, key: "", frame: CGRect(x: 0, y: 0, width: 402, height: 54)),
                     FeelChrome(kind: .bar, key: "Tab Bar", frame: CGRect(x: 21, y: 790, width: 360, height: 62))]

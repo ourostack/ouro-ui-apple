@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Is the app getting to be too much for somebody new? A report for whoever is building it. It blocks nothing.
 
-    python3 -I scripts/feel-too-much.py now/ [before/] [--read] > report.md
+    python3 -I scripts/feel-too-much.py now/ [before/] [--read] [--source <the app's folder>] > report.md
     python3 -I scripts/feel-too-much.py --selftest
 
 `now/` and `before/` are what `xcrun xcresulttool export attachments --path <run>.xcresult --output-path <folder>` saved
 from a test that ran `feel.savePages()`, on this build and on the last release. The counts need no model. `--read` also
-asks fresh models, who see only the pictures, what gets in their way; it needs the `claude` command, signed in.
+asks fresh models, who see only the pictures, what gets in their way; it needs the `claude` command, signed in. `--source`
+lists the pages in the app's code that no saved page shows, by their titles.
 
 A number says what changed since the last release, never that a screen is too much: in the trial (docs/ouro-feel/
 taste-rubric.md, "Before the build goes out") calm screens had as many choices as busy ones.
 """
-import importlib.util, json, pathlib, re, statistics, sys
+import importlib.util, json, os, pathlib, re, statistics, sys, tempfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -24,6 +25,8 @@ PRESS = {"Button", "Link", "Switch", "Toggle", "Slider", "TextField", "SecureTex
 SCROLL = {"ScrollView", "Table", "CollectionView", "WebView"}
 CHROME = {"TabBar", "Keyboard"}
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
+TITLE = re.compile(r"\bnavigationTitle\(|\bouroSheet\((?=[^{]*?\btitle:)")
+WRAPS = re.compile(r"\bfunc (\w+)\(_ (\w+): String\b")
 NOT_YET = re.compile(r"\bnot yet\b|\blocked\b|\bcoming soon\b", re.I)
 WALK = """These are %d screenshots of one app you have never seen: each of its main screens, from its top to its end. You are the person holding the phone. Nobody has told you anything about it.
 - app: what do you think this app is for, in one sentence?
@@ -63,6 +66,57 @@ def parse(tree):
         up.append(node)
     front = max((n["layer"] for n in nodes if n["name"]), default=0)
     return [n for n in nodes if n["layer"] == front and n["frame"]], window["frame"] if window else (0, 0, 1, 1)
+
+
+def titles(tree):
+    """What a look shows as a title or as words on the page. The name of a button that leads to a page is not that page."""
+    nodes, _ = parse(tree)
+    named = set(re.findall(r"^ *NavigationBar, .*?identifier: '(.*?)'(?:, |$)", tree, re.M))
+    return named | {n["name"] for n in nodes if n["kind"] == "StaticText" and not PRESS & n["up"]}
+
+
+def declared(root):
+    """[(titles, place)]: every title the app's code gives a page or a sheet. A title with a value in it is known by the words
+    before the value, and one that is all value not at all."""
+    shapes, found = sibling("feel-shapes"), []
+    texts = {}
+    for folder, folders, files in os.walk(root):
+        folders[:] = sorted(f for f in folders if f not in shapes.SKIP and not re.search(r"Tests?$", f))
+        for name in sorted(files):
+            if name.endswith(".swift"):
+                path = pathlib.Path(folder, name)
+                texts[os.path.relpath(path, root)] = shapes.code(path.read_text(errors="replace"))
+    # An app's own modifier that hands its first words on to navigationTitle.
+    own = {m[1] for text in texts.values() for m in WRAPS.finditer(text) if f"navigationTitle({m[2]})" in text[m.end():m.end() + 2000]}
+    call = re.compile(TITLE.pattern + "".join(rf"|(?<!func )\b{name}\(" for name in sorted(own)))
+    for where, text in texts.items():
+        for m in call.finditer(text):
+            rest = text[m.end():m.end() + 400]
+            if m[0].startswith("ouroSheet"):
+                rest = rest[rest.index("title:"):] if "title:" in rest else ""
+            said, depth, i = [], 0, 0
+            while i < len(rest) and depth >= 0 and not (depth == 0 and rest[i] == ","):
+                if rest[i] == '"':
+                    words = re.match(r'"((?:[^"\\\n]|\\[^(])*)("|\\\()', rest[i:])
+                    if not words:
+                        break
+                    said.append((words[1].replace('\\"', '"'), words[2] == '"'))
+                    if words[2] != '"':
+                        break  # the value may hold words of its own
+                    i += words.end()
+                    continue
+                depth += {"(": 1, ")": -1}.get(rest[i], 0)
+                i += 1
+            said = [(t, whole) for t, whole in said if len(t.strip()) > 1]
+            if said:
+                found.append((said, f"{where}:{text.count(chr(10), 0, m.start()) + 1}"))
+    return found
+
+
+def unsaved(root, trees):
+    seen = set().union(*map(titles, trees))
+    return [(" or ".join(f"“{t}{'' if whole else '…'}”" for t, whole in said), where) for said, where in declared(root)
+            if not any(t in seen if whole else any(s.startswith(t) for s in seen) for t, whole in said)]
 
 
 def count(trees):
@@ -116,7 +170,7 @@ def cell(text):
     return " ".join(str(text).split()).replace("|", "\\|")
 
 
-def report(now, before=None, read=None):
+def report(now, before=None, read=None, missed=None):
     out = ["# Is it getting to be too much?", "", "For whoever is building the app; it blocks nothing. A number says what changed, not that a screen is too much.", ""]
     if not any(page.lower().startswith("first run") for page in now):
         out += ["**First run is missing.** Nothing below covers what somebody new meets before the main screens. Save each step with `feel.savePage(\"First run 1: …\")`. An app with no first run has nothing to add.", ""]
@@ -127,7 +181,7 @@ def report(now, before=None, read=None):
     out += ["| Screen | Screens tall | Choices | Can't use yet | Words |", "|---|---|---|---|---|"]
     for page in now:
         cells = [step(page, f) for f in (lambda c: c["tall"], lambda c: len(c["choices"]), lambda c: len(c["not_yet"]), lambda c: c["words"])]
-        out.append(f"| {cell(page)}{'' if page in before or not before else ' (new)'} | " + " | ".join(cells) + " |")
+        out.append(f"| {cell(page)}{'' if page in before or not before else ' (not saved last time)'} | " + " | ".join(cells) + " |")
     if before:
         out += ["", "Bold: last release → now."] + [f"\n**Gone:** {cell(page)}" for page in before if page not in now]
         for page in now:
@@ -138,6 +192,11 @@ def report(now, before=None, read=None):
                     out += ["", f"New things to press on {cell(page)}: " + "; ".join(f"“{cell(a)}”" for a in added)]
     else:
         out += ["", "Nothing to compare with: no pages saved from the last release."]
+    if missed is None:
+        out += ["", "Pages nobody saved aren't in this report. `--source <the app's folder>` lists them."]
+    elif missed:
+        out += ["", "## Pages nobody saved", "", "The code gives these titles and no saved page shows them, so nothing here covers them. Open each in the test and call `feel.savePage(_:)`. A page whose title is all value, or that has none, can't be listed.", ""]
+        out += [f"- {cell(title)} ({where})" for title, where in missed]
     places = defaultdict(set)
     for page, c in now.items():
         for e, texts in c["emoji"].items():
@@ -151,6 +210,13 @@ def report(now, before=None, read=None):
         out += [f"- {n} of {read['reads']}: {cell(thing)}" for n, thing in read["things"]] or ["- Nothing."]
         out += ["", "**Your answer, before the build goes out** (what you changed, or why you left it):", ""]
     return "\n".join(out)
+
+
+def sibling(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), pathlib.Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def readers(pictures, ask):
@@ -186,7 +252,7 @@ def selftest():
     assert odd["choices"] == {"It's Disabled, really"}, odd
     text = report({"Me": c, "Send": sheet}, {"Me": count([top])})
     assert "| Me | **1.0 → 1.7** | 1 | **0 → 2** | 6 |" in text or "| Me | **0.9 → 1.7**" in text, text
-    assert "| Send (new) |" in text and "New things to press on Me: “Early bird 🔥, not yet”; “Sign out”" in text, text
+    assert "| Send (not saved last time) |" in text and "New things to press on Me: “Early bird 🔥, not yet”; “Sign out”" in text, text
     assert "First run is missing" in text and "First run is missing" not in report({"First run 1: Add a pal": c}), text
     swap = lambda name: {"Me": count([tree(page, row("Button", 100.0, name))])}
     assert "New things" not in report(swap("More for Felix"), swap("More for Josh"))
@@ -201,24 +267,41 @@ def selftest():
     said = readers(["a.png"], ask)
     assert said["things"] == [(2, "SEND | opens a sheet."), (1, "SEND doesn't send (it opens a sheet)")], said
     assert "- 2 of 3: SEND \\| opens a sheet." in report({"Me": c}, read=said)
+    with tempfile.TemporaryDirectory() as root:
+        pathlib.Path(root, "App.swift").write_text("""
+            func appBar(_ title: String, pushed: Bool = false) -> some View { navigationTitle(title) }
+            Me().appBar("Me"); Log().appBar("Your log", pushed: true) // .navigationTitle("A comment")
+            Form().navigationTitle(isNew ? "New" : "Edit"); Pal().navigationTitle("Pal \\(name ?? "x")"); Any().navigationTitle(name)
+            Page().ouroSheet(isPresented: $on, title: "Help", closeLabel: "Close Help")
+        """)
+        pathlib.Path(root, "AppTests").mkdir()
+        pathlib.Path(root, "AppTests", "T.swift").write_text('x.navigationTitle("In a test")')
+        shown = tree("  NavigationBar, 0x7, {{0.0, 0.0}, {400.0, 50.0}}, identifier: 'Me'", page, row("Button", 100.0, "Your log"), row("StaticText", 100.0, "Your log", 10), row("StaticText", 200.0, "Edit"))
+        missed = unsaved(root, [shown])
+        assert [t for t, _ in missed] == ["“Your log”", "“Pal …”", "“Help”"] and missed[0][1] == "App.swift:3", missed
+        assert "- “Your log” (App.swift:3)" in report({"Me": c}, missed=missed) and "nobody saved" not in report({"Me": c}, missed=[])
     print("feel-too-much: self-test passed")
 
 
 def main(words):
-    read, folders = "--read" in words, [w for w in words if w != "--read"]
     if words == ["--selftest"]:
         return selftest()
+    source = None
+    if "--source" in words[:-1]:
+        at = words.index("--source")
+        source, words = words[at + 1], words[:at] + words[at + 2:]
+    read, folders = "--read" in words, [w for w in words if w != "--read"]
     if len(folders) not in (1, 2) or any(f.startswith("-") for f in folders):
         raise SystemExit(__doc__)
+    if source and not pathlib.Path(source).is_dir():
+        raise SystemExit(f"feel-too-much: there is no folder {source}")
     pages = [load(f) for f in folders]
     counts = [{page: count([t.read_text(errors="replace") for t in trees]) for page, (trees, _) in one.items()} for one in pages]
     said = None
     if read:
-        spec = importlib.util.spec_from_file_location("say_back", pathlib.Path(__file__).with_name("feel-say-back.py"))
-        say_back = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(say_back)
-        said = readers([p for _, pictures in pages[0].values() for p in pictures], say_back.ask)
-    print(report(*counts, **{"read": said}) if len(counts) == 2 else report(counts[0], read=said))
+        said = readers([p for _, pictures in pages[0].values() for p in pictures], sibling("feel-say-back").ask)
+    missed = unsaved(source, [t.read_text(errors="replace") for trees, _ in pages[0].values() for t in trees]) if source else None
+    print(report(*counts, read=said, missed=missed))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+name: Read the screen twice (throwaway)
+on: { push: { branches: ["probe/read-the-screen-twice*"] } }
+permissions: { contents: read }
+jobs:
+  unit:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sh scripts/select-xcode.sh 26.0
+      - run: swift build --build-tests
+      - run: swift test --skip-build --filter OuroFeelTests

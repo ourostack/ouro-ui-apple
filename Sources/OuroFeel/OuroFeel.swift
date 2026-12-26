@@ -45,6 +45,19 @@ public struct OuroFeel {
 
     public var environment: FeelEnvironment { FeelEnvironment.current(clock: Self.clock) }
 
+    /// The newest read of the screen, and why the last one failed. Shared, since a test makes a driver for each screen.
+    static var screenRead = FeelScreenRead()
+
+    /// The whole screen as it is now, read once more half a second later when the read fails or shows no window with
+    /// anything in it (#549). ``record(_:name:film:)`` puts the reason in the result that needed it.
+    func readScreen() -> (any XCUIElementSnapshot)? {
+        // A copy, since a read runs the run loop, and another read could start there.
+        var read = Self.screenRead
+        defer { Self.screenRead = read }
+        return read(isEmpty: { !$0.children.contains { $0.elementType == .window && !$0.children.isEmpty } },
+                    again: { pause(0.5) }) { try app.snapshot() }
+    }
+
     // MARK: Reports
 
     /// Records the result (attachment, stdout and `OURO_FEEL_REPORT_DIR`) and fails the test if it failed.
@@ -59,7 +72,7 @@ public struct OuroFeel {
     /// proves the check still catches a known bug.
     @discardableResult
     public func record(_ input: FeelResult, name: String? = nil, film: FeelFilm? = nil) -> FeelResult {
-        var result = input
+        var result = Self.screenRead.explain(input)
         if result.environment == nil { result.environment = environment }
         let slug = (name ?? result.check).replacingOccurrences(of: " ", with: "-")
         print("[ouro-feel] " + result.text.replacingOccurrences(of: "\n", with: "\n[ouro-feel] "))
@@ -169,7 +182,7 @@ public struct OuroFeel {
     /// The app's window, every control in it, and every element whose identifier or label is in `also` (a page's text
     /// column, which is no control), from one accessibility snapshot.
     public func controls(also: Set<String>) -> (window: CGRect, controls: [FeelElement]) {
-        guard let root = try? app.snapshot() else { return (.zero, []) }
+        guard let root = readScreen() else { return (.zero, []) }
         let window = Self.mainWindow(root)
         var found: [FeelElement] = []
         // `outer` is the nearest scroll view outside `scroll` that scrolls up and down, for a carousel inside a list.
@@ -199,7 +212,7 @@ public struct OuroFeel {
 
     /// What is on screen now, keyed by identifier (or label), for the given keys; every element when `keys` is empty.
     public func seen(_ keys: Set<String> = []) -> (window: CGRect, seen: [FeelSeen]) {
-        guard let root = try? app.snapshot() else { return (.zero, []) }
+        guard let root = readScreen() else { return (.zero, []) }
         let window = Self.mainWindow(root)
         var found: [FeelSeen] = []
         func walk(_ node: any XCUIElementSnapshot) {
@@ -259,7 +272,7 @@ public struct OuroFeel {
 
     /// The main window's frame now.
     var windowFrame: CGRect {
-        guard let root = try? app.snapshot() else { return app.windows.firstMatch.frame }
+        guard let root = readScreen() else { return app.windows.firstMatch.frame }
         return Self.mainWindow(root)
     }
 

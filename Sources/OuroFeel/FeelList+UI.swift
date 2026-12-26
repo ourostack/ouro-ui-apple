@@ -65,7 +65,7 @@ extension OuroFeel {
     /// With no name, the biggest list on screen. `across` is the bar over it, which a sheet holds in from the window's
     /// sides, or the window.
     func readList(_ list: String?) -> ListRead? {
-        guard let root = try? app.snapshot() else { return nil }
+        guard let root = readScreen() else { return nil }
         var found: (any XCUIElementSnapshot)?
         func find(_ node: any XCUIElementSnapshot, named: Bool) {
             guard found == nil else { return }

@@ -38,7 +38,7 @@ extension OuroFeel {
     /// in. A cover fills the window; a sheet never does, full height included. iOS's tap-to-dismiss region can't tell them
     /// apart: behind a sheet at full height it has no name (Poopalz, 2026-12-26).
     func openSheet() -> (sheet: any XCUIElementSnapshot, window: CGRect)? {
-        guard FeelLayers.titles(app.debugDescription)?.count ?? 0 > 1, let root = try? app.snapshot(),
+        guard FeelLayers.titles(app.debugDescription)?.count ?? 0 > 1, let root = readScreen(),
               let sheet = Self.layers(in: root).last else { return nil }
         let window = Self.mainWindow(root)
         func isNoSheet(_ node: any XCUIElementSnapshot) -> Bool {

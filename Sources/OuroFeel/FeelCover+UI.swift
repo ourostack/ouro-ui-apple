@@ -51,7 +51,7 @@ extension OuroFeel {
     /// The covered-content measure, and how much of the content it scores (visible in the window, not chrome) it found.
     func uncoveredMeasure(by chrome: [String], content: [String], within: String?, pose: String)
         -> (result: FeelResult, content: Int, why: String?) {
-        guard let root = try? app.snapshot() else {
+        guard let root = readScreen() else {
             return (FeelCover.check(content: [], chrome: [], window: .zero, pose: pose), 0, "the accessibility snapshot failed")
         }
         let window = Self.mainWindow(root)

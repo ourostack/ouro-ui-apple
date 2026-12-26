@@ -113,7 +113,7 @@ extension OuroFeel {
 
     /// Every viewport on screen (the window first, then each scroll view and web view) and the content drawn in it.
     func viewports(scrolling: [String: FeelAxes]) -> ViewportScreen {
-        guard let root = try? app.snapshot() else { return ViewportScreen(window: .zero, nodes: [], avoid: [], buttons: [], counts: [:]) }
+        guard let root = readScreen() else { return ViewportScreen(window: .zero, nodes: [], avoid: [], buttons: [], counts: [:]) }
         let window = Self.mainWindow(root)
         var nodes = [ViewportNode(read: FeelViewportRead(key: "window", kind: "window", frame: window, scrolls: [],
                                                          inferred: false, content: []),
@@ -351,7 +351,7 @@ extension OuroFeel {
 
     func floatRead(_ chrome: [String], over key: String?, content keys: [String])
         -> (window: CGRect, viewport: FeelElement?, chrome: [FeelElement], content: [FeelElement]) {
-        guard let root = try? app.snapshot() else { return (.zero, nil, [], []) }
+        guard let root = readScreen() else { return (.zero, nil, [], []) }
         let window = Self.mainWindow(root)
         let chromeKeys = Set(chrome), contentKeys = Set(keys)
         var bars: [String: FeelElement] = [:]
@@ -459,7 +459,7 @@ extension OuroFeel {
     /// A fingerprint of what is on screen (each element's type, name, value and frame), and whether a spinner or
     /// progress bar shows.
     func screenMark() -> (mark: Int, busy: Bool) {
-        guard let root = try? app.snapshot() else { return (0, false) }
+        guard let root = readScreen() else { return (0, false) }
         var hasher = Hasher(), busy = false
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType

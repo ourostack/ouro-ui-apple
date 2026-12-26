@@ -1,0 +1,13 @@
+name: TestFlight gets what Feel tested (throwaway)
+on: { push: { branches: ["probe/tested-packages*"] } }
+permissions: { contents: read }
+jobs:
+  proof:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: sh scripts/select-xcode.sh 26.0
+      - run: scripts/install-xcodegen.sh
+      - run: bash scripts/test-tested-packages.sh

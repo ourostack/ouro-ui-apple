@@ -196,8 +196,8 @@ extension View {
 
 /// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498).
 private struct OuroEvenSides: ViewModifier {
-    /// The answer alone: a sheet moves on every frame while it opens or closes, and keeping its measurements here would
-    /// draw everything in it again each time.
+    /// The answer alone, never the measurements: those can change on every frame while a sheet opens or closes, and each
+    /// change to state here runs this modifier again.
     @State private var even = false
 
     func body(content: Content) -> some View {

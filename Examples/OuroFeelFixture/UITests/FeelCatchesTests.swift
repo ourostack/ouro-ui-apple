@@ -1171,6 +1171,25 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A sheet shows a way out: a Close button or a grabber. A full-screen cover is not judged.
+    func testASheetShowsAWayOut() {
+        func opened(_ app: XCUIApplication) {
+            app.buttons["wayout.open"].tap()
+            XCTAssertTrue(app.buttons["wayout.send"].waitForExistence(timeout: 10))
+        }
+        for way in ["close", "grabber"] {
+            both("wayout", ["-way", way]) { app, feel in
+                opened(app)
+                let result = feel.look().first { $0.check == FeelCheck.sheetShowsAWayOut.name }
+                XCTAssertNotNil(result, "look() judges an open sheet's way out:\n\(app.debugDescription)")
+                return (result ?? feel.sheetShowsAWayOut(), nil)
+            }
+        }
+        let (app, feel) = launch("wayout", bug: false, ["-way", "cover"])
+        opened(app)
+        XCTAssertNil(feel.look().first { $0.check == FeelCheck.sheetShowsAWayOut.name }, "a cover is no sheet:\n\(app.debugDescription)")
+    }
+
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
     func testTheClockStaysReadable() {
         for bug in [true, false] {

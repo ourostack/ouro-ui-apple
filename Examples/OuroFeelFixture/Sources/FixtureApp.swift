@@ -57,6 +57,7 @@ struct FixtureApp: App {
             case "clock": ClockPage()
             case "unasked": UnaskedPage()
             case "sides": SheetSidesPage()
+            case "wayout": SheetWayOutPage()
             default: NavPage()
             }
         }

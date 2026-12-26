@@ -132,6 +132,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | every target is big enough to hit | Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim. | `feel.targetsBigEnough(minimum:ignoring:poses:)` |
 | the keyboard has a way down | Once the keyboard is up, a button you can see or a drag down what you are reading puts it away. | `feel.keyboardHasAWayDown(in:)` |
 | nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
+| a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
 
 ### The way back
 
@@ -365,6 +366,16 @@ From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "
 yet." The rule for every platform is core's
 [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
 `unasked` page opens each kind by itself (`testNothingOpensUnasked`).
+
+### A sheet shows a way out
+
+Proves: with a sheet open, its grabber or a button that says Close, Cancel, Done or the like is on screen. A pull down that
+nothing hints at isn't enough. `feel.look()` runs it whenever a sheet is open, so an app that calls that has it already.
+
+An alert or a dialog ends with a choice, and a full-screen cover may be a step nobody is meant to leave (signing in), so none of
+them is judged. It reads English names only, and doesn't press the button: `feel.wayBack` does.
+
+From Poopalz's send sheet, 2026-12-25. The fixture's `wayout` page shows neither in its bug build (`testASheetShowsAWayOut`).
 
 ## Your place is yours
 

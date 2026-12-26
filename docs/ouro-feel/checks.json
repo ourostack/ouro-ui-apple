@@ -60,6 +60,13 @@
           ],
           "good" : "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
           "name" : "nothing opens unasked"
+        },
+        {
+          "calls" : [
+            "feel.sheetShowsAWayOut()"
+          ],
+          "good" : "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
+          "name" : "a sheet shows a way out"
         }
       ],
       "id" : "intent",

@@ -305,6 +305,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
         principle: .canvas, calls: ["feel.sheetSitsEven()"])
 
+    /// A sheet shows a way out. From Poopalz's send sheet (2026-12-25).
+    public static let sheetShowsAWayOut = FeelCheck(
+        name: "a sheet shows a way out",
+        good: "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
+        principle: .intent, calls: ["feel.sheetShowsAWayOut()"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -312,6 +318,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
-        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven,
+        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut,
     ]
 }

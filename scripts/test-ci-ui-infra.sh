@@ -46,6 +46,14 @@ check "an app launch the simulator never reported on (#267)" retry \
   "<unknown>:0: error: -[OuroHXGalleryUITests.ComponentClaimTests testAnEmptyStatesSymbolSitsAboveItsTitle] : Failed to get launch progress for <XCUIApplicationImpl: 0x106bcfa40 bot.ouro.hx.gallery at /Users/runner/work/x/OuroHXGallery.app>: Timed out while requesting launch progress."
 check "a launch it never reported on next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to get launch progress for <XCUIApplicationImpl: 0x1 bot.ouro.hx.gallery>" "$E"
+S="FeelUITests.swift:18: error: -[G testA] : Failed to get launch progress for <XCUIApplicationImpl: 0x1 com.poopalz.app at /x/Poopalz.app>: Simulator device failed to launch com.poopalz.app. The system shell (SpringBoard:6742) probably crashed. (Underlying Error: The request to terminate \"com.poopalz.app\" failed. The system shell (SpringBoard:6742) probably crashed.)"
+D="<unknown>:0: error: -[G testA] : com.poopalz.app crashed"
+B="<unknown>:0: error: -[G testA] : com.apple.springboard crashed"
+check "a home screen that crashed as the app launched (poopalz run 51996187610)" retry "$S" "$D" "$B"
+check "the same next to a real assertion" fail "$S" "$D" "$B" "$E"
+check "an app that crashed by itself" fail "$D"
+check "an app that crashed before the home screen did" fail "$D" "$S" "$B"
+check "an app that crashed in another test" fail "$S" "$D" "$B" "<unknown>:0: error: -[G testB] : com.poopalz.app crashed"
 check "a launch timeout next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to launch <X> via Xcode: Timed out while launching application via Xcode." "$E"
 P="<unknown>:0: error: -[G testA] : Application 'bot.ouro.gatefold' does not have a process ID"

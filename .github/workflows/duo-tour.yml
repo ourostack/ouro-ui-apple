@@ -102,11 +102,6 @@ jobs:
             if [ "$v" = "$XCODE_VERSION" ] || [ "$v" = "$XCODE_VERSION.0" ]; then echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"; echo "Using $app ($v)"; exit 0; fi
           done
           echo "::error::No Xcode $XCODE_VERSION on this runner. It has:"; ls -d /Applications/Xcode_*.app; exit 1
-      - name: An iPhone Duo, booting while the app builds
-        working-directory: tooling
-        run: |
-          set -eu
-          python3 -I scripts/ci-simulator.py start ouro-duo-tour
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - name: XcodeGen, for a project made from project.yml
         if: hashFiles('app/**/project.yml') != ''
@@ -138,6 +133,11 @@ jobs:
           set -eo pipefail
           swift build -c release --product ouro-devicehub
           echo "HUB=$(swift build -c release --show-bin-path)/ouro-devicehub" >> "$GITHUB_ENV"
+      # After both builds: a new simulator's first boot takes the runner's 3 cores, and the app's build beside it took 173
+      # to 310 s against 46 to 64 s alone (drift-remote#44).
+      - name: An iPhone Duo starts booting
+        working-directory: tooling
+        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour
       - name: The iPhone Duo finished booting
         timeout-minutes: 24
         working-directory: tooling

@@ -52,6 +52,14 @@ caught it, see it fail on the bug, then fix the app and see it pass. If no check
 check). Gatefold build 39 is why: none of its four reports (a swipe and a top-edge tap that lost the place, a header
 over the text, a text column off the side) was caught, because Gatefold never linked Ouro Feel.
 
+An app also saves its pages once per build, so the builder can see what grew since the last release: `feel.expect(feel.savePages())`
+goes through every tab, each from its top to its end, and `feel.savePage("Send sheet")` saves a screen that is on no tab.
+An app with a first run launches as somebody new and saves each step of it too, as `feel.savePage("First run 1: Pick a name")`
+and so on: that is where a newcomer starts, and the report says so when no page is named that way.
+It fails when a page can't be opened or read to its end, and judges nothing else. Then
+`python3 -I scripts/feel-too-much.py now/ before/ --read` writes the report ([taste rubric](taste-rubric.md), "Before the
+build goes out").
+
 ## The principles
 
 Ouro Feel holds an app to a few promises. Each promise owns a set of checks, and the set is open: every time a person

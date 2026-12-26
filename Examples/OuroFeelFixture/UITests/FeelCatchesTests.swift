@@ -1215,6 +1215,27 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Every tab is saved from its top to its end, and an app with no tab bar says so rather than passing with nothing.
+    func testSavingEveryPageLeavesNoneOut() {
+        let (app, feel) = launch("push", bug: false)
+        let result = feel.expect(feel.savePages())
+        XCTAssertEqual(result.measures["pages"], 2)
+        XCTAssertTrue(app.tabBars.buttons.element(boundBy: 1).isSelected, "it went through the tabs")
+        app.terminate()
+        let (_, none) = launch("keyboard", bug: false)
+        XCTAssertFalse(none.record(none.savePages(), name: "no-tab-bar").passed)
+        XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
+    }
+
+    /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).
+    func testSavingASheetLeavesItOpen() {
+        let (app, feel) = launch("viewport", bug: false)
+        app.buttons["viewport.card"].tap()
+        XCTAssertTrue(app.staticTexts["viewport.sheet"].waitForExistence(timeout: 5))
+        feel.expect(feel.savePage("Your year"))
+        XCTAssertTrue(app.staticTexts["viewport.sheet"].exists, "the sheet is still open")
+    }
+
     /// Not a pass or fail: one `XCTHitchMetric` reading of the fixed motion page, so the result bundle shows what the
     /// simulator reports (a proxy; gate hitches on a device).
     func testHitchMetricReading() throws {

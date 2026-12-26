@@ -1,0 +1,225 @@
+#!/usr/bin/env python3
+"""Is the app getting to be too much for somebody new? A report for whoever is building it. It blocks nothing.
+
+    python3 -I scripts/feel-too-much.py now/ [before/] [--read] > report.md
+    python3 -I scripts/feel-too-much.py --selftest
+
+`now/` and `before/` are what `xcrun xcresulttool export attachments --path <run>.xcresult --output-path <folder>` saved
+from a test that ran `feel.savePages()`, on this build and on the last release. The counts need no model. `--read` also
+asks fresh models, who see only the pictures, what gets in their way; it needs the `claude` command, signed in.
+
+A number says what changed since the last release, never that a screen is too much: in the trial (docs/ouro-feel/
+taste-rubric.md, "Before the build goes out") calm screens had as many choices as busy ones.
+"""
+import importlib.util, json, pathlib, re, statistics, sys
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+
+READS = 3
+ROW = re.compile(r"^( *)(?:→)?(\w[\w ()]*?), 0x[0-9a-f]+(?:, pid: \d+)?(.*)$")
+FRAME = re.compile(r"\{\{(-?[\d.]+), (-?[\d.]+)\}, \{([\d.]+), ([\d.]+)\}\}")
+LABEL = re.compile(r"label: '(.*?)'(?=, (?:identifier|value|placeholderValue|title|Selected|Disabled|Keyboard|Focused)|$)")
+PRESS = {"Button", "Link", "Switch", "Toggle", "Slider", "TextField", "SecureTextField", "SearchField", "TextView", "Stepper",
+         "MenuButton", "PopUpButton", "Segmented Control", "DatePicker", "PickerWheel"}
+SCROLL = {"ScrollView", "Table", "CollectionView", "WebView"}
+CHROME = {"TabBar", "Keyboard"}
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF]")
+NOT_YET = re.compile(r"\bnot yet\b|\blocked\b|\bcoming soon\b", re.I)
+WALK = """These are %d screenshots of one app you have never seen: each of its main screens, from its top to its end. You are the person holding the phone. Nobody has told you anything about it.
+- app: what do you think this app is for, in one sentence?
+- next: after the last screen, what would you do?
+- in_the_way: what, if anything, across these screens makes the app slower or harder to understand and use? Give one entry for each separate thing, and the numbers of the screens it is on. Leave it empty if nothing does.
+Answer with JSON only: {"app": "...", "next": "...", "in_the_way": [{"what": "...", "why": "...", "screens": [1]}]}"""
+SAME = """Several people who had never seen an app each listed what got in their way. Group the entries that are about the same thing on the same screen. Put every entry in exactly one group, and give each group one plain sentence that says no more than its entries do.
+Answer with JSON only: {"groups": [{"thing": "...", "entries": ["1.1", "2.3"]}]}
+
+%s"""
+
+
+def parse(tree):
+    """The elements of the front layer: with a sheet open, the page behind it is still in the tree but not in the way."""
+    nodes, up, layers, window = [], [], 0, None
+    for line in tree.splitlines():
+        if line.startswith("Path to element"):
+            break
+        m = ROW.match(line)
+        if not m:
+            continue
+        depth, kind, rest = len(m[1]), m[2].strip(), m[3]
+        while up and up[-1]["depth"] >= depth:
+            up.pop()
+        frame, label = FRAME.search(rest), LABEL.search(rest)
+        node = {"depth": depth, "kind": kind, "frame": tuple(map(float, frame.groups())) if frame else None,
+                "name": label[1].replace("\ufe0f", "").strip() if label else "", "off": bool(re.search(r"(?:^|, )Disabled\b", LABEL.sub("", rest))),
+                "up": {a["kind"] for a in up}, "in": [(a["name"], a["frame"]) for a in reversed(up) if a["frame"]]}
+        if window is None and kind.startswith("Window") and node["frame"] and node["frame"][2] > 0:
+            window = node
+        elif window and depth > window["depth"]:
+            layers += up[-1] is window
+            node["layer"] = layers
+            nodes.append(node)
+        elif window:
+            break
+        up.append(node)
+    front = max((n["layer"] for n in nodes if n["name"]), default=0)
+    return [n for n in nodes if n["layer"] == front and n["frame"]], window["frame"] if window else (0, 0, 1, 1)
+
+
+def count(trees):
+    """One page, from its looks: the first at its top, the last at its end."""
+    choices, not_yet, words, emoji, tall, down, was = set(), set(), {}, defaultdict(set), 1.0, 0.0, {}
+    for tree in trees:
+        nodes, window = parse(tree)
+        page = [n for n in nodes if not CHROME & (n["up"] | {n["kind"]})]
+        inner = [n for n in page if SCROLL & n["up"] and n["kind"] not in SCROLL and n["frame"][3] > 0]
+        # How far it scrolled since the last look: what most of what is in both looks moved by.
+        at = {(n["kind"], n["name"]): n["frame"][1] for n in inner if n["name"]}
+        moved = [was[k] - y for k, y in at.items() if k in was]
+        down, was = down + max(0, statistics.median(moved) if moved else window[3] if was else 0), at
+        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2]])
+        for n in page:
+            if not n["name"] or n["frame"][3] <= 0:
+                continue
+            if n["kind"] in PRESS:
+                (not_yet if n["off"] or NOT_YET.search(n["name"]) else choices).add(plain(n["name"]))
+            if n["kind"] == "StaticText":
+                words[plain(n["name"])] = len(n["name"].split())
+            for e in EMOJI.findall(n["name"]):
+                text = re.sub(r"^(\W+) #$", r"\1", plain(n["name"]))  # a tally beside it is the same use of it
+                # By itself it says nothing, so quote what it sits in: a tile or a badge, never the whole page.
+                holder = next((plain(name) for name, f in n["in"] if re.search(r"[^\W\d_]", name) and f[3] < window[3] / 2), "")
+                if e in holder:
+                    continue  # the holder's own name already quotes it
+                emoji[e].add((text, "" if re.search(r"[^\W\d_]", text) else holder))
+    return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
+
+
+def plain(text):
+    """A time or a tally changes by itself, so numbers don't make a thing new."""
+    return re.sub(r"\d+", "#", " ".join(text.split()))
+
+
+def load(folder):
+    """{page: (trees, pictures)}, in the order they were saved."""
+    folder, pages = pathlib.Path(folder), {}
+    saved = [a for test in json.loads((folder / "manifest.json").read_text()) for a in test["attachments"]]
+    for a in sorted(saved, key=lambda a: a.get("timestamp", 0)):
+        m = re.match(r"feel-page (.+) (\d+)(?:\.(?:txt|png))?(?:_\d+_[0-9A-Fa-f-]{36})?\.(txt|png)$", a["suggestedHumanReadableName"])
+        if m:
+            pages.setdefault(m[1], ({}, {}))[m[3] == "png"][int(m[2])] = folder / a["exportedFileName"]
+    if not pages:
+        raise SystemExit(f"feel-too-much: {folder} holds no pages: run a test that calls feel.savePages(), then export its attachments")
+    return {page: tuple([one[n] for n in sorted(one)] for one in both) for page, both in pages.items()}
+
+
+def cell(text):
+    return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def report(now, before=None, read=None):
+    out = ["# Is it getting to be too much?", "", "For whoever is building the app; it blocks nothing. A number says what changed, not that a screen is too much.", ""]
+    if not any(page.lower().startswith("first run") for page in now):
+        out += ["**First run is missing.** Nothing below covers what somebody new meets before the main screens. Save each step with `feel.savePage(\"First run 1: …\")`. An app with no first run has nothing to add.", ""]
+    before = before or {}
+    def step(page, value):
+        new, old = value(now[page]), value(before[page]) if page in before else None
+        return f"{new}" if old in (None, new) else f"**{old} → {new}**"
+    out += ["| Screen | Screens tall | Choices | Can't use yet | Words |", "|---|---|---|---|---|"]
+    for page in now:
+        cells = [step(page, f) for f in (lambda c: c["tall"], lambda c: len(c["choices"]), lambda c: len(c["not_yet"]), lambda c: c["words"])]
+        out.append(f"| {cell(page)}{'' if page in before or not before else ' (new)'} | " + " | ".join(cells) + " |")
+    if before:
+        out += ["", "Bold: last release → now."] + [f"\n**Gone:** {cell(page)}" for page in before if page not in now]
+        for page in now:
+            if page in before:
+                things, were = (c["choices"] | c["not_yet"] for c in (now[page], before[page]))
+                added = sorted(things - were)
+                if len(things) > len(were):  # as many as before is one swapped for another, mostly sample data
+                    out += ["", f"New things to press on {cell(page)}: " + "; ".join(f"“{cell(a)}”" for a in added)]
+    else:
+        out += ["", "Nothing to compare with: no pages saved from the last release."]
+    places = defaultdict(set)
+    for page, c in now.items():
+        for e, texts in c["emoji"].items():
+            places[e] |= {(page, f"“{cell(t)}”" + (f" in “{cell(holder)}”" if holder else "")) for t, holder in texts}
+    many = sorted(((e, p) for e, p in places.items() if len({t for _, t in p}) > 1), key=lambda ep: (-len({t for _, t in ep[1]}), ep[0]))
+    out += ["", "## Does each symbol mean one thing?", ""] + (["Every place each one appears. Does it mean the same in all of them?", ""] if many else ["No emoji appears in more than one piece of text. Emoji drawn as pictures can't be read, so look at those yourself."])
+    for e, where in many:
+        out.append(f"- {e} " + "; ".join(f"{t} ({', '.join(cell(p) for p, x in sorted(where) if x == t)})" for t in sorted({t for _, t in where})))
+    if read:
+        out += ["", "## What got in a newcomer's way", "", f"{read['reads']} fresh readers saw only the pictures. Each thing is a question for you, not a fault: they name things on calm screens too.", ""]
+        out += [f"- {n} of {read['reads']}: {cell(thing)}" for n, thing in read["things"]] or ["- Nothing."]
+        out += ["", "**Your answer, before the build goes out** (what you changed, or why you left it):", ""]
+    return "\n".join(out)
+
+
+def readers(pictures, ask):
+    with ThreadPoolExecutor(READS) as pool:
+        said = [r["in_the_way"] for r in pool.map(lambda _: ask("opus", WALK % len(pictures), *pictures), range(READS))]
+    entries = {f"{r}.{n}": f"{x['what']} ({x['why']})" for r, list_ in enumerate(said, 1) for n, x in enumerate(list_, 1)}
+    groups = ask("opus", SAME % "\n".join(f"{k}: {v}" for k, v in entries.items()))["groups"] if entries else []
+    left, things = dict(entries), []
+    for g in groups:
+        mine = [k for k in g["entries"] if left.pop(k, None)]
+        if mine:
+            things.append((len({k.split(".")[0] for k in mine}), g["thing"]))
+    # An entry the grouping lost still counts, as its reader wrote it.
+    things += [(1, v) for v in left.values()]
+    return {"reads": READS, "things": sorted(things, key=lambda t: -t[0])}
+
+
+def selftest():
+    def tree(*rows, window="{{0.0, 0.0}, {400.0, 800.0}}"):
+        return "\n".join([f"Window (Main), 0x1, {window}", *rows, "Path to element:", "Button, 0x9, {{0.0, 0.0}, {9.0, 9.0}}, label: 'ignored'"])
+    def row(kind, y, label, depth=8, more="", h=40.0):
+        return f"{' ' * depth}{kind}, 0x2, {{{{0.0, {y}}}, {{100.0, {h}}}}}, label: '{label}'{more}"
+    page, scroll = "  Other, 0x3, {{0.0, 0.0}, {400.0, 800.0}}", "    ScrollView, 0x4, {{0.0, 0.0}, {400.0, 800.0}}"
+    bar = ["    TabBar, 0x5, {{0.0, 700.0}, {400.0, 100.0}}", row("Button", 710.0, "Me")]
+    top = tree(page, scroll, row("Button", 100.0, "Save"), row("StaticText", 700.0, "🔥 7 days in a row"), *bar)
+    end = tree(page, scroll, row("StaticText", 100.0, "🔥 7 days in a row"), row("Button", 600.0, "Early bird 🔥, not yet"), row("Button", 700.0, "Sign out", more=", Disabled"), *bar)
+    c = count([top, end])
+    assert c["tall"] == 1.7 and c["choices"] == {"Save"} and c["not_yet"] == {"Early bird 🔥, not yet", "Sign out"} and c["words"] == 6, c
+    sheet = count([tree(page, row("Button", 100.0, "Behind"), "  Other, 0x6, {{0.0, 400.0}, {400.0, 400.0}}", row("Button", 500.0, "Send", 6))])
+    assert sheet["choices"] == {"Send"}, sheet
+    # A label can hold an apostrophe, and "Disabled" in a label is a word.
+    odd = count([tree(page, row("Button", 100.0, "It's Disabled, really", more=", identifier: 'x'"))])
+    assert odd["choices"] == {"It's Disabled, really"}, odd
+    text = report({"Me": c, "Send": sheet}, {"Me": count([top])})
+    assert "| Me | **1.0 → 1.7** | 1 | **0 → 2** | 6 |" in text or "| Me | **0.9 → 1.7**" in text, text
+    assert "| Send (new) |" in text and "New things to press on Me: “Early bird 🔥, not yet”; “Sign out”" in text, text
+    assert "First run is missing" in text and "First run is missing" not in report({"First run 1: Add a pal": c}), text
+    swap = lambda name: {"Me": count([tree(page, row("Button", 100.0, name))])}
+    assert "New things" not in report(swap("More for Felix"), swap("More for Josh"))
+    tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
+    said = report({"Me": tiles})
+    assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said
+    assert "- 🔥 “Early bird 🔥, not yet” (Me); “🔥 # days in a row” (Me)" in text, text
+    def ask(model, words, *pictures):
+        if pictures:
+            return {"in_the_way": [{"what": "SEND doesn't send", "why": "it opens a sheet"}]}
+        return {"groups": [{"thing": "SEND | opens a sheet.", "entries": ["1.1", "2.1", "2.1", "9.9"]}]}
+    said = readers(["a.png"], ask)
+    assert said["things"] == [(2, "SEND | opens a sheet."), (1, "SEND doesn't send (it opens a sheet)")], said
+    assert "- 2 of 3: SEND \\| opens a sheet." in report({"Me": c}, read=said)
+    print("feel-too-much: self-test passed")
+
+
+def main(words):
+    read, folders = "--read" in words, [w for w in words if w != "--read"]
+    if words == ["--selftest"]:
+        return selftest()
+    if len(folders) not in (1, 2) or any(f.startswith("-") for f in folders):
+        raise SystemExit(__doc__)
+    pages = [load(f) for f in folders]
+    counts = [{page: count([t.read_text(errors="replace") for t in trees]) for page, (trees, _) in one.items()} for one in pages]
+    said = None
+    if read:
+        spec = importlib.util.spec_from_file_location("say_back", pathlib.Path(__file__).with_name("feel-say-back.py"))
+        say_back = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(say_back)
+        said = readers([p for _, pictures in pages[0].values() for p in pictures], say_back.ask)
+    print(report(*counts, **{"read": said}) if len(counts) == 2 else report(counts[0], read=said))
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

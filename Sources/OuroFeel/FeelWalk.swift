@@ -90,7 +90,7 @@ extension OuroFeel {
                                                              .menuButton, .popUpButton]
     /// A screen's identity for the walk: the navigation bars and the followable and back controls on it.
     func signature(_ follow: FeelFollow) -> String {
-        guard let root = try? app.snapshot() else { return "" }
+        guard let root = readScreen() else { return "" }
         var parts: [String] = []
         func walk(_ node: any XCUIElementSnapshot) {
             guard node.elementType != .keyboard else { return }  // The keyboard is not the screen.
@@ -130,7 +130,7 @@ extension OuroFeel {
 
     /// The navigation bars and buttons on screen, where each is and which are selected.
     private func layout() -> String {
-        guard let root = try? app.snapshot() else { return "" }
+        guard let root = readScreen() else { return "" }
         var parts: [String] = []
         func walk(_ node: any XCUIElementSnapshot) {
             if node.elementType == .navigationBar || node.elementType == .button {
@@ -147,7 +147,7 @@ extension OuroFeel {
     /// the screen could not be read. ``layout()`` also changes when a bar or a button moves, or a
     /// tab is renamed, on a screen that stays.
     private func namesOnScreen() -> [String]? {
-        guard let root = try? app.snapshot() else { return nil }
+        guard let root = readScreen() else { return nil }
         var parts: [String] = []
         func walk(_ node: any XCUIElementSnapshot, tabs: Bool) {
             let tabs = tabs || node.elementType == .tabBar
@@ -164,7 +164,7 @@ extension OuroFeel {
 
     /// The navigation bars on screen, each by its title and back buttons (``FeelWayBack/barIdentity(key:backLabels:)``).
     func barTitles() -> [String] {
-        guard let root = try? app.snapshot() else { return [] }
+        guard let root = readScreen() else { return [] }
         var titles: [String] = []
         // Only the system back button (or one that says back): Done, Cancel and Close come and go with edit mode,
         // selection and a popover's own bar, which are no push.
@@ -191,7 +191,7 @@ extension OuroFeel {
     /// The followable controls on screen, in order, by key. Back, close, done, cancel and dismiss controls are never
     /// followed, so following buttons (`FeelFollow(types: [.button])`) does not walk back out of the screen.
     func followable(_ follow: FeelFollow) -> [String] {
-        guard let root = try? app.snapshot() else { return [] }
+        guard let root = readScreen() else { return [] }
         let window = Self.mainWindow(root)
         let keyboardTop = Self.keyboardTop(root)
         var keys: [String] = []
@@ -248,7 +248,7 @@ extension OuroFeel {
             let leading = bar.buttons.allElementsBoundByIndex.filter { $0.frame.minX < window.minX + 120 && window.contains($0.frame) }
             if let first = leading.first { return first }
         }
-        guard let root = try? app.snapshot() else { return nil }
+        guard let root = readScreen() else { return nil }
         var found: String?
         func walk(_ node: any XCUIElementSnapshot) {
             if found != nil { return }
@@ -277,7 +277,7 @@ extension OuroFeel {
         var y = bar.exists && w.contains(bar.frame) ? bar.frame.midY : w.minY + min(100, w.height * 0.12)
         if lower {
             var blocked: [CGRect] = []
-            if let root = try? app.snapshot() {
+            if let root = readScreen() {
                 func walk(_ node: any XCUIElementSnapshot) {
                     if node.elementType == .cell || (node.elementType == .scrollView && node.frame.height < w.height * 0.5) {
                         blocked.append(node.frame)
@@ -477,7 +477,7 @@ extension OuroFeel {
     /// is not read): its place in the bar, which no rename changes (the system renames a tab button's identifier once
     /// a page is pushed), and its label, for the report.
     func selectedTab() -> (index: Int, name: String)? {
-        guard let root = try? app.snapshot() else { return nil }
+        guard let root = readScreen() else { return nil }
         var bar: (any XCUIElementSnapshot)?
         func find(_ node: any XCUIElementSnapshot) {
             if bar != nil { return }
@@ -515,7 +515,7 @@ extension OuroFeel {
     /// (content scrolled below the fold is still there), and the keys inside a tab bar, navigation bar or toolbar,
     /// the chrome every screen shares rather than its content. A key both in chrome and in content counts as content.
     func tree() -> (onScreen: [String: (frame: CGRect, type: XCUIElement.ElementType)], all: Set<String>, chrome: Set<String>) {
-        guard let root = try? app.snapshot() else { return ([:], [], []) }
+        guard let root = readScreen() else { return ([:], [], []) }
         let window = Self.mainWindow(root)
         var onScreen: [String: (frame: CGRect, type: XCUIElement.ElementType)] = [:]
         var all = Set<String>(), chrome = Set<String>(), content = Set<String>()
@@ -559,7 +559,7 @@ extension OuroFeel {
 
     /// The frames of everything on screen a tap could act on, keyed or not (an unkeyed row counts).
     func interactiveFrames() -> [CGRect] {
-        guard let root = try? app.snapshot() else { return [] }
+        guard let root = readScreen() else { return [] }
         var frames: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot) {
             guard node.elementType != .keyboard else { return }
@@ -575,7 +575,7 @@ extension OuroFeel {
 
     /// The keys of everything on screen that is not enabled: a menu's section header, a plain Text row in a menu.
     func disabledKeys() -> Set<String> {
-        guard let root = try? app.snapshot() else { return [] }
+        guard let root = readScreen() else { return [] }
         var keys = Set<String>()
         func walk(_ node: any XCUIElementSnapshot) {
             if !node.isEnabled { let key = Self.key(node); if !key.isEmpty { keys.insert(key) } }
@@ -587,7 +587,7 @@ extension OuroFeel {
 
     /// The frames of the popovers on screen: their chrome holds no element of its own.
     func popoverFrames() -> [CGRect] {
-        guard let root = try? app.snapshot() else { return [] }
+        guard let root = readScreen() else { return [] }
         var frames: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot) {
             if node.elementType == .popover { frames.append(node.frame) }

@@ -65,7 +65,7 @@ extension OuroFeel {
         let before = before.compactMap { $0 }
         func names(_ sample: FeelIdleSample) -> Set<String> { Set(sample.elements.keys) }
         guard before.count == 2, let last = samples.last, samples.contains(where: { names($0) != names(last) }),
-              let window = (try? app.snapshot()).map(Self.mainWindow) else { return [] }
+              let window = readScreen().map(Self.mainWindow) else { return [] }
         var after: CGImage?
         for _ in 0..<3 {
             after = picture()
@@ -82,7 +82,7 @@ extension OuroFeel {
     func idleSample(at: Double, watch: Set<String>) -> FeelIdleSample {
         var found: [FeelElement] = []
         var window = CGRect.zero
-        if let root = try? app.snapshot() {
+        if let root = readScreen() {
             window = Self.mainWindow(root)
             func walk(_ node: any XCUIElementSnapshot) {
                 // Read once, up front: `&&` and `||` take their right side as a closure, and a closure that captures

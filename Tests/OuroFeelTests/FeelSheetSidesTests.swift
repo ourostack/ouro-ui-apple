@@ -28,6 +28,19 @@ import Testing
         #expect(check([CGRect(x: 28, y: 580, width: 340, height: 44), CGRect(x: 394, y: 580, width: 44, height: 44)]).passed)
     }
 
+    /// Poopalz's column of links on an iPhone Air, 20 points from both sides, whose longest line ends 17 short.
+    @Test func linksFittedToTheirWordsDontShowTheRightSide() {
+        let air = CGRect(x: 0, y: 0, width: 420, height: 912)
+        let links = [CGRect(x: 20, y: 600, width: 363.3, height: 28), CGRect(x: 20, y: 642, width: 290, height: 28), CGRect(x: 20, y: 684, width: 240, height: 28)]
+        #expect(check(links, in: air).passed)
+        #expect(!check(links + [CGRect(x: 20, y: 726, width: 363.3, height: 44)], in: air).passed, "two that end together show it")
+    }
+
+    /// A row and the button inside it start at different places, so the sheet is still judged.
+    @Test func aRowWithAButtonInsideItIsJudged() {
+        #expect(!check([CGRect(x: 28, y: 580, width: 334, height: 60), CGRect(x: 44, y: 588, width: 302, height: 44)]).passed)
+    }
+
     @Test func aSheetBesideTheClockAndOneWithNothingWideAreNotJudged() {
         #expect(check([CGRect(x: 28, y: 580, width: 334, height: 44)], words: [CGRect(x: 28, y: 60, width: 90, height: 24)]).passed)
         #expect(check([CGRect(x: 28, y: 580, width: 90, height: 44)]).passed)

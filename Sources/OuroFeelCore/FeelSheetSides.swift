@@ -18,14 +18,17 @@ public enum FeelSheetSides {
             frames.filter { !$0.isEmpty && $0.width < window.width - 1 && $0.minX >= window.minX && $0.maxX <= window.maxX }
         }
         let controls = inside(controls), all = controls + inside(words)
+        let wide = controls.filter { $0.width >= window.width / 2 }
         let top = all.map(\.minY).min() ?? 0
         let left = (all.map(\.minX).min() ?? 0) - window.minX, right = window.maxX - (all.map(\.maxX).max() ?? 0)
         var findings: [FeelFinding] = [], measures: [String: Double] = [:]
         if window.width > widestPhone {
             findings.append(.note("the window is wider than a phone's, so the sheet's sides were not judged"))
-        } else if !controls.contains(where: { $0.width >= window.width / 2 }) {
+        } else if wide.isEmpty {
             // Short words and small buttons can sit at one side on purpose.
             findings.append(.note("nothing in the sheet runs from side to side, so its sides were not judged"))
+        } else if fittedToTheirWords(wide) {
+            findings.append(.note("what is in the sheet ends where its words do, so its right side was not judged"))
         } else if top < clockBottom {
             findings.append(.note("the sheet reaches up beside the clock, so it keeps clear of it"))
         } else {
@@ -37,5 +40,12 @@ public enum FeelSheetSides {
         }
         return FeelResult.judged(check: FeelCheck.sheetSitsEven.name, passing: "the sheet sits even",
                                  failing: { _ in "the sheet sits to one side" }, measures: measures, findings: findings)
+    }
+
+    /// Rows that all start at one place and each end somewhere else, such as a column of links: none shows where the
+    /// sheet's right side is.
+    private static func fittedToTheirWords(_ rows: [CGRect]) -> Bool {
+        let ends = rows.map(\.maxX).sorted()
+        return rows.count > 1 && rows.allSatisfy { abs($0.minX - rows[0].minX) <= 1 } && zip(ends, ends.dropFirst()).allSatisfy { $1 - $0 > 1 }
     }
 }

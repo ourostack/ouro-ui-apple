@@ -187,9 +187,22 @@ extension View {
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true))
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides())
         #else
         self
         #endif
+    }
+}
+
+/// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498).
+private struct OuroEvenSides: ViewModifier {
+    @State private var even = false
+
+    func body(content: Content) -> some View {
+        content
+            .ignoresSafeArea(.container, edges: even ? .horizontal : [])
+            .onGeometryChange(for: Bool.self) {
+                OuroSheetMetrics.evensSides($0.safeAreaInsets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+            } action: { even = $0 }
     }
 }

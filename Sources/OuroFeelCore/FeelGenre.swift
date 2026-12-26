@@ -287,6 +287,24 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
         principle: .motion, calls: ["feel.clockStaysReadable(scrolling:swipes:)"])
 
+    /// Curves meet smoothly. From Poopalz's teardrop, with a corner where its sides left its circle (Ari, 2026-12-25).
+    public static let curvesMeetSmoothly = FeelCheck(
+        name: "curves meet smoothly",
+        good: "Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant.",
+        principle: .canvas, calls: ["FeelOutline.check(_:named:)"])
+
+    /// Nothing opens unasked. From the news sheet Poopalz showed at launch (Ari, 2026-12-25).
+    public static let nothingOpensUnasked = FeelCheck(
+        name: "nothing opens unasked",
+        good: "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
+        principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"])
+
+    /// A sheet sits even. From Poopalz's news sheet on a shut iPhone Duo (2026-12-25, ouro-ui-apple#498).
+    public static let sheetSitsEven = FeelCheck(
+        name: "a sheet sits even",
+        good: "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
+        principle: .canvas, calls: ["feel.sheetSitsEven()"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -294,5 +312,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
+        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven,
     ]
 }

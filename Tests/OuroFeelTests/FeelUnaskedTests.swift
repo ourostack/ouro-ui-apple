@@ -1,0 +1,41 @@
+import Testing
+@testable import OuroFeelCore
+
+@Suite struct FeelUnaskedTests {
+    @Test func aQuietLaunchPasses() {
+        let result = FeelUnasked.check([.init(t: 0), .init(t: 3), .init(t: 6)])
+        #expect(result.passed, "\(result.text)")
+    }
+
+    @Test func eachThingThatOpensIsNamedOnce() {
+        let result = FeelUnasked.check([.init(t: 0), .init(t: 1.5, popups: ["What's new"]), .init(t: 3, popups: ["What's new", "Allow notifications?"])])
+        #expect(result.detections.map(\.what) == [
+            "\"What's new\" opened over the screen with nothing tapped, seen 1.500 s into the watch",
+            "\"Allow notifications?\" opened over the screen with nothing tapped, seen 3 s into the watch",
+        ], "\(result.text)")
+    }
+
+    /// A pop-up that closes itself still opened.
+    @Test func aPopupThatGoesByItselfFails() {
+        #expect(!FeelUnasked.check([.init(t: 0), .init(t: 1, popups: ["Updated"]), .init(t: 2)]).passed)
+    }
+
+    @Test func aCardThatStaysFailsAndAToastThatGoesPasses() {
+        #expect(!FeelUnasked.check([.init(t: 0), .init(t: 1, cards: ["Not now"]), .init(t: 6, cards: ["Not now"])]).passed)
+        #expect(FeelUnasked.check([.init(t: 0), .init(t: 1, cards: ["Dismiss"]), .init(t: 6)]).passed)
+    }
+
+    @Test func whatThePersonAskedForIsLeftOut() {
+        #expect(FeelUnasked.check([.init(t: 0, popups: ["Moby-Dick"]), .init(t: 1)], ignoring: ["Moby-Dick"]).passed)
+    }
+
+    @Test func anAppThatWasNeverReadIsNotAPass() {
+        #expect(!FeelUnasked.check([]).passed)
+        #expect(FeelUnasked.check([.init(t: 0)]).detections.isEmpty)
+    }
+
+    @Test func aPutAwayButtonIsKnownByItsWholeName() {
+        #expect(["Not now", "Got it!", "Close", "No thanks"].allSatisfy(FeelUnasked.putsAway))
+        #expect(["Close account", "Skip to step 2", "Later today", "Open"].allSatisfy { !FeelUnasked.putsAway($0) })
+    }
+}

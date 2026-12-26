@@ -26,7 +26,8 @@ struct SheetsPage: View {
     @State private var picked = "Weeknights"
     // `-foldSheet 1` opens a sheet of the app's own design at launch (`.ouroFoldSheet`), for FoldPostureTests on an
     // iPhone Duo. Nothing on the page opens it, so the page reads the same without the flag. Kept: with `-foldLayouts 1`
-    // the gallery builds this page again as the Duo opens and shuts, and the sheet stays open.
+    // the gallery builds this page again as the Duo opens and shuts, and the sheet stays open. `-foldSheet chat` opens
+    // a chat in it.
     @OuroKeptState private var own = UserDefaults.standard.string(forKey: "foldSheet") != nil
     @Environment(\.ouroToast) private var toast
 
@@ -59,7 +60,9 @@ struct SheetsPage: View {
             }
         }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
-        .ouroFoldSheet(isPresented: $own) { OwnSheet().presentationDetents([.medium]) }
+        .ouroFoldSheet(isPresented: $own) {
+            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents([.medium]) }
+        }
         // A sheet with a field that takes focus, the keyboard up: with it, at the largest sizes, the words above scroll
         // and the action keeps its height.
         // `-sheetDetent large` gives it a detent, so the keyboard covers its bottom rather than iOS lifting it.
@@ -156,6 +159,63 @@ private struct CookbookRow: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(picked == name ? .isSelected : [])
+    }
+}
+
+/// A chat in `.ouroFoldSheet`, its message box over the list's bottom edge in a navigation stack, as Housesitter's is:
+/// only so did the keyboard hide the last message (a stacked message box, as on the Chat page, never did). It answers two
+/// seconds after a send. Until the message is taken, sooner or later each time, the box says why Send is off, so it grows
+/// and shrinks as the list goes to its end.
+private struct OwnChat: View {
+    @State private var draft = ""
+    @State private var said: [String] = []
+    @State private var sending: String?
+    /// The message box's line comes a pass after the message, as in Housesitter: the end moves once the list has set out.
+    @State private var waiting = false
+    @State private var working = false
+
+    private func send(_ words: String) {
+        draft = ""
+        sending = words
+        Task {
+            try? await Task.sleep(for: .seconds(0.1 + 0.03 * Double(said.count / 2 % 10)))
+            said.append(words)
+            sending = nil
+            working = true
+            try? await Task.sleep(for: .seconds(max(2, UserDefaults.standard.double(forKey: "answerAfter"))))
+            said.append("Here is **all** of it.\n\n- The oven is warm.\n- The tin is lined.\n\n" + String(repeating: "The dough is resting and the oven is warm. ", count: 14) + "\n\nThat is the end of answer \(said.count / 2 + 1).")
+            working = false
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            OuroMessageList("Conversation", sent: sending) {
+                ForEach(1...40, id: \.self) { i in
+                    OuroMessage(role: i % 3 == 0 ? .user : .assistant, name: "Ouro") {
+                        Text(verbatim: "Message \(i). " + String(repeating: "The dough is resting. ", count: i * 7 % 12))
+                            .accessibilityIdentifier(i == 40 ? "fold.chat.last" : "")
+                    }
+                }
+                ForEach(Array(said.enumerated()), id: \.offset) { row in
+                    if row.offset % 2 == 0 {
+                        OuroMessage(role: .user) { Text(verbatim: row.element) } footer: { Text(working ? "Not read yet" : "Read").font(.footnote) }
+                    } else {
+                        OuroMessage(role: .assistant, name: "Ouro") { OuroMarkdown(row.element) }
+                    }
+                }
+                if let sending { OuroMessage(role: .user) { Text(verbatim: sending) }.pending(true) }
+                if working { OuroMessage(role: .assistant, name: "Ouro", streaming: true) { Text("Has your message and is working on it") } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                OuroComposer("Message Ouro", text: $draft, sendDisabledReason: waiting ? "Sending your last message" : nil) { send($0) }.padding(12)
+            }
+            .onChange(of: sending) { waiting = sending != nil }
+            .navigationTitle("Chat")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+        }
     }
 }
 

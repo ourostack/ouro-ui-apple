@@ -4,6 +4,14 @@ Run Ouro Feel first. Every genre in [README.md](README.md) has a deterministic c
 of them by hand is wasted. This list is what the checks cannot judge. Review on a device where it says so, and say in
 the review which device or simulator you used, cold or warm, and which observations are inference.
 
+## Before you design a screen
+
+- [ ] Nothing opens over the screen unless the person did something to open it: no sheet, alert, cover or permission
+      question at launch, after an update or on a timer. Ari, 2026-12-25: "yeah dude popups just answer a question nobody
+      had asked yet. gross" Ask first: **has the person asked this yet?** If not, the words belong at the moment they
+      would. The rule is core's
+      [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md).
+
 ## Before you start
 
 - [ ] The Feel checks for this build ran and passed, cold (`scripts/ouro-feel-cold.sh`), and you have their reports.
@@ -33,6 +41,8 @@ the review which device or simulator you used, cold or warm, and which observati
 - [ ] Spacing has a rhythm; edges and baselines line up; nothing looks nudged.
 - [ ] Light, dark and Increase Contrast each look intended, not inverted.
 - [ ] Empty, loading and error states have the same care as the full state.
+- [ ] You have looked at every shape the app draws itself at full size, filling the screen. `FeelOutline.check` finds a
+      bend where two lines meet; only a person sees a lump in a curve or a shape that is simply ugly.
 - [ ] No unnecessary cards: content sits in the open unless it really is a separate object.
 
 ## Platform fit
@@ -40,6 +50,26 @@ the review which device or simulator you used, cold or warm, and which observati
 - [ ] It feels like an Apple app: system controls where people expect them, standard gestures doing standard things.
 - [ ] Words are plain, short and in the app's voice; buttons say what they do.
 - [ ] iPad, landscape and any foldable posture are designed layouts, not stretched phones.
+
+## Before the build goes out
+
+- [ ] For every screen whose words are new or changed, a stranger has said back what it means, and your answer to what
+      they got wrong is in the pull request: what you changed, or why you left it.
+
+Write what each screen is for first, as facts a person should come away with. Then run
+`python3 scripts/feel-say-back.py screens.json` (the script says what goes in the file) and put the report in the pull
+request. Fresh models get only the picture. A weak one reads it three times and is compared with what you wrote; a strong one lists
+the words it had to guess at. It blocks nothing, because it isn't reliable enough to:
+
+- The weak reader got something wrong on Poopalz's news sheet
+  ([#191](https://github.com/ourostack/poopalz/pull/191)) in 6 of 6 reads, taking "the same loo" for a real toilet.
+- It also misread screens we thought were fine: 3 of 11 in most of their reads. So a wrong answer is a question for you,
+  not a verdict.
+- The strong reader got every fact right on that sheet, so it can't say whether words are clear. Its list of guesses is
+  the useful part.
+- With clearer words the weak reader got the sheet right 6 times in 6, but those words were close to the facts it was
+  compared with, which made it a friendly test. It is also the only unclear screen tried so far. When the next one turns
+  up, run it through unchanged and add the result here.
 
 ## Surprise and delight
 

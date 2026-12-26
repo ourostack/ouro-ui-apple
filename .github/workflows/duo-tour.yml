@@ -68,6 +68,7 @@ jobs:
       BUILD_ARGUMENTS: ${{ inputs.build-arguments }}
       TEST_ENVIRONMENT: ${{ inputs.test-environment }}
       DUO_VARIABLE: ${{ inputs.variable }}
+      JOB_MINUTES: ${{ inputs.timeout-minutes }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,6 +90,7 @@ jobs:
           if [ -n "$PROJECT" ]; then echo "CONTAINER=-project" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$PROJECT" >> "$GITHUB_ENV"; fi
           if [ -n "$WORKSPACE" ]; then echo "CONTAINER=-workspace" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$WORKSPACE" >> "$GITHUB_ENV"; fi
           if [ -z "$(printf '%s' "$ONLY_TESTING" | tr -d '[:space:]')" ]; then echo "::error::only-testing is empty: name the UI tests that fold the Duo, such as MyAppUITests/DuoJourneys."; exit 1; fi
+          echo "JOB_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
           echo "DUO_DIR=$RUNNER_TEMP/duo" >> "$GITHUB_ENV"
           echo "DERIVED=$RUNNER_TEMP/duo-build" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/duo" "$RUNNER_TEMP/duo-out"
@@ -100,11 +102,6 @@ jobs:
             if [ "$v" = "$XCODE_VERSION" ] || [ "$v" = "$XCODE_VERSION.0" ]; then echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"; echo "Using $app ($v)"; exit 0; fi
           done
           echo "::error::No Xcode $XCODE_VERSION on this runner. It has:"; ls -d /Applications/Xcode_*.app; exit 1
-      - name: An iPhone Duo, booting while the app builds
-        working-directory: tooling
-        run: |
-          set -eu
-          python3 -I scripts/ci-simulator.py start ouro-duo-tour
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - name: XcodeGen, for a project made from project.yml
         if: hashFiles('app/**/project.yml') != ''
@@ -136,8 +133,13 @@ jobs:
           set -eo pipefail
           swift build -c release --product ouro-devicehub
           echo "HUB=$(swift build -c release --show-bin-path)/ouro-devicehub" >> "$GITHUB_ENV"
+      # After both builds: a new simulator's first boot takes the runner's 3 cores, and the app's build beside it took 173
+      # to 310 s against 46 to 64 s alone (drift-remote#44).
+      - name: An iPhone Duo starts booting
+        working-directory: tooling
+        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour
       - name: The iPhone Duo finished booting
-        timeout-minutes: 16
+        timeout-minutes: 24
         working-directory: tooling
         run: python3 -I scripts/ci-simulator.py wait ouro-duo-tour 240
       - name: Open Device Hub
@@ -146,6 +148,19 @@ jobs:
           open -a "$(xcode-select -p)/../Applications/DeviceHub.app"
           sleep 20
           "$HUB" dump
+      - name: Start the record of how this Mac is doing
+        # A Mac that stops answering GitHub loses its log and every later step (#518), so this sends its record off the Mac
+        # each minute, as duo-mac-<name>-a and -b. From github-script, because only an action's process can upload.
+        continue-on-error: true
+        uses: actions/github-script@v8
+        env:
+          RECORD_NAME: duo-mac-${{ inputs.name }}
+        with:
+          script: |
+            const { spawn } = require("node:child_process");
+            const out = `${process.env.RUNNER_TEMP}/duo-out`;
+            spawn(process.execPath, ["tooling/scripts/ci-mac-record.mjs", `${process.env.RUNNER_TEMP}/duo-mac`, process.env.RECORD_NAME,
+              `${out}/test.log`, `${out}/devicehub.log`], { detached: true, stdio: "ignore" }).unref();
       - name: The app's tests, the hinge moved by Device Hub
         id: tests
         working-directory: app
@@ -167,10 +182,13 @@ jobs:
           EOF
           set --
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
+          # Stopped 8 minutes before the job's own limit, or after 10 quiet minutes: a job stopped at its limit keeps nothing.
+          left=$((JOB_MINUTES * 60 - $(date +%s) + JOB_BEGAN - 480)); [ "$left" -gt 60 ] || left=60
           status=0
-          xcodebuild test-without-building "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
+          OURO_RUN_LIMIT="$left" sh ../tooling/scripts/ci-quiet-watch.sh 600 "$RUNNER_TEMP/duo-out/test.log" \
+            xcodebuild test-without-building "$CONTAINER" "$CONTAINER_PATH" -scheme "$SCHEME" -configuration "$CONFIGURATION" \
             -destination "id=$UDID" -derivedDataPath "$DERIVED" "$@" -parallel-testing-enabled NO \
-            -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" > "$RUNNER_TEMP/duo-out/test.log" 2>&1 || status=$?
+            -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" || status=$?
           kill "$serve" 2>/dev/null || true
           grep -E "error|failed|passed|skipped|Executed|TEST" "$RUNNER_TEMP/duo-out/test.log" | tail -60
           echo "Device Hub driver:"; tail -20 "$RUNNER_TEMP/duo-out/devicehub.log"
@@ -207,4 +225,5 @@ jobs:
           name: duo-tour-${{ inputs.name }}
           path: |
             ${{ runner.temp }}/duo-out
+            ${{ runner.temp }}/duo-mac/mac.log
             ${{ runner.temp }}/duo/shots

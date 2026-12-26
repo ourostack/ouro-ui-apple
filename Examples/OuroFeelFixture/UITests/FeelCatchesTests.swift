@@ -81,10 +81,8 @@ final class FeelCatchesTests: XCTestCase {
             var (app, feel, film) = filmed()
             // A film with one frame held for over 0.3 s is a simulator that froze, not a push that snapped or a
             // recorder that failed: on loaded runners one film had a 4.2 s frame, and another 13 frames, one of them
-            // 32.7 s long, which ran it past its cap. A shorter freeze still fails the settle check: this push settles
-            // in about 0.4 s, and one 0.5 s frame on main made it 0.9 s against the 0.8 s limit (run 43710948223). A
-            // passing film's longest frame was 0.26 s. It is filmed again from a fresh launch; a third frozen film still
-            // fails.
+            // 32.7 s long, which ran it past its cap. A passing film's longest frame was 0.26 s. It is filmed again from
+            // a fresh launch, and a third frozen film is judged by the frames it has.
             let longestFrame = { (f: FeelFilm) in zip(f.frames, f.frames.dropFirst()).map { $1.t - $0.t }.max() ?? 0 }
             // A film that ran to the recorder's 20 s limit without the page in any frame is a simulator that froze too:
             // on main, a refilmed push stalled at 23.9 s with no page in it, and the page was on screen after (run
@@ -113,7 +111,9 @@ final class FeelCatchesTests: XCTestCase {
             // The default gap: a move hidden in under 0.15 s reads as a snap whatever drew it. The bug build's push can
             // take the app 0.1 s to lay out, so the page arrives across one long frame.
             let snap = film.snaps(of: "transition.title", appearing: true)
-            let settle = film.settles("transition.title", within: 0.8, maxGap: 0.05)
+            // The page does nothing slow, so a freeze in its push is the simulator's: without it, two pushes that took
+            // 2.483 s and 1.200 s took 0.400 s and 0.399 s, as on any other run (#249). In an app, a freeze counts.
+            let settle = Self.thawed(film, over: 0.3).settles("transition.title", within: 0.8, maxGap: 0.05)
             if bug {
                 feel.record(snap, name: "snap-bug", film: film)
                 // On a slow machine the page can arrive across a frame longer than the snap check's gap, which it then
@@ -123,12 +123,38 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertLessThanOrEqual(xs.count, 2, "the bug build's page did not travel: \(xs.sorted())")
             } else {
                 feel.expect(snap)
-                feel.expect(settle)
+                feel.record(settle, film: film)
+                XCTAssertTrue(settle.passed, settle.text)
                 XCTAssertGreaterThanOrEqual(xs.count, 8, "the push was filmed frame by frame: \(xs.sorted())")
             }
             print("[ouro-feel] recorded push (bug \(bug)): \(film.frames.count) frames, \(xs.count) places of the title, cadence \(film.cadence), longest frame \(longestFrame(film))")
             app.terminate()
         }
+    }
+
+    /// The film with each frame held longer than `limit` counted as one of its usual frames.
+    private static func thawed(_ film: FeelFilm, over limit: Double) -> FeelFilm {
+        var thawed = film, frozen = 0.0
+        for (i, (a, b)) in zip(film.frames, film.frames.dropFirst()).enumerated() {
+            if b.t - a.t > limit { frozen += b.t - a.t - film.typicalGap }
+            thawed.frames[i + 1].t -= frozen
+        }
+        return thawed
+    }
+
+    /// A freeze in a push isn't the push's, and a push that is slow frame by frame still is.
+    func testAFreezeIsNotThePushs() {
+        func push(moving: Int, freeze: Double) -> FeelFilm {
+            FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800), frames: (0..<moving + 60).map { i in
+                FeelFrame(t: Double(i) / 50 + (i > moving / 2 ? freeze : 0), seen: [
+                    FeelSeen(key: "title", frame: CGRect(x: Double(max(0, moving - i)) * 5, y: 100, width: 100, height: 20)),
+                ])
+            })
+        }
+        let frozen = push(moving: 20, freeze: 2)
+        XCTAssertFalse(frozen.settles("title", within: 0.8).passed, "the check itself counts a freeze")
+        XCTAssertTrue(Self.thawed(frozen, over: 0.3).settles("title", within: 0.8).passed)
+        XCTAssertFalse(Self.thawed(push(moving: 50, freeze: 2), over: 0.3).settles("title", within: 0.8).passed)
     }
 
     /// The bug build's panel off the side fails; the covers of a "Reading Now" row (a horizontal ScrollView inside a
@@ -193,17 +219,43 @@ final class FeelCatchesTests: XCTestCase {
 
     /// A push under a tab bar, from a screen whose only other control the pushed page shares, is a new screen: it is
     /// asked for its way back (the bug build hides it) and is no overlay, in both builds.
-    func testAPushUnderATabBar() {
-        both("push") { app, feel in
-            let chefs = FeelEntry("Chefs") { app in
-                let link = app.buttons["push.chefs"].firstMatch
-                if link.waitForExistence(timeout: 10) { link.tap() }
-            }
+    func testAPushUnderATabBar() { aPushUnderATabBar() }
+
+    /// The same when the entry's screen lands 8 s after its tap, as on a busy runner (main runs 51693248670 and, over
+    /// 5 s late, 51808780707): the walk waits for it, rather than walk the launch screen under the entry's name and
+    /// pass. The launch screen's button moves at the tap and, on iOS 26.5, the system renames its tabs: neither is the
+    /// entry landing (main run 51763616517).
+    func testAnEntryThatLandsLate() { aPushUnderATabBar(["-late", "8"]) }
+
+    /// An entry whose screen never comes is not checked: the launch screen never passes under its name (#510). The tab
+    /// the app launches on changes nothing when tapped, and is walked.
+    func testAnEntryThatNeverLands() {
+        var (_, feel) = launch("push", bug: false, ["-late", "600"])
+        feel.readyTimeout = 3
+        let follow = FeelFollow(types: [], prefixes: ["none."])
+        let never = feel.record(feel.wayBack(from: [chefs], follow: follow), name: "entry-never-lands")
+        XCTAssertFalse(never.passed, never.text)
+        XCTAssertTrue(never.findings.contains { $0.what.contains("Chefs: the launch screen was still showing") }, never.text)
+        let tab = feel.record(feel.wayBack(from: [.tab("Kitchen")], follow: follow), name: "entry-launch-tab")
+        XCTAssertFalse(tab.findings.contains { $0.what.contains("still showing") }, "the launch tab is there:\n\(tab.text)")
+    }
+
+    private var chefs: FeelEntry {
+        FeelEntry("Chefs") { app in
+            let link = app.buttons["push.chefs"].firstMatch
+            if link.waitForExistence(timeout: 10) { link.tap() }
+        }
+    }
+
+    private func aPushUnderATabBar(_ extra: [String] = []) {
+        both("push", extra) { app, feel in
             let result = feel.wayBack(from: [chefs], follow: FeelFollow(types: [.button]), depth: 1)
             XCTAssertEqual(result.measures["overlays"] ?? 0, 0, "a push is no overlay:\n\(result.text)")
             XCTAssertGreaterThanOrEqual(result.measures["screens"] ?? 0, 1, "the pushed profile is a screen:\n\(result.text)")
             if isBugBuild(app) {
-                XCTAssertTrue(result.detections.contains { $0.what.contains("push.chef") }, "the profile with no way back is named:\n\(result.text)")
+                // Not "push.chef" alone, which the launch screen's push.chefs also holds (main run 51770443528).
+                XCTAssertTrue(result.detections.contains { $0.what.contains("push.chef: no visible way back") },
+                              "the profile with no way back is named:\n\(result.text)")
             }
             return (result, nil)
         }
@@ -647,6 +699,7 @@ final class FeelCatchesTests: XCTestCase {
                               result.text)
                 XCTAssertTrue(result.detections.contains { $0.what.contains("moved its content") }, result.text)
             }
+            XCTAssertFalse(app.staticTexts["viewport.sheet"].exists, "a drag pressed the card it crossed")
             return (result, nil)
         }
     }
@@ -1091,6 +1144,30 @@ final class FeelCatchesTests: XCTestCase {
             judge(feel.clearOfChrome(), "reading", catches: true)
             judge(feel.listStaysFilled(list) { jump.tap() }, "jumped", catches: false)
             XCTAssertTrue(jump.waitForNonExistence(timeout: 5), "Jump to latest stopped short of the end")
+        }
+    }
+
+    /// Each kind of thing that can open by itself, and a quiet launch.
+    func testNothingOpensUnasked() {
+        // The iOS question comes last: it stays up until it is answered, over whatever launches next.
+        for kind in ["sheet", "uikit", "cover", "alert", "dialog", "popover", "card", "permission"] {
+            both("unasked", ["-kind", kind], builds: [true]) { _, feel in (feel.nothingOpensUnasked(), nil) }
+        }
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.firstMatch
+        if question.exists { question.tap() }
+        both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
+    }
+
+    /// A sheet sits even, and one look at a screen with a sheet open checks it.
+    func testASheetSitsEven() {
+        both("sides") { app, feel in
+            XCTAssertEqual(feel.look().count, 4, "with nothing open there is no sheet to judge")
+            app.buttons["sides.open"].tap()
+            XCTAssertTrue(app.buttons["sides.save"].waitForExistence(timeout: 10))
+            let result = feel.look().last ?? feel.sheetSitsEven()
+            XCTAssertEqual(result.check, FeelCheck.sheetSitsEven.name)
+            XCTAssertNotNil(result.measures["right"], "the sheet's sides were not judged: \(result.text)")
+            return (result, nil)
         }
     }
 

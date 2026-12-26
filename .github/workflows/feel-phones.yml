@@ -88,6 +88,9 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 \
             || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -30; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
           tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
+      - name: Shapes no test checks
+        continue-on-error: true
+        run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: feel-products-${{ inputs.name }}
@@ -100,7 +103,7 @@ jobs:
     name: ${{ inputs.name }} on ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}
@@ -154,7 +157,7 @@ jobs:
         run: tar -tf "$RUNNER_TEMP/products/products.tar" > /dev/null || sh scripts/ci-broken-runner.sh "The build could not be downloaded whole, twice"
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
-        timeout-minutes: 16
+        timeout-minutes: 24
         working-directory: tooling
         run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Unpack the build
@@ -171,6 +174,9 @@ jobs:
         run: bash -eo pipefail -c "$BEFORE"
       - name: The app's Ouro Feel tests
         if: env.OURO_BROKEN_RUNNER != '1'
+        # Its own limit, 20 minutes inside the job's: a job stopped at its limit uploads nothing, so poopalz run
+        # 51810011367 left no log to say whether the Mac was slow or the tests went twice.
+        timeout-minutes: 40
         env:
           ONLY_TESTING: ${{ inputs.only-testing }}
           APP_NAME: ${{ inputs.name }}
@@ -298,7 +304,7 @@ jobs:
     needs: broken
     if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}

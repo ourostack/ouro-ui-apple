@@ -1,0 +1,45 @@
+import SwiftUI
+
+/// Poopalz's brown frame over a list whose rows go from white to black (Ari's recording, 2026-12-24). The bug is iOS's
+/// scroll edge effect left on at the top: on an iPhone Duo it recolours the clock for the row passing behind the brown,
+/// so the clock goes black on brown. An ordinary iPhone has no brown side, so there the bug is a white strip over it.
+struct ClockPage: View {
+    private let brown = Color(red: 0.36, green: 0.22, blue: 0.13)
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(0..<60, id: \.self) { i in
+                        let light = i / 4 % 2 == 0
+                        Text("Row \(i)").frame(maxWidth: .infinity, minHeight: 90)
+                            .foregroundStyle(light ? .black : .white)
+                            .background(light ? Color.white : .black, ignoresSafeAreaEdges: .horizontal)
+                    }
+                }
+            }
+            .accessibilityIdentifier("clock.list")
+            .modifier(TopEdge())
+            .navigationTitle("Feed")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(brown, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+        }
+        .overlay {
+            GeometryReader { proxy in
+                let safe = proxy.safeAreaInsets, height = proxy.size.height + safe.top + safe.bottom
+                brown.frame(width: safe.leading, height: height).offset(x: -safe.leading, y: -safe.top)
+                brown.frame(width: safe.trailing, height: height).offset(x: proxy.size.width, y: -safe.top)
+                if bug, safe.leading + safe.trailing == 0 { Color.white.frame(height: safe.top).offset(y: -safe.top) }
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private struct TopEdge: ViewModifier {
+        func body(content: Content) -> some View {
+            if !bug, #available(iOS 26.0, *) { content.scrollEdgeEffectHidden(true, for: .top) } else { content }
+        }
+    }
+}

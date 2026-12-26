@@ -1,3 +1,4 @@
+import OuroFeel
 import OuroHX
 import OuroHXTesting
 import XCTest
@@ -55,6 +56,121 @@ final class FoldPostureTests: XCTestCase {
 
     private func sheet(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+    }
+
+    /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
+    /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
+    func testAChatOnOnePageKeepsItsLastMessage() throws {
+        for pose in [OuroDuoHinge.Posture.open, .partiallyOpen] {
+            try hinge.set(pose)
+            let app = launch("sheet", ["-foldSheet", "chat"])
+            let last = app.staticTexts["fold.chat.last"].firstMatch
+            let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+            XCTAssertTrue(box.waitForExistence(timeout: 10), "\(pose): the chat did not open")
+            func check(_ when: String) {
+                sleep(2)
+                print("[fold-chat] \(pose.rawValue), \(when): last message \(last.frame), message box \(box.frame), window \(app.windows.firstMatch.frame)")
+                XCTAssertTrue(last.isHittable && last.frame.maxY <= box.frame.minY, "\(pose), \(when): the last message (\(last.frame)) is not above the message box (\(box.frame))")
+                XCTAssertFalse(app.buttons["Jump to latest"].exists, "\(pose), \(when): the chat left its end")
+            }
+            check("opened")
+            box.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "\(pose): no keyboard")
+            check("keyboard up")
+            try hinge.shot("chat-\(pose.rawValue)-keyboard")
+            app.buttons["Hide keyboard"].firstMatch.tap()
+            check("keyboard down")
+            app.terminate()
+        }
+    }
+
+    /// Ouro Feel's stray tap reaches the app on the open Duo. Aimed at the app it went nowhere, so a check that a stray
+    /// tap keeps your place passed with nothing tapped (ourostack/anyhoo#418). Here it lands on a message box, which
+    /// brings up the keyboard.
+    func testFeelsTapReachesTheOpenDuo() throws {
+        try hinge.set(.open)
+        let app = launch("sheet", ["-foldSheet", "chat"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let window = app.windows.firstMatch.frame
+        let at = CGPoint(x: (box.frame.midX - window.minX) / window.width, y: (box.frame.midY - window.minY) / window.height)
+        _ = OuroFeel(app).placeHeld(across: [.strayTap(at: at)], read: { box.exists ? "chat" : "" })
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Feel's tap at \(at) never reached the message box")
+        app.terminate()
+    }
+
+    /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
+    /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).
+    func testAShutDuosSheetHasEvenSides() throws {
+        try hinge.set(.closed)
+        var closeEnds: [String: CGFloat] = [:]
+        for (name, arguments, button) in [("fitted", ["-open", "1"], "Save"), ("medium", ["-open", "1", "-sheetDetent", "medium"], "Save"),
+                                          ("large", ["-open", "1", "-sheetDetent", "large"], "Save"), ("own", ["-foldSheet", "1"], "Done")] {
+            let app = launch("sheet", arguments)
+            let wide = app.buttons[button].firstMatch
+            XCTAssertTrue(wide.waitForExistence(timeout: 10), "shut, the \(name) sheet did not open")
+            try hinge.shot("0-shut-sheet-\(name)")
+            let screen = app.windows.firstMatch.frame, left = wide.frame.minX, right = screen.maxX - wide.frame.maxX
+            if name == "large" {
+                XCTAssertGreaterThan(right, left + 1, "at full height, \(button) should keep clear of the clock's strip")
+            } else {
+                XCTAssertEqual(left, right, accuracy: 1, "\(name): \(button) has \(left) points on its left and \(right) on its right")
+            }
+            if app.buttons["Close"].firstMatch.exists { closeEnds[name] = app.buttons["Close"].firstMatch.frame.maxX }
+            app.terminate()
+        }
+        XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
+    }
+
+    /// On the shut Duo with the keyboard up, the whole answer comes into view after each send. The chat stopped at your own
+    /// message, the answer below it, because the message box grew as it sent (Housesitter on 1.19.0, 2026-12-25).
+    func testEachAnswerComesIntoView() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldSheet", "chat"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let title = app.navigationBars.firstMatch
+        for turn in 1...10 {
+            box.tap()
+            box.typeText("tell me in full what you did")
+            app.buttons["Send"].firstMatch.tap()
+            let end = app.staticTexts["That is the end of answer \(turn)."].firstMatch
+            XCTAssertTrue(end.waitForExistence(timeout: 20), "answer \(turn) never came")
+            sleep(2)
+            let jump = app.buttons["Jump to latest"].exists
+            print("[send] \(turn): the answer ends at \(end.frame.maxY), the title ends at \(title.frame.maxY), the message box starts at \(box.frame.minY), Jump to latest \(jump ? "shows" : "is gone")")
+            if jump || end.frame.maxY > box.frame.minY || end.frame.minY < title.frame.maxY { attach(app, "answer \(turn) out of view") }
+            XCTAssertLessThanOrEqual(end.frame.maxY, box.frame.minY, "answer \(turn) ends below the message box's top")
+            XCTAssertGreaterThanOrEqual(end.frame.minY, title.frame.maxY, "answer \(turn) ends above the list's top")
+            XCTAssertFalse(jump, "answer \(turn): the chat left its end")
+        }
+    }
+
+    /// Scroll up while the chat is on its way to what you sent, and the answer doesn't pull you back.
+    func testScrollingUpAfterASendStaysThere() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldSheet", "chat", "-answerAfter", "8"])
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN {49, 52}")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "the chat did not open")
+        let title = app.navigationBars.firstMatch
+        for turn in 1...5 {
+            box.tap()
+            box.typeText("tell me in full what you did")
+            let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: box.frame.midX, dy: title.frame.maxY + 40))
+            let send = app.buttons["Send"].firstMatch
+            send.tap()
+            // Scrolling hides the keyboard, which gives the list 270 points more: a shorter drag ends where the chat does.
+            from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 420)), withVelocity: .fast, thenHoldForDuration: 0)
+            XCTAssertTrue(app.buttons["Jump to latest"].firstMatch.waitForExistence(timeout: 4), "turn \(turn): the drag never left the chat's end, so this shows nothing")
+            let end = app.staticTexts["That is the end of answer \(turn)."].firstMatch
+            XCTAssertTrue(end.waitForExistence(timeout: 20), "answer \(turn) never came")
+            sleep(2)
+            let jump = app.buttons["Jump to latest"].firstMatch
+            print("[scroll-up] \(turn): the answer ends at \(end.frame.maxY), the message box starts at \(box.frame.minY), Jump to latest \(jump.exists ? "shows" : "is gone")")
+            XCTAssertTrue(jump.exists, "answer \(turn) pulled the chat back to its end")
+            XCTAssertGreaterThan(end.frame.maxY, box.frame.minY, "answer \(turn) came into view though you had scrolled up")
+            if jump.exists { jump.tap(); sleep(1) }
+        }
     }
 
     func testEachComponentFollowsTheFold() throws {
@@ -141,7 +257,12 @@ final class FoldPostureTests: XCTestCase {
         own.buttons["Done"].firstMatch.tap()
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
         own.terminate()
-        try anOpenSheetSurvivesTheFold()
+        // Only a fold after which iOS kept the keys for itself earns another go: what the page loses fails at once.
+        var goes = 1
+        while try !anOpenSheetSurvivesTheFold(go: goes) {
+            goes += 1
+            guard goes <= 3 else { XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)"); break }
+        }
 
         // Turned a quarter and bent: held tall with the fold across the middle, a tabletop.
         try hinge.rotateRight()
@@ -166,16 +287,20 @@ final class FoldPostureTests: XCTestCase {
 
     /// With `-foldLayouts 1` the gallery draws tabs when shut, a split view in a book and a plain page between, so the
     /// page and its sheet are built again at each. What they keep (`OuroKeptState`) is still there, and there is never
-    /// more than one sheet: not at the end, and not on the way.
-    private func anOpenSheetSurvivesTheFold() throws {
+    /// more than one sheet: not at the end, and not on the way. False if iOS kept the keys from the app, so that what is
+    /// typed can't be checked.
+    private func anOpenSheetSurvivesTheFold(go: Int) throws -> Bool {
         let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "Suppers for| six"])
         let field = app.textFields["fold.sheet.own.name"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), "in a book, the app's own sheet did not open")
         field.tap()
         field.typeText("Suppers for six")
+        // A slow simulator shows the words late, and the caret moves only once they are in: "a" typed sooner lands at the end.
+        XCTAssertTrue(ComponentClaimTests.waitUntil(20) { field.value as? String == "Suppers for six" }, "the typed words never reached the field")
         // The caret goes mid-word (`-caretIn`), and each letter typed after a fold lands where it was.
         field.typeText("a")
         var typed = "Suppers fora six"
+        _ = ComponentClaimTests.waitUntil(5) { field.value as? String == typed }
         XCTAssertEqual(field.value as? String, typed, "the caret should start mid-word")
         for (posture, letter, then) in [(OuroDuoHinge.Posture.closed, "b", "Suppers forab six"), (.open, "c", "Suppers forabc six")] {
             var looks: [Int] = []
@@ -184,13 +309,21 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertGreaterThan(looks.count, 3, "\(posture): too few looks to say how many sheets there were")
             XCTAssertLessThanOrEqual(looks.max() ?? 0, 1, "\(posture): the sheet was on screen more than once (\(looks))")
             let kept = field.waitForExistence(timeout: 20)
-            try hinge.shot("1-book-sheet-kept-\(posture)")
+            try hinge.shot("1-book-sheet-kept-\(posture)" + (go > 1 ? "-go-\(go)" : ""))
             XCTAssertTrue(kept, "\(posture): the open sheet should survive the fold")
             XCTAssertEqual(kept ? field.value as? String : nil, typed, "\(posture): what was typed should survive the fold")
+            guard try hinge.appHasKeys("bot.ouro.hx.gallery") else {
+                // `duo-tour.yml` puts this line in the job's summary, so that a rise in how often is seen.
+                print("iOS kept the keys from the app after a fold: \(posture), go \(go) (#460)")
+                app.terminate()
+                try hinge.set(.open)
+                return false
+            }
             let focused = app.textFields.matching(NSPredicate(format: "identifier == 'fold.sheet.own.name' AND hasKeyboardFocus == true")).firstMatch
             XCTAssertTrue(focused.waitForExistence(timeout: 10), "\(posture): the field should still have the keyboard")
             focused.typeText(letter)
             typed = then
+            _ = ComponentClaimTests.waitUntil(5) { focused.value as? String == typed }
             XCTAssertEqual(focused.value as? String, typed, "\(posture): the caret should be where it was")
         }
         let book = self.posture(app)
@@ -204,6 +337,7 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "after the folds, the next sheet should open")
         app.terminate()
         try hinge.set(.open)
+        return true
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

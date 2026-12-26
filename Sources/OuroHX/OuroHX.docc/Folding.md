@@ -52,8 +52,12 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
 - ``SwiftUICore/View/ouroKeepsScroll(_:position:file:line:column:)`` keeps a scroll view's place by the marks above and below
   it, not by its offset, so it holds when a wider page wraps to fewer lines. It holds the same place while an iPad
   window is dragged wider. Give the scroll views of two layouts one name to hand a place from one to the other.
+  A pane that only one layout shows keeps its place until the ``SwiftUICore/View/ouroKeptPage(_:)`` or Ouro sheet it is in is left.
 - `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
   ``OuroTextField`` does this itself.
+  A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout would leave it
+  above the screen or below it, `.ouroKeepsScroll` scrolls just far enough to show it, unless it is in a lazy stack that
+  hasn't built it. Give each field on a page its own name.
 
 Both are for a layout taking over from another, which ``OuroFoldReader`` and size class tell. A layout chosen by anything
 else says so with ``SwiftUICore/View/ouroKeepsState(layout:)``: a page left and opened again starts at its top, with no keyboard.
@@ -75,6 +79,9 @@ follow the fold:
   sheet with its own detents. The sheet must be inside the ``OuroFoldReader`` for any of this: an app that works
   out the posture itself and only sets `\.ouroFoldPosture` to a book gets a system sheet across the fold, and the
   kit logs a fault that says so each time such a sheet opens. The same goes for a sheet of your own, below.
+- **A sheet on the shut Duo.** iOS keeps a strip clear down one side for the clock, for the sheet's whole height. A
+  sheet that opens below the clock lays its content out with the same margin on both sides; one tall enough to reach
+  the clock keeps clear of it, like a page. This covers `.ouroSheet` and `.ouroFoldSheet`, on iOS 27.1 or later.
 - **A sheet of your own.** `.ouroFoldSheet(isPresented:)` and `.ouroFoldSheet(item:)` take the place of SwiftUI's
   `.sheet` for a sheet with its own header and actions: a system sheet everywhere but in a book, where it rests on
   the page that opened it, at the page's height less 8 points above and below, on the theme's sheet surface (or the

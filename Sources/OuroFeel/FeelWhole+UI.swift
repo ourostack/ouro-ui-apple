@@ -1,6 +1,9 @@
 #if canImport(XCTest) && (os(iOS) || os(macOS) || os(visionOS))
 import CoreGraphics
 public import OuroFeelCore
+#if canImport(UIKit)
+import UIKit
+#endif
 import Vision
 public import XCTest
 
@@ -41,14 +44,32 @@ extension OuroFeel {
         return result
     }
 
-    /// The app's window as it is drawn now.
+    /// The app's window as it is drawn now, top up. A phone on its side hands over its pixels still in portrait, with a
+    /// note of which way is up that `cgImage` drops: unturned, no word on a wide phone could be read and every crop
+    /// missed.
     func picture() -> CGImage? {
         #if os(macOS)
         app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         #else
-        app.screenshot().image.cgImage
+        // On its side, XCTest's picture of the app has lost most of the screen (Drift Remote on an iPhone 17: 3 lines of
+        // Help read out of 14), while its picture of the whole screen has all of it. So an app that fills the screen is
+        // read from that one.
+        let screen = XCUIScreen.main.screenshot().image, frame = app.frame
+        if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
+            return Self.upright(screen)
+        }
+        return Self.upright(app.screenshot().image)
         #endif
     }
+
+    #if !os(macOS)
+    static func upright(_ image: UIImage) -> CGImage? {
+        guard image.imageOrientation != .up else { return image.cgImage }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = image.scale
+        return UIGraphicsImageRenderer(size: image.size, format: format).image { _ in image.draw(at: .zero) }.cgImage
+    }
+    #endif
 
     /// The lines of words in a picture of the app, each with its frame in the app's points; none when it can't be read,
     /// which the check reports as "could not check".

@@ -81,6 +81,15 @@ public enum OuroSheetMetrics {
         return detents == nil ? min(fitted, room) : room
     }
 
+    /// Whether a sheet `height` points tall lays its content out to both edges. On a shut iPhone Duo iOS keeps a strip
+    /// down one side for the clock, all the way down, so a sheet that opens below the clock sits off centre. It does when
+    /// the sides differ and nothing in `occlusions` (in the sheet's points) reaches the sheet; not when nobody can say
+    /// where the clock is.
+    public static func evensSides(_ insets: EdgeInsets, height: CGFloat, occlusions: [CGRect]?) -> Bool {
+        guard let occlusions, insets.leading != insets.trailing else { return false }
+        return !occlusions.contains { $0.minY < height && $0.maxY > 0 }
+    }
+
     /// The widest a sheet is on a book's page, in points; a wider page keeps it centred.
     public static let bookMaxWidth: CGFloat = 560
     /// The corner radius of a sheet on a book's page, in points (a continuous corner).
@@ -236,9 +245,6 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ouroFoldPosture) private var posture
     @Environment(\.ouroBookSheetHost) private var bookSheets
-    /// What is around the view the sheet is attached to, which a sheet on a book's page is given too, as a system
-    /// sheet is.
-    @Environment(\.self) private var environment
     @Environment(\.ouroKeptStates) private var kept
     @Environment(\.ouroKeptScope) private var outerScope
     /// The presentation, mirrored from `isPresented` so that under Reduce Motion it can change without animation.
@@ -259,12 +265,12 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     private func refreshBookSheet() {
         guard shown, onBookPage else { return }
         let item = bookSheet
-        var environment = self.environment
-        environment.ouroKeptScope = scope
+        let scope = self.scope
         item.close = close
         item.make = { page in
             AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
-                .environment(\.self, environment))
+                .environment(\.ouroKeptScope, scope)
+                .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
         Task { @MainActor in item.tick &+= 1 }
     }
@@ -285,6 +291,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let bookSheet = self.bookSheet
         let _ = bookSheet.onPage = onBookPage
         content
+            .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear { bookSheet.gone = false; shown = isPresented; if shown { kept?.hold(scope, bookSheet) }; placeBookSheet() }
             .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
@@ -476,6 +483,11 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     // At its full height when the whole sheet scrolls.
                     .scrollDisabled(wholeSheetScrolls)
                     .fixedSize(horizontal: false, vertical: wholeSheetScrolls)
+                    // With no actions under it, the body is drawn on down to the sheet's own bottom edge, as in Apple's
+                    // sheets: words being scrolled leave past the home indicator instead of being cut above a bare strip.
+                    // It still comes to rest above the indicator, and is still cut under the title.
+                    .scrollClipDisabled(Footer.self == EmptyView.self)
+                    .clipShape(OuroSheetBodyEdge(below: Footer.self == EmptyView.self ? restingBottom : 0))
                     // A sheet without detents fits its content: header, body and actions row, measured as laid out.
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in bodyHeight = h }
                 actionsRow
@@ -557,6 +569,14 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
+    }
+}
+
+/// Where a sheet's scrolling body is cut: at its own top and sides, and `below` its bottom.
+struct OuroSheetBodyEdge: Shape {
+    var below: CGFloat
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + max(0, below)))
     }
 }
 

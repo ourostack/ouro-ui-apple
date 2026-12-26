@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 import OuroFeelCore
 import Testing
@@ -46,6 +47,54 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!check(button).passed)
     }
 
+    /// A list's row whose frame reaches the screen's edge, with nothing drawn past its words, is not under the clock. Words
+    /// that run under it are, and so is a picture nobody could read.
+    @Test func aRowsEmptyEndUnderTheClockIsNotCovered() {
+        let chapter = CGRect(x: 20, y: 90, width: 440, height: 50), time = CGRect(x: 395, y: 85, width: 48, height: 18)
+        func blank(_ colour: (CGPoint) -> [UInt8]?) -> Bool {
+            FeelClear.nothingDrawn(of: chapter, under: clock.frame, parts: [time], colour: colour)
+        }
+        let white: [UInt8] = [255, 255, 255], ink: [UInt8] = [20, 20, 20]
+        #expect(blank { $0.x < 380 || time.contains($0) ? ink : white })
+        #expect(!blank { $0.x < 388 ? ink : white })
+        #expect(!blank { $0.x > 420 && $0.y > 120 ? ink : white })
+        #expect(!blank { _ in nil })
+        // A filled button is one flat colour too, and differs from the page above and below it.
+        #expect(!blank { chapter.contains($0) ? ink : white })
+        // iOS names the Wi-Fi symbol, not the battery's ring around it (Anyhoo's Contents, the iPhone Duo's cover, 2026-12-25).
+        let named = [CGRect(x: 399.7, y: 83, width: 37, height: 19.3), CGRect(x: 409, y: 123.3, width: 18.3, height: 13.3)]
+        func ringed(_ stray: CGRect = .null) -> Bool {
+            FeelClear.nothingDrawn(of: CGRect(x: 20, y: 87, width: 440, height: 50), under: CGRect(x: 399.7, y: 83, width: 37, height: 53.7), parts: named) {
+                let away = hypot($0.x - 418.2, $0.y - 130.5)
+                return (17...20.5).contains(away) || named[1].contains($0) || stray.contains($0) ? ink : white
+            }
+        }
+        #expect(ringed())
+        #expect(!ringed(CGRect(x: 380, y: 104, width: 40, height: 3)))
+        #expect(!ringed(CGRect(x: 380, y: 125, width: 15, height: 8)))
+        // Hidden whole behind the clock, with nothing drawn around it.
+        #expect(!FeelClear.nothingDrawn(of: time.insetBy(dx: 4, dy: 4), under: clock.frame, parts: [time]) { _ in white })
+    }
+
+    @Test func aTimeInThePictureIsAClock() {
+        for line in ["1:43", "13.05", "9:41 AM", " 12:00 ", "1:43 Chapter", "she rose 9:41 AM"] { #expect(FeelClear.holdsTime(line), "\(line)") }
+        for line in ["Chapter VII", "143", "at 1:43 she rose", "1:4", "42%"] { #expect(!FeelClear.holdsTime(line), "\(line)") }
+    }
+
+    /// A bar's edge is level; a sheet's round corner is lower the nearer the side it is read (Spoonjoy's Add a recipe on
+    /// the iPhone Duo's cover, 2026-12-24).
+    @Test func aSheetsRoundCornerIsNoBar() {
+        func down(_ edge: Int) -> [[UInt8]] { (0..<60).map { $0 < edge ? [200, 200, 195] : [253, 251, 245] } }
+        func passes(beside: [[UInt8]]) -> Bool {
+            var strip = FeelStrip(chrome: clock, top: 30, colours: down(18))
+            strip.beside = beside
+            return FeelClear.check(content: [row("Me", y: 200, width: 300)], chrome: [clock], strips: [strip], window: cover, pose: "closed").passed
+        }
+        #expect(!passes(beside: []))
+        #expect(!passes(beside: down(18)))
+        #expect(passes(beside: down(11)))
+    }
+
     @Test func rowsBesideTheRailAndTheClockPass() {
         let rows = [row("Me", y: 90, width: 360), row("Ethan", y: 500, width: 360)]
         #expect(FeelClear.check(content: rows, chrome: [clock, rail], window: cover, pose: "closed").passed)
@@ -65,6 +114,18 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.check(content: rows, chrome: bars, window: phone, pose: "portrait").passed)
         let fixed = [row("title", y: 20, width: 360, scroll: nil)]
         #expect(!FeelClear.check(content: fixed, chrome: bars, window: phone, pose: "portrait").passed)
+    }
+
+    /// Housesitter on the iPhone Duo's cover (run 51753967283, iOS 27.2): its bar fills everything beside the clock, 334 of
+    /// 466 pt, and the page scrolls out from under it.
+    @Test func aBarThatFillsTheRoomBesideTheClockRunsAcross() {
+        let ask = FeelChrome(kind: .floating, key: "Ask Housesitter", frame: CGRect(x: 24, y: 588, width: 334, height: 52))
+        #expect(FeelClear.check(content: [row("Studio", x: 56, y: 600, width: 270)], chrome: [clock, ask], window: cover, pose: "closed").passed)
+        #expect(!FeelClear.check(content: [row("fixed", x: 56, y: 600, width: 270, scroll: nil)], chrome: [clock, ask], window: cover, pose: "closed").passed)
+        // The same bar with no clock beside it leaves room it could have filled, and a shorter one covers a row for good.
+        #expect(!FeelClear.check(content: [row("Studio", x: 56, y: 600, width: 270)], chrome: [ask], window: cover, pose: "closed").passed)
+        let short = FeelChrome(kind: .floating, key: "Add", frame: CGRect(x: 24, y: 588, width: 280, height: 52))
+        #expect(!FeelClear.check(content: [row("Studio", x: 56, y: 600, width: 270)], chrome: [clock, short], window: cover, pose: "closed").passed)
     }
 
     /// Spoonjoy's Search tab on an iPhone 17e with the keyboard up (2026-12-23): results scroll behind the field and its Close.
@@ -230,6 +291,21 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelWhole.check([name], labels: ["Ethan"], lines: read("Ethan"), window: phone, pose: "p").passed)
         #expect(FeelWhole.check([name], labels: ["Loading…"], lines: read("Loading..."), window: phone, pose: "p").passed)
         #expect(FeelWhole.check([name], labels: ["Ethan"], lines: read("Warming up…", y: 300), window: phone, pose: "p").passed)
+    }
+
+    /// Housesitter run 51753967283: the last line of a message, scrolled half under the edge of its list, was taken for dots.
+    @Test func aLineCutByTheEdgeOfItsListIsNotCutShort() {
+        let list = CGRect(x: 0, y: 140, width: 390, height: 572)
+        func check(_ frame: CGRect, lineAt y: CGFloat, in scroll: CGRect?) -> FeelResult {
+            FeelWhole.check([FeelElement(key: "message", type: "text", frame: frame, scroll: scroll)], labels: ["turn it on, or read how."],
+                            lines: [FeelReadLine(text: "....", frame: CGRect(x: 58, y: y, width: 30, height: 8))], window: phone, pose: "p")
+        }
+        let pastTheEnd = CGRect(x: 58, y: 616, width: 272, height: 108), pastTheTop = CGRect(x: 58, y: 100, width: 272, height: 108)
+        #expect(check(pastTheEnd, lineAt: 704, in: list).passed)
+        #expect(check(pastTheTop, lineAt: 140, in: list).passed)
+        #expect(!check(pastTheEnd, lineAt: 680, in: list).passed, "a line clear of the edge is still judged")
+        #expect(!check(CGRect(x: 58, y: 616, width: 272, height: 96), lineAt: 704, in: list).passed, "the whole text is in view")
+        #expect(!check(pastTheEnd, lineAt: 704, in: nil).passed, "nothing scrolls")
     }
 
     @Test func anUnreadPictureNeverPasses() {

@@ -60,9 +60,10 @@ struct SettingsScreen: View {
 | `Sidebar` | ``OuroSidebar`` | The column of links down the side of an app, in sections, the current page marked with a fill and a bar at the start edge (distinct from hover and press), badges read after the label ("Inbox, 12"), one level of nested items, and a collapse to a rail of icons. 44 points to touch; VoiceOver hears "Current page". |
 | `ConversationList` | ``OuroConversationList`` | Conversations to choose from: avatar, title, time and a line of the latest message, an unread dot and bold title, a draft, sections that open and close, the open row marked. Up, Down, Home and End move between rows. VoiceOver hears "Ana Lind, unread, 9:41 AM, Lunch?". |
 | `Message` | ``OuroMessage`` | One message: the person's own at the end in the primary colour, a reply at the start on the page with its avatar, a centred system note. `streaming` pulses three dots (a still ellipsis under Reduce Motion); `.pending` shows a clock once a send takes a second, `.failed` says "Not sent" with Retry, Edit and Delete, `.unconfirmed` says it may not have been sent, with no Retry; text and edges land on whole pixels; mirrors in right-to-left. |
-| `MessageList` | ``OuroMessageList`` | A labelled, scrolling conversation that opens at the newest message, follows new text while the reader is at the end, and otherwise shows "Jump to latest". Sending shows your own message when `sent` has its ID. `announcement` is read once, politely. |
-| `Composer` | ``OuroComposer`` | A message box that grows from one line, in one frame with one focus ring inside it. Return sends, Shift+Return starts a line (or Command+Return sends); Send becomes Stop while a reply is written; `sendDisabledReason` says why sending is off; slots for actions and attachments. |
+| `MessageList` | ``OuroMessageList`` | A labelled, scrolling conversation that opens at the newest message, follows new text while the reader is at the end, and otherwise shows "Jump to latest" in a row of its own under the messages. Scrolling puts the keyboard away, and opening it keeps the end in view. Sending shows your own message when `sent` has its ID. `announcement` is read once, politely. |
+| `Composer` | ``OuroComposer`` | A message box that grows from one line, in one frame with one focus ring inside it. Return sends, Shift+Return starts a line (or Command+Return sends); Send becomes Stop while a reply is written; `sendDisabledReason` says why sending is off; slots for actions and attachments. On iPhone and iPad, "Hide keyboard" shows while you type. |
 | `ReactionBar` | ``OuroReactionBar`` | Reaction pills with counts, the person's own tinted and selected, quick reactions and "Add reaction". A toggle to VoiceOver ("Like, 3"), a selection tick and "Added Like" announced; read-only without `onReact`. |
+| `Markdown` | ``OuroMarkdown`` | An agent's reply written in Markdown: headings, lists, quotes, tables, code with Copy, bold, italic, strikethrough and links to web and mail addresses only. HTML shows as text and images as links. Web's `streaming` and `onLinkClick` have no counterpart: use SwiftUI's `openURL` for links. |
 | `Table` | ``OuroTable`` | A caption, column headers and rows that scroll sideways in their own region. A sortable header sorts ascending then reverses, and says "Sorted ascending" to VoiceOver; numbers sort as numbers; `striped`, `dense`, `hideCaption`. |
 | `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and it is modal to VoiceOver. Fades and grows over `slow`; only fades under Reduce Motion. |
 | `ConfirmDialog` | ``OuroConfirmDialog`` | A question that names its action, with Cancel focused first, presented with `.ouroConfirmDialog`. An outside press does not close it; `onConfirm` may be async, showing progress, closing on success and staying open on failure; a destructive `tone` warns with a haptic. |
@@ -138,6 +139,9 @@ What the components don't do for you, and how to match them:
 - **Disabled buttons** all look the same: a muted chip with an outline and a label that still reads at the target,
   not web's half opacity, which Xcode's audit fails. SwiftUI tells VoiceOver they are dimmed. A `loading` button is
   disabled too but keeps its tone: it is busy, not unavailable.
+- **Plain buttons** are only words, on the page's margin. The shade of a press and the disabled chip reach 8 points
+  past them on each side and move nothing, so leave that much beside one and 20 between two. With `fullWidth` that
+  room is inside.
 - **Auditing.** In a UI test, `OuroHXTesting`'s `ouroAccessibilityAudit()` runs Xcode's audit and excuses only the
   "Text clipped" it reports inside a sheet that iOS draws at 96% (``OuroSheetMetrics/drawnScale``), a sheet below
   full height on iOS 26 and later, which it recognises by its close button being drawn small. That leaves real
@@ -334,6 +338,8 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroReaction``
 - ``OuroReactionBarPalette``
 - ``OuroReactionBarMetrics``
+- ``OuroMarkdown``
+- ``OuroMarkdownPalette``
 - ``OuroTable``
 - ``OuroTableColumn``
 - ``OuroTableSort``

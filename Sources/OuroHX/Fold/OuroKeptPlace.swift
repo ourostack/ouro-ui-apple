@@ -1,4 +1,5 @@
 public import SwiftUI
+import Synchronization
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -72,11 +73,15 @@ extension View {
 final class OuroKeptPlaces {
     /// How long after a swap the new layout's views may still come: a sheet has to close and rise again.
     static let moment: Duration = .seconds(5)
+    /// A field that lost the focus this recently lost it to the change of layout.
+    static let lapse: Duration = .milliseconds(500)
 
     struct Focus {
         let name: String
         var value: AnyHashable
         let holder: ObjectIdentifier
+        /// When the holder got it.
+        let since: ContinuousClock.Instant
         /// When it was lost; nil while the field has it.
         var lost: ContinuousClock.Instant?
     }
@@ -95,31 +100,36 @@ final class OuroKeptPlaces {
     var caret: NSRange?
     /// Until then, a field that begins editing is one put back: give it `caret`.
     var returnsCaretUntil: ContinuousClock.Instant?
+    /// The field about to be given it. If the layout is swapped again first, `caret` stays as it was.
+    private var caretGoesTo: ObjectIdentifier?
     private var seats: [String: OuroKeptSeat] = [:]
     /// Each scroll view's place, by its name.
     var scrolls: [String: OuroScrollPlace] = [:]
 
     /// The app gives its pages another layout now. Opening a Duo does so more than once, over some seconds: what is still
     /// on its way to the last layout goes on to this one.
-    func swap(at now: ContinuousClock.Instant = .now) {
+    func swap(at now: ContinuousClock.Instant = .responsive) {
+        OuroResponsiveTime.follow()
         for seat in seats.values where seat.holder != nil && (seat.dropped == nil || seat.isSwapping(now)) { seat.swapped = now }
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }
         lastSwap = now
         guard givenBack < Self.mostGivenBack else { return returning = nil }
+        if let away = putAway, away.duration(to: now) >= Self.lapse { returning = nil }
         if let on = returning, now < on.until {
             returning = (focus.flatMap { $0.name == on.focus.name && $0.lost == nil ? $0 : nil } ?? on.focus, now + Self.moment)
             return
         }
         guard let focus, fields[focus.name, default: []].count < 2 else { return }
         // A keyboard may go just before the size changes; one the person put away earlier stays away.
-        if focus.lost.map({ $0.duration(to: now) < .milliseconds(500) }) ?? true { returning = (focus, now + Self.moment) }
+        if focus.lost.map({ $0.duration(to: now) < Self.lapse }) ?? true { returning = (focus, now + Self.moment) }
     }
 
-    /// Takes over `name` for a view that has just come.
-    func take(_ name: String, at now: ContinuousClock.Instant = .now) -> OuroKeptLease {
+    /// Takes over `name` for a view that has just come. One in a page (``SwiftUICore/View/ouroKeptPage(_:)``) that the next
+    /// layout doesn't show keeps the name until the page is left.
+    func take(_ name: String, inAPage: Bool = false, at now: ContinuousClock.Instant = .responsive) -> OuroKeptLease {
         let seat = seats[name] ?? OuroKeptSeat()
         seats[name] = seat
-        return OuroKeptLease(seat, at: now)
+        return OuroKeptLease(seat, inAPage: inAPage, at: now)
     }
 
     /// Forgets the places in a page that was left.
@@ -128,92 +138,197 @@ final class OuroKeptPlaces {
         seats = seats.filter { !$0.key.hasPrefix(scope) }
     }
 
-    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool) {
+    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool, at now: ContinuousClock.Instant = .responsive) {
         if isShown { fields[name, default: []].insert(holder) } else { fields[name]?.remove(holder) }
         if fields[name]?.isEmpty == true { fields[name] = nil }
+        settle(at: now)
+    }
+
+    /// When the person put away the keyboard of a field that got the focus back: one that goes on being there without it.
+    /// A sheet on its way out can take the keyboard with it as it goes, but only in the first second.
+    private var putAway: ContinuousClock.Instant? {
+        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder, let lost = focus.lost,
+              focus.since.duration(to: lost) >= .seconds(1), fields[focus.name]?.contains(focus.holder) == true else { return nil }
+        return lost
+    }
+
+    /// The new field has the focus for good a second after it is the last of its name: SwiftUI can build a page more than
+    /// once, and the copy that got the focus may go.
+    private func settle(at now: ContinuousClock.Instant) {
+        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder,
+              fields[focus.name, default: []].subtracting([focus.holder]).isEmpty else { return }
+        if focus.lost == nil { returning = (on.focus, min(on.until, now + .seconds(1))) } else if putAway != nil { returning = nil }
     }
 
     /// `value` is nil when the field lost its focus. A view that no longer holds the focus has no say: it is on its way out.
-    func focusMoved(_ name: String, to value: AnyHashable?, holder: ObjectIdentifier, at now: ContinuousClock.Instant = .now) {
+    func focusMoved(_ name: String, to value: AnyHashable?, holder: ObjectIdentifier, at now: ContinuousClock.Instant = .responsive) {
         if let value {
-            focus = Focus(name: name, value: value, holder: holder)
-            // A sheet on its way out can take the keyboard with it as it goes, so the new field has it for good a second later.
-            if var on = returning, on.focus.name == name, on.focus.holder != holder {
+            let had = focus.flatMap { $0.name == name && $0.holder == holder ? $0 : nil }
+            focus = Focus(name: name, value: value, holder: holder, since: had.flatMap { $0.lost == nil ? $0.since : nil } ?? now)
+            if var on = returning, now < on.until, on.focus.name == name, on.focus.holder != holder {
                 // One name can stand for a page's fields: the person may have gone on to the next.
                 on.focus.value = value
-                returning = (on.focus, min(on.until, now + .seconds(1)))
-                givenBack += 1
+                if had == nil { on.until = now + Self.moment }
+                if had?.lost != nil || had == nil { givenBack += 1 }
+                returning = on
+                settle(at: now)
             } else {
                 returning = nil
             }
         } else if focus?.holder == holder, focus?.name == name, focus?.lost == nil {
+            OuroResponsiveTime.follow()
             focus?.lost = now
+            settle(at: now)
         }
     }
 
     /// Whether a field that has just come may be the one that had focus when the layout was swapped.
-    func mayReturn(_ name: String, at now: ContinuousClock.Instant = .now) -> Bool { returning.map { $0.focus.name == name && now < $0.until } ?? false }
+    func mayReturn(_ name: String, at now: ContinuousClock.Instant = .responsive) -> Bool { returning.map { $0.focus.name == name && now < $0.until } ?? false }
 
     /// The value to focus, once the field that had it has gone and only one of its name is there.
-    func focusToReturn(_ name: String, at now: ContinuousClock.Instant = .now) -> AnyHashable? {
-        guard mayReturn(name, at: now), let focus = returning?.focus, let shown = fields[name], shown.count == 1, !shown.contains(focus.holder) else { return nil }
+    func focusToReturn(_ name: String, at now: ContinuousClock.Instant = .responsive) -> AnyHashable? {
+        guard mayReturn(name, at: now), givenBack < Self.mostGivenBack, let focus = returning?.focus, let shown = fields[name], shown.count == 1, !shown.contains(focus.holder) else { return nil }
         return focus.value
     }
+}
+
+/// Time in which the app answers. The limits here tell a new layout from a page left and opened again, which takes a tap,
+/// and a slow device can be seconds building a layout, answering none. So while a limit may be running, the main thread's
+/// stalls count for a tenth of a second each. A device that stalls all the time has longer limits for it.
+struct OuroResponsiveTime {
+    static let longestStall: Duration = .milliseconds(100)
+    /// Longer than this the app was suspended rather than busy, and all of it counts.
+    static let suspended: Duration = .seconds(30)
+    private static let shared = Mutex(OuroResponsiveTime(at: .now))
+
+    private var real: ContinuousClock.Instant
+    private var counted: ContinuousClock.Instant
+    /// When every limit will have run out; nil once they have.
+    private(set) var until: ContinuousClock.Instant?
+
+    init(at now: ContinuousClock.Instant) { (real, counted) = (now, now) }
+
+    func now(at now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        let since = real.duration(to: now)
+        return counted + (until == nil || since > Self.suspended ? since : min(since, Self.longestStall))
+    }
+
+    mutating func tick(at now: ContinuousClock.Instant) {
+        (counted, real) = (self.now(at: now), now)
+        if let until, counted >= until { self.until = nil }
+    }
+
+    /// Whether it was following already.
+    mutating func follow(from now: ContinuousClock.Instant) -> Bool {
+        let wasFollowing = until != nil
+        (counted, real) = (self.now(at: now), now)
+        until = counted + OuroScrollKeeper.patience + OuroKeptPlaces.moment
+        return wasFollowing
+    }
+
+    static var now: ContinuousClock.Instant { shared.withLock { $0.now(at: .now) } }
+
+    /// Call as a limit starts.
+    static func follow() {
+        guard !shared.withLock({ $0.follow(from: .now) }) else { return }
+        Task { @MainActor in
+            while shared.withLock({ $0.until }) != nil {
+                try? await Task.sleep(for: .milliseconds(50))
+                shared.withLock { $0.tick(at: .now) }
+            }
+        }
+    }
+}
+
+extension ContinuousClock.Instant {
+    static var responsive: Self { OuroResponsiveTime.now }
 }
 
 /// Who has a name now, and what became of them.
 private final class OuroKeptSeat {
     var holder: ObjectIdentifier?
+    /// This visit's views that are on screen. SwiftUI can build a page twice, show the first and drop the second, which
+    /// had the name. The first has it again then, or once it appears.
+    var onScreen: [ObjectIdentifier] = []
     /// Counts the times the page was opened: each has its own state.
     var visit = 0
     /// When the view was last on screen; nil while it is.
     var hidden: ContinuousClock.Instant?
+    /// Went off screen with the layout, so the person didn't close it.
+    var hiddenByASwap = false
     /// When SwiftUI dropped the view's state, which for a page that was left can be as late as its next update.
     var dropped: ContinuousClock.Instant?
     /// When the layout was last swapped with the view there, until another takes its place.
     var swapped: ContinuousClock.Instant?
-    /// Under another page when the layout was swapped, and dropped with it: built again when the person goes back to it.
+    /// Dropped with the layout while under another page, or as a pane of a page that the next layout shows without it:
+    /// built again when the person goes back to it.
     var wentInASwap = false
 
     func isSwapping(_ now: ContinuousClock.Instant) -> Bool { swapped.map { $0.duration(to: now) < OuroKeptPlaces.moment } ?? false }
 }
 
-/// One view's hold on a name, until another view takes it.
+/// One view's hold on a name, until another view takes it; it can come back.
 final class OuroKeptLease {
     private let seat: OuroKeptSeat
     /// Whether the view takes the place of one in the layout before.
     let replaces: Bool
     let visit: Int
-    /// Run once the view has gone and nothing can take its place any more.
+    /// Run once the view that has the name has gone, outside a swap, with no other of its page on screen.
     var whenLeft: () -> Void = {}
+    private let inAPage: Bool
     private var isDropped = false
     var isCurrent: Bool { seat.holder == ObjectIdentifier(self) }
     var isShown: Bool { isCurrent && seat.hidden == nil }
 
-    fileprivate init(_ seat: OuroKeptSeat, at now: ContinuousClock.Instant) {
+    fileprivate init(_ seat: OuroKeptSeat, inAPage: Bool, at now: ContinuousClock.Instant) {
         self.seat = seat
+        self.inAPage = inAPage
         replaces = seat.isSwapping(now) || seat.wentInASwap
         if !replaces { seat.visit += 1 }
         visit = seat.visit
+        seat.hiddenByASwap = false
         // Under another page it stays hidden, until it appears.
-        if !replaces { seat.hidden = nil }
+        if !replaces { (seat.hidden, seat.onScreen) = (nil, []) }
+        // SwiftUI may build a page twice as it changes the layout, so not nil at once.
+        let last = seat.wentInASwap ? now : seat.swapped ?? now
+        seat.swapped = replaces ? min(last, now - OuroKeptPlaces.moment + .seconds(1)) : nil
         seat.dropped = nil
         seat.wentInASwap = false
-        // SwiftUI may build a page twice as it changes the layout, so not nil at once.
-        seat.swapped = replaces ? min(seat.swapped ?? now, now - OuroKeptPlaces.moment + .seconds(1)) : nil
         seat.holder = ObjectIdentifier(self)
     }
 
-    func shows(_ shows: Bool, at now: ContinuousClock.Instant = .now) { if isCurrent { seat.hidden = shows ? nil : seat.hidden ?? now } }
+    func shows(_ shows: Bool, at now: ContinuousClock.Instant = .responsive) {
+        guard seat.visit == visit else { return }
+        let me = ObjectIdentifier(self)
+        seat.onScreen.removeAll { $0 == me }
+        if shows {
+            seat.onScreen.append(me)
+            if seat.dropped != nil { giveName(to: me) }
+        }
+        guard isCurrent else { return }
+        if shows {
+            (seat.hidden, seat.hiddenByASwap) = (nil, false)
+        } else if seat.hidden == nil {
+            seat.hidden = now
+            // A layout takes it at once; a person needs longer to close it.
+            seat.hiddenByASwap = seat.swapped.map { $0.duration(to: now) < .seconds(1) } ?? false
+        }
+    }
 
-    func drop(at now: ContinuousClock.Instant = .now) {
+    private func giveName(to view: ObjectIdentifier) {
+        (seat.holder, seat.hidden, seat.hiddenByASwap, seat.dropped, seat.wentInASwap) = (view, nil, false, nil, false)
+    }
+
+    func drop(at now: ContinuousClock.Instant = .responsive) {
         guard !isDropped else { return }
         isDropped = true
         let inASwap = seat.isSwapping(now)
+        shows(false, at: now)
         if isCurrent {
-            shows(false, at: now)
+            if let other = seat.onScreen.last { return giveName(to: other) }
             seat.dropped = now
-            if inASwap, let hidden = seat.hidden, let swapped = seat.swapped { seat.wentInASwap = hidden < swapped }
+            let wasUnder = inASwap && seat.hidden.flatMap { hidden in seat.swapped.map { hidden < $0 } } == true
+            seat.wentInASwap = wasUnder || (inAPage && seat.hiddenByASwap)
         }
         if isCurrent ? !inASwap : seat.visit != visit { whenLeft() }
     }
@@ -292,6 +407,8 @@ struct OuroScrollPlace: Equatable {
     var toNext: CGFloat
     /// How far down the whole page, for a layout that hasn't built the mark (a lazy stack).
     var overall: CGFloat
+    /// The field being typed in, when all of it was on screen: it stays in view.
+    var field: String?
 
     /// Where a page's top, end and marks are, in one coordinate space.
     struct Page: Equatable {
@@ -334,10 +451,13 @@ struct OuroScrollPlace: Equatable {
     private var isShown = false
     private var save: (OuroScrollPlace) -> Void = { _ in }
     private var place: OuroScrollPlace?
-    /// In the scroll view's own space, so everything moves as it scrolls.
+    /// Everything moves as it scrolls. For the page, 0 is the top of what a person sees; for its fields and marks, the scroll view's own (`space`).
     private var page: OuroScrollPlace.Page?
-    /// The top of what a person sees, under the bars.
-    private var line: CGFloat = 0
+    /// What covers the scroll view: its bars and margins, and the part of them that `space` already leaves out.
+    private var insets = EdgeInsets()
+    private var safeArea = EdgeInsets()
+    private var fields: [ObjectIdentifier: Field] = [:]
+    private var typedIn: (field: ObjectIdentifier, lost: ContinuousClock.Instant?)?
     private var marks: [AnyHashable: CGFloat] = [:]
     private var widths: [Source: CGFloat] = [:]
     private var returnsUntil: ContinuousClock.Instant?
@@ -345,27 +465,54 @@ struct OuroScrollPlace: Equatable {
     /// The page's length when its place was past its end: until it grows, there is nowhere further to go.
     private var tooShort: CGFloat?
     private var isFollowing = false
+    /// How far back up from the place (`from`, on the page) the field was, once the page was there. Not worked out before: a
+    /// field in a pinned header stays where it is, and going back up for that one would undo the place.
+    private var back: (from: CGFloat, by: CGFloat)?
+    /// Once for each new width: in a lazy stack, going up can take away the mark the place is measured from.
+    private var mayGoBack = true
 
     enum Source { case page, mark }
-    /// How long a page may take to grow long enough for its place, unless the person scrolls first.
-    static let patience: Duration = .seconds(10)
 
-    func hold(_ name: String, in places: OuroKeptPlaces) {
+    /// Where a field is, and how much of the scroll view shows, between the bars and above the keyboard.
+    struct Field: Equatable {
+        var name: String
+        var top, end, room: CGFloat
+        /// The top of the innermost scroll view it is in: this one, or one on the page.
+        var inner: CGFloat
+        var shows: Bool { top >= -1 && end <= room + 1 }
+        /// Above what shows, and there if the page scrolls back up: one in a scroll view of its own may be hidden by that.
+        var isAbove: Bool { top < -1 && end < room && abs(inner) <= 1 }
+
+        func under(_ top: CGFloat, over bottom: CGFloat) -> Field { .init(name: name, top: self.top - top, end: end - top, room: room - top - bottom, inner: inner - top) }
+    }
+
+    /// The name of the scroll view's coordinate space.
+    var space: ObjectIdentifier { .init(self) }
+    /// How long a page may take to grow long enough for its place, unless the person scrolls first.
+    nonisolated static let patience: Duration = .seconds(10)
+
+    func hold(_ name: String, inAPage: Bool, in places: OuroKeptPlaces) {
         lease?.drop()
-        let lease = places.take(name)
+        let lease = places.take(name, inAPage: inAPage)
         if isShown { lease.shows(true) }
         self.lease = lease
         place = lease.replaces ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
-        returnsUntil = place == nil ? nil : .now + Self.patience
+        returnsUntil = place == nil ? nil : .responsive + Self.patience
+        (back, mayGoBack) = (nil, true)
         follow()
     }
 
-    func pageMoved(top: CGFloat, end: CGFloat, line: CGFloat, width: CGFloat, isAtEnd: Bool) {
+    func pageMoved(top: CGFloat, end: CGFloat, insets: EdgeInsets, width: CGFloat, isAtEnd: Bool) {
+        self.insets = insets
         self.isAtEnd = isAtEnd
         page = .init(top: top, end: end)
-        self.line = line
         measured(width, by: .page)
+    }
+
+    func safeAreaMoved(_ insets: EdgeInsets) {
+        safeArea = insets
+        follow()
     }
 
     func markMoved(_ id: AnyHashable, to y: CGFloat, width: CGFloat) {
@@ -374,6 +521,44 @@ struct OuroScrollPlace: Equatable {
     }
 
     func markGone(_ id: AnyHashable) { marks[id] = nil }
+
+    func fieldMoved(_ holder: ObjectIdentifier, to field: Field) {
+        fields[holder] = field
+        follow()
+    }
+
+    func fieldGone(_ holder: ObjectIdentifier) { fields[holder] = nil }
+
+    /// A field loses the focus as its layout goes, or as the keyboard falls just before, so it still counts for half a second.
+    func fieldFocused(_ holder: ObjectIdentifier, _ isFocused: Bool, at now: ContinuousClock.Instant = .responsive) {
+        if isFocused {
+            typedIn = (holder, nil)
+            follow()
+        } else if typedIn?.field == holder, typedIn?.lost == nil {
+            OuroResponsiveTime.follow()
+            typedIn?.lost = now
+            Task {
+                while let lost = typedIn?.lost, lost.duration(to: .responsive) < OuroKeptPlaces.lapse { try? await Task.sleep(for: .milliseconds(50)) }
+                guard typedIn?.lost != nil else { return }
+                typedIn = nil
+                follow()
+            }
+        }
+    }
+
+    /// What covers `space` itself, such as a margin that makes room for something floating over the page.
+    private var covered: (top: CGFloat, bottom: CGFloat) { (insets.top - safeArea.top, insets.bottom - safeArea.bottom) }
+
+    private func named(_ name: String?) -> Field? {
+        let all = fields.values.filter { $0.name == name }
+        return all.count == 1 ? all[0].under(covered.top, over: covered.bottom) : nil
+    }
+
+    /// How much further to scroll than `off` for the field that was being typed in to show, without hiding its top.
+    private func further(than off: CGFloat, for name: String?) -> CGFloat {
+        guard let field = named(name) else { return 0 }
+        return max(0, min(field.end - off - field.room, field.top - off))
+    }
 
     func shows(_ shows: Bool) {
         isShown = shows
@@ -384,7 +569,11 @@ struct OuroScrollPlace: Equatable {
 
     /// At a new width the text wraps anew under an offset that stays: go back to the place rather than save where it slid to.
     private func measured(_ width: CGFloat, by source: Source) {
-        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 { returnsUntil = .now + Self.patience }
+        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 || place.field != nil {
+            OuroResponsiveTime.follow()
+            returnsUntil = .responsive + Self.patience
+            (back, mayGoBack) = (nil, true)
+        }
         follow()
     }
 
@@ -400,13 +589,19 @@ struct OuroScrollPlace: Equatable {
 
     private func followNow() {
         guard var page, let lease else { return }
-        page.marks = marks
-        if let until = returnsUntil, let place, ContinuousClock.now < until {
-            let off = place.y(on: page) - line
+        page.marks = marks.mapValues { [top = covered.top] in $0 - top }
+        if let until = returnsUntil, let place, .responsive < until {
+            var off = place.y(on: page)
+            let from = off - page.top
+            if let back, abs(back.from - from) > 1 { self.back = nil }
+            off += back?.by ?? further(than: off, for: place.field)
             let length = page.end - page.top
-            if abs(off) <= 1 {
+            if abs(off) <= 1, mayGoBack, let field = named(place.field), field.isAbove {
+                (back, mayGoBack) = ((from, field.top), false)
+                follow()
+            } else if abs(off) <= 1 {
                 // There. What is still settling moves it for a moment more.
-                returnsUntil = min(until, .now + .seconds(1))
+                returnsUntil = min(until, .responsive + .seconds(1))
             } else if off > 0, isAtEnd {
                 tooShort = length
             } else if tooShort == length {
@@ -414,11 +609,12 @@ struct OuroScrollPlace: Equatable {
                 returnsUntil = nil
             } else {
                 tooShort = nil
-                scroll(line - page.top + off)
+                scroll(off - page.top)
             }
         } else if lease.isShown {
-            returnsUntil = nil
-            let now = OuroScrollPlace(at: line, on: page)
+            (returnsUntil, back, mayGoBack) = (nil, nil, true)
+            var now = OuroScrollPlace(at: 0, on: page)
+            if let field = named(typedIn.flatMap { fields[$0.field]?.name }), field.shows { now.field = field.name }
             place = now
             save(now)
         }
@@ -435,23 +631,26 @@ private struct OuroKeepsScroll: ViewModifier {
     @State private var own = OuroKeptPlaces()
     @State private var ownPosition = ScrollPosition()
 
-    private struct Extent: Equatable { var top, end, line, width: CGFloat; var isAtEnd: Bool }
+    private struct Extent: Equatable { var top, end, width: CGFloat; var insets: EdgeInsets; var isAtEnd: Bool }
 
     func body(content: Content) -> some View {
         content
             .environment(\.ouroScrollKeeper, keeper)
+            .coordinateSpace(.named(keeper.space))
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { keeper.safeAreaMoved($0) }
             .scrollPosition(position ?? $ownPosition)
             .onScrollGeometryChange(for: Extent.self) {
-                Extent(top: -$0.contentOffset.y, end: $0.contentSize.height - $0.contentOffset.y, line: $0.contentInsets.top, width: $0.containerSize.width,
-                       isAtEnd: $0.bounds.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1)
+                let top = -$0.contentOffset.y - $0.contentInsets.top
+                return Extent(top: top, end: top + $0.contentSize.height, width: $0.containerSize.width, insets: $0.contentInsets,
+                              isAtEnd: $0.visibleRect.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1)
             } action: { _, now in
-                keeper.pageMoved(top: now.top, end: now.end, line: now.line, width: now.width, isAtEnd: now.isAtEnd)
+                keeper.pageMoved(top: now.top, end: now.end, insets: now.insets, width: now.width, isAtEnd: now.isAtEnd)
             }
             .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { keeper.personScrolls() } }
             .onChange(of: scope + name, initial: true) { _, key in
                 let position = position ?? $ownPosition
                 keeper.scroll = { position.wrappedValue.scrollTo(y: $0) }
-                keeper.hold(key, in: states?.places ?? own)
+                keeper.hold(key, inAPage: !scope.isEmpty, in: states?.places ?? own)
             }
             .onAppear { keeper.shows(true) }
             .onDisappear { keeper.shows(false) }
@@ -466,9 +665,9 @@ private struct OuroScrollMark: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: Spot?.self) { proxy in
-                // The scroll view's bounds in this view's own space.
-                proxy.bounds(of: .scrollView(axis: .vertical)).map { Spot(y: -$0.minY, width: $0.width) }
+            .onGeometryChange(for: Spot?.self) { [space = keeper?.space] proxy in
+                // The scroll view's bounds in this view's own space; none in a sheet the page opened.
+                space.flatMap { proxy.bounds(of: .named($0)) }.map { Spot(y: -$0.minY, width: $0.width) }
             } action: { spot in
                 if let spot { keeper?.markMoved(id, to: spot.y, width: spot.width) }
             }
@@ -489,9 +688,10 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     let name: String
     @Environment(\.ouroKeptStates) private var states
     @Environment(\.ouroKeptScope) private var scope
+    @Environment(\.ouroScrollKeeper) private var keeper
     @State private var holder = Holder()
 
-    private final class Holder {}
+    private final class Holder { var spot: OuroScrollKeeper.Field? }
 
     init(focus: FocusState<Value>.Binding, idle: Value, name: String) {
         _focus = focus
@@ -500,15 +700,33 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     }
 
     private func moved(to value: Value) {
+        keeper?.fieldFocused(ObjectIdentifier(holder), value != idle)
         states?.places.focusMoved(scope + name, to: value == idle ? nil : AnyHashable(value), holder: ObjectIdentifier(holder))
+    }
+
+    /// Not for a page whose fields share one focus: which of them has it is not known.
+    private func tellKeeper() {
+        if Value.self == Bool.self, let spot = holder.spot { keeper?.fieldMoved(ObjectIdentifier(holder), to: spot) }
     }
 
     func body(content: Content) -> some View {
         content
+            .onGeometryChange(for: OuroScrollKeeper.Field?.self) { [space = keeper?.space, name] proxy in
+                space.flatMap { proxy.bounds(of: .named($0)) }.map {
+                    .init(name: name, top: -$0.minY, end: proxy.size.height - $0.minY, room: $0.height, inner: (proxy.bounds(of: .scrollView)?.minY ?? $0.minY) - $0.minY)
+                }
+            } action: { spot in
+                holder.spot = spot
+                tellKeeper()
+            }
             .onChange(of: focus) { _, now in moved(to: now) }
-            .onAppear { states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true) }
+            .onAppear {
+                tellKeeper()
+                states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true)
+            }
             .onDisappear {
                 moved(to: idle)
+                keeper?.fieldGone(ObjectIdentifier(holder))
                 states?.places.field(scope + name, ObjectIdentifier(holder), isShown: false)
             }
             .task {
@@ -517,7 +735,8 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
                 // sheet's isn't until it has risen.
                 while places.mayReturn(scope + name), !Task.isCancelled {
                     if let value = places.focusToReturn(scope + name)?.base as? Value, focus != value {
-                        places.returnsCaretUntil = .now + .seconds(1)
+                        // On a Duo being shut, the field began editing 1.6 seconds after this.
+                        places.returnsCaretUntil = .responsive + OuroKeptPlaces.moment
                         focus = value
                     }
                     try? await Task.sleep(for: .milliseconds(50))
@@ -552,15 +771,17 @@ extension View {
 #if os(iOS) || os(visionOS)
 extension OuroKeptPlaces {
     @MainActor func ended(_ field: Any?) {
-        guard let field = field as? any UITextInput, let range = field.selectedTextRange else { return }
+        guard let field = field as? any UITextInput, caretGoesTo != ObjectIdentifier(field), let range = field.selectedTextRange else { return }
         caret = NSRange(location: field.offset(from: field.beginningOfDocument, to: range.start), length: field.offset(from: range.start, to: range.end))
     }
 
     @MainActor func began(_ field: Any?) {
-        guard let until = returnsCaretUntil, .now < until, let caret, let field = field as? any UITextInput else { return }
+        guard let until = returnsCaretUntil, .responsive < until, let caret, let field = field as? any UITextInput else { return }
         returnsCaretUntil = nil
+        caretGoesTo = ObjectIdentifier(field)
         // SwiftUI puts the caret at the end as the field begins; this comes after.
         Task { @MainActor in
+            caretGoesTo = nil
             guard let start = field.position(from: field.beginningOfDocument, offset: caret.location),
                   let end = field.position(from: start, offset: caret.length) else { return }
             field.selectedTextRange = field.textRange(from: start, to: end)

@@ -114,6 +114,29 @@ private func scratch() throws -> URL {
         #expect(OuroDuoRequests.defaultVariable == "OURO_DUO_POSTURE_DIR")
     }
 
+    @Test("The log's last route says whether the app gets the keys after a fold (#460)")
+    func keysRoute() {
+        let toApp = """
+            backboardd[1790:14747] chain did update (setDeferringRules) <<keyboardFocus>; selectionPath: primary; finalStringTargetIndex: 1> [
+                <token: com.apple.frontboard.systemappservices/SSK.primary.root(mainDisplay):SB-main; pid: 1768>,
+                <token: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Abot.ouro.hx.gallery-default; pid: 27518>
+            ]
+
+            """
+        let toSpringBoard = """
+            backboardd[1790:14747] chain did update (setDeferringRules) <<keyboardFocus>; selectionPath: primary; finalStringTargetIndex: 0> [
+                <token: com.apple.frontboard.systemappservices/SSK.primary.root(mainDisplay):SB-main; pid: 1768>
+            ]
+
+            """
+        #expect(OuroDuoDriver.keysReach("bot.ouro.hx.gallery", log: toSpringBoard + toApp) == true)
+        #expect(OuroDuoDriver.keysReach("bot.ouro.hx.gallery", log: toApp + toSpringBoard) == false)
+        #expect(OuroDuoDriver.keysReach("bot.ouro.hx", log: toApp) == false, "another app whose ID starts the same")
+        #expect(OuroDuoDriver.keysReach("bot.ouro.hx.gallery", log: "Timestamp") == nil)
+        let cutShort = String(toSpringBoard[..<toSpringBoard.range(of: "pid: 1768")!.lowerBound])
+        #expect(OuroDuoDriver.keysReach("bot.ouro.hx.gallery", log: toApp + cutShort) == nil, "a route the log cuts short says nothing")
+    }
+
     @Test func theDriverPressesPosturesAndRefusesTheRest() throws {
         let dir = try scratch()
         var channel = OuroDuoRequests(directory: dir)

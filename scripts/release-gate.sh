@@ -9,6 +9,7 @@ row="$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&event=pus
 case "$row" in
   none) echo "CI has no push run on main for $sha: macOS has not been proven on it"; exit 2 ;;
   "completed success "*) echo "macOS proof is green on main for $sha: ${row##* }"; exit 0 ;;
+  "completed cancelled "*) echo "CI on main for $sha was cancelled, by hand or because a newer merge replaced it; rerun it (gh run rerun <run id>) or release a commit that passed: ${row##* }"; exit 1 ;;
   completed*) echo "CI on main for $sha finished ${row#completed }: red"; exit 1 ;;
   *) echo "CI on main for $sha is still running: ${row##* }"; exit 2 ;;
 esac

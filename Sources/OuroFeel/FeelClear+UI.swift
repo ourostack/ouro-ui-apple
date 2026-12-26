@@ -50,13 +50,27 @@ extension OuroFeel {
         }
         let window = Self.mainWindow(root)
         let read = Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls))
-        var chrome = read.chrome
+        var chrome = read.chrome, content = read.content
         var statusRead = true, note: FeelFinding?
         #if os(iOS)
-        switch statusArea(window: window) {
-        case .at(let frame): chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
+        let status = clockArea(window: window)
+        switch status.area {
+        case .at(let frame):
+            chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
+            if frame.width < window.width / 2, let picture = picture() {
+                let pixels = Self.rgba(in: window, of: picture, window: window), scale = CGFloat(picture.width) / window.width
+                content.removeAll { item in
+                    let shown = item.scroll.map(item.frame.intersection) ?? item.frame
+                    return FeelClear.nothingDrawn(of: shown, under: frame, parts: status.parts.map(\.frame)) { point in
+                        let i = (Int((point.y - window.minY) * scale) * picture.width + Int((point.x - window.minX) * scale)) * 4
+                        return pixels.indices.contains(i) && pixels.indices.contains(i + 2) ? Array(pixels[i..<(i + 3)]) : nil
+                    } && shown.intersects(frame)
+                }
+            }
         case .hidden: note = .note("no status area was on screen in \(pose)")
-        case .unread: statusRead = false
+        // A reader hides its clock, and SpringBoard still holds the bars of the other displays.
+        case .unread where readLines(window: window).contains { $0.frame.midY < window.minY + window.height * 0.4 && FeelClear.holdsTime($0.text) }: statusRead = false
+        case .unread: note = .note("no clock was on screen in \(pose)")
         }
         #elseif os(macOS)
         let corner = Self.windowCorner(root)
@@ -68,7 +82,7 @@ extension OuroFeel {
         }
         #endif
         let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
-        var result = FeelClear.check(content: read.content, chrome: chrome, strips: strips(beside: sides, window: window),
+        var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window),
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
@@ -177,7 +191,7 @@ extension OuroFeel {
 
     /// Where the clock and battery are drawn. SpringBoard holds a status bar for every display, and on the iPhone Duo's
     /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts.
-    func statusArea(window: CGRect) -> StatusArea {
+    func clockArea(window: CGRect) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
         var others = false
         for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
             guard let root = try? owner.snapshot() else { continue }
@@ -192,26 +206,34 @@ extension OuroFeel {
                 guard let parts = Self.parts(bar, window: window) else { continue }
                 guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
                 else { others = true; continue }
-                return .at(frame.height < window.height * 0.2 ? frame : parts)
+                return (.at(frame.height < window.height * 0.2 ? frame : parts), Self.eachPart(bar, window: window))
             }
         }
         // Turned on its side an iPhone hides its status bar, while SpringBoard keeps the upright one's frame.
-        return others && window.height >= window.width ? .unread : .hidden
+        return (others && window.height >= window.width ? .unread : .hidden, [])
     }
 
     /// The space the parts of a status bar take: its clock, battery and signal, not the containers around them.
     static func parts(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
-        var found: CGRect?
+        let frames = eachPart(bar, window: window).map(\.frame)
+        return frames.isEmpty ? nil : frames.reduce(CGRect.null) { $0.union($1) }
+    }
+
+    /// Each of those parts, with its name. The unnamed ones are the empty spaces around the rest, kept only when none has a
+    /// name: on the iPhone Duo's cover they reach up beside a sheet's round corner.
+    static func eachPart(_ bar: any XCUIElementSnapshot, window: CGRect) -> [(name: String, frame: CGRect)] {
+        var found: [(name: String, frame: CGRect)] = []
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType, frame = node.frame, children = node.children, isLeaf = children.isEmpty
             if type == .staticText || type == .image || isLeaf, !frame.isEmpty,
                frame.width * frame.height < window.width * window.height * 0.1 {
-                found = found?.union(frame) ?? frame
+                found.append((said(node), frame))
             }
             for child in children { walk(child) }
         }
         for child in bar.children { walk(child) }
-        return found
+        let named = found.filter { !$0.name.isEmpty }
+        return named.isEmpty ? found : named
     }
     #endif
 
@@ -228,22 +250,20 @@ extension OuroFeel {
             // The screen's corners are round, and the picture is black there.
             let top = max(piece.frame.minY, window.minY + 30), bottom = min(piece.frame.maxY, window.maxY - 30)
             guard bottom - top > CGFloat(2 * 6) else { return nil }
-            let height = picture.height
-            var pixels = [UInt8](repeating: 0, count: height * 4)
-            guard let column = picture.cropping(to: CGRect(x: ((x - window.minX) * scale).rounded(), y: 0, width: 1, height: CGFloat(height))) else { return nil }
-            let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-                guard let context = CGContext(data: buffer.baseAddress, width: 1, height: height, bitsPerComponent: 8, bytesPerRow: 4,
-                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-                else { return false }
-                context.draw(column, in: CGRect(x: 0, y: 0, width: 1, height: height))
-                return true
+            func read(_ x: CGFloat) -> [[UInt8]] {
+                let column = Self.rgba(in: CGRect(x: x, y: window.minY, width: 1 / scale, height: window.height), of: picture, window: window)
+                guard !column.isEmpty else { return [] }
+                let wide = column.count / 4 / picture.height
+                return stride(from: top, to: bottom, by: 1).map { y in
+                    let i = min(max(Int((y - window.minY) * scale), 0), picture.height - 1) * wide * 4
+                    return Array(column[i..<(i + 3)])
+                }
             }
-            guard drawn else { return nil }
-            let colours = stride(from: top, to: bottom, by: 1).map { y -> [UInt8] in
-                let row = min(max(Int((y - window.minY) * scale), 0), height - 1) * 4
-                return Array(pixels[row..<(row + 3)])
-            }
-            return FeelStrip(chrome: piece, top: top, colours: colours)
+            let colours = read(x), nearer = min(right, left) / 4
+            guard !colours.isEmpty else { return nil }
+            var strip = FeelStrip(chrome: piece, top: top, colours: colours)
+            if nearer >= 2 { strip.beside = read(right <= left ? x - nearer : x + nearer) }
+            return strip
         }
         #else
         return []

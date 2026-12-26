@@ -81,9 +81,6 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     let sheetContent: () -> SheetContent
     @Environment(\.ouroFoldPosture) private var posture
     @Environment(\.ouroBookSheetHost) private var bookSheets
-    /// What is around the view the sheet is attached to, which a sheet on a book's page is given too, as a system
-    /// sheet is.
-    @Environment(\.self) private var environment
     @Environment(\.ouroKeptStates) private var kept
     @Environment(\.ouroKeptScope) private var outerScope
     @State private var focusReturn = OuroFocusReturn()
@@ -96,14 +93,14 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     private func refreshBookSheet() {
         guard isPresented, onBookPage else { return }
         let item = bookSheet
-        var environment = self.environment
-        environment.ouroKeptScope = scope
+        let scope = self.scope
         let presented = $isPresented
         let close: @MainActor @Sendable () -> Void = { presented.wrappedValue = false }
         item.close = close
         item.make = { page in
             AnyView(OuroFoldSheetCard(page: page, surface: surface, closeLabel: closeLabel, close: close, content: sheetContent)
-                .environment(\.self, environment))
+                .environment(\.ouroKeptScope, scope)
+                .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
         Task { @MainActor in item.tick &+= 1 }
     }
@@ -123,6 +120,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let bookSheet = self.bookSheet
         let _ = bookSheet.onPage = onBookPage
         content
+            .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear { bookSheet.gone = false; if isPresented { kept?.hold(scope, bookSheet) }; placeBookSheet() }
             .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }

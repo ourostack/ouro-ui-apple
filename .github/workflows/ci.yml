@@ -29,15 +29,24 @@ on:
 permissions:
   contents: read
 
+# One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
+# contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
+# behind them. A rerun of a main run has a group of its own, so no push replaces it: rerun a replaced commit's run to
+# release that commit (RELEASING.md). On a branch a newer run cancels the older one; a rerun waits instead.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
+    || format('{0}-{1}-{2}', github.ref, inputs.break_shard, inputs.slow_shard) }}
+  cancel-in-progress: ${{ github.event_name != 'push' && github.run_attempt == '1' }}
 
 jobs:
   paths:
     name: What this change touches
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       xray: ${{ steps.diff.outputs.xray }}
       gallery: ${{ steps.diff.outputs.gallery }}
@@ -54,16 +63,17 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
           # The two-phone walk on Xcode 27 is the one job a push can skip: it takes a scarce Mac, and the walk on macos-26 runs
-          # on every push. When git can't say what the push changed, it runs. The list is the walk's own files, on purpose: not all
+          # on every push. It looks at everything since the last commit whose run finished, since a newer push replaces a waiting
+          # one, and runs when that can't be told. The list is the walk's own files, on purpose: not all
           # it builds (OuroHX, OuroDeviceHub, the rest of OuroHXTesting), since these Macs are scarce.
           if [ "$EVENT" = push ]; then
             phones=true
-            if git -c core.quotePath=false diff --no-renames --name-only "$BEFORE" "$GITHUB_SHA" > pushed.txt; then
-              grep -E '^(scripts/(two-phones\.py|ci-simulator\.py|select-xcode\.sh|install-xcodegen\.sh)$|Package\.swift$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
+            if since="$(sh scripts/last-finished-main.sh)" && git -c core.quotePath=false diff --no-renames --name-only "$since" "$GITHUB_SHA" > pushed.txt; then
+              grep -E '^(scripts/(two-phones\.py|ci-ui-infra\.sh|ci-simulator\.py|select-xcode\.sh|install-xcodegen\.sh)$|Package\.swift$|\.github/workflows/(two-phones|ci)\.yml$|Sources/OuroHXTesting/OuroPhone|Examples/OuroTwoPhonesFixture/)' pushed.txt || phones=false
             fi
             echo "phones=$phones" >> "$GITHUB_OUTPUT"
           fi
@@ -81,7 +91,7 @@ jobs:
           else
             echo "readme=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -E '^(Sources/(OuroAX|OuroAXTesting|OuroAXTestingProbe|OuroAXSkillsLint|ouro-ax-xray|OuroFeel|OuroFeelCore|OuroFeelRecorder)/|Templates/XrayProbe/|Examples/(OuroAXXrayFixture|OuroFeelFixture)/|scripts/(xray-probe|ouro-feel-cold|select-xcode)\.sh$|\.github/workflows/|Package\.(swift|resolved)$)' changed.txt; then
+          if grep -E '^(Sources/(OuroAX|OuroAXTesting|OuroAXTestingProbe|OuroAXSkillsLint|ouro-ax-xray|OuroFeel|OuroFeelCore|OuroFeelRecorder)/|Templates/XrayProbe/|Sources/OuroHX/Components/Ouro(Message|Composer)\.swift$|Examples/(OuroAXXrayFixture|OuroFeelFixture)/|scripts/(xray-probe|ouro-feel-cold|select-xcode)\.sh$|\.github/workflows/|Package\.(swift|resolved)$)' changed.txt; then
             echo "xray=true" >> "$GITHUB_OUTPUT"
           else
             echo "xray=false" >> "$GITHUB_OUTPUT"
@@ -126,10 +136,20 @@ jobs:
         run: sh scripts/test-ci-wait-for-build.sh
       - name: The release gate reads main's macOS proof
         run: sh scripts/test-release-gate.sh
+      - name: The last finished commit on main is found
+        run: sh scripts/test-last-finished-main.sh
+      - name: The API check knows a break that was meant
+        run: bash scripts/test-api-break.sh
       - name: UI shards retry the machine's failures, never the app's
         run: sh scripts/test-ci-ui-infra.sh
+      - name: The record of a Mac leaves it while the tests run, and shows a pause
+        run: sh scripts/test-ci-mac-record.sh
+      - name: The report of what a stranger made of a screen says what they got wrong
+        run: python3 -I scripts/feel-say-back.py --selftest
       - name: A two-phone walk fails on a skip, a missing test or a phone that never ran
         run: python3 -I scripts/two-phones.py --selftest
+      - name: A shape no test checks is listed
+        run: python3 -I scripts/feel-shapes.py --selftest
       - name: The simulator script passes its own test, as an iPhone shard and as an iPad shard
         run: |
           OURO_SIM_FAMILY=iPhone python3 -I scripts/ci-simulator.py --selftest
@@ -223,8 +243,9 @@ jobs:
 
   api-break:
     name: Public API against the last release (free macos-26)
-    # README, "Source stability": a source break waits for the next major. Pull requests only; before 0.9.0 it reports.
-    if: github.event_name == 'pull_request'
+    # README, "Source stability": a source break waits for the next major. On main and by hand, so a release needs its pass
+    # (release-gate.yml). It ran on pull requests, and 52 of 55 merged before it finished (2026-12-25).
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -232,8 +253,6 @@ jobs:
         with:
           fetch-depth: 0
       - name: diagnose-api-breaking-changes against the newest vX.Y.Z tag
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
         run: scripts/api-break.sh
 
   swift:
@@ -396,8 +415,8 @@ jobs:
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
             -destination "id=$UDID" -derivedDataPath .build/gallery-release CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
       - name: The simulator finished booting
-        timeout-minutes: 16
-        run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
       - name: Every transition is smooth (hitch probe, Release build)
         run: |
           set +e
@@ -512,8 +531,8 @@ jobs:
       # the runner lost testmanagerd (main, run 42166414006). A boot that hangs or aborts gets one fresh device.
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
-        timeout-minutes: 18
-        run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Gallery UI tests, shard ${{ matrix.shard }}
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -962,8 +981,8 @@ jobs:
       # accessibility is not up yet ("Failed to get list of active applications", kAXError -25218).
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
-        timeout-minutes: 16
-        run: python3 -I scripts/ci-simulator.py wait ouro-feel-ci 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-feel-ci 240 --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Fixture UI tests, shard ${{ matrix.shard }} (a fresh simulator; only its first test starts cold, so reports say "not labelled")
         if: env.OURO_BROKEN_RUNNER != '1'
         env:

@@ -39,6 +39,9 @@ public struct FeelStrip: Codable, Equatable, Sendable {
     /// Red, green and blue, 0 to 255, for each point down.
     public var colours: [[UInt8]]
 
+    /// The same heights read a few points nearer the piece; empty when there was no room to.
+    public var beside: [[UInt8]] = []
+
     public init(chrome: FeelChrome, top: CGFloat, colours: [[UInt8]]) {
         self.chrome = chrome
         self.top = top
@@ -47,14 +50,20 @@ public struct FeelStrip: Codable, Equatable, Sendable {
 
     /// Where one flat colour stops and another starts, in points down the screen. Both sides must be flat for
     /// ``flat`` points, so a photo, a gradient or words never count: only a bar, a row or a card that ends there.
+    /// With ``beside``, only an edge level across both columns counts: a sheet's own round corner slopes away.
     func edges() -> [CGFloat] {
-        var found: [CGFloat] = []
-        var i = Self.flat
-        while i + Self.flat <= colours.count {
-            let above = colours[(i - Self.flat)..<(i - 1)], below = colours[(i + 1)..<(i + Self.flat)]
-            if Self.even(above), Self.even(below), let a = above.last, let b = below.first, Self.apart(a, b) > Self.step {
-                found.append(top + CGFloat(i))
-                i += Self.flat
+        let level = beside.isEmpty ? nil : Self.edges(beside)
+        return Self.edges(colours).filter { edge in level?.contains { abs($0 - edge) <= 2 } ?? true }.map { top + CGFloat($0) }
+    }
+
+    private static func edges(_ colours: [[UInt8]]) -> [Int] {
+        var found: [Int] = []
+        var i = flat
+        while i + flat <= colours.count {
+            let above = colours[(i - flat)..<(i - 1)], below = colours[(i + 1)..<(i + flat)]
+            if even(above), even(below), let a = above.last, let b = below.first, apart(a, b) > step {
+                found.append(i)
+                i += flat
             } else {
                 i += 1
             }
@@ -88,7 +97,8 @@ public enum FeelClear {
     /// Text this short is not words anyone can read. Apps put a value for their tests in text 1 pt tall at the top of the
     /// screen; 44 of those in one reader read as content under the clock (anyhoo run 51320886122).
     public static let unreadable: CGFloat = 3
-    /// The share of the window's width from which chrome is a bar that content may scroll under.
+    /// The share of the width from which chrome is a bar that content may scroll under: the window's width, less the
+    /// clock's column where the clock is at the side.
     public static let across: CGFloat = 0.8
 
     /// - Parameters:
@@ -107,13 +117,14 @@ public enum FeelClear {
             return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
         }
         let pieces = chrome.filter { FeelCover.visible($0.frame, in: window) }
+        let room = besideTheClock(pieces, window)
         var findings: [FeelFinding] = []
         for piece in pieces {
-            let isAcross = spans(piece, with: pieces, window)
+            let isAcross = spans(piece, with: pieces, room)
             for item in shown where covers(piece.frame, item.frame) {
                 // A list may pass under a bar that runs across the window; nothing else may be under one.
                 // On a Mac that bar is the toolbar, with the window's controls in its corner.
-                if item.scroll != nil, isAcross || behindBar(piece.frame.intersection(item.frame), pieces, window) { continue }
+                if item.scroll != nil, isAcross || behindBar(piece.frame.intersection(item.frame), pieces, room) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
                     + "\(size(piece.frame.intersection(item.frame))) pt in \(pose)"))
             }
@@ -140,6 +151,54 @@ public enum FeelClear {
                                  findings: findings)
     }
 
+    /// Whether an item's frame only reaches under the clock's column, with nothing of the item drawn there: a list's row
+    /// ends before the column, but its frame runs on to the screen's edge (Anyhoo on the iPhone Duo's cover, 2026-12-24).
+    /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included, and the
+    /// same colour as just above or below the item: a filled button is flat too. An item small enough to hide behind a
+    /// part counts as drawn.
+    ///
+    /// - Parameters:
+    ///   - item: what shows of the item.
+    ///   - parts: the clock, battery and signal, which are drawn over whatever is there.
+    ///   - colour: red, green and blue, 0 to 255, at a point of the screen; nil outside the picture.
+    public static func nothingDrawn(of item: CGRect, under status: CGRect, parts: [CGRect], colour: (CGPoint) -> [UInt8]?) -> Bool {
+        let area = item.intersection(status.insetBy(dx: -room, dy: 0))
+        guard !area.isNull else { return true }
+        let drawnOver = parts.map { $0.insetBy(dx: -4, dy: -4) } + [batteryRing(parts, in: status)].compactMap(\.self)
+        if drawnOver.contains(where: { $0.contains(item) }) { return false }
+        var first: [UInt8]?
+        for y in stride(from: area.minY + 0.5, to: area.maxY, by: 1) {
+            for x in stride(from: area.minX + 0.5, to: area.maxX, by: 1) {
+                let point = CGPoint(x: x, y: y)
+                if drawnOver.contains(where: { $0.contains(point) }) { continue }
+                guard let seen = colour(point) else { continue }
+                if let first { if FeelStrip.apart(first, seen) > FeelStrip.evenness { return false } } else { first = seen }
+            }
+        }
+        guard let first else { return false }
+        let around = [area.minY - 3, area.maxY + 3].flatMap { y in
+            stride(from: area.minX + 0.5, to: area.maxX, by: 4).map { CGPoint(x: $0, y: y) }
+        }.filter { point in !drawnOver.contains { $0.contains(point) } }.compactMap(colour)
+        return around.isEmpty || around.contains { FeelStrip.apart(first, $0) <= FeelStrip.evenness }
+    }
+
+    /// The battery's ring and the signal dots below it, which iOS draws around the symbol under the clock where the clock
+    /// is a column, and gives no name: 41 pt across on the iPhone Duo's cover (Anyhoo run 51725096113, iOS 27.2).
+    static func batteryRing(_ parts: [CGRect], in status: CGRect) -> CGRect? {
+        let down = parts.sorted { $0.minY < $1.minY }
+        guard status.height > status.width, down.count > 1 else { return nil }
+        return CGRect(x: down[1].midX, y: down[1].midY, width: 0, height: 0).insetBy(dx: -22, dy: -22)
+    }
+
+    /// How far to each side of the clock's column words that run under it would show.
+    static let room: CGFloat = 8
+
+    /// Whether a line read from the picture holds a clock, alone or at either end of words it ran into: "1:43",
+    /// "9:41 AM Chapter". A time inside a sentence is not one.
+    public static func holdsTime(_ line: String) -> Bool {
+        line.firstMatch(of: /^\s*\d{1,2}[:.]\d{2}(\s|$)|\s\d{1,2}[:.]\d{2}(\s?[AaPp]\.?[Mm]\.?)?\s*$/) != nil
+    }
+
     /// Several poses as one result: it passes only if every pose does.
     public static func combine(_ results: [FeelResult]) -> FeelResult {
         guard results.count > 1 else { return results.first ?? check(content: [], chrome: [], window: .zero, pose: "no pose") }
@@ -154,6 +213,16 @@ public enum FeelClear {
     /// The widest gap between two floating controls that read as one bar: the space the system leaves between its
     /// search field and the Close beside it, with room to spare.
     static let gap: CGFloat = 24
+
+    /// The part of the window an app has for its page. On the iPhone Duo's cover the clock is a column at the side, and a bar
+    /// that fills the rest is as wide as a bar can be: Housesitter's is 334 of 466 pt (run 51753967283, iOS 27.2).
+    static func besideTheClock(_ pieces: [FeelChrome], _ window: CGRect) -> CGRect {
+        guard let clock = pieces.first(where: { $0.kind == .status && $0.key != FeelChrome.windowControls })?.frame,
+              clock.height > clock.width, clock.width < window.width / 4 else { return window }
+        return clock.midX > window.midX
+            ? CGRect(x: window.minX, y: window.minY, width: clock.minX - window.minX, height: window.height)
+            : CGRect(x: clock.maxX, y: window.minY, width: window.maxX - clock.maxX, height: window.height)
+    }
 
     /// Whether the piece runs across the window, alone or as one of a row of floating controls that together do, such as
     /// a search field with its Close beside it. A lone button, or two at opposite edges, is no bar.

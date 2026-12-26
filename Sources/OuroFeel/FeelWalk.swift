@@ -7,21 +7,26 @@ public import XCTest
 public struct FeelEntry {
     public let name: String
     let open: @MainActor (XCUIApplication) -> Void
+    /// Whether the entry's screen is showing even though nothing changed: a tab the app launches on.
+    var isShowing: @MainActor (XCUIApplication) -> Bool = { _ in false }
 
+    /// `open` must leave the launch screen: an entry that never does is reported as not checked.
     public init(_ name: String, open: @escaping @MainActor (XCUIApplication) -> Void) {
         self.name = name
         self.open = open
     }
 
-    /// The screen the app launches to.
+    /// The screen the app launches to, and the only entry that may open nothing.
     public static let launch = FeelEntry("launch") { _ in }
 
     /// Taps the tab (or any button) labelled or identified `key` first.
     public static func tab(_ key: String) -> FeelEntry {
-        FeelEntry(key) { app in
+        var entry = FeelEntry(key) { app in
             let button = app.buttons.keyed(key)
             if button.waitForExistence(timeout: 5) { button.tap() }
         }
+        entry.isShowing = { (try? $0.buttons.keyed(key).snapshot())?.isSelected == true }
+        return entry
     }
 }
 
@@ -110,28 +115,51 @@ extension OuroFeel {
     /// Waits (up to `limit` seconds) until the navigation bars and buttons on screen hold still between two looks
     /// 0.3 s apart: a push that is still sliding in ignores a back swipe, and the first push after launch can take
     /// longer than any fixed pause on a busy machine. This waits for the screen to land; it never repeats a gesture.
-    func landed(limit: TimeInterval = 4) {
-        func layout() -> String {
-            guard let root = try? app.snapshot() else { return "" }
-            var parts: [String] = []
-            func walk(_ node: any XCUIElementSnapshot) {
-                if node.elementType == .navigationBar || node.elementType == .button {
-                    let f = node.frame
-                    parts.append("\(Self.key(node))@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))")
-                }
-                node.children.forEach(walk)
-            }
-            walk(root)
-            return parts.joined(separator: "|")
-        }
+    @discardableResult
+    func landed(limit: TimeInterval = 4) -> String {
         let start = Date()
         var last = layout()
         while Date().timeIntervalSince(start) < limit {
             pause(0.3)
             let now = layout()
-            if now == last { return }
+            if now == last { break }
             last = now
         }
+        return last
+    }
+
+    /// The navigation bars and buttons on screen, where each is and which are selected.
+    private func layout() -> String {
+        guard let root = try? app.snapshot() else { return "" }
+        var parts: [String] = []
+        func walk(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .navigationBar || node.elementType == .button {
+                let f = node.frame
+                parts.append("\(Self.key(node))@\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))\(node.isSelected ? " selected" : "")")
+            }
+            node.children.forEach(walk)
+        }
+        walk(root)
+        return parts.joined(separator: "|")
+    }
+
+    /// What is on screen, wherever it is: the navigation bars and buttons by name, and which tab is selected; nil when
+    /// the screen could not be read. ``layout()`` also changes when a bar or a button moves, or a
+    /// tab is renamed, on a screen that stays.
+    private func namesOnScreen() -> [String]? {
+        guard let root = try? app.snapshot() else { return nil }
+        var parts: [String] = []
+        func walk(_ node: any XCUIElementSnapshot, tabs: Bool) {
+            let tabs = tabs || node.elementType == .tabBar
+            if node.elementType == .button, tabs {
+                parts.append(node.isSelected ? "selected tab" : "tab")  // The system renames these (``signature(_:)``).
+            } else if node.elementType == .navigationBar || node.elementType == .button {
+                parts.append(Self.key(node))
+            }
+            node.children.forEach { walk($0, tabs: tabs) }
+        }
+        walk(root, tabs: false)
+        return parts
     }
 
     /// The navigation bars on screen, each by its title and back buttons (``FeelWayBack/barIdentity(key:backLabels:)``).
@@ -351,12 +379,22 @@ extension OuroFeel {
         return FeelGestureProgress.moved(before: before, during: seen.during, axis: axis, window: windowFrame)
     }
 
-    /// Relaunches, opens the entry and taps along `path`; true if every step was there.
+    /// Relaunches, opens the entry and taps along `path`; true if the entry opened and every step was there.
     func replay(_ entry: FeelEntry, _ path: [String]) -> Bool {
         app.terminate()
         app.launch()
-        entry.open(app)
-        pause(1)
+        if entry.name == FeelEntry.launch.name { pause(1) }
+        landed()
+        if entry.name != FeelEntry.launch.name {
+            // A busy machine can hold the entry's tap for seconds. Walked before it lands, the launch screen would be
+            // checked under the entry's name, and could pass for it (#510). A bar or button that only moves,
+            // or a tab the system renames, is still the launch screen.
+            var launched: [String]?
+            _ = wait(timeout) { launched = namesOnScreen(); return launched != nil }
+            entry.open(app)
+            guard wait(readyTimeout, until: { namesOnScreen().map { $0 != launched } ?? false || entry.isShowing(app) }) else { return false }
+            landed()
+        }
         for key in path {
             let e = element(key)
             guard e.waitForExistence(timeout: timeout) else { return false }
@@ -378,7 +416,11 @@ extension OuroFeel {
                         limit: Int = 40, alsoInsideWindow: Bool = true) -> FeelResult {
         var walk = Walk()
         for entry in entries {
-            _ = replay(entry, [])
+            guard replay(entry, []) else {
+                walk.unchecked.append("\(entry.name): the launch screen was still showing \(Int(readyTimeout)) s after opening it, so nothing was "
+                    + "walked; if it is the screen the app launches on, start from .launch")
+                continue
+            }
             visit(entry, path: [], depth: depth, limit: limit, follow: follow, walk: &walk, check: alsoInsideWindow)
         }
         var result = FeelWayBack.evaluate(walk.screens, overlays: walk.overlays, relaunches: walk.relaunches)
@@ -495,10 +537,12 @@ extension OuroFeel {
         return (onScreen, all, chrome.subtracting(content))
     }
 
-    /// Relaunches back to `path` to recover, and says so in the report.
+    /// Relaunches back to `path` to recover, and says so in the report, as it does when it could not get there.
     func recover(_ entry: FeelEntry, _ path: [String], because why: String, _ walk: inout Walk) -> Bool {
         walk.relaunches.append(why)
-        return replay(entry, path)
+        if replay(entry, path) { return true }
+        walk.unchecked.append("\(([entry.name] + path).joined(separator: " › ")): the walk relaunched \(why) and could not, so the rest of it was not checked")
+        return false
     }
 
     /// An overlay a tap opened (`appeared` holds its elements): a tap outside it should close it, and so should
@@ -928,7 +972,7 @@ extension OuroFeel {
             let diagnostic = steps.joined(separator: "; ")
             print("[ouro-feel] gesture back from \(name.joined(separator: " › ")): \(gesture ?? "none"); \(diagnostic)")
             if gesture != nil {
-                target.tap()
+                if target.exists { target.tap() }
                 pause(0.8)
                 landed()
                 if signature(follow) != there {

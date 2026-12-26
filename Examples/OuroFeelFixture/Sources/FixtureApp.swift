@@ -53,6 +53,10 @@ struct FixtureApp: App {
             case "landing": LandingPage()
             case "turn-film": TurnFilmPage()
             case "late": LatePage()
+            case "chat": ChatPage()
+            case "clock": ClockPage()
+            case "unasked": UnaskedPage()
+            case "sides": SheetSidesPage()
             default: NavPage()
             }
         }
@@ -477,13 +481,26 @@ struct OverlayPage: View {
 /// pushed page's long content scrolls under, navigation bars with no title, and the Chefs screen's only other control
 /// (a status banner's close button) on the pushed page too. The walk enters at Chefs, one push in, as Spoonjoy's does.
 /// The bug: the profile hides its back button, so it has no way back; in both builds it is a screen, never an overlay.
+/// `-late <seconds>` makes the first push land that long after its tap, as on a busy machine, and its button move at once,
+/// so a walk that takes any change for the page having landed walks this screen instead.
 struct PushPage: View {
+    @State private var chefs = false
+    @State private var tapped = false
+    private let late = UserDefaults.standard.double(forKey: "late")
     var body: some View {
         TabView {
             Tab("Kitchen", systemImage: "house") {
                 // Titled but showing no title, so Chefs' back button says "Kitchen" and the profile's says "Back".
                 NavigationStack {
-                    NavigationLink("Chefs") { ChefsList() }
+                    Button("Chefs") {
+                        tapped = late > 0
+                        Task {
+                            try? await Task.sleep(for: .seconds(late))
+                            chefs = true
+                        }
+                    }
+                        .padding(.top, tapped ? 40 : 0)
+                        .navigationDestination(isPresented: $chefs) { ChefsList() }
                         .accessibilityIdentifier("push.chefs")
                         .navigationTitle("Kitchen")
                         .toolbar(removing: .title)
@@ -1136,7 +1153,12 @@ struct IdlePage: View {
 /// Viewport holds still. A page that scrolls up and down, with a shelf that scrolls sideways inside it, which a drag
 /// across never judges. The bug, as Gatefold's reading page (2026-11-27): the page also scrolls sideways and its lines
 /// run wider than the window, so a drag across pans the text and cuts off its leading edge.
+///
+/// A card fills the middle of the page. A drag that starts and ends on it presses it and opens its sheet, whose words can
+/// read as a pan (Poopalz's Me, 2026-12-25).
 struct ViewportPage: View {
+    @State private var open = false
+
     var body: some View {
         ScrollView(bug ? [.vertical, .horizontal] : .vertical) {
             VStack(alignment: .leading, spacing: 12) {
@@ -1157,11 +1179,19 @@ struct ViewportPage: View {
                 ForEach(1...30, id: \.self) { i in
                     Text("Line \(i) of a page that scrolls up and down, and never sideways")
                         .accessibilityIdentifier("viewport.line.\(i)")
+                    if i == 3 {
+                        Button { open = true } label: {
+                            Text("Your year").frame(maxWidth: .infinity, minHeight: 200)
+                                .background(.orange.opacity(0.35), in: .rect(cornerRadius: 10))
+                        }
+                        .accessibilityIdentifier("viewport.card")
+                    }
                 }
             }
             .padding(.horizontal, 24)
         }
         .accessibilityIdentifier("viewport.page")
+        .sheet(isPresented: $open) { Text("Your year so far").accessibilityIdentifier("viewport.sheet") }
     }
 }
 
@@ -1364,6 +1394,8 @@ struct TurnPlacePage: View {
 struct JumpPage: View {
     @State private var page = 1
     @State private var pending: Int?
+    /// Whether the tap on Contents has reached the app, which the test waits for before it times the jump.
+    @State private var tapped = false
 
     var body: some View {
         ZStack {
@@ -1374,12 +1406,14 @@ struct JumpPage: View {
             VStack {
                 Spacer()
                 Button {
+                    tapped = true
                     if bug { pending = 30 } else { page = 30 }
                 } label: {
                     Text("Contents: page 30").padding(.horizontal, 20).padding(.vertical, 12)
                 }
                 .background(.thinMaterial, in: Capsule(style: .continuous))
                 .accessibilityIdentifier("jump.contents")
+                .accessibilityValue(tapped ? "tapped" : "")
                 .padding(.bottom, 40)
             }
         }

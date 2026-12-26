@@ -7,8 +7,8 @@ ouro-ui-core's release at coreTag publishes, both in its dist-manifest.json and 
 
 A second section, "tree", pins files core keeps in its repository rather than in a release asset (A2UI's catalogs and
 conformance cases, the HX component specs, the same-tree cases): each local path maps to its path in ouro-ui-core at the
-section's coreTag, or at the file's own coreTag when it has one, and the check compares the SHA-256 with the file at
-that tag. A file no release has yet is pinned at the core commit that merged it, until a release tag holds it.
+section's coreTag, or at the file's own coreTag when it has one, and the check compares the file with git's own hash of
+it at that tag, read once per tag: downloading each of them ran into GitHub's limits. A file no release has yet is pinned at the core commit that merged it, until a release tag holds it.
 
 A third section, "assets", pins a release asset by its own tag (Ouro Fluid's engine, ouro-fluid.js): the check compares
 its SHA-256 with that tag's dist-manifest.json and with the asset itself, as for "files".
@@ -33,6 +33,7 @@ def sha256(data: bytes) -> str:
 
 
 API = "https://api.github.com/repos/ourostack/ouro-ui-core/releases"
+TREES = "https://api.github.com/repos/ourostack/ouro-ui-core/git/trees"
 
 
 class KeepTokenHome(urllib.request.HTTPRedirectHandler):
@@ -59,9 +60,9 @@ def request(url: str, accept: "str | None" = None) -> urllib.request.Request:
     return urllib.request.Request(url, headers=headers)
 
 
-def fetch(url: str, attempts: int = 3, wait: float = 2.0, accept: "str | None" = None) -> bytes:
+def fetch(url: str, attempts: int = 6, wait: float = 2.0, accept: "str | None" = None) -> bytes:
     """Downloads url. GitHub's own hiccups (a 5xx, a dropped connection, a timeout) are tried again, up to `attempts`
-    times, waiting `wait`, then twice that; a 4xx is the answer and fails at once (#96)."""
+    times, waiting `wait`, then twice that, and so on, a minute in all; a 4xx is the answer and fails at once (#96)."""
     for attempt in range(1, attempts + 1):
         try:
             with urllib.request.urlopen(request(url, accept), timeout=60) as response:
@@ -93,6 +94,19 @@ def asset_urls(tag: str) -> dict[str, str]:
         return {a["name"]: a["url"] for a in json.loads(fetch(f"{API}/tags/{tag}"))["assets"]}
     except Exception:
         return {}
+
+
+def blob(data: bytes) -> str:
+    """The hash git gives a file with these bytes."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def tree_blobs(tag: str) -> dict[str, str]:
+    """Every file ouro-ui-core has at the tag or commit, with git's hash of it."""
+    listing = json.loads(fetch(f"{TREES}/{tag}?recursive=1"))
+    if listing["truncated"]:
+        raise ValueError("GitHub cut the list of files short")
+    return {entry["path"]: entry["sha"] for entry in listing["tree"] if entry["type"] == "blob"}
 
 
 def tree_tag(pin: dict, section_tag: str) -> str:
@@ -131,7 +145,7 @@ def main(argv: list[str]) -> int:
             assets = asset_urls(tag)
             manifest = json.loads(release_asset(tag, "dist-manifest.json", assets))["files"]
         except Exception as error:  # network or a missing release: the check could not run
-            fix = ("GitHub failed 3 times running; rerun the job, the release is likely fine" if unreachable(error)
+            fix = ("GitHub kept failing for a minute; rerun the job, the release is likely fine" if unreachable(error)
                    else "check the tag exists at https://github.com/ourostack/ouro-ui-core/releases")
             print(f"{TOOL}: {tag}: cannot download dist-manifest.json ({error}). Fix: {fix}.", file=sys.stderr)
             return 1
@@ -164,7 +178,7 @@ def main(argv: list[str]) -> int:
         try:
             asset = sha256(release_asset(tag, name, assets))
         except Exception as error:
-            fix = ("GitHub failed 3 times running; rerun the job, the release is likely fine" if unreachable(error)
+            fix = ("GitHub kept failing for a minute; rerun the job, the release is likely fine" if unreachable(error)
                    else "check the release still has it")
             print(f"{TOOL}: {name}: cannot download the {tag} asset ({error}). Fix: {fix}.", file=sys.stderr)
             return 1
@@ -176,16 +190,17 @@ def main(argv: list[str]) -> int:
 
     tree = provenance.get("tree")
     if tree:
-        section_tag = tree["coreTag"]
+        section_tag, trees = tree["coreTag"], {}
         for path, pin in tree["files"].items():
             ttag = tree_tag(pin, section_tag)
             try:
                 with open(os.path.join(root, path), "rb") as f:
-                    local = sha256(f.read())
+                    data = f.read()
             except OSError:
                 print(f"{TOOL}: {path}: missing. Fix: copy {pin['from']} from ouro-ui-core {ttag}.")
                 findings += 1
                 continue
+            local = sha256(data)
             if local != pin["sha256"]:
                 print(f"{TOOL}: {path}: its SHA-256 is {local}, not the pinned {pin['sha256']}. Fix: never edit a vendored file; copy {pin['from']} from ouro-ui-core {ttag}.")
                 findings += 1
@@ -194,13 +209,15 @@ def main(argv: list[str]) -> int:
             if offline:
                 continue
             try:
-                remote = sha256(fetch(f"https://raw.githubusercontent.com/ourostack/ouro-ui-core/{ttag}/{pin['from']}"))
+                if ttag not in trees:
+                    trees[ttag] = tree_blobs(ttag)
             except Exception as error:
-                fix = "GitHub failed 3 times running; rerun the job" if unreachable(error) else f"check {pin['from']} exists at {ttag}"
-                print(f"{TOOL}: {pin['from']}: cannot download it at {ttag} ({error}). Fix: {fix}.", file=sys.stderr)
+                fix = "GitHub kept failing for a minute; rerun the job" if unreachable(error) else f"check {ttag} exists in ouro-ui-core"
+                print(f"{TOOL}: {ttag}: cannot list ouro-ui-core's files at it ({error}). Fix: {fix}.", file=sys.stderr)
                 return 1
-            if remote != pin["sha256"]:
-                print(f"{TOOL}: {path}: pinned {pin['sha256']}, but ouro-ui-core {ttag}'s {pin['from']} is {remote}. Fix: copy it from {ttag} and pin its hash.")
+            remote = trees[ttag].get(pin["from"], "not there")
+            if remote != blob(data):
+                print(f"{TOOL}: {path}: git's hash of it is {blob(data)}, but ouro-ui-core {ttag}'s {pin['from']} is {remote}. Fix: copy it from {ttag} and pin its hash.")
                 findings += 1
             else:
                 print(f"ok    {path} matches ouro-ui-core {ttag}'s {pin['from']}")
@@ -226,7 +243,7 @@ def main(argv: list[str]) -> int:
             released = json.loads(release_asset(atag, "dist-manifest.json", urls))["files"]
             asset = sha256(release_asset(atag, name, urls))
         except Exception as error:
-            fix = "GitHub failed 3 times running; rerun the job, the release is likely fine" if unreachable(error) else f"check the {atag} release still has {name}"
+            fix = "GitHub kept failing for a minute; rerun the job, the release is likely fine" if unreachable(error) else f"check the {atag} release still has {name}"
             print(f"{TOOL}: {name}: cannot download the {atag} release's ({error}). Fix: {fix}.", file=sys.stderr)
             return 1
         keys = [k for k in released if os.path.basename(k) == name]

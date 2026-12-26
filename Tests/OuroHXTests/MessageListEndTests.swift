@@ -33,29 +33,229 @@ import Testing
         for _ in 0..<Int(seconds * 50) { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
     }
 
-    @Test(arguments: zip([DynamicTypeSize.large, .accessibility5], [false, true]))
-    func sendingShowsYourMessageWhereverYouWere(size: DynamicTypeSize, answeredMidway: Bool) async throws {
-        let chat = Chat()
+    /// A wheel, as a person scrolls: a list may take back what is only set.
+    private func scrollUp(_ scroll: NSScrollView, _ points: Int32, in window: NSWindow) async throws {
+        for _ in 0..<points / 75 {
+            let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 75, wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try #require(NSEvent(cgEvent: turn)))
+            try await settle(window, 0.02)
+        }
+    }
+
+    /// A long chat at its newest message.
+    private func open(_ chat: Chat, _ size: DynamicTypeSize) async throws -> (NSWindow, NSScrollView) {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl).environment(\.dynamicTypeSize, size))
         try await settle(window, 0.5)
         let scroll = try #require(scroller(window.contentView!))
-        #expect(left(scroll) < 40, "it opens at the newest message")
-        for up in [1500] as [Int32] {
-            // A wheel, as a person scrolls: a list may take back what is only set.
-            for _ in 0..<20 {
-                let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: up / 20, wheel2: 0, wheel3: 0))
-                scroll.scrollWheel(with: try #require(NSEvent(cgEvent: turn)))
-                try await settle(window, 0.02)
-            }
-            try await settle(window, 0.3)
-            #expect(left(scroll) > 200, "scrolled up by \(up), \(left(scroll)) to go")
-            chat.words.append("Will I lose my work if you restart it?")
-            chat.sent = chat.words.count
-            if answeredMidway { try await settle(window, 0.1); chat.words.append(String(repeating: "It still has power. ", count: 20)) }
-            try await settle(window, 1.5)
-            #expect(left(scroll) < 40, "\(size) from \(up): \(left(scroll)) points short, at \(scroll.contentView.bounds.minY)")
+        #expect(abs(left(scroll)) < 40, "it opens at the newest message")
+        return (window, scroll)
+    }
+
+    private func send(_ chat: Chat) {
+        chat.words.append("Will I lose my work if you restart it?")
+        chat.sent = chat.words.count
+    }
+
+    private let reply = String(repeating: "It still has power. ", count: 20)
+
+    /// When the reply comes, as points the scroll still has to go: on the way, or once it looks done but its spring
+    /// hasn't stopped (#456).
+    @Test(arguments: [DynamicTypeSize.large, .accessibility5], [nil, 800, 18, 4, 1] as [CGFloat?])
+    func sendingShowsYourMessageWhereverYouWere(size: DynamicTypeSize, answeredWithin: CGFloat?) async throws {
+        let chat = Chat()
+        let (window, scroll) = try await open(chat, size)
+        try await scrollUp(scroll, 1500, in: window)
+        try await settle(window, 0.3)
+        #expect(left(scroll) > 1000, "scrolled up, \(left(scroll)) to go")
+        send(chat)
+        if let answeredWithin {
+            try await settle(window, 0.02)
+            let start = ContinuousClock.now
+            while left(scroll) > answeredWithin, start.duration(to: .now) < .seconds(5) { try await Task.sleep(for: .milliseconds(2)) }
+            chat.words.append(reply)
         }
+        try await settle(window, 1.5)
+        #expect(abs(left(scroll)) < 40, "\(size), answered within \(answeredWithin ?? -1): \(left(scroll)) points from the end")
+    }
+
+    /// The list is as tall as its messages, not as tall as a guess: at the end of a guess the chat rested on blank space
+    /// until Ari dragged it (2026-12-24).
+    @Test func theListIsAsTallAsItsMessages() async throws {
+        let chat = Chat()
+        chat.words = (0..<200).map { "\($0): " + String(repeating: "a few more words ", count: $0 % 9 == 4 ? 60 : $0 * 7 % 12) }
+        let shown = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        shown.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl))
+        try await settle(shown, 0.5)
+        let scroll = try #require(scroller(shown.contentView!))
+        let rows = VStack(spacing: 0) { ForEach(Array(chat.words.enumerated()), id: \.offset) { row in OuroMessage(role: row.offset % 2 == 0 ? .user : .assistant) { Text(row.element) } } }
+        let real = NSHostingView(rootView: rows.padding(.horizontal, 16).padding(.bottom, 16).frame(width: scroll.contentView.bounds.width).ouroTheme(.pearl)).fittingSize.height
+        let guess = scroll.documentView?.frame.height ?? 0
+        // Its end marker, and the space above that, are the few points more.
+        #expect(abs(guess - real) < 20, "\(guess) points tall, and its messages take \(real)")
+    }
+
+    /// In a page that scrolls, it takes its messages' height: measuring its sides folded it to nothing (the gallery, 2026-12-25).
+    @Test func inAPageThatScrollsItKeepsItsHeight() {
+        let page = Page(chat: Chat()).frame(width: 390).fixedSize(horizontal: false, vertical: true).ouroTheme(.pearl)
+        #expect(NSHostingView(rootView: page).fittingSize.height > 2000)
+    }
+
+    /// Messages that arrive after the chat opened still open it at the newest: it stayed at the oldest (the iPhone Duo's
+    /// cover, 2026-12-25).
+    @Test func messagesThatArriveLateOpenAtTheNewest() async throws {
+        let chat = Chat(), all = chat.words
+        chat.words = ["Getting your conversation"]
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Page(chat: chat).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        chat.words = all
+        try await settle(window, 1)
+        let scroll = try #require(scroller(window.contentView!))
+        #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
+    }
+
+    @Observable final class Room { var height: CGFloat = 500 }
+    struct Card: View {
+        let chat: Chat, room: Room
+        var body: some View { Page(chat: chat).frame(height: room.height).frame(maxHeight: .infinity, alignment: .top) }
+    }
+
+    /// The keyboard takes room from a card that holds the chat, and the newest message stays in view (an open iPhone Duo,
+    /// 2026-12-25).
+    @Test(arguments: [0, 0.25, 0.5], [40, 120, 250] as [CGFloat])
+    func theNewestMessageStaysAsTheRoomShrinks(seconds: Double, by: CGFloat) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Card(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        withAnimation(seconds == 0 ? nil : .spring(duration: seconds)) { room.height -= by }
+        try await settle(window, 1.5)
+        let scroll = try #require(scroller(window.contentView!))
+        #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
+    }
+
+    struct Sending: View {
+        let chat: Chat, room: Room
+        var body: some View {
+            Card(chat: chat, room: room).onChange(of: chat.sent) { room.height += chat.sent == nil ? 30 : -30 }
+        }
+    }
+
+    /// The message box grows by a line just after it sends and shrinks once the message is taken, so the end moves twice while the
+    /// list goes to it. Your message, then the answer, still come into view (Housesitter, 2026-12-25).
+    @Test(arguments: [0.02, 0.06, 0.1, 0.15, 0.2, 0.3, 0.4])
+    func anAnswerComesIntoViewAsTheMessageBoxGrowsAndShrinks(taken: Double) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Sending(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        for turn in 1...4 {
+            send(chat)
+            try await settle(window, taken)
+            chat.sent = nil
+            chat.words.append("Has your message and is working on it")
+            try await settle(window, 1.5)
+            #expect(abs(left(scroll)) < 40, "send \(turn), taken after \(taken) s: \(left(scroll)) points from the end")
+            chat.words[chat.words.count - 1] = reply
+            try await settle(window, 0.5)
+            #expect(abs(left(scroll)) < 40, "answer \(turn), taken after \(taken) s: \(left(scroll)) points from the end")
+        }
+    }
+
+    /// Just after a send SwiftUI puts back the place the list had before it, with no finger on it, and it rested there with the
+    /// answer out of view (Housesitter on 1.19.0, 2 of 60 sends, 2026-12-25). Timed by the clock: a busy Mac settles slowly.
+    @Test(arguments: [0.02, 0.08, 0.16, 0.3, 0.6])
+    func aJumpBackJustAfterASendDoesNotLeaveYouThere(after: Double) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Sending(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        let clip = scroll.contentView, before = clip.bounds.minY, sent = ContinuousClock.now
+        send(chat)
+        repeat { try await settle(window, 0.02) } while ContinuousClock.now - sent < .seconds(after)
+        clip.scroll(to: CGPoint(x: 0, y: before))
+        #expect(left(scroll) > 40, "the test moved it back")
+        try await settle(window, 1.5)
+        #expect(abs(left(scroll)) < 40, "moved back \(after) s after the send, it rests \(left(scroll)) points from the end")
+        chat.sent = nil
+        chat.words.append(reply)
+        try await settle(window, 1)
+        #expect(abs(left(scroll)) < 40, "then the answer came: \(left(scroll)) points from the end")
+    }
+
+    /// It rests before it is there, starts over when the end moves, and gives up after three seconds away from it, so "Jump
+    /// to latest" comes back. An answer that keeps growing is no reason to give up.
+    @Test func aListThatCannotReachItsEndGivesUp() {
+        let start = ContinuousClock.now
+        func looks(_ short: [Bool], moving: Bool = false) -> [OuroWayToEnd.Step] {
+            var way = OuroWayToEnd(away: start, last: 0)
+            return short.enumerated().map { way.look(short: $1, top: moving ? CGFloat($0 + 1) : 0, at: start + .milliseconds(100 * ($0 + 1))) }
+        }
+        let rest = Array(repeating: OuroWayToEnd.Step.wait, count: 9) + [.there]
+        #expect(looks(Array(repeating: false, count: 10)) == rest)
+        #expect(looks([false, false, true] + Array(repeating: false, count: 10)) == [.wait, .wait, .again] + rest)
+        #expect(looks(Array(repeating: true, count: 30)) == Array(repeating: .again, count: 29) + [.givenUp])
+        #expect(!looks((0..<100).map { $0 % 3 != 0 }).contains(.givenUp))
+        // A list that never stops moving: it waits, never rests, and still gives up.
+        #expect(looks(Array(repeating: true, count: 30), moving: true) == Array(repeating: .wait, count: 29) + [.givenUp])
+        #expect(looks(Array(repeating: false, count: 30), moving: true) == Array(repeating: .wait, count: 30))
+    }
+
+    struct Notified: View {
+        let chat: Chat
+        var body: some View {
+            ScrollViewReader { page in
+                Page(chat: chat).onChange(of: chat.words.count) { page.scrollTo(20, anchor: .top) }
+            }
+        }
+    }
+
+    /// A tapped notification opens its message, not the newest, even when both arrive at once.
+    @Test func aMessageTheAppJumpsToAsTheyArriveStaysInView() async throws {
+        let chat = Chat(), all = chat.words
+        chat.words = ["Getting your conversation"]
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Notified(chat: chat).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        chat.words = all
+        try await settle(window, 1)
+        let scroll = try #require(scroller(window.contentView!))
+        #expect(left(scroll) > 200 && scroll.contentView.bounds.minY > 200, "at \(scroll.contentView.bounds.minY), \(left(scroll)) from the end")
+    }
+
+    /// A chat shorter than its room has blank space whatever it does, so it's never past its end.
+    @Test func onlyAChatLongerThanItsRoomCanBePastItsEnd() {
+        #expect(!OuroMessageMetrics.isPastEnd(offset: 0, container: 500, content: 68, topInset: 28))
+        #expect(!OuroMessageMetrics.isPastEnd(offset: 6364, container: 500, content: 6864))
+        #expect(OuroMessageMetrics.isPastEnd(offset: 6408, container: 500, content: 6864))
+    }
+
+    /// A scroll still aimed at the end from before "Jump to latest" folded away landed its height past it, and stayed
+    /// there: 2 of 192 tries on a slowed Mac (2026-12-25).
+    @Test func aListLeftPastItsEndGoesBackToIt() async throws {
+        let (window, scroll) = try await open(Chat(), .large)
+        try await settle(window, 0.5)
+        let clip = scroll.contentView
+        for past in [44, 20] as [CGFloat] {
+            clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + left(scroll) + past))
+            #expect(left(scroll) < -10, "the test left it past its end")
+            try await settle(window, 1)
+            #expect(abs(left(scroll)) < 2, "left \(past) past, it rests at \(left(scroll))")
+        }
+    }
+
+    @Test func aReplyDoesNotPullYouBackWhenYouScrolledAwayFromYourMessage() async throws {
+        let chat = Chat()
+        let (window, scroll) = try await open(chat, .large)
+        send(chat)
+        try await settle(window, 0.1)
+        try await scrollUp(scroll, 750, in: window)
+        chat.words.append(reply)
+        try await settle(window, 1.5)
+        #expect(left(scroll) > 400, "pulled back to \(left(scroll)) points from the end")
     }
 }
 #endif

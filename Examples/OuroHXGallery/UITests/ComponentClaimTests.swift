@@ -271,20 +271,23 @@ final class ComponentClaimTests: XCTestCase {
     }
 
     /// Whether the keyboard came up for the sheet's name field, which the page focuses on its own. On a freshly booted
-    /// CI simulator it sometimes never came up (#81: "No matches found for ... Keyboard" on shard 1's first test), so a
-    /// keyboard not up in 10 s gets one tap on the field, as a person would give it, and 10 s more.
+    /// CI simulator it sometimes never came up (#81), and on a slow one iOS cut the app's keyboard connection, took the
+    /// focus back and then lost the end of the next tap (run 51720981523). So a keyboard not up in 10 s gets a tap on
+    /// the field, up to three, each one said.
     func keyboardUp(_ app: XCUIApplication) -> Bool {
         let keyboard = app.keyboards.firstMatch
         if keyboard.waitForExistence(timeout: 10) { return true }
         let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
         guard field.waitForExistence(timeout: 5) else { return false }
-        let note = "the keyboard was not up 10 s after the sheet opened, so its name field was tapped (#81)"
-        print("[ouro-hx] \(note)")
-        let attachment = XCTAttachment(string: note)
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        field.tap()
-        return keyboard.waitForExistence(timeout: 10)
+        return (1...3).contains { tap in
+            let note = "the keyboard was not up 10 s after the sheet opened or its field was tapped: tap \(tap) (#81)"
+            print("[ouro-hx] \(note)")
+            let attachment = XCTAttachment(string: note)
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            field.tap()
+            return keyboard.waitForExistence(timeout: 10)
+        }
     }
 
     /// Claim text.reflows in a sheet with two fields, the upper one focused, at the largest size: as the keyboard comes
@@ -361,17 +364,18 @@ final class ComponentClaimTests: XCTestCase {
                 XCTAssertTrue(keyboardUp(app), "\(name): the keyboard is not up")
                 let action = app.buttons["Create cookbook"].firstMatch
                 XCTAssertTrue(action.waitForExistence(timeout: 5), "\(name): no Create cookbook")
-                // Settled: the action stops moving once the keyboard has arrived (unmoved over two looks).
-                var last = CGRect.null, still = 0
+                let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+                // Settled: the action and the sheet stop moving once the keyboard has arrived (unmoved over two looks). The
+                // sheet was once read at a third of its size, alone, and nothing said what the rest read (#417).
+                var last: [CGRect] = [], still = 0
                 for _ in 0..<16 where still < 2 {
-                    let now = action.frame
+                    let now = [action.frame, sheet.frame]
                     still = now == last ? still + 1 : 0
                     last = now
                     Thread.sleep(forTimeInterval: 0.3)
                 }
                 let screen = app.windows.firstMatch.frame
-                let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
-                XCTAssertGreaterThanOrEqual(sheet.frame.minY, screen.minY + 40, "\(name): the sheet runs up under the status bar at \(sheet.frame)")
+                XCTAssertGreaterThanOrEqual(last[1].minY, screen.minY + 40, "\(name): the sheet runs up under the status bar at \(last[1]); the action is at \(last[0]), the keyboard at \(keyboard.frame), the window at \(screen)")
                 let inSight = CGRect(x: screen.minX, y: sheet.frame.minY, width: screen.width, height: keyboard.frame.minY - sheet.frame.minY + 1)
                 let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
                 XCTAssertTrue(field.exists && inSight.contains(field.frame), "\(name): the field being typed in is out of sight at \(field.frame)")

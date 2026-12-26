@@ -38,11 +38,12 @@ struct NetworkGuardTests {
     func freshDefaultSessionsAreBlocked() async {
         let guardrail = await ReinsNetworkGuard.begin()
         defer { guardrail.end() }
-        for configuration in [URLSessionConfiguration.default, .ephemeral] {
-            let error = await Self.load(URLSession(configuration: configuration))
+        let urls = ["default", "ephemeral"].map { Self.url.appending(path: $0) }
+        for (configuration, url) in zip([URLSessionConfiguration.default, .ephemeral], urls) {
+            let error = await Self.load(URLSession(configuration: configuration), url)
             #expect((error as? URLError)?.code == .notConnectedToInternet)
         }
-        #expect(guardrail.attempts.count == 2)
+        #expect(guardrail.attempts == urls.map { .init(method: "GET", url: $0.absoluteString) })
     }
 
     @Test("a session from a blocking configuration fails even with no guard active")

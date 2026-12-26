@@ -30,6 +30,9 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
 - Motion must explain a change, maintain context or acknowledge an action. Instant keyboard input and its usable
   result must not wait for an animation. Move a container and its content together; do not use completion as the
   only path to a committed action.
+- Open a sheet, alert, cover, popover or permission question only from something the person pressed, never from
+  `onAppear`, `task`, a launch, a timer or data arriving. Put news and tips where they matter instead: core's
+  [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md).
 - Choose an existing role from `OuroMotion` and the released `OuroTokens.Duration` and `OuroTokens.Ease` rather
   than introducing per-view timing values. `OuroMotion.step` exposes choices for tests
   (`Tests/OuroHXTests/MotionAndHapticsTests.swift`). The existing native spring roles are platform choices, not

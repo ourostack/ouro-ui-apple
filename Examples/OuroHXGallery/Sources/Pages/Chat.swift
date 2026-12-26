@@ -4,7 +4,7 @@ import SwiftUI
 final class ChatGalleryPage: GalleryComponentPage {
     override class var page: String { "chat" }
     override class var title: String { "Chat" }
-    override class var aliases: [String] { ["message", "messagelist", "composer", "reactionbar"] }
+    override class var aliases: [String] { ["message", "messagelist", "composer", "reactionbar", "markdown"] }
     @MainActor override class var content: AnyView { AnyView(ChatPage()) }
 }
 
@@ -26,7 +26,7 @@ struct ChatPage: View {
                 OuroMessage(role: .system) { Text("Today") }
                 OuroMessage(role: .user, name: "Ari", time: "9:41 AM") { Text("How long do I rest the dough?") }
                 OuroMessage(role: .assistant, name: "Ouro", time: "9:41 AM") {
-                    Text("About thirty minutes, covered.")
+                    OuroMarkdown("About **thirty minutes**, covered:\n\n1. Oil the bowl\n2. Turn the dough in it once\n\n| Room | Rest |\n|---|--:|\n| Warm | 20 min |\n| Cool | 45 min |\n\n```\ntimer 30m\n```\n\nMore in [the bread notes](https://ui.ouroboros.bot).")
                 } footer: {
                     OuroReactionBar(reactions: reactions, quick: [OuroReaction(key: "heart", emoji: "❤️", name: "Heart")], onReact: { _ in liked.toggle() }, onMore: {})
                 }

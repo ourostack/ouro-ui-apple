@@ -111,7 +111,10 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
 - [`feel-phones.yml`](../../.github/workflows/feel-phones.yml), on every pull request: one build, then the app's Feel
   tests on the current lineup from the largest (Pro Max) through the Air, the base phone and the e to the smallest (the
   13 mini and the SE), on free runners. When a phone's only failures are the machine's
-  (`scripts/ci-ui-infra.sh`), it runs once more there, then on a fresh runner, all in the same run.
+  (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
+- The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
+  `phones: '["iPhone Duo"]'`. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
+  only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
 - [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
 
@@ -127,6 +130,8 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | one action finishes the intent | A tap that starts slow work (a download, a load, a sign-in) finishes what you asked for when the work is done; you never tap it twice. | `feel.finishesIntent(_:opens:within:quiet:)`, `feel.finishesIntent(_:named:within:quiet:done:)` |
 | a jump lands on its own, on time | A jump (a contents entry, a search hit, a scrubber drop) lands on its target within its budget, with no further tap. | `feel.landsOnItsOwn(_:on:budget:within:nudge:)`, `feel.landsOnItsOwn(named:budget:within:nudge:jump:landed:)` |
 | every target is big enough to hit | Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim. | `feel.targetsBigEnough(minimum:ignoring:poses:)` |
+| the keyboard has a way down | Once the keyboard is up, a button you can see or a drag down what you are reading puts it away. | `feel.keyboardHasAWayDown(in:)` |
+| nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
 
 ### The way back
 
@@ -135,7 +140,9 @@ navigation bar's leading button, or a Back, Close, Done, Cancel or Dismiss butto
 a gesture (an edge swipe, else a swipe down) that returns. It also checks each reached screen's controls lie inside
 the window (`alsoInsideWindow: false` turns that off).
 
-Flags: `from:` entry points (`.launch`, `.tab("Kitchen")`, or `FeelEntry("name") { app in … }`); `follow:` what it
+Flags: `from:` entry points (`.launch`, `.tab("Kitchen")`, or `FeelEntry("name") { app in … }`, whose screen the walk
+waits for, up to `readyTimeout`, since a busy machine can hold a tap for seconds; one that never leaves the launch screen is
+reported as not checked, so start from `.launch` for the screen the app launches on); `follow:` what it
 may tap (cells and links by default; `FeelFollow(types: [.cell, .link, .button])` reaches sheets and covers too;
 `FeelFollow(types: [], prefixes: ["recipe."])` for only your own identifiers). It never taps a back control, a menu
 button (a SwiftUI `Menu` shows up as a plain button, so the walk taps it and checks the menu as an overlay), anything inside a tab bar, segmented control, picker or menu (they switch what a screen shows), or one whose
@@ -336,6 +343,29 @@ iPhone Duo's reader with `reader.close` at a 14 by 14 point accessibility frame,
 tap-size problem; it is cheap to check everywhere. The fixture's `targets`
 page has a 14-point close button in its bug build (`testEveryTargetIsBigEnoughToHit`).
 
+### Nothing opens unasked
+
+Proves: for 6 seconds after a launch, with nothing tapped, no sheet, cover, alert, dialog, popover or iOS permission question
+opens, and no card floats over the page waiting to be put away. It counts the layers iOS puts over the page in the app's
+window, and reads iOS's own questions from SpringBoard. A card has no layer of its own, so it is found by a button named to put
+something away (Close, Not now, Got it), drawn over what scrolls and still there at the end; a toast goes by itself.
+
+Call it before the test touches anything, at a fresh launch and at one with the state an updated person has.
+
+```swift
+app.launch()
+feel.expect(feel.nothingOpensUnasked())
+```
+
+It can't see a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
+draws in a window of its own. A button that is there because the person asked, such as Close over the book they left open, goes
+in `ignoring:`.
+
+From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "popups just answer a question nobody had asked
+yet." The rule for every platform is core's
+[things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
+`unasked` page opens each kind by itself (`testNothingOpensUnasked`).
+
 ## Your place is yours
 
 Where you are reading or working stays put through relaunches, turns, stray touches and late replies.
@@ -444,6 +474,10 @@ covered or crowded out by chrome.
 | words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(on:ignoring:poses:)` |
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
+| a list stays filled | A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes. | `feel.listStaysFilled(_:for:during:)` |
+| a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
+| curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
+| a sheet sits even | A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too. | `feel.sheetSitsEven()` |
 
 ### Inside the window
 
@@ -517,7 +551,9 @@ is fixed. Two readings judge it:
   moves one edge, is not a pan.
 
 A drag never starts in a viewport inside the one it judges (a carousel in a list: there the list scrolls the way the
-carousel doesn't, so no axis is fixed), nor on a switch, slider, picker or field. A list is never dragged sideways,
+carousel doesn't, so no axis is fixed), nor on a switch, slider, picker or field. It keeps off a line that starts and
+ends on one button while another line is clear, since that presses the button, and a sheet it opens can show the same
+words somewhere else (Poopalz's Me, 2026-12-25). A list is never dragged sideways,
 and no sideways drag starts or ends on a row: a row slides to show its swipe actions, and a full swipe fires one,
 which in a real app may delete something. So a list's sideways hold is judged by its overflow alone, and a list that
 is the largest viewport never makes the drags could-not-check. A drag that changed what was on screen (most of what it watched was gone: a page turn, a new
@@ -691,6 +727,7 @@ Proves: in each pose, no text on screen is cut short with an ellipsis its own wo
 gives a label in full, so the check reads the picture of the screen (Vision, on the device) and looks for a line ending
 in "…" inside the label's frame. Reading a picture is inference, and marked so. Name in `ignoring:` a preview that is
 meant to be cut. Text cut with no ellipsis is not caught.
+A line half scrolled past the edge of its list is not judged: a sliver of letters can be read as dots.
 
 ```swift
 feel.expect(feel.wordsAreWhole())
@@ -726,6 +763,65 @@ feel.expect(feel.sentWordsShow("Train is late again"))
 
 From Tandem, 2026-11-25: the list made room for a long message and drew nothing in it. The fixture's `sent` page does that
 in its bug build (`testWhatYouSendShows`).
+
+### A sheet sits even
+
+Proves: what is in the sheet that is open has the same room on its left and its right, give or take 8 points (our
+judgement). `feel.look()` runs it whenever a sheet is open, so a walk that opens a sheet and looks has it already.
+
+```swift
+app.buttons["Edit"].tap()
+feel.expect(feel.look())
+```
+
+A shut iPhone Duo keeps a strip down one side of the screen for the clock, for the whole height, so a sheet that opens far
+below the clock still leaves the strip empty. Ouro HX's sheets fill it. A sheet that reaches up beside the clock keeps clear
+of it and is not judged, nor is one with no control that runs from side to side, or any sheet on an iPad.
+
+From Poopalz, 2026-12-25 ([#498](https://github.com/ourostack/ouro-ui-apple/issues/498)). The fixture's `sides` page keeps
+the strip empty in its bug build (`testASheetSitsEven`).
+
+### Curves meet smoothly
+
+A shape the app draws itself can bend where two of its lines meet: too much to look smooth, too little to look like a
+corner. Poopalz's teardrop did, by 24 degrees, where its sides left its circle (Ari, 2026-12-25: "sorta janky no?").
+
+This check reads the outline, not a picture of it, so it runs in a unit test and needs no simulator. Hand it each `Shape`
+the app draws:
+
+```swift
+let path = Teardrop().path(in: CGRect(x: 0, y: 0, width: 100, height: 100)).cgPath
+let result = FeelOutline.check(path, named: "Teardrop")
+#expect(result.passed, "\(result.text)")
+```
+
+A joint fails when at least one side of it is curved and it turns between 5 and 50 degrees. Those two numbers are our
+judgement. Smooth joints, sharper corners and shapes made only of straight lines pass. It can't see a lump in the
+middle of one curve, so look at each shape at full size too ([taste rubric](taste-rubric.md)).
+
+It reads only the shapes a test hands it. `feel-phones.yml` lists the ones nobody handed over in its build job's
+summary, and never fails for them. To see the list yourself: `python3 -I scripts/feel-shapes.py <the app's folder>`.
+
+### A chat, with the keyboard up
+
+Run these on every chat, on the smallest screen it ships to (a folded iPhone Duo), with a conversation longer than the
+screen. Name the list by its identifier or its VoiceOver label.
+
+```swift
+feel.expect(feel.listStaysFilled("Conversation", for: 4))      // as it opens
+feel.expect(feel.listReachesTheSides("Conversation"))
+app.textFields["Message"].tap()
+feel.expect(feel.keyboardHasAWayDown(in: "Conversation"))
+app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+feel.expect(feel.clearOfChrome())                              // nothing floats over the message you scrolled to
+```
+
+"A list stays filled" fails when no row is in view for half a second, or when the list rests with more than a quarter of
+its height empty under its last row while there are rows above. A short list with room to spare passes. "A list reaches
+both sides" excuses a list with something drawn beside it, such as a column. Both are iOS only.
+
+From Ari's recordings of Housesitter's chat on a folded iPhone Duo, 2026-12-24. The fixture's `chat` page has Ouro HX
+1.18's list in its bug build (`testAChatReadsWellWithTheKeyboardUp`).
 
 ## Posture changes re-lay out in place
 
@@ -805,6 +901,24 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | flicker | Each thing changes once on its way to where it ends; nothing flips back and forth before it settles. With no input, nothing changes at all. | `film.flickers(of:within:changes:)`; for the whole screen, `feel.screenFilm(...).flickers(within:states:)`; with no input, `feel.stillWhileIdle(for:watch:poses:)` |
 | hitches (a measure) | Motion runs at the display's pace with no visible stall. | `FeelHitches.analyze(timestamps:refresh:)`, `film.hitches()`, `feel.measureHitches(in:)` |
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
+| the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
+
+### The clock stays readable
+
+Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
+a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
+readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
+be taken while the page moved, the result is "could not check".
+
+```swift
+feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another
+```
+
+From Ari's recording of Poopalz on a folded iPhone Duo, 2026-12-24: the clock turned black on the app's brown. iOS's
+scroll edge effect picks the clock's colour from the rows passing behind, not from what an app paints over them. An app
+that paints its own colour there hides the effect with `.scrollEdgeEffectHidden(true, for: .top)`: on a shut Duo
+simulator (iOS 27.2) the clock then never changed, and with the effect left on it went black in every run
+([probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/51693245331)).
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 
@@ -1160,7 +1274,10 @@ the reader's own ready probe had passed (`settled()` fails the test otherwise). 
 covered content failed. The log withholds the check's own text, so that it found no text in `reader.page` is
 unverified here (it was reported to us as "no content was on screen"), and that the page's words were not yet in the
 snapshot is inference.
-Only iOS is proved on the fixture; macOS is unverified.
+Only iOS is proved on the fixture. On a Mac, `viewportHolds` and `chromeFloats` are proved on one app, Ouro MD: its
+current build passes both, a page wider than its window fails the first, and an older release whose toolbar took room
+from the page fails the second. They scroll there instead of dragging, because a drag selects text. The other checks are
+unverified on macOS.
 
 ## Proof
 

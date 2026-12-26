@@ -46,6 +46,20 @@
           ],
           "good" : "Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim.",
           "name" : "every target is big enough to hit"
+        },
+        {
+          "calls" : [
+            "feel.keyboardHasAWayDown(in:)"
+          ],
+          "good" : "Once the keyboard is up, a button you can see or a drag down what you are reading puts it away.",
+          "name" : "the keyboard has a way down"
+        },
+        {
+          "calls" : [
+            "feel.nothingOpensUnasked(for:ignoring:)"
+          ],
+          "good" : "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
+          "name" : "nothing opens unasked"
         }
       ],
       "id" : "intent",
@@ -166,6 +180,34 @@
           ],
           "good" : "Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room.",
           "name" : "what you send shows"
+        },
+        {
+          "calls" : [
+            "feel.listStaysFilled(_:for:during:)"
+          ],
+          "good" : "A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes.",
+          "name" : "a list stays filled"
+        },
+        {
+          "calls" : [
+            "feel.listReachesTheSides(_:)"
+          ],
+          "good" : "What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across.",
+          "name" : "a list reaches both sides"
+        },
+        {
+          "calls" : [
+            "FeelOutline.check(_:named:)"
+          ],
+          "good" : "Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant.",
+          "name" : "curves meet smoothly"
+        },
+        {
+          "calls" : [
+            "feel.sheetSitsEven()"
+          ],
+          "good" : "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
+          "name" : "a sheet sits even"
         }
       ],
       "id" : "canvas",
@@ -258,6 +300,13 @@
           ],
           "good" : "Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page.",
           "name" : "the screen shows only the before, the after or a veil"
+        },
+        {
+          "calls" : [
+            "feel.clockStaysReadable(scrolling:swipes:)"
+          ],
+          "good" : "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
+          "name" : "the clock stays readable"
         }
       ],
       "id" : "motion",

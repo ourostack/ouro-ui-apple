@@ -1,0 +1,45 @@
+name: One Mac for one phone (throwaway)
+on: { push: { branches: [probe/one-mac] } }
+permissions: { contents: read }
+jobs:
+  passes:
+    name: A Mac treated as broken
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Poopalz passes
+      app-repo: ourostack/poopalz
+      app-ref: 86431b6f0541631c59e9432e1ff318fcaa90bb1d
+      tooling-ref: ${{ github.sha }}
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/FeelUITests/testFullHeightSheetsReadWell
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      prepare: xcodegen generate
+      break-phone: "iPhone Duo"
+  after-passes:
+    name: Stand-in for publish, after passes
+    needs: passes
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "would publish"
+  fails:
+    name: A build that fails Feel
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Poopalz fails
+      app-repo: ourostack/poopalz
+      app-ref: a2ac8d86082dfe84ea29cffa3cb61aeb16b88080
+      tooling-ref: ${{ github.sha }}
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/FeelUITests/testFullHeightSheetsReadWell
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      prepare: xcodegen generate
+  after-fails:
+    name: Stand-in for publish, after fails
+    needs: fails
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "would publish"

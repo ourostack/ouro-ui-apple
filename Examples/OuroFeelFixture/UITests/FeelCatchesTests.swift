@@ -1187,7 +1187,7 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("wayout", bug: false, ["-way", "cover"])
         opened(app)
-        XCTAssertNil(feel.look().first { $0.check == FeelCheck.sheetShowsAWayOut.name }, "a cover is no sheet:\n\(app.debugDescription)")
+        XCTAssertEqual(feel.look().count, 4, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
     }
 
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.

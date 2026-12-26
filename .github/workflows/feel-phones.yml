@@ -273,7 +273,8 @@ jobs:
         if: always()
         continue-on-error: true
         with:
-          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}${{ env.OURO_BROKEN_RUNNER == '1' && '-broken-runner' || '' }}
+          # A rerun keeps the failed try's results beside its own: they are the only record of why it failed (#477).
+          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}${{ env.OURO_BROKEN_RUNNER == '1' && '-broken-runner' || '' }}${{ github.run_attempt != '1' && format('-try-{0}', github.run_attempt) || '' }}
           path: ${{ runner.temp }}/feel
           if-no-files-found: ignore
           retention-days: 7

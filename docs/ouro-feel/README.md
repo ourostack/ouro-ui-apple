@@ -122,7 +122,7 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   13 mini and the SE), on free runners. When a phone's only failures are the machine's
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
-  `phones: '["iPhone Duo"]'`. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
+  `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
 - [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.

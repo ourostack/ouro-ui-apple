@@ -1,0 +1,56 @@
+name: TestFlight gets what Feel tested, end to end (throwaway)
+on: { push: { branches: ["probe/tested-packages-2"] } }
+permissions: { contents: read }
+jobs:
+  feel:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Poopalz
+      app-repo: ourostack/poopalz
+      app-ref: baee57a172fc75b5421da1c87712ca6ffbd07f68
+      tooling-ref: ${{ github.sha }}
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/FeelUITests/testNothingOpensUnasked
+      phones: '["iPhone 17"]'
+      # Stands in for a Feel run from before 1.21.1: the project asks for any 1.21.x, and its list says 1.21.0.
+      prepare: |
+        R=Poopalz.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+        sed -i '' 's/minorVersion: 1.21.0/exactVersion: 1.21.0/' project.yml
+        xcodegen generate -q
+        xcodebuild -resolvePackageDependencies -project Poopalz.xcodeproj -scheme Poopalz | tail -8
+        cp $R/Package.resolved "$RUNNER_TEMP/old.resolved"
+        git checkout -q project.yml
+        xcodegen generate -q
+        mkdir -p $R
+        cp "$RUNNER_TEMP/old.resolved" $R/Package.resolved
+        grep -A1 "ouro-ui-apple" project.yml
+  publish:
+    name: Stand-in for publish
+    needs: feel
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/poopalz, ref: baee57a172fc75b5421da1c87712ca6ffbd07f68, path: app, persist-credentials: false }
+      - run: sh scripts/select-xcode.sh 26.0
+      - run: scripts/install-xcodegen.sh
+      - uses: ./.github/actions/tested-packages
+        with: { name: Poopalz }
+      - name: Without the list, a newer version, and check stops it
+        working-directory: app
+        run: |
+          xcodegen generate -q
+          xcodebuild -resolvePackageDependencies -project Poopalz.xcodeproj -scheme Poopalz | grep -i "ouro" || true
+          if sh "$TESTED_PACKAGES" check Poopalz.xcodeproj; then echo "FAIL: check passed other versions"; exit 1; fi
+      - name: With the list, what Feel tested
+        working-directory: app
+        run: |
+          xcodegen generate -q
+          sh "$TESTED_PACKAGES" use Poopalz.xcodeproj
+          xcodebuild archive -project Poopalz.xcodeproj -scheme Poopalz -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/a.xcarchive" -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO > archive.log 2>&1 || { tail -40 archive.log; exit 1; }
+          grep -m2 -i "ouro-ui-apple" archive.log || true
+          sh "$TESTED_PACKAGES" check Poopalz.xcodeproj

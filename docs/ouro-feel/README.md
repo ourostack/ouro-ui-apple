@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", from: "0.4.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.21.1")
 ```
 
 ```swift
@@ -124,6 +124,11 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
+  The job that publishes builds with the package versions Feel tested: it calls the action
+  [`tested-packages`](../../.github/actions/tested-packages/action.yml) with the same `name`, then its build script runs
+  `sh "$TESTED_PACKAGES" use App.xcodeproj` once the project is generated, archives with
+  `-onlyUsePackageVersionsFromResolvedFile`, and runs `sh "$TESTED_PACKAGES" check App.xcodeproj`. Each stops the job when
+  the versions can't be the tested ones.
 - [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
 

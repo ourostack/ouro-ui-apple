@@ -331,6 +331,8 @@ jobs:
         run: sh scripts/docc.sh .build/docc
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
+      - name: TestFlight gets the package versions Ouro Feel tested
+        run: bash scripts/test-tested-packages.sh
       - name: Build the gallery app
         run: |
           set -o pipefail

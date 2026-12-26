@@ -1,7 +1,8 @@
 name: Ouro Feel on every iPhone (reusable)
 
 # An app's Ouro Feel tests on the current iPhone lineup, largest to smallest: one build, then the same tests on each
-# phone. An app calls it from its own CI, on every pull request:
+# phone. With one phone in the list, that phone's Mac builds the app too, so the check asks for one Mac (#547). An app
+# calls it from its own CI, on every pull request:
 #
 #   jobs:
 #     feel:
@@ -43,31 +44,43 @@ permissions:
 jobs:
   build:
     name: Build ${{ inputs.name }} for the phones
+    if: fromJSON(inputs.phones)[1] != null
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 40
+    env:
+      BUILD_HERE: "1"
     steps:
-      - uses: actions/checkout@v4
-        with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
-      - uses: actions/checkout@v4
+      - &tooling
+        uses: actions/checkout@v4
         with:
           repository: ourostack/ouro-ui-apple
           ref: ${{ inputs.tooling-ref }}
           path: tooling
           persist-credentials: false
-      - name: The newest Xcode on this runner
+      - &xcode
+        name: The newest Xcode on this runner
         run: sh tooling/scripts/select-xcode.sh 26.0
+      - &app
+        uses: actions/checkout@v4
+        if: env.BUILD_HERE == '1' || inputs.before-tests != ''
+        with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
-      - name: XcodeGen, for a project made from project.yml
-        if: hashFiles('app/**/project.yml') != ''
+      - &xcodegen
+        name: XcodeGen, for a project made from project.yml
+        if: env.BUILD_HERE == '1' && hashFiles('app/**/project.yml') != ''
         working-directory: tooling
         run: scripts/install-xcodegen.sh
-      - name: Prepare the app
-        if: inputs.prepare != ''
+      - &prepare
+        name: Prepare the app
+        if: env.BUILD_HERE == '1' && inputs.prepare != ''
         working-directory: app
         env:
           PREPARE: ${{ inputs.prepare }}
         run: bash -eo pipefail -c "$PREPARE"
-      - name: Build the app's tests
+      - &build
+        name: Build the app's tests
+        if: env.BUILD_HERE == '1'
+        timeout-minutes: 40
         working-directory: app
         env:
           PROJECT: ${{ inputs.project }}
@@ -87,10 +100,13 @@ jobs:
           xcodebuild build-for-testing "$@" -scheme "$SCHEME" -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 \
             || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -30; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
-          tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
-      - name: Shapes no test checks
+          echo "PRODUCTS=$RUNNER_TEMP/build/Build/Products" >> "$GITHUB_ENV"
+      - &shapes
+        name: Shapes no test checks
+        if: env.BUILD_HERE == '1'
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
+      - run: tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
       - uses: actions/upload-artifact@v4
         with:
           name: feel-products-${{ inputs.name }}
@@ -102,8 +118,9 @@ jobs:
     # apple-distribution-kit reads this name before it sends an iPhone build: a run for another commit must say which.
     name: ${{ inputs.name }} on ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || fromJSON(inputs.phones)[1] == null) }}
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: &phone-minutes ${{ fromJSON(inputs.phones)[1] == null && 100 || 60 }}
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}
@@ -111,19 +128,20 @@ jobs:
         phone: ${{ fromJSON(inputs.phones) }}
     env:
       OURO_SIM_DEVICE: ${{ matrix.phone }}
+      BUILD_HERE: &build-here "${{ fromJSON(inputs.phones)[1] == null && '1' || '' }}"
     # A runner whose simulator service is broken (#74), or stops answering the tests twice, ends its phone's job with no
     # failure (scripts/ci-broken-runner.sh). The job leaves its phone's name in an artifact, and phone-again runs that
     # phone on a fresh runner. Without this, the machines failed four of Poopalz's six phones in one run, where nothing
     # was wrong with the app (2026-12-23, poopalz run 51251322036).
     steps: &phone-steps
-      - uses: actions/checkout@v4
-        with:
-          repository: ourostack/ouro-ui-apple
-          ref: ${{ inputs.tooling-ref }}
-          path: tooling
-          persist-credentials: false
-      - name: The newest Xcode on this runner
-        run: sh tooling/scripts/select-xcode.sh 26.0
+      - *tooling
+      - *xcode
+      - *app
+      - *xcodegen
+      - *prepare
+      # Before the simulator starts: a build beside a first boot took three to six times as long (#524).
+      - *build
+      - *shapes
       - name: A simulator of this phone, booting while the build downloads
         working-directory: tooling
         env:
@@ -138,13 +156,13 @@ jobs:
       # download can also stop partway and still report success (run 51283801009: three phones, each cut off at a
       # different file), so only a whole archive counts. One more try, then a fresh runner.
       - name: The build
-        if: env.OURO_BROKEN_RUNNER != '1'
+        if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
         continue-on-error: true
         uses: actions/download-artifact@v4
         with: { name: "feel-products-${{ inputs.name }}", path: "${{ runner.temp }}/products" }
       - name: The build is whole
         id: whole
-        if: env.OURO_BROKEN_RUNNER != '1'
+        if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
         continue-on-error: true
         run: tar -tf "$RUNNER_TEMP/products/products.tar" > /dev/null
       - name: The build, once more
@@ -161,11 +179,8 @@ jobs:
         working-directory: tooling
         run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Unpack the build
-        if: env.OURO_BROKEN_RUNNER != '1'
+        if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
         run: tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP" && echo "PRODUCTS=$RUNNER_TEMP/Products" >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
-        if: env.OURO_BROKEN_RUNNER != '1' && inputs.before-tests != ''
-        with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
       - name: What the app's screens need
         if: env.OURO_BROKEN_RUNNER != '1' && inputs.before-tests != ''
         working-directory: app
@@ -313,7 +328,7 @@ jobs:
     needs: broken
     if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 60
+    timeout-minutes: *phone-minutes
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}
@@ -323,4 +338,5 @@ jobs:
       OURO_SIM_DEVICE: ${{ matrix.phone }}
       # A second broken runner fails the job (scripts/ci-broken-runner.sh).
       OURO_REQUEUED: "1"
+      BUILD_HERE: *build-here
     steps: *phone-steps

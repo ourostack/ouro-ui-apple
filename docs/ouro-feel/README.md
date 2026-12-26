@@ -57,8 +57,9 @@ goes through every tab, each from its top to its end, and `feel.savePage("Send s
 An app with a first run launches as somebody new and saves each step of it too, as `feel.savePage("First run 1: Pick a name")`
 and so on: that is where a newcomer starts, and the report says so when no page is named that way.
 It fails when a page can't be opened or read to its end, and judges nothing else. Then
-`python3 -I scripts/feel-too-much.py now/ before/ --read` writes the report ([taste rubric](taste-rubric.md), "Before the
-build goes out").
+`python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
+rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
+saved page, such as one you reach by a tap inside a tab.
 
 ## The principles
 

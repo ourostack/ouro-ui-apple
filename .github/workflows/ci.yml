@@ -417,8 +417,8 @@ jobs:
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
             -destination "id=$UDID" -derivedDataPath .build/gallery-release CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
       - name: The simulator finished booting
-        timeout-minutes: 16
-        run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
       - name: Every transition is smooth (hitch probe, Release build)
         run: |
           set +e
@@ -533,8 +533,8 @@ jobs:
       # the runner lost testmanagerd (main, run 42166414006). A boot that hangs or aborts gets one fresh device.
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
-        timeout-minutes: 18
-        run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Gallery UI tests, shard ${{ matrix.shard }}
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -983,8 +983,8 @@ jobs:
       # accessibility is not up yet ("Failed to get list of active applications", kAXError -25218).
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
-        timeout-minutes: 16
-        run: python3 -I scripts/ci-simulator.py wait ouro-feel-ci 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-feel-ci 240 --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Fixture UI tests, shard ${{ matrix.shard }} (a fresh simulator; only its first test starts cold, so reports say "not labelled")
         if: env.OURO_BROKEN_RUNNER != '1'
         env:

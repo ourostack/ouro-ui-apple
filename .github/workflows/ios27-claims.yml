@@ -44,8 +44,8 @@ jobs:
       - name: Start an iOS 27 simulator
         run: python3 -I scripts/ci-simulator.py start ouro-hx-ios27
       - name: The simulator finished booting
-        timeout-minutes: 16
-        run: python3 -I scripts/ci-simulator.py wait ouro-hx-ios27 240
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-hx-ios27 240 --no-first-boot-jobs
       - name: Component claims
         # 88 minutes, inside the job's 95. Run 49407417479 on a02f5a2 passed 17 of the 18 claims and failed none;
         # testVoiceOverLabels, the last, had started but had no result when the old 70-minute limit stopped it at

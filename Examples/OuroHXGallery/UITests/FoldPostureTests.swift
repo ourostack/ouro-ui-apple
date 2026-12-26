@@ -105,13 +105,15 @@ final class FoldPostureTests: XCTestCase {
         try hinge.set(.closed)
         var closeEnds: [String: CGFloat] = [:]
         for (name, arguments, button) in [("fitted", ["-open", "1"], "Save"), ("medium", ["-open", "1", "-sheetDetent", "medium"], "Save"),
-                                          ("large", ["-open", "1", "-sheetDetent", "large"], "Save"), ("own", ["-foldSheet", "1"], "Done")] {
+                                          ("large", ["-open", "1", "-sheetDetent", "large"], "Save"), ("tapped", ["-sheetDetent", "large"], "Save"), ("own", ["-foldSheet", "1"], "Done")] {
             let app = launch("sheet", arguments)
-            let wide = app.buttons[button].firstMatch
+            if name == "tapped" { app.buttons["sheet.open"].tap(); sleep(3) }
+            let wide = name == "tapped" ? app.buttons.matching(NSPredicate(format: "label == 'Save'")).firstMatch : app.buttons[button].firstMatch
             XCTAssertTrue(wide.waitForExistence(timeout: 10), "shut, the \(name) sheet did not open")
             try hinge.shot("0-shut-sheet-\(name)")
             let screen = app.windows.firstMatch.frame, left = wide.frame.minX, right = screen.maxX - wide.frame.maxX
-            if name == "large" {
+            print("[sides] \(name): left \(left) right \(right) close \(app.buttons["Close"].firstMatch.exists ? app.buttons["Close"].firstMatch.frame : .zero)")
+            if name == "large" || name == "tapped" {
                 XCTAssertGreaterThan(right, left + 1, "at full height, \(button) should keep clear of the clock's strip")
             } else {
                 XCTAssertEqual(left, right, accuracy: 1, "\(name): \(button) has \(left) points on its left and \(right) on its right")

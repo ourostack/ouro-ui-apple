@@ -29,7 +29,7 @@ def swift_blocks(body):
 
 install = section("## Install")
 platforms_line = re.search(r'^\s*(platforms: \[[^\]]+\],)', install, re.M)
-package_line = re.search(r'^\s*(\.package\(url: "https://github\.com/ourostack/ouro-ui-apple\.git", exact: "[^"]+"\),)', install, re.M)
+package_line = re.search(r'^\s*(\.package\(url: "https://github\.com/ourostack/ouro-ui-apple\.git", from: "[^"]+"\),)', install, re.M)
 product_line = re.search(r'^\s*(\.product\(name: "OuroHX", package: "ouro-ui-apple"\),)', install, re.M)
 if not platforms_line or not package_line or not product_line:
     sys.exit("README.md's Install needs its platforms: line, its .package(url:…ouro-ui-apple.git…) line and its .product(name: \"OuroHX\"…) line")

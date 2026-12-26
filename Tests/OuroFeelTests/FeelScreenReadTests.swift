@@ -31,7 +31,17 @@ import Testing
     @Test func aScreenThatCantBeReadSaysWhy() {
         let (result, reads, _) = judged([.failure(Lost()), .failure(Lost())])
         #expect(!result.passed && reads == 2)
-        #expect(result.text.contains("reading the screen failed: Timed out while evaluating UI query."))
+        // The first line is the one ci-ui-infra.sh reads.
+        #expect(result.summary == "could not check: reading the screen failed: Timed out while evaluating UI query.")
+    }
+
+    @Test func aFaultTheCheckFoundStaysFirst() {
+        var screen = FeelScreenRead()
+        let _: Int? = screen(isEmpty: { _ in false }, again: {}) { throw Lost() }
+        let small = FeelElement(key: "tiny", type: "button", frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+        let found = judged([.success([small])]).result, explained = screen.explain(found)
+        #expect(!found.passed && explained.summary == found.summary)
+        #expect(explained.text.contains("reading the screen failed"))
     }
 
     @Test func aScreenThatReadsWellIsReadOnce() {
@@ -47,5 +57,16 @@ import Testing
         let first = screen.explain(pass), second = screen.explain(pass)
         #expect(!first.passed)
         #expect(second.passed, "a reason is said once")
+    }
+
+    @Test func aResultAnswersOnlyForItsOwnReads() {
+        var screen = FeelScreenRead()
+        func read(_ answer: Result<Int, any Error>) -> Int? { screen(isEmpty: { _ in false }, again: {}) { try answer.get() } }
+        let pass = judged([.success([button])]).result, unsure = judged([.success([])] + [.success([])]).result
+        _ = read(.failure(Lost()))
+        _ = read(.success(1))
+        let recovered = screen.explain(pass), next = screen.explain(unsure)
+        #expect(recovered.passed, "a later read worked, and the check judged it")
+        #expect(!next.text.contains("reading the screen failed"), "an earlier check's lost read isn't this one's reason")
     }
 }

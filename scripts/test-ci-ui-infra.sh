@@ -33,6 +33,12 @@ check "only screenshot timeouts (#43)" retry \
   "<unknown>:0: error: -[G testA] : Failed to get screenshot: Timed out while requesting screenshot"
 check "only an unanswered read of the screen" retry \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Timed out while evaluating UI query."
+R="/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: could not check: reading the screen failed:"
+check "Ouro Feel couldn't read the screen (#549)" retry "$R Error Domain=X Code=1 \"Timed out while evaluating UI query.\"" "  - no buttons were on screen (not checked)"
+check "Ouro Feel's read of an app that hung" fail "$R Unable to perform work on main run loop, process main thread busy for 30.0s"
+check "Ouro Feel's lost read next to a fault it found" fail "$R Timed out while evaluating UI query." "$E"
+check "a fault Ouro Feel found on a screen it then couldn't read" fail \
+  "/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: 1 target is too small" "  - reading the screen failed: Timed out while evaluating UI query. (not checked)"
 check "a read of an app that hung (#393)" fail \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Unable to perform work on main run loop, process main thread busy for 30.0s"
 check "an unanswered read of the screen next to a real assertion" fail \
@@ -92,6 +98,61 @@ check "a posture driver that didn't answer in time" fail \
   "/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed - The posture driver did not answer \"Open\" within 90 seconds."
 check "a real assertion" fail "$E" "** TEST FAILED **"
 check "a run that passed" fail "** TEST SUCCEEDED **"
+# A tap the simulator lost (#532): real lines from phones' logs, behind a pretend xcrun and log.
+mkdir -p "$work/phone" "$work/taps.xcresult"
+cat > "$work/phone/xcrun" <<'XCRUN'
+#!/bin/sh
+case "$*" in
+  *summary*) cat "$PHONE/summary.json" ;;
+  *export*) for out; do :; done; [ -e "$PHONE/no-log" ] || mkdir -p "$out/system.logarchive" ;;
+  *activities*) case "$*" in *testA*) cat "$PHONE/a.json" ;; *) cat "$PHONE/b.json" ;; esac ;;
+esac
+XCRUN
+printf '#!/bin/sh\ncat "$PHONE/touches"\n' > "$work/phone/log"; chmod +x "$work"/phone/*
+T="2026-12-26 16:17:"; B="Df backboardd[1887:2aa8c] [com.apple.BackBoard:TouchEvents]"
+# touches <second> <sender> <healthy|cancelled|empty>
+touches() {
+  echo "$T$1.796 $B digitizer attached (sender $2) service:<BKIOHIDService: 0x1145d8780>"
+  echo "$T$1.797 $B init: <BKDirectTouchState: 0x114415340; touchScreen; builtin; senderID: 0x$2; contacts: contacts: []; destinations: []>"
+  [ "$3" = empty ] || echo "$T$1.798 $B contact 2 presence: touching"
+  if [ "$3" = healthy ]; then echo "$T$1.850 $B contact 2 presence: none"; fi
+  if [ "$3" = cancelled ]; then
+    echo "$T$1.966 $B cancel -- digitizer did disappear:<BKDirectTouchState: 0x114414700; senderID: 0x$2; contacts: contacts: [pathIndex: 2; touchIdentifier: 140; touching; locked]>"
+  fi
+  echo "$T$1.968 $B cancel -- digitizer did disappear:<BKDirectTouchState: 0x114415340; senderID: 0x$2; contacts: contacts: []; destinations: []>"
+}
+# went <file> <second> <step>: a test that ran for ten seconds from there and made that one step in its third.
+went() {
+  start=$((1798301820 + $2))
+  printf '{"testRuns":[{"activities":[{"title":"Start Test","startTime":%s},{"title":"%s","startTime":%s,"childActivities":[{"title":"Synthesize event","startTime":%s.7}]},{"title":"Tear Down","startTime":%s}]}]}' \
+    "$start" "$3" "$((start + 2))" "$((start + 2))" "$((start + 10))" > "$work/phone/$1.json"
+}
+# taps <what> <expected> <log lines...>: `check`, with a bundle.
+taps() {
+  what="$1"; want="$2"; shift 2; printf '%s\n' "$@" > "$work/log"
+  cause="$(PHONE="$work/phone" PATH="$work/phone:$PATH" sh "$here/ci-ui-infra.sh" "$work/log" "$work/taps.xcresult")" && got=retry || got=fail
+  if [ "$got" = "$want" ]; then echo "ok: $what${cause:+ ($cause)}"; else echo "FAIL: $what (wanted $want, got $got)"; failures=$((failures + 1)); fi
+}
+FA="/x/T.swift:427: error: -[U.G testA] : XCTAssertTrue failed"; FB="/x/T.swift:9: error: -[U.G testB] : XCTAssertTrue failed"
+echo '{"testFailures":[{"testIdentifierString":"G/testA()"},{"testIdentifierString":"G/testB()"}]}' > "$work/phone/summary.json"
+went a 0 'Tap \"Flush\" Button'; went b 20 'Tap \"Send\" Button'
+{ touches 02 105F65E000097 cancelled; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
+taps "a tap cancelled with the finger down (poopalz runs 51906739089 and 51970032227)" retry "$FA"
+taps "the same, in the results' own words" retry "UITests: error: -[G/testA()] : XCTAssertTrue failed"
+taps "the same beside an unanswered read" retry "$FA" "<unknown>:0: error: -[U.G testC] : Failed to get matching snapshots: Timed out while evaluating UI query."
+taps "a healthy tap, then a failed assertion" fail "$FB"
+taps "a lost tap in one test and a real failure in another (#393)" fail "$FA" "$FB"
+{ touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
+taps "a tap whose finger never landed (poopalz run 51948388206)" retry "$FA"
+{ touches 02 105F65E000097 empty; touches 04 105F65E000099 healthy; } > "$work/phone/touches"
+taps "more touch screens than steps, so which one was the tap is unknown" fail "$FA"
+{ touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
+went a 0 'Type into \"Name\" TextField'
+taps "typing, which has no finger either" fail "$FA"
+went a 0 'Tap \"Flush\" Button'; touch "$work/phone/no-log"
+taps "a phone log that isn't there" fail "$FA"
+mv "$work/phone/no-log" "$work/phone/had-no-log"; printf '#!/bin/sh\nexit 1\n' > "$work/phone/log"
+taps "a phone log that can't be read" fail "$FA"
 # Nothing here may sample or photograph the machine the test runs on.
 mkdir -p "$work/idle"; for tool in xcrun sample screencapture pgrep; do printf '#!/bin/sh\nexit 1\n' > "$work/idle/$tool"; done
 chmod +x "$work"/idle/*; PATH="$work/idle:$PATH"

@@ -25,7 +25,8 @@ On a GitHub-hosted runner `wait` then removes the push daemon, which can only fa
 everything a new iPhone does on its first day (FIRST_BOOT_JOBS). They overload the runner's 3 cores until the simulator
 leaves a test's launch, key press or screenshot unanswered for 30 s, and the shard fails (#502). Three gallery tests took
 194 to 227 s with every job, 108 to 217 s without the push daemon and 128 to 134 s without any of them, at half the load
-(runs 51828604566 and 51828677185, three each). Removing them all took 24 to 101 s. Apps' own workflows (duo-tour.yml,
+(runs 51828604566 and 51828677185, three each). An app's launch took 12 to 43 s with every job and 1 to 2 s without them
+(run 51868749067, two runners). Removing them all took 11 to 101 s. Apps' own workflows (duo-tour.yml,
 feel-phones.yml) lose only the push daemon: an app may need the others, for its widgets or for Siri.
 Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, and an
 iPad has a fourth device type to try, so 1020 s. Removing the jobs has taken 248 s at most (scripts/two-phones.py
@@ -65,11 +66,12 @@ LIST_LIMIT = 120
 # simulator logged about 13,000 lines a minute instead of 130,000 (run 51303712133). No push can arrive there either way.
 PUSH_DAEMON = "com.apple.apsd"
 # What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk or shard here looks at any of it. Never put a job
-# here that a test needs: SpringBoard, usernotificationsd, testmanagerd.
+# here that a test needs. gamed is Game Center's: without it XCTest waits 10 s at every app launch (run 51868749067).
+NEEDED = {"com.apple.SpringBoard", "com.apple.usernotificationsd", "com.apple.testmanagerd", "com.apple.gamed"}
 FIRST_BOOT_JOBS = ["com.apple." + job for job in """PosterBoard chronod knowledgeconstructiond amsengagementd mediaanalysisd
     mediaanalysisd.service photoanalysisd searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd
     suggestd siriactionsd siriknowledged contacts.postersyncd assetsd.nebulad cloudphotod managedassetsd homed weatherd triald
-    icloudmailagent ScreenTimeAgent gamed intelligenceplatformd modelmanagerd newsd familycircled findmy.findmylocated remindd
+    icloudmailagent ScreenTimeAgent intelligenceplatformd modelmanagerd newsd familycircled findmy.findmylocated remindd
     assistantd fitcore ap.adprivacyd financed SafariBookmarksSyncAgent FamilyControlsAgent email.maild navd intelligencetasksd parsecd
     ClipServices.clipserviced GameController.gamecontrollerd jetpackassetd nanotimekitcompaniond videosubscriptionsd siriinferenced
     Safari.passwordbreachd ap.promotedcontentd modelcatalogd wcd sirittsd imautomatichistorydeletionagent avatarsd fileindexerd
@@ -276,6 +278,7 @@ def main(argv):
 
 def check_quiet():
     """Every job asked for goes, one that stays is named, and `wait` removes the push daemon on a hosted runner alone."""
+    assert not NEEDED & set(FIRST_BOOT_JOBS), f"tests need {sorted(NEEDED & set(FIRST_BOOT_JOBS))}"
     asked, up = [], set(FIRST_BOOT_JOBS) | {PUSH_DAEMON, "com.apple.SpringBoard"}
     files = {job: f"/x/{job}.plist" for job in up if job != "com.apple.PosterBoard"}
 

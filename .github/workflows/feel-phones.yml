@@ -192,7 +192,8 @@ jobs:
             sh tooling/scripts/ci-quiet-watch.sh 600 "$out/test.log" xcodebuild test-without-building "$@" \
               -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$out/feel.xcresult"
           }
-          said() { grep -E "error:|Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -80 || true; }
+          # A failed check's measurements are on the lines after its error, each starting "  - " (#542).
+          said() { grep -E "error:|^  - |Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -200 || true; }
           ran() { grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; }
           infra() { sh tooling/scripts/ci-ui-infra.sh "$out/test.log" "$out/feel.xcresult"; }
           set_aside() { mv "$out/test.log" "$out/test-attempt-$1.log"; if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi; }
@@ -250,7 +251,7 @@ jobs:
           {
             echo "### $APP_NAME on $OURO_SIM_DEVICE"
             echo '```'
-            grep -E "Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" -h "$out"/test*.log | tail -40 || true
+            grep -E " : failed - |^  - |Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" -h "$out"/test*.log | sed -E 's/^.* : failed - /FAILED /' | tail -120 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status

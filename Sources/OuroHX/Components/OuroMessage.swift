@@ -514,6 +514,7 @@ public struct OuroMessageList<Content: View>: View {
     @State private var still = true
     @State private var arriving = false
     @State private var spot = ScrollPosition(edge: .bottom)
+    @State private var hold = ProbeHold()
     @State private var past = false
     @State private var short = false
     @State private var top: CGFloat = 0
@@ -549,21 +550,26 @@ public struct OuroMessageList<Content: View>: View {
             .defaultScrollAnchor(.bottom)
             .scrollPosition($spot)
             .scrollDismissesKeyboard(.immediately)
+            .onScrollGeometryChange(for: [CGFloat].self) { [$0.contentOffset.y, $0.contentInsets.top, $0.containerSize.height, $0.contentSize.height] } action: { _, now in
+                hold.saw(top: now[0], inset: now[1], room: now[2], content: now[3])
+            }
             .onScrollPhaseChange { _, now in
                 still = now == .idle
+                listTrace("phase %@ atEnd=%d arriving=%d", "\(now)", atEnd ? 1 : 0, arriving ? 1 : 0)
                 if arriving, now == .tracking || now == .interacting { arriving = false; atEnd = !short }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
                       past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
             } action: { was, now in
+                listTrace("geo top %.1f>%.1f room %.1f>%.1f nowAtEnd=%d atEnd=%d still=%d arriving=%d", was.top, now.top, was.room, now.room, now.atEnd ? 1 : 0, atEnd ? 1 : 0, still ? 1 : 0, arriving ? 1 : 0)
                 past = now.past
                 short = !now.atEnd
                 top = now.top
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
-                    if still { spot.scrollTo(edge: .bottom) }
+                    if still { (hold.holds(still: still) ? () : spot.scrollTo(edge: .bottom)) }
                 } else {
                     atEnd = now.atEnd
                 }
@@ -573,7 +579,9 @@ public struct OuroMessageList<Content: View>: View {
             // phase to say so (iOS 27.3). So go again until it has rested at its end for a second, or a finger takes it.
             .task(id: arriving) {
                 while arriving, (try? await Task.sleep(for: .seconds(0.1))) != nil {
-                    switch way.look(short: short, top: top, at: .now) {
+                    let step = way.look(short: short, top: top, at: .now)
+                    listTrace("look %@ top %.1f short=%d", "\(step)", top, short ? 1 : 0)
+                    switch step {
                     case .wait: break
                     case .again: scrollToEnd()
                     case .there: arriving = false
@@ -586,7 +594,7 @@ public struct OuroMessageList<Content: View>: View {
             // left it a screen short on macOS 26. So wait.
             .task(id: past && still) {
                 guard past, still, (try? await Task.sleep(for: .seconds(0.2))) != nil else { return }
-                spot.scrollTo(edge: .bottom)
+                (hold.holds(still: still) ? () : spot.scrollTo(edge: .bottom))
             }
             // A row of its own: floating, it covered the message being read.
             if !atEnd {
@@ -606,7 +614,7 @@ public struct OuroMessageList<Content: View>: View {
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
         .modifier(OuroTitleStays())
         .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
-        .onChange(of: sent) { _, now in if now != nil { toEnd() } }
+        .onChange(of: sent) { _, now in listTrace("sent %@", now == nil ? "nil" : "id"); if let y = hold.sent(now != nil) { spot.scrollTo(y: y) }; if now != nil { toEnd() } }
         .onChange(of: announcement) { _, text in
             if let text { OuroAnnounce.post(text, priority: .default) }
         }
@@ -622,13 +630,14 @@ public struct OuroMessageList<Content: View>: View {
         before = top
         Task {
             try? await Task.sleep(for: .seconds(0.05))
-            if atEnd, still { spot.scrollTo(edge: .bottom) }
+            if atEnd, still { (hold.holds(still: still) ? () : spot.scrollTo(edge: .bottom)) }
             try? await Task.sleep(for: .seconds(0.45))
             before = nil
         }
     }
 
     private func toEnd() {
+        listTrace("toEnd")
         arriving = true
         atEnd = true
         way = OuroWayToEnd()
@@ -636,7 +645,7 @@ public struct OuroMessageList<Content: View>: View {
     }
 
     private func scrollToEnd() {
-        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { spot.scrollTo(edge: .bottom) }
+        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { (hold.holds(still: still) ? () : spot.scrollTo(edge: .bottom)) }
     }
 }
 
@@ -681,5 +690,42 @@ private struct OuroRetryFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         if on { content.accessibilityFocused(focused) } else { content }
+    }
+}
+
+/// Probe only: a line in a file on the Mac that runs the simulator.
+func listTrace(_ format: String, _ values: any CVarArg...) {
+    guard let file = fopen("/tmp/listtrace.log", "a") else { return }
+    fputs(String(format: "%.3f ", Date.now.timeIntervalSince1970) + String(format: format, arguments: values) + "\n", file)
+    fclose(file)
+}
+
+/// Probe only: does what iOS did in the four short sends that were traced, every time.
+@MainActor final class ProbeHold {
+    private var top: CGFloat = 0, end: CGFloat = 0, bottom: CGFloat = 0
+    private var going = false, jumped = false, holding = false
+
+    func saw(top now: CGFloat, inset: CGFloat, room: CGFloat, content: CGFloat) {
+        if going, top - now > 50 { jumped = true }
+        top = now
+        if holding { return }
+        end = content - room - inset
+        bottom = content - room
+    }
+
+    func holds(still: Bool) -> Bool {
+        if holding { listTrace("held"); return true }
+        guard going, jumped, still, top < end - 2 else { return false }
+        holding = true
+        listTrace("hold starts at %.1f, old end %.1f", top, end)
+        return true
+    }
+
+    /// The old end, counted from the top of the content, if a scroll was being held.
+    func sent(_ now: Bool) -> CGFloat? {
+        defer { going = now; jumped = false; holding = false }
+        guard !now, holding else { return nil }
+        listTrace("hold ends, to old end %.1f", end)
+        return bottom
     }
 }

@@ -1,0 +1,21 @@
+name: "Probe: three typed lines, before and after"
+on:
+  push:
+    branches: [probe/composer-picture]
+permissions:
+  contents: read
+jobs:
+  draw:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: sh scripts/select-xcode.sh
+      - run: |
+          mkdir pictures
+          PICTURES="$PWD/pictures/after.png" swift test --filter composerPictures
+          git checkout origin/main -- Sources/OuroHX/Components/OuroComposer.swift
+          PICTURES="$PWD/pictures/before.png" swift test --filter composerPictures
+      - uses: actions/upload-artifact@v4
+        with: { name: composer, path: pictures }

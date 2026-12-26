@@ -160,6 +160,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
                     .accessibilityLabel(Text(label)) // iOS 26 drops the title of a field that has a placeholder
                     .lineLimit(1...OuroComposerMetrics.maxLines)
                     .focused($focused)
+                    .padding(.vertical, OuroComposerMetrics.padding - OuroComposerMetrics.verticalPadding) // several lines fill the row
                     .frame(minHeight: OuroComposerMetrics.minHeight(.current), alignment: .center)
                     .onKeyPress(.return, phases: .down) { press in
                         switch OuroComposerMetrics.returnAction(shift: press.modifiers.contains(.shift), command: press.modifiers.contains(.command), sendOn: sendOn) {

@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import os
 
@@ -202,7 +203,9 @@ private struct OuroEvenSides: ViewModifier {
         content
             .ignoresSafeArea(.container, edges: even ? .horizontal : [])
             .onGeometryChange(for: Bool.self) {
-                OuroSheetMetrics.evensSides($0.safeAreaInsets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+                let even = OuroSheetMetrics.evensSides($0.safeAreaInsets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+                NSLog("EVEN %@ height %.1f global %@ insets %.1f/%.1f clock %@", "\(even)", $0.size.height, "\($0.frame(in: .global))", $0.safeAreaInsets.leading, $0.safeAreaInsets.trailing, "\(String(describing: $0.ouroOcclusions))")
+                return even
             } action: { even = $0 }
     }
 }

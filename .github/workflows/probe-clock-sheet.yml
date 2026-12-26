@@ -1,0 +1,21 @@
+name: "Probe: what a full-height sheet is told about the clock"
+on:
+  push:
+    branches: [probe/sheet-under-clock]
+permissions: { contents: read }
+jobs:
+  duo:
+    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
+    with:
+      name: Clock probe
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testAShutDuosSheetHasEvenSides
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      after: |
+        xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'eventMessage CONTAINS "EVEN "' | cut -c1-600 | tail -80
+      report-only: true

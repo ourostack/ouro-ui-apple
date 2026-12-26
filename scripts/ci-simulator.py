@@ -67,7 +67,7 @@ LIST_LIMIT = 120
 PUSH_DAEMON = "com.apple.apsd"
 # What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk or shard here looks at any of it. Never put a job
 # here that a test needs. gamed is Game Center's: without it XCTest waits 10 s at every app launch (run 51868749067).
-NEEDED = {"com.apple.SpringBoard", "com.apple.usernotificationsd", "com.apple.testmanagerd", "com.apple.gamed"}
+NEEDED = {"com.apple." + job for job in "SpringBoard usernotificationsd testmanagerd backboardd mobile.installd gamed".split()}
 FIRST_BOOT_JOBS = ["com.apple." + job for job in """PosterBoard chronod knowledgeconstructiond amsengagementd mediaanalysisd
     mediaanalysisd.service photoanalysisd searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd
     suggestd siriactionsd siriknowledged contacts.postersyncd assetsd.nebulad cloudphotod managedassetsd homed weatherd triald

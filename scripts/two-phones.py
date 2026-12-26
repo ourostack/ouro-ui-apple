@@ -1152,9 +1152,7 @@ def check_the_ios(folder):
 
 
 def check_quiet():
-    """The jobs go on a hosted runner alone, after each boot and before the one wait, and nothing a test needs is among them."""
-    for needed in ("SpringBoard", "usernotificationsd", "testmanagerd", "backboardd", "installd"):
-        assert not [job for job in sim.FIRST_BOOT_JOBS if job.lower() in (f"com.apple.{needed}".lower(), f"com.apple.mobile.{needed}".lower())], needed
+    """The jobs go on a hosted runner alone, after each boot and before the one wait."""
     did, real, real_quiet = [], {name: globals()[name] for name in ("settle", "boot_phone")}, sim.quiet
     sim.quiet = lambda label, udid, wanted: did.append(f"quiet {udid} {len(wanted)}")
     every = 1 + len(sim.FIRST_BOOT_JOBS)

@@ -9,7 +9,8 @@ extension OuroFeel {
     /// paints behind them, at rest and while a finger drags the list named by identifier or label, or the biggest list on
     /// screen (with none, at rest only). It pulls the list past its top and holds it there, then drags `swipes` times up
     /// and `swipes` times back, taking pictures all the while: past an end the page behind the rows shows, and iOS can
-    /// recolour the clock for that alone (Poopalz's cream page behind its brown side, 2026-12-24).
+    /// recolour the clock for that alone (Poopalz's cream page behind its brown side, 2026-12-24). In a sheet it only drags
+    /// up, because a drag down there closes the sheet (Anyhoo's Contents, 2026-12-26).
     public func clockStaysReadable(scrolling list: String? = nil, swipes: Int = 3) -> FeelResult {
         let looks = statusLooks(scrolling: list, swipes: swipes)
         var result = FeelStatus.check(looks, scrolled: list != nil || readList(nil) != nil)
@@ -30,8 +31,8 @@ extension OuroFeel {
             page.coordinate(withNormalizedOffset: .zero)
                 .withOffset(CGVector(dx: read.shown.midX - top.x, dy: read.shown.minY + read.shown.height * share - top.y))
         }
-        for i in 0...(swipes * 2) {
-            let up = 1...max(1, swipes) ~= i
+        let drags = Array(repeating: true, count: swipes), inSheet = FeelLayers.titles(app.debugDescription)?.count ?? 0 > 1
+        for up in inSheet ? drags : [false] + drags + drags.map({ !$0 }) {
             watch.during { at(up ? 0.8 : 0.2).press(forDuration: 0.02, thenDragTo: at(up ? 0.2 : 0.8), withVelocity: .slow, thenHoldForDuration: 1) }
             pause(1.5)
             watch.look(moving: false)

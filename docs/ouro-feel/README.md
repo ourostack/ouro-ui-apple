@@ -908,7 +908,8 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
 a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
 readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
-be taken while the page moved, the result is "could not check".
+be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down closes
+the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't check.
 
 ```swift
 feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another

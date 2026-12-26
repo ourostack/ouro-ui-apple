@@ -1182,6 +1182,15 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// The clock is read over a sheet's list without dragging the sheet shut.
+    func testReadingTheClockLeavesASheetOpen() {
+        let (app, feel) = launch("clock-sheet", bug: false)
+        XCTAssertTrue(app.staticTexts["Chapter 0"].waitForExistence(timeout: 10))
+        let result = feel.clockStaysReadable()
+        XCTAssertTrue(result.passed, result.text)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Chapter '")).firstMatch.exists, "the check closed the sheet")
+    }
+
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
     /// page on the way; the fixed jump shows a plain veil, then the target.
     func testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump() {

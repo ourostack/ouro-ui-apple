@@ -1,5 +1,19 @@
 import SwiftUI
 
+/// A list in a sheet, over a page that hides the clock, as Anyhoo's Contents is over its reader. Closing the sheet takes
+/// the clock away, so a check that drags the sheet shut reads nothing where the clock was.
+struct ClockSheetPage: View {
+    @State private var open = true
+
+    var body: some View {
+        Text("A page").frame(maxWidth: .infinity, maxHeight: .infinity)
+            .statusBarHidden(!open)
+            .sheet(isPresented: $open) {
+                List(0..<60, id: \.self) { Text("Chapter \($0)") }
+            }
+    }
+}
+
 /// Poopalz's brown frame over a list whose rows go from white to black (Ari's recording, 2026-12-24). The bug is iOS's
 /// scroll edge effect left on at the top: on an iPhone Duo it recolours the clock for the row passing behind the brown,
 /// so the clock goes black on brown. An ordinary iPhone has no brown side, so there the bug is a white strip over it.

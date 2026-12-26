@@ -8,8 +8,13 @@ def say(*a): print(f"PROBE {time.time()-t0:6.0f}s", *a, flush=True)
 def launch(label):
     r = subprocess.run(["xcodebuild", "test-without-building", "-xctestrun", xct, "-destination", f"id={udid}", f"-only-testing:{TEST}"], capture_output=True, text=True).stdout
     L = [(float(a), b) for a, b in re.findall(r"t =\s+([\d.]+)s (.*)", r)]
-    took = [round(c - a, 1) for (a, b), (c, _) in zip(L, L[1:]) if b.strip().startswith("Launch " + APP)]
+    took, since = [], None
+    for at, what in L:
+        if what.strip().startswith("Launch " + APP): since = at
+        elif since is not None and "Setting up automation session" in what: took.append(round(at - since, 1)); since = None
+    if not took: print("   NO LAUNCH SEEN", r[-1500:])
     a = time.time(); subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", udid, APP], capture_output=True)
+    subprocess.run(["xcrun", "simctl", "terminate", udid, APP], capture_output=True)
     say(f"{label}: XCUITest launch {took} s, simctl launch {time.time()-a:.1f} s, load {os.getloadavg()[0]:.0f}")
     return max(took or [0]) > 8
 def loglines():
@@ -28,13 +33,14 @@ launch("warm-up"); launch("every job")
 wanted = [j for j in [s.PUSH_DAEMON, *s.FIRST_BOOT_JOBS] if j in listed()]
 say(len(wanted), "jobs")
 guilty = []
-for i in range(0, len(wanted), 6):
-    chunk = wanted[i:i+6]; remove(chunk)
-    if not launch(f"without {', '.join(j[10:] for j in chunk)}"): continue
-    loglines(); back(chunk)
-    if launch("those put back"): say("putting them back did not help")
-    for j in chunk:
-        remove([j])
-        if launch(f"  without {j}"): guilty.append(j); say("GUILTY", j); back([j])
+suspects = ["com.apple." + j for j in "gamed intelligenceplatformd modelmanagerd newsd familycircled findmy.findmylocated".split()]
+remove([j for j in wanted if j not in suspects])
+if launch("only the six suspects left running"): say("one of the other 52 is guilty"); loglines()
+for j in suspects:
+    remove([j])
+    if launch(f"  also without {j}"):
+        guilty.append(j); say("GUILTY", j); loglines(); back([j])
+        if launch(f"  {j} put back"): say("putting it back did not help")
 say("guilty:", guilty, "still running:", sorted(set(wanted) & listed()))
-for n in range(3): launch(f"final {n}")
+for n in range(3): launch(f"final {n}, all removed but the guilty")
+remove(guilty); launch("the guilty removed again")

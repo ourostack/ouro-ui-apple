@@ -1,0 +1,18 @@
+name: The package versions Ouro Feel tested
+description: >-
+  For a job that builds for TestFlight after feel-phones.yml ran in the same workflow run. Fetches the list of package
+  versions that build had, and sets TESTED_PACKAGES to a command for the build script: `sh $TESTED_PACKAGES use <project>`
+  after the project is generated, xcodebuild archive with -onlyUsePackageVersionsFromResolvedFile, then
+  `sh $TESTED_PACKAGES check <project>`. Each stops the job when the versions can't be the tested ones (ouro-ui-apple#548).
+inputs:
+  name: { description: "The name given to feel-phones.yml.", required: true }
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v4
+      with: { name: "feel-packages-${{ inputs.name }}", path: "${{ runner.temp }}/tested-packages" }
+    - shell: bash
+      env: { ACTION: "${{ github.action_path }}" }
+      run: |
+        cp "$ACTION/../../../scripts/tested-packages.sh" "$RUNNER_TEMP/tested-packages/"
+        echo "TESTED_PACKAGES=$RUNNER_TEMP/tested-packages/tested-packages.sh" >> "$GITHUB_ENV"

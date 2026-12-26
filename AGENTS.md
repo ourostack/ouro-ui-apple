@@ -144,7 +144,7 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   - *your intent is the unit:* the way back (`feel.wayBack`), overlay dismissal (`feel.overlays`), tap landing
     (`feel.tapLanding`, `feel.osBaseline`), one action finishes the intent (`feel.finishesIntent`), a jump lands on
     its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`), nothing opens unasked
-    (`feel.nothingOpensUnasked`, straight after each launch), a sheet shows a way out
+    (`feel.nothingOpensUnasked`, straight after each launch), a page stays until you close it (`feel.staysOpen`), a sheet shows a way out
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights

@@ -142,6 +142,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | the keyboard has a way down | Once the keyboard is up, a button you can see or a drag down what you are reading puts it away. | `feel.keyboardHasAWayDown(in:)` |
 | nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
 | a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
+| a page stays until you close it | Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it. | `feel.staysOpen(afterPicking:with:for:)` |
 
 ### The way back
 
@@ -375,6 +376,24 @@ From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "
 yet." The rule for every platform is core's
 [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
 `unasked` page opens each kind by itself (`testNothingOpensUnasked`).
+
+### A page stays until you close it
+
+Proves: three seconds after you pick an answer, the rest of that page is still there.
+
+```swift
+app.buttons["How was it?"].tap()
+feel.expect(feel.staysOpen(afterPicking: app.buttons["Smooth"], with: app.buttons["Done"]))
+```
+
+`with:` names something else on the page that the answer doesn't scroll away or replace. Use it on every page that asks more
+than one thing. A menu with one choice and nothing else may close once the choice is made, so don't use it there. It can't
+see a page that waits longer than `for:` before it closes.
+
+From Poopalz, 2026-12-26 (Ari): "clicked my thing on the scale and whole thing got dismissed!" The page closed itself 0.7 s
+after one answer, with the other questions still on it. The rule for every platform is `OA-05` in core's
+[things open and close when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The
+fixture's `stays` page closes itself in its bug build (`testAPageStaysOpen`).
 
 ### A sheet shows a way out
 

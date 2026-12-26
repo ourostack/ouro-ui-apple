@@ -1,0 +1,22 @@
+name: "Probe: what a full-height sheet is told about the clock"
+on:
+  push:
+    branches: [probe/sheets-clear-proof]
+permissions: { contents: read }
+jobs:
+  duo:
+    strategy: { fail-fast: false, matrix: { xcode: ["27.1", "27.2", "27.3"] } }
+    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
+    with:
+      name: Clock probe ${{ matrix.xcode }}
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testAShutDuosSheetHasEvenSides
+      prepare: |
+        if [ "$XCODE_VERSION" = 27.3 ]; then xcodebuild -downloadPlatform iOS | tail -2; fi
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      xcode: ${{ matrix.xcode }}
+      report-only: true

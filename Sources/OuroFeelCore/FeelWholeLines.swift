@@ -12,13 +12,16 @@ public struct FeelOpenPage: Codable, Equatable, Sendable {
     /// How far down it is scrolled, in percent, and how many screens long it is, as its scroll bar tells VoiceOver. Nil
     /// when it shows no scroll bar, and then nobody can tell whether it was scrolled.
     public var percent: Int?, screens: Int?
+    /// How far it went when it was pulled up to see what is left, in points; nil when nobody pulled it.
+    public var pulled: CGFloat?
 
-    public init(scroll: CGRect, words: [FeelElement], everything: [CGRect], percent: Int?, screens: Int?) {
+    public init(scroll: CGRect, words: [FeelElement], everything: [CGRect], percent: Int?, screens: Int?, pulled: CGFloat? = nil) {
         self.scroll = scroll
         self.words = words
         self.everything = everything
         self.percent = percent
         self.screens = screens
+        self.pulled = pulled
     }
 }
 
@@ -34,15 +37,16 @@ public enum FeelWholeLines {
     /// has something to scroll to, so what is cut there is a hint.
     public static let leftOver: CGFloat = 44
     /// How much of a line's frame must be past the edge. Below the letters a frame keeps room for the tails of g and y, so
-    /// an edge that leaves less than this past it can have cut nothing.
+    /// an edge that leaves less than this past it cuts the tails at most, at the sizes people read.
     static let past: CGFloat = 6
 
     /// The words an edge may slice, by where things are. Whether it does is for the picture to say. `below` is what stays
     /// put on the screen, on no page that scrolls.
     public static func cut(_ page: FeelOpenPage, below: [CGRect]) -> [FeelElement] {
         let edge = page.scroll.maxY
-        // The scroll bar counts the rows that haven't been made yet, which `everything` can't.
-        guard page.percent == 0, let screens = page.screens, screens <= 2,
+        // The scroll bar counts what `everything` can't: rows not made yet, and pictures hidden from VoiceOver. So does the
+        // pull, which goes past the last thing on a page by the room under it, so it may go a row further.
+        guard page.percent == 0, let screens = page.screens, screens <= 2, page.pulled ?? 0 <= 2 * leftOver,
               let end = page.everything.map(\.maxY).max(), end <= edge + leftOver,
               below.contains(where: { $0.minY >= edge - 2 && $0.minX < page.scroll.maxX && $0.maxX > page.scroll.minX }) else { return [] }
         return page.words.filter { $0.frame.minY < edge - 2 && $0.frame.maxY > edge + past }

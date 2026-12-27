@@ -877,7 +877,8 @@ only when all of these hold, and passes everything else:
 - something that stays put, such as a button, sits below the page's end;
 - at most 44 points of the page are left below that edge, too little to be worth a scroll;
 - what is cut is text on its own, not a row's or a button's;
-- the picture shows letters running into the edge and stopping there.
+- the picture shows letters running into the edge and stopping there;
+- pulled up, the page shows nothing more. Only a page about to fail is pulled, and it is put back.
 
 It can't judge a page that runs on under a solid bar (`safeAreaInset`), one that hides its scroll bar, one inside another
 scroll view, or a web page. It also passes a last line so large that more than 44 points of it are left. To fix a finding,

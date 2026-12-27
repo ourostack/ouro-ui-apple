@@ -35,7 +35,9 @@ struct MoreMenuPage: View {
                 }
             }
             Tab("Recipes", systemImage: "book") { Text("Recipes") }
+            Tab("Cookbooks", systemImage: "books.vertical") { Text("Cookbooks") }
             Tab("Shopping", systemImage: "cart") { Text("Shopping") }
+            Tab("Search", systemImage: "magnifyingglass", role: .search) { Text("Search") }
         }
         .task {
             guard let path = ProcessInfo.processInfo.environment["PROBE_ANIMATIONS"] else { return }

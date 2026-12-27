@@ -4,45 +4,49 @@ import XCTest
 
 @MainActor
 final class MoreMenuProbe: XCTestCase {
-    private let file = "/tmp/ouro640-animations.txt"
-
-    private func say(_ text: String) { print("[probe640] " + text.replacingOccurrences(of: "\n", with: "\n[probe640] ")) }
-
-    private func timed(_ what: String, _ step: () -> Void) {
+    private func timed<T>(_ what: String, _ step: () -> T) -> T {
         let start = Date()
-        step()
-        say("\(what): \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+        defer { print("[probe640] \(what): \(String(format: "%.1f", Date().timeIntervalSince(start))) s") }
+        return step()
     }
 
-    private func walk(_ name: String, plain: Bool, animations: Bool) {
+    private func walk(_ name: String, plain: Bool, fixed: Bool) {
         let app = XCUIApplication()
         app.launchArguments = ["-page", "more", "-bug", "0", "-plain", plain ? "1" : "0"]
-        app.launchEnvironment["PROBE_ANIMATIONS"] = file
         app.launch()
         let feel = OuroFeel(app)
-        feel.record(feel.wordsAreForPeople())
-        say("== \(name)")
         let more = app.buttons[plain ? "more.plain" : "BottomOverflowBarButtonItem"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 20), app.debugDescription)
-        say("switch exists: \(app.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:")))")
-        Thread.sleep(forTimeInterval: 3)
-        say("before:\n" + ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "no file"))
-        if !animations { app.setValue(false, forKey: "idleAnimationWaitEnabled") }
-        timed("open") { more.tap() }
-        Thread.sleep(forTimeInterval: 5)
-        say("open:\n" + ((try? String(contentsOfFile: file, encoding: .utf8)) ?? "no file"))
-        say(app.debugDescription)
+        timed("\(name) open") { if fixed { feel.tap(more) } else { more.tap() } }
+        let item = app.buttons.matching(NSPredicate(format: "label == 'Chefs' OR label == 'Account and settings'")).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = name; add(shot)
-        let chefs = app.buttons.matching(NSPredicate(format: "label == 'Chefs'")).firstMatch
-        XCTAssertTrue(chefs.waitForExistence(timeout: 10))
-        timed("pick") { chefs.tap() }
-        if !animations { app.setValue(true, forKey: "idleAnimationWaitEnabled") }
-        XCTAssertTrue(app.staticTexts["opened: Chefs"].waitForExistence(timeout: 10))
-        timed("tap after") { app.staticTexts["opened: Chefs"].tap() }
+        timed("\(name) pick") { if fixed { feel.tap(item) } else { item.tap() } }
+        let opened = app.staticTexts["more.opened"]
+        XCTAssertTrue(NSPredicate(format: "label != 'opened: none'").evaluate(with: opened) || {
+            Thread.sleep(forTimeInterval: 3); return opened.label != "opened: none" }(), app.debugDescription)
+        timed("\(name) tap after") { opened.tap() }
         app.terminate()
     }
 
-    func testOrdinary() { walk("overflow, ordinary", plain: false, animations: true) }
-    func testNoAnimationWait() { walk("overflow, no animation wait", plain: false, animations: false) }
-    func testPlainMenu() { walk("plain menu, ordinary", plain: true, animations: true) }
+    func testAFixedOverflow() { walk("overflow, feel.tap", plain: false, fixed: true) }
+    func testBFixedPlain() { walk("plain, feel.tap", plain: true, fixed: true) }
+    func testCOverlays() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-page", "menu"]
+        app.launch()
+        let feel = OuroFeel(app)
+        let result = timed("feel.overlays") { feel.overlays([.button("menu.open", overlay: "Imports", pick: "Chefs")]) }
+        print("[probe640] " + result.text)
+        XCTAssertTrue(result.passed, result.text)
+    }
+    func testDWalk() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-page", "menu"]
+        app.launch()
+        let feel = OuroFeel(app)
+        let result = timed("feel.wayBack") { feel.wayBack(from: [.launch]) }
+        print("[probe640] " + result.text)
+    }
+    func testEOrdinaryOverflow() { walk("overflow, ordinary", plain: false, fixed: false) }
 }

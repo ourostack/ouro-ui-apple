@@ -11,7 +11,7 @@ jobs:
       name: Probe 640
       project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
       scheme: OuroFeelFixture
-      only-testing: OuroFeelFixtureUITests/MoreMenuProbe
+      only-testing: OuroFeelFixtureUITests/MoreMenuProbe OuroFeelFixtureUITests/FeelCatchesTests/testAMenuOpensAndPicksWithoutTheLongWait
       prepare: cd Examples/OuroFeelFixture && xcodegen generate
       phones: '["iPhone Duo"]'
       runner: xcode-27

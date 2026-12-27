@@ -1,0 +1,19 @@
+name: Probe a covered button and a jump after a tap (throwaway)
+on:
+  push:
+    branches: [probe/after-a-tap-631]
+permissions: {}
+concurrency: { group: probe-after-a-tap, cancel-in-progress: true }
+jobs:
+  pages:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: After a tap pages
+      pages-only: true
+      tooling-ref: probe/after-a-tap-631
+      project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
+      scheme: OuroFeelFixture
+      only-testing: OuroFeelFixtureUITests/AfterTapPagesTests
+      prepare: cd Examples/OuroFeelFixture && xcodegen generate
+      phones: '["iPhone 17"]'
+    permissions: { contents: read, issues: write, actions: read }

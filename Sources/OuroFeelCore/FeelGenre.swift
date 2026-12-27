@@ -328,7 +328,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let nothingJumpsAndComesBack = FeelCheck(
         name: "nothing jumps and comes back",
         good: "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
-        principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:)"])
+        principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"])
 
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [

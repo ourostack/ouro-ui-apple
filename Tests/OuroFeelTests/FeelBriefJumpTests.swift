@@ -24,6 +24,13 @@ import Testing
                 == ["\"To all\", \"Edit\" jumped down 30 pt at 0.300 s and came back 0.200 s later, while \"How was it?\" came and went"], "\(result.text)")
     }
 
+    /// A row wider than the rest widens a stack that hugs its content, so what's in it moves left as it goes down.
+    @Test func aJumpThatAlsoShiftsSidewaysFails() {
+        let moved = seen(["Pick one": 100, "Send": 300]) + seen(["To all": 430, "Edit": 490]).map { FeelSeen(key: $0.key, label: $0.label, frame: $0.frame.offsetBy(dx: -30, dy: 0)) }
+        let result = film(moved).nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 30 pt") == true, "\(result.text)")
+    }
+
     @Test func aPageThatHoldsStillPasses() {
         let result = film(seen(page)).nothingJumpsAndComesBack()
         #expect(result.passed && result.summary == "4 things stayed where they were through 61 frames", "\(result.text)")
@@ -109,6 +116,18 @@ import Testing
             let result = opened.nothingJumpsAndComesBack()
             #expect(result.summary.hasPrefix("could not check"), "\(result.text)")
         }
+    }
+
+    /// Five tabs can outnumber what is on a page, and a page that was replaced may have jumped first.
+    @Test func fiveTabsAreNotThePage() {
+        let names = ["Home", "Feed", "Pals", "Log", "You"]
+        let tabs = names.enumerated().map { i, name in FeelSeen(key: name, label: name, frame: CGRect(x: Double(i) * 80, y: 740, width: 60, height: 40)) }
+        var opened = film(seen(page.merging(["To all": 430, "Edit": 490]) { $1 }))
+        for i in opened.frames.indices { opened.frames[i].seen = tabs + (i < 48 ? opened.frames[i].seen : seen(["Next page": 100])) }
+        #expect(opened.nothingJumpsAndComesBack(tabs: names).summary.hasPrefix("could not check"))
+        var stayed = film(seen(page))
+        for i in stayed.frames.indices { stayed.frames[i].seen += tabs }
+        #expect(stayed.nothingJumpsAndComesBack(tabs: names).passed)
     }
 
     @Test func aJumpTheAppWasHeldThroughIsNoPass() {

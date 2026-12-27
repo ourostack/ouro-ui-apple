@@ -1036,7 +1036,7 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | hitches (a measure) | Motion runs at the display's pace with no visible stall. | `FeelHitches.analyze(timestamps:refresh:)`, `film.hitches()`, `feel.measureHitches(in:)` |
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
-| nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:)` |
+| nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:tabs:)` |
 
 ### The clock stays readable
 
@@ -1068,7 +1068,7 @@ feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
 
 The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
 injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
-put in for good), one thing moving alone (the button you pressed), a move sideways, or a name shown in two places at once.
+put in for good), one thing moving alone (the button you pressed), a move only sideways, or a name shown in two places at once.
 Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
 under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
 rides the keyboard.

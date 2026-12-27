@@ -9,8 +9,9 @@ extension FeelFilm {
     /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
     /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
     /// more higher or lower in between. Fewer than two could be the thing you pressed; at different distances, or narrower
-    /// or wider, something swelled, as a card does under a finger.
-    public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = []) -> FeelResult {
+    /// or wider, something swelled, as a card does under a finger. `tabs` are the names in the tab bar, which stay put when
+    /// a tap opens another page, so they don't show that the page is still there.
+    public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = [], tabs: [String] = []) -> FeelResult {
         let check = FeelCheck.nothingJumpsAndComesBack.name
         func judged(_ findings: [FeelFinding], still: Int = 0) -> FeelResult {
             timed(.judged(check: check, passing: "\(still) things stayed where they were through \(frames.count) frames",
@@ -32,26 +33,27 @@ extension FeelFilm {
                   Self.distance(start.frame, end.frame) <= 1 else { return }
             home[one.key] = start.frame
         }
-        // Tabs stay put when a tap opens another page, so most of the page has to be there still.
-        let kept = first.keys.count(where: { last[$0] != nil })
-        guard Self.apart(home.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 >= first.count else {
+        // Most of the page has to be there still, whatever its tabs do.
+        let page = first.filter { one in !tabs.contains(one.key) && !one.value.contains { tabs.contains($0.label) } }
+        let kept = page.keys.count(where: { last[$0] != nil })
+        guard Self.apart(home.filter { page[$0.key] != nil }.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 >= page.count else {
             return judged([.couldNotCheck("too little of the page was in the same place before and after; "
                 + "call it for a tap that leaves the page open")])
         }
 
         /// The biggest group of separate things that is out of place by the same distance in this frame.
         func moved(_ look: [String: [FeelSeen]]) -> (by: Double, names: [String]) {
-            let out = home.compactMap { key, rest -> (by: Double, top: Double, bottom: Double, seen: FeelSeen)? in
+            let out = home.compactMap { key, rest -> (by: Double, top: Double, bottom: Double, across: Double, seen: FeelSeen)? in
                 // SwiftUI stretches a thing's frame while it animates, from where it's drawn to where it's going: taller
                 // passes, and how far it has moved is the edge that moved less. One still edge is a thing that only grew.
-                guard let now = look[key]?.first, abs(now.frame.width - rest.width) <= 0.5, now.frame.height - rest.height >= -0.5,
-                      abs(now.frame.midX - rest.midX) <= 1 else { return nil }
+                guard let now = look[key]?.first, abs(now.frame.width - rest.width) <= 0.5, now.frame.height - rest.height >= -0.5 else { return nil }
                 let top = Double(now.frame.minY - rest.minY), bottom = Double(now.frame.maxY - rest.maxY)
                 let by = abs(top) < abs(bottom) ? top : bottom
-                return top * bottom > 0 && abs(by) >= limit ? (by, top, bottom, now) : nil
+                return top * bottom > 0 && abs(by) >= limit ? (by, top, bottom, Double(now.frame.midX - rest.midX), now) : nil
             }.sorted { ($0.by, $0.seen.key) < ($1.by, $1.seen.key) }
+            // A row wider than the rest can push things sideways too, all by the same distance.
             // The button you pressed can be out of place too, beside its own words, so a group of one thing never hides another.
-            let groups = out.map { one in out.filter { $0.by >= one.by && abs($0.top - one.top) <= 1 && abs($0.bottom - one.bottom) <= 1 } }
+            let groups = out.map { one in out.filter { $0.by >= one.by && abs($0.top - one.top) <= 1 && abs($0.bottom - one.bottom) <= 1 && abs($0.across - one.across) <= 1 } }
                 .filter { group in Self.apart(group.map { FeelSeen(key: $0.seen.key, frame: home[$0.seen.key] ?? .zero) }) }
             guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
             return (most[0].by, Self.names(most.map(\.seen)))

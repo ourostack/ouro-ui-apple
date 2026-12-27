@@ -11,11 +11,13 @@ extension OuroFeel {
     /// it, or on a device, the result says it could not check. Give `seconds` enough for what the tap starts to finish; a film
     /// ends at 20 s. Name in `ignoring:` what is meant to bounce.
     public func nothingJumpsAndComesBack(for seconds: TimeInterval = 3, ignoring: [String] = [], during action: () -> Void) -> FeelResult {
+        let bar = app.tabBars.firstMatch
+        let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
         let film = recordedFilm([], copies: true) {
             action()
             pause(seconds)
         }
-        var result = film.nothingJumpsAndComesBack(ignoring: ignoring)
+        var result = film.nothingJumpsAndComesBack(ignoring: ignoring, tabs: tabs)
         if result.environment == nil { result.environment = environment }
         return result
     }

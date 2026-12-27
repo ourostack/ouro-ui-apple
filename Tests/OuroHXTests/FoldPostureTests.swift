@@ -1,6 +1,6 @@
 import CoreGraphics
 import SwiftUI
-import OuroHX
+@testable import OuroHX
 import Testing
 
 private let tall = CGSize(width: 600, height: 800)

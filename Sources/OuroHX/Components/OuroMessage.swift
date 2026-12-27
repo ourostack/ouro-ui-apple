@@ -564,7 +564,7 @@ public struct OuroMessageList<Content: View>: View {
                                 .focusable()
                                 .focusEffectDisabled()
                                 .focused($focus, equals: .end)
-                                .accessibilityElement()
+                                // No accessibilityElement() here: it makes an element that never says it has the focus.
                                 .accessibilityLabel(Text(label))
                                 .accessibilityIdentifier(OuroMessageMetrics.endIdentifier)
                         }

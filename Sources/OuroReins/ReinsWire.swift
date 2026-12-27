@@ -15,6 +15,9 @@ public import OuroAX
 /// Each reply is one line of JSON with sorted keys: `{"id":…,"ok":true,"screen":{…}}`, or with `"ok":false` and an
 /// `"error"` in Ouro AX's problem shape. `id` is echoed when the request had one. A blank line or one starting with `#`
 /// gets no reply.
+///
+/// One reply is shorter: on a command line, a `do` that worked with another request after it gives `action_names`, the
+/// actions' names, instead of `actions`, because the agent has already chosen what comes next (``ReinsCommandLine``).
 public enum ReinsWire {
     /// Handles one request line; nil for a blank or comment line.
     @MainActor
@@ -36,15 +39,24 @@ public enum ReinsWire {
         "do <action> [json]: run an action on the focused screen; refused with the valid actions when it isn't offered",
         #"JSON form: {"id":1,"op":"ls"} or {"id":2,"op":"do","action":"<name>","input":{...}}; id is echoed"#,
         "every reply is one JSON line: {ok, screen} or {ok:false, error:{code,exit,thing,problem,fix,message}, screen}; screen is the one after the request, so no ls is needed after a do",
+        "command line, given arguments: a do that worked and isn't the last request gives screen.action_names (names only) instead of screen.actions; put an ls after it for the whole list",
         "help, --help or -h: this",
         "exit codes: 0 every request succeeded, 2 one was refused, 1 an action failed, 3 something tried to reach the network",
         "error codes: action-unavailable, input-invalid, input-unexpected, action-failed, bad-request",
     ]
 
-    @MainActor
-    static func respond(_ line: String, number: Int? = nil, session: ReinsSession) async -> Response? {
+    /// Whether `line` gets a reply: it isn't blank and isn't a `#` comment.
+    static func isRequest(_ line: String) -> Bool {
         let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty || text.hasPrefix("#") { return nil }
+        return !text.isEmpty && !text.hasPrefix("#")
+    }
+
+    /// `anotherFollows` says that the sender has already sent a request after this one, so a `do` that works only names
+    /// the actions (docs/decisions/2026-12-27-reins-shorter-replies.md).
+    @MainActor
+    static func respond(_ line: String, number: Int? = nil, anotherFollows: Bool = false, session: ReinsSession) async -> Response? {
+        guard isRequest(line) else { return nil }
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
         let request: Request
         switch parse(text, number: number) {
         case .success(let parsed): request = parsed
@@ -58,7 +70,7 @@ public enum ReinsWire {
             return Response(id: request.id, ok: true, error: nil, screen: session.ls(), help: help)
         case .do(let action, let input):
             let reply = await session.perform(action, input: input)
-            return Response(id: request.id, ok: reply.ok, error: reply.error, screen: reply.screen)
+            return Response(id: request.id, ok: reply.ok, error: reply.error, screen: reply.screen, namesActionsOnly: reply.ok && anotherFollows)
         }
     }
 
@@ -89,6 +101,26 @@ public enum ReinsWire {
         var error: OuroAX.Problem?
         var screen: ReinsScreen
         var help: [String]? = nil
+        /// Gives the screen's actions as `action_names`, their names, instead of `actions`.
+        var namesActionsOnly = false
+
+        private enum CodingKeys: String, CodingKey { case id, ok, error, screen, help }
+        private enum ScreenKeys: String, CodingKey { case focus, path, state, context, actionNames = "action_names" }
+
+        func encode(to encoder: any Encoder) throws {
+            var reply = encoder.container(keyedBy: CodingKeys.self)
+            try reply.encodeIfPresent(id, forKey: .id)
+            try reply.encode(ok, forKey: .ok)
+            try reply.encodeIfPresent(error, forKey: .error)
+            try reply.encodeIfPresent(help, forKey: .help)
+            guard namesActionsOnly else { return try reply.encode(screen, forKey: .screen) }
+            var short = reply.nestedContainer(keyedBy: ScreenKeys.self, forKey: .screen)
+            try short.encode(screen.focus, forKey: .focus)
+            try short.encode(screen.path, forKey: .path)
+            try short.encode(screen.state, forKey: .state)
+            try short.encode(screen.context, forKey: .context)
+            try short.encode(screen.actionNames, forKey: .actionNames)
+        }
     }
 
     struct ParseFailure: Error {
@@ -205,7 +237,8 @@ public enum ReinsWire {
 ///
 /// With arguments, each one is a request line (`spoonjoy-reins ls 'do openRecipe {"id":"r1"}' ls`); a `do` left unquoted
 /// (`do openRecipe '{"id":"r1"}'`) is read as one request too. Without, it reads requests from stdin until it ends, and
-/// says how it works on stderr when there were none. `--help` or `-h` prints the help and starts nothing. It exits 0
+/// says how it works on stderr when there were none. Given arguments, a `do` that worked and isn't the last request
+/// answers with the actions' names only (`action_names`); an `ls`, a refusal and the last reply give `actions` whole. `--help` or `-h` prints the help and starts nothing. It exits 0
 /// when every request succeeded, 2 when one was refused, and 1 when an action failed, so a script can tell the two apart. With `blockNetwork` (the default) it runs under
 /// ``ReinsNetworkGuard`` and exits 3, listing the requests on stderr, when anything tried to reach the network. Build
 /// the session inside `makeSession`, so the guard is already up when the app's stores and sessions are made.
@@ -271,13 +304,12 @@ public enum ReinsCommandLine {
     }
 
     @MainActor
-    static func serve(_ session: ReinsSession, arguments: [String]) async -> Int32 {
+    static func serve(_ session: ReinsSession, arguments: [String], write: (String) -> Void = { print($0); fflush(stdout) }) async -> Int32 {
         var worst: Int32 = 0, number = 1
-        func run(_ line: String) async {
-            guard let response = await ReinsWire.respond(line, number: number, session: session) else { return }
+        func run(_ line: String, anotherFollows: Bool = false) async {
+            guard let response = await ReinsWire.respond(line, number: number, anotherFollows: anotherFollows, session: session) else { return }
             number += 1
-            print(ReinsWire.encode(response))
-            fflush(stdout)
+            write(ReinsWire.encode(response))
             if let error = response.error { worst = worst == 1 ? 1 : (error.exit == 1 ? 1 : 2) }
         }
         if arguments.isEmpty {
@@ -291,7 +323,8 @@ public enum ReinsCommandLine {
                 FileHandle.standardError.write(Data("reins: no requests on stdin\n\(ReinsWire.help.joined(separator: "\n"))\n".utf8))
             }
         } else {
-            for line in requests(from: arguments) { await run(line) }
+            let lines = requests(from: arguments).filter(ReinsWire.isRequest)
+            for (index, line) in lines.enumerated() { await run(line, anotherFollows: index < lines.count - 1) }
         }
         return worst
     }

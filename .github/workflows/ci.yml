@@ -321,6 +321,9 @@ jobs:
           assert [r["ok"] for r in ok] == [True] * 4, ok
           assert [r["screen"]["focus"] for r in ok] == ["list", "item", "item", "list"], ok
           assert ok[2]["screen"]["state"]["stocked"] is False, ok[2]
+          # A do with a request after it only names the actions; ls and the last reply list them whole.
+          assert ["actions" in r["screen"] for r in ok] == [True, False, False, True], ok
+          assert "goBack" in ok[1]["screen"]["action_names"], ok[1]
           bad = [json.loads(l) for l in open(sys.argv[2])]
           assert bad[1]["error"]["code"] == "action-unavailable" and "openItem" in bad[1]["error"]["fix"], bad[1]
           assert bad[2]["id"] == 3 and bad[2]["error"]["code"] == "input-invalid", bad[2]

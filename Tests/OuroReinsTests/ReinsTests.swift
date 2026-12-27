@@ -346,6 +346,41 @@ struct WireTests {
         #expect(ReinsCommandLine.requests(from: ["ls", #"do add {"by":1}"#, "do"]) == ["ls", #"do add {"by":1}"#, "do"])
     }
 
+    @Test("given arguments, a do that worked with a request after it names the actions; every other reply lists them whole")
+    func shorterReplies() async throws {
+        func screens(_ arguments: [String]) async throws -> [ReinsValue] {
+            var lines: [String] = []
+            _ = await ReinsCommandLine.serve(ReinsSession(Counter()), arguments: arguments) { lines.append($0) }
+            return try lines.map { try #require(try ReinsValue(json: $0)["screen"]) }
+        }
+        let whole = try #require(try await screens(["ls"]).first?["actions"])
+        let names = try #require(whole.arrayValue?.compactMap { $0["name"] })
+        #expect(names.contains("add"))
+
+        // ls, a do in the middle, a refusal, broken input, another do, and one last do with only a comment after it.
+        let replies = try await screens(["ls", #"do add {"by":1}"#, "do nope", "do add {", "help", #"do add {"by":1}"#, #"do add {"by":1}"#, "# done", ""])
+        #expect(replies.count == 7)
+        for (index, screen) in replies.enumerated() {
+            let short = index == 1 || index == 5
+            #expect((screen["actions"] == nil) == short, "reply \(index + 1)")
+            #expect((screen["action_names"] == .array(names)) == short, "reply \(index + 1)")
+        }
+        // The rest of the screen is the one a whole reply gives.
+        let alone = try #require(try await screens([#"do add {"by":1}"#]).first)
+        #expect(alone["actions"] == whole)
+        for key in ["focus", "path", "state", "context"] { #expect(replies[1][key] == alone[key], "\(key)") }
+    }
+
+    @Test("a sender whose next request isn't known gets the actions whole")
+    func wholeRepliesElsewhere() async throws {
+        let session = ReinsSession(Counter())
+        for _ in 1...2 {
+            let reply = try ReinsValue(json: #require(await ReinsWire.handle(#"do add {"by":1}"#, session: session)))
+            #expect(reply["screen"]?["actions"]?.arrayValue?.isEmpty == false)
+            #expect(reply["screen"]?["action_names"] == nil)
+        }
+    }
+
     @Test("broken JSON says which request it was and where reading stopped")
     func brokenJSON() async throws {
         let lines = AsyncStream<String> { continuation in

@@ -28,7 +28,7 @@ The key words MUST, SHOULD and MAY are used as in [RFC 2119](https://www.rfc-edi
 | `path` | yes | Names from the root to the focus. |
 | `state` | yes | What a person reads on that screen, as JSON. |
 | `context` | yes | The state of each node above the focus, by name (`{}` when there is none). |
-| `actions` | yes | Every action the driver accepts **now**. Nothing else exists. |
+| `actions` | yes, but for one reply (§3) | Every action the driver accepts **now**. Nothing else exists. |
 
 An action is `{name, title, input?, from}`. `input` is the JSON Schema its input must match, absent when it takes none. `from` names the node that offers it: the focus itself, or an ancestor that lends it (a stack lends `goBack`); when two lend the same name, the nearest wins.
 
@@ -63,6 +63,7 @@ One JSON line per request:
 ```
 
 - `ok` is required. `screen` is the screen **after** the request. A refused request leaves the screen as it was and returns it, so the valid actions are always in the reply and an agent rarely needs another `ls`.
+- **A shorter reply.** A driver that was given the next request before it answers this one (a command line's arguments) MAY answer a `do` that worked with `action_names` in `screen`, the names of the actions in the order `actions` gives them, instead of `actions`. The agent has already chosen its next step, so it isn't reading the schemas. `screen` then has no `actions`: that never means there are none. The last reply, a refusal, a failure, `ls` and `help` MUST give `actions` whole, and so MUST every reply when the driver doesn't hold the next request (stdin, a socket). An agent that wants the whole list in the middle of a run puts an `ls` there.
 - `error` is an Ouro AX problem: `code` (a stable slug to branch on), `exit`, `thing`, `problem`, `fix` (the exact thing to do instead, or null) and `message`: `<thing>: <problem>.`, followed by ` Fix: <fix>.` when `fix` isn't null, with trailing periods and spaces trimmed from each part. A driver MAY add fields to it (§4); OuroReins sends exactly these six.
 - `help` replies `ok`, the screen and `help`: the protocol in a few lines, so an agent that finds a socket or a command-line tool can learn it there.
 
@@ -133,7 +134,7 @@ These make a remote driver fast. Each request costs a round trip, and each reply
 
 The same lines and replies travel over:
 
-- **Command line.** Arguments are lines; with none, stdin. One reply per line on stdout, then the exit code (§5). A driver SHOULD answer `--help` and `-h` with the help as plain text and exit 0 without starting the app. An argument that is only `do` isn't a request, so a driver MAY read it with the action and the input that follow it. When every run starts the app afresh, `help` says so.
+- **Command line.** Arguments are lines; with none, stdin. One reply per line on stdout, then the exit code (§5). A driver SHOULD answer `--help` and `-h` with the help as plain text and exit 0 without starting the app. An argument that is only `do` isn't a request, so a driver MAY read it with the action and the input that follow it. When every run starts the app afresh, `help` says so. Given arguments, every `do` that worked but the last MAY get the shorter reply (§3); OuroReins sends it.
 - **Unix socket.** One connection carries any number of lines; requests from every connection run one at a time.
 - **In-process.** A test calls the session directly (OuroReins' `ReinsSession`, `ReinsJourney`).
 - **Remote.** Any message bus that delivers a request line to the driver and the reply back. The driver runs next to the screen; only lines cross the network, so batches and diffs (§7) matter most here.
@@ -148,3 +149,4 @@ The same lines and replies travel over:
 - **1** (2026-11-08): first published, from OuroReins as built and the first driver for whole Macs ([#76](https://github.com/ourostack/ouro-ui-apple/issues/76)). Adds `person-active`, `app-protected`, `permission-missing`, `until-not-met`, batches and diffs.
   - Later the same day, from the first live runs: optional `@<address>` keys in `until` (§6), so a condition survives indexes moving. Optional, so still version 1.
 - **1** (2026-12-26): from watching agents meet a tool for the first time ([#512](https://github.com/ourostack/ouro-ui-apple/issues/512)). `--help` and `-h`, a `do` split across arguments, and where broken JSON stops. `fix` for `input-invalid` says what to change instead of printing the schema, which `ls` still gives. No field was added or removed, so still version 1.
+- **1** (2026-12-27): the shorter reply (§3), on a command line given arguments ([#564](https://github.com/ourostack/ouro-ui-apple/issues/564), [decision](../decisions/2026-12-27-reins-shorter-replies.md)). A client that passes several requests as arguments and reads `actions` from a reply before the last now finds `action_names` there: put an `ls` after that `do`, or send the lines on stdin. Requests, stdin, the socket and in-process replies are unchanged, so still version 1.

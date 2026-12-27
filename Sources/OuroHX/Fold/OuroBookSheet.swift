@@ -187,9 +187,34 @@ extension View {
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true))
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides())
         #else
         self
         #endif
+    }
+}
+
+/// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498).
+private struct OuroEvenSides: ViewModifier {
+    /// The whole sheet, the strip beside its content included.
+    private struct Whole: Equatable {
+        var height: CGFloat = 0
+        var occlusions: [CGRect]?
+    }
+
+    @State private var insets = EdgeInsets()
+    @State private var whole = Whole()
+
+    func body(content: Content) -> some View {
+        content
+            .ignoresSafeArea(.container, edges: OuroSheetMetrics.evensSides(insets, height: whole.height, occlusions: whole.occlusions) ? .horizontal : [])
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+            // Asked across the whole sheet: iOS 27.2 tells a view about the clock only when the view reaches under it,
+            // and the content stops short of it (anyhoo#1444).
+            .background {
+                Color.clear
+                    .onGeometryChange(for: Whole.self) { Whole(height: $0.size.height, occlusions: $0.ouroOcclusions) } action: { whole = $0 }
+                    .ignoresSafeArea()
+            }
     }
 }

@@ -408,4 +408,19 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
             #expect(renders(OuroTable("Rows", columns: [OuroTableColumn("Name", sortable: true) { (row: Row) in row.name }, OuroTableColumn("Id", align: .end) { (row: Row) in "\(row.id)" }], rows: [Row(id: 1, name: "a"), Row(id: 2, name: "b")], defaultSort: OuroTableSort(key: "Name", direction: .descending), striped: true), scheme: scheme, typeSize: typeSize))
         }
     }
+
+    #if os(macOS)
+    /// However many lines are typed, the first and last keep the space from the frame that the sides have: three lines sat
+    /// 4 points from it. One line keeps its height.
+    @Test @MainActor func aComposersLinesKeepClearOfItsFrame() {
+        func height(_ lines: Int) -> CGFloat {
+            let words = Array(repeating: "words", count: lines).joined(separator: "\n")
+            return NSHostingView(rootView: OuroComposer("Message", text: .constant(words)) { _ in }.frame(width: 300)).fittingSize.height
+        }
+        let line = height(5) - height(4)
+        #expect(line > 10)
+        #expect(height(3) - 3 * line >= 2 * OuroComposerMetrics.padding, "three lines have \(height(3) - 3 * line) points around them")
+        #expect(height(1) == OuroComposerMetrics.minHeight(.current) + 2 * OuroComposerMetrics.verticalPadding)
+    }
+    #endif
 }

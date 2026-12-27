@@ -113,7 +113,7 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
         content.overlay {
             GeometryReader { proxy in
                 let placement = OuroImmersiveControlsPlacement.resolve(
-                    size: proxy.size, safeArea: safeArea ?? proxy.safeAreaInsets, occlusions: occlusions ?? Self.systemOcclusions(in: proxy),
+                    size: proxy.size, safeArea: safeArea ?? proxy.safeAreaInsets, occlusions: occlusions ?? proxy.ouroOcclusions ?? [],
                     topHeight: topHeight, bottomHeight: bottomHeight)
                 ZStack(alignment: .topLeading) {
                     if isPresented {
@@ -150,16 +150,19 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.wrappedValue = $0 }
     }
+}
 
-    /// What the system says is covered (a camera or sensor housing), in the proxy's points. The occlusion API comes
-    /// with the iOS 27.1 SDK (SwiftUICore 8.0.85, as ``OuroFoldReader``); before it, nothing.
-    static func systemOcclusions(in proxy: GeometryProxy) -> [CGRect] {
+extension GeometryProxy {
+    /// What the system says is covered (a camera or sensor housing, a shut iPhone Duo's clock), in the proxy's points.
+    /// The occlusion API comes with the iOS 27.1 SDK (SwiftUICore 8.0.85, as ``OuroFoldReader``); before it, nil: nobody
+    /// can say.
+    var ouroOcclusions: [CGRect]? {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, macOS 27.1, *) {
-            return proxy.reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
+            return reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
         }
         #endif
-        return []
+        return nil
     }
 }
 

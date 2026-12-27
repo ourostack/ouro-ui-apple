@@ -54,6 +54,14 @@ public enum FeelIdle {
         return FeelIdleSample(at: at, elements: elements, statusBar: statusBar)
     }
 
+    /// Where a move went, to a tenth of a point, since a move of just over half a point counts: a page that "moved
+    /// 1 times" and nothing more left its reader to guess how far (anyhoo#419).
+    static func move(from: CGRect, to: CGRect) -> String {
+        func n(_ v: CGFloat) -> String { FeelResult.number((Double(v) * 10).rounded() / 10) }
+        func at(_ f: CGRect) -> String { "x \(n(f.minX)), y \(n(f.minY)), \(n(f.width))×\(n(f.height)) pt" }
+        return ", last from \(at(from)) to \(at(to))"
+    }
+
     static func place(_ frame: CGRect) -> String {
         func n(_ v: CGFloat) -> String { FeelResult.number(Double(v.rounded())) }
         return "at x \(n(frame.minX)), y \(n(frame.minY)), \(n(frame.width))×\(n(frame.height)) pt"
@@ -133,6 +141,7 @@ public enum FeelIdle {
     public static func check(_ samples: [FeelIdleSample], stillDrawn: Set<String>, pose: String) -> FeelResult {
         var findings: [FeelFinding] = []
         var appeared: [String: Int] = [:], moved: [String: Int] = [:], last: [String: CGRect] = [:]
+        var lastMove: [String: (from: CGRect, to: CGRect)] = [:]
         var statusFlips = 0
         for (before, after) in zip(samples, samples.dropFirst()) {
             for key in Set(before.elements.keys).union(after.elements.keys) {
@@ -141,6 +150,7 @@ public enum FeelIdle {
                     if abs(a.minX - b.minX) > tolerance || abs(a.minY - b.minY) > tolerance
                         || abs(a.width - b.width) > tolerance || abs(a.height - b.height) > tolerance {
                         moved[key, default: 0] += 1
+                        lastMove[key] = (a, b)
                     }
                 case (nil, let b?): appeared[key, default: 0] += 1; last[key] = b
                 case (let a?, nil): appeared[key, default: 0] += 1; last[key] = a
@@ -166,7 +176,8 @@ public enum FeelIdle {
             findings.append(.note("\"\(key)\" \(went ? "went" : "came") in accessibility only: its place on screen looked the same before and after in \(pose)"))
         }
         for key in moved.keys.sorted() {
-            findings.append(FeelFinding(what: "\"\(key)\" moved \(moved[key]!) times \(over)"))
+            let how = lastMove[key].map { move(from: $0.from, to: $0.to) } ?? ""
+            findings.append(FeelFinding(what: "\"\(key)\" moved \(moved[key]!) times \(over)\(how)"))
         }
         if statusFlips > 0 { findings.append(FeelFinding(what: "the status bar showed or hid \(statusFlips) times \(over)")) }
         let changes = appeared.values.reduce(0, +) + moved.values.reduce(0, +) + statusFlips

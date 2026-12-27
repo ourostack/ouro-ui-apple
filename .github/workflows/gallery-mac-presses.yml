@@ -31,8 +31,9 @@ on:
 permissions:
   contents: read
 
+# One run on main at a time, and only the newest push waits (ci.yml's `concurrency` says why).
 concurrency:
-  group: gallery-mac-presses-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: gallery-mac-presses-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

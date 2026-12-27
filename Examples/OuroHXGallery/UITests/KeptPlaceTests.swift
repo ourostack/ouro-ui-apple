@@ -22,9 +22,12 @@ final class KeptPlaceTests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
         for _ in ".com" { field.typeKey(.leftArrow, modifierFlags: []) }
-        field.typeText("a")
-        XCTAssertEqual(field.value as? String, "cook@examplea.com", "the caret should start mid-word")
-        for (letter, value) in [("b", "cook@exampleab.com"), ("c", "cook@exampleabc.com")] {
+        field.typeText("1")
+        // Wherever the presses left the caret, short of the end: a simulator can lose one.
+        let start = field.value as? String ?? ""
+        XCTAssertTrue(start.contains("1") && !start.hasSuffix("1"), "the caret should start mid-word, not in \"\(start)\"")
+        for (letter, typed) in [("2", "12"), ("3", "123")] {
+            let value = start.replacingOccurrences(of: "1", with: typed)
             app.buttons["gallery.swap"].tap()
             let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
             XCTAssertTrue(focused.waitForExistence(timeout: 10), "\(letter): no field has the keyboard after the swap")

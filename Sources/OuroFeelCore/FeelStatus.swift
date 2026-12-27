@@ -66,7 +66,7 @@ public enum FeelStatus {
             findings.append(.couldNotCheck("no picture was taken while the page moved"))
         }
         return FeelResult.judged(check: FeelCheck.clockStaysReadable.name, passing: "the clock and battery read at \(FeelResult.number(minimum)):1 or more in every look",
-                                 failing: { "\($0) \($0 == 1 ? "part" : "parts") of the status area could not be read" },
+                                 failing: { "\($0) \($0 == 1 ? "part of the status area is" : "parts of the status area are") too faint to read" },
                                  measures: looks.map(\.contrast).min().map { ["lowest contrast": $0, "looks": Double(looks.count)] } ?? [:],
                                  findings: findings)
     }

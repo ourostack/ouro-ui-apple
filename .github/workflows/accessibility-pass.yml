@@ -109,8 +109,8 @@ jobs:
           echo "XCTESTRUN=$PWD/$1" >> "$GITHUB_ENV"
           python3 -I scripts/ui-shards.py gallery env "$1" "OURO_AUDIT_SIZES=system"
       - name: The simulator finished booting
-        timeout-minutes: 16
-        run: python3 -I scripts/ci-simulator.py wait ouro-hx-a11y 240
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-hx-a11y 240 --no-first-boot-jobs
       - name: Text size ${{ matrix.size }} and ${{ matrix.contrast }} contrast, through simctl ui
         env:
           SIZE: ${{ matrix.size }}

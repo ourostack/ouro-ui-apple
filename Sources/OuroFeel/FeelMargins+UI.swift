@@ -72,15 +72,15 @@ extension OuroFeel {
         guard let root = try? app.snapshot() else { return (.zero, [], [], false) }
         let window = Self.mainWindow(root)
         var found: [FeelElement] = [], labels: [String] = []
-        func walk(_ node: any XCUIElementSnapshot, across: Bool, web: Bool = false) {
+        func walk(_ node: any XCUIElementSnapshot, across: Bool, list: CGRect? = nil, web: Bool = false) {
             let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             if Self.systemPlaced.contains(type) || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if type == .staticText, !label.isEmpty {
-                found.append(FeelElement(key: Self.key(node), type: web ? FeelMargins.webText : "text", frame: frame, scrollsHorizontally: across))
+                found.append(FeelElement(key: Self.key(node), type: web ? FeelMargins.webText : "text", frame: frame, scroll: list, scrollsHorizontally: across))
                 labels.append(label)
             }
-            let inner = Self.scrollTypes.contains(type) ? Self.sideways(node) : across
-            for child in node.children { walk(child, across: inner, web: web || type == .webView) }
+            let scrolls = Self.scrollTypes.contains(type), inner = scrolls ? Self.sideways(node) : across
+            for child in node.children { walk(child, across: inner, list: scrolls && !inner ? frame : list, web: web || type == .webView) }
         }
         if let panel {
             guard let on = Self.named(panel, in: root) else { return (window, [], [], false) }

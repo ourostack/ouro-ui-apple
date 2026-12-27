@@ -3,7 +3,9 @@
 Releases are tags `vX.Y.Z` on `main`, published as GitHub releases.
 
 1. Merge everything for the release through pull requests, and wait for `main`'s CI to pass, the `xcode-27`
-   jobs included.
+   jobs included. `main` runs CI for one commit at a time, and a newer merge replaces a commit still waiting, so its run
+   shows as cancelled. Release the newest commit that passed. To release a replaced commit instead, rerun its run
+   (`gh run rerun <run id>`): nothing replaces a rerun.
 2. **Run the component claims on iOS 27, locally.** CI proves them on iOS 26 only: the free `macos-26` image has
    Xcode 26.6, whose newest simulator runtime is iOS 26.5, and the `xcode-27` runner's jobs on `main`
    don't include these claims (README, CI). iOS 27 is what people run, so this step is required. On a Mac with Xcode 27 and an iOS 27
@@ -36,7 +38,7 @@ Releases are tags `vX.Y.Z` on `main`, published as GitHub releases.
    ```
 
    The log, attached to the release, names the commit, the Xcode and the runtime it ran on.
-4. Set the README's install line (`from:`) to the new tag. ui.ouroboros.bot states this version too, and its `Apple release` check (ourostack/ouro-ui, `scripts/apple-release.mjs`) fails until the site's Apple pages and Platforms pages name the new tag.
+4. Set the install line (`exact:`) in the README and in `docs/ouro-feel/README.md` to the new tag. ui.ouroboros.bot states this version too, and its `Apple release` check (ourostack/ouro-ui, `scripts/apple-release.mjs`) fails until the site's Apple pages and Platforms pages name the new tag.
 5. Wait for the release's `X-ray our apps` run to pass (`xray-apps.yml`, which runs only on releases). CI does not run again for a tag or a release. A failure with no open issue is a bug: file it before anything is rerun.
 
 When GitHub's free image ships Xcode 27 with an iOS 27 runtime, move this step into the gallery job on `macos-26`

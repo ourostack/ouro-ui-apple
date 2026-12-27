@@ -38,6 +38,17 @@ private let close = CGRect(x: 16, y: 60, width: 44, height: 44)
         #expect(result.detections[0].what.contains("\"x\" moved 5 times"))
     }
 
+    /// A report that only says a page moved leaves its reader to guess whether it was a pixel or a screen (anyhoo#419).
+    @Test func aMoveSaysWhereFromAndTo() {
+        let samples = (0..<6).map { (i: Int) -> FeelIdleSample in
+            let frame = CGRect(x: 0, y: i < 3 ? 0 : 0.6, width: 951, height: 669)
+            return FeelIdleSample(at: Double(i) * 0.2, elements: ["page": frame], statusBar: nil)
+        }
+        let result = FeelIdle.check(samples, pose: "p")
+        #expect(result.detections.count == 1)
+        #expect(result.detections[0].what.hasSuffix("last from x 0, y 0, 951×669 pt to x 0, y 0.600, 951×669 pt"))
+    }
+
     @Test func halfAPointIsNotAMove() {
         let samples = (0..<6).map { (i: Int) -> FeelIdleSample in
             let dx: CGFloat = i % 2 == 0 ? 0 : 0.4

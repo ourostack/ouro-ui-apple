@@ -14,19 +14,20 @@ public struct FeelReadLine: Codable, Equatable, Sendable {
 /// Words are whole, under the content is the canvas: no text on screen is cut short with an ellipsis its words don't have.
 ///
 /// Accessibility gives a label in full however little of it is drawn, so this compares it with the picture: a line read
-/// inside the label's frame that ends in "…" when the label holds none was cut by the layout.
+/// inside the label's frame that ends in "…" when the label holds none was cut by the layout. A line half scrolled past
+/// the edge of its list is not judged: a sliver of letters can be read as dots.
 public enum FeelWhole {
     public static func check(_ words: [FeelElement], labels: [String], lines: [FeelReadLine], window: CGRect, pose: String) -> FeelResult {
         let shown = zip(words, labels).filter { FeelCover.visible($0.0.frame, in: window) }
         var findings: [FeelFinding] = []
         for (word, label) in shown where !dotted(label) {
-            let cut = lines.contains { line in
+            let cut = lines.first { line in
                 word.frame.insetBy(dx: -2, dy: -2).contains(CGPoint(x: line.frame.midX, y: line.frame.midY))
-                    && line.text.trimmingSuffix(while: \.isWhitespace).hasEllipsis
+                    && line.text.trimmingSuffix(while: \.isWhitespace).hasEllipsis && !halfScrolled(line.frame, of: word)
             }
-            if cut {
+            if let cut {
                 findings.append(FeelFinding(what: "text \"\(word.key)\" is cut short with an ellipsis at "
-                    + "\(FeelLayout.describe(word.frame)) in \(pose)", inferred: true))
+                    + "\(FeelLayout.describe(word.frame)) in \(pose), read as \"\(cut.text)\"", inferred: true))
             }
         }
         if shown.isEmpty { findings.append(.couldNotCheck("no words were on screen in \(pose)")) }
@@ -46,6 +47,13 @@ public enum FeelWhole {
                                  failing: { _ in "words cut short in \(failed) of \(results.count) poses" },
                                  measures: ["poses": Double(results.count)],
                                  findings: results.flatMap(\.findings), environment: results.first?.environment)
+    }
+
+    /// Whether `line` lies at an edge of the list that `word` runs on past.
+    static func halfScrolled(_ line: CGRect, of word: FeelElement, slack: CGFloat = 2) -> Bool {
+        guard let list = word.scroll else { return false }
+        return (word.frame.maxY > list.maxY + slack && line.maxY > list.maxY - slack)
+            || (word.frame.minY < list.minY - slack && line.minY < list.minY + slack)
     }
 
     /// Whether the label itself has an ellipsis, so one on screen is its own.

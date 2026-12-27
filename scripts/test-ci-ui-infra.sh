@@ -46,6 +46,14 @@ check "an app launch the simulator never reported on (#267)" retry \
   "<unknown>:0: error: -[OuroHXGalleryUITests.ComponentClaimTests testAnEmptyStatesSymbolSitsAboveItsTitle] : Failed to get launch progress for <XCUIApplicationImpl: 0x106bcfa40 bot.ouro.hx.gallery at /Users/runner/work/x/OuroHXGallery.app>: Timed out while requesting launch progress."
 check "a launch it never reported on next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to get launch progress for <XCUIApplicationImpl: 0x1 bot.ouro.hx.gallery>" "$E"
+S="FeelUITests.swift:18: error: -[G testA] : Failed to get launch progress for <XCUIApplicationImpl: 0x1 com.poopalz.app at /x/Poopalz.app>: Simulator device failed to launch com.poopalz.app. The system shell (SpringBoard:6742) probably crashed. (Underlying Error: The request to terminate \"com.poopalz.app\" failed. The system shell (SpringBoard:6742) probably crashed.)"
+D="<unknown>:0: error: -[G testA] : com.poopalz.app crashed"
+B="<unknown>:0: error: -[G testA] : com.apple.springboard crashed"
+check "a home screen that crashed as the app launched (poopalz run 51996187610)" retry "$S" "$D" "$B"
+check "the same next to a real assertion" fail "$S" "$D" "$B" "$E"
+check "an app that crashed by itself" fail "$D"
+check "an app that crashed before the home screen did" fail "$D" "$S" "$B"
+check "an app that crashed in another test" fail "$S" "$D" "$B" "<unknown>:0: error: -[G testB] : com.poopalz.app crashed"
 check "a launch timeout next to a real assertion" fail \
   "<unknown>:0: error: -[G testA] : Failed to launch <X> via Xcode: Timed out while launching application via Xcode." "$E"
 P="<unknown>:0: error: -[G testA] : Application 'bot.ouro.gatefold' does not have a process ID"
@@ -92,6 +100,64 @@ check "a posture driver that didn't answer in time" fail \
   "/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed - The posture driver did not answer \"Open\" within 90 seconds."
 check "a real assertion" fail "$E" "** TEST FAILED **"
 check "a run that passed" fail "** TEST SUCCEEDED **"
+# A tap the simulator lost (#532): real lines from phones' logs, behind a pretend xcrun and log.
+mkdir -p "$work/phone" "$work/taps.xcresult"
+cat > "$work/phone/xcrun" <<'XCRUN'
+#!/bin/sh
+case "$*" in
+  *summary*) cat "$PHONE/summary.json" ;;
+  *export*) for out; do :; done; [ -e "$PHONE/no-log" ] || mkdir -p "$out/system.logarchive" ;;
+  *activities*) case "$*" in *testA*) cat "$PHONE/a.json" ;; *) cat "$PHONE/b.json" ;; esac ;;
+esac
+XCRUN
+printf '#!/bin/sh\ncat "$PHONE/touches"\n' > "$work/phone/log"; chmod +x "$work"/phone/*
+T="2026-12-26 16:17:"; B="Df backboardd[1887:2aa8c] [com.apple.BackBoard:TouchEvents]"
+# touches <second> <sender> <healthy|cancelled|empty>
+touches() {
+  echo "$T$1.796 $B digitizer attached (sender $2) service:<BKIOHIDService: 0x1145d8780>"
+  echo "$T$1.797 $B init: <BKDirectTouchState: 0x114415340; touchScreen; builtin; senderID: 0x$2; contacts: contacts: []; destinations: []>"
+  [ "$3" = empty ] || echo "$T$1.798 $B contact 2 presence: touching"
+  if [ "$3" = healthy ]; then echo "$T$1.850 $B contact 2 presence: none"; fi
+  if [ "$3" = cancelled ]; then
+    echo "$T$1.966 $B cancel -- digitizer did disappear:<BKDirectTouchState: 0x114414700; senderID: 0x$2; contacts: contacts: [pathIndex: 2; touchIdentifier: 140; touching; locked]>"
+  fi
+  echo "$T$1.968 $B cancel -- digitizer did disappear:<BKDirectTouchState: 0x114415340; senderID: 0x$2; contacts: contacts: []; destinations: []>"
+}
+# went <file> <second> <step>: a test that ran for ten seconds from there and made that one step in its third.
+went() {
+  start=$((1798301820 + $2))
+  printf '{"testRuns":[{"activities":[{"title":"Start Test","startTime":%s},{"title":"%s","startTime":%s,"childActivities":[{"title":"Synthesize event","startTime":%s.7}]},{"title":"Tear Down","startTime":%s}]}]}' \
+    "$start" "$3" "$((start + 2))" "$((start + 2))" "$((start + 10))" > "$work/phone/$1.json"
+}
+# taps <what> <expected> <log lines...>: `check`, with a bundle.
+taps() {
+  what="$1"; want="$2"; shift 2; printf '%s\n' "$@" > "$work/log"
+  cause="$(PHONE="$work/phone" PATH="$work/phone:$PATH" sh "$here/ci-ui-infra.sh" "$work/log" "$work/taps.xcresult")" && got=retry || got=fail
+  if [ "$got" = "$want" ]; then echo "ok: $what${cause:+ ($cause)}"; else echo "FAIL: $what (wanted $want, got $got)"; failures=$((failures + 1)); fi
+}
+FA="/x/T.swift:427: error: -[U.G testA] : XCTAssertTrue failed"; FB="/x/T.swift:9: error: -[U.G testB] : XCTAssertTrue failed"
+echo '{"testFailures":[{"testIdentifierString":"G/testA()"},{"testIdentifierString":"G/testB()"}]}' > "$work/phone/summary.json"
+went a 0 'Tap \"Flush\" Button'; went b 20 'Tap \"Send\" Button'
+{ touches 02 105F65E000097 cancelled; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
+taps "a tap cancelled with the finger down (poopalz runs 51906739089 and 51970032227)" retry "$FA"
+taps "the same, in the results' own words" retry "UITests: error: -[G/testA()] : XCTAssertTrue failed"
+taps "the same beside an unanswered read" retry "$FA" "<unknown>:0: error: -[U.G testC] : Failed to get matching snapshots: Timed out while evaluating UI query."
+taps "a healthy tap, then a failed assertion" fail "$FB"
+taps "a lost tap in one test and a real failure in another (#393)" fail "$FA" "$FB"
+{ touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
+taps "a tap whose finger never landed (poopalz run 51948388206)" retry "$FA"
+{ touches 02 105F65E000097 empty; touches 04 105F65E000099 healthy; } > "$work/phone/touches"
+taps "more touch screens than steps, so which one was the tap is unknown" fail "$FA"
+{ touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
+went a 0 'Type into \"Name\" TextField'
+taps "typing, which has no finger either" fail "$FA"
+went a 0 'Tap \"Flush\" Button'; touch "$work/phone/no-log"
+taps "a phone log that isn't there" fail "$FA"
+mv "$work/phone/no-log" "$work/phone/had-no-log"; printf '#!/bin/sh\nexit 1\n' > "$work/phone/log"
+taps "a phone log that can't be read" fail "$FA"
+# Nothing here may sample or photograph the machine the test runs on.
+mkdir -p "$work/idle"; for tool in xcrun sample screencapture pgrep; do printf '#!/bin/sh\nexit 1\n' > "$work/idle/$tool"; done
+chmod +x "$work"/idle/*; PATH="$work/idle:$PATH"
 # The watch itself: a command that goes quiet is stopped with 124 and the line above; one that finishes keeps its status.
 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 2 "$work/quiet.log" sh -c 'echo started; exec sleep 30'; got=$?
 if [ "$got" -eq 124 ] && grep -q "wrote nothing for 2 s" "$work/quiet.log" && sh "$here/ci-ui-infra.sh" "$work/quiet.log" >/dev/null; then
@@ -114,6 +180,16 @@ PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 9 "
 if [ "$(cat "$work"/stuck-stuck-*.txt | grep sampled)" = "sampled 11" ]; then echo "ok: an app that stops answering is sampled once"
 else echo "FAIL: an app that stops answering is sampled once"; failures=$((failures + 1)); fi
 
+# A run that goes quiet leaves what was stuck beside its log, even when one process never answers (#518).
+printf '#!/bin/sh\necho 21; echo 22\n' > "$work/stuck/pgrep"; printf '#!/bin/sh\necho picture > "$2"\n' > "$work/stuck/screencapture"
+printf '#!/bin/sh\n[ "$1" = 22 ] && exec sleep 90\necho "sampled $1"\n' > "$work/stuck/sample"; chmod +x "$work"/stuck/*
+began="$(date +%s)"
+PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_KEEP=5 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 2 "$work/halt.log" sleep 60; got=$?
+if [ "$got" -eq 124 ] && grep -q "sampled 21" "$work/halt-stopped-21.txt" && grep -q "sampled 11" "$work"/halt-stuck-*.txt &&
+  [ -s "$work/halt-stopped.png" ] && [ -s "$work/halt-stopped.txt" ] && [ $(($(date +%s) - began)) -lt 40 ]; then
+  echo "ok: a stopped run keeps what was stuck"
+else echo "FAIL: a stopped run keeps what was stuck (status $got)"; ls "$work"; failures=$((failures + 1)); fi
+
 # phone <what> <expected: pass|fail|fresh> <first go: exit, log> <second go: exit, log>: the step feel-phones.yml runs its
 # tests in, with a pretend xcodebuild that says each go's log in turn. `fresh` is a pass that asks for a fresh runner.
 awk '/^        run: \|/ { on = 1; body = ""; next } on && /[^ ]/ && !/^          / { if (body ~ /set_aside 2/) printf "%s", body; on = 0 } on { body = body substr($0, 11) "\n" }' \
@@ -126,7 +202,7 @@ phone() {
   what="$1"; want="$2"; echo "$3" > "$work/exit1"; printf '%b' "$4" > "$work/go1"; echo "$5" > "$work/exit2"; printf '%b' "$6" > "$work/go2"
   echo 0 > "$work/goes"; : > "$work/env"; rm -rf "$work/feel"
   if (cd "$work" && PATH="$work/bin:$PATH" RUNNER_TEMP="$work" PRODUCTS="$work/products" ONLY_TESTING="" APP_NAME=App UDID=U OURO_SIM_DEVICE=Phone \
-    OURO_REQUEUED=0 OURO_QUIET_WATCH_NAP=1 GITHUB_ENV="$work/env" GITHUB_STEP_SUMMARY=/dev/null bash step.sh > "$work/said" 2>&1); then
+    OURO_REQUEUED="${requeued:-0}" FEEL_SECONDS="${seconds:-2220}" OURO_QUIET_WATCH_NAP=1 GITHUB_ENV="$work/env" GITHUB_STEP_SUMMARY=/dev/null bash step.sh > "$work/said" 2>&1); then
     if grep -q OURO_BROKEN_RUNNER=1 "$work/env"; then got=fresh; else got=pass; fi
   else got=fail; fi
   if [ "$got" = "$want" ]; then echo "ok: $what"; else echo "FAIL: $what (wanted $want, got $got)"; cat "$work/said"; failures=$((failures + 1)); fi
@@ -136,5 +212,21 @@ lost="${six}Lost connection to testmanagerd\nExecuted 7 tests, with 1 failure\n"
 phone "six pass, the seventh loses the simulator, and the second go runs nothing (#393)" fresh 65 "$lost" 0 "Executed 0 tests, with 0 failures\n"
 phone "the same, and the seventh passes on the second go" pass 65 "$lost" 0 "Executed 1 test, with 0 failures\n"
 phone "the same, and the seventh finds jank on the second go" fail 65 "$lost" 65 "$E\nExecuted 1 test, with 1 failure\n"
+# Poopalz run 52029858320 (#558): two of ten tests stalled for 448 and 346 s, and 343 s were left of the step.
+stalled="${six}$(for t in "testA 448" "testB 346"; do set -- $t; printf "%s" "<unknown>:0: error: -[U.Feel $1] : Failed to get matching snapshots: Timed out while evaluating UI query.\nTest Case '-[U.Feel $1]' failed ($2.5 seconds).\n"; done)Executed 8 tests, with 2 failures\n"
+cut="ci-quiet-watch: xcodebuild was still running after 343 s; stopped it (#164, #199)\n"
+goes() { if [ "$(cat "$work/goes")" = "$1" ]; then echo "ok: $2"; else echo "FAIL: $2 ($(cat "$work/goes") goes)"; failures=$((failures + 1)); fi; }
+seconds=343; phone "two tests stall, with too little time for a second go (#558)" fresh 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
+goes 1 "it asks for the fresh runner at once"
+if grep -q 'Feel/testA.*Timed out while evaluating UI query' "$work/stalls/1.md"; then echo "ok: the stall is kept for the app's issue"
+else echo "FAIL: the stall is kept for the app's issue"; cat "$work/stalls/1.md"; failures=$((failures + 1)); fi
+requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"; requeued=0
+phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
+phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
+goes 2 "it runs them again on the same runner"
+phone "the second go runs out of time" fresh 65 "$stalled" 124 "Executed 1 test, with 0 failures\n$cut"
+phone "the second go finds jank, then runs out of time" fail 65 "$stalled" 124 "$E\nExecuted 1 test, with 1 failure\n$cut"
+phone "the first go runs out of time" fresh 124 "${six}Executed 6 tests, with 0 failures\n$cut" 0 ""
+goes 1 "it gets no second go on the same runner"
 phone "a selector that matches nothing" fail 0 "Executed 0 tests, with 0 failures\n" 0 ""
 test "$failures" -eq 0

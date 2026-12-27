@@ -387,8 +387,9 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @State private var scrollHost = OuroSheetScrollHost()
     #endif
 
-    /// Header, body and actions row, measured as laid out.
-    private var fittedHeight: CGFloat { max(160, header + bodyHeight + footerHeight + 16) }
+    /// Header, body and actions row, measured as laid out, and the home indicator's room under them: the sheet's height
+    /// holds its safe area too, so without it the body was squeezed by the difference and a field in it was cut (#621).
+    private var fittedHeight: CGFloat { max(160, header + bodyHeight + footerHeight + max(16, restingBottom)) }
     private var restingDetents: Set<PresentationDetent> { OuroSheetMetrics.detents(detents, fitted: fittedHeight, posture: posture) }
     /// At the accessibility sizes the whole sheet scrolls, title and actions too, not only its body.
     private var wholeSheetScrolls: Bool { typeSize.isAccessibilitySize }

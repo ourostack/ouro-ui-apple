@@ -185,6 +185,7 @@ public struct OuroEmptyState<Action: View>: View {
             if variant == .outline {
                 RoundedRectangle(cornerRadius: theme.radius(.xl), style: .continuous)
                     .strokeBorder(Color(p.border), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
+                    .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         }

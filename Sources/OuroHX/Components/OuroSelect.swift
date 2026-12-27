@@ -145,7 +145,7 @@ public struct OuroSelect<Value: Hashable>: View {
                 .frame(minHeight: OuroSelectMetrics.minimumHeight)
                 .background(shape.fill(Color(palette.surface)))
                 .overlay { shape.strokeBorder(Color(invalid ? palette.invalidEdge : palette.edge), lineWidth: invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth) }
-                .contentShape(shape)
+                .contentShape(Rectangle()) // not the outline (#606)
             }
             .menuIndicator(.hidden)
             .buttonStyle(.plain)

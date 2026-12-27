@@ -15,6 +15,8 @@ struct ChatPage: View {
     @State private var retrying = false
     @State private var dropped = false
     @State private var removed = false
+    /// `-chatHeight 200` gives the list a height of its own, so it scrolls inside the page and offers "Jump to latest".
+    private let height = UserDefaults.standard.double(forKey: "chatHeight")
 
     private var reactions: [OuroReaction] {
         [OuroReaction(key: "like", emoji: "👍", name: "Like", count: liked ? 3 : 2, mine: liked)]
@@ -49,6 +51,7 @@ struct ChatPage: View {
                     OuroMessage(role: .user, name: "Ari") { Text(text) }
                 }
             }
+            .frame(height: height > 0 ? height : nil)
             OuroComposer("Message Ouro", text: $draft, placeholder: "Write a message") { text in
                 sent.append(text)
                 draft = ""

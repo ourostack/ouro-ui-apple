@@ -986,6 +986,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A link that goes nowhere is named without a tap: the bug's address is a placeholder nothing filled in (#525).
+    func testALinkThatGoesNowhereIsNamed() {
+        both("links") { app, feel in
+            _ = app.staticTexts["links.title"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreForPeople()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("the link \"How we handle your data\" goes nowhere") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// Words keep a margin from the sides: the bug's article has no side padding; a row of tags scrolls off in both.
     func testWordsKeepAMarginFromTheSides() {
         both("margins") { app, feel in
@@ -1028,6 +1040,22 @@ final class FeelCatchesTests: XCTestCase {
             let result = feel.clearOfChrome()
             if isBugBuild(app) {
                 XCTAssertTrue(result.detections.contains { $0.what.contains("\"clear.heading\" is under the floating control \"clear.add\"") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
+    /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
+    func testNoLooseLettersInABar() {
+        both("bar") { app, feel in
+            XCTAssertTrue(app.buttons["bar.search"].waitForExistence(timeout: 10))
+            let result = feel.noLooseLetters(between: ["bar.contents", "bar.search"])
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("between \"bar.contents\" and \"bar.search\"") }, result.text)
+            } else {
+                XCTAssertFalse(feel.noLooseLetters(between: ["no such bar"]).passed, "a bar that isn't up is never a pass")
+                let byLabel = feel.noLooseLetters(between: ["Contents", "Search"])
+                XCTAssertTrue(byLabel.passed, "pieces with identifiers are found by their labels too: \(byLabel.text)")
             }
             return (result, nil)
         }
@@ -1173,6 +1201,14 @@ final class FeelCatchesTests: XCTestCase {
         for kind in ["row", "more", "lazy"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
+    /// A page stays until you close it, when an answer is picked on it.
+    func testAPageStaysOpen() {
+        both("stays") { app, feel in
+            app.buttons["stays.open"].tap()
+            return (feel.staysOpen(afterPicking: app.buttons["stays.Smooth"], with: app.buttons["stays.done"]), nil)
+        }
+    }
+
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in
@@ -1213,6 +1249,19 @@ final class FeelCatchesTests: XCTestCase {
             let result = feel.clockStaysReadable(swipes: 6)
             feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
             if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
+        }
+    }
+
+    /// An app that never comes to rest makes XCUITest's 60 s waits before and after the drag run out. A readable clock
+    /// still passes, and one that can't be read only while the finger drags is still found (#568).
+    func testTheClockIsReadInAnAppThatNeverComesToRest() {
+        for bug in [false, true] {
+            let (app, feel) = launch("clock", bug: bug, ["-restless", "1"])
+            _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
+            let began = Date(), result = feel.clockStaysReadable(swipes: 0)
+            feel.record(result, name: "clock-restless-\(bug ? "bug" : "fixed")")
+            XCTAssertGreaterThan(Date().timeIntervalSince(began), 55, "no wait ran out, so this proves nothing")
+            if bug { XCTAssertTrue(result.detections.contains { $0.what.contains("while scrolling,") }, result.text) } else { XCTAssertTrue(result.passed, result.text) }
         }
     }
 
@@ -1268,6 +1317,19 @@ final class FeelCatchesTests: XCTestCase {
         let (_, none) = launch("keyboard", bug: false)
         XCTAssertFalse(none.record(none.savePages(), name: "no-tab-bar").passed)
         XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
+    }
+
+    /// A Search tab's button leaves the bar when the tab turns into its field (#620). It starts there with the keyboard up, so
+    /// the other tabs must come back before they can be saved, and then saves Search again.
+    func testSavingEveryPageSavesASearchTabThatBecomesItsField() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("a Search tab becomes its field from iOS 26") }
+        let (app, feel) = launch("search-tab", bug: false)
+        app.tabBars.buttons["Search"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        let result = feel.expect(feel.savePages())
+        XCTAssertEqual(result.measures["pages"], 3)
+        XCTAssertTrue(app.searchFields.firstMatch.exists, "it ended on the Search tab")
+        XCTAssertTrue(app.staticTexts["Found 1, read to the end"].exists, "it read Search to its end")
     }
 
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).

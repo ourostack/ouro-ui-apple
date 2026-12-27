@@ -438,6 +438,15 @@ private func button(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement
         #expect(result.check == FeelCheck.wordsAreForPeople.name)
     }
 
+    /// Poopalz's privacy link at 5434fa5 read `%25@` on iOS 26.5 (#525).
+    @Test func aPlaceholderNothingFilledInFails() {
+        let result = FeelWords.check(["%lld recipes", "Hi, %1$@"], links: [("How we handle your data", "%25@")])
+        #expect(result.detections.count == 3, "\(result.text)")
+        #expect(result.detections.last?.what.hasPrefix("the link \"How we handle your data\" goes nowhere") == true, "\(result.text)")
+        let fine = [("Privacy", "https://example.com/a%20b%25d0?q=%2540"), ("Help", "help.link"), ("Web", "")]
+        #expect(FeelWords.check(["Save 20% less", "100%"], links: fine).passed)
+    }
+
     @Test func wordsForAPersonPass() {
         #expect(FeelWords.check(["The recipes didn't load.", "Network Error", "Error (404)", "It throws a CancellationError.", "Optional: salt"]).passed)
         let none = FeelWords.check([])

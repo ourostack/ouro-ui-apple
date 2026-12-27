@@ -986,6 +986,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A link that goes nowhere is named without a tap: the bug's address is a placeholder nothing filled in (#525).
+    func testALinkThatGoesNowhereIsNamed() {
+        both("links") { app, feel in
+            _ = app.staticTexts["links.title"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreForPeople()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("the link \"How we handle your data\" goes nowhere") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// Words keep a margin from the sides: the bug's article has no side padding; a row of tags scrolls off in both.
     func testWordsKeepAMarginFromTheSides() {
         both("margins") { app, feel in

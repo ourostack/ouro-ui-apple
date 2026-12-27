@@ -62,14 +62,18 @@ It also does the thing most people open the app for, the way most people do it, 
 any tap, as `feel.savePage("Main job 1: The wheel")`, then one after each tap, as `feel.savePage("Main job 2: Sent")` and so on. The report counts those taps and,
 with `--read`, asks which of the pages people only tap through; it says so when none are saved. Save a page of the job
 that is on no tab under its own name as well, because the readers who say what gets in a newcomer's way don't see the job's steps.
-It fails when a page can't be opened or read to its end, and judges nothing else. Then
+It fails when a page can't be opened or read to its end, and judges nothing else. The report also names, on every saved page,
+a button left behind the tab bar where no scrolling brings it out, and, from one step of the main job or first run to the next,
+anything that jumped up or down with nothing put in or taken out to move it. It sees only pages you save, once they are still:
+save the one after the last tap too, as somebody doing it for the first time, when an app likes to add a card. A jump that comes
+and goes while the tap is handled isn't in them. Then
 `python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
 saved page, such as one you reach by a tap inside a tab.
 
 On GitHub nobody has to run that. Give the app a workflow of its own for it, `.github/workflows/pages.yml`, and its run's
 summary holds the report, compared with the last whole run's pages. When a build takes more taps, saves another page or has more to
-press than the last one, an issue in the app's repository asks whether that's worth it; later builds add to it until it's closed:
+press than the last one, or first shows such a button or jump, an issue in the app's repository says so; later builds add to it until it's closed:
 
 ```yaml
 name: Pages

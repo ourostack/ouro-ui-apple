@@ -137,7 +137,7 @@ final class Recorder: NSObject {
         opacities = [:]
         // A frame the main thread reached late shows where the movement is now, not at this frame's time: leave it out.
         if CACurrentMediaTime() - link.targetTimestamp < 0.01 {
-            if interruption.layer == nil, let element = first(named: interruption.key), let place = drawn(element) {
+            if interruption.layer == nil, let element = element(named: interruption.key), let place = drawn(element) {
                 for window in windows { interruption.watch(window.layer, in: place.insetBy(dx: -1, dy: -1), of: window) }
             }
             interruption.sample(at: t, shown: { self.opacity(of: $0).map { $0 >= 0.02 } ?? false })
@@ -155,14 +155,15 @@ final class Recorder: NSObject {
 
     /// Presses a control as VoiceOver does. UIKit leaves a plain control to a synthesized touch, so it is sent its action.
     private func press(_ name: String) -> Bool {
-        guard let control = first(named: name) else { return false }
+        guard let control = element(named: name) else { return false }
         if control.accessibilityActivate() { return true }
         guard let control = control as? UIControl, control.isEnabled else { return false }
         control.sendActions(for: .touchUpInside)
         return true
     }
 
-    private func first(named name: String) -> NSObject? {
+    /// The last element with this identifier, as ``sample()`` takes, or else the first with this label.
+    private func element(named name: String) -> NSObject? {
         var found: NSObject?
         for window in windows {
             visit(window, depth: 0) { object, key, label in if key == name || label == name && found == nil { found = object } }

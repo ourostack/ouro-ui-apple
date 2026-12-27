@@ -5,7 +5,7 @@ import XCTest
 extension OuroFeel {
     /// A movement carries on when interrupted (motion and chrome never surprise). `start` sets `key` moving, and once it
     /// is on its way the app's recorder presses `control`, inside the app, where no idle wait or busy runner delays it.
-    /// Pass the control that sends it back, or the same one again:
+    /// Pass the control that sends it back, or the same one again, by its label where several share an identifier:
     ///
     /// ```swift
     /// feel.expect(feel.keepsMoving("drawer", whenPressing: "drawer.close") { app.buttons["drawer.open"].tap() })

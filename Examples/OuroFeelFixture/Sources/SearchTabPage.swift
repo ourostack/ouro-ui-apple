@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A Search tab that turns into its field once it's chosen, as Spoonjoy's does, so its button leaves the tab bar.
-/// It is declared before the last tab. `-keyboard 1` also brings the keyboard up at once.
+/// iOS puts it last on the bar, wherever it's declared. `-keyboard 1` also brings the keyboard up at once.
 struct SearchTabPage: View {
     @State private var query = ""
     private let keyboard = UserDefaults.standard.bool(forKey: "keyboard")

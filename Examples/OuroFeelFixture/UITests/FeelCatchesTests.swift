@@ -1255,13 +1255,17 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
     }
 
-    /// A Search tab's button leaves the bar when the tab turns into its field, and the tabs after it are still saved (#620).
+    /// A Search tab's button leaves the bar when the tab turns into its field (#620). iOS puts that tab last, so the second
+    /// go starts on it, and the others must come back before they can be saved.
     func testSavingEveryPageSavesASearchTabThatBecomesItsField() {
         for keyboard in ["0", "1"] {
             let (app, feel) = launch("search-tab", bug: false, ["-keyboard", keyboard])
-            let result = feel.record(feel.savePages(), name: "search-tab-\(keyboard)")
-            XCTAssertTrue(result.passed, "keyboard \(keyboard):\n\(result.text)")
-            XCTAssertEqual(result.measures["pages"], 3)
+            for go in 1...2 {
+                let result = feel.record(feel.savePages(), name: "search-tab-\(keyboard)-\(go)")
+                XCTAssertTrue(result.passed, "keyboard \(keyboard), go \(go):\n\(result.text)")
+                XCTAssertEqual(result.measures["pages"], 3, "keyboard \(keyboard), go \(go)")
+                XCTAssertTrue(app.searchFields.firstMatch.exists, "it ended on the Search tab, keyboard \(keyboard), go \(go)")
+            }
             app.terminate()
         }
     }

@@ -14,7 +14,9 @@ extension OuroFeel {
     public func savePages() -> FeelResult {
         Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
-        let tabs = bar.waitForExistence(timeout: timeout) ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
+        // One button alone is what the tabs shrink into while a Search tab is open, so the others would go unsaved.
+        if bar.waitForExistence(timeout: timeout), bar.buttons.count < 2 { bringBackTheTabs(2) }
+        let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
         guard !tabs.isEmpty else { return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")]) }
         var findings: [FeelFinding] = []
         // By place: iOS can rename a tab's button after a tap.
@@ -30,7 +32,7 @@ extension OuroFeel {
     }
 
     /// Whether the tab at `place` opens after its tap: its button is selected, or it was a Search tab that turned into its
-    /// field, which takes its button and most of the others off the bar (iOS 26).
+    /// field, which takes its button off the bar and shrinks the others into one (iOS 26).
     private func opens(_ place: Int, of count: Int) -> Bool {
         let end = Date().addingTimeInterval(timeout)
         repeat {
@@ -44,15 +46,18 @@ extension OuroFeel {
         return false
     }
 
-    /// Brings every tab back after a Search tab turned into its field: closes the keyboard's search with the button beside
-    /// the field, then taps the one tab the others shrank into. Does nothing while all `count` are there.
+    /// Brings every tab back after a Search tab turned into its field: puts the keyboard away with the button beside the
+    /// field, then taps the one the others shrank into, which the keyboard covers. Does nothing while all `count` are there.
     private func bringBackTheTabs(_ count: Int) {
         let bar = app.tabBars.firstMatch, field = app.searchFields.firstMatch
         for _ in 0..<3 where bar.buttons.count < count {
             if app.keyboards.firstMatch.exists, field.exists {
-                // By place, since its name is in the phone's language.
+                // By place, since its name is in the phone's language, and it's on the left in some.
                 let row = field.frame
-                app.buttons.allElementsBoundByIndex.first { $0.frame.midX > row.maxX && abs($0.frame.midY - row.midY) < row.height / 2 }?.tap()
+                app.buttons.allElementsBoundByIndex.first {
+                    let place = $0.frame
+                    return abs(place.midY - row.midY) < row.height / 2 && (place.minX >= row.maxX || place.maxX <= row.minX)
+                }?.tap()
             } else if bar.buttons.firstMatch.exists {
                 bar.buttons.firstMatch.tap()
             }

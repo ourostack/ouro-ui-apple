@@ -32,6 +32,7 @@ on:
       # iPhone 18 until it ships Xcode 27, so the 17 Pro Max stands in).
       phones: { description: "JSON list of the phones, each a simulator's name or several to try in order, separated by |.", type: string, default: '["iPhone 18 Pro Max|iPhone 17 Pro Max", "iPhone Air", "iPhone 17", "iPhone 17e|iPhone 16e", "iPhone 13 mini", "iPhone SE (3rd generation)"]' }
       before-tests: { description: "Shell, run in the app's checkout on each phone before its tests, with UDID (the booted simulator) and PRODUCTS (the built products' folder) set: install the app and write the content its screens need. A line TEST_RUNNER_NAME=value it adds to $GITHUB_ENV reaches the tests as NAME.", type: string, default: "" }
+      keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed, and the push daemon with them: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
       runner: { description: "The runner's label.", type: string, default: "macos-26" }
       at-once: { description: "How many phones run at the same time. Lower it where the account's Macs are few: a waiting phone holds none.", type: number, default: 6 }
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
@@ -199,7 +200,9 @@ jobs:
         if: env.OURO_BROKEN_RUNNER != '1'
         timeout-minutes: 24
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
+        env:
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
+        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
         run: tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP" && echo "PRODUCTS=$RUNNER_TEMP/Products" >> "$GITHUB_ENV"
@@ -219,6 +222,7 @@ jobs:
           APP_NAME: ${{ inputs.name }}
           # xcodebuild hands the tests this as OURO_FEEL_PAGES, so a test that only saves pages can skip itself elsewhere.
           TEST_RUNNER_OURO_FEEL_PAGES: ${{ inputs.pages-only && '1' || '' }}
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
         run: |
           set -eo pipefail
           out="$RUNNER_TEMP/feel"; mkdir -p "$out"
@@ -251,13 +255,13 @@ jobs:
           # A run whose only failures are the machine's (scripts/ci-ui-infra.sh) gets one more on a rebooted simulator,
           # without the tests that passed (a second whole run outlasted the job, poopalz run 51728977965), then a fresh
           # runner. A simulator service that went away doesn't come back here, so that goes straight there, and so does a
-          # phone with less time left than its failed tests took, and 3 minutes to reboot (poopalz run 52029858320).
+          # phone with less time left than its failed tests took, and 9 minutes to reboot and drop the first-day jobs again (poopalz run 52029858320, #560).
           if [ "$status" -ne 0 ] && cause="$(infra)"; then
             set_aside 1
             if grep -qE "wrote nothing|was still running|active applications|Unable to find a device" <<< "$cause"; then
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""; exit $?
             fi
-            need="$(sed -nE "s/^Test Case .* failed \(([0-9]+)[.0-9]* seconds\).*/\1/p" "$out/test-attempt-1.log" | awk '{ s += $1 } END { print s + 180 }')"
+            need="$(sed -nE "s/^Test Case .* failed \(([0-9]+)[.0-9]* seconds\).*/\1/p" "$out/test-attempt-1.log" | awk '{ s += $1 } END { print s + 540 }')"
             if [ "$(left)" -lt "$need" ]; then
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\", and a second go needs $need s with $(left) s left"; exit $?
             fi
@@ -266,6 +270,7 @@ jobs:
             if ! { xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null; }; then
               sh tooling/scripts/ci-broken-runner.sh "The simulator did not boot again"; exit $?
             fi
+            python3 -I tooling/scripts/ci-simulator.py quiet "$UDID" --no-first-boot-jobs
             while IFS= read -r passed; do set -- "$@" "-skip-testing:$passed"; done < <(
               sed -nE "s/^Test Case '-\[([^.]+)\.([^ ]+) ([^]]+)\]' passed.*/\1\/\2\/\3/p" "$out/test-attempt-1.log")
             status=0; feel "$@" || status=$?

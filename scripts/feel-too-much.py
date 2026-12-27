@@ -139,7 +139,11 @@ def count(trees):
         shift = {web: max(0, statistics.median(by)) for web, by in moved.items() if by}
         down, was = down + (max(shift.values()) if shift else window[3] if was else 0), at
         still = {web for web, by in shift.items() if by < 1 <= max(shift.values())}
-        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2] and ("WebView" in n["up"]) not in still])
+        # Nor is a web view more page before it scrolls: behind a card, a book can give its place as lower than it is. And a box
+        # with no name, taller than the screen, can be a list's own, as tall as the list guessed before it had its rows.
+        if not any(by >= 1 for by in shift.values()):
+            still.add(True)
+        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if (n["name"] or n["frame"][3] <= window[3]) and n["frame"][2] <= window[2] and ("WebView" in n["up"]) not in still])
         for n in page:
             if not n["name"] or n["frame"][3] < 4:
                 continue  # nobody can see it: what an app writes down for its own tests is a point tall
@@ -156,9 +160,6 @@ def count(trees):
                 if e in holder:
                     continue  # the holder's own name already quotes it
                 emoji[e].add((text, "" if re.search(r"[^\W\d_]", text) else holder))
-    # The last look is the page's end, so what is still below the screen there is no more of the page: a book behind a card
-    # can give its place as lower than it is, in one run and not the next.
-    tall = min(tall, 1 + down / window[3])
     return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
 
 
@@ -351,9 +352,11 @@ def selftest():
     # An article under the app's own title scrolls with it, but for a rounded tenth of a point.
     article = [tree(page, scroll, row("Button", 100.3 - by, "Title"), "      WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 150.0 - by + 0.1 * (by > 0), "a start"), *([row("StaticText", 700.0, "an end")] if by else [])) for by in (0, 300.3)]
     assert count(article)["tall"] == 1.3, count(article)
-    # A card over a book that never scrolls is one screen, however low the book says its own page is.
-    low = count([tree(page, scroll, row("Button", 100.0, "Save"), row("StaticText", 860.0, "a chapter's last line"))])
+    # A card over a book that never scrolls is one screen, however low the book gives its place, and a list is as long as its rows.
+    low = count([tree(page, scroll, row("Button", 100.0, "Save"), "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 860.0, "a chapter's last line"))])
     assert low["tall"] == 1.0, low
+    rows = count([tree(page, scroll, "      Other, 0x8, {{0.0, 0.0}, {400.0, 5000.0}}", row("Button", 100.0, "Chapter I"), row("Button", 1160.0, "Chapter II"))])
+    assert rows["tall"] == 1.5, rows
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said

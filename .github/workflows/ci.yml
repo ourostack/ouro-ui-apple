@@ -31,8 +31,8 @@ permissions:
 
 # One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
 # contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
-# behind them. A rerun of a main run has a group of its own, so no push replaces it: rerun a replaced commit's run to
-# release that commit (RELEASING.md). On a branch a newer run cancels the older one; a rerun waits instead.
+# behind them. A run that has started is never replaced, so main's newest passed commit is always there to release
+# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one; a rerun waits instead.
 concurrency:
   group: >-
     ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
@@ -113,6 +113,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/check-provenance.py
+      - name: Every component claim has a Swift test
+        run: python3 -I scripts/check-claims.py
       - name: One changed byte fails the check
         run: |
           set -u
@@ -138,6 +140,8 @@ jobs:
         run: sh scripts/test-release-gate.sh
       - name: The last finished commit on main is found
         run: sh scripts/test-last-finished-main.sh
+      - name: The next release is the newest commit that passed
+        run: python3 -I scripts/test-next-release.py
       - name: The API check knows a break that was meant
         run: bash scripts/test-api-break.sh
       - name: UI shards retry the machine's failures, never the app's

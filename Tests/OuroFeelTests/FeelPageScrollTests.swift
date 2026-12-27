@@ -34,4 +34,19 @@ struct FeelPageScrollTests {
         #expect(FeelPageScroll.place([read(mascot: 300, row: 520), read(mascot: 290, row: 510)])
             != FeelPageScroll.place([read(mascot: 100, row: 320), read(mascot: 90, row: 310)]))
     }
+
+    @Test("a mascot that hops now and then matches itself at rest, and a page that scrolled still doesn't")
+    func hopping() {
+        let rest = FeelPageScroll.place([read(mascot: 9, row: 520), read(mascot: 9, row: 520)])
+        let hop = FeelPageScroll.place([read(mascot: 9, row: 520), read(mascot: 2, row: 520)])
+        #expect(FeelPageScroll.isSame(rest, hop))
+        #expect(FeelPageScroll.isSame(hop, rest))
+        #expect(!FeelPageScroll.isSame(hop, FeelPageScroll.place([read(mascot: 5, row: 516), read(mascot: 5, row: 516)])))
+        #expect(!FeelPageScroll.isSame(rest, rest + "\n{{0.0, 700.0}, {10.0, 10.0"))
+    }
+
+    @Test("a list that puts a new row where another was, a few points off, has scrolled")
+    func recycled() {
+        #expect(!FeelPageScroll.isSame(read(mascot: 9, row: 520), read(mascot: 9, row: 513)))
+    }
 }

@@ -43,11 +43,11 @@ extension OuroFeel {
             looks += 1
             drag(from: 0.75, to: 0.3)
             let now = whereItSettles()
-            atEnd = now == place
+            atEnd = FeelPageScroll.isSame(now, place)
             place = now
         }
         // No further than the top: one more drag down closes a sheet.
-        for _ in 0..<looks where place != top { drag(from: 0.3, to: 0.85); place = whereItSettles() }
+        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) { drag(from: 0.3, to: 0.85); place = whereItSettles() }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
     }
 

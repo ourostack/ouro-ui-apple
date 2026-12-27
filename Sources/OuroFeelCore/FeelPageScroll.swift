@@ -14,4 +14,11 @@ public enum FeelPageScroll {
         guard still.count(where: { !$0 }) * 2 < last.count else { return reads.last ?? "" }
         return zip(last, still).map { $1 ? String($0) : "moving" }.joined(separator: "\n")
     }
+
+    /// Whether two ``place(_:)``s are one place. A line that moved by itself in either matches: a mascot that hops now and
+    /// then is caught moving in one and resting in the other.
+    public static func isSame(_ one: String, _ other: String) -> Bool {
+        let one = one.split(separator: "\n", omittingEmptySubsequences: false), other = other.split(separator: "\n", omittingEmptySubsequences: false)
+        return one.count == other.count && zip(one, other).allSatisfy { $0 == $1 || $0 == "moving" || $1 == "moving" }
+    }
 }

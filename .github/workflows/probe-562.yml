@@ -13,6 +13,7 @@ jobs:
       project: Poopalz.xcodeproj
       scheme: Poopalz
       only-testing: PoopalzUITests/Probe562
+      pages-only: true
       phones: '["iPhone Duo"]'
       runner: xcode-27
       prepare: |
@@ -26,6 +27,7 @@ jobs:
       project: Poopalz.xcodeproj
       scheme: Poopalz
       only-testing: PoopalzUITests/Probe562 PoopalzUITests/FeelUITests/testEveryScreenReadsWell PoopalzUITests/FeelUITests/testFullHeightSheetsReadWell PoopalzUITests/FeelUITests/testFirstRunReadsWell
+      pages-only: true
       phones: '["iPhone Duo"]'
       runner: xcode-27
       prepare: |
@@ -39,5 +41,6 @@ jobs:
       project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
       scheme: OuroFeelFixture
       only-testing: OuroFeelFixtureUITests/FeelCatchesTests/testAPageOpensOnWholeLines OuroFeelFixtureUITests/FeelCatchesTests/testOneLookCatchesEveryStillScreenBug OuroFeelFixtureUITests/FeelCatchesTests/testASheetSitsEven OuroFeelFixtureUITests/FeelCatchesTests/testASheetShowsAWayOut
+      pages-only: true
       phones: '["iPhone 17"]'
       prepare: cd Examples/OuroFeelFixture && xcodegen generate

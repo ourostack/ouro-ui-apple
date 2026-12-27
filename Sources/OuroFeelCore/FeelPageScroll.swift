@@ -3,8 +3,7 @@ import Foundation
 /// Where a page is, for ``OuroFeel`` to know when it has saved one to its end.
 public enum FeelPageScroll {
     /// Where everything with a name is in `tree` (`app.debugDescription`), a line each, without what it says: a time that
-    /// ticks is not a page that scrolls. The tab bar is left out: iOS can shrink its tabs into one and bring them back on
-    /// each drag, so a page at its end would never look like one place.
+    /// ticks is not a page that scrolls. The tab bar and what's in it are each "tab bar", for ``isSame(_:_:)`` to leave out.
     package static func things(_ tree: String) -> String {
         var bar: Int?, places: [Substring] = []
         for line in tree.split(separator: "\n") {
@@ -12,13 +11,14 @@ public enum FeelPageScroll {
             let indent = line.prefix { $0 == " " }.count, node = line.dropFirst(indent)
             // A label can run over several lines; only an element's first line has its address.
             guard node.contains(", 0x") else { continue }
-            if let inside = bar, indent > inside { continue }
-            bar = node.hasPrefix("TabBar,") ? indent : nil
-            guard bar == nil, node.contains(", label: '"), let open = node.firstRange(of: "{{"), let close = node.firstRange(of: "}}") else { continue }
-            places.append(node[open.lowerBound..<close.lowerBound])
+            if bar.map({ indent <= $0 }) ?? true { bar = node.hasPrefix("TabBar,") ? indent : nil }
+            guard node.contains(", label: '"), let open = node.firstRange(of: "{{"), let close = node.firstRange(of: "}}") else { continue }
+            places.append(bar == nil ? node[open.lowerBound..<close.lowerBound] : tabBar)
         }
         return places.joined(separator: "\n")
     }
+
+    private static let tabBar: Substring = "tab bar"
 
     /// The last of `reads`, taken while nobody touches the page, a line per thing on it, with "moving" for each line that
     /// changed between them: a mascot that bobs for ever isn't a page that scrolls. It's the last read as it is when things
@@ -34,9 +34,11 @@ public enum FeelPageScroll {
     }
 
     /// Whether two ``place(_:)``s are one place. A line that moved by itself in either matches: a mascot that hops now and
-    /// then is caught moving in one and resting in the other.
+    /// then is caught moving in one and resting in the other. The tab bar doesn't count: iOS can shrink its tabs into one and
+    /// bring them back on each drag, so a page at its end would never look like one place.
     public static func isSame(_ one: String, _ other: String) -> Bool {
-        let one = one.split(separator: "\n", omittingEmptySubsequences: false), other = other.split(separator: "\n", omittingEmptySubsequences: false)
+        let one = one.split(separator: "\n", omittingEmptySubsequences: false).filter { $0 != tabBar }
+        let other = other.split(separator: "\n", omittingEmptySubsequences: false).filter { $0 != tabBar }
         return one.count == other.count && zip(one, other).allSatisfy { $0 == $1 || $0 == "moving" || $1 == "moving" }
     }
 }

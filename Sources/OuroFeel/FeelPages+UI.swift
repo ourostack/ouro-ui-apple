@@ -77,7 +77,8 @@ extension OuroFeel {
             let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
             start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        let top = whereItSettles()
+        func tabs() -> Int { app.tabBars.firstMatch.buttons.count }
+        let top = whereItSettles(), topTabs = tabs()
         var place = top, looks = 0, atEnd = false, room = true
         while !atEnd, looks < 40 {
             attach(name, looks)
@@ -88,8 +89,9 @@ extension OuroFeel {
             atEnd = FeelPageScroll.isSame(now, place)
             place = now
         }
-        // No further than the top: one more drag down closes a sheet.
-        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) { drag(from: 0.3, to: 0.85); place = whereItSettles() }
+        // No further than the top: one more drag down closes a sheet. Tabs that shrank are brought back even when the page
+        // never moved, or savePages() would take the ones left for all of them.
+        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) || tabs() < topTabs { drag(from: 0.3, to: 0.85); place = whereItSettles() }
         guard room else { return saved(1, [.couldNotCheck("the keyboard leaves too little of \(name) to scroll it, so its end was not read")]) }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
     }

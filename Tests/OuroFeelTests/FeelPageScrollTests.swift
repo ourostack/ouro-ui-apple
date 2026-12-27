@@ -83,8 +83,15 @@ struct FeelPageScrollTests {
     @Test("a tab bar that shrinks and comes back leaves a page that has ended in one place")
     func shrinkingTabBar() {
         let one = FeelPageScroll.things(tree(row: 520, bar: shrunk)), other = FeelPageScroll.things(tree(row: 520, bar: whole))
-        #expect(one == "{{20.0, 520.0}, {362.0, 108.0\n{{0.0, 62.0}, {402.0, 778.0")
+        #expect(one == "{{20.0, 520.0}, {362.0, 108.0\ntab bar\ntab bar\ntab bar\ntab bar\n{{0.0, 62.0}, {402.0, 778.0")
         #expect(FeelPageScroll.isSame(one, other))
+    }
+
+    @Test("the tab bar still counts as things that kept still, so a page with little on it but a mascot has an end")
+    func mascotAboveATabBar() {
+        let reads = [520.0, 517, 514, 517].map { FeelPageScroll.things(tree(row: $0, bar: whole)) }
+        let later = [508.0, 511, 514, 511].map { FeelPageScroll.things(tree(row: $0, bar: shrunk)) }
+        #expect(FeelPageScroll.isSame(FeelPageScroll.place(reads), FeelPageScroll.place(later)))
     }
 
     @Test("a page that scrolled has moved, whatever its tab bar did")

@@ -27,6 +27,15 @@ struct GalleryApp: App {
                     look: GalleryLook.shared,
                     page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
                 )
+                .overlay {
+                    if let at = UserDefaults.standard.string(forKey: "clockLabel") {
+                        GeometryReader { room in
+                            Text("Probe").font(.system(size: 12)).foregroundStyle(.white).background(.black)
+                                .position(at == "top" ? CGPoint(x: room.size.width - 77, y: 49) : CGPoint(x: 77, y: room.size.height - 49))
+                        }
+                        .ignoresSafeArea()
+                    }
+                }
             }
         }
     }

@@ -63,14 +63,17 @@ final class FoldPostureTests: XCTestCase {
         try hinge.set(.open)
         try hinge.rotateRight()
         sleep(2)
-        for page in ["items", "forms", "buttons", "chat", "textfields", "navigation", "display", "choices", "sheet"] {
-            let app = launch(page, page == "sheet" ? ["-open", "1"] : [])
+        for at in ["bottom", "top"] {
+            let app = launch("colors", ["-clockLabel", at])
+            let label = app.staticTexts["Probe"].firstMatch
+            print("[clock] label \(at) at \(label.exists ? label.frame : .null) in \(app.windows.firstMatch.frame)")
             for off in [true, false] {
                 FeelClear.probeOff = off
-                print("[clock] \(page) \(off ? "WITHOUT" : "WITH") \(OuroFeel(app).clearOfChrome().text)")
-                if off == false { print("[clock] \(page) status: \(OuroFeel(app).clockStaysReadable().text)") }
+                let result = OuroFeel(app).clearOfChrome(), found = result.detections.contains { $0.what.contains("\"Probe\"") }
+                print("[clock] label \(at), \(off ? "WITHOUT" : "WITH") the fix: \(found ? "FOUND" : "not found") under the clock. \(result.text) \(result.detections.map(\.what))")
+                XCTAssertEqual(found, off == (at == "bottom"), "label \(at), \(off ? "without" : "with") the fix")
             }
-            try hinge.shot("tall-" + page)
+            try hinge.shot("label-" + at)
             app.terminate()
         }
         for _ in 0..<3 { try hinge.rotateRight() }

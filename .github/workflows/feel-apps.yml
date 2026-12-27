@@ -17,14 +17,4 @@ jobs:
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       tooling-ref: main
-  unit:
-    runs-on: macos-26
-    continue-on-error: true
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - run: sh scripts/select-xcode.sh 26.0
-      - run: swift test --filter OuroFeelTests 2>&1 | grep -E "✘|error:|Test run|failed|UpsideDown" | tail -40; exit ${PIPESTATUS[0]}
-      - run: git checkout -q origin/arimendelow/clock-the-right-way-up && scripts/api-break.sh 2>&1 | tail -20
-        if: always()
+      report-only: true

@@ -18,11 +18,9 @@ on:
 # Where each check runs. Free hosted runners (ubuntu-latest, macos-26) run everything their Xcode 26 can: the Linux jobs on
 # every pull request and push, the macOS jobs on main and dispatch, never on a pull request. A tag or a release runs none of this: release-gate.yml refuses a commit whose run on main didn't pass. The xcode-27 runner costs a public repository nothing, but our Macs are few, so it runs
 # only what needs Xcode 27 or an iOS 27 OS, on pushes to main. The X-ray lanes also run on a
-# pull request that touches the X-ray, Ouro Feel, their fixtures or this workflow (the `paths` job), so a break is
-# caught before merge rather than on main. The gallery's fold tests on an iPhone Duo (gallery-duo) also run on
-# xcode-27, on main only, never on pull requests. The same job runs the simulator jobs (gallery, Feel fixture) on a pull
-# request only when it changes what they link; main runs them always, and the gallery's report-only
-# hitch probe runs only there. A red main is fixed by whoever merged the change that turned it red (AGENTS.md).
+# pull request that changes what they read, so a break is caught before merge rather than on main. The gallery's fold tests on
+# an iPhone Duo (gallery-duo) also run on xcode-27, never on pull requests. The simulator suites skip a run when exactly what
+# they read passed in the last 24 hours (the `paths` job, scripts/ci-proof.py). A red main is fixed by whoever merged the change that turned it red (AGENTS.md).
 # Drop the xcode-27 lanes once macos-26 or macos-latest ships Xcode 27: move those steps onto that image and delete the
 # `if:` gates below. No self-hosted runners.
 
@@ -31,8 +29,8 @@ permissions:
 
 # One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
 # contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
-# behind them. A rerun of a main run has a group of its own, so no push replaces it: rerun a replaced commit's run to
-# release that commit (RELEASING.md). On a branch a newer run cancels the older one; a rerun waits instead.
+# behind them. A run that has started is never replaced, so main's newest passed commit is always there to release
+# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one; a rerun waits instead.
 concurrency:
   group: >-
     ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
@@ -48,17 +46,33 @@ jobs:
       actions: read
       contents: read
     outputs:
-      xray: ${{ steps.diff.outputs.xray }}
-      gallery: ${{ steps.diff.outputs.gallery }}
-      feel: ${{ steps.diff.outputs.feel }}
+      xray: ${{ steps.proof.outputs.xray }}
+      gallery: ${{ steps.proof.outputs.gallery }}
+      devices: ${{ steps.proof.outputs.devices }}
+      motion: ${{ steps.proof.outputs.motion }}
+      duo: ${{ steps.proof.outputs.duo }}
+      feel: ${{ steps.proof.outputs.feel }}
+      two-phones: ${{ steps.proof.outputs.phones }}
+      keys: ${{ steps.proof.outputs.keys }}
       readme: ${{ steps.diff.outputs.readme }}
       phones: ${{ steps.diff.outputs.phones }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # The gallery, Ouro Feel, Duo, two-phone and X-ray jobs run when no run passed on exactly what they read in the last 24 hours
+      # (#609). Before this, over a third of main's Mac time on them went to inputs that had passed already.
+      # The gallery and Ouro Feel never run on a pull request: it is judged by the Linux checks only, and a red main is the alarm.
+      - id: proof
+        name: Which Mac suites haven't passed on these inputs yet?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FRESH: ${{ (inputs.break_shard || inputs.slow_shard) && 'a run that proves the requeue tests again' || '' }}
+        run: |
+          set -o pipefail
+          python3 -I scripts/ci-proof.py plan | tee -a "$GITHUB_OUTPUT"
       - id: diff
-        name: Does it touch the X-ray, Ouro Feel, their fixtures or the workflow?
+        name: Does it touch the README's app or the two-phone walk?
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -66,8 +80,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          # The two-phone walk on Xcode 27 is the one job a push can skip: it takes a scarce Mac, and the walk on macos-26 runs
-          # on every push. It looks at everything since the last commit whose run finished, since a newer push replaces a waiting
+          # The two-phone walk on Xcode 27 runs only on a push that changes the walk's own files: it takes a scarce Mac, and the walk on
+          # macos-26 covers the rest. It looks at everything since the last commit whose run finished, since a newer push replaces a waiting
           # one, and runs when that can't be told. The list is the walk's own files, on purpose: not all
           # it builds (OuroHX, OuroDeviceHub, the rest of OuroHXTesting), since these Macs are scarce.
           if [ "$EVENT" = push ]; then
@@ -77,24 +91,14 @@ jobs:
             fi
             echo "phones=$phones" >> "$GITHUB_OUTPUT"
           fi
-          # Pushes run every other simulator job; these outputs only narrow pull requests.
-          if [ "$EVENT" != pull_request ]; then printf 'xray=false\ngallery=true\nfeel=true\nreadme=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$EVENT" != pull_request ]; then echo "readme=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only "$BASE...$HEAD" > changed.txt
           shared='|\.github/workflows/|scripts/(ci-simulator\.py|ui-shards\.py|ci-wait-for-build\.sh|ci-ui-infra\.sh)$|Package\.(swift|resolved)$'
-          # The gallery and Ouro Feel simulator jobs and the Swift build and test run on main, never on a pull request:
-          # a pull request is judged by the Linux checks only, and a red main is the alarm. The required gates pass on these outputs.
-          echo "gallery=false" >> "$GITHUB_OUTPUT"
-          echo "feel=false" >> "$GITHUB_OUTPUT"
           # The README's first screen is built as a new app from the README (scripts/readme-app.sh).
           if grep -E "^(README\.md\$|Sources/OuroHX/|scripts/readme-app\.sh\$$shared)" changed.txt; then
             echo "readme=true" >> "$GITHUB_OUTPUT"
           else
             echo "readme=false" >> "$GITHUB_OUTPUT"
-          fi
-          if grep -E '^(Sources/(OuroAX|OuroAXTesting|OuroAXTestingProbe|OuroAXSkillsLint|ouro-ax-xray|OuroFeel|OuroFeelCore|OuroFeelRecorder)/|Templates/XrayProbe/|Sources/OuroHX/Components/Ouro(Message|Composer)\.swift$|Examples/(OuroAXXrayFixture|OuroFeelFixture)/|scripts/(xray-probe|ouro-feel-cold|select-xcode)\.sh$|\.github/workflows/|Package\.(swift|resolved)$)' changed.txt; then
-            echo "xray=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "xray=false" >> "$GITHUB_OUTPUT"
           fi
       - name: The gallery's and Ouro Feel's shard plans match their UI tests
         run: python3 -I scripts/ui-shards.py check
@@ -113,6 +117,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/check-provenance.py
+      - name: Every component claim has a Swift test
+        run: python3 -I scripts/check-claims.py
       - name: One changed byte fails the check
         run: |
           set -u
@@ -132,22 +138,26 @@ jobs:
           python3 -I scripts/check-provenance.py --offline && status=0 || status=$?
           git checkout -- Tests/OuroA2UITests/Conformance/cases/recipe-card-agent.json
           test "$status" -eq 3
+      - name: A Mac suite is skipped only when exactly what it reads has passed
+        run: python3 -I scripts/ci-proof.py selftest
       - name: Shards find their build, including after "re-run failed jobs"
         run: sh scripts/test-ci-wait-for-build.sh
       - name: The release gate reads main's macOS proof
         run: sh scripts/test-release-gate.sh
       - name: The last finished commit on main is found
         run: sh scripts/test-last-finished-main.sh
+      - name: The next release is the newest commit that passed
+        run: python3 -I scripts/test-next-release.py
       - name: The API check knows a break that was meant
         run: bash scripts/test-api-break.sh
       - name: UI shards retry the machine's failures, never the app's
-        run: sh scripts/test-ci-ui-infra.sh
+        run: sh scripts/test-ci-ui-infra.sh && python3 -I scripts/test-ci-stalls.py
       - name: The record of a Mac leaves it while the tests run, and shows a pause
         run: sh scripts/test-ci-mac-record.sh
       - name: The report of what a stranger made of a screen says what they got wrong
         run: python3 -I scripts/feel-say-back.py --selftest
       - name: The report of what grew since the last release counts every page to its end
-        run: python3 -I scripts/feel-too-much.py --selftest
+        run: python3 -I scripts/feel-too-much.py --selftest && sh scripts/test-feel-pages-report.sh
       - name: A two-phone walk fails on a skip, a missing test or a phone that never ran
         run: python3 -I scripts/two-phones.py --selftest
       - name: A shape no test checks is listed
@@ -309,7 +319,7 @@ jobs:
           "$bin" ls 'do openItem {"id":"flour"}' 'do toggleStocked' 'do goBack' > .build/reins-ok.ndjson
           "$bin" --help | grep -q 'each argument is one whole request'
           "$bin" do openItem '{"id":"flour"}' do toggleStocked > /dev/null
-          printf 'ls\ndo nope\n{"id":3,"op":"do","action":"openItem","input":{"id":7}}\n' | "$bin" > .build/reins-refused.ndjson && status=0 || status=$?
+          printf 'ls\ndo nope\n{"id":3,"op":"do","action":"openItem","input":{"id":7}}\ndo openItem {"id":"flour"}\nls\n' | "$bin" > .build/reins-refused.ndjson && status=0 || status=$?
           test "$status" -eq 2
           python3 -I - .build/reins-ok.ndjson .build/reins-refused.ndjson <<'PY'
           import json, sys
@@ -317,9 +327,14 @@ jobs:
           assert [r["ok"] for r in ok] == [True] * 4, ok
           assert [r["screen"]["focus"] for r in ok] == ["list", "item", "item", "list"], ok
           assert ok[2]["screen"]["state"]["stocked"] is False, ok[2]
+          # A do with a request after it only names the actions; ls and the last reply list them whole.
+          assert ["actions" in r["screen"] for r in ok] == [True, False, False, True], ok
+          assert "goBack" in ok[1]["screen"]["action_names"], ok[1]
           bad = [json.loads(l) for l in open(sys.argv[2])]
           assert bad[1]["error"]["code"] == "action-unavailable" and "openItem" in bad[1]["error"]["fix"], bad[1]
           assert bad[2]["id"] == 3 and bad[2]["error"]["code"] == "input-invalid", bad[2]
+          # On stdin the driver doesn't know what comes next, so even a do in the middle lists its actions whole.
+          assert bad[3]["ok"] and all("actions" in r["screen"] for r in bad) and len(bad) == 5, bad
           print("reins: ls/do round trip and refusals as documented")
           PY
       - name: Ouro Reins' debug socket is compiled out of release
@@ -362,7 +377,7 @@ jobs:
   gallery-build:
     name: Gallery build for testing (free macos-26, Xcode 26)
     # Builds the gallery and its UI tests once; the four shards below test that build on their own simulators. Pull
-    # requests run it only when they change what the gallery links (the `paths` job).
+    # requests never run it, and other runs only when these inputs haven't passed yet (the `paths` job).
     needs: paths
     if: needs.paths.outputs.gallery == 'true'
     runs-on: macos-26
@@ -404,10 +419,12 @@ jobs:
     # warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
     # check does not wait for it.
     needs: paths
-    if: github.event_name != 'pull_request' && needs.paths.outputs.gallery == 'true'
+    if: needs.paths.outputs.motion == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     continue-on-error: true
+    outputs:
+      passed: ${{ steps.probe.outputs.passed }}
     steps:
       - uses: actions/checkout@v4
       - name: A simulator, booting while the build runs
@@ -423,7 +440,8 @@ jobs:
       - name: The simulator finished booting
         timeout-minutes: 24
         run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
-      - name: Every transition is smooth (hitch probe, Release build)
+      - id: probe
+        name: Every transition is smooth (hitch probe, Release build)
         run: |
           set +e
           xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
@@ -442,6 +460,7 @@ jobs:
             echo "$lines"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -eq 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; fi
           if [ "$status" -ne 0 ]; then echo "::warning title=Motion over the limit on the hosted VM::See the step summary and gallery-motion.xcresult (#25)."; fi
           exit 0
       - if: always()
@@ -466,8 +485,7 @@ jobs:
     # time (scripts/ui-shards.py). Each shard starts once the build has passed, boots its simulator while it fetches
     # the build's products, then tests them. Shards don't start alongside the build: under a runner backlog they held
     # macOS runners idle for 8.7 min waiting on a build that hadn't started (#70's run 42440823585), and the build
-    # takes about a minute. Pull requests run them only when they change what the gallery links, on an iPhone; main
-    # runs them on an iPhone and on a 13-inch iPad, where a layout that doesn't fill the screen shows.
+    # takes about a minute. They run on an iPhone and on a 13-inch iPad, where a layout that doesn't fill the screen shows.
     needs: [paths, gallery-build]
     if: needs.paths.outputs.gallery == 'true'
     runs-on: macos-26
@@ -481,7 +499,8 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-        device: ${{ fromJSON(github.event_name == 'pull_request' && '["iPhone"]' || '["iPhone", "iPad"]') }}
+        # Each device whose inputs haven't passed yet (scripts/ci-proof.py).
+        device: ${{ fromJSON(needs.paths.outputs.devices) }}
     env:
       OURO_SIM_FAMILY: ${{ matrix.device }}
     # A runner whose simulator service is broken (#74) is known within two minutes: the shard marks it
@@ -570,7 +589,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          bundles="$(cd .build && ls -d gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.xcresult gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.log 2>/dev/null || true)"
+          bundles="$(cd .build && ls -d gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.xcresult gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.log gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*-look-*.txt gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*-load.txt 2>/dev/null || true)"
           test -n "$bundles" && tar -czf ".build/gallery-ui-$SHARD-$OURO_SIM_FAMILY.tgz" -C .build $bundles || true
       - id: upload4
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
@@ -629,8 +648,8 @@ jobs:
 
   gallery-ui:
     name: Gallery UI tests, the component claims (free macos-26, Xcode 26)
-    # The required check. It passes only when the build and every shard passed, or when the change does not touch the
-    # gallery. It runs even when they fail or the run is cancelled (`always()`), so a red or cancelled shard can never
+    # The required check. It passes only when the build and every shard passed, or when the `paths` job says
+    # there is nothing to run: a pull request, or inputs that passed already. It runs even when they fail or the run is cancelled (`always()`), so a red or cancelled shard can never
     # leave this check skipped, which GitHub counts as a pass.
     # A shard a broken runner stopped counts only through its requeue on a fresh runner (#74).
     needs: [paths, gallery-build, gallery-shard, gallery-requeue-plan, gallery-requeue]
@@ -651,7 +670,7 @@ jobs:
           set -eu
           echo "paths=$PATHS gallery=$GALLERY build=$BUILD shards=$SHARDS plan=$PLAN requeued=$REQUEUED requeue=$REQUEUE"
           if [ "$PATHS" != success ]; then echo "::error::The paths job ended $PATHS"; exit 1; fi
-          if [ "$GALLERY" = false ]; then echo "This change doesn't touch what the gallery links."; exit 0; fi
+          if [ "$GALLERY" = false ]; then echo "Nothing to run: a pull request, or the same inputs passed already (the paths job's summary links the run)."; exit 0; fi
           if [ "$BUILD" != success ] || [ "$SHARDS" != success ]; then echo "::error::Build $BUILD, shards $SHARDS"; exit 1; fi
           if [ "$PLAN" != success ]; then echo "::error::Could not tell which shards a broken runner stopped (plan $PLAN)"; exit 1; fi
           if [ "$REQUEUED" = "[]" ]; then echo "The build and every shard passed, on each device."; exit 0; fi
@@ -659,13 +678,14 @@ jobs:
           echo "::error::$REQUEUED were requeued after a broken runner, and the requeue ended $REQUEUE"; exit 1
 
   gallery-duo:
+    needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
     # the sheet, item and card in a book and a tabletop (Folding.md). Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     # A dispatch that only proves the requeue (`break_shard`, #74, or `slow_shard`, #199) skips it.
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
+    if: needs.paths.outputs.duo == 'true' && inputs.break_shard == '' && inputs.slow_shard == ''
     uses: ./.github/workflows/duo-tour.yml
     with:
       name: Gallery
@@ -681,10 +701,11 @@ jobs:
       tooling-ref: ${{ github.sha }}
 
   two-phones:
+    needs: paths
     # Two simulators at once through the reusable workflow an app calls (two-phones.yml): the fixture's tests signal
     # each other, allow notifications and reach one backend. No push: the hosted runner is a virtual machine, where a
     # simulator gets no push token.
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.break_shard == '' && inputs.slow_shard == '')
+    if: needs.paths.outputs.two-phones == 'true' && inputs.break_shard == '' && inputs.slow_shard == ''
     uses: ./.github/workflows/two-phones.yml
     with:
       name: Fixture
@@ -736,7 +757,7 @@ jobs:
     # matches the host it got: its pinned 27.1 on a 27.0 or 27.1 host, the host's own version otherwise (#217). See
     # docs/decisions/2026-11-03-ax-xray.md.
     needs: paths
-    if: github.event_name == 'push' || needs.paths.outputs.xray == 'true'
+    if: needs.paths.outputs.xray == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
     strategy:
@@ -883,8 +904,8 @@ jobs:
     name: Ouro Feel fixture build for testing (free macos-26, Xcode 26)
     # Examples/OuroFeelFixture has one page per genre of jank with a known bug behind `-bug 1`; FeelCatchesTests proves
     # each check fails on the bug and passes without it. Built once here; the three shards below test that build on
-    # their own simulators. Pull requests run it only when they change Ouro Feel, the fixture or what they share (the
-    # `paths` job); main always does.
+    # their own simulators. Pull requests never run it, and other runs only when these inputs haven't passed yet
+    # (the `paths` job).
     needs: paths
     if: needs.paths.outputs.feel == 'true'
     runs-on: macos-26
@@ -1023,7 +1044,7 @@ jobs:
         run: |
           mkdir -p .build/feel-reports
           test -d .build/feel-fixture.xcresult && tar -czf .build/feel-reports/feel-fixture-xcresult.tgz -C .build feel-fixture.xcresult || true
-          cp .build/feel-fixture.log .build/feel-reports/ 2>/dev/null || true
+          cp .build/feel-fixture*.log .build/feel-fixture-*.txt .build/feel-reports/ 2>/dev/null || true
       - id: upload6
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true
@@ -1077,8 +1098,8 @@ jobs:
 
   feel-fixture:
     name: Ouro Feel catches every genre's bug (free macos-26, Xcode 26)
-    # The required check. It passes only when the build and every shard passed, or when the change does not touch Ouro
-    # Feel or its fixture. It runs even when they fail or the run is cancelled (`always()`), so a red or cancelled
+    # The required check. It passes only when the build and every shard passed, or when the `paths` job says
+    # there is nothing to run: a pull request, or inputs that passed already. It runs even when they fail or the run is cancelled (`always()`), so a red or cancelled
     # shard can never leave this check skipped, which GitHub counts as a pass.
     # A shard a broken runner stopped counts only through its requeue on a fresh runner (#74).
     needs: [paths, feel-build, feel-shard, feel-requeue-plan, feel-requeue]
@@ -1099,9 +1120,67 @@ jobs:
           set -eu
           echo "paths=$PATHS feel=$FEEL build=$BUILD shards=$SHARDS plan=$PLAN requeued=$REQUEUED requeue=$REQUEUE"
           if [ "$PATHS" != success ]; then echo "::error::The paths job ended $PATHS"; exit 1; fi
-          if [ "$FEEL" = false ]; then echo "This change doesn't touch Ouro Feel or its fixture."; exit 0; fi
+          if [ "$FEEL" = false ]; then echo "Nothing to run: a pull request, or the same inputs passed already (the paths job's summary links the run)."; exit 0; fi
           if [ "$BUILD" != success ] || [ "$SHARDS" != success ]; then echo "::error::Build $BUILD, shards $SHARDS"; exit 1; fi
           if [ "$PLAN" != success ]; then echo "::error::Could not tell which shards a broken runner stopped (plan $PLAN)"; exit 1; fi
           if [ "$REQUEUED" = "[]" ]; then echo "The build, all three shards and the iPad lane passed."; exit 0; fi
           if [ "$REQUEUE" = success ]; then echo "Every shard passed; $REQUEUED passed on fresh runners after a broken one (#74)."; exit 0; fi
           echo "::error::$REQUEUED were requeued after a broken runner, and the requeue ended $REQUEUE"; exit 1
+
+  proof:
+    name: Remember which Mac suites passed
+    # Leaves an artifact, proof-<suite>-<key>, for each suite that ran and passed here, so a later run with the same inputs skips it
+    # (scripts/ci-proof.py, #609). Also when another suite failed or the run was stopped: what passed has passed.
+    # No step can fail the run, or hold it to this job's limit: a lost proof only costs a second test, and main's release waits for a green run.
+    needs: [paths, gallery-build, gallery-shard, gallery-ui, gallery-motion, gallery-duo, two-phones, xray, feel-build, feel-shard, feel-fixture]
+    if: always() && needs.paths.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
+      - id: passed
+        continue-on-error: true
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          DEVICES: ${{ needs.paths.outputs.devices }}
+          KEYS: ${{ needs.paths.outputs.keys }}
+        run: |
+          set -o pipefail
+          python3 -I scripts/ci-proof.py passed | tee -a "$GITHUB_OUTPUT"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > proof.txt
+      - if: steps.passed.outputs.gallery-iPhone != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.gallery-iPhone }}", path: proof.txt, retention-days: 1, overwrite: true }
+      - if: steps.passed.outputs.gallery-iPad != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.gallery-iPad }}", path: proof.txt, retention-days: 1, overwrite: true }
+      - if: steps.passed.outputs.motion != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.motion }}", path: proof.txt, retention-days: 1, overwrite: true }
+      - if: steps.passed.outputs.duo != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.duo }}", path: proof.txt, retention-days: 1, overwrite: true }
+      - if: steps.passed.outputs.feel != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.feel }}", path: proof.txt, retention-days: 1, overwrite: true }
+      - if: steps.passed.outputs.phones != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.phones }}", path: proof.txt, retention-days: 1, overwrite: true }
+      - if: steps.passed.outputs.xray != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.xray }}", path: proof.txt, retention-days: 1, overwrite: true }

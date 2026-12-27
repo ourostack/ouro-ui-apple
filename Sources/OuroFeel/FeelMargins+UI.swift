@@ -69,7 +69,7 @@ extension OuroFeel {
     static let systemPlaced: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar, .statusBar, .keyboard, .menu, .menuBar, .touchBar]
 
     func words(on panel: String? = nil, ignoring: Set<String>) -> (window: CGRect, words: [FeelElement], labels: [String], found: Bool) {
-        guard let root = try? app.snapshot() else { return (.zero, [], [], false) }
+        guard let root = readScreen() else { return (.zero, [], [], false) }
         let window = Self.mainWindow(root)
         var found: [FeelElement] = [], labels: [String] = []
         func walk(_ node: any XCUIElementSnapshot, across: Bool, list: CGRect? = nil, web: Bool = false) {

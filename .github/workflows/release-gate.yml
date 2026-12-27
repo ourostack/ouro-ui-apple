@@ -2,7 +2,8 @@ name: Release gate
 
 # macOS jobs run only on main (never on a pull request), so a release is allowed only when CI's macOS proof on main passed
 # for the exact commit being released (scripts/release-gate.sh). A tag on a commit that is not proven is deleted, and a
-# release published on one goes back to a draft, so nothing ships on an unproven commit.
+# release published on one goes back to a draft, so nothing ships on an unproven commit. This is for a tag pushed by hand:
+# release.yml runs the same check before it tags, and its tags start no workflow.
 on:
   push:
     tags: ["v*"]

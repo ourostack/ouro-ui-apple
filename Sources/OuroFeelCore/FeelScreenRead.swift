@@ -1,0 +1,54 @@
+/// Reads the screen for a check, and keeps why it couldn't. A simulator on a slow Mac sometimes loses one read. A check that
+/// took that for an empty screen failed an app with nothing wrong, and hid the reason (#549).
+public struct FeelScreenRead: Sendable {
+    /// Why a read failed twice, for the next result to say.
+    var why: String?
+    /// Whether the newest read failed.
+    var unread = false
+    /// The app's main thread was too busy to answer a read. That is the app's own fault, so no later read makes up for it.
+    var busy: String?
+
+    public init() {}
+
+    /// What `read` gives, asked once more when it throws or gives a screen with nothing on it. The second answer stands: an
+    /// empty screen comes back as it is, for the check to judge, and nil means the screen couldn't be read.
+    public mutating func callAsFunction<Screen>(isEmpty: (Screen) -> Bool, again pause: () -> Void, _ read: () throws -> Screen) -> Screen? {
+        var failure: String?
+        for last in [false, true] {
+            do {
+                let screen = try read()
+                if last || !isEmpty(screen) { unread = false; return screen }
+            } catch {
+                let said = "\(error)"
+                if said.contains("main thread busy") { busy = busy ?? said }
+                failure = said
+            }
+            if !last { pause() }
+        }
+        why = failure
+        unread = true
+        return nil
+    }
+
+    /// For the start of a check that can fail before it reads the screen itself: a read lost earlier, such as the test's own
+    /// `feel.controls()`, isn't why its control is missing. An app that hung is still reported.
+    public mutating func startCheck() {
+        why = nil
+        unread = false
+    }
+
+    /// The result with the reason in it, when the check couldn't judge something or the screen couldn't be read at the end.
+    /// A check never passes on a screen it couldn't read. Each result answers for the reads since the one before it.
+    public mutating func explain(_ result: FeelResult) -> FeelResult {
+        defer { self = FeelScreenRead() }
+        guard let why = busy ?? why, busy != nil || unread || result.findings.contains(where: \.unchecked) else { return result }
+        var result = result
+        result.passed = false
+        let reason = "reading the screen failed: \(why)"
+        result.findings.append(.couldNotCheck(reason))
+        // First in the log, where ci-ui-infra.sh looks for the machine's failures, unless the check found something itself,
+        // or a later read worked and something else may be why it couldn't check.
+        if busy != nil || unread, result.detections.isEmpty, !result.findings.contains(where: \.neverReady) { result.summary = "could not check: " + reason }
+        return result
+    }
+}

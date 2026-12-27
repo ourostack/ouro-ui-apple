@@ -45,7 +45,7 @@ extension OuroFeel {
     }
 
     func clearOfChromeNow(on panel: String?, ignoring: Set<String>, pose: String) -> FeelResult {
-        guard let root = try? app.snapshot() else {
+        guard let root = readScreen() else {
             return FeelClear.check(content: [], chrome: [], window: .zero, statusRead: false, pose: pose)
         }
         let window = Self.mainWindow(root)
@@ -53,18 +53,32 @@ extension OuroFeel {
         var chrome = read.chrome, content = read.content
         var statusRead = true, note: FeelFinding?
         #if os(iOS)
+        let floating = chrome.filter { $0.kind == .floating }.map(\.frame)
+        if content.contains(where: { item in item.scroll != nil && floating.contains(where: item.frame.intersects) }), let colour = colours(window) {
+            let row = content.filter { $0.scroll == nil && $0.type == "text" }.map(\.frame)
+            let others = chrome.map(\.frame) + content.filter { $0.scroll == nil && $0.type != "text" }.map(\.frame)
+            let lines = FeelClear.linesOnScreen(content, window: window)
+            content = content.flatMap { item in
+                guard item.scroll != nil else { return [item] }
+                let shown = floating.reduce([item.frame]) { parts, control in
+                    parts.flatMap { FeelClear.shown(of: $0, behind: control, lines: lines, row: row, others: others, window: window, colour: colour) }
+                }
+                return shown.map { frame in
+                    var part = item
+                    part.frame = frame
+                    return part
+                }
+            }
+        }
         let status = clockArea(window: window)
         switch status.area {
         case .at(let frame):
             chrome.append(FeelChrome(kind: .status, key: "status area", frame: frame))
-            if frame.width < window.width / 2, let picture = picture() {
-                let pixels = Self.rgba(in: window, of: picture, window: window), scale = CGFloat(picture.width) / window.width
+            if frame.width < window.width / 2, let colour = colours(window) {
                 content.removeAll { item in
                     let shown = item.scroll.map(item.frame.intersection) ?? item.frame
-                    return FeelClear.nothingDrawn(of: shown, under: frame, parts: status.parts.map(\.frame)) { point in
-                        let i = (Int((point.y - window.minY) * scale) * picture.width + Int((point.x - window.minX) * scale)) * 4
-                        return pixels.indices.contains(i) && pixels.indices.contains(i + 2) ? Array(pixels[i..<(i + 3)]) : nil
-                    } && shown.intersects(frame)
+                    return FeelClear.nothingDrawn(of: shown, under: frame, parts: status.parts.map(\.frame), colour: colour)
+                        && shown.intersects(frame)
                 }
             }
         case .hidden: note = .note("no status area was on screen in \(pose)")
@@ -88,6 +102,18 @@ extension OuroFeel {
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
         return result
     }
+
+    #if os(iOS)
+    /// The screen as it is now: red, green and blue, 0 to 255, at any point of the window.
+    private func colours(_ window: CGRect) -> ((CGPoint) -> [UInt8]?)? {
+        guard let picture = picture() else { return nil }
+        let pixels = Self.rgba(in: window, of: picture, window: window), scale = CGFloat(picture.width) / window.width
+        return { point in
+            let i = (Int((point.y - window.minY) * scale) * picture.width + Int((point.x - window.minX) * scale)) * 4
+            return pixels.indices.contains(i) && pixels.indices.contains(i + 2) ? Array(pixels[i..<(i + 3)]) : nil
+        }
+    }
+    #endif
 
     static let barTypes: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar]
 
@@ -203,24 +229,22 @@ extension OuroFeel {
             find(root)
             for bar in bars {
                 let frame = bar.frame
-                guard let parts = Self.parts(bar, window: window) else { continue }
+                let each = Self.eachPart(bar, window: window)
+                guard !each.isEmpty else { continue }
                 guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
                 else { others = true; continue }
-                return (.at(frame.height < window.height * 0.2 ? frame : parts), Self.eachPart(bar, window: window))
+                if frame.height < window.height * 0.2 { return (.at(frame), each) }
+                let upright = FeelClear.rightWayUp(each.map(\.frame), in: frame)
+                return (.at(upright.reduce(CGRect.null) { $0.union($1) }), zip(each, upright).map { ($0.name, $1) })
             }
         }
         // Turned on its side an iPhone hides its status bar, while SpringBoard keeps the upright one's frame.
         return (others && window.height >= window.width ? .unread : .hidden, [])
     }
 
-    /// The space the parts of a status bar take: its clock, battery and signal, not the containers around them.
-    static func parts(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
-        let frames = eachPart(bar, window: window).map(\.frame)
-        return frames.isEmpty ? nil : frames.reduce(CGRect.null) { $0.union($1) }
-    }
-
-    /// Each of those parts, with its name. The unnamed ones are the empty spaces around the rest, kept only when none has a
-    /// name: on the iPhone Duo's cover they reach up beside a sheet's round corner.
+    /// The parts of a status bar, its clock, battery and signal, each with its name, not the containers around them. The
+    /// unnamed ones are the empty spaces around the rest, kept only when none has a name: on the iPhone Duo's
+    /// cover they reach up beside a sheet's round corner.
     static func eachPart(_ bar: any XCUIElementSnapshot, window: CGRect) -> [(name: String, frame: CGRect)] {
         var found: [(name: String, frame: CGRect)] = []
         func walk(_ node: any XCUIElementSnapshot) {

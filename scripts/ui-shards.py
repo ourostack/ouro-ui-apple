@@ -10,6 +10,9 @@
 
 Suites: `gallery` (Examples/OuroHXGallery) and `feel` (Examples/OuroFeelFixture).
 
+The gallery's shards are written out below, because where some of its tests run matters. Feel's tests run in any order, so
+`spread` deals them out: longest first, each to the lightest shard. Only its slow tests need a measured time.
+
 The last shard of each suite is the catch-all: it runs the whole UI test target except the other shards' tests and the
 suite's skipped classes, so a test no shard names still runs there, and it audits every page no other shard names, so a
 new component's page needs no edit here. `check` fails the `paths` job when a test is named twice, a named test no
@@ -23,7 +26,7 @@ OURO_AUDIT_PAGES filter: each shard with pages runs it with only its own pages, 
 
 Seconds come from result bundles of a real CI run, named beside each suite's plan; a test's time varies by up to
 half again between runs on hosted runners, so rebalance only when a shard runs much longer than the others across
-runs. A new test lands in the catch-all shard until it is moved.
+runs. A new gallery test lands in the catch-all shard until it is moved.
 """
 import json
 import plistlib
@@ -38,6 +41,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PAGE = r'override class var page: String \{ "(\w+)" \}'
 # Seconds `plan` counts for an audit page no run has measured: banners', a page of about the same size.
 UNMEASURED_PAGE = 35.0
+# Seconds `spread` counts for a test with no measured time: the mean of Feel's 51 others in run 52055938648.
+UNMEASURED_TEST = 20.0
 
 # Seconds each test (and each audit page, both sheet detents counted under "sheet") took. A catch-all shard's "tests"
 # are the ones it is known to run, for the plan's totals and for `ran`.
@@ -97,44 +102,17 @@ SUITES = {
         "target": "OuroFeelFixtureUITests",
         "skipped_classes": set(),
         "audit": None,
-        # The way-back walk is two tests, one per build (about 215 s each, from #64's split of the 430 s testTheWayBack), so
-        # each lands in its own shard. Seconds measured on run 42432019849 (one simulator, serial).
-        "shards": {
-            1: {"tests": {"FeelCatchesTests/testTheWayBackBugBuild": 215.0,
-                          "FeelCatchesTests/testNearMissesOfWhatIsNotABrokenWayBack": 161.0,
-                          "FeelCatchesTests/testAPushFilmedInTheApp": 68.3,
-                          "FeelCatchesTests/testHitchMetricReading": 8.3,
-                          "FeelCatchesTests/testTheKeyboardIsNotWalked": 40.0,
-                          # Gatefold's jank-hunt checks, measured on run 46063430325.
-                          "FeelCatchesTests/testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilAtAJump": 25.4,
-                          "FeelCatchesTests/testTheScreenShowsOnlyTheBeforeTheAfterOrAVeilThroughATurn": 24.1,
-                          "FeelCatchesTests/testWhatYouAskedForLandsInClearView": 20.2,
-                          # Not measured yet: four launches, two 15 s waits for the late page and two 20 s timeouts.
-                          "FeelCatchesTests/testACheckWaitsForContentAndSaysWhenItNeverComes": 110.0},
-                "pages": {}},
-            2: {"tests": {"FeelCatchesTests/testTheWayBackFixedBuild": 215.0,
-                          "FeelCatchesTests/testAPushUnderATabBar": 139.4,
-                          "FeelCatchesTests/testPlaceStability": 44.0,
-                          "FeelCatchesTests/testOverlayDismissal": 30.9,
-                          "FeelCatchesTests/testLateOrLingeringChrome": 20.6,
-                          # Gatefold's jank-hunt checks, measured on run 46063430325.
-                          "FeelCatchesTests/testATurnLaysOutLikeAFreshLaunch": 101.2,
-                          "FeelCatchesTests/testYourPlaceSurvivesATurn": 75.5,
-                          "FeelCatchesTests/testContentClearsTheFold": 17.5,
-                          "FeelCatchesTests/testEveryTargetIsBigEnoughToHit": 14.7},
-                "pages": {}},
-            3: {"tests": {"FeelCatchesTests/testTapLanding": 256.3,
-                          "FeelCatchesTests/testWhatIsNotABrokenWayBack": 124.9,
-                          "FeelCatchesTests/testInsideTheWindow": 18.5,
-                          "FeelCatchesTests/testJumpAfterLanding": 18.0,
-                          "FeelCatchesTests/testDoubleDraw": 16.2,
-                          "FeelCatchesTests/testSettleTime": 16.1,
-                          "FeelCatchesTests/testSnapWithNoTransition": 15.7,
-                          # Gatefold's jank-hunt checks, measured on run 46063430325.
-                          "FeelCatchesTests/testAJumpLandsOnItsOwn": 37.3,
-                          "FeelCatchesTests/testANoticeGetsOutOfTheWay": 23.0},
-                "pages": {}},
-        },
+        # The slower of two runs, 52056107560 and 52055938648 (one simulator, serial), for each test over 45 s.
+        "spread": 3,
+        "seconds": {f"FeelCatchesTests/{test}": seconds for test, seconds in {
+            "testTheWayBackBugBuild": 322.4, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
+            "testNearMissesOfWhatIsNotABrokenWayBack": 169.3, "testTheClockStaysReadable": 158.1,
+            "testAPushUnderATabBar": 144.0, "testAnEntryThatLandsLate": 134.2, "testWhatIsNotABrokenWayBack": 120.7,
+            "testNothingOpensUnasked": 100.3, "testAChatReadsWellWithTheKeyboardUp": 87.1,
+            "testACheckWaitsForContentAndSaysWhenItNeverComes": 85.1, "testYourPlaceSurvivesATurn": 82.0,
+            "testOneLookCatchesEveryStillScreenBug": 74.6, "testATurnLaysOutLikeAFreshLaunch": 68.4,
+            "testStillWhileIdleKnowsALostControlFromAGoneOne": 53.6, "testPlaceStability": 51.1,
+            "testViewportHoldsStill": 47.4}.items()},
     },
 }
 
@@ -166,6 +144,21 @@ def source_tests(root, skipped, pages_in=None):
     return tests, declared_pages(root, pages_in) if pages_in else None
 
 
+def spread(count, seconds, tests):
+    """`count` shards holding every test once: longest first, each to the shard with the fewest seconds so far."""
+    shards = {n: {"tests": {}, "pages": {}} for n in range(1, count + 1)}
+    for test in sorted(tests, key=lambda t: (-seconds.get(t, UNMEASURED_TEST), t)):
+        lightest = min(shards.values(), key=lambda s: sum(s["tests"].values()))
+        lightest["tests"][test] = seconds.get(test, UNMEASURED_TEST)
+    return shards
+
+
+for _suite in SUITES.values():
+    if "spread" in _suite:
+        _tests, _ = source_tests(ROOT / _suite["tests_dir"], _suite["skipped_classes"])
+        _suite["shards"] = spread(_suite["spread"], _suite["seconds"], _tests)
+
+
 def problems(suite, tests, pages):
     shards, audit = suite["shards"], suite["audit"]
     out = []
@@ -174,8 +167,8 @@ def problems(suite, tests, pages):
     for name in sorted(set(assigned)):
         if assigned.count(name) > 1:
             out.append(f"{name} is in more than one shard")
-    for name in sorted(set(assigned) - tests):
-        out.append(f"{name} is in a shard but not in the tests: remove or rename it in scripts/ui-shards.py")
+    for name in sorted((set(assigned) | set(suite.get("seconds", {}))) - tests):
+        out.append(f"{name} is in the plan but not in the tests: remove or rename it in scripts/ui-shards.py")
     if audit is None:
         if paged:
             out.append("this suite has no audit to split, but a shard lists pages")
@@ -350,11 +343,17 @@ def selftest():
     found = problems(dict(good, shards={1: {"tests": {"A/test1": 1, "A/gone": 1}, "pages": {"p": 1, "q": 1}},
                                         2: {"tests": {"A/test1": 1}, "pages": {"p": 1}}}), tests, ["p", "q"])
     assert any("A/test1 is in more than one" in p for p in found) and any("page p is in more than one" in p for p in found)
-    assert any("A/gone is in a shard but not in the tests" in p for p in found), found
+    assert any("A/gone is in the plan but not in the tests" in p for p in found), found
     assert any("split by page" in p for p in problems(dict(good, shards={1: {"tests": {"A/testAudit": 1}, "pages": {}}}), tests, ["p", "q"]))
     plain = {"target": "F", "skipped_classes": set(), "audit": None,
              "shards": {1: {"tests": {"A/test1": 1}, "pages": {}}, 2: {"tests": {"A/test2": 1}, "pages": {}}}}
     assert problems(plain, {"A/test1", "A/test2"}, None) == []
+    # A suite that is spread: new tests don't pile up in the catch-all, each test runs once, and a renamed one is named.
+    many = {f"A/new{i}" for i in range(9)} | {"A/slow"}
+    dealt = spread(3, {"A/slow": 4 * UNMEASURED_TEST}, many)
+    assert sorted(len(s["tests"]) for s in dealt.values()) == [2, 4, 4], dealt
+    assert sorted(t for s in dealt.values() for t in s["tests"]) == sorted(many)
+    assert any("A/gone is in the plan" in p for p in problems(dict(plain, seconds={"A/gone": 9}), {"A/test1", "A/test2"}, None))
     # The catch-all selects the whole target less the others and the skipped classes; the rest name theirs.
     assert args(good, 1) == ["-only-testing:T/A/test1", "-only-testing:T/A/testAudit"], args(good, 1)
     assert args(good, 2) == ["-only-testing:T", "-skip-testing:T/A/test1", "-skip-testing:T/M"], args(good, 2)

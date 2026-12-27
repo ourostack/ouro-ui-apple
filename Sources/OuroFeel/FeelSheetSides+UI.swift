@@ -8,7 +8,8 @@ extension OuroFeel {
     /// its left and right, unless the sheet reaches up beside the clock. ``look(on:floating:)`` runs it whenever a sheet is
     /// open; a full-screen cover is a page, not a sheet.
     public func sheetSitsEven() -> FeelResult {
-        openSheetSitsEven() ?? {
+        Self.screenRead.startCheck()
+        return openSheetSitsEven() ?? {
             var result = FeelResult.judged(check: FeelCheck.sheetSitsEven.name, passing: "", failing: { _ in "" },
                                            findings: [.couldNotCheck("no sheet was open over the page")])
             result.environment = environment

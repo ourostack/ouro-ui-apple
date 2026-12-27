@@ -25,6 +25,9 @@ SHIPPED = ["Package.swift", "Sources", "Plugins", "Templates", "scripts", ".gith
 OWN = re.compile(r"^scripts/(test-|next-release\.py$|release-gate\.sh$|last-finished-main\.sh$|ios27-claims\.sh$|check-provenance\.py$)")
 # How long merged work may wait before an issue says so. A judgment: main's run and the claims take 2 to 6 hours when Macs are short.
 OVERDUE_HOURS = 12
+# How often the claims may fail on one commit before only a start by hand tries it again: they hold a scarce Mac for up to 95 minutes.
+TRIES = 2
+CLAIMS_STATUS = "iOS 27 claims"
 INSTALL_LINES = ["README.md", "docs/ouro-feel/README.md"]
 
 
@@ -32,14 +35,21 @@ def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
 
 
-# A public declaration in a Swift file's diff.
-PUBLIC = re.compile(r"^[+-]\s*((?:@\S+\s+)*(?:public|open)\s+(?!import\b|extension\b).*)", re.M)
+# A public declaration, or an enum's case, in a Swift file's diff. A case doesn't say whether its enum is public.
+PUBLIC = re.compile(r"^([+-])\s*((?:@\S+\s+)*(?:public|open)\s+(?!import\b|extension\b).*|(?:indirect\s+)?case\s+(?!let\b|var\b|is\b)[a-z_`].*)", re.M)
+
+
+def declaration(line):
+    """A declaration without its value or body, or None for a switch's case."""
+    if re.match(r"(indirect\s+)?case\s", line):
+        return None if ":" in re.sub(r"\(.*\)", "", line) else line.strip()
+    return re.split(r"\s*\{|\s=\s", line)[0].strip()
 
 
 def adds_api(diff):
-    """Whether a diff of Swift files declares something public that it doesn't also take away, as a moved line does."""
-    lines = [(match[0][0], match[1].strip()) for match in PUBLIC.finditer(diff)]
-    return bool({text for sign, text in lines if sign == "+"} - {text for sign, text in lines if sign == "-"})
+    """Whether a diff of Swift files declares something apps can use that it doesn't also take away, as a moved line does."""
+    lines = [(sign, declaration(line)) for sign, line in PUBLIC.findall(diff)]
+    return bool({text for sign, text in lines if sign == "+" and text} - {text for sign, text in lines if sign == "-"})
 
 
 def next_version(newest, titles, diff):
@@ -61,15 +71,31 @@ def commits(since, until):
     return [sha for sha in git("rev-list", "--first-parent", f"{since}..{until}").split() if shipped(f"{sha}^", sha)]
 
 
-def decide(newest, main, green, now):
-    """`green` is the commits whose CI run on main passed. `release` has a commit to release; `none` has not."""
+def unpublished(newest, tags):
+    """A version tag newer than the newest release: someone is releasing it by hand, or left it behind."""
+    number = lambda tag: tuple(int(n) for n in tag[1:].split("."))
+    later = [tag for tag in tags if re.fullmatch(r"v\d+\.\d+\.\d+", tag) and number(tag) > number(newest)]
+    return max(later, key=number, default=None)
+
+
+def decide(newest, main, green, now, tags=(), failures=lambda sha: 0):
+    """`green` is the commits whose CI run on main passed, `failures` how often the claims failed on one. `release` has a commit
+    to release; `none` has not, and once work has waited too long `why` says what it waits for."""
     waiting = commits(newest, main)
     ready = next((sha for sha in git("rev-list", "--first-parent", f"{newest}..{main}").split() if sha in green), None)
+    tag = unpublished(newest, tags)
     # A commit with nothing new for apps may still be the newest proof of one that has.
-    if ready and shipped(newest, ready):
-        return {"action": "release", "newest": newest, "sha": ready, "overdue": 0}
-    hours = (now - int(git("show", "-s", "--format=%ct", waiting[-1]))) / 3600 if waiting else 0
-    return {"action": "none", "newest": newest, "sha": "", "overdue": int(hours) if hours >= OVERDUE_HOURS else 0}
+    if tag:
+        why = f"the tag {tag} has no release. Publish it, or delete the tag"
+    elif not ready or not shipped(newest, ready):
+        why = "no commit with it has passed CI on main. A failure is a bug to fix. If somebody cancelled a run, start it again with `gh run rerun <run id>`"
+    elif failures(ready) >= TRIES:
+        why = f"the claims failed {TRIES} times on {ready}, the newest commit that passed CI. Fix the claim on main. If the Mac or the network failed, `gh workflow run release.yml` tries that commit again"
+    else:
+        return {"action": "release", "newest": newest, "sha": ready, "overdue": 0, "why": ""}
+    hours = (now - int(git("show", "-s", "--format=%ct", waiting[-1]))) / 3600 if waiting and shipped(newest, main) else 0
+    late = hours >= OVERDUE_HOURS
+    return {"action": "none", "newest": newest, "sha": "", "overdue": int(hours) if late else 0, "why": why if late else ""}
 
 
 def notes(newest, sha):
@@ -92,7 +118,13 @@ def main(args):
     if args == ["decide"]:
         newest = gh("releases/latest", ".tag_name").strip()
         green = set(gh("actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100", ".workflow_runs[].head_sha").split())
-        print(json.dumps(decide(newest, "origin/main", green, time.time())))
+        by_hand = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+
+        def failures(sha):
+            states = gh(f"commits/{sha}/statuses?per_page=100", f'.[] | select(.context == "{CLAIMS_STATUS}") | .state').split()
+            return 0 if by_hand else states.count("failure")
+
+        print(json.dumps(decide(newest, "origin/main", green, time.time(), git("tag", "--list").split(), failures)))
     elif len(args) == 3 and args[0] == "version":
         titles = [git("show", "-s", "--format=%s", sha) for sha in commits(args[1], args[2])]
         print(next_version(args[1], titles, git("diff", "--unified=0", args[1], args[2], "--", "Sources/*.swift")))

@@ -22,7 +22,8 @@ The site ([ui.ouroboros.bot](https://ui.ouroboros.bot)) and the apps follow by t
 - **Don't cancel a started run on `main` to make room.** Until the next one ends, nothing can be released. If it must go, start it again
   afterwards with `gh run rerun <run id>`.
 - **The version follows what changed** ([`scripts/next-release.py`](scripts/next-release.py)): new public API makes a minor release, a
-  pull request titled `Breaking:` a major one, and anything else a patch.
+  pull request titled `Breaking:` a major one, and anything else a patch. It can't see a new requirement in a public protocol, which
+  breaks the apps that adopt it, so title that `Breaking:`.
 - **A README, test or example alone releases nothing.** `SHIPPED` in the same script lists what counts.
 - **Its notes are the pull requests' titles,** so write a title an app's builder can understand. To say more, such as an upgrade step,
   edit the release afterwards (`gh release edit vX.Y.Z --notes-file <notes>`).
@@ -30,10 +31,12 @@ The site ([ui.ouroboros.bot](https://ui.ouroboros.bot)) and the apps follow by t
 ## When one doesn't go out
 
 An issue titled "An Ouro UI for Apple release didn't go out by itself" says why. It opens when a step fails, or when merged work has waited
-12 hours and no commit has passed CI on `main`. It closes when a release goes out.
+12 hours without a commit to release. It closes when a release goes out.
 
 - A claim that failed is a bug: fix it on `main`, and the next passed commit is released.
-- If the Mac or the network failed, start the failed jobs again: `gh run rerun <run id> --failed`.
+- If the Mac or the network failed, start the failed jobs again: `gh run rerun <run id> --failed`. It carries on where the release stopped.
+- Claims that failed twice on a commit aren't tried on it again by themselves. `gh workflow run release.yml` tries once more.
+- A version tag with no release stops the next one: publish it, or delete the tag.
 - If `X-ray our apps` fails after a release and no open issue has the cause, file it before you rerun anything.
 
 To start a release without waiting for CI to end: `gh workflow run release.yml`. It keeps every check.

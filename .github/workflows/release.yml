@@ -41,6 +41,7 @@ jobs:
       action: ${{ steps.next.outputs.action }}
       sha: ${{ steps.next.outputs.sha }}
       overdue: ${{ steps.next.outputs.overdue }}
+      why: ${{ steps.next.outputs.why }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -54,7 +55,7 @@ jobs:
           set -eu
           next="$(python3 -I scripts/next-release.py decide)"
           echo "$next" | tee -a "$GITHUB_STEP_SUMMARY"
-          for key in action sha overdue; do echo "$key=$(jq -r ".$key" <<< "$next")" >> "$GITHUB_OUTPUT"; done
+          for key in action sha overdue why; do echo "$key=$(jq -r ".$key" <<< "$next")" >> "$GITHUB_OUTPUT"; done
 
   claims:
     name: The claims
@@ -72,9 +73,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      actions: write # start the X-ray and the list of fixes, and approve the pull request's checks
-      contents: write # push the tag and the branch, publish, and merge
-      pull-requests: write # open the install line's pull request
+      actions: read
+      contents: write # push the tag and publish
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
+      version: ${{ steps.publish.outputs.version }}
     env:
       GH_TOKEN: ${{ github.token }}
       SHA: ${{ needs.decide.outputs.sha }}
@@ -103,6 +106,7 @@ jobs:
           ci="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&branch=main&status=success" --jq '.workflow_runs[0].html_url')"
           version="$(python3 -I scripts/next-release.py version "$newest" "$SHA")"
           tag="v$version"
+          if [ -n "$(git ls-remote origin "refs/tags/$tag")" ]; then echo "::error::$tag is already a tag, with no release. Publish it, or delete the tag."; exit 1; fi
           {
             echo "**What changed since $newest**"; echo
             python3 -I scripts/next-release.py notes "$newest" "$SHA"
@@ -116,16 +120,31 @@ jobs:
             git push -q origin ":refs/tags/$tag"; echo "::error::GitHub didn't publish $tag, so its tag was removed."; exit 1; }
           echo "Released $tag from $SHA." | tee -a "$GITHUB_STEP_SUMMARY"
           { echo "tag=$tag"; echo "version=$version"; } >> "$GITHUB_OUTPUT"
+
+  # A job of its own, so starting it again after a failure still knows what was released.
+  follow:
+    name: What follows a release
+    needs: publish
+    if: needs.publish.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write # start the X-ray and the list of fixes, and approve the pull request's checks
+      contents: write # push the branch, and merge
+      pull-requests: write # open the install line's pull request
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.publish.outputs.tag }}
+      VERSION: ${{ needs.publish.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Start what a release starts
-        if: steps.publish.outputs.tag != ''
         run: |
-          gh workflow run xray-apps.yml --ref "${{ steps.publish.outputs.tag }}"
+          gh workflow run xray-apps.yml --ref "$TAG"
           gh workflow run see-it-working.yml --ref main
       - name: Move the README's install line
-        if: steps.publish.outputs.tag != ''
-        env:
-          TAG: ${{ steps.publish.outputs.tag }}
-          VERSION: ${{ steps.publish.outputs.version }}
         run: |
           set -eu
           git config user.name "github-actions[bot]"
@@ -133,6 +152,7 @@ jobs:
           git fetch -q origin main
           git switch -q -C release/install-line origin/main
           python3 -I scripts/next-release.py readme "$VERSION"
+          if git diff --quiet; then echo "The install lines name $VERSION already."; exit 0; fi
           git commit -qam "The README installs $VERSION"
           git push -q --force origin release/install-line
           head="$(git rev-parse HEAD)"
@@ -157,31 +177,38 @@ jobs:
 
   report:
     name: Say when a release didn't go out
-    needs: [decide, claims, publish]
+    needs: [decide, claims, publish, follow]
     if: always() && needs.decide.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write
+      statuses: write # remember on the commit how its claims went, which `decide` reads
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       OVERDUE: ${{ needs.decide.outputs.overdue }}
-      RESULTS: ${{ needs.decide.result }} ${{ needs.claims.result }} ${{ needs.publish.result }}
+      WHY: ${{ needs.decide.outputs.why }}
+      SHA: ${{ needs.decide.outputs.sha }}
+      CLAIMS: ${{ needs.claims.result }}
+      RESULTS: ${{ needs.decide.result }} ${{ needs.claims.result }} ${{ needs.publish.result }} ${{ needs.follow.result }}
     steps:
       - run: |
           set -eu
+          case "$CLAIMS" in
+            success | failure) gh api "repos/$GH_REPO/statuses/$SHA" -f state="$CLAIMS" -f context="iOS 27 claims" -f target_url="$RUN" > /dev/null ;;
+          esac
           issue="$(gh issue list --state open --limit 300 --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // empty')"
           case "$RESULTS" in
-            "success success success")
+            "success success success success" | "success success success skipped")
               if [ -n "$issue" ]; then gh issue close "$issue" --comment "The release went out: $RUN"; fi
               exit 0 ;;
-            "success skipped skipped")
+            "success skipped skipped skipped")
               if [ "$OVERDUE" = 0 ]; then exit 0; fi
               # One comment is enough while it waits; the schedule comes back every six hours.
               if [ -n "$issue" ]; then exit 0; fi
-              body="Merged work apps get has waited $OVERDUE hours, and no commit since the last release has passed CI on main. See why [main's runs]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush) don't pass or don't finish. A failure is a bug to fix. A run somebody cancelled can be started again with \`gh run rerun <run id>\`, and the release then follows by itself. ($RUN)" ;;
+              body="Merged work apps get has waited $OVERDUE hours, because $WHY. The release then follows by itself. ([main's runs]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush), [this check]($RUN))" ;;
             *) body="The run says which step stopped: $RUN. If the Mac or the network failed, start that job again with \`gh run rerun <run id> --failed\`. If a claim failed, fix it on main. The next passed commit is released by itself." ;;
           esac
           if [ -n "$issue" ]; then gh issue comment "$issue" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi

@@ -41,7 +41,7 @@ class Release(unittest.TestCase):
         older = self.commit("a", "Sources/a.swift")
         passed = self.commit("b", "Sources/b.swift")
         self.commit("replaced while it waited", "Sources/c.swift")
-        self.assertEqual(self.decide(older, passed), {"action": "release", "newest": "v1.21.1", "sha": passed, "overdue": 0})
+        self.assertEqual(self.decide(older, passed), {"action": "release", "newest": "v1.21.1", "sha": passed, "overdue": 0, "why": ""})
 
     def test_a_commit_that_changes_only_a_test_proves_the_ones_before_it(self):
         self.commit("a", "Sources/a.swift")
@@ -64,6 +64,28 @@ class Release(unittest.TestCase):
         self.commit("b", "Sources/b.swift", hours_ago=1)
         self.assertEqual((self.decide()["action"], self.decide()["overdue"]), ("none", 15))
 
+    def test_a_change_and_its_revert_are_not_overdue(self):
+        self.commit("a", "Sources/a.swift", hours_ago=20)
+        tool.git("rm", "-q", "Sources/a.swift")
+        reverted = self.commit("revert a", "Tests/a.swift", hours_ago=19)
+        self.assertEqual((self.decide(reverted)["action"], self.decide(reverted)["overdue"]), ("none", 0))
+
+    def test_a_tag_with_no_release_stops_it_and_is_named_once_overdue(self):
+        passed = self.commit("a", "Sources/a.swift", hours_ago=15)
+        held = tool.decide("v1.21.1", "main", {passed}, time.time(), ["v1.9.0", "v1.21.1", "v1.21.2", "vnext"])
+        self.assertEqual((held["action"], held["overdue"]), ("none", 15))
+        self.assertIn("v1.21.2", held["why"])
+        self.assertEqual(tool.decide("v1.21.1", "main", {passed}, time.time(), ["v1.9.0", "v1.21.1"])["action"], "release")
+
+    def test_claims_that_keep_failing_on_a_commit_stop_until_a_newer_one(self):
+        failed = self.commit("a", "Sources/a.swift")
+        def decide(*green):
+            return tool.decide("v1.21.1", "main", set(green), time.time(), [], lambda sha: 2 if sha == failed else 0)
+        self.assertEqual(decide(failed)["action"], "none")
+        fixed = self.commit("b", "Sources/b.swift")
+        self.assertEqual(decide(failed, fixed)["sha"], fixed)
+        self.assertEqual(tool.decide("v1.21.1", "main", {failed}, time.time(), [], lambda sha: 1)["sha"], failed)
+
     def test_fresh_work_and_a_test_are_not_overdue(self):
         self.commit("a", "Tests/a.swift", hours_ago=30)
         self.commit("b", "Sources/b.swift", hours_ago=2)
@@ -74,7 +96,11 @@ class Release(unittest.TestCase):
         self.assertEqual(tool.next_version("v1.21.1", ["Fix a"], fixed), "1.21.2")
         moved = "-    public func a() {}\n+public func a() {}"
         self.assertEqual(tool.next_version("v1.21.1", ["Move a"], moved), "1.21.2")
-        for new in ("+    public init(_ name: String) {", "+    @MainActor public static func b() {}", "+open class C {"):
+        value = "-    public static let primary = OuroColor(0x111111)\n+    public static let primary = OuroColor(0x222222)"
+        self.assertEqual(tool.next_version("v1.21.1", ["Darker"], value), "1.21.2")
+        switch = "+        case .a: return 1\n+        case limit: return 2\n+        case let b?: return 3"
+        self.assertEqual(tool.next_version("v1.21.1", ["Fix a"], switch), "1.21.2")
+        for new in ("+    case ghost", "+    case failed(reason: String)", "+    public init(_ name: String) {", "+    @MainActor public static func b() {}", "+open class C {"):
             self.assertEqual(tool.next_version("v1.21.1", ["Add b"], new), "1.22.0", new)
         self.assertEqual(tool.next_version("v1.21.1", ["Fix a", "Breaking: drop c"], fixed), "2.0.0")
 

@@ -67,25 +67,42 @@ It fails when a page can't be opened or read to its end, and judges nothing else
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
 saved page, such as one you reach by a tap inside a tab.
 
-On GitHub nobody has to run that. Call `feel-phones.yml` with `pages-only` from the workflow that sends the build out, and
-the run's summary holds the report for whoever ships it, compared with the last run's that saved pages. It never fails. Give it the commit that goes out and the condition the publishing job has, and don't let the publishing job need it:
+On GitHub nobody has to run that. Give the app a workflow of its own for it, `.github/workflows/pages.yml`, and its run's
+summary holds the report, compared with the last whole run's pages:
 
 ```yaml
-pages:
-  needs: pick                                  # the job that chooses the commit
-  if: needs.pick.outputs.sha != ''             # the publishing job's own condition
-  uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@main
-  with:
-    name: Poopalz pages                        # not the check's name: their artifacts would overwrite each other
-    pages-only: true
-    app-ref: ${{ needs.pick.outputs.sha }}
-    project: Poopalz.xcodeproj
-    scheme: Poopalz
-    only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
-    prepare: xcodegen generate
-    phones: '["iPhone 17"]'
-  permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
+name: Pages
+on:
+  workflow_dispatch:
+    inputs: { sha: { description: "The commit that went out", required: true } }
+concurrency: pages                             # of builds that go out close together, the newest waits its turn
+jobs:
+  pages:
+    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@main
+    with:
+      name: Poopalz pages                      # not the check's name: their artifacts would overwrite each other
+      pages-only: true
+      app-ref: ${{ inputs.sha }}
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
+      prepare: xcodegen generate
+      phones: '["iPhone 17"]'
+    permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
+
+The workflow that sends the build starts it once the build is out, in a job with `actions: write`:
+
+```yaml
+- name: Save this build's pages, for the review of what grew
+  continue-on-error: true
+  env: { GH_TOKEN: "${{ github.token }}", SHA: "${{ needs.pick.outputs.sha }}" }   # the commit that went out
+  run: gh workflow run pages.yml -R "$GITHUB_REPOSITORY" -f "sha=$SHA"
+```
+
+Don't call it from the workflow that sends the build: that run would last until the pages are saved, up to an hour or more,
+and where runs take turns the next build would wait for it. A page that can't be saved, or a phone that won't start, is a
+warning; only an app that doesn't build shows a red job, and the run still ends green.
 
 Where your other checks run every test in the target, have this one skip itself there: `pages-only` sets
 `OURO_FEEL_PAGES` to `1` for the tests.

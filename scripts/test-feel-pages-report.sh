@@ -26,7 +26,8 @@ mkdir "$work/bin"
 cat > "$work/bin/gh" <<'GH'
 #!/bin/sh
 if [ "$1" = api ]; then [ -f "$WORK/artifacts.json" ] || exit 1; cat "$WORK/artifacts.json"; exit; fi
-if [ "$1 $2 $3" = "run download 7" ]; then while [ "$1" != --dir ]; do shift; done; cp "$WORK"/earlier/* "$2"; exit; fi
+if [ "$1 $2 $3" = "run download 8" ] && [ -d "$WORK/half" ]; then while [ "$1" != --dir ]; do shift; done; mkdir -p "$2"; cp "$WORK"/half/* "$2"; exit; fi
+if [ "$1 $2 $3" = "run download 7" ]; then while [ "$1" != --dir ]; do shift; done; mkdir -p "$2"; cp "$WORK"/earlier/* "$2"; exit; fi
 exit 1
 GH
 chmod +x "$work/bin/gh"
@@ -49,4 +50,26 @@ report "$work/now" "an earlier build"
 says "an earlier build" "https://github.com/o/shop/actions/runs/7"
 says "an earlier build" "**2 → 1**"
 says "an earlier build" "gh run download 9 -R o/shop -n '$name' -D now"
+
+# Half a run is never what a build is compared with, and is never itself compared.
+pages "$work/half" Wheel; : > "$work/half/partial"
+printf '{"artifacts":[%s,%s]}' "$(one false 2026-12-03T00:00:00Z 8 main)" "$(one false 2026-12-02T00:00:00Z 7 main)" > "$work/artifacts.json"
+report "$work/now" "half an earlier run"
+says "half an earlier run" "https://github.com/o/shop/actions/runs/7"
+says "half an earlier run" "**2 → 1**"
+: > "$work/now/$name/partial"
+report "$work/now" "half of this run"
+says "half of this run" "**Not every page was saved**"
+says "half of this run" "1, with no earlier main job to compare"
+
+# The pages are kept when the machine stopped the tests' step before it read them, and marked as perhaps not all.
+# shellcheck disable=SC2016
+printf '#!/bin/sh\nwhile [ "$1" != --output-path ]; do shift; done; cp "$WORK"/earlier/* "$2"\n' > "$work/bin/xcrun"; chmod +x "$work/bin/xcrun"
+mkdir -p "$work/feel/feel-attempt-1.xcresult"
+WORK="$work" PATH="$work/bin:$PATH" sh "$here/feel-pages-save.sh" "$work/feel" "$work/saved" > "$work/out"
+[ -f "$work/saved/manifest.json" ] && [ -e "$work/saved/partial" ] || fail "a stopped step: its pages are lost, or not marked"
+: > "$work/feel/whole"
+WORK="$work" PATH="$work/bin:$PATH" sh "$here/feel-pages-save.sh" "$work/feel" "$work/all" > "$work/out"
+[ -f "$work/all/manifest.json" ] && [ ! -e "$work/all/partial" ] || fail "a whole run: its pages are lost, or marked partial"
+WORK="$work" PATH="$work/bin:$PATH" sh "$here/feel-pages-save.sh" "$work/nothing" "$work/none-saved" > "$work/out" || fail "no results: it stopped with an error"
 echo "The report of an app's pages compares with the last build and never fails: passed"

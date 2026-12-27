@@ -16,21 +16,22 @@ echo "Seen on ${artifact##*--}."
 echo
 before="$(mktemp -d)"
 listed="$(gh api -X GET "repos/$GH_REPO/actions/artifacts" -f "name=$artifact" -F per_page=100)" || listed=""
-last="$(printf '%s' "$listed" | jq -r --arg branch "$BRANCH" --arg main "$MAIN" --argjson run "$RUN_ID" \
-  '[.artifacts[] | select(.expired | not) | select(.workflow_run.id < $run and .workflow_run.head_repository_id == .workflow_run.repository_id) | select(.workflow_run.head_branch == $branch or .workflow_run.head_branch == $main)] | sort_by(.workflow_run.id) | last | .workflow_run.id // empty')" || last=""
-if [ -n "$last" ] && gh run download "$last" --name "$artifact" --dir "$before" >&2 && [ -f "$before/manifest.json" ]; then
-  echo "Compared with the pages [this earlier run](https://github.com/$GH_REPO/actions/runs/$last) saved."
-  echo
-  set -- "$before"
-elif [ -z "$listed" ]; then
-  echo "GitHub wouldn't list the earlier runs' pages, so nothing here is compared. Give the job that calls feel-phones.yml \`actions: read\`."
-  echo
-  set --
+earlier="$(printf '%s' "$listed" | jq -r --arg branch "$BRANCH" --arg main "$MAIN" --argjson run "$RUN_ID" \
+  '[.artifacts[] | select(.expired | not) | select(.workflow_run.id < $run and .workflow_run.head_repository_id == .workflow_run.repository_id) | select(.workflow_run.head_branch == $branch or .workflow_run.head_branch == $main)] | sort_by(.workflow_run.id) | reverse | .[:5][] | .workflow_run.id')" || earlier=""
+last=""
+if [ -e "$now/partial" ]; then
+  echo "**Not every page was saved**: the tests stopped early or failed. A page that isn't here may still be in the app, and the taps may be more than counted, so nothing is compared."
 else
-  echo "No earlier build's pages to compare with, so these are the counts by themselves."
-  echo
-  set --
+  # The newest of them whose tests all passed: half a run would make a page look new, or the main job look longer.
+  for run in $earlier; do
+    if gh run download "$run" --name "$artifact" --dir "$before/$run" >&2 && [ -f "$before/$run/manifest.json" ] && [ ! -e "$before/$run/partial" ]; then last="$run"; break; fi
+  done
+  if [ -n "$last" ]; then echo "Compared with the pages [this earlier run](https://github.com/$GH_REPO/actions/runs/$last) saved."
+  elif [ -z "$listed" ]; then echo "GitHub wouldn't list the earlier runs' pages, so nothing here is compared. Give the job that calls feel-phones.yml \`actions: read\`."
+  else echo "No earlier build's pages to compare with, so these are the counts by themselves."; fi
 fi
+echo
+if [ -n "$last" ]; then set -- "$before/$last"; else set --; fi
 python3 -I "$here/feel-too-much.py" "$now" "$@"
 cat <<ASK
 

@@ -1,0 +1,39 @@
+name: Throwaway
+options:
+  bundleIdPrefix: bot.ouro.throwaway
+  deploymentTarget: { iOS: "18.0" }
+packages:
+  Ouro:
+    url: https://github.com/ourostack/ouro-ui-apple
+    ${OURO_RULE}: ${OURO}
+targets:
+  Throwaway:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies: [{ package: Ouro, product: OuroHX }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.throwaway
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        SWIFT_VERSION: "6.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG ${FLAGS}"
+  ThrowawayUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Throwaway
+      - { package: Ouro, product: OuroFeel }
+      - { package: Ouro, product: OuroHXTesting }
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG ${FLAGS}"
+schemes:
+  Throwaway:
+    build: { targets: { Throwaway: all, ThrowawayUITests: [test] } }
+    test: { targets: [ThrowawayUITests] }

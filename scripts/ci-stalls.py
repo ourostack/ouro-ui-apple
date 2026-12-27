@@ -22,7 +22,7 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-STEP = re.compile(r"^\s*t = +[\d.]+s\s+(.*\S)")
+STEP = re.compile(r"^\s*t = +([\d.]+)s\s+(.*\S)")
 ERROR = re.compile(r": error: -\[(?:[^\].]+\.)?([^\] ]+) ([^\]]+)\] : (.*)")
 BEGAN = re.compile(r"^\s*t = +[\d.]+s Start Test at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
 ENDED = re.compile(r"^Test Case '-\[(?:[^\].]+\.)?([^\] ]+) ([^\]]+)\]' \w+ \(([\d.]+) seconds\)")
@@ -31,6 +31,9 @@ HUNG = "process main thread busy"
 BUSY = 0.8
 # Two looks at least this many seconds apart are two looks at one freeze, not at one passing piece of work.
 APART = 20
+# How much of each look the app's own code, and one function of it, must be in. An app that rebuilds a page without end spends
+# most of that time in SwiftUI: in the freeze these come from its own code was in 7% of the samples, SettingsView.body in 2.6%.
+OWN, ONE = 0.05, 0.02
 
 
 def clock(text):
@@ -39,20 +42,34 @@ def clock(text):
 
 
 def stalls(log):
-    """Each failed test, once: what XCUITest said, the step before it, and when the test began and ended."""
-    seen, step, began = {}, "no step", None
+    """Each failed test, once: what XCUITest said first and in all, the step before it, and when the test began, last tapped
+    something, reached that step and ended."""
+    seen, failing = {}, None
+    step, began, at, tapped = "no step", None, None, None
     for line in log.splitlines():
         if found := BEGAN.match(line):
-            began = clock(found[1])
+            # A test whose runner died says nothing of its end, so the next one's start is that.
+            for test in seen.values():
+                test["ended"] = test["ended"] or clock(found[1])
+            began = at = clock(found[1])
+            tapped = None
         if found := STEP.match(line):
-            step = found[1]
+            step, failing = found[2], None
+            at = began and began + datetime.timedelta(seconds=float(found[1]))
+            if step.startswith("Synthesize event"):
+                tapped = at
         elif found := ERROR.search(line):
-            seen.setdefault(f"{found[1]}/{found[2]}", {"said": found[3][:200], "step": step[:200], "began": began, "ended": None})
+            failing = seen.setdefault(f"{found[1]}/{found[2]}", {
+                "said": found[3][:200], "all": "", "step": step[:200], "began": began, "at": at, "tapped": tapped, "ended": None})
+            failing["all"] += found[3] + "\n"
+        elif failing and line.startswith("  - "):
+            failing["all"] += line + "\n"
         elif found := ENDED.match(line):
             if (test := seen.get(f"{found[1]}/{found[2]}")) and test["began"] and not test["ended"]:
                 test["ended"] = test["began"] + datetime.timedelta(seconds=float(found[3]) + 1)
         elif line.startswith("ci-quiet-watch:"):
-            seen.setdefault("the whole run", {"said": line[len("ci-quiet-watch: "):], "step": step[:200], "began": began, "ended": None})
+            seen.setdefault("the whole run", {"said": line[len("ci-quiet-watch: "):], "all": "", "step": step[:200],
+                                              "began": began, "at": at, "tapped": tapped, "ended": None})
     return seen
 
 
@@ -106,7 +123,7 @@ def look(text):
         if image.startswith("XCT") and in_tests is None:
             in_tests, tests = depth, tests + samples
         # The app's entry point is under everything its main thread does, so it says nothing.
-        if image not in images or re.match(r"(static .*\$main\(\)|main|start|\w*_main_executable\w*) \+", call):
+        if image not in images or re.match(r"(static .*\.\$?main\(\)|main|start|\w*_main_executable\w*) \+", call):
             continue
         if in_own is None:
             in_own, own = depth, own + samples
@@ -120,7 +137,7 @@ def look(text):
             names[what] += samples
             places.setdefault(what, f"{place[1]}:{place[2]}")
     return {"app": name, "pid": pid, "at": clock(at[1]), "cpu": float(cpu[1]) if cpu else 0.0, "seconds": float(took[1]),
-            "own": own / total, "tests": tests / total, "names": names, "places": places}
+            "own": own / total, "tests": tests / total, "names": Counter({name: samples / total for name, samples in names.items()}), "places": places}
 
 
 def looks(log, bundle):
@@ -131,7 +148,7 @@ def looks(log, bundle):
         with tempfile.TemporaryDirectory() as folder:
             try:
                 subprocess.run(["xcrun", "xcresulttool", "export", "attachments", "--path", bundle, "--output-path", folder],
-                               capture_output=True, timeout=300, check=True)
+                               capture_output=True, timeout=90, check=True)
                 # Kept beside the log, so the artifact has them in the open and the next call needn't fetch them again.
                 files = [each for test in json.loads((Path(folder) / "manifest.json").read_text()) for each in test["attachments"]
                          if each.get("suggestedHumanReadableName", "").startswith("Spindump")]
@@ -139,7 +156,10 @@ def looks(log, bundle):
                     text = (Path(folder) / Path(each["exportedFileName"]).name).read_bytes()
                     (log.parent / f"{log.stem}-look-xcode-{number}.txt").write_bytes(text)
             except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+                files = []
                 print(f"ci-stalls: no spindumps read from {bundle}: {error}", file=sys.stderr)
+            if not files:
+                (log.parent / f"{log.stem}-look-xcode-none.txt").write_text("No spindump was read from the result bundle.\n")
     found = [look(each.read_text(errors="replace")) for each in beside()]
     return sorted((each for each in found if each), key=lambda each: each["at"])
 
@@ -155,19 +175,23 @@ def busy(each):
     return each["cpu"] / each["seconds"] >= BUSY
 
 
-def froze(seen):
+def froze(test, seen):
     """The app's own function that kept its main thread from answering through two looks, or None.
 
-    Strict, because it takes a second go away. From the first look to the last, each finds the same process's main thread on a
-    processor nearly all the time, in the same function of the app's, with next to none of it XCUITest's own reading of the
-    screen. Work that a slow Mac holds up fails the first: the thread gets only part of a processor."""
+    Strict, because it takes a second go away. The last look is from the step that failed, and the first from after the test's
+    last tap, which the app did answer. From one to the other, each look finds the same process's main thread on a processor nearly
+    all the time and in the same function of the app's, with next to none of it XCUITest's own reading of the screen. Work
+    that a slow Mac holds up fails that: the thread gets only part of a processor."""
     for first in seen:
         for last in reversed(seen):
             span = [each for each in seen if first["at"] <= each["at"] <= last["at"]]
             if (last["at"] - first["at"]).total_seconds() < APART or {each["pid"] for each in span} != {first["pid"]}:
                 continue
-            same = set.intersection(*(set(each["names"]) for each in span))
-            if same and all(busy(each) and each["tests"] < 0.1 for each in span):
+            # The spindump's clock shows whole seconds.
+            if last["at"] < test["at"].replace(microsecond=0) or (test["tapped"] and first["at"] < test["tapped"].replace(microsecond=0)):
+                continue
+            same = set.intersection(*({name for name, share in each["names"].items() if share >= ONE} for each in span))
+            if same and all(busy(each) and each["own"] >= OWN and each["tests"] < 0.1 for each in span):
                 name = max(sorted(same), key=lambda each: sum(one["names"][each] for one in span))
                 return f"`{name}` ({first['places'][name]})"
     return None
@@ -207,18 +231,18 @@ def report(where, log, bundle=None, hung=False):
     out, seen = [], looks(log, bundle)
     for name, test in stalls(Path(log).read_text(errors="replace")).items():
         mine = during(test, seen)
-        if hung and not froze(mine) and HUNG not in test["said"]:
+        if hung and not froze(test, mine) and HUNG not in test["all"]:
             continue
         out.append(f"- `{name}`: {test['said'].replace('`', '')}. The step before it: `{test['step'].replace('`', '')}`")
         out += [f"  - {say(each)}" for each in mine]
-        if at := froze(mine):
+        if at := froze(test, mine):
             out.append(f"  - **This is {mine[0]['app']}, not a slow Mac.** Its main thread stayed busy in its own code from one look to the next, in {at}. It gets no other go.")
-        elif HUNG in test["said"]:
+        elif HUNG in test["all"]:
             out.append("  - XCUITest says the app hung, so it gets no other go.")
         elif mine:
             out.append("  - Nothing here proves the app froze itself, so this counts as the Mac's.")
         if not mine:
-            out.append("  - Nobody looked at the app's main thread in time, so this can't say whether the app or the Mac held it up.")
+            out.append("  - Nobody looked at the app's main thread in time, so what held it up isn't known.")
         if busy_mac := load(log, test):
             out.append(f"  - {busy_mac}")
     return "\n".join([f"**{where}**", "", *out]) + "\n" if out else ""
@@ -231,7 +255,7 @@ def main(what, *rest):
     seen = looks(rest[0], rest[1] if len(rest) > 1 else None)
     for name, test in stalls(Path(rest[0]).read_text(errors="replace")).items():
         mine = during(test, seen)
-        if at := froze(mine):
+        if at := froze(test, mine):
             print(f"{mine[0]['app']} stopped answering in {name.replace('`', '')}: its own code kept its main thread busy, in {at.replace('`', '')}")
             return 0
     return 1

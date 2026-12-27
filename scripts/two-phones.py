@@ -577,6 +577,8 @@ def machines_failure(codes, out):
         if code == 0 or failures and all("The other phone's test ended without posting" in line for line in failures):
             continue
         asked = subprocess.run(["sh", str(HERE / "ci-ui-infra.sh"), str(out / f"{phone}.log"), str(out / f"{phone}.xcresult")], capture_output=True, text=True)
+        if asked.stderr:
+            print(asked.stderr.strip(), flush=True)
         if code is None or asked.returncode:
             return None
         cause = f"phone {phone}: {asked.stdout.strip()}"

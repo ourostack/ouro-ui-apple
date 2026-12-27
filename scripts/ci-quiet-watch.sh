@@ -26,7 +26,7 @@ began="$(date +%s)"
 "$@" >> "$log" 2>&1 &
 pid=$!
 nap="${OURO_QUIET_WATCH_NAP:-5}"; first="${OURO_QUIET_WATCH_LOOK:-20}"; second=$((first * 2 + 5))
-looked=0
+looked=0; looking=""
 # The app under test is the one app installed on the simulator that isn't a test runner. With two, nothing says which it
 # is, so it looks at neither. Only where sudo asks for no password, as on GitHub's Macs: spindump needs root.
 look() {
@@ -66,7 +66,7 @@ while kill -0 "$pid" 2>/dev/null; do
   if [ "$still" -lt "$first" ]; then looked=0
   elif { [ "$looked" = 0 ] || { [ "$looked" = 1 ] && [ "$still" -ge "$second" ]; }; } &&
     [ "$(find "$(dirname "$log")" -name "$(basename "$log" .log)-look-[0-9]*" | wc -l)" -lt 16 ]; then
-    looked=$((looked + 1)); look &
+    looked=$((looked + 1)); look & looking="$looking $!"
   fi
   if [ "$still" -ge "$quiet" ]; then why="wrote nothing for $quiet s"
   elif [ $((now - began)) -ge "$limit" ]; then why="was still running after $limit s"; fi
@@ -80,4 +80,7 @@ while kill -0 "$pid" 2>/dev/null; do
     exit 124
   fi
 done
+# A look that's still being written says why the run failed, so it gets 30 seconds more.
+until="$(($(date +%s) + 30))"
+for each in $looking; do while kill -0 "$each" 2>/dev/null && [ "$(date +%s)" -lt "$until" ]; do sleep 1; done; done
 wait "$pid"

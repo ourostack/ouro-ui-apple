@@ -242,8 +242,8 @@ jobs:
             if [ -s "$RUNNER_TEMP/stalls/$2.md" ]; then cat "$RUNNER_TEMP/stalls/$2.md" | tee -a "$GITHUB_STEP_SUMMARY"; else rm -f "$RUNNER_TEMP/stalls/$2.md"; fi
           }
           set_aside() {
-            for each in "$out"/test.log "$out"/test-look-* "$out"/test-load.txt; do
-              if [ -e "$each" ]; then mv "$each" "$out/test-attempt-$1$(basename "$each" | sed 's/^test//')"; fi
+            for each in "$out"/test.log "$out"/test-look-*.txt "$out"/test-load.txt; do
+              if [ -e "$each" ]; then mv "$each" "$out/test-attempt-$1$(basename "$each" | sed 's/^test//')" || true; fi
             done
             if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi
             stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"

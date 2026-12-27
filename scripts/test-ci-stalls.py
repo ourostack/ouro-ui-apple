@@ -81,7 +81,8 @@ class Stalls(unittest.TestCase):
         return str(self.folder / "test.log")
 
     def verdict(self, *dumps, log=LOG):
-        return stalls.froze(stalls.during(stalls.stalls(log)["Feel/testA"], stalls.looks(self.run_with(log, *dumps), None)))
+        test = stalls.stalls(log)["Feel/testA"]
+        return stalls.froze(test, stalls.during(test, stalls.looks(self.run_with(log, *dumps), None)))
 
     def test_a_freeze_in_the_apps_own_code_is_the_apps(self):
         dumps = spindump("09:58:39", 2.23), spindump("10:00:06", 2.21)
@@ -103,11 +104,39 @@ class Stalls(unittest.TestCase):
             "XCUITest's own reading": [spindump("09:58:39", 2.3, XCUITEST), spindump("10:00:06", 2.3, XCUITEST)],
             "none of it the app's code": [spindump("09:58:39", 2.3, OWN.split("        20 ")[0]), spindump("10:00:06", 2.3)],
             "a test that didn't fail": [spindump("08:58:39", 2.3), spindump("09:00:06", 2.3)],
+            "over before the step that failed": [spindump("09:56:10", 2.3), spindump("09:56:35", 2.3)],
+            "a function that only passed by": [spindump("09:58:39", 2.3, OWN.replace("20   ", "1    ")), spindump("10:00:06", 2.3)],
+            "the app's own main()": [spindump(at, 2.3, OWN.split("        20 ")[0].replace(
+                "static PoopalzApp.$main() + 40 (<compiler-generated>", "static Main.main() + 40 (Main.swift:8")) for at in ("09:58:39", "10:00:06")],
         }.items():
             for old in self.folder.glob("*"):
                 old.unlink()
             with self.subTest(why):
                 self.assertIsNone(self.verdict(*dumps))
+
+    def test_a_tap_the_app_took_in_between_ends_the_freeze(self):
+        dumps = spindump("09:56:22", 2.3), spindump("09:57:10", 2.3)
+        tapped = LOG.replace("    t =    44.60s", "    t =    30.00s         Synthesize event\n    t =    44.60s")
+        self.assertIsNotNone(self.verdict(*dumps))
+        self.assertIsNone(self.verdict(*dumps, log=tapped))
+
+    def test_a_later_tests_looks_are_not_this_ones(self):
+        died = LOG.split("Test Case '-[U.Feel testA]' failed")[0] + "    t =     0.00s Start Test at 2026-12-27 09:57:30.000\n"
+        self.assertIsNone(self.verdict(spindump("09:58:39", 2.3), spindump("10:00:06", 2.3), log=died))
+
+    def test_a_bundle_without_a_spindump_is_exported_once(self):
+        bundle, calls = self.folder / "feel.xcresult", []
+        bundle.mkdir()
+        real = stalls.subprocess.run
+        self.addCleanup(setattr, stalls.subprocess, "run", real)
+
+        def export(args, **_):
+            calls.append(args)
+            (Path(args[-1]) / "manifest.json").write_text("[]")
+        stalls.subprocess.run = export
+        for _ in range(2):
+            stalls.report("iPhone 17, go 1", self.run_with(LOG), str(bundle))
+        self.assertEqual(1, len(calls))
 
     def test_a_waiting_thread_says_who_was_using_it(self):
         text = stalls.report("iPhone Duo, go 1", self.run_with(LOG, spindump("09:58:39", 0.06, XCUITEST)))
@@ -129,6 +158,10 @@ class Stalls(unittest.TestCase):
         self.assertEqual("", stalls.report("iPhone 17, go 1", self.run_with(LOG, dumps[0]), hung=True))
         self.assertIn("XCUITest says the app hung", stalls.report("iPhone 17, go 1", self.run_with(HELD, dumps[0]), hung=True))
         self.assertIn("**This is Poopalz", stalls.report("iPhone 17, go 1", self.run_with(LOG, *dumps), hung=True))
+        for old in self.folder.glob("test-look-*"):
+            old.unlink()
+        said = "<unknown>:0: error: -[U.Feel testA] : failed - FAIL targets: could not check\n  - reading the screen failed: " + stalls.HUNG + "\n"
+        self.assertIn("XCUITest says the app hung", stalls.report("iPhone 17, go 1", self.run_with(LOG.replace("Test Case '-[U.Feel testA]' f", said + "Test Case '-[U.Feel testA]' f")), hung=True))
 
     def test_the_macs_load_is_told_for_the_test_that_failed(self):
         log = self.run_with(LOG)

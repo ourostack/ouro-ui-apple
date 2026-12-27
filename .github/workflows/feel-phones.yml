@@ -218,9 +218,12 @@ jobs:
           if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
           set -- -xctestrun "$xctestrun"
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
-          # A hung xcodebuild (its log quiet for 10 minutes) is stopped, and counts as the machine's failure.
+          # At its own limit this step would stop with no fresh runner asked for (#558). So the tests stop 3 minutes before.
+          stop="$(($(date +%s) + ${FEEL_SECONDS:-2220}))"
+          left() { echo $((stop - $(date +%s))); }
+          # A hung xcodebuild (its log quiet for 10 minutes) or one out of time is stopped, and counts as the machine's failure.
           feel() {
-            sh tooling/scripts/ci-quiet-watch.sh 600 "$out/test.log" xcodebuild test-without-building "$@" \
+            OURO_RUN_LIMIT="$(left)" sh tooling/scripts/ci-quiet-watch.sh 600 "$out/test.log" xcodebuild test-without-building "$@" \
               -destination "id=$UDID" -parallel-testing-enabled NO -resultBundlePath "$out/feel.xcresult"
           }
           # A failed check's measurements are on the lines after its error, each starting "  - " (#542).
@@ -232,11 +235,16 @@ jobs:
           said
           # A run whose only failures are the machine's (scripts/ci-ui-infra.sh) gets one more on a rebooted simulator,
           # without the tests that passed (a second whole run outlasted the job, poopalz run 51728977965), then a fresh
-          # runner. A simulator service that went away doesn't come back here, so that goes straight there.
+          # runner. A simulator service that went away doesn't come back here, so that goes straight there, and so does a
+          # phone with less time left than its failed tests took, and 3 minutes to reboot (poopalz run 52029858320).
           if [ "$status" -ne 0 ] && cause="$(infra)"; then
             set_aside 1
-            if grep -qE "wrote nothing|active applications|Unable to find a device" <<< "$cause"; then
+            if grep -qE "wrote nothing|was still running|active applications|Unable to find a device" <<< "$cause"; then
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""; exit $?
+            fi
+            need="$(sed -nE "s/^Test Case .* failed \(([0-9]+)[.0-9]* seconds\).*/\1/p" "$out/test-attempt-1.log" | awk '{ s += $1 } END { print s + 180 }')"
+            if [ "$(left)" -lt "$need" ]; then
+              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\", and a second go needs $need s with $(left) s left"; exit $?
             fi
             echo "::warning title=Infrastructure retry::$APP_NAME on $OURO_SIM_DEVICE: \"$cause\". Rebooting the simulator and running what has not passed."
             xcrun simctl shutdown "$UDID" || true

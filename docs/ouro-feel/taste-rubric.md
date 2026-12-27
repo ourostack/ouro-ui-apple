@@ -112,7 +112,8 @@ picture reads as none. The counts have yet to find something nobody had already 
 - [ ] You know how many taps the main job takes now and took in the last release, and your answer to each page a reader said
       people only tap through is in the pull request: what you moved, or why it stays.
 
-The same report counts them, from the steps the Feel test saved with `feel.savePage("Main job 1: …")`, one after each tap.
+The same report counts them, from the steps the Feel test saved with `feel.savePage("Main job 1: …")`: the screen the app opens on, before
+any tap, then one after each tap.
 With `--read`, three fresh models see those steps in order and name the pages people would only tap through. The builder
 decides; it blocks nothing. A count can't pick the page out: a payment page and a pointless page both let you straight
 through.

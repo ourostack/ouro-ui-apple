@@ -15,15 +15,29 @@ extension OuroFeel {
             found[piece.key] = FeelElement(key: piece.key, type: "piece", frame: piece.frame)
         }
         let picture = picture()
+        let bar = found.values.reduce(CGRect.null) { $0.union($1.frame) }.integral
+        let drawn = picture.map { !FeelBar.blank(Self.gray(in: bar, of: $0, window: window)) } ?? false
         let gaps = FeelBar.gaps(Array(found.values)).map { gap in
             var gap = gap
             let area = gap.frame.integral
-            let gray = picture.map { Self.gray(in: area, of: $0, window: window) } ?? []
+            let gray = !drawn ? [] : picture.map { Self.gray(in: area, of: $0, window: window) } ?? []
             gap.edges = gray.isEmpty ? nil : FeelBar.edges(gray, width: Int(area.width))
             return gap
         }
         var result = FeelBar.check(gaps, found: found.count, named: pieces.count)
         result.environment = environment
+        if !result.passed, let picture {
+            XCTContext.runActivity(named: "The picture \(FeelCheck.noLooseLetters.name) judged") { activity in
+                #if os(macOS)
+                let judged = XCTAttachment(image: NSImage(cgImage: picture, size: .zero))
+                #else
+                let judged = XCTAttachment(image: UIImage(cgImage: picture))
+                #endif
+                judged.name = "judged"
+                judged.lifetime = .keepAlways
+                activity.add(judged)
+            }
+        }
         return result
     }
 }

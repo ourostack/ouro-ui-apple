@@ -51,6 +51,13 @@ public enum FeelBar {
         return gray.indices.count { $0 % width > 0 && abs(Int(gray[$0]) - Int(gray[$0 - 1])) >= sharp }
     }
 
+    /// A picture with nothing in it: the bar's own controls are drawn there, so one shade throughout is not a picture of
+    /// the bar. On an open iPhone Duo it can be the dark front screen's.
+    public static func blank(_ gray: [UInt8]) -> Bool {
+        guard let least = gray.min(), let most = gray.max() else { return true }
+        return Int(most) - Int(least) < sharp
+    }
+
     /// `found` is how many of the `named` pieces were on screen.
     public static func check(_ gaps: [FeelBarGap], found: Int, named: Int) -> FeelResult {
         var findings: [FeelFinding] = []

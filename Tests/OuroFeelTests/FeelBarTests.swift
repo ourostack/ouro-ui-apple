@@ -32,6 +32,12 @@ import Testing
         #expect(FeelBar.edges([255, 255, 0, 0], width: 2) == 0)
     }
 
+    /// An open iPhone Duo's dark front screen is no picture of the bar (Anyhoo run 52075673953).
+    @Test func aPictureOfOneShadeIsNoPictureOfTheBar() {
+        #expect(FeelBar.blank([0, 0, 3, 0]) && FeelBar.blank([255, 250, 255]) && FeelBar.blank([]))
+        #expect(!FeelBar.blank([255, 250, 40]))
+    }
+
     @Test func lettersInAGapFailAndACleanOnePasses() {
         let gap = FeelBar.gaps([piece("scrubber", x: 178, width: 392), piece("contents", x: 598, width: 132)])[0]
         func check(_ edges: Int?) -> FeelResult {

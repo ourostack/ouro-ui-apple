@@ -307,6 +307,8 @@ jobs:
           swift build --product ouro-reins-sample
           bin="$(swift build --show-bin-path)/ouro-reins-sample"
           "$bin" ls 'do openItem {"id":"flour"}' 'do toggleStocked' 'do goBack' > .build/reins-ok.ndjson
+          "$bin" --help | grep -q 'each argument is one whole request'
+          "$bin" do openItem '{"id":"flour"}' do toggleStocked > /dev/null
           printf 'ls\ndo nope\n{"id":3,"op":"do","action":"openItem","input":{"id":7}}\n' | "$bin" > .build/reins-refused.ndjson && status=0 || status=$?
           test "$status" -eq 2
           python3 -I - .build/reins-ok.ndjson .build/reins-refused.ndjson <<'PY'

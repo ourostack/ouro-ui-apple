@@ -46,41 +46,83 @@ public indirect enum ReinsSchema: Sendable, Hashable {
         }
     }
 
+    /// One thing wrong with an input, and what to change so it's accepted.
+    struct Finding: Equatable {
+        var problem: String
+        var fix: String
+    }
+
     /// What's wrong with `value`, one line per problem, each starting with its JSON path (`$` is the root).
     public func problems(in value: ReinsValue, at path: String = "$") -> [String] {
+        findings(in: value, at: path).map(\.problem)
+    }
+
+    /// ``problems(in:at:)``, each with its fix. A fix names the values an `enum` allows only when the problem doesn't.
+    func findings(in value: ReinsValue, at path: String = "$") -> [Finding] {
+        func wrong(_ what: String, _ fix: String) -> [Finding] { [Finding(problem: "\(path): \(what)", fix: fix)] }
         switch (self, value) {
         case (.underived(let reason), _):
-            return ["\(path): this action's input schema couldn't be derived (\(reason))"]
+            return wrong("this action's input schema couldn't be derived (\(reason))", "declare `static var reinsSchema` on this action's input type in the app; no input is accepted until then")
         case (.string, .string), (.number, .number), (.boolean, .bool):
             return []
         case (.formatted(let format), .string(let s)):
-            return Self.matches(s, format: format) ? [] : ["\(path): \"\(s)\" isn't a valid \(format) string"]
+            return Self.matches(s, format: format) ? [] : wrong("\"\(s)\" isn't a valid \(format) string", Self.set(path, to: expected))
         case (.integer, .number(let n)):
             // Whole and within the range a Double holds exactly, so a huge value is refused here, not in the decoder.
-            return n.rounded() == n && abs(n) <= 9_007_199_254_740_992 ? [] : ["\(path): expected an integer, got \(n)"]
+            return n.rounded() == n && abs(n) <= 9_007_199_254_740_992 ? [] : wrong("expected an integer, got \(n)", Self.set(path, to: expected))
         case (.map(let values), .object(let members)):
-            return members.keys.sorted().flatMap { values.problems(in: members[$0]!, at: "\(path).\($0)") }
+            return members.keys.sorted().flatMap { values.findings(in: members[$0]!, at: "\(path).\($0)") }
         case (.oneOf(let allowed), .string(let s)):
-            return allowed.contains(s) ? [] : ["\(path): \"\(s)\" isn't one of \(allowed.map { "\"\($0)\"" }.joined(separator: ", "))"]
+            if allowed.contains(s) { return [] }
+            return wrong("\"\(s)\" isn't one of \(Self.list(allowed))", Self.set(path, to: allowed.count > 1 ? "one of those \(allowed.count)" : expected))
         case (.array(let items), .array(let elements)):
-            return elements.enumerated().flatMap { items.problems(in: $0.element, at: "\(path)[\($0.offset)]") }
+            return elements.enumerated().flatMap { items.findings(in: $0.element, at: "\(path)[\($0.offset)]") }
         case (.object(let properties, let required), .object(let members)):
-            var found: [String] = []
+            var found: [Finding] = []
             for key in required.sorted() where members[key] == nil || members[key] == .null {
-                found.append("\(path).\(key): required, missing")
+                found.append(Finding(problem: "\(path).\(key): required, missing", fix: Self.set("\(path).\(key)", to: properties[key]?.expected ?? "a value")))
             }
             for key in members.keys.sorted() {
                 guard let schema = properties[key] else {
-                    found.append("\(path).\(key): not a property of this input (expected \(properties.keys.sorted().joined(separator: ", ")))")
+                    found.append(Finding(problem: "\(path).\(key): not a property of this input (expected \(properties.keys.sorted().joined(separator: ", ")))",
+                                         fix: "remove `\(Self.name("\(path).\(key)"))`"))
                     continue
                 }
-                if members[key] == .null, !required.contains(key) { continue }
-                found += schema.problems(in: members[key]!, at: "\(path).\(key)")
+                // An optional null is a value left out; a required one is already reported as missing.
+                if members[key] == .null { continue }
+                found += schema.findings(in: members[key]!, at: "\(path).\(key)")
             }
             return found
         default:
-            return ["\(path): expected \(expectedName), got \(value.typeName)"]
+            return wrong("expected \(expectedName), got \(value.typeName)", Self.set(path, to: expected))
         }
+    }
+
+    /// What to send, in words an agent can act on without reading the schema.
+    private var expected: String {
+        switch self {
+        case .oneOf(let allowed) where allowed.isEmpty: "a value from `ls`: none is valid right now"
+        case .oneOf(let allowed): allowed.count > 1 ? "one of \(Self.list(allowed))" : Self.list(allowed)
+        case .formatted("date-time"): "an ISO 8601 date and time, such as \"2026-01-31T18:00:00Z\""
+        case .formatted("uri"): "a URL"
+        case .formatted("uuid"): "a UUID"
+        case .integer: "a whole number"
+        case .boolean: "true or false"
+        case .object(let properties, let required):
+            required.isEmpty ? "an object" : "an object with " + required.sorted().map { key in
+                "`\(key)` (\(properties[key]?.expected ?? "a value"))"
+            }.joined(separator: " and ")
+        default: expectedName
+        }
+    }
+
+    private static func list(_ values: [String]) -> String { values.map { "\"\($0)\"" }.joined(separator: ", ") }
+
+    /// A path as an agent would say it: `$.items[0].id` is `items[0].id`.
+    private static func name(_ path: String) -> String { String(path.dropFirst(path.hasPrefix("$.") ? 2 : 1)) }
+
+    private static func set(_ path: String, to what: String) -> String {
+        path == "$" ? "send \(what) as the input" : "set `\(name(path))` to \(what)"
     }
 
     private var expectedName: String {

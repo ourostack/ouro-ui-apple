@@ -243,7 +243,8 @@ extension OuroFeel {
     }
 
     /// The parts of a status bar, its clock, battery and signal, each with its name, not the containers around them. The
-    /// unnamed ones are the empty spaces around the rest, kept only when none has a name: on the iPhone Duo's cover they reach up beside a sheet's round corner.
+    /// unnamed ones are the empty spaces around the rest, kept only when none has a name: on the iPhone Duo's
+    /// cover they reach up beside a sheet's round corner.
     static func eachPart(_ bar: any XCUIElementSnapshot, window: CGRect) -> [(name: String, frame: CGRect)] {
         var found: [(name: String, frame: CGRect)] = []
         func walk(_ node: any XCUIElementSnapshot) {

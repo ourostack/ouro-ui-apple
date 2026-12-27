@@ -13,6 +13,17 @@ struct SheetSidesPage: View {
                     Text("Edit the recipe").font(.headline)
                     Button { open = false } label: { Text("Save").frame(maxWidth: .infinity) }
                         .buttonStyle(.borderedProminent).accessibilityIdentifier("sides.save")
+                    // A wide photo cropped to a square, as in Spoonjoy's list of recipes: iOS reports its frame uncropped, off
+                    // the row's left side.
+                    Button { open = false } label: {
+                        HStack {
+                            Image(systemName: "photo").resizable().aspectRatio(2, contentMode: .fill).frame(width: 56, height: 56).clipped()
+                            Text("Lemon pasta")
+                            Spacer()
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(28)
                 .safeAreaPadding(.trailing, bug ? 76 : 0)

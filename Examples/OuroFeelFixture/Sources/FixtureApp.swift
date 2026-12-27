@@ -61,6 +61,7 @@ struct FixtureApp: App {
             case "unasked": UnaskedPage()
             case "sides": SheetSidesPage()
             case "wayout": SheetWayOutPage()
+            case "links": LinksPage()
             default: NavPage()
             }
         }

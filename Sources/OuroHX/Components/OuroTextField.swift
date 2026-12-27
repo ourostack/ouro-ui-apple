@@ -269,18 +269,18 @@ public struct OuroTextField: View {
         .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
         .frame(minHeight: OuroTextFieldMetrics.minimumHeight(size))
         .background {
-            if variant == .outline { shape.fill(Color(palette.surface)) }
+            if variant == .outline { shape.fill(Color(palette.surface)).allowsHitTesting(probeBack()) }
         }
         .overlay {
             if variant == .outline {
                 shape.strokeBorder(Color(edge), lineWidth: focused || invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth)
-                    .allowsHitTesting(false)
+                    .allowsHitTesting(probeRing())
             } else if focused {
                 shape.strokeBorder(Color(palette.focus), lineWidth: OuroTextFieldMetrics.edgeWidth * 2).padding(-4)
-                    .allowsHitTesting(false)
+                    .allowsHitTesting(probeRing())
             }
         }
-        .contentShape(shape)
+        .modifier(ProbeShape(shape: shape))
         .onTapGesture { focused = true }
         .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
     }

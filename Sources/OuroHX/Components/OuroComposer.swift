@@ -198,14 +198,14 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
         }
         .padding(.horizontal, OuroComposerMetrics.padding)
         .padding(.vertical, OuroComposerMetrics.verticalPadding)
-        .background(Color(palette.surface), in: shape)
+        .background { shape.fill(Color(palette.surface)).allowsHitTesting(probeBack()) }
         .overlay {
             // A frame is only drawn. On macOS 15 and 26 it otherwise takes a click at the exact middle of the box, as well as
             // on its line, and the field under it never gets the focus (#606).
             shape.strokeBorder(Color(focused ? palette.ring : palette.frame), lineWidth: focused ? 2 : 1)
-                .allowsHitTesting(false)
+                .allowsHitTesting(probeRing())
         }
-        .contentShape(shape)
+        .modifier(ProbeShape(shape: shape))
         .onTapGesture { focused = true }
         .ouroHaptic(.turned, trigger: sent)
         .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
@@ -254,3 +254,17 @@ extension OuroComposer where Actions == EmptyView, Attachments == EmptyView {
         self.init(label, text: text, placeholder: placeholder, sendOn: sendOn, sendDisabledReason: sendDisabledReason, isResponding: isResponding, onStop: onStop, onSend: onSend) { EmptyView() } attachments: { EmptyView() }
     }
 }
+
+/// Probe only.
+struct ProbeShape<S: Shape>: ViewModifier {
+    let shape: S
+    func body(content: Content) -> some View {
+        switch UserDefaults.standard.string(forKey: "pShape") {
+        case "rect": content.contentShape(Rectangle())
+        case "none": content
+        default: content.contentShape(shape)
+        }
+    }
+}
+func probeRing() -> Bool { UserDefaults.standard.string(forKey: "pRing") == "on" }
+func probeBack() -> Bool { UserDefaults.standard.string(forKey: "pBack") != "off" }

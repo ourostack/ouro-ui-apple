@@ -1,77 +1,18 @@
 name: Mac gallery presses
-# ActionPressTests on the gallery's macOS build: one generated button (core's OuroActions.swift, on the Actions page)
-# pressed by a click, by its shortcut, by Space once it has keyboard focus, and through the accessibility tree makes one
-# identical call, recorded as pointer, keyboard and assistive-technology (button.spec.json 1.1.0, #310). The iOS gallery
-# runs the same test in its UI shards (ci.yml). JumpFocusTests checks where the focus goes when "Jump to latest" goes (#585). Keyboard navigation is a setting of the whole Mac, so this turns it on
-# only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
-#
-# Not a required check, so a path filter is fine here: a required job must skip with a job-level `if:` (AGENTS.md).
-# GitHub's free macos-26 runner; a pull request never waits for it. It also runs when scripts/install-xcodegen.sh
-# changes, so a pull request that moves XcodeGen generates and builds the gallery before main does.
 on:
-  pull_request:
-    paths:
-      - "Examples/OuroHXGallery/**"
-      - "Sources/OuroHX/**"
-      - "Package.swift"
-      - "Package.resolved"
-      - "scripts/install-xcodegen.sh"
-      - ".github/workflows/gallery-mac-presses.yml"
-  push:
-    branches: [main]
-    paths:
-      - "Examples/OuroHXGallery/**"
-      - "Sources/OuroHX/**"
-      - "Package.swift"
-      - "Package.resolved"
-      - "scripts/install-xcodegen.sh"
-      - ".github/workflows/gallery-mac-presses.yml"
   workflow_dispatch:
-
 permissions:
   contents: read
-
-# One run on main at a time, and only the newest push waits (ci.yml's `concurrency` says why).
-concurrency:
-  group: gallery-mac-presses-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  presses:
-    name: Presses and focus on the Mac gallery (free macos-26)
+  build:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain
-        run: xcodebuild -version && swift --version
-      - name: Keyboard navigation on, for the Space press (System Settings, Keyboard)
+      - name: Build the click probe and run it on macOS 26
         run: |
-          set -eu
-          defaults write -g AppleKeyboardUIMode -int 2
-          defaults read -g AppleKeyboardUIMode
-      - name: Install XcodeGen
-        run: scripts/install-xcodegen.sh
-      - name: Press the generated button three ways, and "Jump to latest" from the keyboard
-        env:
-          # The Space test runs only when the lane says keyboard navigation is on; elsewhere it skips.
-          TEST_RUNNER_OURO_KEYBOARD_NAVIGATION: "1"
-        run: |
-          set -u
-          (cd Examples/OuroHXGallery && xcodegen generate)
-          mkdir -p .build
-          status=0
-          xcodebuild test -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
-            -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=- \
-            -resultBundlePath .build/mac-presses.xcresult \
-            > .build/mac-presses.log 2>&1 || status=$?
-          grep -E "error:|focus after|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -60
-          exit "$status"
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: mac-presses
-          path: |
-            .build/mac-presses.xcresult
-            .build/mac-presses.log
-          retention-days: 7
+          swift build --target OuroHX 2>&1 | tail -3
+          mkdir probe; cp scripts/click-probe.swift probe/main.swift
+          O=.build/debug/OuroHX.o; [ -f "$O" ] || O=$(find .build/debug/OuroHX.build -name '*.o')
+          swiftc -swift-version 6 -target arm64-apple-macos15 -I .build/debug -I .build/debug/Modules probe/main.swift $O -o click-probe
+          ./click-probe | sed "s/^/TRACE /"

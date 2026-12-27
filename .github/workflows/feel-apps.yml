@@ -1,0 +1,40 @@
+name: "Probe: wrapped buttons in an app on the released package, #496 (throwaway)"
+on:
+  push: { branches: ["probe/released-corners"] }
+permissions: { contents: read }
+jobs:
+  corners:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/select-xcode.sh 26.0
+      - run: scripts/install-xcodegen.sh
+      - run: python3 -I scripts/ci-simulator.py start corners
+      - name: Build it on each release
+        run: |
+          set -eo pipefail
+          for v in 1.22.0 1.23.0; do
+            cp -R Probe496 "$RUNNER_TEMP/$v"
+            cd "$RUNNER_TEMP/$v"
+            sed -i '' "s/VERSION/$v/" project.yml
+            xcodegen generate -q
+            xcodebuild build -project Corners.xcodeproj -scheme Corners -destination "generic/platform=iOS Simulator" -derivedDataPath dd > build.log 2>&1 || { tail -60 build.log; exit 1; }
+            grep "OuroUIApple: " build.log | tail -1
+            cd - >/dev/null
+          done
+      - run: python3 -I scripts/ci-simulator.py wait corners 300 --no-first-boot-jobs
+      - name: Open each and take its picture
+        run: |
+          set -eo pipefail
+          mkdir -p shots
+          for v in 1.22.0 1.23.0; do
+            xcrun simctl install "$UDID" "$(find "$RUNNER_TEMP/$v/dd/Build/Products" -maxdepth 2 -name Corners.app)"
+            xcrun simctl launch "$UDID" bot.ouro.probe.corners
+            sleep 20
+            xcrun simctl io "$UDID" screenshot "shots/$v.png"
+            xcrun simctl terminate "$UDID" bot.ouro.probe.corners
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }

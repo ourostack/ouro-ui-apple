@@ -1,0 +1,23 @@
+name: Corners
+options:
+  bundleIdPrefix: bot.ouro.probe
+  deploymentTarget: { iOS: "18.0" }
+packages:
+  OuroUIApple:
+    url: https://github.com/ourostack/ouro-ui-apple
+    exactVersion: VERSION
+targets:
+  Corners:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: OuroUIApple
+        product: OuroHX
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.probe.corners
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        SWIFT_VERSION: "6.0"
+        CODE_SIGNING_ALLOWED: "NO"

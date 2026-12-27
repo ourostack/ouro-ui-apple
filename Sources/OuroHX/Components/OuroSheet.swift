@@ -90,6 +90,29 @@ public enum OuroSheetMetrics {
         return !occlusions.contains { $0.minY < height && $0.maxY > 0 }
     }
 
+    /// What a sheet's sides are judged from: its height, where its bottom is in the window, whether the clock reaches it, and ``evensSides(_:height:occlusions:)``.
+    struct Sides: Equatable, Sendable {
+        var height: CGFloat, bottom: CGFloat, clock: Bool, even: Bool
+
+        init(_ insets: EdgeInsets, height: CGFloat, bottom: CGFloat, occlusions: [CGRect]?) {
+            self.height = height.rounded()
+            self.bottom = bottom.rounded()
+            even = OuroSheetMetrics.evensSides(insets, height: height, occlusions: occlusions)
+            clock = !even && occlusions != nil && insets.leading != insets.trailing
+        }
+
+        /// Whether the sheet lays out to both edges now. iOS tells it about the clock only while the two touch, so a sheet
+        /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched. Sliding
+        /// keeps that height and takes the sheet past the bottom of its window. A sheet the keyboard had lifted keeps its
+        /// height too, but comes back to rest inside the window, clear of the clock, and is even from then on. `window` is the
+        /// window's height; nil when the sheet has none.
+        func evens(besideClock: inout CGFloat?, window: CGFloat?) -> Bool {
+            let leaving = window.map { bottom > $0 + 1 } ?? true
+            if clock { besideClock = height } else if !leaving { besideClock = nil }
+            return even && besideClock != height
+        }
+    }
+
     /// The widest a sheet is on a book's page, in points; a wider page keeps it centred.
     public static let bookMaxWidth: CGFloat = 560
     /// The corner radius of a sheet on a book's page, in points (a continuous corner).

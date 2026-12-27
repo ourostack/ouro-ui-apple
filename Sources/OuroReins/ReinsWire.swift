@@ -15,6 +15,9 @@ public import OuroAX
 /// Each reply is one line of JSON with sorted keys: `{"id":…,"ok":true,"screen":{…}}`, or with `"ok":false` and an
 /// `"error"` in Ouro AX's problem shape. `id` is echoed when the request had one. A blank line or one starting with `#`
 /// gets no reply.
+///
+/// One reply is shorter: on a command line, a `do` that worked with another request after it gives `action_names`, the
+/// actions' names, instead of `actions`, because the agent has already chosen what comes next (``ReinsCommandLine``).
 public enum ReinsWire {
     /// Handles one request line; nil for a blank or comment line.
     @MainActor
@@ -22,21 +25,40 @@ public enum ReinsWire {
         await respond(line, session: session).map(encode)
     }
 
-    /// What `help` answers: the protocol in a few lines, so an agent that finds the socket can learn it from the socket.
+    /// As ``handle(_:session:)``, for the `number`th request of a connection, which a broken one is named by.
+    @MainActor
+    static func handle(_ line: String, number: Int, session: ReinsSession) async -> String? {
+        await respond(line, number: number, session: session).map(encode)
+    }
+
+    /// What `help` answers: the protocol in a few lines, so an agent that finds the socket or the tool can learn it there.
     public static let help: [String] = [
+        #"command line: each argument is one whole request, in quotes: ls 'do openRecipe {"id":"r1"}' ls (with none, requests are read from stdin, one a line)"#,
+        "command line: every run starts the app afresh, so send all the steps of a sequence in one run",
         "ls: the focused screen: focus, path, state, context (ancestor states) and actions (with input JSON Schema)",
         "do <action> [json]: run an action on the focused screen; refused with the valid actions when it isn't offered",
         #"JSON form: {"id":1,"op":"ls"} or {"id":2,"op":"do","action":"<name>","input":{...}}; id is echoed"#,
-        "every reply is one JSON line: {ok, screen} or {ok:false, error:{code,exit,thing,problem,fix,message}, screen}",
+        "every reply is one JSON line: {ok, screen} or {ok:false, error:{code,exit,thing,problem,fix,message}, screen}; screen is the one after the request, so no ls is needed to see it",
+        "command line, given arguments: a do that worked and isn't the last request gives screen.action_names (names only) instead of screen.actions; put an ls after it when you need those actions' inputs",
+        "help, --help or -h: this",
+        "exit codes: 0 every request succeeded, 2 one was refused, 1 an action failed, 3 something tried to reach the network",
         "error codes: action-unavailable, input-invalid, input-unexpected, action-failed, bad-request",
     ]
 
-    @MainActor
-    static func respond(_ line: String, session: ReinsSession) async -> Response? {
+    /// Whether `line` gets a reply: it isn't blank and isn't a `#` comment.
+    static func isRequest(_ line: String) -> Bool {
         let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty || text.hasPrefix("#") { return nil }
+        return !text.isEmpty && !text.hasPrefix("#")
+    }
+
+    /// `anotherFollows` says that the sender has already sent a request after this one, so a `do` that works only names
+    /// the actions (docs/decisions/2026-12-27-reins-shorter-replies.md).
+    @MainActor
+    static func respond(_ line: String, number: Int? = nil, anotherFollows: Bool = false, session: ReinsSession) async -> Response? {
+        guard isRequest(line) else { return nil }
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
         let request: Request
-        switch parse(text) {
+        switch parse(text, number: number) {
         case .success(let parsed): request = parsed
         case .failure(let failure):
             return Response(id: failure.id, ok: false, error: failure.problem, screen: session.ls())
@@ -48,7 +70,7 @@ public enum ReinsWire {
             return Response(id: request.id, ok: true, error: nil, screen: session.ls(), help: help)
         case .do(let action, let input):
             let reply = await session.perform(action, input: input)
-            return Response(id: request.id, ok: reply.ok, error: reply.error, screen: reply.screen)
+            return Response(id: request.id, ok: reply.ok, error: reply.error, screen: reply.screen, namesActionsOnly: reply.ok && anotherFollows)
         }
     }
 
@@ -59,8 +81,11 @@ public enum ReinsWire {
         session: ReinsSession,
         write: (String) -> Void
     ) async throws where Lines.Element == String {
+        var number = 1
         for try await line in lines {
-            if let reply = await handle(line, session: session) { write(reply) }
+            guard let response = await respond(line, number: number, session: session) else { continue }
+            number += 1
+            write(encode(response))
         }
     }
 
@@ -76,6 +101,26 @@ public enum ReinsWire {
         var error: OuroAX.Problem?
         var screen: ReinsScreen
         var help: [String]? = nil
+        /// Gives the screen's actions as `action_names`, their names, instead of `actions`.
+        var namesActionsOnly = false
+
+        private enum CodingKeys: String, CodingKey { case id, ok, error, screen, help }
+        private enum ScreenKeys: String, CodingKey { case focus, path, state, context, actionNames = "action_names" }
+
+        func encode(to encoder: any Encoder) throws {
+            var reply = encoder.container(keyedBy: CodingKeys.self)
+            try reply.encodeIfPresent(id, forKey: .id)
+            try reply.encode(ok, forKey: .ok)
+            try reply.encodeIfPresent(error, forKey: .error)
+            try reply.encodeIfPresent(help, forKey: .help)
+            guard namesActionsOnly else { return try reply.encode(screen, forKey: .screen) }
+            var short = reply.nestedContainer(keyedBy: ScreenKeys.self, forKey: .screen)
+            try short.encode(screen.focus, forKey: .focus)
+            try short.encode(screen.path, forKey: .path)
+            try short.encode(screen.state, forKey: .state)
+            try short.encode(screen.context, forKey: .context)
+            try short.encode(screen.actionNames, forKey: .actionNames)
+        }
     }
 
     struct ParseFailure: Error {
@@ -83,10 +128,32 @@ public enum ReinsWire {
         var problem: OuroAX.Problem
     }
 
-    static func parse(_ text: String) -> Result<Request, ParseFailure> {
+    /// Where JSON stopped making sense, such as `reading stopped at character 3, at "nope"`.
+    static func whereReadingStopped(_ error: any Error, in text: String) -> String {
+        let key = "NSJSONSerializationErrorIndex"
+        // JSONDecoder gives an index for every break but one: text that ends too soon.
+        if case DecodingError.dataCorrupted(let context) = error, let cause = context.underlyingError as NSError?, cause.userInfo[key] == nil {
+            return "it ends before the JSON does"
+        }
+        // Its index is one late at a key without quotes, and it gives none for a bad number or escape, so the place comes
+        // from JSONSerialization, in bytes.
+        var stopped: Int?
+        do { _ = try JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed) } catch {
+            stopped = (error as NSError).userInfo[key] as? Int
+        }
+        guard let index = stopped, index < text.utf8.count else { return "it couldn't be read" }
+        let before = String(decoding: text.utf8.prefix(index), as: UTF8.self)
+        return "reading stopped at character \(before.count + 1), at `\(text.dropFirst(before.count).prefix(20))`"
+    }
+
+    static func parse(_ text: String, number: Int? = nil) -> Result<Request, ParseFailure> {
+        func bad(_ problem: String, id: ReinsValue? = nil) -> Result<Request, ParseFailure> {
+            .failure(ParseFailure(id: id, problem: ReinsProblem.badRequest(problem, number: number)))
+        }
         if text.hasPrefix("{") {
-            guard let value = try? ReinsValue(json: text) else {
-                return .failure(ParseFailure(problem: ReinsProblem.badRequest("the line starts with { but isn't JSON")))
+            let value: ReinsValue
+            do { value = try ReinsValue(json: text) } catch {
+                return bad("it starts with { but isn't JSON: \(whereReadingStopped(error, in: text))")
             }
             switch value["op"]?.stringValue {
             case "ls":
@@ -95,27 +162,28 @@ public enum ReinsWire {
                 return .success(Request(id: value["id"], op: .help))
             case "do":
                 guard let action = value["action"]?.stringValue, !action.isEmpty else {
-                    return .failure(ParseFailure(id: value["id"], problem: ReinsProblem.badRequest("a do request needs an \"action\" string")))
+                    return bad("a do request needs an \"action\" string", id: value["id"])
                 }
                 return .success(Request(id: value["id"], op: .do(action, value["input"])))
             default:
-                return .failure(ParseFailure(id: value["id"], problem: ReinsProblem.badRequest("\"op\" must be \"ls\", \"do\" or \"help\"")))
+                return bad("\"op\" must be \"ls\", \"do\" or \"help\"", id: value["id"])
             }
         }
         let parts = text.split(separator: " ", maxSplits: 2, omittingEmptySubsequences: true).map(String.init)
         switch parts.first {
         case "ls" where parts.count == 1:
             return .success(Request(id: nil, op: .ls))
-        case "help" where parts.count == 1:
+        case "help" where parts.count == 1, "--help" where parts.count == 1, "-h" where parts.count == 1:
             return .success(Request(id: nil, op: .help))
         case "do" where parts.count >= 2:
             guard parts.count == 3 else { return .success(Request(id: nil, op: .do(parts[1], nil))) }
-            guard let input = try? ReinsValue(json: parts[2]) else {
-                return .failure(ParseFailure(problem: ReinsProblem.badRequest("the input after `do \(parts[1])` isn't JSON: \(parts[2])")))
+            do {
+                return .success(Request(id: nil, op: .do(parts[1], try ReinsValue(json: parts[2]))))
+            } catch {
+                return bad("the input after `do \(parts[1])` isn't JSON: \(whereReadingStopped(error, in: parts[2]))")
             }
-            return .success(Request(id: nil, op: .do(parts[1], input)))
         default:
-            return .failure(ParseFailure(problem: ReinsProblem.badRequest("unknown request `\(text)`")))
+            return bad("unknown request `\(text)`")
         }
     }
 
@@ -167,9 +235,11 @@ public enum ReinsWire {
 /// }
 /// ```
 ///
-/// With arguments, each one is a request line (`spoonjoy-reins ls 'do openRecipe {"id":"r1"}' ls`). Without, it reads
-/// requests from stdin until it ends. It exits 0 when every request succeeded, 2 when one was refused, and 1 when an
-/// action failed, so a script can tell the two apart. With `blockNetwork` (the default) it runs under
+/// With arguments, each one is a request line (`spoonjoy-reins ls 'do openRecipe {"id":"r1"}' ls`); a `do` left unquoted
+/// (`do openRecipe '{"id":"r1"}'`) is read as one request too. Without, it reads requests from stdin until it ends, and
+/// says how it works on stderr when there were none. Given arguments, a `do` that worked and isn't the last request
+/// answers with the actions' names only (`action_names`); an `ls`, a refusal and the last reply give `actions` whole. `--help` or `-h` prints the help and starts nothing. It exits 0
+/// when every request succeeded, 2 when one was refused, and 1 when an action failed, so a script can tell the two apart. With `blockNetwork` (the default) it runs under
 /// ``ReinsNetworkGuard`` and exits 3, listing the requests on stderr, when anything tried to reach the network. Build
 /// the session inside `makeSession`, so the guard is already up when the app's stores and sessions are made.
 public enum ReinsCommandLine {
@@ -180,6 +250,7 @@ public enum ReinsCommandLine {
         settle: Duration = .zero,
         _ makeSession: @MainActor () async throws -> ReinsSession
     ) async -> Never {
+        if asksForHelp(arguments) { printHelp() }
         let guardrail = blockNetwork ? await ReinsNetworkGuard.begin() : nil
         let session: ReinsSession
         do {
@@ -202,16 +273,43 @@ public enum ReinsCommandLine {
     /// Serves `session` with no network guard; prefer ``run(arguments:blockNetwork:settle:_:)``.
     @MainActor
     public static func run(_ session: ReinsSession, arguments: [String] = Array(CommandLine.arguments.dropFirst())) async -> Never {
+        if asksForHelp(arguments) { printHelp() }
         exit(await serve(session, arguments: arguments))
     }
 
+    static func asksForHelp(_ arguments: [String]) -> Bool { arguments.contains { $0 == "--help" || $0 == "-h" } }
+
+    private static func printHelp() -> Never {
+        print(ReinsWire.help.joined(separator: "\n"))
+        exit(0)
+    }
+
+    /// The request lines in `arguments`. A lone `do` is no request, so it takes the action after it, and the input after
+    /// that when there is one: JSON that isn't a request of its own.
+    static func requests(from arguments: [String]) -> [String] {
+        var lines: [String] = [], rest = arguments[...]
+        while let first = rest.popFirst() {
+            var line = first
+            if first == "do", let action = rest.popFirst() {
+                line += " " + action
+                if !action.contains(" "), let input = rest.first, input.hasPrefix("{"),
+                   !["ls", "do", "help"].contains((try? ReinsValue(json: input))?["op"]?.stringValue) {
+                    line += " " + input
+                    rest.removeFirst()
+                }
+            }
+            lines.append(line)
+        }
+        return lines
+    }
+
     @MainActor
-    static func serve(_ session: ReinsSession, arguments: [String]) async -> Int32 {
-        var worst: Int32 = 0
-        func run(_ line: String) async {
-            guard let response = await ReinsWire.respond(line, session: session) else { return }
-            print(ReinsWire.encode(response))
-            fflush(stdout)
+    static func serve(_ session: ReinsSession, arguments: [String], write: (String) -> Void = { print($0); fflush(stdout) }) async -> Int32 {
+        var worst: Int32 = 0, number = 1
+        func run(_ line: String, anotherFollows: Bool = false) async {
+            guard let response = await ReinsWire.respond(line, number: number, anotherFollows: anotherFollows, session: session) else { return }
+            number += 1
+            write(ReinsWire.encode(response))
             if let error = response.error { worst = worst == 1 ? 1 : (error.exit == 1 ? 1 : 2) }
         }
         if arguments.isEmpty {
@@ -221,8 +319,12 @@ public enum ReinsCommandLine {
                 FileHandle.standardError.write(Data("reins: reading stdin failed: \(error)\n".utf8))
                 exit(1)
             }
+            if number == 1 {
+                FileHandle.standardError.write(Data("reins: no requests on stdin\n\(ReinsWire.help.joined(separator: "\n"))\n".utf8))
+            }
         } else {
-            for line in arguments { await run(line) }
+            let lines = requests(from: arguments).filter(ReinsWire.isRequest)
+            for (index, line) in lines.enumerated() { await run(line, anotherFollows: index < lines.count - 1) }
         }
         return worst
     }

@@ -39,6 +39,7 @@ on:
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
       test-environment: { description: "Lines of NAME=value the tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret: a caller's secrets do not reach here.", type: string, default: "" }
       after: { description: "Shell, run in the app's checkout after the tests whether they passed or not, with UDID (the Duo), HUB (ouro-devicehub) and DUO_DIR (the request folder, with shots/) set: take the store's pictures, or check what the tests left.", type: string, default: "" }
+      keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed, and the push daemon with them: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
       variable: { description: "The environment variable the tests read the request folder from, as given to OuroDuoHinge(variable:).", type: string, default: "OURO_DUO_POSTURE_DIR" }
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
       app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
@@ -141,7 +142,9 @@ jobs:
       - name: The iPhone Duo finished booting
         timeout-minutes: 24
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py wait ouro-duo-tour 240
+        env:
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
+        run: python3 -I scripts/ci-simulator.py wait ouro-duo-tour 240 --no-first-boot-jobs
       - name: Open Device Hub
         run: |
           set -eu
@@ -190,7 +193,14 @@ jobs:
             -destination "id=$UDID" -derivedDataPath "$DERIVED" "$@" -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" || status=$?
           kill "$serve" 2>/dev/null || true
-          grep -E "error|failed|passed|skipped|Executed|TEST" "$RUNNER_TEMP/duo-out/test.log" | tail -60
+          # The tests' own lines, and a failed test's last steps. Xcode's lines say "error" too, and once pushed the first
+          # failure off the end (#526).
+          awk '
+            /^ *t = +[0-9.]+s/ { steps[n++ % 8] = $0; next }
+            /^Test Case .* failed/ { for (i = n > 8 ? n - 8 : 0; i < n; i++) print steps[i % 8] }
+            /^Test Case / { n = 0 }
+            /\.swift:[0-9]+: error:|^  - |^Test Case .* (passed|failed|skipped)|Executed [0-9]+ test|\*\* TEST|xcodebuild: error|Restarting after/
+          ' "$RUNNER_TEMP/duo-out/test.log" | tail -200
           echo "Device Hub driver:"; tail -20 "$RUNNER_TEMP/duo-out/devicehub.log"
           shots="$(find "$DUO_DIR/shots" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
           # A skip means the request folder never reached the test, so nothing was folded: that fails here.

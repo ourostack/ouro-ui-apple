@@ -1158,6 +1158,14 @@ final class FeelCatchesTests: XCTestCase {
         both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
     }
 
+    /// A page stays until you close it, when an answer is picked on it.
+    func testAPageStaysOpen() {
+        both("stays") { app, feel in
+            app.buttons["stays.open"].tap()
+            return (feel.staysOpen(afterPicking: app.buttons["stays.Smooth"], with: app.buttons["stays.done"]), nil)
+        }
+    }
+
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in

@@ -67,6 +67,13 @@
           ],
           "good" : "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
           "name" : "a sheet shows a way out"
+        },
+        {
+          "calls" : [
+            "feel.staysOpen(afterPicking:with:for:)"
+          ],
+          "good" : "Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it.",
+          "name" : "a page stays until you close it"
         }
       ],
       "id" : "intent",

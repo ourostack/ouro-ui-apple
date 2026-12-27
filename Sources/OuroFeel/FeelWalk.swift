@@ -78,8 +78,10 @@ public struct FeelOverlay {
     /// Opens with a tap on the button labelled or identified `button`.
     public static func button(_ button: String, overlay: String, pick: String? = nil) -> FeelOverlay {
         FeelOverlay(button, overlay: overlay, pick: pick) { app in
-            let b = app.buttons.keyed(button)
-            if b.waitForExistence(timeout: 5) { OuroFeel(app).tap(b) }
+            // Found again at each look: as a menu closes, its button is gone for a moment, and `keyed` would settle on a
+            // label that never comes.
+            let feel = OuroFeel(app)
+            if feel.wait(5, until: { app.buttons.keyed(button).exists }) { feel.tap(app.buttons.keyed(button)) }
         }
     }
 }
@@ -1032,9 +1034,8 @@ extension OuroFeel {
                 if !(shown() || { overlay.open(app); return wait(timeout, until: shown) }()) {
                     pickDismisses = false  // it would not open again, so the pick was never tried
                 } else {
-                    let item = element(pick)
-                    if item.waitForExistence(timeout: timeout) {
-                        tap(item)
+                    if wait(timeout, until: { element(pick).exists }) {
+                        tap(element(pick))
                         pickDismisses = wait(leaving) { !shown() }
                     } else {
                         pickDismisses = false

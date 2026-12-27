@@ -200,7 +200,10 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
         .padding(.vertical, OuroComposerMetrics.verticalPadding)
         .background(Color(palette.surface), in: shape)
         .overlay {
+            // A frame is only drawn. On macOS 15 and 26 it otherwise takes a click at the exact middle of the box, as well as
+            // on its line, and the field under it never gets the focus (#606).
             shape.strokeBorder(Color(focused ? palette.ring : palette.frame), lineWidth: focused ? 2 : 1)
+                .allowsHitTesting(false)
         }
         .contentShape(shape)
         .onTapGesture { focused = true }

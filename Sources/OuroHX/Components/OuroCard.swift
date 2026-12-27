@@ -209,7 +209,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
         .modifier(OuroCardMediaClip(shape: shape, clips: variant == .outline && media != nil))
         .overlay {
             if let border = palette.border {
-                shape.strokeBorder(Color(border), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast))
+                shape.strokeBorder(Color(border), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
         }
         .contentShape(shape)

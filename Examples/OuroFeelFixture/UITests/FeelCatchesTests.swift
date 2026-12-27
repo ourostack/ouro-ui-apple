@@ -1169,8 +1169,8 @@ final class FeelCatchesTests: XCTestCase {
             XCTAssertEqual(result?.measures["pages"], 1, "the page was not judged: \(result?.text ?? "look() didn't check it")")
             return (result ?? feel.opensOnWholeLines(), nil)
         }
-        both("opens", judged)
-        for kind in ["row", "more", "lazy"] { both("opens", ["-kind", kind], builds: [false], judged) }
+        both("opens") { judged($0, $1) }
+        for kind in ["row", "more", "lazy"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
     /// A sheet sits even, and one look at a screen with a sheet open checks it.

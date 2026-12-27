@@ -208,7 +208,7 @@ phone() {
   what="$1"; want="$2"; echo "$3" > "$work/exit1"; printf '%b' "$4" > "$work/go1"; echo "$5" > "$work/exit2"; printf '%b' "$6" > "$work/go2"
   echo 0 > "$work/goes"; : > "$work/env"; rm -rf "$work/feel"
   if (cd "$work" && PATH="$work/bin:$PATH" RUNNER_TEMP="$work" PRODUCTS="$work/products" ONLY_TESTING="" APP_NAME=App UDID=U OURO_SIM_DEVICE=Phone \
-    OURO_REQUEUED="${requeued:-0}" FEEL_SECONDS="${seconds:-2220}" OURO_QUIET_WATCH_NAP=1 GITHUB_ENV="$work/env" GITHUB_STEP_SUMMARY=/dev/null bash step.sh > "$work/said" 2>&1); then
+    PAGES_ONLY="${pages:-}" OURO_REQUEUED="${requeued:-0}" FEEL_SECONDS="${seconds:-2220}" OURO_QUIET_WATCH_NAP=1 GITHUB_ENV="$work/env" GITHUB_STEP_SUMMARY=/dev/null bash step.sh > "$work/said" 2>&1); then
     if grep -q OURO_BROKEN_RUNNER=1 "$work/env"; then got=fresh; else got=pass; fi
   else got=fail; fi
   if [ "$got" = "$want" ]; then echo "ok: $what"; else echo "FAIL: $what (wanted $want, got $got)"; cat "$work/said"; failures=$((failures + 1)); fi
@@ -235,4 +235,10 @@ phone "the second go finds jank, then runs out of time" fail 65 "$stalled" 124 "
 phone "the first go runs out of time" fresh 124 "${six}Executed 6 tests, with 0 failures\n$cut" 0 ""
 goes 1 "it gets no second go on the same runner"
 phone "a selector that matches nothing" fail 0 "Executed 0 tests, with 0 failures\n" 0 ""
+# A job that only saves an app's pages is no check, so nothing makes it red (#578).
+pages=1; requeued=1; seconds=343; phone "saving pages, a stall on the fresh runner too" fresh 65 "$stalled" 0 ""; requeued=0; seconds=2220
+phone "saving pages, a page that can't be opened" pass 65 "$E\nExecuted 1 test, with 1 failure\n" 0 ""
+if [ ! -e "$work/feel/whole" ]; then echo "ok: its pages are marked as perhaps not all"; else echo "FAIL: its pages are marked as perhaps not all"; failures=$((failures + 1)); fi
+phone "saving every page" pass 0 "${six}Executed 6 tests, with 0 failures\n" 0 ""
+if [ -e "$work/feel/whole" ]; then echo "ok: its pages are whole"; else echo "FAIL: its pages are whole"; failures=$((failures + 1)); fi
 test "$failures" -eq 0

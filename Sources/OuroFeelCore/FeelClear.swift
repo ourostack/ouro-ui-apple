@@ -156,12 +156,12 @@ public enum FeelClear {
                                  findings: findings)
     }
 
-    /// The clock, battery and signal where they are drawn. iOS draws them at the top whichever way the device is held, and
-    /// SpringBoard can report them half a turn round: on an iPhone Duo open and taller than wide, at the bottom left while
-    /// they are drawn at the top right (iOS 27.1, run 52054478938). Parts in the window's lower half are turned back.
-    public static func rightWayUp(_ parts: [CGRect], in window: CGRect) -> [CGRect] {
-        guard parts.reduce(CGRect.null, { $0.union($1) }).midY > window.midY else { return parts }
-        return parts.map { CGRect(x: window.minX + window.maxX - $0.maxX, y: window.minY + window.maxY - $0.maxY, width: $0.width, height: $0.height) }
+    /// The clock, battery and signal where they are drawn, which is in the upper half of the screen. SpringBoard can report
+    /// them half a turn round: on an iPhone Duo open and taller than wide, at the bottom left while they are drawn at the
+    /// top right (iOS 27.1, run 52054478938). Parts in the lower half of `bar`, the status bar's own frame, are turned back.
+    public static func rightWayUp(_ parts: [CGRect], in bar: CGRect) -> [CGRect] {
+        guard parts.reduce(CGRect.null, { $0.union($1) }).midY > bar.midY else { return parts }
+        return parts.map { CGRect(x: bar.minX + bar.maxX - $0.maxX, y: bar.minY + bar.maxY - $0.maxY, width: $0.width, height: $0.height) }
     }
 
     /// Whether an item's frame only reaches under the clock's column, with nothing of the item drawn there: a list's row
@@ -259,10 +259,11 @@ public enum FeelClear {
     static let oneLine: CGFloat = 28
 
     /// The battery's ring and the signal dots below it, which iOS draws around the symbol under the clock where the clock
-    /// is a column, and gives no name: 41 pt across on the iPhone Duo's cover (Anyhoo run 51725096113, iOS 27.2).
+    /// is a column, or to its right where it is a row, and gives no name: 41 pt across on the iPhone Duo's cover (Anyhoo run
+    /// 51725096113, iOS 27.2) and on its inner screen held tall (run 52054478938, iOS 27.1).
     static func batteryRing(_ parts: [CGRect], in status: CGRect) -> CGRect? {
-        let down = parts.sorted { $0.minY < $1.minY }
-        guard status.height > status.width, down.count > 1 else { return nil }
+        let down = parts.sorted { status.height > status.width ? $0.minY < $1.minY : $0.minX < $1.minX }
+        guard down.count > 1 else { return nil }
         return CGRect(x: down[1].midX, y: down[1].midY, width: 0, height: 0).insetBy(dx: -22, dy: -22)
     }
 
@@ -301,9 +302,11 @@ public enum FeelClear {
     }
 
     /// Whether the piece runs across the window, alone or as one of a row of floating controls that together do, such as
-    /// a search field with its Close beside it. A lone button, or two at opposite edges, is no bar.
+    /// a search field with its Close beside it. A lone button, or two at opposite edges, is no bar. A clock and battery in a
+    /// row at the top are, however narrow: what scrolls passes under them and comes out, as under an iPhone's.
     static func spans(_ piece: FeelChrome, with pieces: [FeelChrome], _ window: CGRect) -> Bool {
         if piece.spans(window) { return true }
+        if piece.kind == .status, piece.key != FeelChrome.windowControls, piece.frame.width > piece.frame.height { return true }
         guard piece.kind == .floating else { return false }
         var row = piece.frame
         var others = pieces.filter { $0.kind == .floating && abs($0.frame.midY - piece.frame.midY) <= piece.frame.height / 4 }

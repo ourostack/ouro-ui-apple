@@ -234,7 +234,7 @@ extension OuroFeel {
                 guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
                 else { others = true; continue }
                 if frame.height < window.height * 0.2 { return (.at(frame), each) }
-                let upright = FeelClear.rightWayUp(each.map(\.frame), in: window)
+                let upright = FeelClear.rightWayUp(each.map(\.frame), in: frame)
                 return (.at(upright.reduce(CGRect.null) { $0.union($1) }), zip(each, upright).map { ($0.name, $1) })
             }
         }
@@ -242,8 +242,8 @@ extension OuroFeel {
         return (others && window.height >= window.width ? .unread : .hidden, [])
     }
 
-    /// The parts of a status bar, its clock, battery and signal, each with its name, not the containers around them. The unnamed ones are the empty spaces around the rest, kept only when none has a
-    /// name: on the iPhone Duo's cover they reach up beside a sheet's round corner.
+    /// The parts of a status bar, its clock, battery and signal, each with its name, not the containers around them. The
+    /// unnamed ones are the empty spaces around the rest, kept only when none has a name: on the iPhone Duo's cover they reach up beside a sheet's round corner.
     static func eachPart(_ bar: any XCUIElementSnapshot, window: CGRect) -> [(name: String, frame: CGRect)] {
         var found: [(name: String, frame: CGRect)] = []
         func walk(_ node: any XCUIElementSnapshot) {

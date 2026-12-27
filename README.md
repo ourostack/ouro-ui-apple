@@ -19,11 +19,14 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", from: "1.21.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.21.1"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
 ```
+
+An app asks for an exact version, so TestFlight gets the version Ouro Feel ran with. A library that other packages use asks
+for `from:` instead, so an app can have one version of Ouro UI for them all.
 
 iOS 18 and macOS 15 or later, Swift 6.1 (Xcode 16.3 or later). Newer things (the iPhone Duo's hinge, Siri AI) switch on by themselves where the
 OS has them.

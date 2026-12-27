@@ -106,6 +106,20 @@ jobs:
         if: env.BUILD_HERE == '1'
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
+      # For the job that publishes this build's commit (.github/actions/tested-packages), so TestFlight gets these versions.
+      - &versions
+        name: The package versions tested
+        if: env.BUILD_HERE == '1'
+        env:
+          PROJECT: ${{ inputs.workspace || inputs.project }}
+        run: |
+          sh tooling/scripts/tested-packages.sh save "app/$PROJECT" "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/versions.txt"
+          cat "$RUNNER_TEMP/versions.txt"
+          { echo '```'; cat "$RUNNER_TEMP/versions.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - &packages
+        if: env.BUILD_HERE == '1'
+        uses: actions/upload-artifact@v4
+        with: { name: "feel-packages-${{ inputs.name }}", path: "${{ runner.temp }}/packages", retention-days: 7, overwrite: true }
       - run: tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
       - uses: actions/upload-artifact@v4
         with:
@@ -142,6 +156,8 @@ jobs:
       # Before the simulator starts: a build beside a first boot took three to six times as long (#524).
       - *build
       - *shapes
+      - *versions
+      - *packages
       - name: A simulator of this phone, booting while the build downloads
         working-directory: tooling
         env:

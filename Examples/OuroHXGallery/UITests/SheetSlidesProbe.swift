@@ -20,7 +20,6 @@ import XCTest
             open.tap()
             XCTAssertTrue(close.waitForExistence(timeout: 10), "\(name): the sheet did not open")
             sleep(2)
-            print("SLIDE-TEST \(name): window \(app.windows.firstMatch.frame) Close \(close.frame) Save \(app.buttons["Save"].firstMatch.frame)")
         }
         func pull(_ points: CGFloat, _ speed: XCUIGestureVelocity) {
             let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 90, dy: close.frame.midY))

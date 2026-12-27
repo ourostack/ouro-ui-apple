@@ -7,9 +7,9 @@ import CoreGraphics
 /// jumped down and back. No picture taken before or after shows it.
 extension FeelFilm {
     /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
-    /// makes one). It fails when two things or more that start and end at the same place were together, the same size,
-    /// `limit` points or more higher or lower in between. Fewer than two could be the thing you pressed; at different
-    /// distances or sizes, something swelled, as a card does under a finger.
+    /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
+    /// more higher or lower in between. Fewer than two could be the thing you pressed; at different distances, or narrower
+    /// or wider, something swelled, as a card does under a finger.
     public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = []) -> FeelResult {
         let check = FeelCheck.nothingJumpsAndComesBack.name
         func judged(_ findings: [FeelFinding], still: Int = 0) -> FeelResult {
@@ -32,21 +32,28 @@ extension FeelFilm {
                   Self.distance(start.frame, end.frame) <= 1 else { return }
             home[one.key] = start.frame
         }
-        if home.count < 2 {
-            return judged([.couldNotCheck("fewer than two things were in the same place before and after; "
+        // Tabs stay put when a tap opens another page, so most of the page has to be there still.
+        let kept = first.keys.count(where: { last[$0] != nil })
+        guard Self.apart(home.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 >= first.count else {
+            return judged([.couldNotCheck("too little of the page was in the same place before and after; "
                 + "call it for a tap that leaves the page open")])
         }
 
-        /// The biggest group that is out of place by the same distance in this frame.
+        /// The biggest group of separate things that is out of place by the same distance in this frame.
         func moved(_ look: [String: [FeelSeen]]) -> (by: Double, names: [String]) {
-            let out = home.compactMap { key, rest -> (by: Double, seen: FeelSeen)? in
-                guard let now = look[key]?.first, abs(now.frame.width - rest.width) <= 1, abs(now.frame.height - rest.height) <= 1,
+            let out = home.compactMap { key, rest -> (by: Double, top: Double, bottom: Double, seen: FeelSeen)? in
+                // SwiftUI stretches a thing's frame while it animates, from where it's drawn to where it's going: taller
+                // passes, and how far it has moved is the edge that moved less. One still edge is a thing that only grew.
+                guard let now = look[key]?.first, abs(now.frame.width - rest.width) <= 0.5, now.frame.height - rest.height >= -0.5,
                       abs(now.frame.midX - rest.midX) <= 1 else { return nil }
-                let by = Double(now.frame.midY - rest.midY)
-                return abs(by) >= limit ? (by, now) : nil
+                let top = Double(now.frame.minY - rest.minY), bottom = Double(now.frame.maxY - rest.maxY)
+                let by = abs(top) < abs(bottom) ? top : bottom
+                return top * bottom > 0 && abs(by) >= limit ? (by, top, bottom, now) : nil
             }.sorted { ($0.by, $0.seen.key) < ($1.by, $1.seen.key) }
-            let groups = out.map { one in out.filter { $0.by >= one.by && $0.by - one.by <= 1 } }
-            guard let most = groups.max(by: { $0.count < $1.count }), Self.apart(most.map(\.seen)) else { return (0, []) }
+            // The button you pressed can be out of place too, beside its own words, so a group of one thing never hides another.
+            let groups = out.map { one in out.filter { $0.by >= one.by && abs($0.top - one.top) <= 1 && abs($0.bottom - one.bottom) <= 1 } }
+                .filter { group in Self.apart(group.map { FeelSeen(key: $0.seen.key, frame: home[$0.seen.key] ?? .zero) }) }
+            guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
             return (most[0].by, Self.names(most.map(\.seen)))
         }
         let moves = looks.map(moved)

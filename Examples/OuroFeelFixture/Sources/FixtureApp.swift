@@ -60,6 +60,7 @@ struct FixtureApp: App {
             case "sides": SheetSidesPage()
             case "wayout": SheetWayOutPage()
             case "brief": BriefJumpPage()
+            case "brief-springs": BriefJumpPage(springs: true)
             default: NavPage()
             }
         }

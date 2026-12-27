@@ -68,6 +68,49 @@ import Testing
         #expect(bounced.nothingJumpsAndComesBack().passed, "\(bounced.nothingJumpsAndComesBack().text)")
     }
 
+    /// Everything above a row that comes goes up as everything under it goes down, the button and its words among it.
+    @Test func aPressedButtonDoesNotHideAJump() {
+        var jumped = film(seen(page.merging(["Send": 285, "To all": 415, "Edit": 475]) { $1 }))
+        for i in jumped.frames.indices {
+            jumped.frames[i].seen.append(FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: (18..<30).contains(i) ? 283 : 298, width: 320, height: 44)))
+        }
+        let result = jumped.nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 15 pt") == true, "\(result.text)")
+    }
+
+    /// SwiftUI stretches a moving thing's frame from where it's drawn to where it's going, 12 points of the way to 30 here.
+    @Test func aJumpThatNeverComesToRestFails() {
+        let stretched = seen(["Pick one": 100, "Send": 300]) + seen(["To all": 412, "Edit": 472], height: 58)
+        let result = film(stretched).nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 12 pt") == true, "\(result.text)")
+    }
+
+    @Test func thingsThatOnlyGrowPass() {
+        #expect(film(seen(["Pick one": 100, "Send": 300]) + seen(["To all": 400, "Edit": 460], height: 58)).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func smallWordsOnACardThatShrinksPass() {
+        func words(_ scale: Double) -> [FeelSeen] {
+            [("12", 20.0, 130.0), ("Day", 24, 150)].map { name, width, below in
+                FeelSeen(key: name, label: name, frame: CGRect(x: 200 - width * scale / 2, y: 400 + (below - 7) * scale, width: width * scale, height: 14 * scale))
+            }
+        }
+        var pressed = film(seen(page))
+        for i in pressed.frames.indices { pressed.frames[i].seen += words((18..<30).contains(i) ? 0.96 : 1) }
+        #expect(pressed.nothingJumpsAndComesBack().passed, "\(pressed.nothingJumpsAndComesBack().text)")
+    }
+
+    /// Two tabs stay put when a tap opens another page, and so does a button beside its own words.
+    @Test func aPageThatWentAwayIsNoPass() {
+        let button = [FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: 298, width: 320, height: 44))] + seen(["Send": 300])
+        for left in [seen(["Home": 740]) + [FeelSeen(key: "You", label: "You", frame: CGRect(x: 360, y: 740, width: 40, height: 40))], button] {
+            var opened = film([])
+            for i in opened.frames.indices { opened.frames[i].seen = left + (i < 18 ? seen(["Pick one": 100, "To all": 400, "Edit": 460]) : seen(["Next page": 100])) }
+            let result = opened.nothingJumpsAndComesBack()
+            #expect(result.summary.hasPrefix("could not check"), "\(result.text)")
+        }
+    }
+
     @Test func aJumpTheAppWasHeldThroughIsNoPass() {
         var held = film(seen(page))
         held.frames.removeAll { $0.t > 0.2 && $0.t < 0.6 }

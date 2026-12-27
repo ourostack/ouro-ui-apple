@@ -2,17 +2,21 @@ import SwiftUI
 
 /// A tap on Send that takes a moment to go through. The bug: a row says so above what was there, so everything under it
 /// jumps down and back, as Poopalz did at 481261bb (#631). Fixed, the same words come up where nothing has to make room.
+///
+/// `springs` animates it and takes the row away before it has come to rest, so nothing under it is ever seen at its own size
+/// out of place.
 struct BriefJumpPage: View {
+    var springs = false
     @State private var sending = false
 
     var body: some View {
         VStack(spacing: 24) {
             Text("Pick one").font(.title)
             Button("Send") {
-                sending = true
+                withAnimation(springs ? .smooth(duration: 0.5) : nil) { sending = true }
                 Task {
-                    try? await Task.sleep(for: .seconds(0.6))
-                    sending = false
+                    try? await Task.sleep(for: .seconds(springs ? 0.25 : 0.6))
+                    withAnimation(springs ? .smooth(duration: 0.5) : nil) { sending = false }
                 }
             }
             .accessibilityIdentifier("brief.send")

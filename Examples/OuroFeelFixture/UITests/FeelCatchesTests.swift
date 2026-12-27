@@ -1192,12 +1192,14 @@ final class FeelCatchesTests: XCTestCase {
 
     /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
     func testNothingJumpsAndComesBack() {
-        both("brief") { app, feel in
-            let send = app.buttons["brief.send"]
-            XCTAssertTrue(send.waitForExistence(timeout: 30))
-            let result = feel.nothingJumpsAndComesBack { send.tap() }
-            XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
-            return (result, nil)
+        for page in ["brief", "brief-springs"] {
+            both(page) { app, feel in
+                let send = app.buttons["brief.send"]
+                XCTAssertTrue(send.waitForExistence(timeout: 30))
+                let result = feel.nothingJumpsAndComesBack { send.tap() }
+                XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
+                return (result, nil)
+            }
         }
     }
 

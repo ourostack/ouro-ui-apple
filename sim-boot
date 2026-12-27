@@ -272,6 +272,7 @@ def shut_down_when_unused(name, keep, session):
     while True:
         time.sleep(min(20, keep / 5))
         if ended(session):
+            record("shut-down-by-someone-else")
             return 0
         if used_by(name, None, marks()[1]) != "":  # in use, or ps can't say
             seen = time.time()

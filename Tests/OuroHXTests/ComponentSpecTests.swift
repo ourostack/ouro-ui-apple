@@ -51,6 +51,7 @@ import Testing
             "mediaSm": OuroItemMetrics.mediaSide(.sm), "mediaMd": OuroItemMetrics.mediaSide(.md),
             "mediaLg": OuroItemMetrics.mediaSide(.lg), "outlineInset": OuroItemMetrics.outlineInset,
         ],
+        "dialog": ["closeTarget": OuroDialogMetrics.closeTarget],
         "description-list": [
             "stackWidthSm": OuroDisplayMetrics.stackWidth(.sm), "stackWidthMd": OuroDisplayMetrics.stackWidth(.md),
             "termColumnMax": OuroDisplayMetrics.termColumnMaxWidth, "termColumnFraction": OuroDisplayMetrics.termColumnFraction,
@@ -62,6 +63,10 @@ import Testing
             "heightTouch": OuroChoiceMetrics.segmentHeight(.touch), "heightPointer": OuroChoiceMetrics.segmentHeight(.pointer),
             "trackInset": OuroChoiceMetrics.trackInset, "segmentPadding": OuroChoiceMetrics.segmentPadding,
         ],
+        "select": [
+            "minHeight": OuroSelectMetrics.minimumHeight, "paddingX": OuroTextFieldMetrics.horizontalPadding,
+            "edgeContrast": OuroColor.increasedLineContrast,
+        ],
         "separator": ["lineWidth": OuroDisplayMetrics.lineWidth(contrast: .standard), "labelGap": OuroDisplayMetrics.labelGap],
         "skeleton": [
             "breatheDelaySeconds": OuroLoadingMetrics.breatheDelay, "lastLineFraction": OuroLoadingMetrics.lastLineFraction,
@@ -70,6 +75,10 @@ import Testing
         "spinner": [
             "sm": OuroLoadingMetrics.spinnerSide(.sm), "md": OuroLoadingMetrics.spinnerSide(.md),
             "lg": OuroLoadingMetrics.spinnerSide(.lg),
+        ],
+        "switch": [
+            "rowMinHeightTouch": OuroSwitchMetrics.rowMinHeight(.touch), "gap": OuroSwitchMetrics.gap,
+            "graphicContrast": OuroColor.increasedLineContrast,
         ],
         "text-field": [
             "minHeightMd": OuroTextFieldMetrics.minimumHeight(.md), "minHeightLg": OuroTextFieldMetrics.minimumHeight(.lg),
@@ -81,6 +90,15 @@ import Testing
     /// Metrics Apple draws differently on purpose, or proves elsewhere, and why.
     static let excused: [String: [String: String]] = [
         "button": ["paddingX": "A capsule needs room for its ends to round: 14, 20 and 24 points by size (OuroButtonSize.horizontalPadding), wider than web's px-4."],
+        "dialog": [
+            "cornerRadius": "The theme's xl step, 25.2 points in Pearl and 8.4 in Cookbook, so the panel's corner follows the theme.",
+            "maxWidthPoints": "448 points (OuroDialogMetrics.maxWidth), web's max-w-md, narrower than core's 512.",
+        ],
+        "select": ["optionMinHeightTouch": "The options are the system's own menu, which sets their height."],
+        "switch": [
+            "trackWidthTouch": "52 points to touch, near Apple's own switch, 51 wide (OuroSwitchMetrics.trackSize).",
+            "trackHeightTouch": "32 points to touch, near Apple's own switch, 31 tall (OuroSwitchMetrics.trackSize).",
+        ],
         "sync-status": ["retryTarget": "Retry's frame is 44 points in OuroSyncStatus's body; the gallery's testEveryControlIs44Points measures it."],
     ]
 

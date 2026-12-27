@@ -235,6 +235,22 @@
       "Tests/OuroA2UITests/Fluid/recipe.catalog.json": {
         "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
         "sha256": "4e43eef71f4a54d9a5d64aa38201abe14bee9b709411b4181c11dbaab6f0a795"
+      },
+      "Tests/OuroHXTests/Specs/dialog.spec.json": {
+        "from": "standard/hx/components/dialog.spec.json",
+        "sha256": "8716ae0c8a9404a6fa65885d2301361c6c174410e067ce1fd6fc842d8a17eed5"
+      },
+      "Tests/OuroHXTests/Specs/select.spec.json": {
+        "from": "standard/hx/components/select.spec.json",
+        "sha256": "92eaa47ebc3fbe275b77a1e3a8505fdaac346a0e342b4bb18ae59e6775b6742f"
+      },
+      "Tests/OuroHXTests/Specs/switch.spec.json": {
+        "from": "standard/hx/components/switch.spec.json",
+        "sha256": "ba87fd5b7dac01fd902b14948b07d7b3445437900ddce65f5195d11d342fef53"
+      },
+      "Tests/OuroHXTests/Specs/replay.cases.json": {
+        "from": "standard/hx/replay.cases.json",
+        "sha256": "3d898fc557b7178bd7d366f05b88142156577e39461ad86f6492c1e36efd62f8"
       }
     }
   },

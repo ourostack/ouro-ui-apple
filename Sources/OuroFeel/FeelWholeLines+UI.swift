@@ -15,11 +15,15 @@ extension OuroFeel {
         if let root = readScreen() {
             let window = Self.mainWindow(root), front = panel.map { Self.named($0, in: root) } ?? frontLayer(of: root)
             // With the keyboard up somebody is writing, not opening a page.
-            let (pages, below) = Self.keyboardTop(root) == nil ? front.map(Self.openPages) ?? ([], []) : ([], [])
+            var (pages, below) = Self.keyboardTop(root) == nil ? front.map(Self.openPages) ?? ([], []) : ([], [])
             let picture = pages.contains { !FeelWholeLines.cut($0, below: below).isEmpty } ? picture() : nil
-            result = FeelWholeLines.check(pages, below: below) { strip in
-                picture.map { Self.ink(in: strip, of: $0, window: window) } ?? []
+            // A drawer waiting off the screen is not below the page.
+            below.removeAll { !$0.intersects(window) }
+            func ink(_ strip: CGRect) -> [Bool] { picture.map { Self.ink(in: strip, of: $0, window: window) } ?? [] }
+            for index in pages.indices where !FeelWholeLines.check([pages[index]], below: below, ink: ink).detections.isEmpty {
+                pages[index] = pulledUp(pages[index], on: panel)
             }
+            result = FeelWholeLines.check(pages, below: below, ink: ink)
             if let panel, front == nil { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen")) }
         } else {
             result = FeelWholeLines.check([], below: []) { _ in [] }
@@ -29,6 +33,27 @@ extension OuroFeel {
         result = FeelResult.judged(check: result.check, passing: result.summary, failing: { _ in result.summary },
                                    measures: result.measures, findings: result.findings, environment: environment)
         return result
+    }
+
+    /// The page with what a pull up on it shows: how far it goes, and the rows made on the way. Only a page about to fail is
+    /// pulled, and it is put back.
+    private func pulledUp(_ page: FeelOpenPage, on panel: String?) -> FeelOpenPage {
+        guard let words = page.words.last(where: { $0.frame.maxY > page.scroll.maxY }) else { return page }
+        let reach = min(200, page.scroll.height * 0.7), start = CGPoint(x: page.scroll.midX, y: page.scroll.maxY - 8)
+        func drag(from: CGPoint, by distance: CGFloat) {
+            point(from.x, from.y).press(forDuration: 0.05, thenDragTo: point(from.x, from.y + distance),
+                                        withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        drag(from: start, by: -reach)
+        guard let root = readScreen(), let front = panel.map({ Self.named($0, in: root) }) ?? frontLayer(of: root),
+              let after = Self.openPages(front).pages.first(where: { $0.scroll == page.scroll }),
+              let moved = after.words.first(where: { $0.key == words.key }) else { return page }
+        let went = words.frame.minY - moved.frame.minY
+        if went > 1 { drag(from: CGPoint(x: start.x, y: start.y - reach), by: went + 10) }
+        var page = page
+        page.pulled = went
+        page.everything += after.everything.map { $0.offsetBy(dx: 0, dy: went) }
+        return page
     }
 
     private func frontLayer(of root: any XCUIElementSnapshot) -> (any XCUIElementSnapshot)? {
@@ -45,7 +70,7 @@ extension OuroFeel {
             if systemPlaced.contains(type) || [.webView, .alert, .sheet, .popover].contains(type) { return }
             var page = page
             if let bar = scrollBar(node) {
-                if let page, frame.height > frame.width { (pages[page].percent, pages[page].screens) = bar }
+                if let page, frame.width <= 40, frame.height > frame.width { (pages[page].percent, pages[page].screens) = bar }
                 return
             }
             let shows = isControl || type == .image || (type == .staticText && !said(node).isEmpty)
@@ -73,8 +98,12 @@ extension OuroFeel {
     /// What a scroll bar tells VoiceOver: "Vertical scroll bar, 2 pages", at "0%". By its numbers, since iOS says the words
     /// in the phone's language.
     private static func scrollBar(_ node: any XCUIElementSnapshot) -> (percent: Int?, screens: Int?)? {
-        func number(_ text: String) -> Int? { Int(text.filter(\.isNumber)) }
-        guard node.elementType == .other, node.children.isEmpty, let value = node.value as? String, value.contains("%"),
+        func number(_ text: String) -> Int? {
+            let digits = text.compactMap(\.wholeNumberValue)
+            return digits.isEmpty ? nil : digits.reduce(0) { $0 * 10 + $1 }
+        }
+        guard node.elementType == .other, node.children.isEmpty, let value = node.value as? String,
+              value.contains(where: { "%٪".contains($0) }),
               let percent = number(value), let screens = number(node.label) else { return nil }
         return (percent, screens)
     }

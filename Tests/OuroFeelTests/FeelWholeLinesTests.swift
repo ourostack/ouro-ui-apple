@@ -13,10 +13,10 @@ import Testing
         FeelElement(key: "This sends the poo", type: "text", frame: CGRect(x: 28, y: y, width: 300, height: height), scroll: scroll)
     }
 
-    private func check(_ words: [FeelElement], rows: [CGRect] = [], percent: Int? = 0, screens: Int? = 2,
+    private func check(_ words: [FeelElement], rows: [CGRect] = [], percent: Int? = 0, screens: Int? = 2, pulled: CGFloat? = nil,
                        below: [CGRect] = [CGRect(x: 20, y: 600, width: 426, height: 50)], ink: [Bool]? = nil) -> FeelResult {
         let title = CGRect(x: 28, y: 100, width: 200, height: 30)
-        let page = FeelOpenPage(scroll: scroll, words: words, everything: [title] + rows + words.map(\.frame), percent: percent, screens: screens)
+        let page = FeelOpenPage(scroll: scroll, words: words, everything: [title] + rows + words.map(\.frame), percent: percent, screens: screens, pulled: pulled)
         return FeelWholeLines.check([page], below: below) { _ in ink ?? self.stops }
     }
 
@@ -49,6 +49,8 @@ import Testing
     /// Rows not made yet are nowhere on the screen, but the scroll bar counts them.
     @Test func aPageStillToBeMadePasses() {
         #expect(check([line(570)], screens: 3).passed)
+        #expect(check([line(570)], pulled: 150).passed, "a pull shows there is more, on a page too short for the bar to say")
+        #expect(!check([line(570)], pulled: 30).passed, "a pull shows only the room under the last line")
     }
 
     /// A page that runs to the bottom of the screen, or of an iPad's sheet, has nothing below it.

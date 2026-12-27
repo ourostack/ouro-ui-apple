@@ -1163,7 +1163,9 @@ final class FeelCatchesTests: XCTestCase {
     func testAPageOpensOnWholeLines() {
         func judged(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
             XCTAssertTrue(app.buttons["opens.send"].waitForExistence(timeout: 10))
+            let title = app.staticTexts["opens.title"], place = title.frame.minY
             let result = feel.look().first { $0.check == FeelCheck.opensOnWholeLines.name }
+            XCTAssertEqual(title.frame.minY, place, accuracy: 1, "a page it pulled up is put back")
             XCTAssertEqual(result?.measures["pages"], 1, "the page was not judged: \(result?.text ?? "look() didn't check it")")
             return (result ?? feel.opensOnWholeLines(), nil)
         }

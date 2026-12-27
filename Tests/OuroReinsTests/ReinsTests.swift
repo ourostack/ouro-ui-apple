@@ -120,6 +120,23 @@ struct SchemaTests {
         #expect(!problems.contains { $0.hasPrefix("$.note") }, "an absent optional is fine")
     }
 
+    @Test("each problem's fix says what to change, not the schema")
+    func fixesSayWhatToChange() {
+        func fixes(_ schema: ReinsSchema, _ value: ReinsValue) -> [String] { schema.findings(in: value).map(\.fix) }
+        let open = ReinsSchema.object(properties: ["id": .oneOf(["pasta", "toast"]), "note": .string], required: ["id"])
+        #expect(fixes(open, ["id": "nope"]) == ["set `id` to one of those 2"])
+        #expect(fixes(open, [:]) == [#"set `id` to one of "pasta", "toast""#])
+        #expect(fixes(open, ["id": .null]) == [#"set `id` to one of "pasta", "toast""#])
+        #expect(fixes(open, ["id": "pasta", "extra": 1]) == ["remove `extra`"])
+        #expect(fixes(open, "pasta") == [#"send an object with `id` (one of "pasta", "toast") as the input"#])
+        #expect(fixes(.object(properties: ["id": .oneOf(["pasta"])], required: ["id"]), ["id": "nope"]) == [#"set `id` to "pasta""#])
+        #expect(fixes(.object(properties: ["items": .array(.object(properties: ["n": .integer], required: ["n"]))], required: ["items"]),
+                      ["items": [["n": 1.5]]]) == ["set `items[0].n` to a whole number"])
+        #expect(fixes(.object(properties: ["id": .oneOf([])], required: ["id"]), [:]) == ["set `id` to a value `ls` lists, once the screen offers one: it offers none now"])
+        #expect(ReinsSchema.oneOf([]).problems(in: "x") == [#"$: "x" isn't valid: the screen offers no value now"#])
+        #expect(fixes(.object(properties: ["n": .integer], required: ["n"]), ["n": 1e300]) == ["set `n` to a whole number from -9007199254740992 to 9007199254740992"])
+    }
+
     @Test("the JSON Schema form closes objects and lists required keys in order")
     func jsonSchemaForm() {
         let json = ReinsSchema.object(properties: ["b": .integer, "a": .oneOf(["x"])], required: ["b", "a"]).json.json
@@ -190,6 +207,7 @@ struct SessionTests {
         #expect(wrong.error?.problem == "$.by: expected an integer, got string")
         let missing = await session.perform("add")
         #expect(missing.error?.problem == "$.by: required, missing")
+        #expect(missing.error?.fix == "set `by` to a whole number")
         let unexpected = await session.perform("explode", input: ["x": 1])
         #expect(unexpected.error?.code == "input-unexpected")
         #expect(app.performed.isEmpty)
@@ -295,6 +313,53 @@ struct WireTests {
             #expect(reply["error"]?["code"] == "bad-request", "\(line)")
             #expect(reply["screen"]?["focus"] == "home", "a refusal still shows the screen: \(line)")
         }
+    }
+
+    @Test("--help and -h answer the help on any transport, and a refused request names it")
+    func helpIsFound() async throws {
+        let session = ReinsSession(Counter())
+        for line in ["help", "--help", "-h"] {
+            let reply = try ReinsValue(json: #require(await ReinsWire.handle(line, session: session)))
+            #expect(reply["help"]?.arrayValue?.isEmpty == false, "\(line)")
+        }
+        let unknown = try ReinsValue(json: #require(await ReinsWire.handle("dance", session: session)))
+        #expect(unknown["error"]?["fix"]?.stringValue?.contains("`help`") == true)
+        #expect(ReinsCommandLine.asksForHelp(["ls", "--help"]))
+        #expect(!ReinsCommandLine.asksForHelp(["ls", "do help"]))
+    }
+
+    @Test("the help says that an argument is a whole request and that every run starts afresh")
+    func helpSaysHowARunWorks() {
+        let help = ReinsWire.help.joined(separator: "\n")
+        #expect(help.contains("each argument is one whole request"))
+        #expect(help.contains("every run starts the app afresh"))
+        #expect(help.contains("--help"))
+    }
+
+    @Test("a do whose words came as separate arguments is one request")
+    func unquotedDo() {
+        #expect(ReinsCommandLine.requests(from: ["do", "add", #"{"by":1}"#, "ls"]) == [#"do add {"by":1}"#, "ls"])
+        #expect(ReinsCommandLine.requests(from: ["do", "goBack", "ls"]) == ["do goBack", "ls"])
+        #expect(ReinsCommandLine.requests(from: ["do", "goBack", #"{"op":"ls"}"#]) == ["do goBack", #"{"op":"ls"}"#])
+        #expect(ReinsCommandLine.requests(from: ["do", #"add {"by":1}"#, #"{"op":"ls"}"#]) == [#"do add {"by":1}"#, #"{"op":"ls"}"#])
+        #expect(ReinsCommandLine.requests(from: ["do", "add", "{by:1}"]) == ["do add {by:1}"])
+        #expect(ReinsCommandLine.requests(from: ["ls", #"do add {"by":1}"#, "do"]) == ["ls", #"do add {"by":1}"#, "do"])
+    }
+
+    @Test("broken JSON says which request it was and where reading stopped")
+    func brokenJSON() async throws {
+        let lines = AsyncStream<String> { continuation in
+            for line in ["ls", "# a note", #"{"id":"é",op:"ls"}"#, #"do add {"by":"#, #"do add {"by":one}"#, "do add {by:1}", #"do add {"by":01}"#] { continuation.yield(line) }
+            continuation.finish()
+        }
+        var out: [ReinsValue] = []
+        try await ReinsWire.serve(lines, session: ReinsSession(Counter())) { out.append((try? ReinsValue(json: $0)) ?? .null) }
+        #expect(out.map { $0["error"]?["thing"]?.stringValue } == [nil, "request 2", "request 3", "request 4", "request 5", "request 6"])
+        #expect(out[1]["error"]?["problem"] == #"it starts with { but isn't JSON: reading stopped at character 11, at `op:"ls"}`"#)
+        #expect(out[2]["error"]?["problem"] == "the input after `do add` isn't JSON: it ends before the JSON does")
+        #expect(out[3]["error"]?["problem"] == "the input after `do add` isn't JSON: reading stopped at character 7, at `one}`")
+        #expect(out[4]["error"]?["problem"] == "the input after `do add` isn't JSON: reading stopped at character 2, at `by:1}`")
+        #expect(out[5]["error"]?["problem"] == "the input after `do add` isn't JSON: reading stopped at character 8, at `1}`")
     }
 
     @Test("serve answers lines in order")

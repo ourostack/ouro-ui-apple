@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "skeleton",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "summary": "The outline of something that is loading, in the place it will arrive.",
   "role": "label",
   "properties": [
@@ -55,8 +55,11 @@
     "placeholderContrast": 1.3
   },
   "claims": [
+    "focus.order",
     "motion.reduced",
-    "name.spoken"
+    "name.spoken",
+    "name.well-formed",
+    "theme.same-tree"
   ],
   "accessibility": {
     "name": "Loading, once for the group.",
@@ -76,7 +79,8 @@
         "role": "text",
         "name": "Loading",
         "focusable": false
-      }
+      },
+      "focusOrder": []
     }
   ],
   "platforms": {

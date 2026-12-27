@@ -36,6 +36,7 @@ extension OuroFeel {
     /// the keyboard when there is one, then drags down inside the list named by identifier or label, and passes when either
     /// puts the keyboard away.
     public func keyboardHasAWayDown(in list: String) -> FeelResult {
+        Self.screenRead.startCheck()
         var ways: [(name: String, worked: Bool)] = []
         let keyboard = app.keyboards.firstMatch
         if keyboard.waitForExistence(timeout: 5) {
@@ -65,7 +66,7 @@ extension OuroFeel {
     /// With no name, the biggest list on screen. `across` is the bar over it, which a sheet holds in from the window's
     /// sides, or the window.
     func readList(_ list: String?) -> ListRead? {
-        guard let root = try? app.snapshot() else { return nil }
+        guard let root = readScreen() else { return nil }
         var found: (any XCUIElementSnapshot)?
         func find(_ node: any XCUIElementSnapshot, named: Bool) {
             guard found == nil else { return }

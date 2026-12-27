@@ -6,7 +6,8 @@
 
 `now/` and `before/` are what `xcrun xcresulttool export attachments --path <run>.xcresult --output-path <folder>` saved
 from a test that ran `feel.savePages()`, on this build and on the last release. The counts need no model. `--read` also
-asks fresh models, who see only the pictures, what gets in their way; it needs the `claude` command, signed in. `--source`
+asks fresh models, who see only the pictures, what gets in their way, and which pages of the main job (saved as "Main job
+1: …" before any tap, then one after each) people would only tap through; it needs the `claude` command, signed in. `--source`
 lists the pages in the app's code that no saved page shows, by their titles.
 
 A number says what changed since the last release, never that a screen is too much: in the trial (docs/ouro-feel/
@@ -33,6 +34,11 @@ WALK = """These are %d screenshots of one app you have never seen: each of its m
 - next: after the last screen, what would you do?
 - in_the_way: what, if anything, across these screens makes the app slower or harder to understand and use? Give one entry for each separate thing, and the numbers of the screens it is on. Leave it empty if nothing does.
 Answer with JSON only: {"app": "...", "next": "...", "in_the_way": [{"what": "...", "why": "...", "screens": [1]}]}"""
+JOB = """These are %d screenshots of one person using an app, in order: from opening it to finishing the thing most people open it for. They show %s. A step with more than one screenshot is one screen, scrolled from its top to its end. The person did it the way most people do.
+- job: what did they get done, in one sentence?
+- tapped_through: which steps, if any, could most people pass with nothing changed on them, because the choices were already made or the words already written, and all that was left was to press on? Look at what is set when the screen opens and whether anything on it is different when it is left. For each, say what the person would lose if its button were on the screen before, and where what it shows could go instead.
+Leave out the first step and the last. Leave out a screen that needs a choice the app can't make for somebody, one that shows a cost before it is paid or a loss before it is final, and one people came to read. Leave the list empty if there is none.
+Answer with JSON only: {"job": "...", "tapped_through": [{"step": 2, "what": "...", "why": "...", "instead": "..."}]}"""
 SAME = """Several people who had never seen an app each listed what got in their way. Group the entries that are about the same thing on the same screen. Put every entry in exactly one group, and give each group one plain sentence that says no more than its entries do.
 Answer with JSON only: {"groups": [{"thing": "...", "entries": ["1.1", "2.3"]}]}
 
@@ -170,10 +176,19 @@ def cell(text):
     return " ".join(str(text).split()).replace("|", "\\|")
 
 
-def report(now, before=None, read=None, missed=None):
+def main_job(pages):
+    """The pages saved as "Main job 1: …", in the order of their numbers."""
+    steps = [(int(m[1]), page) for page in pages if (m := re.match(r"main job (\d+)\b", page, re.I))]
+    return [page for _, page in sorted(steps)]
+
+
+def report(now, before=None, read=None, missed=None, passed=None):
     out = ["# Is it getting to be too much?", "", "For whoever is building the app; it blocks nothing. A number says what changed, not that a screen is too much.", ""]
     if not any(page.lower().startswith("first run") for page in now):
         out += ["**First run is missing.** Nothing below covers what somebody new meets before the main screens. Save each step with `feel.savePage(\"First run 1: …\")`. An app with no first run has nothing to add.", ""]
+    job = main_job(now)
+    if len(job) < 2:
+        out += ["**The main job is missing.** Nothing below says how many taps it takes, or whether a page on the way is only tapped through. Save the screen the app opens on with `feel.savePage(\"Main job 1: …\")` before any tap, then do the thing most people open the app for and save one after each tap.", ""]
     before = before or {}
     def step(page, value):
         new, old = value(now[page]), value(before[page]) if page in before else None
@@ -197,6 +212,18 @@ def report(now, before=None, read=None, missed=None):
     elif missed:
         out += ["", "## Pages nobody saved", "", "The code gives these titles and no saved page shows them, so nothing here covers them. Open each in the test and call `feel.savePage(_:)`. A page whose title is all value, or that has none, can't be listed.", ""]
         out += [f"- {cell(title)} ({where})" for title, where in missed]
+    if len(job) > 1:
+        taps, was = len(job) - 1, len(main_job(before)) - 1
+        counted = f"{taps}, and the last release saved no main job to compare" if was < 1 else f"{taps}, the same as the last release" if was == taps else f"**{was} → {taps}**"
+        out += ["", "## Taps to finish the main job", "", counted + ", if a screen was saved after each tap: " + " → ".join(cell(re.sub(r"(?i)^main job \d+\W*", "", page) or page) for page in job), ""]
+        if passed is None:
+            out += ["Could anybody pass one of these with nothing changed on it? `--read` asks three fresh readers."]
+        else:
+            out += [f"Pages {passed['reads']} fresh readers said most people would only tap through. Each is a question for you, not a fault:", ""] if passed["things"] else [f"None of {passed['reads']} fresh readers named a page people only tap through."]
+            for page, said in passed["things"]:
+                out += [f"- {len(said)} of {passed['reads']}: **{cell(page)}**"] + [f"  - {cell(x.get('why') or x.get('what') or 'No reason given.')}" + (f" Instead: {cell(x['instead'])}" if x.get("instead") else "") for x in said]
+            if passed["things"]:
+                out += ["", "**Your answer, before the build goes out** (what you moved, or why the page stays):"]
     places = defaultdict(set)
     for page, c in now.items():
         for e, texts in c["emoji"].items():
@@ -234,6 +261,22 @@ def readers(pictures, ask):
     return {"reads": READS, "things": sorted(things, key=lambda t: -t[0])}
 
 
+def tapped_through(steps, ask):
+    """[(page, what each reader said)], most named first. `steps` is [(page, its pictures from top to end)], in order."""
+    pages, found = [page for page, _ in steps], defaultdict(list)
+    shown, at = [], 0
+    for n, (_, pictures) in enumerate(steps, 1):
+        shown.append(f"step {n} in screenshot {at + 1}" + (f" to {at + len(pictures)}" if len(pictures) > 1 else ""))
+        at += len(pictures)
+    with ThreadPoolExecutor(READS) as pool:
+        for said in pool.map(lambda _: ask("opus", JOB % (at, ", ".join(shown)), *(p for _, pictures in steps for p in pictures)), range(READS)):
+            once = {str(x.get("step")).strip(): x for x in said.get("tapped_through") or [] if isinstance(x, dict)}
+            for n, x in once.items():
+                if n.isdecimal() and 1 < (n := int(n)) < len(pages):  # never where the job starts or ends
+                    found[pages[n - 1]].append(x)
+    return {"reads": READS, "things": sorted(found.items(), key=lambda f: (-len(f[1]), pages.index(f[0])))}
+
+
 def selftest():
     def tree(*rows, window="{{0.0, 0.0}, {400.0, 800.0}}"):
         return "\n".join([f"Window (Main), 0x1, {window}", *rows, "Path to element:", "Button, 0x9, {{0.0, 0.0}, {9.0, 9.0}}, label: 'ignored'"])
@@ -267,6 +310,22 @@ def selftest():
     said = readers(["a.png"], ask)
     assert said["things"] == [(2, "SEND | opens a sheet."), (1, "SEND doesn't send (it opens a sheet)")], said
     assert "- 2 of 3: SEND \\| opens a sheet." in report({"Me": c}, read=said)
+    walk = {f"Main job {n}: {name}": c for n, name in ((10, "Sent"), (2, "Who gets it"), (1, "Wheel"))}
+    assert main_job(walk) == ["Main job 1: Wheel", "Main job 2: Who gets it", "Main job 10: Sent"], main_job(walk)
+    short = {"Main job 1: Wheel": c, "Main job 2: Sent": c}
+    assert "The main job is missing" in report({"Me": c}) and "The main job is missing" not in report(walk)
+    assert "**2 → 1**, if a screen was saved after each tap: Wheel → Sent" in report(short, walk), report(short, walk)
+    named = lambda *screens: lambda *_: {"tapped_through": [{"step": s, "what": "w", "why": "All set.", "instead": "On the wheel."} for s in screens]}
+    steps = [(page, ["a.png"]) for page in main_job(walk)]
+    passed = tapped_through(steps, named(0, 1, 2, "2", 3, 9, None))
+    assert [(page, len(said)) for page, said in passed["things"]] == [("Main job 2: Who gets it", 3)], passed
+    assert "- 3 of 3: **Main job 2: Who gets it**\n  - All set. Instead: On the wheel." in report(walk, passed=passed), report(walk, passed=passed)
+    assert "\n  - No reason given." in report(walk, passed=tapped_through(steps, lambda *_: {"tapped_through": [{"step": "2"}, "2"]}))
+    sent = []
+    tapped_through([("Main job 1: Wheel", ["a.png", "b.png"]), ("Main job 2: Sent", ["c.png"])], lambda _, prompt, *pictures: sent.append((prompt, pictures)) or {})
+    assert "step 1 in screenshot 1 to 2, step 2 in screenshot 3" in sent[0][0] and sent[0][1] == ("a.png", "b.png", "c.png"), sent
+    assert "2, and the last release saved no main job to compare" in report(walk) and "2, the same as the last release" in report(walk, walk)
+    assert "None of 3 fresh readers named" in report(walk, passed=tapped_through(steps, named()))
     with tempfile.TemporaryDirectory() as root:
         pathlib.Path(root, "App.swift").write_text("""
             func appBar(_ title: String, pushed: Bool = false) -> some View { navigationTitle(title) }
@@ -297,11 +356,17 @@ def main(words):
         raise SystemExit(f"feel-too-much: there is no folder {source}")
     pages = [load(f) for f in folders]
     counts = [{page: count([t.read_text(errors="replace") for t in trees]) for page, (trees, _) in one.items()} for one in pages]
-    said = None
+    said = passed = None
     if read:
-        said = readers([p for _, pictures in pages[0].values() for p in pictures], sibling("feel-say-back").ask)
+        ask, job = sibling("feel-say-back").ask, main_job(pages[0])
+        # The job's steps are asked about by themselves, in order; among the main screens they would be the same page twice.
+        # A lone step has no job to be read in, and with nothing else saved the steps are all a newcomer's reader can see.
+        apart = job if 1 < len(job) < len(pages[0]) else []
+        said = readers([p for page, (_, pictures) in pages[0].items() if page not in apart for p in pictures], ask)
+        if len(job) > 1:
+            passed = tapped_through([(page, pages[0][page][1]) for page in job], ask)
     missed = unsaved(source, [t.read_text(errors="replace") for trees, _ in pages[0].values() for t in trees]) if source else None
-    print(report(*counts, read=said, missed=missed))
+    print(report(*counts, read=said, missed=missed, passed=passed))
 
 
 if __name__ == "__main__":

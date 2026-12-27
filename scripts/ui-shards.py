@@ -108,6 +108,7 @@ SUITES = {
             "testTheWayBackBugBuild": 322.4, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
             "testNearMissesOfWhatIsNotABrokenWayBack": 169.3, "testTheClockStaysReadable": 158.1,
             "testAPushUnderATabBar": 144.0, "testAnEntryThatLandsLate": 134.2, "testWhatIsNotABrokenWayBack": 120.7,
+            "testSavingEveryPageSavesASearchTabThatBecomesItsField": 101.2,  # one run, 52147974129
             "testNothingOpensUnasked": 100.3, "testAChatReadsWellWithTheKeyboardUp": 87.1,
             "testACheckWaitsForContentAndSaysWhenItNeverComes": 85.1, "testYourPlaceSurvivesATurn": 82.0,
             "testOneLookCatchesEveryStillScreenBug": 74.6, "testATurnLaysOutLikeAFreshLaunch": 68.4,

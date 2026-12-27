@@ -13,7 +13,9 @@ import Testing
     @Test(arguments: [(Way.click, Way.assistiveTechnology, A2UIPressOrigin.assistiveTechnology), (.assistiveTechnology, .click, .pointer)])
     func theConfirmingPressSaysHowItArrived(opened: Way, confirmed: Way, origin: A2UIPressOrigin) async throws {
         // SwiftUI on a Mac builds its accessibility nodes only once an assistive client asks (the gallery's ActionsRecord).
-        _ = NSApplication.shared.perform(NSSelectorFromString("accessibilitySetValue:forAttribute:"), with: true, with: "AXEnhancedUserInterface")
+        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
+        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
         let (plan, data) = try ComposedFieldsTests.plan()
         var presses: [PersonPress] = []
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
@@ -22,7 +24,10 @@ import Testing
         // A sheet opens only from a window on screen; nobody needs to see it.
         window.alphaValue = 0
         window.orderBack(nil)
-        defer { window.close() }
+        defer {
+            if let sheet = window.attachedSheet { window.endSheet(sheet) }
+            window.close()
+        }
 
         try await press(try await button("Share recipe", in: window), opened, in: window)
         var sheet: NSWindow?

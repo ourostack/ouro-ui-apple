@@ -35,7 +35,7 @@ public enum ReinsWire {
         "ls: the focused screen: focus, path, state, context (ancestor states) and actions (with input JSON Schema)",
         "do <action> [json]: run an action on the focused screen; refused with the valid actions when it isn't offered",
         #"JSON form: {"id":1,"op":"ls"} or {"id":2,"op":"do","action":"<name>","input":{...}}; id is echoed"#,
-        "every reply is one JSON line: {ok, screen} or {ok:false, error:{code,exit,thing,problem,fix,message}, screen}",
+        "every reply is one JSON line: {ok, screen} or {ok:false, error:{code,exit,thing,problem,fix,message}, screen}; screen is the one after the request, so no ls is needed after a do",
         "help, --help or -h: this",
         "exit codes: 0 every request succeeded, 2 one was refused, 1 an action failed, 3 something tried to reach the network",
         "error codes: action-unavailable, input-invalid, input-unexpected, action-failed, bad-request",

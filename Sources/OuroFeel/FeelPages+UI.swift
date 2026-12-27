@@ -14,8 +14,11 @@ extension OuroFeel {
     public func savePages() -> FeelResult {
         Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
-        // One button alone is what the tabs shrink into while a Search tab is open, so the others would go unsaved.
-        if bar.waitForExistence(timeout: timeout), bar.buttons.count < 2 { bringBackTheTabs(2) }
+        // One button, not selected, is what the tabs shrink into while a Search tab is open, so the others would go unsaved.
+        if bar.waitForExistence(timeout: timeout), bar.buttons.count == 1, selectedTab() == nil {
+            bringBackTheTabs(2)
+            _ = settled { bar.buttons.allElementsBoundByIndex.map(\.label).joined(separator: "\n") }
+        }
         let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
         guard !tabs.isEmpty else { return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")]) }
         var findings: [FeelFinding] = []
@@ -52,11 +55,11 @@ extension OuroFeel {
         let bar = app.tabBars.firstMatch, field = app.searchFields.firstMatch
         for _ in 0..<3 where bar.buttons.count < count {
             if app.keyboards.firstMatch.exists, field.exists {
-                // By place, since its name is in the phone's language, and it's on the left in some.
+                // By place, right beside the field, since its name is in the phone's language and it's on the left in some.
                 let row = field.frame
                 app.buttons.allElementsBoundByIndex.first {
-                    let place = $0.frame
-                    return abs(place.midY - row.midY) < row.height / 2 && (place.minX >= row.maxX || place.maxX <= row.minX)
+                    let place = $0.frame, gap = max(place.minX - row.maxX, row.minX - place.maxX)
+                    return abs(place.midY - row.midY) < 10 && gap >= 0 && gap < 30 && $0.isHittable
                 }?.tap()
             } else if bar.buttons.firstMatch.exists {
                 bar.buttons.firstMatch.tap()
@@ -75,28 +78,36 @@ extension OuroFeel {
             start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
         let top = whereItSettles()
-        var place = top, looks = 0, atEnd = false
+        var place = top, looks = 0, atEnd = false, room = true
         while !atEnd, looks < 40 {
             attach(name, looks)
             looks += 1
-            drag(from: lowest(in: window), to: 0.3)
+            guard let start = lowest(in: window) else { room = false; break }
+            drag(from: start, to: 0.3)
             let now = whereItSettles()
             atEnd = FeelPageScroll.isSame(now, place)
             place = now
         }
         // No further than the top: one more drag down closes a sheet.
         for _ in 0..<looks where !FeelPageScroll.isSame(place, top) { drag(from: 0.3, to: 0.85); place = whereItSettles() }
+        guard room else { return saved(1, [.couldNotCheck("the keyboard leaves too little of \(name) to scroll it, so its end was not read")]) }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
     }
 
-    /// How far down `window` a drag up can start: above the keyboard and a search field standing on it, where it would type.
-    private func lowest(in window: XCUIElement) -> CGFloat {
-        let keyboard = app.keyboards.firstMatch, field = app.searchFields.firstMatch, height = window.frame.height
-        guard keyboard.exists, height > 0 else { return 0.75 }
-        let top = keyboard.frame.minY, above = field.exists ? field.frame.minY : top
-        // The keyboard's glass begins above the frame it reports.
-        let edge = above > height / 2 ? min(above, top - 70) : top - 70
-        return max(0.4, min(0.75, (edge - 20) / height))
+    /// How far down `window` a drag up can start: above the keyboard and a search field standing on it, neither of which
+    /// scrolls the page. Nil when that leaves no room for a drag.
+    private func lowest(in window: XCUIElement) -> CGFloat? {
+        let keyboard = app.keyboards.firstMatch, field = app.searchFields.firstMatch
+        guard keyboard.exists else { return 0.75 }
+        let top = keyboard.frame.minY, height = window.frame.height
+        // The keyboard's glass begins up to 70 points above the frame it reports.
+        var edge = top - 70
+        if field.exists {
+            let row = field.frame
+            if row.minY < top, top - row.maxY < 120 { edge = min(edge, row.minY) }
+        }
+        let start = min(0.75, (edge - 20) / max(height, 1))
+        return start >= 0.4 ? start : nil
     }
 
     /// Where the page is once a drag is over, leaving out what goes on moving by itself.

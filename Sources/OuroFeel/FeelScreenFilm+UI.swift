@@ -51,8 +51,10 @@ extension OuroFeel {
             } while Date() < deadline
             return nil
         }
+        let camera = camera()
+        _ = camera()
         action?()
-        let onScreen = screenMapping()
+        let onScreen = screenMapping(camera)
         guard let (base, clockFrame) = sample(atLeast: .min) else {
             var film = FeelScreenFilm(frames: [], stalledAt: 0, timedBy: timedBy)
             film.cover = cover
@@ -62,7 +64,7 @@ extension OuroFeel {
         // Every place the clock's blank fell, so each sample can be blanked at all of them once the film ends.
         var clocks = coverClock, screen = CGSize.zero
         func shoot(at t: Double, clockFrame: CGRect) -> Bool {
-            let shot = XCUIScreen.main.screenshot().image
+            let shot = camera()
             let points = shot.size
             let clockBlank = onScreen(clockFrame).insetBy(dx: -Self.clockMargin, dy: -Self.clockMargin)
             let blank = [CGRect(x: 0, y: 0, width: points.width, height: statusBand), clockBlank] + ignoring.map(onScreen)
@@ -99,7 +101,7 @@ extension OuroFeel {
     public func beforeAfterOrVeil(_ film: FeelScreenFilm, veils: [FeelScreenFrame] = [], settle: TimeInterval = 1.5) -> FeelResult {
         pause(settle)
         let width = film.frames.last?.width ?? film.cover?.width ?? 160
-        let shot = XCUIScreen.main.screenshot().image
+        let shot = camera()()
         let blank = film.blanked ?? [CGRect(x: 0, y: 0, width: shot.size.width, height: 60)]
         let later = Self.thumbnail(shot, width: width, blank: blank, t: 0)
         var result = film.beforeAfterOrVeil(veils: veils, later: later)
@@ -135,12 +137,12 @@ extension OuroFeel {
         let coverPicture = cover ? screenPicture(width: width, statusBand: statusBand, ignoring: ignoring) : nil
         var frames: [FeelScreenFrame] = []
         var blanked: [CGRect] = []
-        let onScreen = screenMapping()
+        let camera = camera(), onScreen = screenMapping(camera)
         action?()
         let start = Date()
         let settle = max(2, settle)
         while frames.count < max(1, reads) {
-            let shot = XCUIScreen.main.screenshot().image
+            let shot = camera()
             let t = Date().timeIntervalSince(start)
             let blank = [CGRect(x: 0, y: 0, width: shot.size.width, height: statusBand)] + ignoring.map(onScreen)
             blanked = blank
@@ -169,9 +171,9 @@ extension OuroFeel {
     }
 
     func screenPicture(clock: String, width: Int, statusBand: CGFloat, ignoring: [CGRect], clockOnScreen: inout CGRect) -> FeelScreenFrame? {
-        let onScreen = screenMapping()
+        let camera = camera(), onScreen = screenMapping(camera)
         let clockFrame = self.seen([clock]).seen.first { $0.key == clock }.map { onScreen($0.frame) } ?? .zero
-        let shot = XCUIScreen.main.screenshot().image
+        let shot = camera()
         clockOnScreen = clockFrame.insetBy(dx: -Self.clockMargin, dy: -Self.clockMargin)
         let blank = [CGRect(x: 0, y: 0, width: shot.size.width, height: statusBand), clockOnScreen] + ignoring.map(onScreen)
         return Self.thumbnail(shot, width: width, blank: blank, t: 0)
@@ -182,8 +184,8 @@ extension OuroFeel {
     /// ``FeelScreenFilm/revealHolds(cover:until:stable:merge:run:)``, taken while it is surely up. Nil when there is no
     /// screenshot to take.
     public func screenPicture(width: Int = 160, statusBand: CGFloat = 60, ignoring: [CGRect] = []) -> FeelScreenFrame? {
-        let onScreen = screenMapping()
-        let shot = XCUIScreen.main.screenshot().image
+        let camera = camera(), onScreen = screenMapping(camera)
+        let shot = camera()
         return Self.thumbnail(shot, width: width, blank: [CGRect(x: 0, y: 0, width: shot.size.width, height: statusBand)] + ignoring.map(onScreen), t: 0)
     }
 
@@ -195,10 +197,10 @@ extension OuroFeel {
     /// Only the snapshot is read when its main window fills the screen, as on an iPhone. An XCUIElement query that times
     /// out on a loaded runner fails the test with nothing to catch (#209), so the windows are queried only when the
     /// mapping is needed, and once for each window and screen size.
-    func screenMapping() -> (CGRect) -> CGRect {
+    func screenMapping(_ camera: () -> UIImage) -> (CGRect) -> CGRect {
         guard let root = readScreen() else { return { $0 } }
         let inSnapshot = Self.mainWindow(root)
-        let screen = XCUIScreen.main.screenshot().image.size
+        let screen = camera().size
         if Self.fills(inSnapshot, screen: screen) { return { $0 } }
         let key = "\(inSnapshot) \(screen)"
         if let onScreen = Self.windowsOnScreen[key] { return Self.mapping(from: inSnapshot, to: onScreen) }

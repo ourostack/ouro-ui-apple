@@ -58,26 +58,45 @@ extension OuroFeel {
         if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
             return Self.upright(screen)
         }
-        // An iPhone Duo has two screens and the main one is always the front. Open, the app's own picture is black, while
-        // its window's is what the inner screen shows (Anyhoo run 52087084904).
-        guard XCUIScreen.screens.count > 1 else { return Self.upright(app.screenshot().image) }
-        let inner = app.windows.firstMatch.screenshot().image
-        guard let picture = Self.upright(inner) else { return nil }
-        // Held tall, it comes upside down with a note that it isn't.
-        return inner.imageOrientation == .up && Self.isUpsideDown(picture) ? Self.upright(UIImage(cgImage: picture, scale: 1, orientation: .down)) : picture
+        return Self.upright(isOpenDuo ? camera()() : app.screenshot().image)
         #endif
     }
 
-    /// Whether most lines of words in `picture` stand on their heads. Vision reads such a line as well as any other, and
-    /// its corners say which way up it is; only its accurate reading gives them. A picture with no words is taken as it is.
-    static func isUpsideDown(_ picture: CGImage) -> Bool {
+    #if !os(macOS)
+    /// Whether this is an iPhone Duo held open. It has two screens and the main one is always the front: open, that one's
+    /// picture and the app's own are black, while the window's is what the inner screen shows (Anyhoo run 52087084904).
+    var isOpenDuo: Bool {
+        guard XCUIScreen.screens.count > 1 else { return false }
+        let inner = app.windows.firstMatch.frame.size, front = Self.front
+        return abs(min(inner.width, inner.height) - min(front.width, front.height)) >= 2 || abs(max(inner.width, inner.height) - max(front.width, front.height)) >= 2
+    }
+
+    /// The main screen's size, which no fold changes.
+    @MainActor static let front = XCUIScreen.main.screenshot().image.size
+
+    /// Takes the picture of the screen in use, over and over. An open Duo held tall hands it over upside down with a note
+    /// that it isn't, so its words say which way is up. Reading them is slow: one camera reads them until it has an
+    /// answer, and keeps it. Make a new one after the phone is turned.
+    func camera() -> () -> UIImage {
+        var upsideDown: Bool?
+        return { [self] in
+            guard isOpenDuo else { return XCUIScreen.main.screenshot().image }
+            let inner = app.windows.firstMatch.screenshot().image
+            guard inner.imageOrientation == .up, let picture = inner.cgImage else { return inner }
+            if upsideDown == nil { upsideDown = Self.isUpsideDown(picture) }
+            return upsideDown == true ? UIImage(cgImage: picture, scale: inner.scale, orientation: .down) : inner
+        }
+    }
+
+    /// Whether most lines of words in `picture` stand on their heads; nil when it has no words. Vision reads such a line as
+    /// well as any other, and its corners say which way up it is; only its accurate reading gives them.
+    static func isUpsideDown(_ picture: CGImage) -> Bool? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
-        guard (try? VNImageRequestHandler(cgImage: picture).perform([request])) != nil, let lines = request.results else { return false }
+        guard (try? VNImageRequestHandler(cgImage: picture).perform([request])) != nil, let lines = request.results, !lines.isEmpty else { return nil }
         return lines.count { $0.topLeft.y < $0.bottomLeft.y } * 2 > lines.count
     }
 
-    #if !os(macOS)
     static func upright(_ image: UIImage) -> CGImage? {
         guard image.imageOrientation != .up else { return image.cgImage }
         let format = UIGraphicsImageRendererFormat()

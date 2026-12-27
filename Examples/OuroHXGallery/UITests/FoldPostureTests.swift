@@ -1,4 +1,5 @@
-import OuroFeel
+@testable import OuroFeel
+import OuroFeelCore
 import OuroHX
 import OuroHXTesting
 import XCTest
@@ -97,6 +98,39 @@ final class FoldPostureTests: XCTestCase {
         _ = OuroFeel(app).placeHeld(across: [.strayTap(at: at)], read: { box.exists ? "chat" : "" })
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Feel's tap at \(at) never reached the message box")
         app.terminate()
+    }
+
+    /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, the right way up, held wide and
+    /// held tall. The main screen's picture and the app's own are black there (#625).
+    func testFeelsPicturesShowTheOpenDuo() throws {
+        try hinge.set(.open)
+        let app = launch("buttons"), feel = OuroFeel(app)
+        for held in ["wide", "tall"] {
+            if held == "tall" { try hinge.rotateRight() }
+            let window = app.windows.firstMatch.frame
+            let words = app.staticTexts.allElementsBoundByIndex.filter { $0.identifier != "fold.posture" && $0.isHittable }.map(\.frame)
+                .filter { !$0.isEmpty && window.contains($0) }
+            XCTAssertGreaterThan(words.count, 3, "\(held): too few words to look for")
+            let film = feel.screenFilm(cover: true, reads: 6, atLeast: 0, width: Int(window.width), statusBand: 0)
+            func drawn(_ frame: FeelScreenFrame, _ places: [CGRect]) -> Int {
+                places.count { place in
+                    let shades = (Int(place.minY)..<min(Int(place.maxY), frame.height)).flatMap { y in
+                        (Int(place.minX)..<min(Int(place.maxX), frame.width)).map { frame.gray[y * frame.width + $0] }
+                    }
+                    return Int(shades.max() ?? 0) - Int(shades.min() ?? 0) >= 48
+                }
+            }
+            let frames = [film.cover].compactMap { $0 } + film.frames
+            let mirrored = words.map { CGRect(x: window.width - $0.maxX, y: window.height - $0.maxY, width: $0.width, height: $0.height) }
+            let column = FeelChrome(kind: .bar, key: "column", frame: window.insetBy(dx: window.width / 3, dy: 100))
+            let beside = feel.strips(beside: [column], window: window).flatMap(\.colours)
+            print("[duo-pictures] \(held), \(window.size): \(words.count) words, drawn in each frame \(frames.map { drawn($0, words) }), upside down \(frames.map { drawn($0, mirrored) }); beside a column \(beside.count) colours, lightest \(beside.joined().max() ?? 0); \(film.timedBy)")
+            XCTAssertGreaterThan(frames.count, 1, "\(held): no film")
+            for frame in frames { XCTAssertEqual(drawn(frame, words), words.count, "\(held): the film misses words on the screen") }
+            XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
+        }
+        app.terminate()
+        for _ in 0..<3 { try hinge.rotateRight() }
     }
 
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and

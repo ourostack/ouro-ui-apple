@@ -215,6 +215,13 @@
           ],
           "good" : "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
           "name" : "a sheet sits even"
+        },
+        {
+          "calls" : [
+            "feel.opensOnWholeLines(on:)"
+          ],
+          "good" : "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
+          "name" : "a page opens on whole lines"
         }
       ],
       "id" : "canvas",

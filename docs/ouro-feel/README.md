@@ -550,6 +550,7 @@ covered or crowded out by chrome.
 | words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(on:ignoring:)` |
 | content keeps clear of the chrome | No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(on:ignoring:poses:)` |
 | words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(on:ignoring:poses:)` |
+| a page opens on whole lines | A page that all but fits above a button that stays put never opens with its last line sliced through its letters. | `feel.opensOnWholeLines(on:)` |
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
 | a list stays filled | A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes. | `feel.listStaysFilled(_:for:during:)` |
@@ -858,6 +859,31 @@ of it and is not judged, nor is one with no control that runs from side to side,
 
 From Poopalz, 2026-12-25 ([#498](https://github.com/ourostack/ouro-ui-apple/issues/498)). The fixture's `sides` page keeps
 the strip empty in its bug build (`testASheetSitsEven`).
+
+### A page opens on whole lines
+
+Proves: when a page is a line too long for the room above a button that stays put, that last line is not cut through its
+letters as the page opens. `feel.look()` runs it on iOS, so a walk that looks at each page before scrolling has it already.
+
+```swift
+app.buttons["Send"].tap()
+feel.expect(feel.look())
+```
+
+Text cut by an edge is normal while somebody scrolls, and something half seen can say there is more. So it fails a page
+only when all of these hold, and passes everything else:
+
+- nobody has scrolled the page, and the keyboard is down;
+- the page stops at least 44 points above the bottom of the window, because something below it stays put;
+- at most 44 points of the page are left below that edge, too little to be worth a scroll;
+- what is cut is text on its own, not a row's or a button's;
+- the picture shows letters running into the edge and stopping there.
+
+Two pages it can't judge: one that runs on under a solid bar (`safeAreaInset`), and one inside a pager. To fix a finding, move the line out of what scrolls, or make room for it.
+
+From Poopalz, 2026-12-27 ([#562](https://github.com/ourostack/ouro-ui-apple/issues/562);
+[decision](../decisions/2026-12-27-a-page-opens-on-whole-lines.md)). The fixture's `opens` page slices its last line in its
+bug build (`testAPageOpensOnWholeLines`).
 
 ### Curves meet smoothly
 

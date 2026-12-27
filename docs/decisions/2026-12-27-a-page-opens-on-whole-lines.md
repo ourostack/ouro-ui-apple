@@ -1,0 +1,43 @@
+# 2026-12-27: Ouro Feel fails a page that opens with its last line sliced, and nothing else that is cut
+
+Status: accepted ([#562](https://github.com/ourostack/ouro-ui-apple/issues/562)).
+
+## Context
+
+On a shut iPhone Duo, Poopalz's send page opened with only the tops of its last line's letters showing above the button.
+Every Ouro Feel check passed it: `feel.wordsAreWhole` looks for an ellipsis, and leaves alone a line that is partly scrolled.
+
+Text cut by an edge is normal while somebody scrolls, and a row half seen is a useful hint that there is more. A check that
+failed either would be worse than none.
+
+We looked for what Ari has said about cut-off text and half-seen rows. We found nothing about half-seen rows. About text
+that is partly off the screen, and what to do about a report like it, he said of our reading app on 2026-11-15: "also puts
+title text partially off screen. so very odd", and "why isn't ouro feel catching this stuff? fix it, but do not give a man a
+fish or he'll just starve". So this is a check for every app, and it is a narrow one.
+
+## Decision
+
+`feel.opensOnWholeLines()` fails a page only when all of these hold:
+
+1. Nobody has scrolled it, and the keyboard is down.
+2. It stops at least 44 points above the bottom of the window, because something below it stays put.
+3. At most 44 points of it are left below that edge. That is [Apple's default control size](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobility):
+   with less than a row left, a hint to scroll leads nowhere, and the page was meant to fit. With more, a cut line is a hint.
+4. What is cut is text on its own, not a row's or a button's words.
+5. The picture shows letters running into the edge and stopping there. An edge that falls between two lines slices nothing.
+
+The 44 points in rules 2 and 3 are our judgement. `feel.look()` runs the check on iOS, so an app gets it by upgrading.
+
+**What it can't judge:** a page that runs on under a solid bar (SwiftUI's `safeAreaInset`), because its scroll view reaches the
+bottom of the screen; and a page inside a pager. Those pass.
+
+## Prior art
+
+Checked 2026-12-27.
+
+| Prior art | Verdict | What we take |
+|---|---|---|
+| [Nielsen Norman Group, "Carousels on Mobile Devices"](https://www.nngroup.com/articles/mobile-carousels/): images or text that look continued past the edge are a strong cue that there is more | borrow | Why a row half seen, and a page with plenty more below, pass |
+| [Apple's accessibility audit](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app) in XCUITest, whose clipped-text test looks for labels that clip at larger text sizes | watch | It judges a label in its own frame, not a page cut by its scroll view |
+| [Owl Eyes](https://arxiv.org/abs/2009.01417), which finds display faults in screenshots with a trained model | ignore | Feel's checks are deterministic, and the layout says which cuts are normal |
+| Feel's own `FeelDrawn` (what is drawn at each point down a strip of the picture) and `FeelLayers` (what is in front) | adopt | The picture settles whether letters are cut; only the open sheet is judged |

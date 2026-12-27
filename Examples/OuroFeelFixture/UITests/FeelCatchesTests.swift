@@ -1006,7 +1006,7 @@ final class FeelCatchesTests: XCTestCase {
             both(page) { app, feel in
                 _ = app.staticTexts[sign].waitForExistence(timeout: 10)
                 let results = feel.look()
-                XCTAssertEqual(results.count, 4)
+                XCTAssertEqual(results.count, 5)
                 return (results.first { $0.check == check.name } ?? results[0], nil)
             }
         }
@@ -1158,10 +1158,23 @@ final class FeelCatchesTests: XCTestCase {
         both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
     }
 
+    /// A page opens on whole lines, and one look at it checks that. A row half seen, and a line cut on a page with plenty
+    /// more below, say there is more, so they pass.
+    func testAPageOpensOnWholeLines() {
+        func judged(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
+            XCTAssertTrue(app.buttons["opens.send"].waitForExistence(timeout: 10))
+            let result = feel.look().first { $0.check == FeelCheck.opensOnWholeLines.name }
+            XCTAssertEqual(result?.measures["pages"], 1, "the page was not judged: \(result?.text ?? "look() didn't check it")")
+            return (result ?? feel.opensOnWholeLines(), nil)
+        }
+        both("opens", judged)
+        for kind in ["row", "more"] { both("opens", ["-kind", kind], builds: [false], judged) }
+    }
+
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in
-            XCTAssertEqual(feel.look().count, 4, "with nothing open there is no sheet to judge")
+            XCTAssertEqual(feel.look().count, 5, "with nothing open there is no sheet to judge")
             app.buttons["sides.open"].tap()
             XCTAssertTrue(app.buttons["sides.save"].waitForExistence(timeout: 10))
             let result = feel.look().last ?? feel.sheetSitsEven()
@@ -1187,7 +1200,7 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("wayout", bug: false, ["-way", "cover"])
         opened(app)
-        XCTAssertEqual(feel.look().count, 4, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
+        XCTAssertEqual(feel.look().count, 5, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
     }
 
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.

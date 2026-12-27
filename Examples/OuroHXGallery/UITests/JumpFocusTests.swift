@@ -1,0 +1,91 @@
+#if os(macOS)
+import XCTest
+
+/// Pressing "Jump to latest" removes it, and so does scrolling to the end, so someone working from the keyboard goes on from
+/// the newest message (core's `message-list.spec.json`, #585): Tab reaches what follows the conversation, not the top of the
+/// window. It needs keyboard navigation, a setting of the whole Mac, so it runs only where
+/// `.github/workflows/gallery-mac-presses.yml` turned it on.
+@MainActor
+final class JumpFocusTests: XCTestCase {
+    override func setUp() async throws {
+        continueAfterFailure = false
+        guard ProcessInfo.processInfo.environment["OURO_KEYBOARD_NAVIGATION"] == "1" else {
+            throw XCTSkip("Keyboard navigation is off: the Mac lane turns it on and sets OURO_KEYBOARD_NAVIGATION=1")
+        }
+    }
+
+    func testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation() {
+        let app = launch()
+        defer { app.terminate() }
+        scroll(app, up: true)
+        tabToJump(app)
+        app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: [])
+        expectGoneWithFocusAtTheEnd(app)
+    }
+
+    func testScrollingToTheEndKeepsTheFocusOfTheButtonItRemoves() {
+        let app = launch()
+        defer { app.terminate() }
+        scroll(app, up: true)
+        tabToJump(app)
+        scroll(app, up: false)
+        expectGoneWithFocusAtTheEnd(app)
+    }
+
+    /// A click takes no focus, so it moves none: someone typing goes on typing.
+    func testAClickOnJumpToLatestLeavesTheFocusWhereItWas() {
+        let app = launch()
+        defer { app.terminate() }
+        box(app).click()
+        scroll(app, up: true)
+        jump(app).click()
+        XCTAssertTrue(jump(app).waitForNonExistence(timeout: 5), "a click did not take the reader to the end")
+        app.typeText("Still here")
+        XCTAssertEqual(box(app).value as? String, "Still here", "a click moved the focus out of the message box; it is on \(focused(app))")
+    }
+
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "300"]
+        app.launch()
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30), "the Chat page never showed its message box")
+        return app
+    }
+
+    private func jump(_ app: XCUIApplication) -> XCUIElement { app.buttons["Jump to latest"] }
+    private func box(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN %@", [XCUIElement.ElementType.textField, .textView].map(\.rawValue))).firstMatch
+    }
+
+    private func scroll(_ app: XCUIApplication, up: Bool) {
+        // Over the list: just above the message box, whatever is scrolled into view there.
+        let spot = box(app).coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 40, dy: -120))
+        for _ in 0..<8 where jump(app).exists != up { spot.scroll(byDeltaX: 0, deltaY: up ? 150 : -400); _ = jump(app).waitForExistence(timeout: 1) }
+        if up { XCTAssertTrue(jump(app).exists, "scrolling up never brought \"Jump to latest\"") }
+    }
+
+    private func tabToJump(_ app: XCUIApplication) {
+        let onJump = app.buttons.matching(NSPredicate(format: "label == 'Jump to latest' AND hasKeyboardFocus == 1")).firstMatch
+        for _ in 0..<40 where !onJump.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
+        XCTAssertTrue(onJump.exists, "forty Tabs never reached \"Jump to latest\"; the focus is on \(focused(app))")
+    }
+
+    private func expectGoneWithFocusAtTheEnd(_ app: XCUIApplication) {
+        XCTAssertTrue(jump(app).waitForNonExistence(timeout: 5), "\"Jump to latest\" stayed")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "focus-at-the-end"
+        shot.lifetime = .keepAlways
+        add(shot)
+        print("focus after the jump: \(focused(app))")
+        app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: [])
+        app.typeText("Next")
+        XCTAssertEqual(box(app).value as? String, "Next", "Tab after the jump did not go on to the message box; the focus is on \(focused(app))")
+        XCTAssertFalse(jump(app).exists, "moving the focus scrolled away from the end")
+    }
+
+    private func focused(_ app: XCUIApplication) -> String {
+        let all = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).allElementsBoundByIndex
+        return all.isEmpty ? "nothing" : all.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.identifier)" }.joined(separator: ", ")
+    }
+}
+#endif

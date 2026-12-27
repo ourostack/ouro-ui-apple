@@ -52,7 +52,7 @@ jobs:
           defaults read -g AppleKeyboardUIMode
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
-      - name: Press the generated button by pointer, keyboard and the accessibility tree
+      - name: Press the generated button three ways, and "Jump to latest" from the keyboard
         env:
           # The Space test runs only when the lane says keyboard navigation is on; elsewhere it skips.
           TEST_RUNNER_OURO_KEYBOARD_NAVIGATION: "1"
@@ -64,8 +64,8 @@ jobs:
           xcodebuild test -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
             -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=- \
             -resultBundlePath .build/mac-presses.xcresult \
-            -only-testing:OuroHXGalleryMacUITests/ActionPressTests > .build/mac-presses.log 2>&1 || status=$?
-          grep -E "error:|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -60
+            > .build/mac-presses.log 2>&1 || status=$?
+          grep -E "error:|focus after|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -60
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: failure()

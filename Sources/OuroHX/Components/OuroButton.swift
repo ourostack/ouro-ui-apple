@@ -696,7 +696,7 @@ struct OuroControlShape: Shape {
     var words: WordsRoom?
 
     func path(in rect: CGRect) -> Path {
-        let radius = OuroButtonMetrics.controlCorner(theme: theme, height: rect.height)
+        let radius = CGFloat(OuroButtonMetrics.controlCorner(theme: theme, height: rect.height))
         return RoundedRectangle(cornerRadius: words?.corner(radius, height: rect.height) ?? radius, style: .continuous).path(in: rect)
     }
 }

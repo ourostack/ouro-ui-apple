@@ -74,7 +74,7 @@ summary holds the report, compared with the last whole run's pages:
 name: Pages
 on:
   workflow_dispatch:
-    inputs: { sha: { description: "The commit that went out", required: true } }
+    inputs: { sha: { description: "The commit that went out (default: the newest)", required: false, type: string } }
 concurrency: pages                             # of builds that go out close together, the newest waits its turn
 jobs:
   pages:
@@ -102,7 +102,10 @@ The workflow that sends the build starts it once the build is out, in a job with
 
 Don't call it from the workflow that sends the build: that run would last until the pages are saved, up to an hour or more,
 and where runs take turns the next build would wait for it. A page that can't be saved, or a phone that won't start, is a
-warning; only an app that doesn't build shows a red job, and the run still ends green.
+warning. An app that can't be checked out, prepared or built shows a red job, and the run still ends green.
+
+An app that calls apple-distribution-kit's own `testflight.yml` isn't told which commit went out. Start `pages.yml` in a job
+that needs that one, and leave out `-f "sha=$SHA"`: it takes the default branch's newest commit.
 
 Where your other checks run every test in the target, have this one skip itself there: `pages-only` sets
 `OURO_FEEL_PAGES` to `1` for the tests.

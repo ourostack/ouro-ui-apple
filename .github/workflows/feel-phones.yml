@@ -352,14 +352,15 @@ jobs:
           path: ${{ runner.temp }}/pages
           if-no-files-found: ignore
           retention-days: 90
-          overwrite: true
+          # A fresh runner that stalled too may have fewer pages than the first saved, so it replaces none: this upload then fails.
+          overwrite: ${{ env.OURO_REQUEUED != '1' || env.OURO_BROKEN_RUNNER != '1' }}
       # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
         with:
           # A rerun keeps the failed try's results beside its own: they are the only record of why it failed (#477).
-          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}${{ env.OURO_BROKEN_RUNNER == '1' && '-broken-runner' || '' }}${{ github.run_attempt != '1' && format('-try-{0}', github.run_attempt) || '' }}
+          name: feel-${{ inputs.name }}-${{ env.PHONE_FILE }}${{ env.OURO_BROKEN_RUNNER == '1' && env.OURO_REQUEUED != '1' && '-broken-runner' || '' }}${{ github.run_attempt != '1' && format('-try-{0}', github.run_attempt) || '' }}
           path: ${{ runner.temp }}/feel
           if-no-files-found: ignore
           retention-days: 7

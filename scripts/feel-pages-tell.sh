@@ -4,6 +4,7 @@
 # The review sits in the summary of a run that ends green, which nobody opens. So when a build asks more of people than the
 # last one did, the app gets one issue asking whether it's worth it; later builds add to it while it's open. It blocks nothing.
 set -eu
+if [ ! -e "$1" ]; then echo "The review of this build's pages didn't finish, so nothing says whether it asks more of people."; exit 0; fi
 if [ ! -s "$1" ]; then echo "This build asks no more of people than the last one, or there was none to compare with."; exit 0; fi
 run="https://github.com/$GH_REPO/actions/runs/$RUN_ID"
 body="$(mktemp)"
@@ -20,4 +21,7 @@ The end of that run's page says how to ask three fresh readers which pages peopl
 ASK
   gh issue create --title "$TITLE" --body-file "$body"
 }
-write || echo "::warning title=What grew, which nobody will see::Could not write to $GH_REPO's issues. Give the job that calls feel-phones.yml \`issues: write\`."
+if ! write; then
+  echo "::warning title=Nobody was told what grew::Could not write to $GH_REPO's issues, and the next build won't say it again. The job that calls feel-phones.yml needs issues: write. What it would have said:"
+  cat "$body"
+fi

@@ -230,14 +230,29 @@ def more_to_press(now, before):
                 yield page, sorted(things - were)
 
 
+def unnumbered(pages):
+    """The same pages without the step numbers in their names: one step put in the middle renumbers every step after it."""
+    out = {}
+    for page, c in pages.items():
+        name = re.sub(r"(?i)^(main job|first run) \d+\W*", r"\1: ", page)
+        out[page if name in out else name] = c
+    return out
+
+
 def grew(now, before):
     """What a person now taps through, or chooses from, that the last build didn't ask of them. Empty when nothing."""
+    quote = lambda text: "`" + " ".join(str(text).split()).replace("`", "'") + "`"  # as code, so an @name or a link in a label stays words
     job, was = main_job(now), main_job(before)
     out = []
     if 1 < len(was) < len(job):
-        out.append(f"- **The main job takes more taps: {len(was) - 1} → {len(job) - 1}.** " + " → ".join(cell(re.sub(r"(?i)^main job \d+\W*", "", page) or page) for page in job))
-    out += [f"- **A page that wasn't saved before:** {cell(page)}" for page in now if page not in before and page not in job]
-    out += [f"- **More to press on {cell(page)}:** " + "; ".join(f"“{cell(a)}”" for a in added) for page, added in more_to_press(now, before)]
+        out.append(f"- **The main job takes more taps: {len(was) - 1} → {len(job) - 1}.** " + " → ".join(quote(re.sub(r"(?i)^main job \d+\W*", "", page) or page) for page in job))
+    if len(was) < 2:  # saved for the first time, so every step would look new
+        now = {page: c for page, c in now.items() if page not in job}
+    now, before = unnumbered(now), unnumbered(before)
+    added, gone = [p for p in now if p not in before], [p for p in before if p not in now]
+    if added:
+        out.append("- **Not among the last build's pages:** " + ", ".join(map(quote, added)) + ". Each may be new, renamed, or only saved for the first time." + (" No longer there: " + ", ".join(map(quote, gone)) + "." if gone else ""))
+    out += [f"- **More to press on {quote(page)}:** " + ", ".join(map(quote, things)) for page, things in more_to_press(now, before)]
     return "\n".join(out)
 
 
@@ -396,7 +411,12 @@ def selftest():
     assert "The main job is missing" in report({"Me": c}) and "The main job is missing" not in report(walk)
     assert "**2 → 1**, if a screen was saved after each tap: Wheel → Sent" in report(short, walk), report(short, walk)
     more = grew(walk | {"Me": c, "Pals": c}, short | {"Me": count([top])})
-    assert more == "- **The main job takes more taps: 1 → 2.** Wheel → Who gets it → Sent\n- **A page that wasn't saved before:** Pals\n- **More to press on Me:** “Early bird 🔥, not yet”; “Sign out”", more
+    assert more == "- **The main job takes more taps: 1 → 2.** `Wheel` → `Who gets it` → `Sent`\n- **Not among the last build's pages:** `Main job: Who gets it`, `Pals`. Each may be new, renamed, or only saved for the first time.\n- **More to press on `Me`:** `Early bird 🔥, not yet`, `Sign out`", more
+    # A step swapped for a fuller one, and more to press on a step that was renumbered, are both seen.
+    other = grew({"Main job 1: Wheel": c, "Main job 2: Who": c}, short)
+    assert "`Main job: Who`" in other and "No longer there: `Main job: Sent`." in other and "more taps" not in other, other
+    assert "- **More to press on `Main job: Sent`:** `Early bird" in grew(walk, short | {"Main job 2: Sent": count([top])})
+    assert "**More to press on `Me`:** `Ask @ada [x](y)`" in grew({"Me": count([tree(page, row("Button", 100.0, "Ask @ada [x](y)"))])}, {"Me": count([tree(page)])})
     # Fewer taps, one thing swapped for another, more words, or a main job saved for the first time is no growth.
     assert not grew(short, walk) and not grew(swap("More for Felix"), swap("More for Josh")) and not grew(walk, {}) and not grew({"Me": c}, {"Me": c | {"words": 1}})
     named = lambda *screens: lambda *_: {"tapped_through": [{"step": s, "what": "w", "why": "All set.", "instead": "On the wheel."} for s in screens]}

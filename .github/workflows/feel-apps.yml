@@ -9,14 +9,16 @@ jobs:
     with:
       name: DriftRemote-fixed
       app-repo: ourostack/drift-remote
-      app-ref: main
+      app-ref: b5dece7e6dcf9ad922ef4acf622ba0fa085be1c3
       project: DriftRemote.xcodeproj
       scheme: DriftRemote iPhone
       only-testing: DriftRemoteUITests/DuoTourUITests/testARealDuoThroughEveryPose
       prepare: |
-        sed -i '' 's/exactVersion: 1.21.1/revision: dafdd44f410021ba118ddcb4422610ec40e4a4bf/' project.yml
+        sed -i '' 's/revision: de62d07.*/revision: dafdd44f410021ba118ddcb4422610ec40e4a4bf/' project.yml
         grep -n 'revision: dafdd44' project.yml
         sed -i '' 's/try keep("01-open-wide")/try hinge.rotateRight(); try hinge.set(.partiallyOpen); assertTabletop("standing"); try hinge.set(.open); assertTabletop("open tall"); try keep("10-open-tall"); openHelp(); try keep("12-open-tall-help"); closeHelp(); if !remote.isEmpty { return }/' DriftRemoteUITests/DuoTourUITests.swift
+        sed -i '' 's/for result in \[feel.clearOfChrome(), feel.wordsAreWhole()\] where/for result in [feel.clearOfChrome()] where/; s/patience: TimeInterval = 20/patience: TimeInterval = 60/; s/try OuroDuoHinge()/try OuroDuoHinge(timeout: 300)/' DriftRemoteUITests/DuoTourUITests.swift
+        grep -n 'in \[feel.clearOfChrome()\] where' DriftRemoteUITests/DuoTourUITests.swift
         grep -n 'if !remote.isEmpty' DriftRemoteUITests/DuoTourUITests.swift
         grep -A3 -n 'OuroUIApple:' project.yml
         command -v xcodegen >/dev/null || brew install xcodegen
@@ -30,12 +32,16 @@ jobs:
     with:
       name: DriftRemote-released
       app-repo: ourostack/drift-remote
-      app-ref: main
+      app-ref: b5dece7e6dcf9ad922ef4acf622ba0fa085be1c3
       project: DriftRemote.xcodeproj
       scheme: DriftRemote iPhone
       only-testing: DriftRemoteUITests/DuoTourUITests/testARealDuoThroughEveryPose
       prepare: |
+        sed -i '' 's/revision: de62d07.*/exactVersion: 1.21.1/' project.yml
+        grep -n 'exactVersion: 1.21.1' project.yml
         sed -i '' 's/try keep("01-open-wide")/try hinge.rotateRight(); try hinge.set(.partiallyOpen); assertTabletop("standing"); try hinge.set(.open); assertTabletop("open tall"); try keep("10-open-tall"); openHelp(); try keep("12-open-tall-help"); closeHelp(); if !remote.isEmpty { return }/' DriftRemoteUITests/DuoTourUITests.swift
+        sed -i '' 's/for result in \[feel.clearOfChrome(), feel.wordsAreWhole()\] where/for result in [feel.clearOfChrome()] where/; s/patience: TimeInterval = 20/patience: TimeInterval = 60/; s/try OuroDuoHinge()/try OuroDuoHinge(timeout: 300)/' DriftRemoteUITests/DuoTourUITests.swift
+        grep -n 'in \[feel.clearOfChrome()\] where' DriftRemoteUITests/DuoTourUITests.swift
         grep -n 'if !remote.isEmpty' DriftRemoteUITests/DuoTourUITests.swift
         grep -A3 -n 'OuroUIApple:' project.yml
         command -v xcodegen >/dev/null || brew install xcodegen

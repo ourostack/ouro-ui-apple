@@ -147,7 +147,14 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(turned == [CGRect(x: 552, y: 39, width: 37, height: 19), CGRect(x: 612, y: 41, width: 19, height: 14)])
         let status = FeelChrome(kind: .status, key: "status area", frame: turned[0].union(turned[1]))
         #expect(FeelClear.check(content: [row("iPad", y: 890, width: 120, scroll: open)], chrome: [status], window: open, pose: "open").passed)
-        #expect(!FeelClear.check(content: [row("Close", y: 40, width: 640, scroll: open)], chrome: [status], window: open, pose: "open").passed)
+        #expect(FeelClear.check(content: [row("Close", y: 40, width: 640, scroll: open)], chrome: [status], window: open, pose: "open").passed,
+                "what scrolls passes under it, as under an iPhone's status bar")
+        #expect(!FeelClear.check(content: [row("Close", y: 40, width: 640, scroll: nil)], chrome: [status], window: open, pose: "open").passed)
+        // The ring iOS draws around the wifi symbol is no part of a row that only reaches under it.
+        let ring = CGRect(x: 601, y: 27, width: 41, height: 41)
+        #expect(FeelClear.nothingDrawn(of: CGRect(x: 20, y: 35, width: 629, height: 27), under: status.frame, parts: turned) {
+            ring.contains($0) ? [0, 0, 0] : [255, 255, 255]
+        })
         let onTheCover = [CGRect(x: 400, y: 83, width: 37, height: 19), CGRect(x: 409, y: 123, width: 19, height: 14)]
         #expect(FeelClear.rightWayUp(onTheCover, in: cover) == onTheCover)
     }

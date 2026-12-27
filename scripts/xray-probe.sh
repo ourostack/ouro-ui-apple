@@ -80,8 +80,12 @@ if [ "$platform" = "ios" ]; then
   trap 'exit 130' INT TERM
   # simctl can wait forever on a starved simulator (run 51133312522: silent for 34 minutes): `limit 60 <command>` can't.
   limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+  # On a hosted runner the push daemon retries without a pause and overloads the Mac, and Spotlight then had none of the
+  # notes it had taken (#165). Only that daemon goes: the probe needs Spotlight's jobs and Siri's. A reboot brings it back.
+  quiet_simulator() { python3 -I "$here/scripts/ci-simulator.py" quiet "$udid" || echo "xray-probe: the push daemon may still be running" >&2; }
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b >/dev/null
+  quiet_simulator
   xcrun simctl install "$udid" "$app"
   if [ -n "$prepare" ]; then
     echo "xray-probe: preparing the app's container"
@@ -168,6 +172,7 @@ VARS
     xcrun simctl shutdown "$udid" >/dev/null 2>&1
     xcrun simctl boot "$udid"
     xcrun simctl bootstatus "$udid" -b >/dev/null
+    quiet_simulator
     first_launch
     ios_probe "$out/probe.log"
     status=$?

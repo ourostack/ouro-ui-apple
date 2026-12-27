@@ -82,9 +82,9 @@ public final class ReinsSession {
         case (nil, .some(let value)) where value != .null && value != .object([:]):
             return ReinsReply(ok: false, error: ReinsProblem.unexpectedInput(action, value: value), screen: before)
         case (.some(let schema), let value):
-            let problems = schema.problems(in: value ?? .object([:]))
-            if !problems.isEmpty {
-                return ReinsReply(ok: false, error: ReinsProblem.invalidInput(action, problems: problems, schema: schema), screen: before)
+            let findings = schema.findings(in: value ?? .object([:]))
+            if !findings.isEmpty {
+                return ReinsReply(ok: false, error: ReinsProblem.invalidInput(action, findings: findings), screen: before)
             }
         default:
             break
@@ -157,13 +157,13 @@ public enum ReinsProblem {
         OuroAX.Problem(code: "input-unexpected", exit: 2, thing: "do \(action)", problem: "\(action) takes no input, got \(value.json)", fix: "send `do \(action)` with no input")
     }
 
-    static func invalidInput(_ action: String, problems: [String], schema: ReinsSchema) -> OuroAX.Problem {
+    static func invalidInput(_ action: String, findings: [ReinsSchema.Finding]) -> OuroAX.Problem {
         OuroAX.Problem(
             code: "input-invalid",
             exit: 2,
             thing: "do \(action)",
-            problem: problems.joined(separator: "; "),
-            fix: "send input matching \(schema.json.json)"
+            problem: findings.map(\.problem).joined(separator: "; "),
+            fix: findings.map(\.fix).joined(separator: "; ")
         )
     }
 
@@ -172,13 +172,14 @@ public enum ReinsProblem {
         return OuroAX.Problem(code: "action-failed", exit: 1, thing: "do \(action)", problem: "\(action) threw \(error)", fix: nil)
     }
 
-    static func badRequest(_ problem: String) -> OuroAX.Problem {
+    /// `number` counts the requests of one run or connection from 1, as their replies do.
+    static func badRequest(_ problem: String, number: Int? = nil) -> OuroAX.Problem {
         OuroAX.Problem(
             code: "bad-request",
             exit: 2,
-            thing: "request",
+            thing: number.map { "request \($0)" } ?? "request",
             problem: problem,
-            fix: #"send `ls`, `do <action> [json]`, or {"op":"ls"} / {"op":"do","action":"<name>","input":{...}}"#
+            fix: #"send `ls`, `do <action> [json]`, or {"op":"ls"} / {"op":"do","action":"<name>","input":{...}}; on a command line, quote each request as one argument; `help` explains the rest"#
         )
     }
 }

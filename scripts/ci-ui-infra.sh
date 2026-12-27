@@ -108,7 +108,14 @@ def main(bundle):
 main(sys.argv[1])
 PY
 }
-others="$(grep ': error: -\[' "$log" | grep -vE "$runner|$unanswered|$aftermath")"
+# When the simulator's home screen crashes as a test launches the app, XCUITest reports the failed launch, then "crashed" for
+# the app and for the home screen. Only a "crashed" after that launch, in the same test, is the machine's.
+others="$(awk '
+  match($0, /: error: -\[[^]]+\] : /) {
+    test = substr($0, RSTART, RLENGTH)
+    if (/ : Failed to get launch progress for .*The system shell \(SpringBoard:[0-9]+\) probably crashed/) fell[test] = 1
+    if (!(test in fell && / : [^ ]+ crashed$/)) print
+  }' "$log" | grep -vE "$runner|$unanswered|$aftermath")"
 if [ -n "$others" ]; then
   [ -d "$bundle" ] || exit 1
   taps="$(lost_taps "$bundle" 2>/dev/null)" && [ -n "$taps" ] || exit 1

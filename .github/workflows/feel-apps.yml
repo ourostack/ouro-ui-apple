@@ -1,0 +1,41 @@
+name: "Probe: shorter Reins replies (throwaway)"
+on:
+  push: { branches: ["probe/reins-shorter-replies"] }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/checkout@v4
+        with: { repository: spoonjoy/spoonjoy-apple, path: spoonjoy }
+      - run: sh scripts/select-xcode.sh 26.0
+      - name: Spoonjoy's tool on this change
+        working-directory: spoonjoy
+        run: |
+          set -o pipefail
+          sed -i '' 's/revision: "[0-9a-f]\{40\}")/revision: "86530760b154b4ee16024500d4a157644d8ca2b4")/' Package.swift
+          grep -n "86530760b154b4ee16024500d4a157644d8ca2b4" Package.swift
+          rm -f Package.resolved
+          swift build --product spoonjoy-reins 2>&1 | tail -15
+          bin="$(swift build --show-bin-path)"
+          mkdir -p "$RUNNER_TEMP/out" && cp "$bin/spoonjoy-reins" "$RUNNER_TEMP/out/" && cp -R "$bin"/*.bundle "$RUNNER_TEMP/out/" || true
+          tar -czf "$RUNNER_TEMP/spoonjoy-reins.tgz" -C "$RUNNER_TEMP/out" .
+      - uses: actions/upload-artifact@v4
+        with: { name: spoonjoy-reins, path: "${{ runner.temp }}/spoonjoy-reins.tgz" }
+      - name: Reins tests
+        if: always()
+        run: rm -rf spoonjoy && set -o pipefail && swift test --filter OuroReinsTests 2>&1 | tail -60
+      - name: The sample, as CI drives it
+        if: always()
+        run: |
+          swift build --product ouro-reins-sample
+          bin="$(swift build --show-bin-path)/ouro-reins-sample"
+          "$bin" ls 'do openItem {"id":"flour"}' 'do toggleStocked' 'do goBack' | tee ok.ndjson
+          python3 -I -c 'import json; ok=[json.loads(l) for l in open("ok.ndjson")]; assert ["actions" in r["screen"] for r in ok] == [True, False, False, True]; assert "goBack" in ok[1]["screen"]["action_names"]; print("sample ok")'
+      - name: Public API
+        if: always()
+        run: scripts/api-break.sh 2>&1 | tail -20

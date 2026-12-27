@@ -36,17 +36,18 @@ final class JumpFocusTests: XCTestCase {
     func testAClickOnJumpToLatestLeavesTheFocusWhereItWas() {
         let app = launch()
         defer { app.terminate() }
+        XCTAssertTrue(box(app).isHittable, "the message box is off the window, so a click misses it")
         box(app).click()
         scroll(app, up: true)
         jump(app).click()
         XCTAssertTrue(jump(app).waitForNonExistence(timeout: 5), "a click did not take the reader to the end")
         app.typeText("Still here")
-        XCTAssertEqual(box(app).value as? String, "Still here", "a click moved the focus out of the message box; it is on \(focused(app))")
+        XCTAssertTrue(shows("Still here", app), "a click moved the focus out of the message box; it is on \(focused(app))")
     }
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "300"]
+        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200"]
         app.launch()
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "the Chat page never showed its message box")
         return app
@@ -55,6 +56,10 @@ final class JumpFocusTests: XCTestCase {
     private func jump(_ app: XCUIApplication) -> XCUIElement { app.buttons["Jump to latest"] }
     private func box(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Ouro' AND elementType IN %@", [XCUIElement.ElementType.textField, .textView].map(\.rawValue))).firstMatch
+    }
+
+    private func shows(_ text: String, _ app: XCUIApplication) -> Bool {
+        XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", text), object: box(app))], timeout: 5) == .completed
     }
 
     private func scroll(_ app: XCUIApplication, up: Bool) {
@@ -81,7 +86,7 @@ final class JumpFocusTests: XCTestCase {
         XCTAssertTrue(end.waitForExistence(timeout: 5), "the focus is not at the end of the messages but on \(focused(app))")
         app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: [])
         app.typeText("Next")
-        XCTAssertEqual(box(app).value as? String, "Next", "Tab after the jump did not go on to the message box; the focus is on \(focused(app))")
+        XCTAssertTrue(shows("Next", app), "Tab after the jump did not go on to the message box; the focus is on \(focused(app))")
         XCTAssertFalse(jump(app).exists, "moving the focus scrolled away from the end")
     }
 

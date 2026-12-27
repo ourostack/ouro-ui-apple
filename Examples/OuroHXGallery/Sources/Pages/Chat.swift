@@ -15,7 +15,7 @@ struct ChatPage: View {
     @State private var retrying = false
     @State private var dropped = false
     @State private var removed = false
-    /// `-chatHeight 300` gives the list a height of its own, so it scrolls inside the page and offers "Jump to latest".
+    /// `-chatHeight 200` gives the list a height of its own, so it scrolls inside the page and offers "Jump to latest".
     private let height = UserDefaults.standard.double(forKey: "chatHeight")
 
     private var reactions: [OuroReaction] {

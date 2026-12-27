@@ -18,10 +18,11 @@ import Testing
 
     nonisolated static let cases: [Case] = {
         struct Spec: Decodable { var behaviour: [BehaviourReplay.Case]? }
-        return ["button", "dialog", "select", "switch"].flatMap { name in
-            let url = ComponentSpecTests.root.appending(path: "\(name).spec.json")
+        // Every spec with cases, so one core adds fails here until the stage has its page.
+        let files = try! FileManager.default.contentsOfDirectory(at: ComponentSpecTests.root, includingPropertiesForKeys: nil)
+        return files.filter { $0.lastPathComponent.hasSuffix(".spec.json") }.sorted { $0.path < $1.path }.flatMap { url in
             let spec = try! JSONDecoder().decode(Spec.self, from: Data(contentsOf: url))
-            return (spec.behaviour ?? []).map { Case(spec: name, replayed: $0) }
+            return (spec.behaviour ?? []).map { Case(spec: url.lastPathComponent.replacing(".spec.json", with: ""), replayed: $0) }
         }
     }()
 

@@ -340,9 +340,10 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
 
 extension View {
     /// Presents a dialog over this view: a scrim, the dialog centred on it, and Escape (the Mac's, a keyboard's and
-    /// VoiceOver's two-finger scrub) closing it. While it is open, Tab stays inside it on a Mac. When it closes, however it closes, focus goes back to
-    /// the control that opened it: VoiceOver's, and on a Mac the keyboard's. `onClose` hears that the person closed it, and how; it
-    /// doesn't run when your code sets `isPresented` to false. `hideTitle` hides the title from view; it still names the dialog. `content` is what the person has to do; `actions` are its buttons,
+    /// VoiceOver's two-finger scrub) closing it. While it is open, Tab stays inside it on a Mac. However it closes, VoiceOver goes back to
+    /// the control that opened it, and on a Mac the keyboard's focus goes back to what had it when the dialog opened. `onClose` hears
+    /// that the person closed it, and how; it doesn't run when your code sets `isPresented` to false. `hideTitle` hides the title
+    /// from view; it still names the dialog. `content` is what the person has to do; `actions` are its buttons,
     /// which close the dialog themselves by setting `isPresented` to false. An outside press closes it too, unless
     /// `dismissOnOutsidePress` is false. Put it on your app's root view so the scrim covers the screen. For a
     /// question that only needs yes or no, use ``ouroConfirmDialog(_:isPresented:description:confirmLabel:cancelLabel:tone:onConfirm:)``.

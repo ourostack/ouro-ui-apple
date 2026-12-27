@@ -36,6 +36,13 @@ public enum OuroSelectMetrics {
     public static func value<Value: Hashable>(_ selection: Value?, options: [OuroSelectOption<Value>]) -> String {
         options.first { $0.value == selection }?.label ?? emptyValue
     }
+
+    /// Which option a menu opened by a key starts on, counting only those that can be chosen: the chosen one, or the first.
+    /// Nil when none can be chosen.
+    static func highlighted<Value: Hashable>(_ selection: Value?, options: [OuroSelectOption<Value>]) -> Int? {
+        let open = options.filter { !$0.disabled }
+        return open.isEmpty ? nil : open.firstIndex { $0.value == selection } ?? 0
+    }
 }
 
 /// Ouro HX's select: a labeled list of choices that opens as the system's own menu from a box drawn like
@@ -161,7 +168,7 @@ public struct OuroSelect<Value: Hashable>: View {
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             #if os(macOS)
-            .modifier(OuroSelectKeys(chosen: options.filter { !$0.disabled }.firstIndex { $0.value == selection } ?? 0))
+            .modifier(OuroSelectKeys(chosen: OuroSelectMetrics.highlighted(selection, options: options)))
             #endif
             .ouroHaptic(.selected, trigger: selection)
             .accessibilityLabel(Text(OuroFieldMetrics.name(label, required: required)))
@@ -180,32 +187,45 @@ public struct OuroSelect<Value: Hashable>: View {
 }
 
 #if os(macOS)
-/// Opens a select's menu from the keyboard as a Mac's pop-up button does: Return opens it as Space and the arrows do, and it
-/// opens on the chosen option, or the first. SwiftUI's `Menu` opens with nothing highlighted and has no way to open it from
-/// code, so this sends the menu the keys that do it.
+/// Opens a select's menu from the keyboard as a Mac's pop-up button does: with Return too, and on the chosen option, or the
+/// first. SwiftUI's `Menu` ignores Return, opens with nothing highlighted, and has no way to do either from code, so this sends
+/// it the keys that do.
 private struct OuroSelectKeys: ViewModifier {
-    /// Where the chosen option is among those that can be chosen.
-    let chosen: Int
-    /// Whether the next Space is the one sent here, which is the menu's.
-    @State private var sent = false
+    /// Where the chosen option is among those that can be chosen, or nil when none can.
+    let chosen: Int?
 
     func body(content: Content) -> some View {
         content.onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .down) { press in
-            if sent { sent = false; return .ignored }
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let window = NSApp.currentEvent?.window else { return .ignored }
-            sent = true
-            post(49, " ", to: window)
-            for _ in 0...chosen { post(125, "\u{F701}", to: window) }
-            return .handled
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let chosen, let window = NSApp.currentEvent?.window else { return .ignored }
+            // The Space comes back through here and opens the menu.
+            if press.key == .return { Self.post(49, " ", to: window); return .handled }
+            Self.highlight(chosen, in: window)
+            return .ignored
         }
     }
 
-    private func post(_ code: UInt16, _ characters: String, to window: NSWindow) {
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
+    /// Once a menu opens, moves down to the option, ahead of any key already typed. A menu that doesn't open gets nothing.
+    private static func highlight(_ chosen: Int, in window: NSWindow) {
+        final class Watch { var token: (any NSObjectProtocol)? }
+        nonisolated(unsafe) let watch = Watch()
+        let stop = { @Sendable in
+            if let token = watch.token { NotificationCenter.default.removeObserver(token) }
+            watch.token = nil
+        }
+        watch.token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
+            stop()
+            MainActor.assumeIsolated { for _ in 0...chosen { post(125, "\u{F701}", to: window, first: true) } }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { stop() }
+    }
+
+    private static func post(_ code: UInt16, _ characters: String, to window: NSWindow, first: Bool = false) {
+        let types: [NSEvent.EventType] = [.keyDown, .keyUp]
+        for type in first ? types.reversed() : types {
             guard let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
-            NSApp.postEvent(event, atStart: false)
+            NSApp.postEvent(event, atStart: first)
         }
     }
 }

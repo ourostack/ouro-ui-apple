@@ -11,7 +11,7 @@ import AppKit
 /// line, and after Close closed a sheet on the gallery's first control, never the button that opened either.
 ///
 /// The presenter calls ``remember()`` as the surface opens, while focus is still on what opened it, and ``restore()``
-/// once the surface has gone. On a Mac it is the keyboard's focus that goes back, for a dialog: the presenter also calls
+/// once the surface has gone. On a Mac it is the keyboard's focus that goes back, for a dialog, to what had it as the dialog opened: the presenter also calls
 /// ``enter()`` as the panel appears, and ``edges`` keep Tab inside it. A sheet is its own window there, and AppKit gives
 /// each window its own focus.
 @MainActor final class OuroFocusReturn {
@@ -21,9 +21,11 @@ import AppKit
     private var frame: CGRect = .null
     private weak var window: UIWindow?
     #elseif os(macOS)
-    private weak var opener: NSResponder?
+    /// What had focus in each window as the dialog opened: which window it opens in is known once its panel is there.
+    private let focused = NSMapTable<NSWindow, NSResponder>.weakToWeakObjects()
     private weak var leaving: NSResponder?
     private weak var window: NSWindow?
+    private var opener: NSResponder? { window.flatMap(focused.object(forKey:)) }
     let edges = OuroFocusEdges()
     #endif
 
@@ -38,8 +40,9 @@ import AppKit
         frame = opener?.accessibilityFrame ?? .null
         window = opener.flatMap(Self.window(of:))
         #elseif os(macOS)
-        window = NSApp?.currentEvent?.window ?? NSApp?.keyWindow
-        opener = window.flatMap(Self.focused(in:))
+        focused.removeAllObjects()
+        window = nil
+        for window in NSApp?.windows ?? [] { focused.setObject(Self.focused(in: window), forKey: window) }
         #endif
     }
 
@@ -53,23 +56,25 @@ import AppKit
         #elseif os(macOS)
         // Only when focus went with the panel: an app that moved it on purpose keeps it where it put it.
         guard let window, let opener else { return }
-        self.opener = nil
-        let now = window.firstResponder
-        guard now === leaving || now === window || now === window.contentView || now is OuroFocusEdges.Edge else { return }
+        focused.removeAllObjects()
+        let now = Self.focused(in: window)
+        guard now === leaving || now === window || now === window.contentView || (now as? OuroFocusEdges.Edge)?.edges === edges else { return }
         window.makeFirstResponder(opener)
         #endif
     }
 
     #if os(macOS)
     /// Notes what had focus as the panel starts to close.
-    func leave() { leaving = window?.firstResponder }
+    func leave() { leaving = window.flatMap(Self.focused(in:)) }
 
     /// Moves the keyboard's focus into the panel, to its first stop, unless something in the panel took it already. Tries
     /// for a second: AppKit can't focus a control the panel is still bringing in.
     func enter() {
         Task { @MainActor in
             for _ in 0..<20 {
-                guard let first = edges.content, let window = first.window, !edges.holdControl(besides: opener) else { return }
+                guard let first = edges.content, let window = first.window else { return }
+                self.window = window
+                guard !edges.holdControl(besides: opener) else { return }
                 window.makeFirstResponder(first)
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -235,7 +240,7 @@ extension View {
     func ouroReturnPresses(_ action: @escaping () -> Void) -> some View {
         #if os(macOS)
         onKeyPress(.return, phases: .down) { press in
-            guard press.modifiers.isEmpty else { return .ignored }
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
             action()
             return .handled
         }

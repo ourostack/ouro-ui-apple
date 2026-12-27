@@ -9,6 +9,7 @@ import SwiftUI
 @MainActor final class ReplayWindow {
     /// One window and one hosting view for the whole process: SwiftUI gives keys to the controls of the first it saw as key, and
     /// not to a later one's.
+    private static var looping = false
     private static let host = NSHostingView(rootView: AnyView(EmptyView()))
     private static let shared = ReplayKeyWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
     private static var started = false
@@ -19,6 +20,22 @@ import SwiftUI
     /// Whether this process has the Mac's keyboard navigation on, without which SwiftUI's buttons take no focus. CI's job turns
     /// it on for its own runner; never change it on a Mac someone uses.
     static let keyboardNavigation = CFPreferencesCopyAppValue("AppleKeyboardUIMode" as CFString, kCFPreferencesCurrentApplication) as? Int ?? 0 >= 2
+
+    /// Nobody runs the app's event loop in a test, so this runs one until the process ends. Await it before anything touches
+    /// AppKit: starting the app, or posting an event, stops the loop around it, and stopping the outermost ends the whole test
+    /// process with exit code 0 and no result. It starts in a timer, and not in a task: the main queue still runs tasks under a
+    /// loop a timer started.
+    static func runEvents() async throws {
+        guard !looping else { return }
+        act {
+            looping = true
+            let app = NSApplication.shared
+            while true {
+                if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) { app.sendEvent(event) }
+            }
+        }
+        while !looping { try await Task.sleep(for: .milliseconds(10)) }
+    }
 
     init(_ page: some View, size: CGSize) {
         window.setContentSize(size)
@@ -34,27 +51,21 @@ import SwiftUI
         window.becomeMain()
         NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: window)
-        // Nobody runs the app's event loop in a test, so run one here until the process ends. It starts in a timer, and not in
-        // a task: the main queue still runs tasks under a loop a timer started. It never ends because posting an event stops
-        // the loop around it, and stopping the outermost ends the whole test process with exit code 0.
-        act {
-            while true {
-                if let event = NSApp.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) { NSApp.sendEvent(event) }
-            }
-        }
     }
 
-    /// Takes the page away, for the next one.
-    func close() {
+    /// Takes the page away and waits until it has gone, so SwiftUI lets go of its focus before the next one comes.
+    func close() async {
         menu?.cancelTracking()
         window.makeFirstResponder(nil)
         Self.host.rootView = AnyView(EmptyView())
+        for _ in 0..<20 where !Self.host.subviews.isEmpty { try? await Task.sleep(for: .milliseconds(50)) }
+        try? await Task.sleep(for: .milliseconds(200))
     }
 
     // MARK: Input
 
     /// Runs `body` from the run loop, as AppKit runs what an event starts, and comes back once it has started.
-    func act(_ body: @escaping @MainActor () -> Void) {
+    static func act(_ body: @escaping @MainActor () -> Void) {
         let timer = Timer(timeInterval: 0, repeats: false) { _ in MainActor.assumeIsolated(body) }
         RunLoop.main.add(timer, forMode: .common)
     }
@@ -80,7 +91,7 @@ import SwiftUI
     /// Clicks at a point on screen, in the replay's window or a menu's.
     func click(at screen: CGPoint, in window: NSWindow? = nil) {
         let window = window ?? self.window, point = window.convertPoint(fromScreen: screen)
-        act {
+        Self.act {
             for type in [NSEvent.EventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,

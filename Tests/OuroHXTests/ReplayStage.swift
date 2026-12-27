@@ -104,9 +104,13 @@ import SwiftUI
     /// What a case found: nothing when the component does all of it. A step whose input can't be sent is a problem too.
     static func problems(spec: String, _ replayed: BehaviourReplay.Case) async -> [String] {
         do {
+            try await ReplayWindow.runEvents()
             let stage = try ReplayStage(spec: spec, start: replayed.start.case)
-            defer { OuroAnnounce.heard = nil; stage.stage.close() }
-            return try await stage.replay(replayed)
+            let result: Result<[String], any Error>
+            do { result = .success(try await stage.replay(replayed)) } catch { result = .failure(error) }
+            OuroAnnounce.heard = nil
+            await stage.stage.close()
+            return try result.get()
         } catch {
             return ["it couldn't be replayed: \(error)"]
         }
@@ -167,7 +171,7 @@ import SwiftUI
             guard let menu = stage.menu, let index = menu.items.firstIndex(where: { $0.title == target.name }) else { throw ReplayError("the menu shows no \(target.words)") }
             let item = ReplayWindow.Node(object: menu.items[index])
             if input.origin == .assistiveTechnology {
-                stage.act { _ = item.perform("accessibilityPerformPress") }
+                ReplayWindow.act { _ = item.perform("accessibilityPerformPress") }
             } else {
                 let at = CGPoint(x: item.frame.midX, y: item.frame.midY)
                 guard let window = NSApp.windows.first(where: { $0 !== stage.window && $0.isVisible && $0.frame.contains(at) }) else {
@@ -179,7 +183,7 @@ import SwiftUI
             // A click needs its control at rest.
             let node = try await atRest(target)
             if input.origin == .assistiveTechnology {
-                stage.act { _ = node.perform("accessibilityPerformPress") }
+                ReplayWindow.act { _ = node.perform("accessibilityPerformPress") }
             } else {
                 stage.click(at: CGPoint(x: node.frame.midX, y: node.frame.midY))
             }

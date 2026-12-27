@@ -15,10 +15,10 @@ An iPhone simulator can't do them all. Its Tab moves only between text fields un
 3. **A step that can't be sent is a failure,** printed on the case's line, never a skip.
 4. **What the cases found is fixed in the kit, on a Mac only:**
    - Tab left an open dialog for the controls behind it. Three unseen stops (`OuroFocusEdges`) now send it round inside the panel, and focus starts on the content.
-   - Focus didn't go back to what opened a dialog. `OuroFocusReturn` now remembers and restores the keyboard's focus.
+   - Focus didn't go back once a dialog closed. `OuroFocusReturn` now returns the keyboard's focus to what had it when the dialog opened. That is the button that opened it when a key pressed it; a click on a Mac's button doesn't focus it.
    - A dialog wasn't announced, and had no name an agent could read. Now it has both.
    - The app couldn't hear how a dialog closed, or hide its title. `onClose` and `hideTitle` do that, on every platform.
-   - Return didn't press a focused button. A Mac's own buttons take only Space; ours take both, as the cases say.
+   - Return didn't press a focused button. A Mac's own buttons take only Space; `OuroButton` and the dialog's and sheet's Close take both, as the cases say. The kit's other buttons still take only Space.
    - A select's menu ignored Return and opened with nothing highlighted, and its symbol was a second menu button to VoiceOver. Return now opens it, it opens on the chosen option, and the symbol is drawn over the menu.
    - An assistive press on a switch did nothing, nor on a checkbox, which is built the same way.
 

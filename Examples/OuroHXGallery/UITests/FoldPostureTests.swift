@@ -58,6 +58,50 @@ final class FoldPostureTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
     }
 
+    /// Throwaway (#467): every status bar iOS reports in each pose, and what clearOfChrome makes of a sheet there.
+    func testProbeWhereTheClockIs() throws {
+        func dump(_ step: String) throws {
+            let app = launch("sheet", ["-open", "1"])
+            try report(app, step + ", launched here")
+            app.terminate()
+        }
+        func report(_ app: XCUIApplication, _ step: String) throws {
+            let window = app.windows.firstMatch.frame
+            print("[clock] == \(step): window \(window), sheet \(sheet(app).frame)")
+            for (owner, root) in [("app", try? app.snapshot()), ("springboard", try? XCUIApplication(bundleIdentifier: "com.apple.springboard").snapshot())] {
+                guard let root else { print("[clock] \(owner): unread"); continue }
+                func leaves(_ node: any XCUIElementSnapshot, _ depth: Int) {
+                    print("[clock] \(owner) \(String(repeating: "  ", count: depth))\(node.elementType.rawValue) \(node.frame) '\(node.identifier)' '\(node.label)'")
+                    for child in node.children { leaves(child, depth + 1) }
+                }
+                func find(_ node: any XCUIElementSnapshot) {
+                    if node.elementType == .statusBar { leaves(node, 0); return }
+                    for child in node.children { find(child) }
+                }
+                print("[clock] \(owner) root \(root.frame)")
+                find(root)
+            }
+            print("[clock] \(step): \(OuroFeel(app).clearOfChrome().text)")
+            try hinge.shot("clock-" + step.replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: ",", with: ""))
+        }
+        try hinge.set(.open)
+        let app = launch("sheet", ["-open", "1"])
+        try report(app, "1 open wide")
+        try hinge.set(.partiallyOpen); sleep(2); try report(app, "2 half open")
+        try hinge.set(.closed); sleep(2); try report(app, "3 closed")
+        try hinge.set(.open); sleep(2); try report(app, "4 open again")
+        try hinge.rotateRight(); sleep(2); try report(app, "5 turned")
+        try hinge.set(.partiallyOpen); sleep(2); try report(app, "6 standing")
+        try hinge.set(.open); sleep(2); try report(app, "7 open tall")
+        sleep(10); try report(app, "8 open tall later")
+        app.terminate()
+        try dump("9 open tall")
+        try hinge.set(.closed); sleep(2); try dump("10 closed sideways")
+        try hinge.set(.open)
+        for _ in 0..<3 { try hinge.rotateRight() }
+        sleep(2); try dump("11 open wide again")
+    }
+
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
     /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
     func testAChatOnOnePageKeepsItsLastMessage() throws {

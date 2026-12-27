@@ -26,7 +26,7 @@ struct InterruptionPage: View {
                 }
                 .frame(width: 120, height: 80)
                 Slider(x: flipped ? far : 0, name: "card", restarts: bug).frame(height: 80)
-                Slider(x: far * Double(min(step, 2)) / 2, name: "stepper", stops: bug).frame(height: 80)
+                Slider(x: far * [0, 0.5, 1, 0.5][step % 4], name: "stepper", stops: bug).frame(height: 80)
             }
             .padding(10)
         }

@@ -51,6 +51,30 @@ struct FeelInterruptionTests {
         #expect(!film(going + back + [200, 200, 200]).keepsMoving("card").detections.isEmpty)
     }
 
+    /// Its speed one way explains nothing about a jump the other way, however short.
+    @Test func aJumpBackIsNotExcusedByTheSpeedOnTheWayOut() {
+        let out = [0] + ease(from: 0, to: 80, frames: 24).prefix(8)
+        #expect(!film(out + [0, 0, 0], interruptedAt: 8).keepsMoving("card").detections.isEmpty)
+        // The end it was going to, shown for one frame, then the way back.
+        let back = ease(from: 83, to: 20, frames: 20)
+        #expect(!film(going + [383] + back).keepsMoving("card").detections.isEmpty)
+    }
+
+    /// A lively spring sent a little further is still settling, back and forth, long after it got there.
+    @Test func settlingAfterItArrivesIsNotLosingItsSpeed() {
+        let setOff = (0..<10).map { 20 + Double($0) * 0.25 }
+        let settling = (1...40).map { i in 100 - 77.75 * exp(-Double(i) * 0.25) * cos(Double(i) * 0.35) }
+        let result = film(setOff + settling).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+    }
+
+    @Test func aFilmThatStoppedIsNotAPass() {
+        var stopped = film(going + ease(from: 83, to: 40, frames: 20))
+        stopped.stalledAt = 20
+        let result = stopped.keepsMoving("card")
+        #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
+    }
+
     @Test func goingOnFurtherWithoutADipPasses() {
         let result = film(going + (1...20).map { 83 + Double($0) * 7 } + (1...6).map { 223 + Double($0) }).keepsMoving("card")
         #expect(result.passed, "\(result.text)")
@@ -86,7 +110,8 @@ struct FeelInterruptionTests {
     }
 
     @Test func whatWasNotSeenNeverPasses() {
-        for unseen in [film(going, interruptedAt: nil), film([], interruptedAt: nil), film(Array(repeating: 20, count: 20)), film(going)] {
+        let rested = going + Array(repeating: 83, count: 20)
+        for unseen in [film(rested + ease(from: 83, to: 20, frames: 20), interruptedAt: rested.count - 1), film(going, interruptedAt: nil), film([], interruptedAt: nil), film(Array(repeating: 20, count: 20)), film(going)] {
             let result = unseen.keepsMoving("card")
             #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
         }

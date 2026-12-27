@@ -147,7 +147,7 @@ final class Recorder: NSObject {
         let still = t - (interruption.lastMoved ?? 0) >= restAfterStop
         let waited = stopAt.map { link.timestamp - $0 } ?? 0
         guard t >= cap || waited >= tailAfterStop || waited >= restAfterStop && still && interruption.pressedAt != nil else { return }
-        // Put back what a movement too short to interrupt left open, so the test can try again.
+        // Never interrupted: press it now, which puts back what a toggle left open, so the test can try again.
         if interruption.pressedAt == nil { _ = press(interruption.by) }
         frames = interruption.film
         finish(stalledAt: t >= cap ? t : nil)
@@ -157,7 +157,7 @@ final class Recorder: NSObject {
     private func press(_ name: String) -> Bool {
         guard let control = first(named: name) else { return false }
         if control.accessibilityActivate() { return true }
-        guard let control = control as? UIControl else { return false }
+        guard let control = control as? UIControl, control.isEnabled else { return false }
         control.sendActions(for: .touchUpInside)
         return true
     }

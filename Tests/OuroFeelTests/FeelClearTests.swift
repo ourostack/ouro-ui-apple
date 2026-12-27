@@ -47,6 +47,23 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!check(button).passed)
     }
 
+    /// Poopalz's sources sheet pulled up on an iPhone 13 mini and 17e: iOS put its handle under the status area, 76×5 pt
+    /// (poopalz run 51984743803). What the app put there still fails.
+    @Test func iOSPlacesASheetsHandle() {
+        let status = FeelChrome(kind: .status, key: "status area", frame: CGRect(x: 0, y: 0, width: 402, height: 60))
+        let handle = CGRect(x: 163, y: 53, width: 76, height: 5)
+        func check(_ key: String, floats: Bool = false) -> FeelResult {
+            let words = row("Where our health facts come from", y: 90, width: 300)
+            return floats
+                ? FeelClear.check(content: [words], chrome: [status, FeelChrome(kind: .floating, key: key, frame: handle)], window: phone, pose: "portrait")
+                : FeelClear.check(content: [words, FeelElement(key: key, type: "button", frame: handle, scroll: nil)], chrome: [status], window: phone, pose: "portrait")
+        }
+        #expect(check("Sheet Grabber").passed)
+        #expect(check("Sheet Grabber", floats: true).passed)
+        #expect(!check("Close").passed)
+        #expect(!check("Close", floats: true).passed)
+    }
+
     /// A list's row whose frame reaches the screen's edge, with nothing drawn past its words, is not under the clock. Words
     /// that run under it are, and so is a picture nobody could read.
     @Test func aRowsEmptyEndUnderTheClockIsNotCovered() {
@@ -131,6 +148,44 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let result = FeelClear.check(content: [row("Your pals (3)", y: 320, width: 200)], chrome: [clock, add], window: cover, pose: "closed")
         #expect(result.detections.count == 1)
         #expect(result.detections.first?.what.contains("floating control \"pals.addButton\"") == true)
+    }
+
+    /// Spoonjoy's Kitchen on an iPhone 17 (run 51729235464, #507): "Saved copy" and its Close are pinned over the page,
+    /// which is cut off just below them.
+    @Test func whatScrolledBehindAPinnedRowIsNotCovered() {
+        let close = CGRect(x: 118, y: 134, width: 12, height: 12), saved = CGRect(x: 28, y: 132, width: 81, height: 16)
+        let paper: [UInt8] = [252, 250, 245], ink: [UInt8] = [38, 34, 28]
+        let line = CGRect(x: 42, y: 130, width: 118, height: 18), letter = CGRect(x: 60, y: 40, width: 280, height: 146)
+        func shown(_ item: CGRect, lines: [CGRect] = [line], row: [CGRect] = [saved], _ colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
+            FeelClear.shown(of: item, behind: close, lines: lines, row: row, others: [], window: phone, colour: colour)
+        }
+        // The row is on white paper of its own.
+        let hidden: (CGPoint) -> [UInt8]? = { CGRect(x: 16, y: 124, width: 127, height: 32).contains($0) ? [255, 255, 255] : paper }
+        func covered(_ frames: [CGRect], by control: CGRect) -> Int {
+            FeelClear.check(content: frames.map { FeelElement(key: "line", type: "text", frame: $0, scroll: phone) },
+                            chrome: [FeelChrome(kind: .floating, key: "xmark.circle", frame: control)], window: phone, pose: "portrait").detections.count
+        }
+        #expect(covered([line], by: close) == 1)
+        #expect(covered(shown(line, hidden), by: close) == 0)
+        let parts = [CGRect(x: 60, y: 40, width: 280, height: 94), CGRect(x: 60, y: 146, width: 280, height: 40)]
+        #expect(shown(letter, hidden) == parts, "it shows on both sides of the row")
+        #expect(covered(shown(letter, hidden), by: CGRect(x: 300, y: 150, width: 44, height: 44)) == 1, "another button covers the shorter part")
+
+        #expect(shown(line) { line.contains($0) && Int($0.x) % 6 < 3 ? ink : paper } == [line], "its words show beside the button")
+        #expect(shown(line, row: [], hidden) == [line], "a lone button is no row")
+        #expect(shown(line) { _ in nil } == [line], "an unread picture hides nothing")
+        // A row with nothing behind its words: what lies wholly under them might show, and the picture can't say.
+        let under = CGRect(x: 42, y: 130, width: 90, height: 18)
+        #expect(shown(under, lines: [under], hidden) == [under], "all of it is under the row's own words")
+        #expect(shown(letter, lines: [letter], hidden) == [letter], "a tall item can be blank there")
+        // A shelf's next card is off the screen at the same height, and a value for tests is no line of words.
+        func element(_ frame: CGRect, in scroll: CGRect? = phone) -> FeelElement { FeelElement(key: "line", type: "text", frame: frame, scroll: scroll) }
+        let cut = CGRect(x: 200, y: 130, width: 100, height: 18), next = CGRect(x: 420, y: 130, width: 120, height: 18)
+        let unseen = [element(under), element(next), element(cut, in: CGRect(x: 0, y: 145, width: 402, height: 600)),
+                      element(CGRect(x: 200, y: 138, width: 100, height: 1)), element(cut, in: nil), element(letter)]
+        #expect(FeelClear.linesOnScreen(unseen, window: phone) == [under])
+        #expect(shown(under, lines: FeelClear.linesOnScreen(unseen, window: phone), hidden) == [under], "no line that shows proves the row")
+        #expect(FeelClear.linesOnScreen([element(line)], window: phone) == [line])
     }
 
     @Test func aListMayPassUnderBarsThatRunAcross() {

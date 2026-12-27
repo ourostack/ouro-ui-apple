@@ -12,6 +12,7 @@ extension OuroFeel {
     /// of a first run as "First run 1: …", and each step of the app's main job as "Main job 1: …", from the
     /// screen the app opens on, before any tap, then one after each tap: the report says when there are none.
     public func savePages() -> FeelResult {
+        Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
         let tabs = bar.waitForExistence(timeout: timeout) ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
         guard !tabs.isEmpty else { return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")]) }

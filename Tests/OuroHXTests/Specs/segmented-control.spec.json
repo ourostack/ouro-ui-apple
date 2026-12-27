@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "segmented-control",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "summary": "A row of equal segments with a thumb that slides to the pressed one, for switching how one view shows its content.",
   "role": "control",
   "properties": [
@@ -81,10 +81,14 @@
   },
   "claims": [
     "contrast.text",
+    "focus.order",
+    "keyboard.operable",
     "motion.reduced",
     "name.spoken",
+    "name.well-formed",
     "target.touch",
-    "text.reflows"
+    "text.reflows",
+    "theme.same-tree"
   ],
   "accessibility": {
     "name": "Its label; each segment by its word, the pressed one selected.",
@@ -118,7 +122,13 @@
             "name": "Grid"
           }
         ]
-      }
+      },
+      "focusOrder": [
+        {
+          "role": "button",
+          "name": "List"
+        }
+      ]
     }
   ],
   "platforms": {

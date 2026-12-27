@@ -72,6 +72,10 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 
 ## Working here
 
+- **Shut down a simulator you boot, however your script ends.** If a script of yours boots one on a Mac, run it with bash and
+  put these two lines in it, where `$udid` is the simulator's ID: `xcrun simctl boot "$udid" || exit 1`, then
+  `trap 'xcrun simctl shutdown "$udid" || true' EXIT`. A failed or stopped test then shuts it down too. If the boot fails
+  because that simulator is already up, someone else may be using it: leave it alone and pick another.
 - Swift 6 language mode, strict concurrency. The floor is iOS 18 and macOS 15; a newer API goes behind `#available`, never a raised floor.
 - Siri AI Developer Preview code (tool intents, SiriEvaluations) sits behind `#if canImport(SiriEvaluations)` or `#if OURO_SIRI_AI_SDK || canImport(AppIntents, _version: 301.2)`, so the package builds with Xcode 27.2. CI's `siri-ai-sdk` lane compiles it when the runner image has Xcode 27.3 or later.
 - Before you push: `swift build --build-tests`, `swift test`, and `sh scripts/docc.sh`. Keep DerivedData inside `.build/` (`-derivedDataPath .build/...`).
@@ -191,3 +195,14 @@ decision: `docs/decisions/2026-11-05-ouro-reins.md`.
 - The wire contract is [docs/ouro-reins/PROTOCOL.md](docs/ouro-reins/PROTOCOL.md). A change to what crosses the wire (a field, a refusal code, an exit) updates it and its Changes list in the same pull request.
 - A behaviour journey runs under `ReinsNetworkGuard`. A failure there means a missing fixture: inject it through the
   type's constructor; never loosen the guard.
+
+<!-- ouro-ui:bar -->
+**The bar, for people and agents alike** ([design craft](https://ui.ouroboros.bot/docs/design-craft/#the-bar)): would the people who made the Mac and the iPhone ship it? Whenever you scope or design something a person or an agent meets (a screen, a menu, a setting, a command, an action, a tool, a line of output):
+
+1. Start from the jobs people do, in their words. Read a reference product's items, a service's functions or an API's fields as evidence of jobs, never as the list to build.
+2. Make the first cut restraint: for each thing, name the job it serves and ask what breaks if it goes; if nothing does, leave it out and say why. Give each job one way in, not one per item or function, and extend the one that exists before adding another.
+3. Build what is left well, the basics people use daily among it, for the person and for agents, with a result that says what it did.
+4. Write how fresh people or fresh agents doing a real job will prove it, and rerun them after each small change.
+5. Before you show a scope or design, follow the [`the-bar` skill](.agents/skills/the-bar/SKILL.md): a fresh agent that didn't write it checks every item against these steps, and you fix what it finds.
+6. Never write a page's own layout: start from [Ouro UI's start](https://ui.ouroboros.bot/docs/installing/#start-a-new-app), whose page brings its column, margins and type, and give it your brand through tokens. Before you open a pull request, run [Ouro check](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check) on every page you touched, at a phone's sizes first, and fix what it finds instead of waiving it.
+<!-- /ouro-ui:bar -->

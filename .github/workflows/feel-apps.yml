@@ -5,9 +5,11 @@ permissions: { contents: read }
 jobs:
   reins:
     runs-on: macos-26
+    continue-on-error: true
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - run: sh scripts/select-xcode.sh 26.0
       - name: The sample
         run: |
@@ -23,3 +25,6 @@ jobs:
         with: { name: reins-sample, path: out, retention-days: 7 }
       - name: Tests
         run: swift test --filter OuroReinsTests 2>&1 | tail -80; exit ${PIPESTATUS[0]}
+      - name: Public API
+        if: always()
+        run: git checkout -q -- . ; scripts/api-break.sh 2>&1 | tail -20

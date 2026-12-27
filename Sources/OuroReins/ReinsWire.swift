@@ -22,6 +22,12 @@ public enum ReinsWire {
         await respond(line, session: session).map(encode)
     }
 
+    /// As ``handle(_:session:)``, for the `number`th request of a connection, which a broken one is named by.
+    @MainActor
+    static func handle(_ line: String, number: Int, session: ReinsSession) async -> String? {
+        await respond(line, number: number, session: session).map(encode)
+    }
+
     /// What `help` answers: the protocol in a few lines, so an agent that finds the socket or the tool can learn it there.
     public static let help: [String] = [
         #"command line: each argument is one whole request, in quotes: ls 'do openRecipe {"id":"r1"}' ls (with none, requests are read from stdin, one a line)"#,
@@ -92,11 +98,18 @@ public enum ReinsWire {
 
     /// Where JSON stopped making sense, such as `reading stopped at character 3, at "nope"`.
     static func whereReadingStopped(_ error: any Error, in text: String) -> String {
-        guard case DecodingError.dataCorrupted(let context) = error, let cause = context.underlyingError as NSError? else { return "it couldn't be read" }
-        // The index is in bytes, and Foundation gives none when the text ends too soon.
-        guard let index = cause.userInfo["NSJSONSerializationErrorIndex"] as? Int, index < text.utf8.count else {
+        let key = "NSJSONSerializationErrorIndex"
+        // JSONDecoder gives an index for every break but one: text that ends too soon.
+        if case DecodingError.dataCorrupted(let context) = error, let cause = context.underlyingError as NSError?, cause.userInfo[key] == nil {
             return "it ends before the JSON does"
         }
+        // Its index is one late at a key without quotes, and it gives none for a bad number or escape, so the place comes
+        // from JSONSerialization, in bytes.
+        var stopped: Int?
+        do { _ = try JSONSerialization.jsonObject(with: Data(text.utf8), options: .fragmentsAllowed) } catch {
+            stopped = (error as NSError).userInfo[key] as? Int
+        }
+        guard let index = stopped, index < text.utf8.count else { return "it couldn't be read" }
         let before = String(decoding: text.utf8.prefix(index), as: UTF8.self)
         return "reading stopped at character \(before.count + 1), at `\(text.dropFirst(before.count).prefix(20))`"
     }
@@ -192,8 +205,8 @@ public enum ReinsWire {
 ///
 /// With arguments, each one is a request line (`spoonjoy-reins ls 'do openRecipe {"id":"r1"}' ls`); a `do` left unquoted
 /// (`do openRecipe '{"id":"r1"}'`) is read as one request too. Without, it reads requests from stdin until it ends, and
-/// says how it works on stderr when there were none. `--help` or `-h` prints the help and starts nothing. It exits 0 when every request succeeded, 2 when one was refused, and 1 when an
-/// action failed, so a script can tell the two apart. With `blockNetwork` (the default) it runs under
+/// says how it works on stderr when there were none. `--help` or `-h` prints the help and starts nothing. It exits 0
+/// when every request succeeded, 2 when one was refused, and 1 when an action failed, so a script can tell the two apart. With `blockNetwork` (the default) it runs under
 /// ``ReinsNetworkGuard`` and exits 3, listing the requests on stderr, when anything tried to reach the network. Build
 /// the session inside `makeSession`, so the guard is already up when the app's stores and sessions are made.
 public enum ReinsCommandLine {

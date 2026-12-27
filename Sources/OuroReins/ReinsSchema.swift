@@ -69,11 +69,14 @@ public indirect enum ReinsSchema: Sendable, Hashable {
             return Self.matches(s, format: format) ? [] : wrong("\"\(s)\" isn't a valid \(format) string", Self.set(path, to: expected))
         case (.integer, .number(let n)):
             // Whole and within the range a Double holds exactly, so a huge value is refused here, not in the decoder.
-            return n.rounded() == n && abs(n) <= 9_007_199_254_740_992 ? [] : wrong("expected an integer, got \(n)", Self.set(path, to: expected))
+            let whole = n.rounded() == n
+            if whole, abs(n) <= 9_007_199_254_740_992 { return [] }
+            return wrong("expected an integer, got \(n)", Self.set(path, to: whole ? "a whole number from -9007199254740992 to 9007199254740992" : expected))
         case (.map(let values), .object(let members)):
             return members.keys.sorted().flatMap { values.findings(in: members[$0]!, at: "\(path).\($0)") }
         case (.oneOf(let allowed), .string(let s)):
             if allowed.contains(s) { return [] }
+            if allowed.isEmpty { return wrong("\"\(s)\" isn't valid: the screen offers no value now", Self.set(path, to: expected)) }
             return wrong("\"\(s)\" isn't one of \(Self.list(allowed))", Self.set(path, to: allowed.count > 1 ? "one of those \(allowed.count)" : expected))
         case (.array(let items), .array(let elements)):
             return elements.enumerated().flatMap { items.findings(in: $0.element, at: "\(path)[\($0.offset)]") }
@@ -101,7 +104,7 @@ public indirect enum ReinsSchema: Sendable, Hashable {
     /// What to send, in words an agent can act on without reading the schema.
     private var expected: String {
         switch self {
-        case .oneOf(let allowed) where allowed.isEmpty: "a value from `ls`: none is valid right now"
+        case .oneOf(let allowed) where allowed.isEmpty: "a value `ls` lists, once the screen offers one: it offers none now"
         case .oneOf(let allowed): allowed.count > 1 ? "one of \(Self.list(allowed))" : Self.list(allowed)
         case .formatted("date-time"): "an ISO 8601 date and time, such as \"2026-01-31T18:00:00Z\""
         case .formatted("uri"): "a URL"

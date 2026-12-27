@@ -139,11 +139,13 @@ import SwiftUI
         try await until("the page never showed a control") { !controls.isEmpty }
         if let focus = start.focus {
             guard ReplayWindow.keyboardNavigation else { throw ReplayError("keyboard navigation is off, so no button takes focus") }
-            stage.window.selectNextKeyView(nil)
-            for _ in 0..<12 where observe().focus != focus {
-                try await Task.sleep(for: .milliseconds(300))
-                if observe().focus != focus { try stage.key("Tab") }
-                try await Task.sleep(for: .milliseconds(300))
+            // By a real Tab, always at least one: SwiftUI drops the first key after focus that code alone moved.
+            for tab in 0..<12 where tab == 0 || observe().focus != focus {
+                let before = stage.window.firstResponder
+                try stage.key("Tab")
+                // Each lands before the next is sent, or a slow one would carry focus past the control.
+                for _ in 0..<60 where stage.window.firstResponder === before { try await Task.sleep(for: .milliseconds(50)) }
+                try await Task.sleep(for: .milliseconds(200))
             }
             guard observe().focus == focus else { throw ReplayError("Tab never reached \(focus.words); focus is on \(observe().focus?.words ?? "nothing")") }
         }

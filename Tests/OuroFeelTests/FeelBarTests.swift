@@ -12,6 +12,9 @@ import Testing
         let gaps = FeelBar.gaps([piece("search", x: 746, width: 44), piece("scrubber", x: 178, width: 392), piece("contents", x: 598, width: 132)])
         #expect(gaps.map(\.left) == ["scrubber", "contents"] && gaps.map(\.right) == ["contents", "search"])
         #expect(gaps.first?.frame == CGRect(x: 570, y: 612, width: 28, height: 44))
+        // A scrubber shorter than the bar it is in: the gap is the bar's height.
+        let slim = FeelElement(key: "scrubber", type: "piece", frame: CGRect(x: 178, y: 622, width: 392, height: 24))
+        #expect(FeelBar.gaps([slim, piece("contents", x: 598, width: 132)]).first?.frame == CGRect(x: 570, y: 612, width: 28, height: 44))
     }
 
     @Test func piecesTouchingFarApartOrOnAnotherRowHaveNoGap() {
@@ -44,6 +47,8 @@ import Testing
 
     @Test func aBarThatIsNotUpIsNeverAPass() {
         #expect(!FeelBar.check([], found: 1, named: 3).passed)
-        #expect(FeelBar.check([], found: 3, named: 3).passed)
+        #expect(!FeelBar.check([], found: 3, named: 3).passed, "a bar with no gap to look in was not checked")
+        let gap = FeelBarGap(left: "scrubber", right: "contents", frame: CGRect(x: 570, y: 612, width: 28, height: 44), edges: 0)
+        #expect(!FeelBar.check([gap], found: 2, named: 3).passed, "a piece that is missing leaves its gap unseen")
     }
 }

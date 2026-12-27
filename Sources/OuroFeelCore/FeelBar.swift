@@ -31,7 +31,7 @@ public enum FeelBar {
     /// Fewer sharp edges than this is a speck, not a letter.
     public static let letter = 3
 
-    /// The gaps between pieces that stand side by side.
+    /// The gaps between pieces that stand side by side, as tall as the taller of the two.
     public static func gaps(_ pieces: [FeelElement]) -> [FeelBarGap] {
         let row = pieces.filter { !$0.frame.isEmpty }.sorted { $0.frame.minX < $1.frame.minX }
         return row.compactMap { left in
@@ -39,8 +39,9 @@ public enum FeelBar {
             guard let right = row.first(where: { $0.frame.minX >= left.frame.maxX && shared($0) > 0 }),
                   right.frame.minX - left.frame.maxX > 1, right.frame.minX - left.frame.maxX <= reach else { return nil }
             return FeelBarGap(left: left.key, right: right.key,
-                              frame: CGRect(x: left.frame.maxX, y: max(left.frame.minY, right.frame.minY),
-                                            width: right.frame.minX - left.frame.maxX, height: shared(right)))
+                              frame: CGRect(x: left.frame.maxX, y: min(left.frame.minY, right.frame.minY),
+                                            width: right.frame.minX - left.frame.maxX,
+                                            height: max(left.frame.maxY, right.frame.maxY) - min(left.frame.minY, right.frame.minY)))
         }
     }
 
@@ -53,7 +54,8 @@ public enum FeelBar {
     /// `found` is how many of the `named` pieces were on screen.
     public static func check(_ gaps: [FeelBarGap], found: Int, named: Int) -> FeelResult {
         var findings: [FeelFinding] = []
-        if found < 2 { findings.append(.couldNotCheck("\(found) of the \(named) pieces named were on screen, and a bar has at least two")) }
+        if found < named { findings.append(.couldNotCheck("\(found) of the \(named) pieces named were on screen")) }
+        if gaps.isEmpty { findings.append(.couldNotCheck("no gap of 1 to \(Int(reach)) pt was found between two pieces side by side")) }
         for gap in gaps {
             let place = "between \"\(gap.left)\" and \"\(gap.right)\", at \(FeelLayout.describe(gap.frame))"
             guard let edges = gap.edges else {

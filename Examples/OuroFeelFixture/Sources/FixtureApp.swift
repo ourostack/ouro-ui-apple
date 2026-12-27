@@ -1602,7 +1602,8 @@ struct BarPage: View {
     }
 
     private func piece(_ name: String, _ symbol: String, id: String) -> some View {
-        Button(name, systemImage: symbol) {}.labelStyle(.iconOnly).frame(width: 88, height: 44).modifier(Glass(on: bug))
+        Button {} label: { Label(name, systemImage: symbol).labelStyle(.iconOnly).frame(width: 88, height: 44) }
+            .modifier(Glass(on: bug))
             .accessibilityIdentifier(id)
     }
 

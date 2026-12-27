@@ -898,7 +898,8 @@ struct FightPage: View {
 
 /// A search field focused at launch, so the system keyboard is up while the walk runs: its keys (Emoji, Dictate, the
 /// next-keyboard key) are not the app's, and the walk must follow none of them (#60). "Recipe" pushes a page with a
-/// way back, so the walk has a screen of the app's own to check.
+/// way back, so the walk has a screen of the app's own to check. "Pantry" is the app's button in a bar on the keyboard:
+/// the walk leaves it alone and its report says so.
 struct KeyboardPage: View {
     @State private var query = ""
     @FocusState private var focused: Bool
@@ -915,6 +916,9 @@ struct KeyboardPage: View {
             }
             .padding()
             .navigationTitle("Search")
+            .toolbar {
+                ToolbarItem(placement: .keyboard) { Button("Pantry") { query = "pantry" }.accessibilityIdentifier("keyboard.pantry") }
+            }
         }
         .task {
             try? await Task.sleep(for: .milliseconds(300))

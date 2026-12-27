@@ -445,7 +445,7 @@ jobs:
     needs: paths
     if: needs.paths.outputs.motion == 'true'
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 65
     outputs:
       passed: ${{ steps.probe.outputs.passed }}
     steps:
@@ -461,12 +461,17 @@ jobs:
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
             -destination "generic/platform=iOS Simulator" -derivedDataPath .build/gallery-release ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
-      - name: The simulator finished booting
+      - id: phone
+        name: The simulator finished booting
         timeout-minutes: 24
         continue-on-error: true
         run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
       - id: probe
         name: Every transition is smooth (hitch probe, Release build)
+        # Without a phone there is nothing to time, and a probe that hangs stops here, well inside the job's limit.
+        if: steps.phone.outcome == 'success'
+        timeout-minutes: 20
+        continue-on-error: true
         run: |
           set +e
           xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \

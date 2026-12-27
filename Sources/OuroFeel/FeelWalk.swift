@@ -212,6 +212,27 @@ extension OuroFeel {
         return keys
     }
 
+    /// The app's own controls beside the keyboard, such as a button in a bar attached to it, by key. The walk doesn't follow
+    /// them, since they come and go with the keyboard, so its report names them. iOS's suggestions aren't the app's.
+    func besideKeyboard(_ follow: FeelFollow) -> [String] {
+        guard let root = readScreen() else { return [] }
+        let keyboardTop = Self.keyboardTop(root)
+        var keys: [String] = []
+        func walk(_ node: any XCUIElementSnapshot, inWindow: Bool) {
+            guard !Self.isKeyboard(node.elementType, node.identifier), node.identifier != "SystemInputAssistantView" else { return }
+            let inWindow = inWindow || Self.isKeyboardWindow(node)
+            let key = Self.key(node)
+            if inWindow, !key.isEmpty, node.isEnabled, node.frame.width > 0, !Self.isBack(node),
+               !Self.isSystemKeyboardKey(node, keyboardTop: keyboardTop),
+               follow.allows(type: node.elementType, key: key, label: node.label), !keys.contains(key) {
+                keys.append(key)
+            }
+            for child in node.children { walk(child, inWindow: inWindow) }
+        }
+        walk(root, inWindow: false)
+        return keys
+    }
+
     /// The system keyboard, or the tip about sliding to type that iOS shows over it once on a new device. While the tip is
     /// up, the snapshot has no keyboard under it.
     static func isKeyboard(_ type: XCUIElement.ElementType, _ identifier: String) -> Bool {
@@ -446,6 +467,7 @@ extension OuroFeel {
         // Taps that changed a screen in place were not walked; say which, so the report shows what was left out.
         result.findings += walk.skipped.map { .note("\($0): changed the screen in place (edit mode, a row expanding), so no way back was asked") }
         result.findings += walk.tabSwitches.map { .note("\($0), whose way back is its tab button, so no back control was asked") }
+        result.findings += walk.besideKeyboard.map { .note("\($0): sits beside the keyboard, so the walk didn't follow it; check where it leads in a test of its own") }
         if !walk.unchecked.isEmpty {
             result.findings += walk.unchecked.map { .couldNotCheck($0) }
             result.passed = false
@@ -485,6 +507,8 @@ extension OuroFeel {
         var missing: [String] = []
         var capped: [String] = []
         var tabSwitches: [String] = []
+        /// The app's controls beside the keyboard, which the walk left alone.
+        var besideKeyboard: [String] = []
         /// Each tab's root, by its place in the bar, learned once from a fresh launch: its navigation bar titles and
         /// its signature (nil inside when it could not be learned).
         var tabRoots: [Int: (bars: [String], signature: String)?] = [:]
@@ -739,6 +763,7 @@ extension OuroFeel {
         var tried = Set<String>()
         var lastTap = Date()
         let place = ([entry.name] + path).joined(separator: " › ")
+        walk.besideKeyboard += besideKeyboard(follow).map { "\(place) › \($0)" }
         // A row renamed by every tap (a saved counter, "Last opened: <time>") would yield new keys without end.
         let cap = max(3 * keys.count, 3)
         while let key = keys.first(where: { !tried.contains($0) }) {

@@ -264,7 +264,8 @@ Two limits: a pushed screen with its bar hidden, or a cover with no Close button
 is judged as an overlay, so it fails as "a tap outside did not dismiss it" rather than "no visible way back"; and a
 half-height sheet with no navigation bar is expected to close on a pick, as a menu does; and a label or badge
 that appears over a control for good (a like count) reads as an overlay that did not close. The keyboard is never
-part of the screen or an overlay. After a pick, the walk re-reads the screen's controls, so a row the pick renamed is
+part of the screen or an overlay, and the walk leaves alone your app's buttons in a bar attached to it; the report
+names each one. After a pick, the walk re-reads the screen's controls, so a row the pick renamed is
 followed under its new name; a screen whose controls keep renaming stops the walk there after three times as many
 tries as it first found, reported as not checked. The walk relaunches the app only to recover (an
 overlay that stayed open, a screen it could not leave), lists every relaunch in the report, and says how many in the

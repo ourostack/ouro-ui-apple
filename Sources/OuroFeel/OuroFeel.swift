@@ -55,8 +55,10 @@ public struct OuroFeel {
         // A copy, since a read runs the run loop, and another read could start there.
         var read = Self.screenRead
         defer { Self.screenRead = read }
-        return read(isEmpty: { root in !blankCounts && !root.children.contains { $0.elementType == .window && !$0.children.isEmpty } },
-                    again: { pause(0.5) }) { try app.snapshot() }
+        return read(isEmpty: { (root: any XCUIElementSnapshot) in
+            if blankCounts { return false }
+            return !root.children.contains { $0.elementType == .window && !$0.children.isEmpty }
+        }, again: { pause(0.5) }) { try app.snapshot() }
     }
 
     // MARK: Reports
@@ -362,6 +364,7 @@ public struct OuroFeel {
         rapidBaseline: Double? = nil,
         read: (() -> String)? = nil
     ) -> FeelResult {
+        Self.screenRead.startCheck()
         guard control.waitForExistence(timeout: timeout), control.frame.width > 0 else {
             return FeelResult(check: FeelGenre.tapLanding.rawValue, passed: false, summary: "could not check: the control to tap was not on screen",
                               findings: [.couldNotCheck("\(control) did not exist or had no size, so no taps were tried")], environment: environment)

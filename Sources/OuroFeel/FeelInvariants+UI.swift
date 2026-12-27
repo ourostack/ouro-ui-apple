@@ -409,6 +409,7 @@ extension OuroFeel {
     /// and is safe to repeat.
     public func finishesIntent(_ control: XCUIElement, named intent: String? = nil, within: TimeInterval = 30,
                                quiet: TimeInterval = 3, done: () -> Bool) -> FeelResult {
+        Self.screenRead.startCheck()
         guard control.waitForExistence(timeout: timeout), let shot = try? control.snapshot() else {
             var r = FeelIntent.judge(FeelIntentTrail(intent: intent ?? "the tap's intent", control: "the control", within: within))
             r.findings = [.couldNotCheck("the control to tap was not on screen")]

@@ -7,7 +7,8 @@ extension OuroFeel {
     /// A sheet shows a way out (your intent is the unit): call it with a sheet open. A grabber, or a button named Close,
     /// Cancel, Done or the like, is on screen. ``look(on:floating:)`` runs it whenever a sheet is open.
     public func sheetShowsAWayOut() -> FeelResult {
-        openSheetShowsAWayOut() ?? {
+        Self.screenRead.startCheck()
+        return openSheetShowsAWayOut() ?? {
             var result = FeelResult.judged(check: FeelCheck.sheetShowsAWayOut.name, passing: "", failing: { _ in "" },
                                            findings: [.couldNotCheck("no sheet was open over the page")])
             result.environment = environment

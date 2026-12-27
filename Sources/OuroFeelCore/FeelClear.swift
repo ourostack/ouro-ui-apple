@@ -14,6 +14,8 @@ public struct FeelChrome: Codable, Equatable, Sendable {
 
     /// The key of a Mac window's close, minimize and zoom buttons.
     public static let windowControls = "window controls"
+    /// The label of the handle at the top of a sheet. iOS draws it and places it, so where it sits is not the app's.
+    static let sheetGrabber = "Sheet Grabber"
 
     public var kind: Kind
     public var key: String
@@ -112,11 +114,12 @@ public enum FeelClear {
         // What a scroll view shows of an item is only what lies inside it.
         let shown = content.compactMap { item -> FeelElement? in
             if item.type == "text", item.frame.height <= unreadable { return nil }
+            if item.key == FeelChrome.sheetGrabber { return nil }
             var item = item
             if let scroll = item.scroll { item.frame = item.frame.intersection(scroll) }
             return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
         }
-        let pieces = chrome.filter { FeelCover.visible($0.frame, in: window) }
+        let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
         let room = besideTheClock(pieces, window)
         var findings: [FeelFinding] = []
         for piece in pieces {
@@ -185,6 +188,67 @@ public enum FeelClear {
         }.filter { point in !drawnOver.contains { $0.contains(point) } }.compactMap(colour)
         return around.isEmpty || around.contains { FeelStrip.apart(first, $0) <= FeelStrip.evenness }
     }
+
+    /// What shows of an item that scrolls behind a row pinned over its page, such as "Saved copy" and its Close: the part
+    /// above the control, the part below it, or both. The row lies inside the scroll view's own frame, so only the picture
+    /// says that the page is cut off below it (#507).
+    ///
+    /// The item is cut only when words that don't scroll stand beside the control, nothing else is drawn at its height from
+    /// one side of the window to the other, and one of the page's own lines would have shown there if the row let the page
+    /// through. A lone button over the page is no such row. A line's frame can be wider than its words, so a label that runs
+    /// the width of the page with its only words under the control is still taken for a line that would have shown, and so is one that has scrolled out of
+    /// a smaller scroll view inside the page's.
+    ///
+    /// - Parameters:
+    ///   - lines: the words that scroll (``linesOnScreen(_:window:)``).
+    ///   - row: the words that don't scroll.
+    ///   - others: everything else that is drawn over the page.
+    ///   - colour: red, green and blue, 0 to 255, at a point of the screen; nil outside the picture.
+    public static func shown(of item: CGRect, behind control: CGRect, lines: [CGRect], row: [CGRect], others: [CGRect], window: CGRect,
+                             colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
+        guard covers(control, item) else { return [item] }
+        let top = max(item.minY, control.minY), bottom = min(item.maxY, control.maxY)
+        guard row.contains(where: { $0.minY < bottom && $0.maxY > top }) else { return [item] }
+        let drawnOver = ([control] + row + others).map { $0.insetBy(dx: -4, dy: -4) }.filter { $0.minY < bottom && $0.maxY > top }
+        guard lines.contains(where: { wouldShow($0, from: top, to: bottom, beside: drawnOver) }) else { return [item] }
+        var first: [UInt8]?
+        for y in stride(from: top + 0.5, to: bottom, by: 1) {
+            for x in stride(from: window.minX + 0.5, to: window.maxX, by: 1) {
+                let point = CGPoint(x: x, y: y)
+                if drawnOver.contains(where: { $0.contains(point) }) { continue }
+                guard let seen = colour(point) else { return [item] }
+                if FeelStrip.apart(first ?? seen, seen) > FeelStrip.step { return [item] }
+                first = first ?? seen
+            }
+        }
+        return [CGRect(x: item.minX, y: item.minY, width: item.width, height: top - item.minY),
+                CGRect(x: item.minX, y: bottom, width: item.width, height: item.maxY - bottom)].filter { $0.height > 0 }
+    }
+
+    /// The single lines of words that their scroll view and the window show at least half of. A shelf's next card is off
+    /// the side of the screen, and says nothing about what shows here.
+    public static func linesOnScreen(_ content: [FeelElement], window: CGRect) -> [CGRect] {
+        content.compactMap { item in
+            guard item.type == "text", let scroll = item.scroll, item.frame.height > unreadable, item.frame.height <= oneLine else { return nil }
+            let shown = item.frame.intersection(scroll).intersection(window)
+            return shown.height >= item.frame.height / 2 ? shown : nil
+        }
+    }
+
+    /// Whether one line of words would be seen between two heights: most of its height is there, with a piece as wide as the
+    /// line is tall clear of what is drawn over it. A taller item can be blank anywhere, so it proves nothing.
+    static func wouldShow(_ line: CGRect, from top: CGFloat, to bottom: CGFloat, beside drawnOver: [CGRect]) -> Bool {
+        guard line.height <= oneLine, min(line.maxY, bottom) - max(line.minY, top) >= line.height / 2 else { return false }
+        var from = line.minX, widest: CGFloat = 0
+        for piece in drawnOver.sorted(by: { $0.minX < $1.minX }) {
+            widest = max(widest, min(piece.minX, line.maxX) - from)
+            from = max(from, piece.maxX)
+        }
+        return max(widest, line.maxX - from) >= line.height
+    }
+
+    /// The tallest one line of words is, in points: large enough for a title at the default text size.
+    static let oneLine: CGFloat = 28
 
     /// The battery's ring and the signal dots below it, which iOS draws around the symbol under the clock where the clock
     /// is a column, and gives no name: 41 pt across on the iPhone Duo's cover (Anyhoo run 51725096113, iOS 27.2).

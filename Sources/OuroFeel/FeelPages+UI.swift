@@ -11,6 +11,7 @@ extension OuroFeel {
     /// is left out without anybody knowing. Save a screen that is on no tab with ``savePage(_:)``, and each step
     /// of a first run as "First run 1: …": the report says when there are none.
     public func savePages() -> FeelResult {
+        Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
         let tabs = bar.waitForExistence(timeout: timeout) ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
         guard !tabs.isEmpty else { return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")]) }

@@ -14,7 +14,7 @@ extension OuroFeel {
     /// identifier is keyed by a fingerprint of its words, never the words.
     func reading(content: [String] = [], within: String? = nil, excluding: [String] = [], find: [String] = [])
         -> (window: CGRect, content: [FeelElement], found: [String: FeelElement], within: CGRect?) {
-        guard let root = try? app.snapshot() else { return (.zero, [], [:], nil) }
+        guard let root = readScreen() else { return (.zero, [], [:], nil) }
         let window = Self.mainWindow(root)
         let contentKeys = Set(content), skip = Set(excluding), wanted = Set(find)
         var items: [FeelElement] = [], found: [String: FeelElement] = [:]
@@ -151,7 +151,7 @@ extension OuroFeel {
 
     /// Every element with an identifier (or named in `keys`) inside the window, by its frame, but those in `ignoring`.
     func layout(keys: [String], ignoring: [String] = []) -> (window: CGRect, elements: [FeelElement]) {
-        guard let root = try? app.snapshot() else { return (.zero, []) }
+        guard let root = readScreen() else { return (.zero, []) }
         let window = Self.mainWindow(root)
         let wanted = Set(keys), skip = Set(ignoring)
         var found: [FeelElement] = []
@@ -234,7 +234,7 @@ extension OuroFeel {
     /// top and from below the status and navigation bars (``FeelTurnPlace/readings(_:in:below:)``). Bars' words are
     /// left out.
     func visibleLines(within: String?) -> (fromTop: [String], belowBars: [String]) {
-        guard let root = try? app.snapshot() else { return ([], []) }
+        guard let root = readScreen() else { return ([], []) }
         let window = Self.mainWindow(root)
         var clear = window
         var lines: [(frame: CGRect, text: String)] = []

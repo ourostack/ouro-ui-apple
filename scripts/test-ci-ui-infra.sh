@@ -33,6 +33,12 @@ check "only screenshot timeouts (#43)" retry \
   "<unknown>:0: error: -[G testA] : Failed to get screenshot: Timed out while requesting screenshot"
 check "only an unanswered read of the screen" retry \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Timed out while evaluating UI query."
+R="/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: could not check: reading the screen failed:"
+check "Ouro Feel couldn't read the screen (#549)" retry "$R Error Domain=X Code=1 \"Timed out while evaluating UI query.\"" "  - no buttons were on screen (not checked)"
+check "Ouro Feel's read of an app that hung" fail "$R Unable to perform work on main run loop, process main thread busy for 30.0s"
+check "Ouro Feel's lost read next to a fault it found" fail "$R Timed out while evaluating UI query." "$E"
+check "a fault Ouro Feel found on a screen it then couldn't read" fail \
+  "/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: 1 target is too small" "  - reading the screen failed: Timed out while evaluating UI query. (not checked)"
 check "a read of an app that hung (#393)" fail \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Unable to perform work on main run loop, process main thread busy for 30.0s"
 check "an unanswered read of the screen next to a real assertion" fail \

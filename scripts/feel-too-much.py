@@ -167,47 +167,58 @@ def count(trees):
 def covered(trees):
     """What can be pressed but sits behind the tab bar at the page's end, where no more scrolling brings it out (#631)."""
     nodes, window = parse(trees[-1])
-    bar = next((i for i, n in enumerate(nodes) if n["kind"] == "TabBar" and 0 < n["frame"][3] < window[3] * 0.3), None)
-    # With more of the page still below the screen, the saving stopped before its end.
-    if bar is None or any(n["name"] and SCROLL & n["up"] and "WebView" not in n["up"] and n["frame"][1] >= window[3] for n in nodes[:bar]):
+    bar = next((i for i, n in enumerate(nodes) if n["kind"] == "TabBar" and 0 < n["frame"][3] < window[3] * 0.3 and n["frame"][1] > window[3] / 2), None)
+    # With more of the page still below the screen, the saving stopped before its end. A keyboard hides the bar and puts itself away.
+    if bar is None or any(n["kind"] == "Keyboard" for n in nodes) or any(
+            n["name"] and SCROLL & n["up"] and "WebView" not in n["up"] and n["frame"][1] >= window[3] for n in nodes[:bar]):
         return []
     x, y, w, h = nodes[bar]["frame"]
     def behind(n):
         left, top, wide, high = n["frame"]
-        across, down = min(left + wide, x + w) - max(left, x), min(top + high, y + h) - max(top, y)
-        # A thing as tall as a quarter of the screen is an area to press, and what shows of it is enough.
-        return 4 <= high <= window[3] / 4 and across > 4 and down > 4
+        # Its middle is where a tap on it goes. A thing as tall as a quarter of the screen is an area to press, and what shows is enough.
+        return 4 <= high <= window[3] / 4 and x < left + wide / 2 < x + w and y < top + high / 2 < y + h
     # Drawn before the bar, so under it; what comes after it in the tree is over it.
     return sorted({plain(n["name"]) for n in nodes[:bar] if n["kind"] in PRESS and n["name"] and not PRESS & n["up"] and behind(n)})
 
 
 def shifted(before, after):
-    """What moved up or down on a page that stayed open through a tap, with nothing put in or taken out to move it (#631):
-    [(name, points down)], or nothing when the tap opened another page."""
-    def things(tree):
-        nodes, window = parse(tree)
+    """What moved up or down on a page that stayed open through a tap, with nothing on it to say why (#631): [(name, points
+    down)]. A scroll, a new page, and a thing put in, taken out or grown to another size all say why."""
+    def look(tree):
+        nodes, _ = parse(tree)
+        leaves = [n for n, then in zip(nodes, nodes[1:] + [{"depth": 0}]) if then["depth"] <= n["depth"] and n["frame"][3] >= 1
+                  and (n["kind"] != "Other" or n["name"]) and "scroll bar" not in n["name"]]
+        return [[n for n in some if not (CHROME | {"NavigationBar", "Toolbar", "WebView"}) & (n["up"] | {n["kind"]})] for some in (nodes, leaves)]
+    (was, parts), (now, parts_now) = look(before[0]), look(after[0])
+    raw = {n["name"] for n in was} & {n["name"] for n in now}
+    def things(nodes):
         found = defaultdict(list)
         for n in nodes:
-            if n["name"] and n["frame"][3] >= 4 and n["kind"] in PRESS | {"StaticText", "Image"} and not (PRESS | CHROME | {"WebView"}) & n["up"]:
-                found[n["kind"], n["name"]].append(n["frame"])
-        return {k: f[0] for k, f in found.items() if len(f) == 1}, window
-    (was, _), (now, _) = things(before[0]), things(after[0])
+            if n["name"] and n["frame"][3] >= 4 and n["kind"] in PRESS | {"StaticText", "Image"} and not PRESS & n["up"]:
+                # "3 left" that became "2 left" is the same thing.
+                found[bool(SCROLL & n["up"]), n["kind"], n["name"] if n["name"] in raw else plain(n["name"])].append(n["frame"])
+        return {k: f[0] for k, f in found.items() if len(f) == 1}
+    was, now = things(was), things(now)
     both = [k for k in was if k in now]
-    if len(both) * 2 < len(was) or len(both) < 3:
-        return []
-    still = [k for k in both if all(abs(a - b) < 2 for a, b in zip(was[k], now[k]))]
+    if len(both) < 3 or len(both) * 3 < len(was) * 2:
+        return []  # another page
+    still = {k for k in both if all(abs(a - b) < 2 for a, b in zip(was[k], now[k]))}
     # The same size, straight up or down: a wheel that turned, a row that was swiped or a picture that grew was meant to move.
     moved = {k: now[k][1] - was[k][1] for k in both if abs(now[k][1] - was[k][1]) >= 8 and all(abs(was[k][i] - now[k][i]) < 2 for i in (0, 2, 3))}
-    if not still or not moved:
-        return []  # all of it moved: the page scrolled
     out = []
-    for by in sorted({round(d) for d in moved.values()}):
-        group = [k for k, d in moved.items() if round(d) == by]
-        # The room it left or came to fill: a row put in above pushes the rest down, and one taken out lets them up.
-        top = min(min(was[k][1], now[k][1]) for k in group)
-        other, than = (now, was) if by > 0 else (was, now)
-        if not any(k not in than and f[1] < top + abs(by) and f[1] + f[3] > top for k, f in other.items()):
-            out += [(plain(k[1]), by) for k in group]
+    for area, by in sorted({(k[0], round(d)) for k, d in moved.items()}):
+        group = [k for k, d in moved.items() if (k[0], round(d)) == (area, by)]
+        tops = [min(at[k][1] for k in group) for at in (was, now)]
+        # Without a thing above it that stayed, the page scrolled. With one it moved past, the page was put in another order.
+        if not any(k[0] == area and was[k][1] < tops[0] and now[k][1] < tops[1] for k in still) or any(
+                (was[k][1] < was[g][1]) != (now[k][1] < now[g][1]) for k in both for g in group if k[0] == area and abs(was[k][1] - was[g][1]) >= 8):
+            continue
+        sizes = [[(n["kind"], round(n["frame"][3]), n["frame"][1] < top) for n in some if bool(SCROLL & n["up"]) == area] for some, top in ((parts, tops[0]), (parts_now, tops[1]))]
+        above = [sorted((kind, high) for kind, high, over in some if over) for some in sizes]
+        below = [sum(high for _, high, over in some if not over) for some in sizes]
+        # What is kept in the middle or at the bottom moves up for more below it, and down for less.
+        if above[0] == above[1] and (below[1] - below[0]) * by >= 0:
+            out += [(name, by) for name in dict.fromkeys(plain(k[2]) for k in group)]
     return out
 
 
@@ -223,7 +234,7 @@ def after_a_tap(pages):
         for a, b in zip(walk, walk[1:]):
             if pages[a][0] and pages[b][0]:
                 moves = shifted(*([t.read_text(errors="replace") for t in pages[p][0][:1]] for p in (a, b)))
-                wrong[b] += [(f"Moved {abs(by)} points {'down' if by > 0 else 'up'} after a tap that wasn't on it", name) for name, by in moves]
+                wrong[b] += [(f"Moved {abs(by)} points {'down' if by > 0 else 'up'} from one step to the next, with nothing put in or taken out to move it", name) for name, by in moves]
     return {page: found for page, found in wrong.items() if found}
 
 
@@ -524,6 +535,23 @@ def selftest():
     assert shifted([look(*calm)], [look(*late, row("StaticText", 600.0, "New row"))]), "a row put in further down moves nothing above it"
     assert not shifted([look(*calm)], [look(row("StaticText", 100.0, "Sent"), row("Button", 420.0, "To all"), row("Button", 500.0, "Done"))]), "another page"
     assert not shifted([look(*calm)], [look(*(row(kind, y - 50.0, name) for kind, y, name in (("StaticText", 100.0, "Pick one"), ("Button", 300.0, "Send"), ("Button", 400.0, "To all"), ("Button", 500.0, "Edit"))))]), "it scrolled"
+    # Each of these moves for a reason, or is another page.
+    text, button = (lambda y, name, h=40.0: row("StaticText", float(y), name, h=h)), (lambda y, name, h=40.0: row("Button", float(y), name, h=h))
+    for why, a, b in (
+            ("a title over the page stayed as it scrolled", [text(300, "Hi"), text(360, "Fine"), text(420, "Lunch?")], [text(240, "Hi"), text(300, "Fine"), text(360, "Lunch?"), text(420, "Yes")]),
+            ("the words above took a second line", [text(100, "Title"), text(200, "Ready", 20.0), *calm[2:]], [text(100, "Title"), text(200, "Sent to Josh and Ada", 40.0), *late[2:]]),
+            ("the box above grew", [text(100, "Title"), row("TextView", 200.0, "Note"), *calm[2:]], [text(100, "Title"), row("TextView", 200.0, "Note", h=60.0), *late[2:]]),
+            ("a second Milk was put in", [text(100, "List"), text(150, "Milk"), button(200, "Add"), button(250, "Done")], [text(100, "List"), text(150, "Milk"), text(200, "Milk"), button(250, "Add"), button(300, "Done")]),
+            ("a spinner came", [*calm[:2], *calm[2:]], [*calm[:2], row("ActivityIndicator", 350.0, "In progress", h=20.0), *late[2:]]),
+            ("the one that was ticked went last", [text(100, "To do"), *(button(150 + 50 * i, n) for i, n in enumerate(("Milk", "Eggs", "Tea")))], [text(100, "To do"), *(button(150 + 50 * i, n) for i, n in enumerate(("Eggs", "Tea", "Milk")))]),
+            ("it is kept in the middle, and got a line", [button(70, "Back"), text(300, "All set"), text(350, "Pick one"), button(400, "Go")], [button(70, "Back"), text(275, "All set"), text(325, "Pick one"), text(375, "Saved"), button(425, "Go")]),
+            ("the next step has the same buttons", [button(70, "Back"), text(200, "Your name"), text(250, "So pals know you"), button(300, "Later"), button(600, "Go on")], [button(70, "Back"), text(200, "Your photo"), text(250, "Optional"), button(300, "Later"), button(660, "Go on")])):
+        bar_at_top = ["    NavigationBar, 0x4, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'P'", row("StaticText", 70.0, "Pals", h=20.0, depth=6)] if "title over" in why else []
+        assert not shifted([tree(page, *bar_at_top, scroll, *a, *bar)], [tree(page, *bar_at_top, scroll, *b, *bar)]), why
+    left = lambda y, n: look(*calm[:2], text(300 + y, f"{n} left"), button(350 + y, "Row 1"), button(400 + y, "Row 2"))
+    assert shifted([left(100, 3)], [left(130, 2)]) == [("# left", 30), ("Row #", 30)], "a tally that changed is no reason to move"
+    assert not covered([look(*calm, row("Button", 655.0, "Not now"))]), "its middle can be pressed"
+    assert not covered([look(*calm, row("Button", 690.0, "Not now"), "    Keyboard, 0x7, {{0.0, 540.0}, {402.0, 334.0}}")]), "the keyboard is up"
     hid = "Behind the tab bar, where nobody can press it"
     assert broke({"Main job 2: Sent": [(hid, "Not now"), (hid, "Ask @ada")]}, {}) == f"- **{hid}:** `Not now`, `Ask @ada`, on `Main job: Sent`"
     assert not broke({"Main job 3: Sent": [(hid, "Not now")]}, {"Main job 2: Sent": [(hid, "Not now")]}), "the last build had it, and it was told then"

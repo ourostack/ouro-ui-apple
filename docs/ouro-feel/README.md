@@ -63,8 +63,9 @@ any tap, as `feel.savePage("Main job 1: The wheel")`, then one after each tap, a
 with `--read`, asks which of the pages people only tap through; it says so when none are saved. Save a page of the job
 that is on no tab under its own name as well, because the readers who say what gets in a newcomer's way don't see the job's steps.
 It fails when a page can't be opened or read to its end, and judges nothing else. The report also names, on every saved page,
-a button left behind the tab bar where no scrolling brings it out, and, from one step of the main job or first run to the next,
-anything that jumped up or down with nothing put in or taken out to move it. It sees only pages you save, once they are still:
+a button whose middle is left behind the tab bar where no scrolling brings it out, and, from one step of the main job or first
+run to the next, what sits 8 points or more higher or lower on a page that is otherwise laid out as it was. It says nothing when
+a scroll, or something put in, taken out or resized, could be why. It sees only pages you save, once they are still:
 save the one after the last tap too, as somebody doing it for the first time, when an app likes to add a card. A jump that comes
 and goes while the tap is handled isn't in them. Then
 `python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste

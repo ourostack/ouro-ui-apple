@@ -2,7 +2,8 @@
 # feel-pages-tell.sh <file>: puts what grew in an app's pages (feel-pages-report.sh's GREW) on the app's open issue TITLE.
 #
 # The review sits in the summary of a run that ends green, which nobody opens. So when a build asks more of people than the
-# last one did, or leaves a button covered or a page that jumps, the app gets one issue saying so; later builds add to it while it's open. It blocks nothing.
+# last one did, or leaves a button covered or a page that jumps, the app gets one issue saying so; later builds add to
+# it while it's open. It blocks nothing.
 set -eu
 if [ ! -e "$1" ]; then echo "The review of this build's pages didn't finish, so nothing says whether it asks more of people."; exit 0; fi
 if [ ! -s "$1" ]; then echo "Nothing new to tell: this build asks no more of people than the last one, or there was none to compare with."; exit 0; fi

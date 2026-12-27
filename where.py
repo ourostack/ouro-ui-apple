@@ -1,22 +1,21 @@
-exec(open("probe.py").read().split("rt=[r for r")[0])
+src=open("probe.py").read().split("rt=[r for r")[0]
+exec(src.replace('open("labels.txt").read().split()','[l for l in open("quiet-sim.labels").read().splitlines() if l[:1]!="#"]'))
 rt=[r for r in json.loads(sc("list","runtimes","-j").stdout)["runtimes"] if r["platform"]=="iOS" and r["isAvailable"]][-1]
 ty=[d for d in rt["supportedDeviceTypes"] if "iPhone 17" in d["name"]][0]
 mk=lambda n: sc("create",n,ty["identifier"],rt["identifier"]).stdout.strip()
-A=mk("A");sc("boot",A);sc("bootstatus",A)
-M="com.example.marker413"
-print(sh("bash","-c","ps -axo pid,command | grep '[l]aunchd_sim'").stdout)
-exe=sh("bash","-c","for p in $(pgrep launchd_sim); do lsof -p $p | awk '{print $4,$5,$NF}'; done").stdout;print(exe[:6000])
-b=sh("bash","-c","ls /Library/Developer/CoreSimulator/Volumes/*/Library/Developer/CoreSimulator/Profiles/Runtimes/*.simruntime/Contents/Resources/RuntimeRoot/sbin/launchd_sim").stdout.splitlines()
-if b: print(sh("bash","-c",f"strings -a '{b[0]}' | grep -iE 'disabled|overrid|xpc.launchd|var/|\\.plist|SIMULATOR|/tmp|%s/' | head -80").stdout)
-print("BIN",b)
-time.sleep(60);sh("touch","/tmp/before413");time.sleep(2)
-r=sc("spawn",A,"launchctl","disable","system/"+M);print(r)
-time.sleep(5)
-def look(tag):
-    f=sh("bash","-c",f"sudo find /private/var /Users/runner/Library /Library/Developer/CoreSimulator -path '*/Volumes/*' -prune -o -type f -newer /tmp/before413 -size -4096k -print0 2>/dev/null | sudo xargs -0 grep -la {M} 2>/dev/null",t=400);print(tag,"rc",f.returncode,"\n"+f.stdout)
-    for p in f.stdout.splitlines():
-        if ".log" not in p and "tracev3" not in p: print(p,sh("bash","-c",f"sudo ls -l '{p}'; sudo plutil -p '{p}' | head -50").stdout)
-    print(sh("bash","-c",f"sudo ls -lRa /private/var/tmp/com.apple.CoreSimulator.SimDevice.{A}").stdout[:3000])
-look("while up")
-sc("shutdown",A);time.sleep(5)
-look("after shutdown")
+def write(u,names):
+    d=pathlib.Path("/private/var/tmp/com.apple.CoreSimulator.SimDevice."+u);new=not d.exists()
+    d.mkdir(mode=0o755,exist_ok=True);(d/"disabled.plist").write_bytes(plistlib.dumps({n:True for n in names}));return new
+def show(u):
+    d=pathlib.Path("/private/var/tmp/com.apple.CoreSimulator.SimDevice."+u)
+    p=d/"disabled.plist"
+    say(f"\\n<!-- {sh('ls','-la',str(d)).stdout[:900]} file: {len(plistlib.loads(p.read_bytes())) if p.exists() else 'gone'}; print-disabled {len(re.findall(r'=> (?:disabled|true)',sc('spawn',u,'launchctl','print-disabled','system').stdout))} -->\\n")
+say(f"{rt['name']}, {ty['name']}, {os.cpu_count()} processors, {len(L)} services; each start is of the phone named")
+say("| start | ready s | waiting-thread-seconds in 240 s | peak | under 10 from s | processes | listed services running | Settings launch s | load | busiest |")
+say("|---|---|---|---|---|---|---|---|---|---|")
+W=mk("W");boot("warm-up phone, first start, plain",W)
+A=mk("A");write(A,L);boot("new phone A, file written before its first start",A)
+B=mk("B");boot("new phone B, first start, plain",B)
+C=mk("C");write(C,L);boot("new phone C, file written before its first start",C)
+write(C,[]);boot("C again, file emptied",C)
+write(C,L);sc("boot",C);sc("bootstatus",C);show(C);sc("shutdown",C)

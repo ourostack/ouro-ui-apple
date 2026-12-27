@@ -75,16 +75,25 @@ public struct OuroDuoRequests: Sendable {
 
 /// The Mac side: answers pending requests by pressing Device Hub's buttons.
 public enum OuroDuoDriver {
-    /// The Device Hub buttons a request may press.
-    public static let buttons: Set<String> = ["Open", "Closed", "Partially Open", "Rotate Right", "Rotate Left"]
+    /// The Device Hub buttons a request may press. It has no Rotate Left (#213).
+    public static let buttons: Set<String> = ["Open", "Closed", "Partially Open", "Rotate Right"]
 
     /// Answers every pending request with `press` (a Device Hub button) and returns how many it answered. Other
     /// requests (an app's own, like Spoonjoy's "session") are answered "unsupported" so the test fails fast instead
     /// of waiting out its timeout.
     @discardableResult
     public static func handlePending(in directory: URL, press: (String) -> Bool) -> Int {
+        handlePending(in: directory, log: { _ in }, press: press)
+    }
+
+    /// The same, telling `log` when it takes up each request and what it answered, so a wait that ran out (#531) shows how
+    /// far the driver got.
+    @discardableResult
+    package static func handlePending(in directory: URL, log: (String) -> Void, press: (String) -> Bool) -> Int {
         var handled = 0
         for request in OuroDuoRequests.pending(in: directory) {
+            let name = "\(request.request.deletingPathExtension().lastPathComponent) \"\(request.text)\""
+            log("\(name) taken up")
             let outcome: String
             if buttons.contains(request.text) {
                 outcome = press(request.text) ? "ok" : "failed: could not press \(request.text)"
@@ -97,6 +106,7 @@ public enum OuroDuoDriver {
                 outcome = "unsupported: \(request.text)"
             }
             if (try? OuroDuoRequests.answer(request, outcome)) != nil { handled += 1 }
+            log("\(name) answered: \(outcome)")
         }
         return handled
     }

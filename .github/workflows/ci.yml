@@ -313,7 +313,7 @@ jobs:
           "$bin" ls 'do openItem {"id":"flour"}' 'do toggleStocked' 'do goBack' > .build/reins-ok.ndjson
           "$bin" --help | grep -q 'each argument is one whole request'
           "$bin" do openItem '{"id":"flour"}' do toggleStocked > /dev/null
-          printf 'ls\ndo nope\n{"id":3,"op":"do","action":"openItem","input":{"id":7}}\n' | "$bin" > .build/reins-refused.ndjson && status=0 || status=$?
+          printf 'ls\ndo nope\n{"id":3,"op":"do","action":"openItem","input":{"id":7}}\ndo openItem {"id":"flour"}\nls\n' | "$bin" > .build/reins-refused.ndjson && status=0 || status=$?
           test "$status" -eq 2
           python3 -I - .build/reins-ok.ndjson .build/reins-refused.ndjson <<'PY'
           import json, sys
@@ -327,6 +327,8 @@ jobs:
           bad = [json.loads(l) for l in open(sys.argv[2])]
           assert bad[1]["error"]["code"] == "action-unavailable" and "openItem" in bad[1]["error"]["fix"], bad[1]
           assert bad[2]["id"] == 3 and bad[2]["error"]["code"] == "input-invalid", bad[2]
+          # On stdin the driver doesn't know what comes next, so even a do in the middle lists its actions whole.
+          assert bad[3]["ok"] and all("actions" in r["screen"] for r in bad) and len(bad) == 5, bad
           print("reins: ls/do round trip and refusals as documented")
           PY
       - name: Ouro Reins' debug socket is compiled out of release

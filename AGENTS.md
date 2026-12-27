@@ -173,7 +173,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and
     settle time (`feel.film` then `jumps`, `chrome`, `snaps`, `settles`), flicker (`flickers`, and
     `feel.stillWhileIdle`), the screen shows only the before, the after or a veil (`feel.screenFilm(cover: true)` then
-    `feel.beforeAfterOrVeil(film)`), and hitches as a measure (`FeelHitches`, `measureHitches`).
+    `feel.beforeAfterOrVeil(film)`), nothing jumps and comes back (`feel.nothingJumpsAndComesBack`, around the tap the app is
+    opened for), and hitches as a measure (`FeelHitches`, `measureHitches`).
 - **Copy-paste:** `let feel = OuroFeel(app); feel.expect(feel.wayBack(from: [.launch]))`. `expect` fails the test;
   `record` reports without failing.
 - **Cold, not warm:** `scripts/ouro-feel-cold.sh --project P --scheme S --test Target/Class/method --runs 5`. A result

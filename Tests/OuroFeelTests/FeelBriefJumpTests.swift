@@ -1,0 +1,69 @@
+import CoreGraphics
+import Testing
+@testable import OuroFeelCore
+
+@Suite struct FeelBriefJumpTests {
+    private let page = ["Pick one": 100.0, "Send": 300, "To all": 400, "Edit": 460]
+
+    private func seen(_ places: [String: Double], height: Double = 40) -> [FeelSeen] {
+        places.map { FeelSeen(key: $0.key, label: $0.key, frame: CGRect(x: 50, y: $0.value, width: 300, height: height)) }
+    }
+
+    /// A second at 60 frames a second, with `between` drawn from 0.3 s to 0.5 s.
+    private func film(_ between: [FeelSeen], end: [String: Double]? = nil, stalledAt: Double? = nil) -> FeelFilm {
+        FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800), frames: (0...60).map { i in
+            let t = Double(i) / 60
+            return FeelFrame(t: t, seen: (18..<30).contains(i) ? between : seen(i < 18 ? page : end ?? page))
+        }, stalledAt: stalledAt)
+    }
+
+    /// Poopalz at 481261bb: a row came for a moment as the send went through.
+    @Test func aRowThatComesAndGoesFails() {
+        let result = film(seen(["Pick one": 100, "Send": 300, "How was it?": 350, "To all": 430, "Edit": 490])).nothingJumpsAndComesBack()
+        #expect(result.detections.map(\.what)
+                == ["\"To all\", \"Edit\" jumped down 30 pt at 0.3 s and came back 0.2 s later, while \"How was it?\" came and went"], "\(result.text)")
+    }
+
+    @Test func aPageThatHoldsStillPasses() {
+        let result = film(seen(page)).nothingJumpsAndComesBack()
+        #expect(result.passed && result.summary == "4 things stayed where they were through 61 frames", "\(result.text)")
+    }
+
+    @Test func aRowThatStaysPasses() {
+        let grown = ["Pick one": 100.0, "Send": 300, "Sent": 350, "To all": 430, "Edit": 490]
+        #expect(film(seen(grown), end: grown).nothingJumpsAndComesBack().passed, "what it pushed down stays there")
+    }
+
+    @Test func aRowThatComesAndGoesBelowPasses() {
+        #expect(film(seen(page.merging(["Sent": 600]) { $1 })).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func oneThingThatBouncesPasses() {
+        #expect(film(seen(page.merging(["Send": 290]) { $1 })).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func aCardThatShrinksUnderAFingerPasses() {
+        #expect(film(seen(["Pick one": 108, "Send": 302, "To all": 396, "Edit": 453], height: 38)).nothingJumpsAndComesBack().passed)
+        #expect(film(seen(["Pick one": 108, "Send": 302, "To all": 396, "Edit": 453])).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func aMoveTooSmallToSeePasses() {
+        #expect(film(seen(["Pick one": 100, "Send": 300, "To all": 403, "Edit": 463])).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func whatIsMeantToBounceIsIgnored() {
+        #expect(film(seen(page.merging(["To all": 430, "Edit": 490]) { $1 })).nothingJumpsAndComesBack(ignoring: ["Edit"]).passed)
+    }
+
+    @Test func aNameShownTwiceIsNotFollowed() {
+        let rows = seen(page) + [FeelSeen(key: "To all", label: "To all", frame: CGRect(x: 50, y: 440, width: 300, height: 40))]
+        #expect(film(rows).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func whatItCannotSeeIsNoPass() {
+        for unseen in [FeelFilm(window: .zero, frames: [], stalledAt: 0), film(seen(page), stalledAt: 1), film(seen(page), end: ["Next page": 100])] {
+            let result = unseen.nothingJumpsAndComesBack()
+            #expect(!result.passed && result.detections.isEmpty && result.summary.hasPrefix("could not check"), "\(result.text)")
+        }
+    }
+}

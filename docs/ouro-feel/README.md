@@ -983,6 +983,7 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | hitches (a measure) | Motion runs at the display's pace with no visible stall. | `FeelHitches.analyze(timestamps:refresh:)`, `film.hitches()`, `feel.measureHitches(in:)` |
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
+| nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:)` |
 
 ### The clock stays readable
 
@@ -1001,6 +1002,24 @@ scroll edge effect picks the clock's colour from the rows passing behind, not fr
 that paints its own colour there hides the effect with `.scrollEdgeEffectHidden(true, for: .top)`: on a shut Duo
 simulator (iOS 27.2) the clock then never changed, and with the effect left on it went black in every run
 ([probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/51693245331)).
+
+### Nothing jumps and comes back
+
+Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
+together by 4 points or more in between. It reads every frame the app draws, because a picture before and after shows
+nothing. Call it for the tap the app is opened for, on a page that stays open through it:
+
+```swift
+feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
+```
+
+The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
+injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
+put in for good), one thing moving alone (the button you pressed), a move sideways, or a name shown twice at once. Name in
+`ignoring:` what is meant to bounce.
+
+From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
+([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 

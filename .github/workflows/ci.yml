@@ -120,6 +120,9 @@ jobs:
         run: python3 -I scripts/ui-shards.py check
       - name: A report-only job never exits nonzero
         run: python3 -I scripts/test-report-only-jobs.py
+      # An app can call feel-phones.yml and the others at main with the scripts of the version it is on (#616). Needs the tags (fetch-depth: 0).
+      - name: The workflows apps call still work with the newest release's scripts
+        run: python3 -I scripts/check-app-workflows.py --selftest && python3 -I scripts/check-app-workflows.py
 
   provenance:
     name: Core provenance

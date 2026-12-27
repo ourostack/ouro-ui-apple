@@ -72,10 +72,13 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 
 ## Working here
 
-- **Shut down a simulator you boot, however your script ends.** If a script of yours boots one on a Mac, run it with bash and
-  put these two lines in it, where `$udid` is the simulator's ID: `xcrun simctl boot "$udid" || exit 1`, then
-  `trap 'xcrun simctl shutdown "$udid" || true' EXIT`. A failed or stopped test then shuts it down too. If the boot fails
-  because that simulator is already up, someone else may be using it: leave it alone and pick another.
+- **On a Mac of ours, start a simulator with `sim-boot`, never plain `simctl boot`.** Run simulator tests in CI where
+  you can. If one has to run on a Mac, use `sim-boot <udid> -- <command>`. It's in the desk, at
+  `agent-capacity/_team/scripts/sim-boot`. It starts the simulator without services our tests don't need, keeps it up
+  for your next run, and shuts it down once it's unused. Make one simulator and use it for every run, because a new
+  one's first start costs the most. If a test needs a fresh app, uninstall the app, and run `xcrun simctl keychain
+  <udid> reset` if it saves a sign-in. Run `scripts/ouro-feel-cold.sh` and `scripts/xray-probe.sh` in CI, because they
+  start fresh simulators. Without `sim-boot`, shut down what you started, however your script ends.
 - Swift 6 language mode, strict concurrency. The floor is iOS 18 and macOS 15; a newer API goes behind `#available`, never a raised floor.
 - Siri AI Developer Preview code (tool intents, SiriEvaluations) sits behind `#if canImport(SiriEvaluations)` or `#if OURO_SIRI_AI_SDK || canImport(AppIntents, _version: 301.2)`, so the package builds with Xcode 27.2. CI's `siri-ai-sdk` lane compiles it when the runner image has Xcode 27.3 or later.
 - Before you push: `swift build --build-tests`, `swift test`, and `sh scripts/docc.sh`. Keep DerivedData inside `.build/` (`-derivedDataPath .build/...`).
@@ -142,9 +145,9 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   (`feel-each-build.yml` in spoonjoy/spoonjoy-apple).
 - **An app can call these workflows at `main` with the scripts of the version it is on** (`tooling-ref`). So a step that runs a
   script the newest release lacks must do without it there: put the call in `if [ -f tooling/scripts/new.sh ]; then … fi`, with
-  the path as seen from the step's folder, or end it in `|| true`. Keep every input's name and type, and ask for no new
-  permission. `scripts/check-app-workflows.py` fails the pull request otherwise (#616); it can't see a new option of a script the
-  release has.
+  the path as seen from the step's folder, or end it in `|| true`. A call with an option the release's copy lacks ends in `||` and
+  the same call without it. Keep every input's name and type, and ask for no new permission. `scripts/check-app-workflows.py`
+  fails the pull request otherwise (#616); it can't see a script's arguments in another order, or its output written differently.
 - **A jank report is first a missing check.** Write the Feel check that would have caught it and see it fail; then the
   app's fix makes it pass. If no check covers the report, add one here, named for the invariant it holds rather than
   the bug, under the principle it serves (the guide's "Add a check": a `FeelCheck`, a judge in `OuroFeelCore` with a

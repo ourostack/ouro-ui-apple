@@ -190,6 +190,13 @@
         },
         {
           "calls" : [
+            "feel.noLooseLetters(between:)"
+          ],
+          "good" : "Words that scroll behind a floating bar never show in bits between its pieces.",
+          "name" : "no loose letters in a bar"
+        },
+        {
+          "calls" : [
             "feel.listStaysFilled(_:for:during:)"
           ],
           "good" : "A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes.",

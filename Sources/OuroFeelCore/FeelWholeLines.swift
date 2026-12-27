@@ -12,16 +12,29 @@ public struct FeelOpenPage: Codable, Equatable, Sendable {
     /// How far down it is scrolled, in percent, and how many screens long it is, as its scroll bar tells VoiceOver. Nil
     /// when it shows no scroll bar, and then nobody can tell whether it was scrolled.
     public var percent: Int?, screens: Int?
-    /// How far it went when it was pulled up to see what is left, in points; nil when nobody pulled it.
-    public var pulled: CGFloat?
+    /// What pulling it up to see what is left showed; nil when nobody pulled it.
+    public var pull: FeelPull?
 
-    public init(scroll: CGRect, words: [FeelElement], everything: [CGRect], percent: Int?, screens: Int?, pulled: CGFloat? = nil) {
+    public init(scroll: CGRect, words: [FeelElement], everything: [CGRect], percent: Int?, screens: Int?, pull: FeelPull? = nil) {
         self.scroll = scroll
         self.words = words
         self.everything = everything
         self.percent = percent
         self.screens = screens
-        self.pulled = pulled
+        self.pull = pull
+    }
+}
+
+/// What pulling a page up showed.
+public struct FeelPull: Codable, Equatable, Sendable {
+    /// How far the page went, in points.
+    public var went: CGFloat
+    /// What the picture draws at each point down the line that was cut, from its top, now that all of it shows.
+    public var ink: [Bool]
+
+    public init(went: CGFloat, ink: [Bool]) {
+        self.went = went
+        self.ink = ink
     }
 }
 
@@ -46,10 +59,48 @@ public enum FeelWholeLines {
         let edge = page.scroll.maxY
         // The scroll bar counts what `everything` can't: rows not made yet, and pictures hidden from VoiceOver. So does the
         // pull, which goes past the last thing on a page by the room under it, so it may go a row further.
-        guard page.percent == 0, let screens = page.screens, screens <= 2, page.pulled ?? 0 <= 2 * leftOver,
+        guard page.percent == 0, let screens = page.screens, screens <= 2, page.pull?.went ?? 0 <= 2 * leftOver,
               let end = page.everything.map(\.maxY).max(), end <= edge + leftOver,
               below.contains(where: { $0.minY >= edge - 2 && $0.minX < page.scroll.maxX && $0.maxX > page.scroll.minX }) else { return [] }
-        return page.words.filter { $0.frame.minY < edge - 2 && $0.frame.maxY > edge + past }
+        return page.words.filter { words in
+            // A pull that didn't bring the whole line into view says nothing about what is left: a half-height sheet moves
+            // instead of its page, and springs back.
+            words.frame.minY < edge - 2 && words.frame.maxY > edge + past && page.pull?.went ?? .infinity >= words.frame.maxY - edge - 1
+                && !page.words.contains { sharesLine($0.frame, words.frame) }
+        }
+    }
+
+    /// Whether two texts stand side by side, as a row's name and its amount do.
+    private static func sharesLine(_ a: CGRect, _ b: CGRect) -> Bool {
+        (a.maxX <= b.minX || b.maxX <= a.minX) && min(a.maxY, b.maxY) - max(a.minY, b.minY) > min(a.height, b.height) / 2
+    }
+
+    /// `words` of `before`, found again in `after`. An identifier can stand on several texts, so its size and its place among
+    /// those like it count too; nil when that leaves a doubt.
+    public static func again(_ words: FeelElement, from before: [FeelElement], in after: [FeelElement]) -> FeelElement? {
+        func like(_ other: FeelElement) -> Bool {
+            other.key == words.key && abs(other.frame.minX - words.frame.minX) < 1
+                && abs(other.frame.width - words.frame.width) < 1 && abs(other.frame.height - words.frame.height) < 1
+        }
+        let then = before.filter(like), now = after.filter(like)
+        guard then.count == now.count, let index = then.firstIndex(of: words) else { return nil }
+        return now[index]
+    }
+
+    /// Whether letters run on past the point `edge` down a line that shows whole. Its last points can be the tails of g and
+    /// y alone, a quarter of its height at most, and then the letters ended at the edge.
+    public static func runsOn(_ ink: [Bool], past edge: Int) -> Bool {
+        guard edge > 0, edge < ink.count else { return false }
+        let above = ink[..<edge].reversed().prefix { $0 }.count, under = ink[edge...].prefix { $0 }.count
+        return above > 0 && Double(under) > 0.3 * Double(above + under)
+    }
+
+    /// What a scroll bar tells VoiceOver: "Vertical scroll bar, 2 pages", at "0%". By its numbers, since iOS says the words
+    /// in the phone's language.
+    public static func scrollBar(value: String, label: String) -> (percent: Int, screens: Int)? {
+        func number(_ text: String) -> Int? { Int(text.compactMap(\.wholeNumberValue).map(String.init).joined()) }
+        guard value.contains(where: { "%٪".contains($0) }), let percent = number(value), let screens = number(label) else { return nil }
+        return (percent, screens)
     }
 
     /// The three points above `edge` and the three below it, where a sliced letter stops dead.
@@ -72,6 +123,7 @@ public enum FeelWholeLines {
                 judged += 1
                 switch sliced(ink(strip(words, edge: edge))) {
                 case true?:
+                    if let pull = page.pull, !runsOn(pull.ink, past: Int(edge - words.frame.minY)) { continue }
                     let end = page.everything.map(\.maxY).max() ?? edge
                     findings.append(FeelFinding(what: "the page opens with a line of \"\(words.key)\" sliced through its letters at "
                         + "\(FeelResult.number(edge)) pt down, and only \(FeelResult.number(end - edge)) pt of the page is left below: "

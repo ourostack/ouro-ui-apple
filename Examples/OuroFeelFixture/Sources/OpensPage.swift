@@ -3,11 +3,20 @@ import SwiftUI
 /// A page opens on whole lines. The bug: the page is 10 points too tall for the room above its button, so its last line
 /// opens sliced through its letters, as Poopalz's send page did on a shut iPhone Duo (ouro-ui-apple#562).
 /// `-kind` picks what is cut in the build without the bug: nothing, a row (`row`), or a page with plenty more
-/// below (`more`, and `lazy`, whose rows are made as they come on screen).
+/// below (`more`, and `lazy`, whose rows are made as they come on screen), or the bug's page on a half-height sheet (`sheet`),
+/// where a pull moves the sheet and not the page, so nobody can tell what is left.
 struct OpensPage: View {
     private static let kind = UserDefaults.standard.string(forKey: "kind") ?? ""
 
     var body: some View {
+        if Self.kind == "sheet" {
+            Color.clear.sheet(isPresented: .constant(true)) { page.presentationDetents([.medium, .large]) }
+        } else {
+            page
+        }
+    }
+
+    private var page: some View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {

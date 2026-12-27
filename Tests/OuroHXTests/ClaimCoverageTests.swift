@@ -65,6 +65,7 @@ import Testing
             "Tests/OuroHXTests/ChatSurfaceTests.swift: arrowsStopAtTheEndsAndHomeAndEndJump",
             "Tests/OuroHXTests/ChatSurfaceTests.swift: returnSendsAndShiftReturnStartsALine",
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testEscapeClosesTheSheetTheDialogsAndTheSelect",
+            "Examples/OuroHXGallery/UITests/JumpFocusTests.swift: testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation",
         ],
         "focus.order": [
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testTheSheetAndTheDialogsReadTheirSpecsFocusOrder",

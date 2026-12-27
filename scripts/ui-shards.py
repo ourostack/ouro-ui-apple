@@ -103,11 +103,13 @@ SUITES = {
         "skipped_classes": set(),
         "audit": None,
         # The slower of two runs, 52056107560 and 52055938648 (one simulator, serial), for each test over 45 s.
+        # testTheClockIsReadInAnAppThatNeverComesToRest is from run 52058198034.
         "spread": 3,
         "seconds": {f"FeelCatchesTests/{test}": seconds for test, seconds in {
-            "testTheWayBackBugBuild": 322.4, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
+            "testTheWayBackBugBuild": 322.4, "testTheClockIsReadInAnAppThatNeverComesToRest": 287.6, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
             "testNearMissesOfWhatIsNotABrokenWayBack": 169.3, "testTheClockStaysReadable": 158.1,
             "testAPushUnderATabBar": 144.0, "testAnEntryThatLandsLate": 134.2, "testWhatIsNotABrokenWayBack": 120.7,
+            "testSavingEveryPageSavesASearchTabThatBecomesItsField": 101.2,  # one run, 52147974129
             "testNothingOpensUnasked": 100.3, "testAChatReadsWellWithTheKeyboardUp": 87.1,
             "testACheckWaitsForContentAndSaysWhenItNeverComes": 85.1, "testYourPlaceSurvivesATurn": 82.0,
             "testOneLookCatchesEveryStillScreenBug": 74.6, "testATurnLaysOutLikeAFreshLaunch": 68.4,

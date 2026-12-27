@@ -435,6 +435,12 @@ final class ComponentClaimTests: XCTestCase {
         issue.detailedDescription.contains("TUIPredictionViewCell")
     }
 
+    /// Claim text.reflows: a sheet that fits its content shows all of it, with the keyboard down. FoldPostureTests asks the
+    /// same of a shut iPhone Duo, where the naming sheet's field was cut (#621).
+    func testAFittedSheetShowsItsWholeContent() {
+        expectAWholeField(launch("sheet", open: false, extra: ["-sheetKeyboard", "1", "-sheetFocus", "0"]), "opened")
+    }
+
     func testATallSheetOpensAtItsTopAtTheLargestSize() {
         let app = launch("sheet", size: Self.largest, extra: ["-sheetDetent", "medium"])
         let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
@@ -524,5 +530,20 @@ final class ComponentClaimTests: XCTestCase {
         var inked = 0
         for i in stride(from: 0, to: px.count, by: 4) where Int(px[i]) + Int(px[i + 1]) + Int(px[i + 2]) < 600 { inked += 1 }
         return Double(inked) / Double(w * h)
+    }
+}
+
+extension XCTestCase {
+    /// The naming sheet's field, whole in the part of the sheet that scrolls. A field's frame is its words' alone, so its
+    /// box is judged by the space round it: as much below the words as above them, or the box is cut (#621).
+    @MainActor func expectAWholeField(_ app: XCUIApplication, _ when: String, line: UInt = #line) {
+        let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "\(when): the naming sheet did not open", line: line)
+        // The whole sheet is a scroll view too; its content's is the shorter.
+        let views = app.scrollViews.containing(.any, identifier: "sheet.name").allElementsBoundByIndex.map(\.frame)
+        guard let content = views.min(by: { $0.height < $1.height }) else { return XCTFail("\(when): the field is in no scroll view", line: line) }
+        let above = field.frame.minY - content.minY, below = content.maxY - field.frame.maxY
+        print("[fitted-sheet] \(when): \(above) points above the field's words, \(below) below")
+        XCTAssertGreaterThanOrEqual(below, above - 1, "\(when): the field is cut: \(below) points below its words and \(above) above", line: line)
     }
 }

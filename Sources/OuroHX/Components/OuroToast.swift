@@ -782,5 +782,6 @@ private struct ToastSurface: ViewModifier {
             shape.strokeBorder(Color(palette.message).opacity(o.edge), lineWidth: OuroToastMetrics.edgeWidth)
             shape.strokeBorder(Color(palette.border).opacity(o.border), lineWidth: 1)
         }
+        .allowsHitTesting(false) // or it takes a click meant for the toast's buttons (#606)
     }
 }

@@ -17,8 +17,8 @@ jobs:
         working-directory: spoonjoy
         run: |
           set -o pipefail
-          sed -i '' 's/revision: "[0-9a-f]\{40\}")/revision: "86530760b154b4ee16024500d4a157644d8ca2b4")/' Package.swift
-          grep -n "86530760b154b4ee16024500d4a157644d8ca2b4" Package.swift
+          sed -i '' 's/revision: "[0-9a-f]\{40\}")/revision: "6566c84b03c3df37940a452b8b3df622bdf8f335")/' Package.swift
+          grep -n "6566c84b03c3df37940a452b8b3df622bdf8f335" Package.swift
           rm -f Package.resolved
           swift build --product spoonjoy-reins 2>&1 | tail -15
           bin="$(swift build --show-bin-path)"

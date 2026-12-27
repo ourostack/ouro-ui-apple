@@ -15,7 +15,7 @@ Four of those agents' runs are recorded in [spoonjoy-apple's `walks/`](https://g
 | Today: the bytes, and the actions' share | 104,680 (53%) | 44,105 (57%) | 14,703 (50%) | 28,477 (48%) |
 | Schemas already sent, unchanged, marked instead of repeated | −10% | −7% | −8% | −6% |
 | Whole actions already sent, unchanged, marked by name | −16% | −15% | −13% | −8% |
-| **Names only, in a `do` that worked and has an argument after it** | **−38%** | **−39%** | **0%** | **0%** |
+| **Names only, in a `do` that worked and has an argument after it** | **−37%** | **−39%** | **0%** | **0%** |
 | Names only in every reply | −48% | −51% | −44% | −43% |
 
 Marking repeats saves little because most of a run's schemas are new: they are narrowed to what is on the screen, so they change as it does.
@@ -26,7 +26,7 @@ Marking repeats saves little because most of a run's schemas are new: they are n
 2. **Every other reply keeps `actions` whole:** the last one, which the agent chooses its next step from; a refusal or failure, where it needs to see what is allowed; and `ls` and `help`, which ask for it. An agent that wants the list in the middle of a run puts an `ls` there.
 3. **Stdin, the socket and in-process sessions are unchanged.** There the driver can't tell whether another request is coming without waiting for it, and a client that sends one line and waits would wait for ever. It also means a script that parses replies gets one shape.
 4. **The field is left out, not emptied or trimmed.** An action without `input` already means it takes none, and an empty `actions` means nothing can be done, so either would be read wrongly. A missing `actions` with `action_names` beside it can't be.
-5. **Still version 1.** Requests and every other transport are unchanged. A client that passes several arguments and reads `actions` before the last reply has to add an `ls`; the protocol's Changes list says so. We looked for one in ourostack's and spoonjoy's repositories (code search for `ReinsCommandLine` and `spoonjoy-reins`, 2026-12-27) and found none.
+5. **It breaks one kind of client, and stays version 1.** A client that passes several arguments and reads `actions` before the last reply has to add an `ls` or send its lines on stdin; the protocol's Changes list says so. Reading such a reply into `ReinsScreen` fails, because that type is the whole screen and `actions` is required in it. We looked for such a client in ourostack's and spoonjoy's repositories (code search for `ReinsCommandLine` and `spoonjoy-reins`, 2026-12-27) and found none, and requests and every other transport are unchanged, so a new version would cost every other client a check for nothing.
 
 What it costs: an agent that sends several steps and then wonders what else a middle screen took has to run again with an `ls` there.
 
@@ -35,5 +35,5 @@ What it costs: an agent that sends several steps and then wonders what else a mi
 | Find | Verdict | Why |
 | --- | --- | --- |
 | [Playwright MCP's `--snapshot-mode`](https://playwright.dev/mcp/snapshots) | borrow | It lets a page's snapshot be left out of an action's response, and asked for on its own. We leave out only what nobody is about to read, and choose it for the agent, who wouldn't know to ask. |
-| [Loading MCP tool schemas on demand](https://www.sanity.io/glossary/deferred-mcp-tool-schema-loading) | borrow | The same split: names first, the schema when it's needed. Its cost is an extra round trip, which is why the last reply here stays whole. |
+| [Loading MCP tool schemas on demand](https://www.sanity.io/glossary/deferred-mcp-tool-schema-loading) | borrow | The same split: names first, the schema when it's needed. Asking later costs an extra round trip (our inference), which is why the last reply here stays whole. |
 | Revisions and diffs ([PROTOCOL.md §7](../ouro-reins/PROTOCOL.md)) | ignore here | They need a client that holds the last screen and rebuilds the next one. An agent reading a terminal does neither, and marking repeats saved 6 to 16%. |

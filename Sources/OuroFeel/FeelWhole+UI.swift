@@ -46,15 +46,15 @@ extension OuroFeel {
 
     /// The app's window as it is drawn now, top up. A phone on its side hands over its pixels still in portrait, with a
     /// note of which way is up that `cgImage` drops: unturned, no word on a wide phone could be read and every crop
-    /// missed.
-    func picture() -> CGImage? {
+    /// missed. Give the app's `frame` when it's known, and an app that fills the screen isn't asked for anything.
+    func picture(frame known: CGRect? = nil) -> CGImage? {
         #if os(macOS)
         app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         #else
         // On its side, XCTest's picture of the app has lost most of the screen (Drift Remote on an iPhone 17: 3 lines of
         // Help read out of 14), while its picture of the whole screen has all of it. So an app that fills the screen is
         // read from that one.
-        let screen = XCUIScreen.main.screenshot().image, frame = app.frame
+        let screen = XCUIScreen.main.screenshot().image, frame = known ?? app.frame
         if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
             return Self.upright(screen)
         }

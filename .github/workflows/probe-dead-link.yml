@@ -1,0 +1,17 @@
+name: "Probe: what iOS says about a dead link"
+on: { push: { branches: [probe/dead-link] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/install-xcodegen.sh
+      - run: |
+          set -o pipefail
+          (cd Examples/OuroFeelFixture && xcodegen generate)
+          set -- -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture -derivedDataPath .build/f CODE_SIGNING_ALLOWED=NO
+          xcodebuild build-for-testing "$@" -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" 2>&1 | tail -15
+          u="$(xcrun simctl create probe "iPhone 17")"; xcrun simctl boot "$u"; xcrun simctl bootstatus "$u" -b | tail -1
+          xcodebuild test-without-building -xctestrun "$(ls .build/f/Build/Products/*.xctestrun)" -destination "id=$u" -only-testing:"OuroFeelFixtureUITests/LinkProbe" 2>&1 | tee run.log | grep -vE '^ *(t = |$)' | tail -200

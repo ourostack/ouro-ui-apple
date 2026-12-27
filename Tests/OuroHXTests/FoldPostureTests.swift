@@ -177,6 +177,7 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(evens(356, []), "a sheet that never met the clock")
         #expect(!evens(356, [clock], bottom: 400), "the keyboard lifts it beside the clock")
         #expect(evens(356, []), "the keyboard has gone, and it rests where it was")
+        #expect(evens(356, [], bottom: 700), "and it leaves as it rested")
     }
 
     @Test func everyOtherPostureKeepsTheSheetsOwnDetents() {

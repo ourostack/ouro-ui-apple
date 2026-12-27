@@ -104,11 +104,12 @@ public enum OuroSheetMetrics {
         /// Whether the sheet lays out to both edges now. iOS tells it about the clock only while the two touch, so a sheet
         /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched. Sliding
         /// keeps that height and takes the sheet past the bottom of its window. A sheet the keyboard had lifted keeps its
-        /// height too, and comes back to rest inside the window. `window` is the window's height; nil when the sheet has none.
+        /// height too, but comes back to rest inside the window, clear of the clock, and is even from then on. `window` is the
+        /// window's height; nil when the sheet has none.
         func evens(besideClock: inout CGFloat?, window: CGFloat?) -> Bool {
-            if clock { besideClock = height }
             let leaving = window.map { bottom > $0 + 1 } ?? true
-            return even && !(leaving && besideClock == height)
+            if clock { besideClock = height } else if !leaving { besideClock = nil }
+            return even && besideClock != height
         }
     }
 

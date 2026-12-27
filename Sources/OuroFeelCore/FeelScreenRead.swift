@@ -30,6 +30,13 @@ public struct FeelScreenRead: Sendable {
         return nil
     }
 
+    /// For the start of a check that can fail before it reads the screen itself: a read lost earlier, such as the test's own
+    /// `feel.controls()`, isn't why its control is missing. An app that hung is still reported.
+    public mutating func startCheck() {
+        why = nil
+        unread = false
+    }
+
     /// The result with the reason in it, when the check couldn't judge something or the screen couldn't be read at the end.
     /// A check never passes on a screen it couldn't read. Each result answers for the reads since the one before it.
     public mutating func explain(_ result: FeelResult) -> FeelResult {

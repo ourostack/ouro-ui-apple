@@ -79,6 +79,17 @@ import Testing
         }
     }
 
+    @Test func aReadLostBeforeACheckStartedIsntItsReason() {
+        let missing = FeelResult(check: "one action finishes the intent", passed: false, summary: "could not check: the control to tap was not on screen",
+                                 findings: [.couldNotCheck("the control to tap was not on screen")])
+        for (error, blamed) in [(Lost() as any Error, false), (Busy(), true)] {
+            var screen = FeelScreenRead()
+            let _: Int? = screen(isEmpty: { _ in false }, again: {}) { throw error }
+            screen.startCheck()
+            #expect(screen.explain(missing).text.contains("reading the screen failed") == blamed)
+        }
+    }
+
     /// The retry in ci-ui-infra.sh reads the first line, so a lost read that a later one made up for stays out of it.
     @Test func aLostReadBeforeAGoodOneDoesntExcuseTheResult() {
         var screen = FeelScreenRead()

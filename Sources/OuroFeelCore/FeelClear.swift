@@ -195,10 +195,11 @@ public enum FeelClear {
     ///
     /// The item is cut only when words that don't scroll stand beside the control, nothing else is drawn at its height from
     /// one side of the window to the other, and one of the page's own lines would have shown there if the row let the page
-    /// through. A lone button over the page is no such row.
+    /// through. A lone button over the page is no such row. A line's frame can be wider than its words, so a label that runs
+    /// the width of the page with its only words under the control is still taken for a line that would have shown.
     ///
     /// - Parameters:
-    ///   - lines: the words that scroll.
+    ///   - lines: the words that scroll (``linesOnScreen(_:window:)``).
     ///   - row: the words that don't scroll.
     ///   - others: everything else that is drawn over the page.
     ///   - colour: red, green and blue, 0 to 255, at a point of the screen; nil outside the picture.
@@ -223,6 +224,16 @@ public enum FeelClear {
                 CGRect(x: item.minX, y: bottom, width: item.width, height: item.maxY - bottom)].filter { $0.height > 0 }
     }
 
+    /// The single lines of words that their scroll view and the window show at least half of. A shelf's next card is off
+    /// the side of the screen, and says nothing about what shows here.
+    public static func linesOnScreen(_ content: [FeelElement], window: CGRect) -> [CGRect] {
+        content.compactMap { item in
+            guard item.type == "text", let scroll = item.scroll, item.frame.height > unreadable, item.frame.height <= oneLine else { return nil }
+            let shown = item.frame.intersection(scroll).intersection(window)
+            return shown.height >= item.frame.height / 2 ? shown : nil
+        }
+    }
+
     /// Whether one line of words would be seen between two heights: most of its height is there, with a piece as wide as the
     /// line is tall clear of what is drawn over it. A taller item can be blank anywhere, so it proves nothing.
     static func wouldShow(_ line: CGRect, from top: CGFloat, to bottom: CGFloat, beside drawnOver: [CGRect]) -> Bool {
@@ -235,7 +246,7 @@ public enum FeelClear {
         return max(widest, line.maxX - from) >= line.height
     }
 
-    /// The tallest one line of words is, in points; two lines of the smallest text are taller.
+    /// The tallest one line of words is, in points: large enough for a title at the default text size.
     static let oneLine: CGFloat = 28
 
     /// The battery's ring and the signal dots below it, which iOS draws around the symbol under the clock where the clock

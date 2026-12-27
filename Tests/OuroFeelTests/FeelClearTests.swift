@@ -178,6 +178,14 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let under = CGRect(x: 42, y: 130, width: 90, height: 18)
         #expect(shown(under, lines: [under], hidden) == [under], "all of it is under the row's own words")
         #expect(shown(letter, lines: [letter], hidden) == [letter], "a tall item can be blank there")
+        // A shelf's next card is off the screen at the same height, and a value for tests is no line of words.
+        func element(_ frame: CGRect, in scroll: CGRect? = phone) -> FeelElement { FeelElement(key: "line", type: "text", frame: frame, scroll: scroll) }
+        let cut = CGRect(x: 200, y: 130, width: 100, height: 18), next = CGRect(x: 420, y: 130, width: 120, height: 18)
+        let unseen = [element(under), element(next), element(cut, in: CGRect(x: 0, y: 145, width: 402, height: 600)),
+                      element(CGRect(x: 200, y: 138, width: 100, height: 1)), element(cut, in: nil), element(letter)]
+        #expect(FeelClear.linesOnScreen(unseen, window: phone) == [under])
+        #expect(shown(under, lines: FeelClear.linesOnScreen(unseen, window: phone), hidden) == [under], "no line that shows proves the row")
+        #expect(FeelClear.linesOnScreen([element(line)], window: phone) == [line])
     }
 
     @Test func aListMayPassUnderBarsThatRunAcross() {

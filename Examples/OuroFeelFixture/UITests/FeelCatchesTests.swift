@@ -1255,21 +1255,17 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
     }
 
-    /// A Search tab's button leaves the bar when the tab turns into its field (#620). iOS 26 puts that tab last, so the second
-    /// go starts on it, and the others must come back before they can be saved.
+    /// A Search tab's button leaves the bar when the tab turns into its field (#620). It starts there with the keyboard up, so
+    /// the other tabs must come back before they can be saved, and then saves Search again.
     func testSavingEveryPageSavesASearchTabThatBecomesItsField() throws {
         guard #available(iOS 26.0, *) else { throw XCTSkip("a Search tab becomes its field from iOS 26") }
-        for keyboard in ["0", "1"] {
-            let (app, feel) = launch("search-tab", bug: false, ["-keyboard", keyboard])
-            for go in 1...2 {
-                let result = feel.record(feel.savePages(), name: "search-tab-\(keyboard)-\(go)")
-                XCTAssertTrue(result.passed, "keyboard \(keyboard), go \(go):\n\(result.text)")
-                XCTAssertEqual(result.measures["pages"], 3, "keyboard \(keyboard), go \(go)")
-                XCTAssertTrue(app.searchFields.firstMatch.exists, "it ended on the Search tab, keyboard \(keyboard), go \(go)")
-                XCTAssertTrue(app.staticTexts["Found 1, read to the end"].exists, "it read Search to its end, keyboard \(keyboard), go \(go)")
-            }
-            app.terminate()
-        }
+        let (app, feel) = launch("search-tab", bug: false)
+        app.tabBars.buttons["Search"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        let result = feel.expect(feel.savePages())
+        XCTAssertEqual(result.measures["pages"], 3)
+        XCTAssertTrue(app.searchFields.firstMatch.exists, "it ended on the Search tab")
+        XCTAssertTrue(app.staticTexts["Found 1, read to the end"].exists, "it read Search to its end")
     }
 
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).

@@ -181,6 +181,13 @@ public enum OuroButtonMetrics {
     /// points, so a label wrapped onto several lines becomes a rounded rectangle rather than an oval.
     public static func pillRadius(height: CGFloat) -> CGFloat { min(height / 2, 44) }
 
+    /// The room above and below a button's words.
+    static let verticalPadding: CGFloat = 7
+
+    /// The largest corner that keeps clear of words `beside` points in from the side and `above` points down from the
+    /// top: a circle through the words' own corner.
+    static func cornerClear(beside: CGFloat, above: CGFloat) -> CGFloat { beside + above + (2 * beside * above).squareRoot() }
+
     /// How far past the text target a glass button's label is pushed against the page. The glass lifts what is under
     /// it a little toward white, so a label made at exactly 5:1 against the page read 4.90:1 on the glass on iPad.
     public static let glassLabelMargin = 0.5
@@ -252,6 +259,8 @@ public struct OuroButtonStyle: ButtonStyle {
         @Environment(\.ouroButtonOwnsLabel) private var ownsLabel
         @Environment(\.ouroAction) private var action
         @Environment(\.ouroHeldPress) private var heldPress
+        /// A line of a button's words at this text size.
+        @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
         private var fills: Bool { style.fullWidth || fillsWidth }
         /// Words with nothing behind them, until a press or being disabled draws it.
         private var isWords: Bool { style.variant == .plain && !style.iconOnly }
@@ -266,7 +275,11 @@ public struct OuroButtonStyle: ButtonStyle {
             // A pill is a capsule at every height, its ends half the height it is drawn (taller at large text sizes),
             // up to 44 points: a label wrapped onto several lines becomes a rounded rectangle, not an oval. Circular
             // ends, a true capsule: a continuous corner at half the height reads slightly square.
-            let shape = style.shape == .pill ? AnyShape(PillShape()) : AnyShape(OuroControlShape(theme: theme))
+            // Wrapped words reach into the corners, where one line's sit between them, so theirs are smaller.
+            let words = style.iconOnly ? nil : WordsRoom(
+                beside: isWords ? OuroButtonMetrics.plainRoom : style.size.horizontalPadding(for: style.variant),
+                oneLine: max(visual, line * 1.5 + 2 * OuroButtonMetrics.verticalPadding))
+            let shape = style.shape == .pill ? AnyShape(PillShape(words: words)) : AnyShape(OuroControlShape(theme: theme, words: words))
             configuration.label
                 // Ouro's icon-and-words spacing on an OuroButton's own label only, so a plain `Button` styled
                 // `.ouro()` keeps a label style set around it (`.iconOnly`, `.titleOnly`).
@@ -280,7 +293,7 @@ public struct OuroButtonStyle: ButtonStyle {
                 .padding(.horizontal, style.iconOnly ? 0 : style.size.horizontalPadding(for: style.variant))
                 // Centred, not on the margin, so the words can have the room inside.
                 .padding(.horizontal, isWords && fills ? OuroButtonMetrics.plainRoom : 0)
-                .padding(.vertical, 7)
+                .padding(.vertical, OuroButtonMetrics.verticalPadding)
                 .frame(maxWidth: fills ? .infinity : nil, minHeight: visual)
                 .modifier(DrawnWidth(iconOnly: style.iconOnly, targetWidth: targetWidth))
                 // The shade fades in on its own curve, as web's does, not on the press spring below.
@@ -640,11 +653,27 @@ extension EnvironmentValues {
     @Entry public var ouroButtonFillsWidth = false
 }
 
+/// The room a button's words have, which limits its corners once the words wrap: a corner of half the height is a capsule's
+/// end around one line, and an oval that cuts through the first and last of three (#496).
+struct WordsRoom {
+    /// The room at each side of the words.
+    var beside: CGFloat
+    /// The tallest a button of one line is.
+    var oneLine: CGFloat
+
+    func corner(_ radius: CGFloat, height: CGFloat) -> CGFloat {
+        height <= oneLine ? radius : min(radius, OuroButtonMetrics.cornerClear(beside: beside, above: OuroButtonMetrics.verticalPadding))
+    }
+}
+
 /// A capsule at the height it is drawn: ends of ``OuroButtonMetrics/pillRadius(height:)``, drawn as a squircle
 /// (`.continuous`) like every Ouro corner.
 struct PillShape: Shape {
+    var words: WordsRoom?
+
     func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: OuroButtonMetrics.pillRadius(height: rect.height), style: .continuous).path(in: rect)
+        let radius = OuroButtonMetrics.pillRadius(height: rect.height)
+        return RoundedRectangle(cornerRadius: words?.corner(radius, height: rect.height) ?? radius, style: .continuous).path(in: rect)
     }
 }
 
@@ -663,8 +692,10 @@ private struct ButtonLabel: LabelStyle {
 /// A control's squircle at the theme's control radius, clamped to half its height as CSS clamps a `border-radius`.
 struct OuroControlShape: Shape {
     let theme: OuroTheme
+    var words: WordsRoom?
 
     func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: OuroButtonMetrics.controlCorner(theme: theme, height: rect.height), style: .continuous).path(in: rect)
+        let radius = OuroButtonMetrics.controlCorner(theme: theme, height: rect.height)
+        return RoundedRectangle(cornerRadius: words?.corner(radius, height: rect.height) ?? radius, style: .continuous).path(in: rect)
     }
 }

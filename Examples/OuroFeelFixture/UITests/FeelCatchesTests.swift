@@ -1195,7 +1195,9 @@ final class FeelCatchesTests: XCTestCase {
         both("brief") { app, feel in
             let send = app.buttons["brief.send"]
             XCTAssertTrue(send.waitForExistence(timeout: 30))
-            return (feel.nothingJumpsAndComesBack { send.tap() }, nil)
+            let result = feel.nothingJumpsAndComesBack { send.tap() }
+            XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
+            return (result, nil)
         }
     }
 

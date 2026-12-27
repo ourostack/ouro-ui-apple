@@ -8,7 +8,8 @@ extension OuroFeel {
     /// is opened for, on a page that stays open through it. A picture before and after can't show this.
     ///
     /// The app records the film itself, so it needs the recorder, as ``recordedFilm(_:copies:timeout:during:)`` does; without
-    /// it, or on a device, the result says it could not check. Name in `ignoring:` what is meant to bounce.
+    /// it, or on a device, the result says it could not check. Give `seconds` enough for what the tap starts to finish; a film
+    /// ends at 20 s. Name in `ignoring:` what is meant to bounce.
     public func nothingJumpsAndComesBack(for seconds: TimeInterval = 3, ignoring: [String] = [], during action: () -> Void) -> FeelResult {
         let film = recordedFilm([], copies: true) {
             action()

@@ -21,7 +21,7 @@ import Testing
     @Test func aRowThatComesAndGoesFails() {
         let result = film(seen(["Pick one": 100, "Send": 300, "How was it?": 350, "To all": 430, "Edit": 490])).nothingJumpsAndComesBack()
         #expect(result.detections.map(\.what)
-                == ["\"To all\", \"Edit\" jumped down 30 pt at 0.3 s and came back 0.2 s later, while \"How was it?\" came and went"], "\(result.text)")
+                == ["\"To all\", \"Edit\" jumped down 30 pt at 0.300 s and came back 0.200 s later, while \"How was it?\" came and went"], "\(result.text)")
     }
 
     @Test func aPageThatHoldsStillPasses() {
@@ -56,8 +56,23 @@ import Testing
     }
 
     @Test func aNameShownTwiceIsNotFollowed() {
-        let rows = seen(page) + [FeelSeen(key: "To all", label: "To all", frame: CGRect(x: 50, y: 440, width: 300, height: 40))]
+        let rows = seen(page.merging(["To all": 430, "Edit": 490]) { $1 }) + [FeelSeen(key: "To all", label: "To all", frame: CGRect(x: 50, y: 600, width: 300, height: 40))]
         #expect(film(rows).nothingJumpsAndComesBack().passed)
+    }
+
+    /// A button with an identifier is filmed beside its own words.
+    @Test func aButtonAndItsWordsAreOneThing() {
+        let named = { (y: Double) in FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: y, width: 320, height: 44)) }
+        var bounced = film(seen(page.merging(["Send": 290]) { $1 }))
+        for i in bounced.frames.indices { bounced.frames[i].seen.append(named((18..<30).contains(i) ? 288 : 298)) }
+        #expect(bounced.nothingJumpsAndComesBack().passed, "\(bounced.nothingJumpsAndComesBack().text)")
+    }
+
+    @Test func aJumpTheAppWasHeldThroughIsNoPass() {
+        var held = film(seen(page))
+        held.frames.removeAll { $0.t > 0.2 && $0.t < 0.6 }
+        let result = held.nothingJumpsAndComesBack()
+        #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
     }
 
     @Test func whatItCannotSeeIsNoPass() {

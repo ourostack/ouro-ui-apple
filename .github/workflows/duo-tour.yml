@@ -190,7 +190,14 @@ jobs:
             -destination "id=$UDID" -derivedDataPath "$DERIVED" "$@" -parallel-testing-enabled NO \
             -resultBundlePath "$RUNNER_TEMP/duo-out/duo.xcresult" || status=$?
           kill "$serve" 2>/dev/null || true
-          grep -E "error|failed|passed|skipped|Executed|TEST" "$RUNNER_TEMP/duo-out/test.log" | tail -60
+          # The tests' own lines, and a failed test's last steps. Xcode's lines say "error" too, and once pushed the first
+          # failure off the end (#526).
+          awk '
+            /^ *t = +[0-9.]+s/ { steps[n++ % 8] = $0; next }
+            /^Test Case .* failed/ { for (i = n > 8 ? n - 8 : 0; i < n; i++) print steps[i % 8] }
+            /^Test Case / { n = 0 }
+            /\.swift:[0-9]+: error:|^  - |^Test Case .* (passed|failed|skipped)|Executed [0-9]+ test|\*\* TEST|xcodebuild: error|Restarting after/
+          ' "$RUNNER_TEMP/duo-out/test.log" | tail -200
           echo "Device Hub driver:"; tail -20 "$RUNNER_TEMP/duo-out/devicehub.log"
           shots="$(find "$DUO_DIR/shots" -name '*.png' 2>/dev/null | wc -l | tr -d ' ')"
           # A skip means the request folder never reached the test, so nothing was folded: that fails here.

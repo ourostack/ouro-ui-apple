@@ -72,8 +72,12 @@ extension FeelFilm {
             let speed = before.along(whole) / whole.time
             slowest = min(slowest, speed)
             if slowest < had / 3, speed > had / 2 {
-                findings.append(FeelFinding(what: "\"\(key)\" lost its speed and picked it up again: \(Int(had)) pt/s when it was interrupted, "
-                    + "\(Int(max(0, slowest))) after"))
+                // Standing still is drawn every frame; a frozen app draws nothing.
+                let frozen = zip(track, track.dropFirst()).filter { $1.t > cut }.map { $1.t - $0.t }.max() ?? 0
+                findings.append(frozen > 0.049
+                    ? .couldNotCheck("the app drew nothing for \(FeelResult.number(round3(frozen))) s while \"\(key)\" moved")
+                    : FeelFinding(what: "\"\(key)\" lost its speed and picked it up again: \(Int(had)) pt/s when it was interrupted, "
+                        + "\(Int(max(0, slowest))) after"))
             }
         }
         return result(findings, ["speed": Double(Int(had)), "frames": Double(track.count)])

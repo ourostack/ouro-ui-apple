@@ -45,7 +45,7 @@ struct FeelInterruptionTests {
         #expect(result.detections.first?.what.contains("jumped") == true, "\(result.text)")
     }
 
-    /// The first movement's completion puts it in place long after the interruption.
+    /// The first movement's completion puts it in place once the second has arrived.
     @Test func aLateJumpIsCaught() {
         let back = ease(from: 83, to: 40, frames: 20)
         #expect(!film(going + back + [200, 200, 200]).keepsMoving("card").detections.isEmpty)
@@ -66,6 +66,15 @@ struct FeelInterruptionTests {
         let settling = (1...40).map { i in 100 - 77.75 * exp(-Double(i) * 0.25) * cos(Double(i) * 0.35) }
         let result = film(setOff + settling).keepsMoving("card")
         #expect(result.passed, "\(result.text)")
+    }
+
+    /// The app draws nothing for a while after the press, then goes on from where it was.
+    @Test func aFreezeIsNotLosingItsSpeed() {
+        for frozen in [0.08, 0.12, 0.2, 0.4] {
+            let on = (1...30).map { 83 + Double($0) * 7 }
+            let result = film(going + on, times: (0..<10).map { Double($0) / 60 } + on.indices.map { 9.0 / 60 + frozen + Double($0) / 60 }).keepsMoving("card")
+            #expect(result.detections.isEmpty, "\(result.text)")
+        }
     }
 
     @Test func aFilmThatStoppedIsNotAPass() {

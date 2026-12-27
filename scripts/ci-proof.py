@@ -52,6 +52,9 @@ SUITES = {
              "jobs": ["xray"], "workflows": [],
              "unused": ["scripts/ui-shards.py", "scripts/two-phones.py", "scripts/ci-requeue-plan.py", "scripts/gallery-captures.sh",
                         "scripts/ouro-feel-cold.sh"]},
+    # Its app, its tests and its scripts all come from the newest release, as for an app on it (#616). So of this commit it reads only
+    # the workflow, and a new release is a new key.
+    "feel-phones": {"reads": [".github/workflows/feel-phones.yml"], "release": True, "jobs": ["feel-phones"], "workflows": ["feel-phones.yml"]},
 }
 
 # No suite reads these: words, the package's own unit tests (the `swift` job runs them on every push), and scripts that only
@@ -109,6 +112,9 @@ def jobs(text):
 def inputs(suite, files, package, project):
     """The files among <files> a suite can read."""
     of = SUITES[suite]
+    if "reads" in of:
+        yield from (path for path in files if path in of["reads"])
+        return
     own = [os.path.dirname(of["project"]) + "/", *of.get("also", [])]
     targets = linked(package, re.findall(r"(?m)^\s*(?:- )?product:\s*(\S+)", project) + of["targets"])
     unlinked = linked_names(package) - targets
@@ -139,12 +145,27 @@ def tree(ref):
     return {path: about for about, path in rows}
 
 
-def key(suite, ref, files=None):
+def newest_release():
+    """The newest vX.Y.Z tag. The `paths` job checks out with fetch-depth: 0, which brings the tags."""
+    for tag in git("tag", "--list", "v*", "--sort=-v:refname").split():
+        if re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+            return tag
+    raise SystemExit("There is no release tag. Fix: check out with fetch-depth: 0.")
+
+
+def reads(suite, ref, files):
+    """The files of <ref> that a suite's key is made from."""
+    project = SUITES[suite].get("project")
+    return sorted(inputs(suite, files, git("show", f"{ref}:Package.swift"), git("show", f"{ref}:{project}") if project else ""))
+
+
+def key(suite, ref, files=None, release=None):
     files = files or tree(ref)
-    show = lambda path: git("show", f"{ref}:{path}")
-    ci = jobs(show(WORKFLOW))
+    ci = jobs(git("show", f"{ref}:{WORKFLOW}"))
     parts = [suite, json.dumps(SHARDS.get(suite)), ci[""], ci["proof"], *(ci[name] for name in SUITES[suite]["jobs"])]
-    parts += [f"{path} {files[path]}" for path in sorted(inputs(suite, files, show("Package.swift"), show(SUITES[suite]["project"])))]
+    parts += [f"{path} {files[path]}" for path in reads(suite, ref, files)]
+    if SUITES[suite].get("release"):
+        parts.append(release or f"{newest_release()} {git('rev-parse', newest_release() + '^{commit}').strip()}")
     return hashlib.sha256("\0".join(parts).encode()).hexdigest()[:32]
 
 
@@ -242,7 +263,7 @@ def outputs(planned, keys, only=""):
     gallery = [{"shard": shard, "device": device} for device in ("iPhone", "iPad") for shard in planned[f"gallery-{device}"][0] or []]
     feel = [{"shard": shard} for shard in planned["feel"][0] or []]
     lines = [f"gallery={json.dumps(bool(gallery))}", f"gallery-shards={json.dumps(gallery)}", f"feel={json.dumps(bool(feel))}", f"feel-shards={json.dumps(feel)}"]
-    lines += [f"{suite}={json.dumps(bool(planned[suite][0]))}" for suite in ("motion", "duo", "phones", "xray")]
+    lines += [f"{suite}={json.dumps(bool(planned[suite][0]))}" for suite in ("motion", "duo", "phones", "xray", "feel-phones")]
     parts = named(only)
     lines += [f"{part}={json.dumps(parts is None or part in parts)}" for part in PACKAGE]
     # Only a suite that runs whole can leave a proof.
@@ -253,7 +274,8 @@ def outputs(planned, keys, only=""):
 def passed(needs, keys):
     """The suites that ran whole, which are those in <keys>, and passed. A gate also passes when its suite was skipped, so its build must have run."""
     gallery, feel = ["gallery-build", "gallery-shard", "gallery-ui"], ["feel-build", "feel-shard", "feel-fixture"]
-    ran = {"gallery-iPhone": gallery, "gallery-iPad": gallery, "feel": feel, "motion": ["gallery-motion"], "duo": ["gallery-duo"], "phones": ["two-phones"], "xray": ["xray"]}
+    ran = {"gallery-iPhone": gallery, "gallery-iPad": gallery, "feel": feel, "motion": ["gallery-motion"], "duo": ["gallery-duo"], "phones": ["two-phones"], "xray": ["xray"],
+           "feel-phones": ["feel-phones"]}
     done = [suite for suite in keys if all(needs[name]["result"] == "success" for name in ran[suite])]
     # The hitch probe only reports, so its job passes whatever it found; it says itself whether the tests did.
     if (needs["gallery-motion"].get("outputs") or {}).get("passed") != "true":
@@ -262,9 +284,9 @@ def passed(needs, keys):
 
 
 def selftest():
-    files, package = tree("HEAD"), git("show", "HEAD:Package.swift")
-    reads = {suite: set(inputs(suite, files, package, git("show", f"HEAD:{SUITES[suite]['project']}"))) for suite in SUITES}
-    has = lambda suite, start: any(path.startswith(start) for path in reads[suite])
+    files = tree("HEAD")
+    read = {suite: set(reads(suite, "HEAD", files)) for suite in SUITES}
+    has = lambda suite, start: any(path.startswith(start) for path in read[suite])
     # What each suite links, by hand, so a mistake in reading Package.swift fails here.
     for suite, yes, no in [
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
@@ -277,6 +299,7 @@ def selftest():
                     ".github/workflows/two-phones.yml"], ["Sources/OuroFeel/"]),
         ("xray", ["Sources/OuroAX/", "Sources/OuroAXTesting/", "Sources/OuroAXSkillsLint/", "Sources/OuroAXTestingProbe/", "Sources/ouro-ax-xray/",
                   "Templates/XrayProbe/", "Examples/OuroAXXrayFixture/", "scripts/xray-probe.sh", ".github/actions/"], ["Sources/OuroHX/", "Sources/OuroFeel/"]),
+        ("feel-phones", [".github/workflows/feel-phones.yml"], ["Sources/", "Examples/", "scripts/", "Package.swift"]),
     ]:
         for start in yes:
             assert has(suite, start), f"{suite} should read {start}"
@@ -285,10 +308,12 @@ def selftest():
     # A script any CI script or a suite's job runs is an input, unless NOT_INPUTS names it for a reason above.
     ci = jobs(git("show", f"HEAD:{WORKFLOW}"))
     for suite, of in SUITES.items():
+        if "reads" in of:
+            continue  # Its scripts are the newest release's, which its key names.
         text = "\n".join([ci[name] for name in of["jobs"]] + [git("show", f"HEAD:.github/workflows/{name}") for name in of["workflows"]])
         for script in set(re.findall(r"scripts/[\w./-]+\.(?:py|sh|mjs)", text)):
-            assert script in reads[suite], f"{suite} runs {script}, which its key leaves out"
-        assert "tools/unheard-of.txt" in set(inputs(suite, {"tools/unheard-of.txt": ""}, package, git("show", f"HEAD:{of['project']}"))), "a new file counts"
+            assert script in read[suite], f"{suite} runs {script}, which its key leaves out"
+        assert reads(suite, "HEAD", {"tools/unheard-of.txt": ""}) == ["tools/unheard-of.txt"], "a new file counts"
     # So does its list of shards: a branch that drops one can't prove the whole suite.
     for suite, shards in list(SHARDS.items()):
         whole = key(suite, "HEAD")
@@ -301,6 +326,11 @@ def selftest():
     for path, moves in [("Sources/OuroHX/Tokens/OuroTokens.swift", True), ("Examples/OuroHXGallery/project.yml", True), ("README.md", False),
                         ("Sources/OuroReins/" + next(p for p in files if p.startswith("Sources/OuroReins/")).split("/", 2)[2], False)]:
         assert (key("gallery-iPad", "HEAD", {**files, path: "100644 blob changed"}) != before) == moves, path
+
+    # A new release is a new key for the suite that runs its scripts, and for no other. Made-up ones: this job's checkout has no tags.
+    assert key("feel-phones", "HEAD", release="v2.0.0 a") != key("feel-phones", "HEAD", release="v2.0.0 b")
+    assert key("feel", "HEAD", release="v2.0.0 a") == key("feel", "HEAD", release="v2.0.0 b")
+    assert re.search(r"tooling-ref: \$\{\{ needs\.paths\.outputs\.release \}\}", ci["feel-phones"]), "feel-phones runs the release its key names"
 
     def lacking(problem):
         def find(suite, ref):
@@ -337,10 +367,10 @@ def selftest():
     assert runs("pull_request", "", keys, keys, none) == set()
     assert runs("pull_request", "", keys, {**keys, "xray": "old"}, none) == runs("pull_request", "", keys, {**keys, "xray": None}, none) == {"xray"}
     # By hand: what the change touches, less what main tests after the merge.
-    assert runs("workflow_dispatch", "", keys, old, none) == {"gallery-iPhone", "duo", "feel"}
+    assert runs("workflow_dispatch", "", keys, old, none) == {"gallery-iPhone", "duo", "feel", "feel-phones"}
     assert runs("workflow_dispatch", "", keys, {**keys, "feel": "old"}, none) == {"feel"}
     assert runs("workflow_dispatch", "", keys, old, some) == set()
-    assert runs("workflow_dispatch", "", keys, old, none, "", ["scripts/two-phones.py"]) == {"gallery-iPhone", "duo", "feel", "phones"}
+    assert runs("workflow_dispatch", "", keys, old, none, "", ["scripts/two-phones.py"]) == {"gallery-iPhone", "duo", "feel", "feel-phones", "phones"}
     assert runs("workflow_dispatch", "", keys, {}, none, "everything") == everything
     assert runs("workflow_dispatch", "", keys, keys, some, "duo swift") == {"duo"}, "a named part tests again"
     lines = lambda *args: dict(line.split("=", 1) for line in outputs(plan(*args), keys, args[5] if len(args) > 5 else ""))
@@ -363,7 +393,7 @@ def selftest():
             continue
         raise AssertionError("a misspelt part, or a broken shard that doesn't run, was let through")
 
-    names = ["gallery-build", "gallery-shard", "gallery-ui", "gallery-motion", "gallery-duo", "two-phones", "feel-build", "feel-shard", "feel-fixture", "xray"]
+    names = ["gallery-build", "gallery-shard", "gallery-ui", "gallery-motion", "gallery-duo", "two-phones", "feel-build", "feel-shard", "feel-fixture", "xray", "feel-phones"]
     needs = {name: {"result": "success", "outputs": {"passed": "true"}} for name in names}
     assert "motion" not in passed({**needs, "gallery-motion": {"result": "success", "outputs": {}}}, keys)
     assert set(passed(needs, keys)) == everything
@@ -378,7 +408,7 @@ def main(args):
     if args == ["selftest"]:
         selftest()
     elif args[:1] == ["inputs"] and len(args) == 2 and args[1] in SUITES:
-        print("\n".join(sorted(inputs(args[1], tree("HEAD"), git("show", "HEAD:Package.swift"), git("show", f"HEAD:{SUITES[args[1]]['project']}")))))
+        print("\n".join(reads(args[1], "HEAD", tree("HEAD"))))
     elif args == ["plan"]:
         event = os.environ["GITHUB_EVENT_NAME"]
         keys = {suite: key(suite, "HEAD") for suite in SUITES}
@@ -400,7 +430,7 @@ def main(args):
             for suite, (does, why) in planned.items():
                 summary.write(f"| {suite} | {'no' if not does else 'yes' if does is True else ', '.join(does)} | {why} |\n")
                 print(f"{suite}: {'runs' if does else 'skipped'}, {why}", file=sys.stderr)
-        print("\n".join(outputs(planned, keys, only)))
+        print("\n".join(outputs(planned, keys, only) + [f"release={newest_release()}"]))
     elif args == ["passed"]:
         found = passed(json.loads(os.environ["NEEDS"]), json.loads(os.environ["KEYS"]))
         print("\n".join(f"{suite}={name}" for suite, name in found.items()))

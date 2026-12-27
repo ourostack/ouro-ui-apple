@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       only:
-        description: "Run only these parts, space-separated: swift api readme gallery gallery-iPhone gallery-iPad motion duo feel phones xray, or one shard, such as gallery-2-iPhone, feel-3 or feel-ipad. A part you name always tests. Empty: the package's checks and the suites your change touches, without the iPad and the others main tests after the merge. everything: every part a run by hand can run, except suites whose inputs passed in the last 24 hours"
+        description: "Run only these parts, space-separated: swift api readme gallery gallery-iPhone gallery-iPad motion duo feel phones xray feel-phones, or one shard, such as gallery-2-iPhone, feel-3 or feel-ipad. A part you name always tests. Empty: the package's checks and the suites your change touches, without the iPad and the others main tests after the merge. everything: every part a run by hand can run, except suites whose inputs passed in the last 24 hours"
         required: false
         default: ""
       keep:
@@ -66,6 +66,8 @@ jobs:
       swift: ${{ steps.proof.outputs.swift }}
       api: ${{ steps.proof.outputs.api }}
       two-phones: ${{ steps.proof.outputs.phones }}
+      feel-phones: ${{ steps.proof.outputs.feel-phones }}
+      release: ${{ steps.proof.outputs.release }}
       keys: ${{ steps.proof.outputs.keys }}
       readme: ${{ steps.diff.outputs.readme }}
       phones: ${{ steps.diff.outputs.phones }}
@@ -1146,12 +1148,32 @@ jobs:
           if [ "$REQUEUE" = success ]; then echo "Every shard this run asked for passed; $REQUEUED passed on fresh runners after a broken one (#74)."; exit 0; fi
           echo "::error::$REQUEUED were requeued after a broken runner, and the requeue ended $REQUEUE"; exit 1
 
+  feel-phones:
+    # What an app on the newest release gets from this commit's feel-phones.yml, when it calls it at main with that release's
+    # scripts (#616). Its app is the Feel fixture of that release, so of this commit it reads the workflow alone, and it runs when
+    # that or the release is new, or no run has passed for a day (scripts/ci-proof.py). `contents: read` is the least an app grants.
+    # One quick test on one phone, so one Mac: what's tested is the workflow. When it fails, fix feel-phones.yml to do without what
+    # the release lacks: no release can go out while main is red.
+    needs: paths
+    if: needs.paths.outputs.feel-phones == 'true'
+    permissions: { contents: read }
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Newest release
+      project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
+      scheme: OuroFeelFixture
+      only-testing: OuroFeelFixtureUITests/FeelCatchesTests/testWordsAreForPeople
+      prepare: cd Examples/OuroFeelFixture && xcodegen generate
+      phones: '["iPhone 17"]'
+      app-ref: ${{ needs.paths.outputs.release }}
+      tooling-ref: ${{ needs.paths.outputs.release }}
+
   proof:
     name: Remember which Mac suites passed
     # Leaves an artifact, proof-<suite>-<key>, for each suite that ran and passed here, so a later run with the same inputs skips it
     # (scripts/ci-proof.py, #609). Also when another suite failed or the run was stopped: what passed has passed.
     # No step can fail the run, or hold it to this job's limit: a lost proof only costs a second test, and main's release waits for a green run.
-    needs: [paths, gallery-build, gallery-shard, gallery-ui, gallery-motion, gallery-duo, two-phones, xray, feel-build, feel-shard, feel-fixture]
+    needs: [paths, gallery-build, gallery-shard, gallery-ui, gallery-motion, gallery-duo, two-phones, xray, feel-build, feel-shard, feel-fixture, feel-phones]
     if: always() && needs.paths.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -1202,3 +1224,8 @@ jobs:
         timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.xray }}", path: proof.txt, retention-days: 1, overwrite: true }
+      - if: steps.passed.outputs.feel-phones != ''
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ steps.passed.outputs.feel-phones }}", path: proof.txt, retention-days: 1, overwrite: true }

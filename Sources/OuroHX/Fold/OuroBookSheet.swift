@@ -213,7 +213,18 @@ private struct OuroEvenSides: ViewModifier {
                     Color.clear
                         .onGeometryChange(for: OuroSheetMetrics.Sides.self) {
                             OuroSheetMetrics.Sides(insets, height: $0.size.height, occlusions: $0.ouroOcclusions)
-                        } action: { even = $0.evens(besideClock: &besideClock) }
+                        } action: {
+                            let before = even
+                            #if OURO_PROBE_BEFORE
+                            even = $0.even
+                            #else
+                            even = $0.evens(besideClock: &besideClock)
+                            #endif
+                            NSLog("SLIDE even %@ -> %@ height %.0f clock %@ saw-even %@", "\(before)", "\(even)", $0.height, "\($0.clock)", "\($0.even)")
+                        }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                            NSLog("SLIDE at y %.1f height %.1f width %.1f", $0.minY, $0.height, $0.width)
+                        }
                         .ignoresSafeArea()
                 }
             }

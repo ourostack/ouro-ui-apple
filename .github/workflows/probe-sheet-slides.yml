@@ -1,0 +1,31 @@
+name: "Probe: film a full-height sheet sliding on a shut Duo (throwaway)"
+on:
+  push:
+    branches: [probe/sheet-slides-film]
+permissions: { contents: read }
+jobs:
+  duo:
+    strategy: { fail-fast: false, matrix: { build: [with-the-fix, before-the-fix] } }
+    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
+    with:
+      name: Sheet slides ${{ matrix.build }}
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/SheetSlidesProbe
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE ${{ matrix.build == 'before-the-fix' && '-DOURO_PROBE_BEFORE' || '' }}
+      after: |
+        set +e
+        out="$DUO_DIR/shots"
+        mkdir -p "$out"
+        xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'eventMessage CONTAINS "SLIDE "' > "$out/slides.txt"
+        wc -l "$out/slides.txt"; grep -c "SLIDE even" "$out/slides.txt"; grep "SLIDE even" "$out/slides.txt" | cut -c1-260 | tail -40
+        xcrun xcresulttool export attachments --path "$RUNNER_TEMP/duo-out/duo.xcresult" --output-path "$RUNNER_TEMP/att"
+        ls -la "$RUNNER_TEMP/att"
+        film="$(ls -S "$RUNNER_TEMP"/att/*.mp4 "$RUNNER_TEMP"/att/*.mov 2>/dev/null | head -1)"
+        [ -n "$film" ] && cp "$film" "$out/film.${film##*.}" && swift scripts/probe-film-frames.swift "$film" "$out"
+        true
+      report-only: true

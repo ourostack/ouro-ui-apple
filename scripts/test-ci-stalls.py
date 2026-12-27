@@ -93,6 +93,10 @@ class Stalls(unittest.TestCase):
         self.assertIn("At 09:58:39, Poopalz's main thread was busy: it ran for 2.2 of 2.4 seconds.", text)
         self.assertIn("**This is Poopalz, not a slow Mac.**", text)
 
+    def test_a_main_thread_without_its_queue_is_still_found(self):
+        dumps = [spindump(at, 2.23).replace('    DispatchQueue "com.apple.main-thread"(1)', "") for at in ("09:58:39", "10:00:06")]
+        self.assertEqual("`SettingsView.body` (SettingsView.swift:40)", self.verdict(*dumps))
+
     def test_what_a_slow_mac_can_do_to_a_good_app_is_not(self):
         for why, dumps in {
             "one look": [spindump("09:58:39", 2.3)],

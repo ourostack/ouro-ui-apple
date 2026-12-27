@@ -95,7 +95,9 @@ def look(text):
     if not (app and at and took and float(took[1])):
         return None
     name, pid, part = app
-    thread = re.search(r"^ +Thread .*com\.apple\.main-thread.*? (\d+) samples.*$", part, re.M)
+    # spindump sometimes leaves the main thread's queue out. It is still the one thread that begins at dyld's `start`.
+    thread = (re.search(r"^ +Thread .*com\.apple\.main-thread.*? (\d+) samples.*$", part, re.M) or
+              re.search(r"^ +Thread .*? (\d+) samples.*$(?=\n(?: +<.*\n)? *\d+ +start \+)", part, re.M))
     if not thread:
         return None
     cpu = re.search(r"cpu time <?([\d.]+)s", thread[0])

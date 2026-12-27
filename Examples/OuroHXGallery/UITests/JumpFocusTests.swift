@@ -14,21 +14,23 @@ final class JumpFocusTests: XCTestCase {
         }
     }
 
-    func testA_scrollThenClick() { steps([], scrollFirst: true) }
-    func testB_clickThenScroll() { steps([], scrollFirst: false) }
-    func testC_scrollThenClickKept() { steps(["-keepKeys", "1"], scrollFirst: true) }
-    func testD_clickThenScrollKept() { steps(["-keepKeys", "1"], scrollFirst: false) }
-    private func steps(_ extra: [String], scrollFirst: Bool) {
+    func testA_box() { hit([]) { self.box($0) } }
+    func testB_boxNoTap() { hit(["-noTap", "1"]) { self.box($0) } }
+    func testC_plain() { hit(["-extraBox", "plain"]) { $0.descendants(matching: .any)["extra"].firstMatch } }
+    func testD_vertical() { hit(["-extraBox", "vertical"]) { $0.descendants(matching: .any)["extra"].firstMatch } }
+    func testE_moveFirst() { hit([], hover: true) { self.box($0) } }
+    private func hit(_ extra: [String], hover: Bool = false, _ find: (XCUIApplication) -> XCUIElement) {
         let app = launch(extra)
         defer { app.terminate() }
-        func say(_ s: String) { Thread.sleep(forTimeInterval: 1); print("TRACE \(name) | \(s) | \(focused(app)) | hittable \(box(app).isHittable) \(box(app).frame) value \(box(app).value ?? "") jump \(jump(app).exists)") }
+        let field = find(app)
+        func say(_ s: String) { Thread.sleep(forTimeInterval: 1); print("TRACE \(name) | \(s) | \(focused(app)) | \(field.frame) value \(field.value ?? "")") }
         say("launched")
-        if scrollFirst { scroll(app, up: true); say("scrolled") }
-        box(app).click(); say("clicked box"); app.typeText("One"); say("typed One")
-        if !scrollFirst { scroll(app, up: true); say("scrolled") }
-        app.typeText("Two"); say("typed Two")
-        jump(app).click(); say("clicked jump"); app.typeText("Three"); say("typed Three")
+        if hover { field.hover(); Thread.sleep(forTimeInterval: 1) }
+        field.click(); say("clicked"); shoot()
+        app.typeText("One"); say("typed"); shoot()
+        field.click(); app.typeText("Two"); say("clicked and typed again"); shoot()
     }
+    private func shoot() { let s = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); s.lifetime = .keepAlways; s.name = name; add(s) }
 
     private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()

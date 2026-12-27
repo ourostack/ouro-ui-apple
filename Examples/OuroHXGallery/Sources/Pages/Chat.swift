@@ -10,6 +10,7 @@ final class ChatGalleryPage: GalleryComponentPage {
 
 struct ChatPage: View {
     @State private var draft = ""
+    @State private var extra = ""
     @State private var liked = false
     @State private var sent: [String] = []
     @State private var retrying = false
@@ -52,6 +53,9 @@ struct ChatPage: View {
                 }
             }
             .frame(height: height > 0 ? height : nil)
+            if let kind = UserDefaults.standard.string(forKey: "extraBox") {
+                TextField("Extra", text: $extra, axis: kind == "vertical" ? .vertical : .horizontal).textFieldStyle(.plain).accessibilityLabel("Extra").accessibilityIdentifier("extra")
+            }
             OuroComposer("Message Ouro", text: $draft, placeholder: "Write a message") { text in
                 sent.append(text)
                 draft = ""

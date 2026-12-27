@@ -50,6 +50,11 @@ jobs:
           set -eu
           defaults write -g AppleKeyboardUIMode -int 2
           defaults read -g AppleKeyboardUIMode
+      - name: The same click inside the app's own process
+        run: |
+          swift build --target OuroHX 2>&1 | tail -3
+          swiftc -swift-version 6 -target arm64-apple-macos15 -I .build/debug -I .build/debug/Modules scripts/click-probe.swift -parse-as-library .build/debug/OuroHX.o -o click-probe || { cp scripts/click-probe.swift main.swift; swiftc -swift-version 6 -target arm64-apple-macos15 -I .build/debug -I .build/debug/Modules main.swift .build/debug/OuroHX.o -o click-probe; } || { ls .build/debug .build/debug/OuroHX.build | head -40; O=$(find .build/debug/OuroHX.build -name '*.o'); swiftc -swift-version 6 -target arm64-apple-macos15 -I .build/debug/Modules main.swift $O -o click-probe; }
+          (./click-probe; ./click-probe -fka 1) | sed 's/^/TRACE inside /' || true
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
       - name: Press the generated button three ways, and "Jump to latest" from the keyboard
@@ -66,7 +71,11 @@ jobs:
             -resultBundlePath .build/mac-presses.xcresult \
             > .build/mac-presses.log 2>&1 || status=$?
           grep -E "TRACE|error:|focus after|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -60
+          xcrun xcresulttool export attachments --path .build/mac-presses.xcresult --output-path shots || true
           exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 3 }
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

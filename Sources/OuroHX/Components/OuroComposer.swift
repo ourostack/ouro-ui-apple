@@ -203,7 +203,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
             shape.strokeBorder(Color(focused ? palette.ring : palette.frame), lineWidth: focused ? 2 : 1)
         }
         .contentShape(shape)
-        .onTapGesture { focused = true }
+        .modifier(ProbeTap { focused = true })
         .ouroHaptic(.turned, trigger: sent)
         .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
     }
@@ -250,4 +250,9 @@ extension OuroComposer where Actions == EmptyView, Attachments == EmptyView {
     ) {
         self.init(label, text: text, placeholder: placeholder, sendOn: sendOn, sendDisabledReason: sendDisabledReason, isResponding: isResponding, onStop: onStop, onSend: onSend) { EmptyView() } attachments: { EmptyView() }
     }
+}
+
+private struct ProbeTap: ViewModifier {
+    let act: () -> Void
+    func body(content: Content) -> some View { if UserDefaults.standard.bool(forKey: "noTap") { content } else { content.onTapGesture(perform: act) } }
 }

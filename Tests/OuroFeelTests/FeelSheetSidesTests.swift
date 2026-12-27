@@ -34,6 +34,7 @@ import Testing
         let links = [CGRect(x: 20, y: 600, width: 363.3, height: 28), CGRect(x: 20, y: 642, width: 290, height: 28), CGRect(x: 20, y: 684, width: 240, height: 28)]
         #expect(check(links, in: air).passed)
         #expect(!check(links + [CGRect(x: 20, y: 726, width: 363.3, height: 44)], in: air).passed, "two that end together show it")
+        #expect(!check(links.map { $0.offsetBy(dx: 36, dy: 0) }, in: air).passed, "56 on the left, and at most 1 on the right")
     }
 
     /// A row and the button inside it start at different places, so the sheet is still judged.

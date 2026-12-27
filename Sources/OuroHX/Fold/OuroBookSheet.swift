@@ -187,15 +187,17 @@ extension View {
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides())
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
         #else
         self
         #endif
     }
 }
 
+#if os(iOS)
 /// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498).
 private struct OuroEvenSides: ViewModifier {
+    let item: OuroBookSheetItem
     /// The answer alone, never the measurements: those can change on every frame while a sheet opens or closes, and each
     /// change to state here runs this modifier again.
     @State private var even = false
@@ -212,19 +214,12 @@ private struct OuroEvenSides: ViewModifier {
                     let insets = sheet.safeAreaInsets
                     Color.clear
                         .onGeometryChange(for: OuroSheetMetrics.Sides.self) {
-                            OuroSheetMetrics.Sides(insets, height: $0.size.height, occlusions: $0.ouroOcclusions)
+                            OuroSheetMetrics.Sides(insets, height: $0.size.height, bottom: $0.frame(in: .global).maxY,
+                                                    occlusions: $0.ouroOcclusions)
                         } action: {
-                            let before = even
-                            #if OURO_PROBE_BEFORE
-                            even = $0.even
-                            #else
-                            even = $0.evens(besideClock: &besideClock)
-                            #endif
-                            let said = "SLIDE even \(before) -> \(even) height \($0.height) clock \($0.clock) saw-even \($0.even)"
-                            Logger(subsystem: "probe", category: "slide").notice("\(said, privacy: .public)")
-                        }
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                            let said = "SLIDE at y \($0.minY) height \($0.height) width \($0.width)"
+                            let before = even, window = item.system?.view.window?.bounds.height
+                            even = $0.evens(besideClock: &besideClock, window: window)
+                            let said = "SLIDE even \(before) -> \(even) height \($0.height) bottom \($0.bottom) window \(window ?? -1) clock \($0.clock) saw-even \($0.even)"
                             Logger(subsystem: "probe", category: "slide").notice("\(said, privacy: .public)")
                         }
                         .ignoresSafeArea()
@@ -232,3 +227,4 @@ private struct OuroEvenSides: ViewModifier {
             }
     }
 }
+#endif

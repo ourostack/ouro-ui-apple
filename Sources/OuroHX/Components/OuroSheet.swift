@@ -90,22 +90,25 @@ public enum OuroSheetMetrics {
         return !occlusions.contains { $0.minY < height && $0.maxY > 0 }
     }
 
-    /// What a sheet's sides are judged from: its height, whether the clock reaches it, and ``evensSides(_:height:occlusions:)``.
+    /// What a sheet's sides are judged from: its height, where its bottom is in the window, whether the clock reaches it, and ``evensSides(_:height:occlusions:)``.
     struct Sides: Equatable, Sendable {
-        var height: CGFloat, clock: Bool, even: Bool
+        var height: CGFloat, bottom: CGFloat, clock: Bool, even: Bool
 
-        init(_ insets: EdgeInsets, height: CGFloat, occlusions: [CGRect]?) {
+        init(_ insets: EdgeInsets, height: CGFloat, bottom: CGFloat, occlusions: [CGRect]?) {
             self.height = height.rounded()
+            self.bottom = bottom.rounded()
             even = OuroSheetMetrics.evensSides(insets, height: height, occlusions: occlusions)
             clock = !even && occlusions != nil && insets.leading != insets.trailing
         }
 
         /// Whether the sheet lays out to both edges now. iOS tells it about the clock only while the two touch, so a sheet
-        /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched: sliding
-        /// keeps the height, and coming to rest somewhere else changes it.
-        func evens(besideClock: inout CGFloat?) -> Bool {
+        /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched. Sliding
+        /// keeps that height and takes the sheet past the bottom of its window. A sheet the keyboard had lifted keeps its
+        /// height too, and comes back to rest inside the window. `window` is the window's height; nil when the sheet has none.
+        func evens(besideClock: inout CGFloat?, window: CGFloat?) -> Bool {
             if clock { besideClock = height }
-            return even && besideClock != height
+            let leaving = window.map { bottom > $0 + 1 } ?? true
+            return even && !(leaving && besideClock == height)
         }
     }
 

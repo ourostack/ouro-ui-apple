@@ -5,6 +5,7 @@ import Testing
 /// One lost read of the screen isn't an empty screen (#549).
 @Suite struct ScreenReadTests {
     struct Lost: Error, CustomStringConvertible { let description = "Timed out while evaluating UI query." }
+    struct Busy: Error, CustomStringConvertible { let description = "Failed to get matching snapshots: process main thread busy for 30.0s" }
     let window = CGRect(x: 0, y: 0, width: 375, height: 812)
     let button = FeelElement(key: "me", type: "button", frame: CGRect(x: 0, y: 700, width: 60, height: 60))
 
@@ -68,5 +69,23 @@ import Testing
         let recovered = screen.explain(pass), next = screen.explain(unsure)
         #expect(recovered.passed, "a later read worked, and the check judged it")
         #expect(!next.text.contains("reading the screen failed"), "an earlier check's lost read isn't this one's reason")
+    }
+
+    @Test func anAppThatHangsIsNeverTheMachinesFailure() {
+        for second in [Result<[FeelElement], any Error>.failure(Lost()), .success([button])] {
+            let result = judged([.failure(Busy()), second]).result
+            #expect(!result.passed)
+            #expect(result.summary.contains("main thread busy") && !result.summary.contains("Timed out"), "\(result.summary)")
+        }
+    }
+
+    /// The retry in ci-ui-infra.sh reads the first line, so a lost read that a later one made up for stays out of it.
+    @Test func aLostReadBeforeAGoodOneDoesntExcuseTheResult() {
+        var screen = FeelScreenRead()
+        let _: Int? = screen(isEmpty: { _ in false }, again: {}) { throw Lost() }
+        let _: Int? = screen(isEmpty: { _ in false }, again: {}) { 1 }
+        let unsure = judged([.success([]), .success([])]).result, explained = screen.explain(unsure)
+        #expect(!unsure.passed && explained.summary == unsure.summary)
+        #expect(explained.text.contains("reading the screen failed"), "the reason is still in the report")
     }
 }

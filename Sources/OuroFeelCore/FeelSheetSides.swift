@@ -27,7 +27,7 @@ public enum FeelSheetSides {
         } else if wide.isEmpty {
             // Short words and small buttons can sit at one side on purpose.
             findings.append(.note("nothing in the sheet runs from side to side, so its sides were not judged"))
-        } else if fittedToTheirWords(wide) {
+        } else if fittedToTheirWords(wide), left - right <= tolerance {
             findings.append(.note("what is in the sheet ends where its words do, so its right side was not judged"))
         } else if top < clockBottom {
             findings.append(.note("the sheet reaches up beside the clock, so it keeps clear of it"))
@@ -43,7 +43,7 @@ public enum FeelSheetSides {
     }
 
     /// Rows that all start at one place and each end somewhere else, such as a column of links: none shows where the
-    /// sheet's right side is.
+    /// sheet's right side is. It is no further in than the longest, so a left side with more room than that is still a fault.
     private static func fittedToTheirWords(_ rows: [CGRect]) -> Bool {
         let ends = rows.map(\.maxX).sorted()
         return rows.count > 1 && rows.allSatisfy { abs($0.minX - rows[0].minX) <= 1 } && zip(ends, ends.dropFirst()).allSatisfy { $1 - $0 > 1 }

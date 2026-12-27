@@ -38,6 +38,26 @@ import XCTest
         pull(520, 300)
         sleep(2)
         print("SLIDE-TEST after the long pull: still open \(close.exists)")
+        app.terminate()
+        // No detent, a field with focus: the keyboard lifts the sheet. Its button then says whether the sides are even.
+        app.launchArguments = ["-theme", "pearl", "-page", "sheet", "-scheme", "light",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL"]
+        app.launch()
+        show("lifted by the keyboard")
+        let keyboard = app.keyboards.firstMatch, action = app.buttons["Create cookbook"].firstMatch
+        func say(_ when: String) {
+            print("SLIDE-TEST \(when): keyboard \(keyboard.exists ? "\(keyboard.frame)" : "-"), Close \(close.frame), action \(action.exists ? "\(action.frame)" : "-")")
+        }
+        if !keyboard.waitForExistence(timeout: 10) { app.descendants(matching: .any)["sheet.name"].firstMatch.tap(); _ = keyboard.waitForExistence(timeout: 10) }
+        sleep(2)
+        say("keyboard up")
+        try hinge.shot("keyboard-up")
+        // Command-K hides and shows the simulator's keyboard only from its own menu, so the gesture that puts it down is used.
+        let from = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: keyboard.exists ? keyboard.frame.minY - 20 : 300))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 330)), withVelocity: 600, thenHoldForDuration: 0.1)
+        sleep(3)
+        say("after dragging the keyboard down")
+        try hinge.shot("keyboard-down")
         XCTFail("PROBE: failing on purpose, so the film is kept")
     }
 }

@@ -82,7 +82,7 @@ extension OuroFeel {
     func idleSample(at: Double, watch: Set<String>) -> FeelIdleSample {
         var found: [FeelElement] = []
         var window = CGRect.zero
-        if let root = readScreen() {
+        if let root = readScreen(blankCounts: true) {
             window = Self.mainWindow(root)
             func walk(_ node: any XCUIElementSnapshot) {
                 // Read once, up front: `&&` and `||` take their right side as a closure, and a closure that captures

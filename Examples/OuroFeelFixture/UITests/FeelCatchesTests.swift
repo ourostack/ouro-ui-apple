@@ -331,6 +331,22 @@ final class FeelCatchesTests: XCTestCase {
         both("overlay") { _, feel in (feel.overlays([.button("overlay.open", overlay: "overlay.sidebar", pick: "overlay.saved")]), nil) }
     }
 
+    /// iOS 27 never ends an open menu's animations, and XCTest waited 60 seconds for them after opening one and again
+    /// before picking (#640). The limit is one such wait, so a slow runner passes and a single wait fails.
+    func testAMenuOpensAndPicksWithoutTheLongWait() {
+        let (app, feel) = launch("menu", bug: false)
+        let menu = app.buttons["menu.open"].firstMatch, item = app.buttons["Chefs"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 30))
+        let start = Date()
+        feel.tap(menu)
+        feel.tap(item)
+        XCTAssertTrue(app.staticTexts["picked: Chefs"].waitForExistence(timeout: 10), app.debugDescription)
+        let took = Date().timeIntervalSince(start)
+        print("Opened the menu and picked from it in \(String(format: "%.1f", took)) s")
+        XCTAssertLessThan(took, 60, "opening a menu and picking from it waited for animations that never end")
+        app.terminate()
+    }
+
     func testPlaceStability() {
         both("place", ["-resetPlace", "1"]) { app, feel in
             for _ in 0..<3 { app.buttons["place.next"].tap() }
@@ -1269,6 +1285,19 @@ final class FeelCatchesTests: XCTestCase {
         let (_, none) = launch("keyboard", bug: false)
         XCTAssertFalse(none.record(none.savePages(), name: "no-tab-bar").passed)
         XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
+    }
+
+    /// A Search tab's button leaves the bar when the tab turns into its field (#620). It starts there with the keyboard up, so
+    /// the other tabs must come back before they can be saved, and then saves Search again.
+    func testSavingEveryPageSavesASearchTabThatBecomesItsField() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("a Search tab becomes its field from iOS 26") }
+        let (app, feel) = launch("search-tab", bug: false)
+        app.tabBars.buttons["Search"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        let result = feel.expect(feel.savePages())
+        XCTAssertEqual(result.measures["pages"], 3)
+        XCTAssertTrue(app.searchFields.firstMatch.exists, "it ended on the Search tab")
+        XCTAssertTrue(app.staticTexts["Found 1, read to the end"].exists, "it read Search to its end")
     }
 
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).

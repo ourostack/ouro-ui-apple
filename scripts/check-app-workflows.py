@@ -9,11 +9,13 @@ on. A merge here then reaches the app before the scripts it was written with do.
 - runs a script the newest release lacks, in a step that can't do without it. A step can when it tests for the file first
   (`if [ -f tooling/scripts/new.sh ]; then ... fi`, or `hashFiles('tooling/scripts/new.sh') != ''` in its `if:`), when the call ends in
   `|| true`, or when the step or its job has `continue-on-error: true`. A script it goes without is listed, not failed.
+- gives a script an option the release's copy doesn't know: that copy never names it, or its usage lines give it to another
+  subcommand only. A call that ends in `|| true`, or in `||` and the same script without the option, can do without it.
 - is gone, drops or retypes an input or a secret the release's copy has, or requires one that copy doesn't.
 - asks for a permission the release's copy doesn't: GitHub refuses the whole run when the app's job didn't grant it.
 
-It can't see an option the release's copy of a script doesn't know, output it writes differently, or a Swift product it lacks. The
-feel-phones job in ci.yml runs the real thing on main.
+It can't see arguments in another order, output the release's copy writes differently, or a Swift product it lacks. The feel-phones
+job in ci.yml runs the real thing on main, though not what a phone does after the Mac failed it.
 """
 import json
 import os
@@ -125,9 +127,38 @@ def guarded(text, at, target, folder):
     return False
 
 
+def arguments(rest):
+    """What follows a script's name, up to where its command ends."""
+    return re.match(r"""["']?((?:"(?:[^"\\]|\\.)*"|'[^']*'|>&|&>|[^"'\n;|&)])*)""", rest)
+
+
+def options(text, use):
+    """(the call's first word, its --options, whether the step goes on when the script refuses one)."""
+    given = arguments(text[use.end():])
+    words = given.group(1)
+    if '"$@"' in words:
+        words += "".join(" " + arguments(text[put.end():]).group(1) for put in re.finditer(r"\bset\s+--(?=\s)", text[:use.start()]))
+    after = text[use.end() + given.end():]
+    again = re.match(r"\s*\|\|\s*([^;\n|&]*)", after)
+    first = re.match(r"\s*([a-z][\w-]*)(?=\s|$)", given.group(1))
+    return (first.group(1) if first else "", sorted(set(re.findall(r"(?<![\w-])--[a-z][\w-]*", words))),
+            lets_go(text[use.end():]) or bool(again and use.group(0) in again.group(1)))
+
+
+def knows(source, script, word, option):
+    """Whether a copy of a script takes <option> after the subcommand <word>, as far as its text says."""
+    named = re.compile(re.escape(option) + r"(?![\w-])")
+    if not named.search(source):
+        return False
+    # A usage line, with those that carry it on: "    python3 -I scripts/x.py wait <name> [--quick]   # what it does".
+    usage = re.findall(r"^#?[ \t]*(?:python3 -I |sh )?(?:scripts/)?%s[ \t]+(\S+)(.*(?:\n#?[ \t]+[\[-].*)*)" % re.escape(posixpath.basename(script)), source, re.M)
+    own = [line for name, line in usage if name == word]
+    return not own or any(named.search(line) for line in own) or not any(named.search(line) for _, line in usage)
+
+
 def calls(step, folder="."):
-    """(script, whether the step can do without it, how it could) for each script of tooling a step uses. <folder> is where its job's
-    commands run."""
+    """(script, whether the step can do without it, how it could, what `options` says of the call) for each script of tooling a step
+    uses. <folder> is where its job's commands run."""
     start = posixpath.normpath(step.get("working-directory") or folder)
     texts = [(shell(step.get("run") or ""), start)]
     # An action, and a github-script's text, start from the workspace.
@@ -149,7 +180,8 @@ def calls(step, folder="."):
                 how = f"give the step `if: hashFiles('{target}/action.yml') != ''`"
             else:
                 how = f"put the call in `if [ -f {posixpath.relpath(target, here or '.')} ]; then ... fi`"
-            yield target.split("/", 1)[1], fine, how
+            word, given, goes_on = options(text, use)
+            yield target.split("/", 1)[1], fine, how, (word, given, goes_on or step.get("continue-on-error") is True)
 
 
 def takes(workflow):
@@ -169,7 +201,7 @@ def asks(workflow):
 
 def problems(name, now, then, here, there, release):
     """What breaks for an app on <release>, and what it goes without. <now> and <then> are main's and the release's copy of a workflow,
-    parsed, or None; <here> and <there> say whether main and the release have a file."""
+    parsed, or None; <here> says whether main has a file, and <there> gives the release's text of it, or None."""
     broken, without = [], []
     if now is None:
         if name not in RETIRED:
@@ -180,14 +212,22 @@ def problems(name, now, then, here, there, release):
         folder = next((run["working-directory"] for each in (about, now) for run in [(each.get("defaults") or {}).get("run") or {}]
                        if run.get("working-directory")), ".")
         for step in about.get("steps") or []:
-            for script, fine, how in calls(step, folder):
+            for script, fine, how, (word, given, goes_on) in calls(step, folder):
                 where = f"{name}: the job `{job}`" + (f", step \"{step['name']}\"," if step.get("name") else "")
                 if "$" in script:
                     broken.append(f"{where} uses {script}, and this check can't tell which script that is. Fix: write each name out.")
                 elif not here(script):
                     broken.append(f"{where} uses {script}, which this commit doesn't have.")
-                elif there(script):
-                    continue
+                elif (source := there(script)) is not None:
+                    for option in given:
+                        if knows(source, script, word, option):
+                            continue
+                        call = f"{script} {word}".strip()
+                        if goes_on or about.get("continue-on-error") is True:
+                            without.append(f"{name}: {release}'s {call} has no {option}, and the workflow goes on without it.")
+                        else:
+                            broken.append(f"{where} gives {call} the option {option}, which {release}'s copy doesn't know, so it fails in an "
+                                          f"app that uses {release}'s scripts. Fix: end the call in `||` and the same call without {option}.")
                 elif fine or about.get("continue-on-error") is True:
                     without.append(f"{name}: {release} lacks {script}, and the workflow goes on without it.")
                 else:
@@ -240,14 +280,18 @@ def check(release):
     for name in [each for each in os.listdir(FOLDER) if each.endswith((".yml", ".yaml"))]:
         with open(FOLDER + name, encoding="utf-8") as file:
             now[name] = parse(file.read())
-    broken, without, seen = compare(now, then, os.path.exists, lambda path: git("cat-file", "-e", f"{release}:{path}").returncode == 0, release)
+
+    def there(path):
+        shown = git("show", f"{release}:{path}")
+        return None if shown.returncode else shown.stdout
+    broken, without, seen = compare(now, then, os.path.exists, there, release)
     for line in without:
         print(f"::notice title=Not in {release} yet::{line}")
     for line in broken:
         print(f"::error title=Breaks apps on {release}::{line}")
     if broken:
         raise SystemExit(1)
-    print(f"{', '.join(seen)}: every script, input and permission fits an app on {release}")
+    print(f"{', '.join(seen)}: every script, option, input and permission fits an app on {release}")
 
 
 def selftest():
@@ -257,13 +301,22 @@ def selftest():
     old = flow("      - run: echo\n")
 
     def verdict(steps, job="", **more):
-        broken, without, _ = compare({"w.yml": flow(steps, job, **more)}, {"w.yml": old}, lambda path: True, lambda path: "new" not in path, "v1")
+        broken, without, _ = compare({"w.yml": flow(steps, job, **more)}, {"w.yml": old}, lambda path: True, lambda path: None if "new" in path else OLD, "v1")
         return "broken" if broken else "without" if without else "fine"
+
+    OLD = """
+    python3 -I scripts/old.sh wait <name> [s] [--quick]   # waits
+    python3 -I scripts/old.sh long <name>
+        [--far]
+    python3 -I scripts/old.sh quiet <name>   # is quiet
+
+    It takes --unlisted and --quicker too.
+    """
 
     def run(command, folder=None):
         lines = "".join(f"          {line}\n" for line in command.split("\n"))
         return "      - name: a\n" + (f"        working-directory: {folder}\n" if folder else "") + "        run: |\n" + lines
-    new = "sh tooling/scripts/new.sh"
+    new, old_sh = "sh tooling/scripts/new.sh", "sh tooling/scripts/old.sh"
     for command, folder, want in [
         ("sh tooling/scripts/old.sh", None, "fine"),
         (new, None, "broken"),
@@ -310,6 +363,19 @@ def selftest():
         (f"[ -f tooling/scripts/new.sh ] || exit 0\n{new}", None, "without"), (f"[ -f tooling/scripts/new.sh ] || exit 1\n{new}", None, "broken"),
         (f"[ -f tooling/scripts/new.sh ] && echo\n{new}", None, "broken"),
         (f"if [ -f tooling/scripts/new.sh.txt ]; then {new}; fi", None, "broken"),
+        # An option the release's copy knows, for this subcommand.
+        (old_sh + " wait a 240 --quick", None, "fine"), (old_sh + " wait a --unlisted", None, "fine"), (old_sh + " long a --far", None, "fine"),
+        (old_sh + ' "$(a)" --quick', None, "fine"), (old_sh + " wait a; b --new", None, "fine"), (old_sh + " wait a | b --new", None, "fine"),
+        (old_sh + " quiet a --quick", None, "broken"), (old_sh + " quiet a --far", None, "broken"), (old_sh + " wait a --new", None, "broken"),
+        (old_sh + " wait a --quic", None, "broken"), ('a="$(' + old_sh + ' quiet a --quick)"', None, "broken"),
+        ('python3 -I "$GITHUB_WORKSPACE/tooling/scripts/old.sh" quiet \\\n  "$UDID" --quick', None, "broken"),
+        ('set -- --unlisted\nset -- "$@" "--new=$a"\n' + old_sh + ' wait "$@"', None, "broken"),
+        ('set -- --new\n' + old_sh + " wait a", None, "fine"), ('set -- --unlisted a\n' + old_sh + ' wait "$@"', None, "fine"),
+        (f"{old_sh} quiet a --quick || {old_sh} quiet a", None, "without"), (old_sh + " quiet a --quick || true", None, "without"),
+        (f"{old_sh} quiet a --quick 2>&1 || {old_sh} quiet a", None, "without"), (f"{old_sh} quiet a --quick ||\n  {old_sh} quiet a", None, "without"),
+        (old_sh + " quiet a 2>&1 --quick", None, "broken"), (f"{old_sh} quiet a --quick\n{old_sh} quiet a", None, "broken"),
+        (f"{old_sh} quiet a --quick || {old_sh} quiet a --new", None, "broken"), (old_sh + " quiet a --quick || sh b.sh", None, "broken"),
+        (f"if [ -f tooling/scripts/old.sh ]; then {old_sh} quiet a --quick; fi", None, "broken"),
     ]:
         assert verdict(run(command, folder)) == want, (want, folder, command)
     one = run(new)
@@ -330,10 +396,10 @@ def selftest():
     # A shared step is judged in each job that has it.
     shared = parse("on: { workflow_call: { inputs: { tooling-ref: { type: string } } } }\njobs:\n  a:\n    continue-on-error: true\n    steps: &all\n"
                    f"      - &one\n        run: {new}\n  b:\n    steps:\n      - *one\n  c:\n    steps: *all\n")
-    found = problems("w.yml", shared, old, lambda path: True, lambda path: False, "v1")
+    found = problems("w.yml", shared, old, lambda path: True, lambda path: None, "v1")
     assert len(found[0]) == 2 and len(found[1]) == 1, found
-    assert "[ -f ../tooling/scripts/new.sh ]" in problems("w.yml", flow(run("sh ../tooling/scripts/new.sh", "app")), old, lambda path: True, lambda path: False, "v1")[0][0]
-    assert problems("w.yml", flow(one), old, lambda path: False, lambda path: True, "v1")[0], "a script main lacks too"
+    assert "[ -f ../tooling/scripts/new.sh ]" in problems("w.yml", flow(run("sh ../tooling/scripts/new.sh", "app")), old, lambda path: True, lambda path: None, "v1")[0][0]
+    assert problems("w.yml", flow(one), old, lambda path: False, lambda path: "", "v1")[0], "a script main lacks too"
 
     fits = flow("      - run: echo\n", inputs="      phones: { description: \"The runner's, or # of it\", type: string, default: \"\" }\n    secrets:\n      key: { required: false }\n")
 
@@ -367,7 +433,7 @@ def selftest():
         with open(FOLDER + name, encoding="utf-8") as file:
             steps = [step for job in parse(file.read())["jobs"].values() for step in job.get("steps") or []]
         named = {script for step in steps for script in re.findall(r"scripts/[\w-]+\.(?:sh|py|mjs)", shell(step.get("run") or "") + json.dumps(step.get("with")))}
-        seen = {script for step in steps for script, _, _ in calls(step)}
+        seen = {script for step in steps for script, *_ in calls(step)}
         assert named and named <= seen, f"{name}: doesn't see {named - seen}"
     print("check-app-workflows: the self-test passed")
 

@@ -156,7 +156,7 @@ extension OuroFeel {
         var found: [FeelElement] = []
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType, identifier = node.identifier, label = node.label, enabled = node.isEnabled, frame = node.frame
-            if Self.systemSized.contains(type) || Self.isKeyboard(node) { return }
+            if Self.systemSized.contains(type) || Self.isKeyboard(type, identifier) { return }
             if ignoring.contains(identifier) || ignoring.contains(label) || Self.windowButtons.contains(identifier) { return }
             if Self.targetTypes.contains(type), enabled, label != "Sheet Grabber", frame.width > 0, frame.height > 0,
                !Self.isSystemKeyboardKey(node, keyboardTop: keyboardTop) {

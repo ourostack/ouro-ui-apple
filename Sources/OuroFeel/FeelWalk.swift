@@ -214,15 +214,21 @@ extension OuroFeel {
 
     /// The system keyboard, or the tip about sliding to type that iOS shows over it once on a new device. While the tip is
     /// up, the snapshot has no keyboard under it.
-    static func isKeyboard(_ node: any XCUIElementSnapshot) -> Bool {
-        node.elementType == .keyboard || node.identifier == "UIContinuousPathIntroductionView"
+    static func isKeyboard(_ type: XCUIElement.ElementType, _ identifier: String) -> Bool {
+        type == .keyboard || identifier == "UIContinuousPathIntroductionView"
     }
 
     /// The keyboard, or the window iOS gives it, which also holds its suggestions, Emoji and Dictate. Those come and go,
     /// and change as you type, on a page that stays the same (#270).
     static func isKeyboardWindow(_ node: any XCUIElementSnapshot) -> Bool {
-        func holdsKeyboard(_ node: any XCUIElementSnapshot) -> Bool { isKeyboard(node) || node.children.contains(where: holdsKeyboard) }
-        return isKeyboard(node) || (node.elementType == .window && holdsKeyboard(node))
+        if isKeyboard(node.elementType, node.identifier) { return true }
+        guard node.elementType == .window else { return false }
+        var inside = node.children
+        while let next = inside.popLast() {
+            if isKeyboard(next.elementType, next.identifier) { return true }
+            inside += next.children
+        }
+        return false
     }
 
     /// The top of the system keyboard on screen, if one is up.

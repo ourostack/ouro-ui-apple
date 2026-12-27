@@ -25,7 +25,7 @@ struct SearchTabPage: View {
 
     private func list(_ name: String) -> some View {
         NavigationStack {
-            List(1..<31) { Text("\(name) \($0)") }.navigationTitle(name)
+            List(1..<21) { Text("\(name) \($0)") }.navigationTitle(name)
         }
     }
 }

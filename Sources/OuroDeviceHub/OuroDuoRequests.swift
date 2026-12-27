@@ -75,8 +75,8 @@ public struct OuroDuoRequests: Sendable {
 
 /// The Mac side: answers pending requests by pressing Device Hub's buttons.
 public enum OuroDuoDriver {
-    /// The Device Hub buttons a request may press.
-    public static let buttons: Set<String> = ["Open", "Closed", "Partially Open", "Rotate Right", "Rotate Left"]
+    /// The Device Hub buttons a request may press. It has no Rotate Left (#213).
+    public static let buttons: Set<String> = ["Open", "Closed", "Partially Open", "Rotate Right"]
 
     /// Answers every pending request with `press` (a Device Hub button) and returns how many it answered. Other
     /// requests (an app's own, like Spoonjoy's "session") are answered "unsupported" so the test fails fast instead

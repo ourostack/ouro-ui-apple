@@ -43,11 +43,11 @@ extension OuroFeel {
     /// Takes pictures of the clock and battery, also while XCUITest is busy with a gesture: it turns the main run loop as
     /// it waits, so a timer there still fires.
     @MainActor private final class StatusWatch {
-        let feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect, frame: CGRect, start = Date()
+        let feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect, start = Date()
         var looks: [FeelStatusLook] = [], looking = false
 
         init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect) {
-            (self.feel, self.parts, self.window, frame) = (feel, parts, window, feel.app.frame)
+            (self.feel, self.parts, self.window) = (feel, parts, window)
         }
 
         func look(moving: Bool) {
@@ -56,7 +56,7 @@ extension OuroFeel {
             looking = true
             defer { looking = false }
             let t = Date().timeIntervalSince(start)
-            guard let picture = feel.picture(frame: frame) else { return }
+            guard let picture = feel.picture() else { return }
             for part in parts {
                 let rgba = OuroFeel.rgba(in: part.frame, of: picture, window: window)
                 if let seen = FeelStatusLook(t: t, part: "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }
@@ -64,10 +64,11 @@ extension OuroFeel {
         }
 
         /// XCUITest waits up to 60 s for the app to settle before a gesture and again after it. When a wait runs out, it
-        /// cuts off a read of the app made inside it and fails the test (#568), so a picture here asks the app nothing.
+        /// cuts off the picture being taken inside it and fails the test (#568), so the last one is asked for well before.
         func during(_ gesture: () -> Void) {
+            let last = Date().addingTimeInterval(45)
             let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
-                MainActor.assumeIsolated { self.look(moving: true) }
+                MainActor.assumeIsolated { if Date() < last { self.look(moving: true) } }
             }
             RunLoop.main.add(timer, forMode: .common)
             gesture()

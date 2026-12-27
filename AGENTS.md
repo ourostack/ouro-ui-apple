@@ -145,9 +145,9 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   (`feel-each-build.yml` in spoonjoy/spoonjoy-apple).
 - **An app can call these workflows at `main` with the scripts of the version it is on** (`tooling-ref`). So a step that runs a
   script the newest release lacks must do without it there: put the call in `if [ -f tooling/scripts/new.sh ]; then … fi`, with
-  the path as seen from the step's folder, or end it in `|| true`. Keep every input's name and type, and ask for no new
-  permission. `scripts/check-app-workflows.py` fails the pull request otherwise (#616); it can't see a new option of a script the
-  release has.
+  the path as seen from the step's folder, or end it in `|| true`. A call with an option the release's copy lacks ends in `||` and
+  the same call without it. Keep every input's name and type, and ask for no new permission. `scripts/check-app-workflows.py`
+  fails the pull request otherwise (#616); it can't see a script's arguments in another order, or its output written differently.
 - **A jank report is first a missing check.** Write the Feel check that would have caught it and see it fail; then the
   app's fix makes it pass. If no check covers the report, add one here, named for the invariant it holds rather than
   the bug, under the principle it serves (the guide's "Add a check": a `FeelCheck`, a judge in `OuroFeelCore` with a

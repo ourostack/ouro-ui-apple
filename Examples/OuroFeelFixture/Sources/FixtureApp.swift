@@ -19,6 +19,7 @@ struct FixtureApp: App {
             case "place": PlacePage()
             case "overlay": OverlayPage()
             case "push": PushPage()
+            case "search-tab": SearchTabPage()
             case "kitchen": KitchenPage()
             case "transition": TransitionPage()
             case "flicker": FlickerPage()

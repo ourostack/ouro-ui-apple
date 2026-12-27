@@ -196,7 +196,7 @@ extension OuroFeel {
     ///
     /// Only the snapshot is read when its main window fills the screen, as on an iPhone. An XCUIElement query that times
     /// out on a loaded runner fails the test with nothing to catch (#209), so the windows are queried only when the
-    /// mapping is needed, and once for each window and screen size.
+    /// mapping is needed, and once for each window and screen size. (An iPhone Duo's camera reads one for every picture.)
     func screenMapping(_ camera: () -> UIImage) -> (CGRect) -> CGRect {
         guard let root = readScreen() else { return { $0 } }
         let inSnapshot = Self.mainWindow(root)

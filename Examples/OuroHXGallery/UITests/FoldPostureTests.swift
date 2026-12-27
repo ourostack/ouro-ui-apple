@@ -100,8 +100,8 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
     }
 
-    /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, the right way up, held wide and
-    /// held tall. The main screen's picture and the app's own are black there (#625).
+    /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, held wide and held tall, and the
+    /// films are the right way up. The main screen's picture and the app's own are black there (#625).
     func testFeelsPicturesShowTheOpenDuo() throws {
         try hinge.set(.open)
         let app = launch("buttons"), feel = OuroFeel(app)

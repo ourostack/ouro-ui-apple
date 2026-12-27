@@ -66,16 +66,19 @@ extension OuroFeel {
     /// Whether this is an iPhone Duo held open. It has two screens and the main one is always the front: open, that one's
     /// picture and the app's own are black, while the window's is what the inner screen shows (Anyhoo run 52087084904).
     var isOpenDuo: Bool {
-        guard XCUIScreen.screens.count > 1 else { return false }
-        let inner = app.windows.firstMatch.frame.size, front = Self.front
+        // An iPad with another display has two screens too, and no phone's front is 600 points across. A snapshot gives nil
+        // when the app has no window, where `frame` would fail the test.
+        let front = Self.front
+        guard XCUIScreen.screens.count > 1, min(front.width, front.height) < 600,
+              let inner = try? app.windows.firstMatch.snapshot().frame.size else { return false }
         return abs(min(inner.width, inner.height) - min(front.width, front.height)) >= 2 || abs(max(inner.width, inner.height) - max(front.width, front.height)) >= 2
     }
 
     /// The main screen's size, which no fold changes.
     @MainActor static let front = XCUIScreen.main.screenshot().image.size
 
-    /// Takes the picture of the screen in use, over and over. An open Duo held tall hands it over upside down with a note
-    /// that it isn't, so its words say which way is up. Reading them is slow: one camera reads them until it has an
+    /// Takes the picture of the screen in use, over and over. An open Duo held tall can hand it over upside down with a
+    /// note that it isn't, so its words say which way is up, and a page with none stays as it came. Reading them is slow: one camera reads them until it has an
     /// answer, and keeps it. Make a new one after the phone is turned.
     func camera() -> () -> UIImage {
         var upsideDown: Bool?

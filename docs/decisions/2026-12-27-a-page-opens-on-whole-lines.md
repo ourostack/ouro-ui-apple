@@ -26,17 +26,21 @@ fish or he'll just starve". So this is a check for every app, and it is a narrow
    of an iPad's sheet, is cut where every page is.
 3. At most 44 points of it are left below that edge. That is [iOS's default control size](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobility):
    with less than a row left, a hint to scroll leads nowhere, and the page was meant to fit. With more, a cut line is a hint.
-4. What is cut is text on its own, not a row's or a button's words.
-5. The picture shows letters running into the edge and stopping there. An edge that falls between two lines slices nothing.
+4. What is cut is text on its own, not a row's or a button's words. Text that shares its line with other text, as an
+   ingredient and its amount do, is a row.
+5. The picture shows letters running into the edge and stopping there. An edge that falls between two lines slices nothing, and
+   neither does one that cuts only the tails of g and y.
 6. Pulled up, the page shows nothing more. The scroll bar counts in whole screens, so on a page of one or two it can't tell a
    sliver left from a screenful. So a page that is about to fail is pulled up, read again and put back; one that goes further
-   than 88 points, or shows more rows, passes, and so does a sheet that grows. No other page is touched.
+   than 88 points, or shows more rows, passes. So does one the pull didn't move far enough to show the whole line. No other
+   page is touched.
 
 The 44 points in rule 3 are our judgement. `feel.look()` runs the check on iOS, so an app gets it by upgrading.
 
 **What it can't judge:** a page that runs on under a solid bar (SwiftUI's `safeAreaInset`), because its scroll view reaches
-the bottom of the screen; a page that hides its scroll bar; a page inside another scroll view; a web page; and a last line
-so large that more than 44 points of it are left. Those pass.
+the bottom of the screen; a page that hides its scroll bar; a page inside another scroll view; a web page; a sheet that
+isn't at its full height, since a pull moves the sheet and not the page; and a last line so large that more than 44 points
+of it are left. Those pass.
 
 ## Prior art
 

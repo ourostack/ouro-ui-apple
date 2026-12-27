@@ -1,45 +1,55 @@
 # Releasing
 
-Releases are tags `vX.Y.Z` on `main`, published as GitHub releases.
+**Releases go out by themselves.** Merge your pull request and stop there. Don't hold a merge for a release, start one or tag one.
 
-1. Merge everything for the release through pull requests, and wait for `main`'s CI to pass, the `xcode-27`
-   jobs included. `main` runs CI for one commit at a time, and a newer merge replaces a commit still waiting, so its run
-   shows as cancelled. Release the newest commit that passed. To release a replaced commit instead, rerun its run
-   (`gh run rerun <run id>`): nothing replaces a rerun.
-2. **Run the component claims on iOS 27, locally.** CI proves them on iOS 26 only: the free `macos-26` image has
-   Xcode 26.6, whose newest simulator runtime is iOS 26.5, and the `xcode-27` runner's jobs on `main`
-   don't include these claims (README, CI). iOS 27 is what people run, so this step is required. On a Mac with Xcode 27 and an iOS 27
-   runtime, from a clean checkout of the commit you will tag:
+When CI ends on `main`, [`release.yml`](.github/workflows/release.yml) looks for the newest commit whose own run passed. If something
+apps get has changed since the last release, it:
 
-   ```sh
-   udid=$(xcrun simctl create ouro-hx-ios27 "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.iOS-27-2)
-   sh scripts/ios27-claims.sh "$udid" .build/ios27-claims-vX.Y.Z.txt
-   xcrun simctl delete "$udid"
-   ```
+1. runs the component claims on iOS 27 for that commit ([`ios27-claims.yml`](.github/workflows/ios27-claims.yml)). CI proves them on
+   iOS 26 only, and iOS 27 is what people run.
+2. tags the commit and publishes it, with the merged pull requests as its notes and the claims' log attached.
+3. starts [`xray-apps.yml`](.github/workflows/xray-apps.yml) and [`see-it-working.yml`](.github/workflows/see-it-working.yml), and
+   merges the new install line (`exact:`) into the README and `docs/ouro-feel/README.md`.
 
-   It refuses a checkout with changes. To use another Xcode, set `DEVELOPER_DIR` (never `xcode-select`). Every claim
-   must pass. A failure is a bug to fix before the tag, not something to rerun past.
+The site ([ui.ouroboros.bot](https://ui.ouroboros.bot)) and the apps follow by themselves, through
+[`kit-pin.yml`](https://github.com/ourostack/ouro-ui/blob/main/.github/workflows/kit-pin.yml) and
+[Ouro Current](https://github.com/ourostack/ouro-ui/blob/main/scripts/current/README.md) in ourostack/ouro-ui.
 
-   Without a quiet Mac with Xcode 27 (a loaded machine stalls the test runner before any claim runs), run the same
-   script on the `xcode-27` runner (iOS 27.2, Xcode 27.2), and use its log:
+## What to know
 
-   ```sh
-   gh workflow run ios27-claims.yml -f ref=<commit>
-   gh run download <run id> -n ios27-claims -D .build   # .build/ios27-claims.txt, attached in step 3
-   ```
-   macOS jobs run only on `main`, never on a pull request, so the `Release gate` workflow (`scripts/release-gate.sh`) requires CI's push run on `main` to have passed for the exact tagged commit. A tag on an unproven commit is deleted, and a release published on one goes back to a draft. A red `main` is reverted by ourostack/.github's central auto-revert.
-3. Check the next free tag (`git ls-remote --tags origin`), then tag and publish:
+- **A merge never disturbs a release.** A push doesn't cancel a run on `main` that has started, and the release is the commit that
+  passed, however much has merged since.
+- **Don't cancel a started run on `main` to make room.** Until the next one ends, nothing can be released. If it must go, start it again
+  afterwards with `gh run rerun <run id>`.
+- **The version follows what changed** ([`scripts/next-release.py`](scripts/next-release.py)): new public API makes a minor release, a
+  pull request titled `Breaking:` a major one, and anything else a patch.
+- **A README, test or example alone releases nothing.** `SHIPPED` in the same script lists what counts.
+- **Its notes are the pull requests' titles,** so write a title an app's builder can understand. To say more, such as an upgrade step,
+  edit the release afterwards (`gh release edit vX.Y.Z --notes-file <notes>`).
 
-   ```sh
-   git tag -a vX.Y.Z -m "vX.Y.Z: <one line>" <commit>
-   git push origin vX.Y.Z
-   gh release create vX.Y.Z --title vX.Y.Z --notes-file <notes> --verify-tag
-   gh release upload vX.Y.Z .build/ios27-claims-vX.Y.Z.txt
-   ```
+## When one doesn't go out
 
-   The log, attached to the release, names the commit, the Xcode and the runtime it ran on.
-4. Set the install line (`exact:`) in the README and in `docs/ouro-feel/README.md` to the new tag. ui.ouroboros.bot states this version too, and its `Apple release` check (ourostack/ouro-ui, `scripts/apple-release.mjs`) fails until the site's Apple pages and Platforms pages name the new tag.
-5. Wait for the release's `X-ray our apps` run to pass (`xray-apps.yml`, which runs only on releases). CI does not run again for a tag or a release. A failure with no open issue is a bug: file it before anything is rerun.
+An issue titled "An Ouro UI for Apple release didn't go out by itself" says why. It opens when a step fails, or when merged work has waited
+12 hours and no commit has passed CI on `main`. It closes when a release goes out.
 
-When GitHub's free image ships Xcode 27 with an iOS 27 runtime, move this step into the gallery job on `macos-26`
-and drop it from here.
+- A claim that failed is a bug: fix it on `main`, and the next passed commit is released.
+- If the Mac or the network failed, start the failed jobs again: `gh run rerun <run id> --failed`.
+- If `X-ray our apps` fails after a release and no open issue has the cause, file it before you rerun anything.
+
+To start a release without waiting for CI to end: `gh workflow run release.yml`. It keeps every check.
+
+A tag pushed by hand still has to pass the [release gate](.github/workflows/release-gate.yml), which takes back a tag on a commit whose
+own CI run on `main` didn't pass. Such a release needs the claims' log attached and the README's install line moved by hand.
+
+## The claims on your own Mac
+
+On a Mac with Xcode 27 and an iOS 27 runtime, from a clean checkout. To use another Xcode, set `DEVELOPER_DIR` (never `xcode-select`).
+
+```sh
+udid=$(xcrun simctl create ouro-hx-ios27 "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.iOS-27-2)
+sh scripts/ios27-claims.sh "$udid" .build/ios27-claims.txt
+xcrun simctl delete "$udid"
+```
+
+When GitHub's free image ships Xcode 27 with an iOS 27 runtime, move the claims into the gallery job on `macos-26` and drop them from
+`release.yml`.

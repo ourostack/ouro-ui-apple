@@ -32,7 +32,7 @@ permissions:
 # One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
 # contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
 # behind them. A run that has started is never replaced, so main's newest passed commit is always there to release
-# (release.yml): don't cancel one to make room, or nothing ships until the next ends. A rerun of a main run has a group of its own. On a branch a newer run cancels the older one; a rerun waits instead.
+# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one; a rerun waits instead.
 concurrency:
   group: >-
     ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))

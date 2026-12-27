@@ -20,7 +20,9 @@ The site ([ui.ouroboros.bot](https://ui.ouroboros.bot)) and the apps follow by t
 - **A merge never disturbs a release.** A push doesn't cancel a run on `main` that has started, and the release is the commit that
   passed, however much has merged since.
 - **Don't cancel a started run on `main` to make room.** Until the next one ends, nothing can be released. If it must go, start it again
-  afterwards with `gh run rerun <run id>`.
+  afterwards with `gh run rerun <run id>`. One kind may go for good: a run that has failed on the code itself, once the fix is
+  merged and the run waiting behind it contains that fix. Look at the waiting run's commit first: if it's an older one, that one
+  starts and fails the same way. A run that failed on a broken runner doesn't count, because a rerun can still pass.
 - **The version follows what changed** ([`scripts/next-release.py`](scripts/next-release.py)): new public API makes a minor release, a
   pull request titled `Breaking:` a major one, and anything else a patch. It can't see a new requirement in a public protocol, which
   breaks the apps that adopt it, so title that `Breaking:`.

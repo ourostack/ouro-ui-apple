@@ -23,10 +23,18 @@ import Testing
         #expect(gap?.frame.minX == 392 && gap?.frame.maxX == 419)
     }
 
-    @Test func piecesTouchingFarApartOrOnAnotherRowHaveNoGap() {
+    @Test func piecesTouchingOrOnAnotherRowHaveNoGap() {
         #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 44, width: 44)]).isEmpty)
-        #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 200, width: 44)]).isEmpty)
         #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 54, width: 44, y: 10)]).isEmpty)
+    }
+
+    /// Two pieces too far apart for one bar: the room between them isn't judged, and a clean gap beside it is no pass.
+    @Test func roomTooWideForABarIsNeverAPass() {
+        var gaps = FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 72, width: 44), piece("c", x: 166, width: 44)])
+        #expect(gaps.map(\.frame.width) == [28, 50])
+        for at in gaps.indices { gaps[at].edges = 0 }
+        let result = FeelBar.check(gaps, found: 3, named: 3)
+        #expect(!result.passed && result.text.contains("between \"b\" and \"c\""), "\(result.text)")
     }
 
     /// A letter's sides are sharp; glass's own shading is not, on a light page or a dark one.

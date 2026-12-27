@@ -1042,6 +1042,8 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertTrue(result.detections.contains { $0.what.contains("between \"bar.contents\" and \"bar.search\"") }, result.text)
             } else {
                 XCTAssertFalse(feel.noLooseLetters(between: ["no such bar"]).passed, "a bar that isn't up is never a pass")
+                let byLabel = feel.noLooseLetters(between: ["Contents", "Search"])
+                XCTAssertTrue(byLabel.passed, "pieces with identifiers are found by their labels too: \(byLabel.text)")
             }
             return (result, nil)
         }

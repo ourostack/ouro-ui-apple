@@ -11,8 +11,10 @@ extension OuroFeel {
         let (window, seen) = seen(Set(pieces))
         // One piece a name: a control can hold an element of the same name.
         var found: [String: FeelElement] = [:]
-        for piece in seen where pieces.contains(piece.key) && found[piece.key] == nil && !piece.frame.isEmpty {
-            found[piece.key] = FeelElement(key: piece.key, type: "piece", frame: piece.frame)
+        for piece in seen where !piece.frame.isEmpty {
+            // By the name asked for: one asked for by its label can have an identifier too.
+            let name = pieces.contains(piece.key) ? piece.key : piece.label
+            if found[name] == nil { found[name] = FeelElement(key: name, type: "piece", frame: piece.frame) }
         }
         let picture = picture()
         let bar = found.values.reduce(CGRect.null) { $0.union($1.frame) }.integral

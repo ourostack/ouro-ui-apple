@@ -31,13 +31,13 @@ public enum FeelBar {
     /// Fewer sharp edges than this is a speck, not a letter.
     public static let letter = 3
 
-    /// The gaps between pieces that stand side by side, as tall as the taller of the two.
+    /// The gaps between pieces that stand side by side, as tall as the taller of the two. Ones wider than `reach` are here
+    /// too, so that `check` can say they weren't judged.
     public static func gaps(_ pieces: [FeelElement]) -> [FeelBarGap] {
         let row = pieces.filter { !$0.frame.isEmpty }.sorted { $0.frame.minX < $1.frame.minX }
         return row.compactMap { left in
             func shared(_ other: FeelElement) -> CGFloat { min(left.frame.maxY, other.frame.maxY) - max(left.frame.minY, other.frame.minY) }
-            guard let right = row.first(where: { $0.frame.minX >= left.frame.maxX && shared($0) > 0 }),
-                  right.frame.minX - left.frame.maxX <= reach else { return nil }
+            guard let right = row.first(where: { $0.frame.minX >= left.frame.maxX && shared($0) > 0 }) else { return nil }
             // In whole points inside the gap: rounded outward, it took in the edge of the piece beside it.
             let from = left.frame.maxX.rounded(.up), to = right.frame.minX.rounded(.down)
             guard to - from > 1 else { return nil }
@@ -66,6 +66,10 @@ public enum FeelBar {
         if gaps.isEmpty { findings.append(.couldNotCheck("no gap of 1 to \(Int(reach)) pt was found between two pieces side by side")) }
         for gap in gaps {
             let place = "between \"\(gap.left)\" and \"\(gap.right)\", at \(FeelLayout.describe(gap.frame))"
+            guard gap.frame.width <= reach else {
+                findings.append(.couldNotCheck("the room \(place), is wider than \(Int(reach)) pt, so the two are separate controls and not one bar"))
+                continue
+            }
             guard let edges = gap.edges else {
                 findings.append(.couldNotCheck("the picture \(place), could not be read"))
                 continue

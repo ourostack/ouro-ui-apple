@@ -850,8 +850,8 @@ in its bug build (`testWhatYouSendShows`).
 Proves: nothing sharp enough to be a letter shows in the gaps between a floating bar's pieces, while words are scrolled
 behind it. Accessibility says where the pieces are, and the picture of the screen says what shows between them, so that
 it is letters is inference. Name the bar's controls and call it with the bar up and still. One of them
-missing, or no gap to look in, is "could not check". A gap is up to 40 pt wide, our judgement (pieces further apart are
-separate controls), and as tall as the taller piece. Anything sharp a piece draws outside its own frame counts too. Only the gaps are judged: words passing under the bar and out at its ends are how floating
+missing, no gap to look in, or neighbours more than 40 pt apart is "could not check": 40 pt is our judgement, and pieces
+further apart are separate controls. A gap is as tall as the taller piece. Anything sharp a piece draws outside its own frame counts too. Only the gaps are judged: words passing under the bar and out at its ends are how floating
 works. Whether a letter falls in a gap depends on where the page has scrolled to, so scroll a little and call it again.
 
 ```swift

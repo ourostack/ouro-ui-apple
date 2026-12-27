@@ -62,15 +62,35 @@ public enum OuroDeviceHub {
         }
     }
 
+    /// The first node, parents before children, that `matches`, and how many were read to find it. It reads no further: each
+    /// read asks Device Hub a question. 35 elements take about 0.3 s, and took 4.2 s once on a busy Mac (#531).
+    static func first<Node>(from node: Node, depth: Int = 0, children: (Node) -> [Node], matches: (Node) -> Bool) -> (hit: Node?, read: Int) {
+        if matches(node) { return (node, 1) }
+        var read = 1
+        guard depth < 40 else { return (nil, read) }
+        for child in children(node) {
+            let below = first(from: child, depth: depth + 1, children: children, matches: matches)
+            read += below.read
+            if let hit = below.hit { return (hit, read) }
+        }
+        return (nil, read)
+    }
+
     #if os(macOS)
-    /// Device Hub's elements, read live. Needs the calling process trusted for accessibility.
-    public static func elements() throws(Failure) -> (root: AXUIElement, all: [(element: AXUIElement, info: Element)]) {
+    /// Device Hub, ready to be read. Needs the calling process trusted for accessibility.
+    static func application() throws(Failure) -> AXUIElement {
         guard AXIsProcessTrusted() else { throw .notTrusted }
         guard let pid = deviceHubPID() else { throw .noProcess }
         let root = AXUIElementCreateApplication(pid)
         // SwiftUI and Catalyst apps build their accessibility tree only once an assistive client asks.
         AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         usleep(1_500_000)
+        return root
+    }
+
+    /// Device Hub's elements, read live.
+    public static func elements() throws(Failure) -> (root: AXUIElement, all: [(element: AXUIElement, info: Element)]) {
+        let root = try application()
         var all: [(AXUIElement, Element)] = []
         func walk(_ e: AXUIElement, _ depth: Int) {
             all.append((e, Element(role: string(e, kAXRoleAttribute), description: string(e, kAXDescriptionAttribute), help: string(e, kAXHelpAttribute), frame: frame(e))))
@@ -81,10 +101,16 @@ public enum OuroDeviceHub {
     }
 
     /// Presses the first element matching `query`.
-    public static func press(_ query: String) throws(Failure) {
-        let all = try elements().all
-        guard let hit = all.first(where: { $0.info.description == query || $0.info.help == query }) else { throw .notFound(query) }
-        let result = AXUIElementPerformAction(hit.element, kAXPressAction as CFString)
+    public static func press(_ query: String) throws(Failure) { try press(query, log: { _ in }) }
+
+    /// The same, telling `log` each step as it ends.
+    package static func press(_ query: String, log: (String) -> Void) throws(Failure) {
+        let found = first(from: try application(), children: children) {
+            string($0, kAXDescriptionAttribute) == query || string($0, kAXHelpAttribute) == query
+        }
+        log("\(found.hit == nil ? "no" : "found the") button \(query), \(found.read) elements read")
+        guard let hit = found.hit else { throw .notFound(query) }
+        let result = AXUIElementPerformAction(hit, kAXPressAction as CFString)
         guard result == .success else { throw .pressFailed(query, code: result.rawValue) }
     }
 

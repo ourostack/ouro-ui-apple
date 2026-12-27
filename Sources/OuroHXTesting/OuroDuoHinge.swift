@@ -36,6 +36,7 @@ public final class OuroDuoHinge {
     }
 
     /// A quarter turn clockwise, as Device Hub's Rotate Right. `XCUIDevice.orientation` does not turn the inner screen.
+    /// Device Hub has no Rotate Left: to turn back, turn right three more times.
     public func rotateRight(file: StaticString = #filePath, line: UInt = #line) throws {
         try send("Rotate Right", file: file, line: line)
     }

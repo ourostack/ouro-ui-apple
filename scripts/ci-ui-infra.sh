@@ -12,14 +12,15 @@
 # - `unanswered`: XCUITest asked the simulator for something and got no answer: a screenshot (#43), a launch (#267), a
 #   process for the app it launched, an end to one, a turn, a read of the screen, a key press (#385). A read times out this way
 #   only when the app did answer and a slow Mac took over a minute to finish it. An app that hangs for 30 s fails with
-#   "process main thread busy" instead, which always exits 1 (#393).
+#   "process main thread busy" instead, which always exits 1 (#393). Ouro Feel says the same of a screen it couldn't read,
+#   when it found no fault of the app's (`FeelScreenRead`, #549).
 # - a tap the simulator lost (#532), read from the phone's log in the bundle by `lost_taps` below. Every test that
 #   failed for anything else must have lost one of its own taps.
 # `aftermath` is XCUITest tripping over a request the machine left hanging in an earlier test. It is no cause by itself.
 set -u
 log="$1"; bundle="${2:-}"
 runner='Lost connection to testmanagerd|never finished bootstrapping|Test runner exited before starting test execution|Simulator device failed to launch [^ ]+\.xctrunner|-Runner \([0-9]+\) encountered an error \(The test runner crashed while preparing to run tests|Failed to establish communication with the test runner|Unable to find a device matching the provided destination specifier|Failed to get list of active applications|Timed out (waiting for AX loaded notification|while loading Accessibility)|xcodebuild (wrote nothing for|was still running after) [0-9]+ s|: error: -\[[^]]+\] : failed(: caught error: "| - )The Mac stalled: a [0-9]+ s wait took [0-9]+ s'
-unanswered=': error: -\[[^]]+\] : Failed to (.*: Timed out (while [A-Za-z ]+|waiting for confirmation of orientation change|attempting to launch app)|terminate [^ ]+: Failed to terminate|get background assertion for target app|get launch progress for)|: error: -\[[^]]+\] : Application [^ ]+ does not have a process ID'
+unanswered=': error: -\[[^]]+\] : Failed to (.*: Timed out (while [A-Za-z ]+|waiting for confirmation of orientation change|attempting to launch app)|terminate [^ ]+: Failed to terminate|get background assertion for target app|get launch progress for)|: error: -\[[^]]+\] : Application [^ ]+ does not have a process ID|: error: -\[[^]]+\] : failed - .*could not check: reading the screen failed: .*Timed out while evaluating UI query'
 aftermath=': error: -\[[^]]+\] : Invalid usage accessing unfinished future result from nested run loop'
 # Prints each failed test that lost a tap to the simulator, as Class/test. XCUITest makes a pretend touch screen for each
 # touch. Sometimes the simulator sets up two for one finger, and the tap never reaches the app, though XCUITest reports it as

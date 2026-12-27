@@ -1,6 +1,6 @@
 import CoreGraphics
 import SwiftUI
-import OuroHX
+@testable import OuroHX
 import Testing
 
 private let tall = CGSize(width: 600, height: 800)
@@ -158,6 +158,26 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(!OuroSheetMetrics.evensSides(shut, height: 356, occlusions: nil), "nobody can say where the clock is")
         #expect(!OuroSheetMetrics.evensSides(EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 59), height: 356, occlusions: []),
                 "an iPhone held sideways is already even")
+    }
+
+    /// Poopalz's send page widened and wrapped its words again as it slid away (#556).
+    @Test func aSheetKeepsItsMarginsAsItSlidesAway() {
+        let shut = EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 76), clock = CGRect(x: 374, y: -8, width: 84, height: 174)
+        var beside: CGFloat?
+        func evens(_ height: CGFloat, _ occlusions: [CGRect], bottom: CGFloat = 678, _ insets: EdgeInsets? = nil) -> Bool {
+            OuroSheetMetrics.Sides(insets ?? shut, height: height, bottom: bottom, occlusions: occlusions).evens(besideClock: &beside, window: 678)
+        }
+        #expect(!evens(636, [clock]), "at rest beside the clock")
+        #expect(!evens(636, [clock.offsetBy(dx: 0, dy: -100)], bottom: 778), "partway down, still beside it")
+        #expect(!evens(636, [], bottom: 878), "past the clock on its way out")
+        #expect(evens(356, []), "resting lower down, it fills both sides")
+        #expect(!evens(636, [clock]), "back up beside the clock")
+        #expect(!evens(636, [], EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 0)), "an open Duo has no strip to fill")
+        beside = nil
+        #expect(evens(356, []), "a sheet that never met the clock")
+        #expect(!evens(356, [clock], bottom: 400), "the keyboard lifts it beside the clock")
+        #expect(evens(356, []), "the keyboard has gone, and it rests where it was")
+        #expect(evens(356, [], bottom: 700), "and it leaves as it rested")
     }
 
     @Test func everyOtherPostureKeepsTheSheetsOwnDetents() {

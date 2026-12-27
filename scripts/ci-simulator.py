@@ -17,7 +17,7 @@ returns at once, so `xcodebuild build-for-testing` runs while the simulator boot
 `wait` waits for that record with its own limit. A boot that fails, aborts inside CoreSimulator or hangs past the
 limit (spoonjoy-apple#218: create hung 6 min; bootstatus exited 134 and 142) is the machine, not the app: it deletes
 that device, creates a fresh one, boots it with the same limit and writes the new UDID, as a warning titled
-"Infrastructure retry". A second failure fails the step. `simctl create` has its own 90 s limit and cleanup calls 30 s,
+"Infrastructure retry". Where shutdown and delete hang too, it kills that device's processes first. A second failure fails the step. `simctl create` has its own 90 s limit and cleanup calls 30 s,
 for the same reason. `simctl list runtimes` gets 120 s: a fresh runner's CoreSimulator is slow to start, not broken. It
 answered on 24 of 24 runners, most in 4 to 7 s and the slowest in 49 s (run 51282972170). Restarting it at 20 s, as this
 once did, threw that start away and called the runner broken (#74, #231). One that never answers is requeued on a fresh
@@ -40,6 +40,7 @@ import io
 import json
 import os
 import plistlib
+import signal
 import subprocess
 import sys
 import tempfile
@@ -111,7 +112,39 @@ def quietly(*args):
     try:
         simctl(*args, timeout=30)
     except subprocess.TimeoutExpired:
-        print(f"::warning::simctl {' '.join(args)} hung past 30 s; going on with a fresh device.")
+        print(f"::warning::simctl {' '.join(args)} hung past 30 s.")
+
+
+def processes():
+    """Every process on this Mac, as (pid, its parent's pid, command line)."""
+    out = subprocess.run(["ps", "-Awwxo", "pid=,ppid=,command="], capture_output=True, text=True, timeout=30).stdout
+    return [(int(pid), int(parent), what) for pid, parent, what in (line.split(None, 2) for line in out.splitlines() if len(line.split(None, 2)) == 3)]
+
+
+def end(udid, ps=processes, kill=os.kill, nap=time.sleep):
+    """Shut the device down and delete it. Where those hang the phone is still running, and beside the fresh one it leaves
+    the runner's 3 cores too busy to answer a test (run 52054770835, #560). So kill its launchd_sim, which every process of
+    a simulator is a child of, and those children. One that survives fails the step."""
+    quietly("shutdown", udid)
+    quietly("delete", udid)
+
+    def left():
+        running = ps()
+        roots = {pid for pid, _, what in running if "launchd_sim" in what and udid in what}
+        return [pid for pid, parent, _ in running if pid in roots or parent in roots]
+
+    if not alone_on_this_mac():
+        return
+    for _ in range(10):
+        still = left()
+        if not still:
+            return
+        print(f"::warning::{udid} still runs {len(still)} processes; killing them.")
+        for pid in still:
+            with contextlib.suppress(ProcessLookupError):
+                kill(pid, signal.SIGKILL)
+        nap(3)
+    raise SystemExit(f"::error title=Simulator could not be stopped::{udid} is still running, so a fresh one would share this Mac with it. No app code ran.")
 
 
 def alone_on_this_mac(environ=os.environ):
@@ -265,8 +298,7 @@ def main(argv):
         tail = (state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:]
         print(f"::warning title=Infrastructure retry::Simulator {udid}: {describe(code, limit)}. Deleting it and booting a fresh one (spoonjoy-apple#218).")
         print(tail)
-        quietly("shutdown", udid)
-        quietly("delete", udid)
+        end(udid)
         udid = create(name)
         export(udid)
         boot(udid)
@@ -337,6 +369,28 @@ def check_quiet():
         os.environ.pop("OURO_KEEP_JOBS", None)
 
 
+def check_end():
+    """A phone that outlives its cleanup is killed with its children, another phone's processes are not, and one that survives fails."""
+    was = {name: globals()[name] for name in ("quietly", "alone_on_this_mac")}
+    globals().update(quietly=lambda *a: None, alone_on_this_mac=lambda: True)
+    up = {1: (0, "launchd"), 10: (1, "launchd_sim /x/OLD/data"), 11: (10, "SpringBoard"), 20: (1, "launchd_sim /x/NEW/data"), 21: (20, "SpringBoard")}
+    ps = lambda: [(pid, *what) for pid, what in up.items()]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            end("OLD", ps, lambda pid, how: up.pop(pid), lambda s: None)
+            assert set(up) == {1, 20, 21}, up
+            try:
+                end("NEW", ps, lambda pid, how: None, lambda s: None)
+                raise AssertionError("a phone that can't be killed must fail")
+            except SystemExit as e:
+                assert "NEW is still running" in str(e)
+            globals()["alone_on_this_mac"] = lambda: False
+            end("NEW", ps, lambda pid, how: up.pop(pid), lambda s: None)
+            assert 21 in up, "on someone's own Mac nothing is killed"
+    finally:
+        globals().update(was)
+
+
 def selftest():
     # The shard running this names its own family (iPad, Duo); the phone cases below need the default.
     os.environ.pop("OURO_SIM_FAMILY", None)
@@ -397,6 +451,7 @@ def selftest():
         except SystemExit as e:
             assert why in str(e) and "no app code ran (#74)" in str(e), e
     check_quiet()
+    check_end()
     print("ci-simulator: selftest passed")
     return 0
 

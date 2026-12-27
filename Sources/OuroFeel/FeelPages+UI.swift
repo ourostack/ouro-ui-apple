@@ -9,8 +9,10 @@ extension OuroFeel {
     /// `scripts/feel-too-much.py` reads them to tell a builder what grew since the last release and what gets in a
     /// newcomer's way. It judges nothing about the pages: it fails when one could not be opened or read to its end, so none
     /// is left out without anybody knowing. Save a screen that is on no tab with ``savePage(_:)``, and each step
-    /// of a first run as "First run 1: …": the report says when there are none.
+    /// of a first run as "First run 1: …", and each step of the app's main job as "Main job 1: …", from the
+    /// screen the app opens on, before any tap, then one after each tap: the report says when there are none.
     public func savePages() -> FeelResult {
+        Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
         let tabs = bar.waitForExistence(timeout: timeout) ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
         guard !tabs.isEmpty else { return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")]) }

@@ -63,8 +63,13 @@ extension OuroFeel {
             }
         }
 
+        /// XCUITest waits up to 60 s for the app to settle before a gesture and again after it. When a wait runs out, it
+        /// cuts off the picture being taken inside it and fails the test (#568), so the last one is asked for well before.
         func during(_ gesture: () -> Void) {
-            let timer = Timer(timeInterval: 0.1, repeats: true) { _ in MainActor.assumeIsolated { self.look(moving: true) } }
+            let last = Date().addingTimeInterval(45)
+            let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
+                MainActor.assumeIsolated { if Date() < last { self.look(moving: true) } }
+            }
             RunLoop.main.add(timer, forMode: .common)
             gesture()
             timer.invalidate()

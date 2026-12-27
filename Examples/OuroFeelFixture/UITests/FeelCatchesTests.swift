@@ -1201,6 +1201,19 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// An app that never comes to rest makes XCUITest's 60 s wait after the drag run out. A readable clock still passes
+    /// and an unreadable one is still found (#568).
+    func testTheClockIsReadInAnAppThatNeverComesToRest() {
+        for bug in [false, true] {
+            let (app, feel) = launch("clock", bug: bug, ["-restless", "1"])
+            _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
+            let began = Date(), result = feel.clockStaysReadable(swipes: 0)
+            feel.record(result, name: "clock-restless-\(bug ? "bug" : "fixed")")
+            XCTAssertGreaterThan(Date().timeIntervalSince(began), 55, "the wait after the drag never ran out, so this proves nothing")
+            if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
+        }
+    }
+
     /// The clock is read over a sheet's list without dragging the sheet shut.
     func testReadingTheClockLeavesASheetOpen() {
         let (app, feel) = launch("clock-sheet", bug: false)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// A list in a sheet, over a page that hides the clock, as Anyhoo's Contents is over its reader. Closing the sheet takes
 /// the clock away, so a check that drags the sheet shut reads nothing where the clock was.
@@ -17,7 +18,10 @@ struct ClockSheetPage: View {
 /// Poopalz's brown frame over a list whose rows go from white to black (Ari's recording, 2026-12-24). The bug is iOS's
 /// scroll edge effect left on at the top: on an iPhone Duo it recolours the clock for the row passing behind the brown,
 /// so the clock goes black on brown. An ordinary iPhone has no brown side, so there the bug is a white strip over it.
+///
+/// With `-restless 1`, scrolling starts an animation that never ends, so XCUITest's wait after a drag runs out (#568).
 struct ClockPage: View {
+    @State private var restless = false
     private let brown = Color(red: 0.36, green: 0.22, blue: 0.13)
 
     var body: some View {
@@ -34,6 +38,10 @@ struct ClockPage: View {
             }
             .accessibilityIdentifier("clock.list")
             .modifier(TopEdge())
+            .onScrollGeometryChange(for: CGFloat.self, of: \.contentOffset.y) { _, _ in
+                if UserDefaults.standard.bool(forKey: "restless") { restless = true }
+            }
+            .overlay { if restless { Restless().frame(width: 20, height: 20).allowsHitTesting(false) } }
             .navigationTitle("Feed")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(brown, for: .navigationBar)
@@ -49,6 +57,19 @@ struct ClockPage: View {
             }
             .allowsHitTesting(false)
         }
+    }
+
+    private struct Restless: UIViewRepresentable {
+        func makeUIView(context: Context) -> UIView {
+            let view = UIView()
+            view.backgroundColor = .red
+            DispatchQueue.main.async {
+                UIView.animate(withDuration: 1, delay: 0, options: [.repeat, .autoreverse]) { view.alpha = 0.2 }
+            }
+            return view
+        }
+
+        func updateUIView(_ view: UIView, context: Context) {}
     }
 
     private struct TopEdge: ViewModifier {

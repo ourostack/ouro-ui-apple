@@ -67,21 +67,24 @@ It fails when a page can't be opened or read to its end, and judges nothing else
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
 saved page, such as one you reach by a tap inside a tab.
 
-On GitHub nobody has to run that. When a test run by `feel-phones.yml` saves pages, the run's summary holds the report,
-compared with the last build's, for whoever ships it. Call the workflow a second time from the one that sends the build
-out, with only the test that saves the pages and one phone, in a job the publishing job doesn't need:
+On GitHub nobody has to run that. Call `feel-phones.yml` with `pages-only` from the workflow that sends the build out, and
+the run's summary holds the report for whoever ships it, compared with the last run's that saved pages. It never fails. Give it the commit that goes out and the condition the publishing job has, and don't let the publishing job need it:
 
 ```yaml
 pages:
+  needs: pick                                  # the job that chooses the commit
+  if: needs.pick.outputs.sha != ''             # the publishing job's own condition
   uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@main
   with:
-    name: Poopalz pages
+    name: Poopalz pages                        # not the check's name: their artifacts would overwrite each other
+    pages-only: true
+    app-ref: ${{ needs.pick.outputs.sha }}
     project: Poopalz.xcodeproj
     scheme: Poopalz
-    only-testing: PoopalzUITests/PagesUITests
+    only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
     prepare: xcodegen generate
     phones: '["iPhone 17"]'
-  permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last build's pages
+  permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
 
 ## The principles

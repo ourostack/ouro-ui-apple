@@ -37,12 +37,16 @@ on:
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
       app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose simulator script runs.", type: string, default: "main" }
+      # The app's pages for whoever ships it (#578), not a check: a test that fails is a warning, and no job is named "on" a
+      # phone, since apple-distribution-kit takes a failure under such a name as a reason not to send the build.
+      pages-only: { description: "Only save the app's pages (feel.savePages(), feel.savePage(_:)) and show the review of them in the run's summary. Never fails. Give it a name of its own, such as Poopalz pages: the artifacts are kept by name.", type: boolean, default: false }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
 
 jobs:
   build:
     permissions: { contents: read }
     name: Build ${{ inputs.name }} for the phones
+    continue-on-error: ${{ inputs.pages-only }}
     if: fromJSON(inputs.phones)[1] != null
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 40
@@ -130,11 +134,12 @@ jobs:
   phone:
     permissions: { contents: read }
     # apple-distribution-kit reads this name before it sends an iPhone build: a run for another commit must say which.
-    name: ${{ inputs.name }} on ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
+    name: ${{ inputs.name }} ${{ inputs.pages-only && 'from' || 'on' }} ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
     if: ${{ !cancelled() && (needs.build.result == 'success' || fromJSON(inputs.phones)[1] == null) }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: &phone-minutes ${{ fromJSON(inputs.phones)[1] == null && 100 || 60 }}
+    continue-on-error: ${{ inputs.pages-only }}
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}
@@ -211,6 +216,7 @@ jobs:
         env:
           ONLY_TESTING: ${{ inputs.only-testing }}
           APP_NAME: ${{ inputs.name }}
+          PAGES_ONLY: ${{ inputs.pages-only && '1' || '' }}
         run: |
           set -eo pipefail
           out="$RUNNER_TEMP/feel"; mkdir -p "$out"
@@ -300,11 +306,14 @@ jobs:
             grep -E " : failed - |^  - |Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" -h "$out"/test*.log | sed -E 's/^.* : failed - /FAILED /' | tail -120 || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ] && [ -n "${PAGES_ONLY:-}" ]; then
+            echo "::warning title=Not every page was saved::$APP_NAME on $OURO_SIM_DEVICE. The review below covers the ones that were."; status=0
+          fi
           exit $status
       # What `feel.savePages()` and `feel.savePage(_:)` saved, by themselves, for the review below (#578). Kept 90 days, so
-      # the next build has this one to compare with. The newest try's, when there were several.
+      # the next build has this one to compare with. A second go skips what passed, so each page is its newest go's.
       - name: The pages the tests saved
-        if: always()
+        if: always() && inputs.pages-only
         continue-on-error: true
         run: |
           for shots in "$RUNNER_TEMP"/feel/shots-attempt-* "$RUNNER_TEMP/feel/shots"; do
@@ -336,10 +345,10 @@ jobs:
           retention-days: 7
           overwrite: true
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.pages-only
         continue-on-error: true
         with:
-          name: feel-pages-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          name: feel-pages-${{ inputs.name }}--${{ env.PHONE_FILE }}
           path: ${{ runner.temp }}/pages
           if-no-files-found: ignore
           retention-days: 90
@@ -384,11 +393,12 @@ jobs:
 
   phone-again:
     permissions: { contents: read }
-    name: ${{ inputs.name }} on ${{ matrix.phone }}, on a fresh runner${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
+    name: ${{ inputs.name }} ${{ inputs.pages-only && 'from' || 'on' }} ${{ matrix.phone }}, on a fresh runner${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: broken
     if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '[]'
     runs-on: ${{ inputs.runner }}
     timeout-minutes: *phone-minutes
+    continue-on-error: ${{ inputs.pages-only }}
     strategy:
       fail-fast: false
       max-parallel: ${{ inputs.at-once }}
@@ -404,21 +414,21 @@ jobs:
   # What grew since the last build, and how many taps the main job takes, beside the results of the build going out (#578).
   # It has the calling job's permissions, judges nothing and never fails the check.
   pages:
-    name: ${{ inputs.name }}'s pages, for whoever ships it
+    name: ${{ inputs.name }}, for whoever ships it
     needs: [phone, phone-again]
-    if: always() && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
+    if: always() && inputs.pages-only && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 10
+    timeout-minutes: 5
     steps:
       - *tooling
       - uses: actions/download-artifact@v4
-        with: { pattern: "feel-pages-${{ inputs.name }}-*", path: "${{ runner.temp }}/pages" }
+        with: { pattern: "feel-pages-${{ inputs.name }}--*", path: "${{ runner.temp }}/pages" }
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           MAIN: ${{ github.event.repository.default_branch }}
-          HERE: ${{ github.ref_name }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
           RUN_ID: ${{ github.run_id }}
         run: sh tooling/scripts/feel-pages-report.sh "$RUNNER_TEMP/pages" >> "$GITHUB_STEP_SUMMARY"
 

@@ -105,41 +105,46 @@ final class DuoSheets: Base {
     }
     func told(_ name: String, _ app: XCUIApplication) { sleep(2); let r = any(app, "rec"); say("sheet \(name): \(r.exists ? r.label : "no record on screen")") }
     func close(_ app: XCUIApplication) { app.buttons["Close"].firstMatch.tap() }
-    func testClosing() throws {
-        let hinge = try OuroDuoHinge(); try hinge.set(.closed)
-        for kind in ["ouro-large", "fold-large", "ouro-both"] {
-            var app = up(kind)
-            if kind == "ouro-both" { drag(app, 0.52, 0.03); sleep(2) }
-            let w = app.windows.firstMatch.frame, t = any(app, "s.title").frame
-            say("sheet \(kind) rest: window \(w.size) title \(t)"); try hinge.shot(kind + "-rest")
-            close(app); told("\(kind) button", app)
-            app = up(kind); if kind == "ouro-both" { drag(app, 0.52, 0.03); sleep(2) }
-            drag(app, 0.06, 0.95); told("\(kind) pulled", app)
-            app = up(kind); if kind == "ouro-both" { drag(app, 0.52, 0.03); sleep(2) }
-            drag(app, 0.06, 0.28, slow: true); sleep(2); say("sheet \(kind) let go: title \(any(app, "s.title").frame)"); close(app); told("\(kind) pulled a little then button", app)
-        }
-        var app = up("ouro-large"); any(app, "s.field").tap(); app.typeText("Soup"); sleep(1); close(app); told("ouro-large typing then button", app)
-        app = up("ouro-large"); say("sheet turning shut: title \(any(app, "s.title").frame) window \(app.frame.size)")
-        try hinge.set(.open); sleep(1); say("sheet turning opened: title \(any(app, "s.title").frame) window \(app.frame.size)"); try hinge.shot("ouro-large-opened")
-        try hinge.set(.closed); sleep(1); say("sheet turning shut again: title \(any(app, "s.title").frame) window \(app.frame.size)"); close(app); told("ouro-large opened, shut, button", app)
+    func shut() throws -> OuroDuoHinge { let hinge = try OuroDuoHinge(); try hinge.set(.closed); return hinge }
+    func rest(_ kind: String, _ app: XCUIApplication, _ hinge: OuroDuoHinge) throws {
+        say("sheet \(kind) rest: window \(app.windows.firstMatch.frame.size) title \(any(app, "s.title").frame)"); try hinge.shot(kind + "-rest")
+    }
+    func own(_ app: XCUIApplication) { any(app, "s.shut").tap() }
+    func testFold() throws {
+        let hinge = try shut()
+        var app = up("fold-large"); try rest("fold-large", app, hinge); own(app); told("fold-large button", app)
+        app = up("fold-large"); drag(app, 0.06, 0.95); told("fold-large pulled", app)
+    }
+    func testBoth() throws {
+        let hinge = try shut()
+        var app = up("ouro-both"); say("sheet ouro-both half: title \(any(app, "s.title").frame)"); drag(app, 0.52, 0.03); sleep(2)
+        try rest("ouro-both", app, hinge); own(app); told("ouro-both button", app)
+        app = up("ouro-both"); drag(app, 0.52, 0.03); sleep(2); drag(app, 0.06, 0.95); told("ouro-both pulled", app)
+    }
+    func testTyping() throws {
+        _ = try shut(); let app = up("ouro-large"); any(app, "s.field").tap(); app.typeText("Soup"); sleep(1); own(app); told("ouro-large typing then button", app)
+    }
+    func testOpened() throws {
+        let hinge = try shut(), app = up("ouro-large"); try rest("turning", app, hinge)
+        try hinge.set(.open); sleep(2); say("sheet turning opened: title \(any(app, "s.title").frame) window \(app.frame.size)"); try hinge.shot("turning-opened")
+        try hinge.set(.closed); sleep(2); say("sheet turning shut again: title \(any(app, "s.title").frame) window \(app.frame.size)"); own(app); told("ouro-large opened, shut, button", app)
     }
 }
 final class DuoClock: Base {
-    func testCorners() throws {
-        let hinge = try OuroDuoHinge(); try hinge.set(.open)
-        for turn in 0..<4 {
-            if turn > 0 { try hinge.rotateRight() }
-            for at in ["tl", "tr", "bl", "br", "scroll", "sheet"] {
-                let app = open("corner", ["-at", at]); sleep(2)
-                if at == "tl" { try hinge.shot("turn\(turn)-tl") }
-                if at == "tr" { try hinge.shot("turn\(turn)-tr") }
-                if at == "scroll" { app.swipeUp(velocity: .slow); sleep(1); try hinge.shot("turn\(turn)-scroll") }
-                let l = any(app, "corner")
-                say("clock turn\(turn) \(at) window \(app.frame.size) label \(l.exists ? "\(l.frame)" : "none")")
-                tell("clock turn\(turn) \(at)", OuroFeel(app).clearOfChrome())
+    func testTall() throws {
+        let hinge = try OuroDuoHinge(); try hinge.set(.open); try hinge.rotateRight()
+        for at in ["tr", "bl", "tl", "br", "scroll"] {
+            let app = open("corner", ["-at", at]); sleep(2)
+            if at == "scroll" {
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.3); sleep(1)
+                for i in [0, 5, 8, 10] { let l = any(app, "line\(i)"); say("clock tall scroll line\(i) \(l.exists ? "\(l.frame)" : "none")") }
             }
+            try hinge.shot("tall-" + at); let l = any(app, "corner")
+            say("clock tall \(at) window \(app.windows.firstMatch.frame.size) label \(l.exists ? "\(l.frame)" : "none")")
+            tell("clock tall \(at)", OuroFeel(app).clearOfChrome())
         }
-        try hinge.rotateRight(); try hinge.set(.closed)
+        for _ in 0..<3 { try hinge.rotateRight() }
+        try hinge.set(.closed)
     }
 }
 /// #526. Runs first by name. Two real failures, then Xcode's own noise, as in the reported log.

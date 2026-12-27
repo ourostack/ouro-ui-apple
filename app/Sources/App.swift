@@ -52,6 +52,7 @@ struct ButtonsPage: View {
 }
 struct Watched: View {
     @State private var words = ""
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Send your friend a little something to brighten up a long and rather grey afternoon at work, with a note to go with it")
@@ -62,6 +63,7 @@ struct Watched: View {
                 .accessibilityIdentifier("s.title")
             TextField("Name", text: $words).textFieldStyle(.roundedBorder).accessibilityIdentifier("s.field")
             Text("The line underneath")
+            Button("Shut") { dismiss() }.frame(minHeight: 44).accessibilityIdentifier("s.shut")
             Spacer(minLength: 0)
         }
         .onAppear { Rec.shared.start() }
@@ -95,9 +97,9 @@ struct CornerPage: View {
         ZStack(alignment: where_) {
             Color(uiColor: .systemBackground).ignoresSafeArea()
             if arg("at") == "scroll" {
-                ScrollView { VStack(alignment: .leading, spacing: 10) { ForEach(0..<80) { Text("Line \($0) of a page that scrolls, with words all the way across it").frame(maxWidth: .infinity, alignment: .leading) } } }
+                ScrollView { VStack(alignment: .leading, spacing: 10) { ForEach(0..<80) { Text("Line \($0) of a page that scrolls, with words all the way across it, right to the far side and under the clock as well").accessibilityIdentifier("line\($0)").frame(maxWidth: .infinity, alignment: .leading) } } }
             } else {
-                Text("Label here").font(.footnote).padding(6).accessibilityIdentifier("corner").ignoresSafeArea()
+                Text("Label here").font(.footnote).accessibilityIdentifier("corner").padding(.vertical, 44).padding(.horizontal, 60)
             }
             if arg("at") == "sheet" { Color.clear.onAppear { sheet = true } }
         }

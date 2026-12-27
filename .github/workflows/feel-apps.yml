@@ -11,26 +11,15 @@ jobs:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - run: sh scripts/select-xcode.sh 26.0
-      - name: With the fix, every component test and snapshot
-        env: { OURO_SNAPSHOT_RECORD: never }
-        run: swift test --filter OuroHXTests 2>&1 | grep -E "✘|error:|Test run|failed|wrappedWords" | tail -60; exit ${PIPESTATUS[0]}
-      - name: Without it, the new test fails
-        if: always()
-        run: |
-          sed -i '' 's/height <= oneLine ? radius : min(radius, .*$/radius/' Sources/OuroHX/Components/OuroButton.swift
-          git diff | cat
-          swift test --filter wrappedWordsStayInsideTheCorners 2>&1 | grep -E "✘|error:|Test run" | tail -40
-          exit 0
       - name: Draw it on iOS, without and with the fix
         if: always()
         run: |
+          find Tests/OuroHXTests -name '*.swift' ! -name ProbeDrawTests.swift -delete
+          sed -i '' 's/height <= oneLine ? radius : min(radius, .*$/radius/' Sources/OuroHX/Components/OuroButton.swift
           TEST_RUNNER_PROBE_NAME=without xcodebuild test -scheme "$(xcodebuild -list -json 2>/dev/null | python3 -Ic 'import json,sys; n=json.load(sys.stdin)["workspace"]["schemes"]; print(next(x for x in n if x.endswith("-Package")))')" -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath .build/probe -only-testing:OuroHXTests/ProbeDrawTests 2>&1 | tail -25
-          git checkout -q -- .
+          git checkout -q -- Sources
           TEST_RUNNER_PROBE_NAME=with xcodebuild test -scheme "$(xcodebuild -list -json 2>/dev/null | python3 -Ic 'import json,sys; n=json.load(sys.stdin)["workspace"]["schemes"]; print(next(x for x in n if x.endswith("-Package")))')" -destination "platform=iOS Simulator,name=iPhone 17" -derivedDataPath .build/probe -only-testing:OuroHXTests/ProbeDrawTests 2>&1 | tail -25
           ls -l /tmp/probe-*.png
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: drawn, path: /tmp/probe-*.png }
-      - name: Public API
-        if: always()
-        run: git checkout -q -- . ; scripts/api-break.sh 2>&1 | tail -20

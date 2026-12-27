@@ -156,6 +156,9 @@ def count(trees):
                 if e in holder:
                     continue  # the holder's own name already quotes it
                 emoji[e].add((text, "" if re.search(r"[^\W\d_]", text) else holder))
+    # The last look is the page's end, so what is still below the screen there is no more of the page: a book behind a card
+    # can give its place as lower than it is, in one run and not the next.
+    tall = min(tall, 1 + down / window[3])
     return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
 
 
@@ -348,6 +351,9 @@ def selftest():
     # An article under the app's own title scrolls with it, but for a rounded tenth of a point.
     article = [tree(page, scroll, row("Button", 100.3 - by, "Title"), "      WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 150.0 - by + 0.1 * (by > 0), "a start"), *([row("StaticText", 700.0, "an end")] if by else [])) for by in (0, 300.3)]
     assert count(article)["tall"] == 1.3, count(article)
+    # A card over a book that never scrolls is one screen, however low the book says its own page is.
+    low = count([tree(page, scroll, row("Button", 100.0, "Save"), row("StaticText", 860.0, "a chapter's last line"))])
+    assert low["tall"] == 1.0, low
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said

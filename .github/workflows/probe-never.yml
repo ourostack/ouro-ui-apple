@@ -1,0 +1,13 @@
+name: "Probe: keep a new iPhone's first-day jobs from starting"
+on: { push: { branches: [probe/never-start-first-day] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    strategy: { fail-fast: false, matrix: { include: [ { runner: macos-26, xcode: "26", device: "iPhone 17", n: 1 }, { runner: xcode-27, xcode: "27.1", device: "iPhone Duo", n: 1 }, { runner: xcode-27, xcode: "27.1", device: "iPhone Duo", n: 2 } ] } }
+    name: ${{ matrix.device }} ${{ matrix.n }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/select-xcode.sh ${{ matrix.xcode }}
+      - run: python3 -I scripts/probe-never.py "${{ matrix.device }}"

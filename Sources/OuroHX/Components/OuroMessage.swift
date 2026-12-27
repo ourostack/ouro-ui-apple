@@ -91,6 +91,8 @@ enum OuroMessageDelivery: Int, Sendable {
 
 /// Metrics every ``OuroMessage`` and ``OuroMessageList`` share, as data.
 public enum OuroMessageMetrics {
+    /// Where the keyboard focus goes when "Jump to latest" had it and goes, for UI tests.
+    public static let endIdentifier = "ouro.message-list.end"
     /// The widest a bubble or reply grows, as a share of the list's width.
     public static let widthFraction: CGFloat = 0.85
     /// The widest a line of a message grows, in points, so a wide window still reads in a comfortable measure.
@@ -564,6 +566,7 @@ public struct OuroMessageList<Content: View>: View {
                                 .focused($focus, equals: .end)
                                 .accessibilityElement()
                                 .accessibilityLabel(Text(label))
+                                .accessibilityIdentifier(OuroMessageMetrics.endIdentifier)
                         }
                     }
             }
@@ -633,16 +636,20 @@ public struct OuroMessageList<Content: View>: View {
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
         .modifier(OuroTitleStays())
-        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
+        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: !atEnd || handing)
         .task(id: handing) {
-            guard handing else { return }
+            // An app that moves the focus as it sends a message goes first: its move takes a moment to show here.
+            guard handing, (try? await Task.sleep(for: .seconds(0.03))) != nil, focus == .jump else { return }
             focus = .end
-            // The button goes once the focus has had time to move.
-            try? await Task.sleep(for: .seconds(0.1))
+            // If the focus never moves, let the button go all the same.
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
             handing = false
             if focus != .end { catches = false }
         }
-        .onChange(of: focus) { _, now in if now != .end, !handing { catches = false } }
+        .onChange(of: focus) { _, now in
+            if now != .jump { handing = false }
+            if now == nil { catches = false }
+        }
         .onChange(of: sent) { _, now in if now != nil { toEnd() } }
         .onChange(of: announcement) { _, text in
             if let text { OuroAnnounce.post(text, priority: .default) }

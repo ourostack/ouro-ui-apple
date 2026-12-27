@@ -2,7 +2,7 @@ name: Mac gallery presses
 # ActionPressTests on the gallery's macOS build: one generated button (core's OuroActions.swift, on the Actions page)
 # pressed by a click, by its shortcut, by Space once it has keyboard focus, and through the accessibility tree makes one
 # identical call, recorded as pointer, keyboard and assistive-technology (button.spec.json 1.1.0, #310). The iOS gallery
-# runs the same test in its UI shards (ci.yml). Keyboard navigation is a setting of the whole Mac, so this turns it on
+# runs the same test in its UI shards (ci.yml). JumpFocusTests checks where the focus goes when "Jump to latest" goes (#585). Keyboard navigation is a setting of the whole Mac, so this turns it on
 # only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
 #
 # Not a required check, so a path filter is fine here: a required job must skip with a job-level `if:` (AGENTS.md).
@@ -38,7 +38,7 @@ concurrency:
 
 jobs:
   presses:
-    name: One press three ways on the Mac gallery (free macos-26)
+    name: Presses and focus on the Mac gallery (free macos-26)
     runs-on: macos-26
     timeout-minutes: 30
     steps:

@@ -77,6 +77,8 @@ final class JumpFocusTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
         print("focus after the jump: \(focused(app))")
+        let end = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'ouro.message-list.end' AND hasKeyboardFocus == 1")).firstMatch
+        XCTAssertTrue(end.waitForExistence(timeout: 5), "the focus is not at the end of the messages but on \(focused(app))")
         app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: [])
         app.typeText("Next")
         XCTAssertEqual(box(app).value as? String, "Next", "Tab after the jump did not go on to the message box; the focus is on \(focused(app))")

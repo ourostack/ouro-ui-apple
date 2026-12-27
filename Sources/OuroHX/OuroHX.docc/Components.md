@@ -155,7 +155,8 @@ is instead of jumping. The defaults are the designed version; options are for th
 
 - **Buttons** are squircles at the theme's control radius, as web's are (18 points in Pearl; Cookbook's 9999 makes a
   squircle capsule, since the corner never exceeds half the height), 50 points tall at the medium size (34 drawn small, 56 large, each with at least a 44-point
-  target). `shape: .pill` makes a capsule, whose corners stop at 44 points when a label wraps onto several lines. Outlines
+  target). `shape: .pill` makes a capsule in any theme. When a label wraps onto several lines, its corners stop
+  where they would cut into the words: 26 points on a plain button, 35 small, 44 medium and 49 large (44 on a pill). Outlines
   are drawn in their tone at 50%, secondary's in the page's foreground at 25% (two points of the full tone under
   Increase Contrast), and an icon sits on the label's first line. A plain button's words sit on the layout margin,
   its target still 44 points. A press answers on touch-down: it shrinks to 97% and springs back on a critically damped

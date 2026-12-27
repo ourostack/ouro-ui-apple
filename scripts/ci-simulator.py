@@ -27,10 +27,12 @@ everything a new iPhone does on its first day (FIRST_BOOT_JOBS). They overload t
 leaves a test's launch, key press or screenshot unanswered for 30 s, and the shard fails (#502). Three gallery tests took
 194 to 227 s with every job, 108 to 217 s without the push daemon and 128 to 134 s without any of them, at half the load
 (runs 51828604566 and 51828677185, three each). An app's launch took 12 to 43 s with every job and 1 to 2 s without them
-(run 51868749067, two runners). Removing them all took 11 to 101 s. Apps' own workflows (duo-tour.yml,
-feel-phones.yml) lose only the push daemon: an app may need the others, for its widgets or for Siri.
+(run 51868749067, two runners). Removing them all took 11 to 101 s. An app's Duo tour loses them too, except those it
+names in OURO_KEEP_JOBS (duo-tour.yml's keep-jobs), for its widgets or for Siri. With only the push daemon gone, the whole
+Mac froze 2 to 7 times in each of six gallery Duo jobs, for up to 71 s; without the rest it didn't freeze (runs
+52056107560 and 52056142695). Its phones' Feel tests (feel-phones.yml) lose only the push daemon.
 Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, and an
-iPad has a fourth device type to try, so 1020 s. Removing the jobs has taken 248 s at most (scripts/two-phones.py
+iPad has a fourth device type to try, so 1020 s. Removing the jobs has taken 263 s at most (scripts/two-phones.py
 uses it too), so the step limit is 24 minutes.
 """
 import contextlib
@@ -272,7 +274,8 @@ def describe(code, limit):
 def booted(udid, first_boot_jobs_too):
     print(f"{udid} booted", flush=True)
     if alone_on_this_mac():
-        quiet(udid, udid, [PUSH_DAEMON, *(FIRST_BOOT_JOBS if first_boot_jobs_too else [])])
+        keep = os.environ.get("OURO_KEEP_JOBS", "").split()
+        quiet(udid, udid, [job for job in [PUSH_DAEMON, *(FIRST_BOOT_JOBS if first_boot_jobs_too else [])] if job not in keep])
     return 0
 
 
@@ -354,9 +357,16 @@ def check_quiet():
             with contextlib.redirect_stdout(io.StringIO()):
                 assert main(["wait", "any"]) == main(["wait", "any", "240", "--no-first-boot-jobs"]) == main(["quiet", "b"]) == 0
             assert did == [("a", [PUSH_DAEMON]), ("a", [PUSH_DAEMON, *FIRST_BOOT_JOBS]), ("b", [PUSH_DAEMON])], "someone's own Mac keeps its simulators whole"
+        did.clear()
+        os.environ["OURO_KEEP_JOBS"] = "com.apple.chronod\n"
+        globals().update(alone_on_this_mac=lambda: True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            main(["wait", "any", "240", "--no-first-boot-jobs"])
+        assert did == [("a", [PUSH_DAEMON, *(job for job in FIRST_BOOT_JOBS if job != "com.apple.chronod")])], "an app keeps the job it names"
     finally:
         globals().update(was)
         del os.environ["UDID"]
+        os.environ.pop("OURO_KEEP_JOBS", None)
 
 
 def check_end():

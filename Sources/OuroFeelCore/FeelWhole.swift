@@ -22,7 +22,7 @@ public enum FeelWhole {
         var findings: [FeelFinding] = []
         for (word, label) in shown where !dotted(label) {
             let cut = lines.first { line in
-                word.frame.insetBy(dx: -2, dy: -2).contains(CGPoint(x: line.frame.midX, y: line.frame.midY))
+                inside(line, word)
                     && line.text.trimmingSuffix(while: \.isWhitespace).hasEllipsis && !halfScrolled(line.frame, of: word)
             }
             if let cut {
@@ -32,6 +32,12 @@ public enum FeelWhole {
         }
         if shown.isEmpty { findings.append(.couldNotCheck("no words were on screen in \(pose)")) }
         if !shown.isEmpty && lines.isEmpty { findings.append(.couldNotCheck("no words could be read off the picture of the screen in \(pose)")) }
+        // An app whose screen was never drawn still tells accessibility its words, and the clock can still be read (#530).
+        // One or two words can go unread on a good screen; none of three or more means the picture isn't of them.
+        if shown.count > 2, !lines.isEmpty, !shown.contains(where: { word, _ in lines.contains { inside($0, word) } }) {
+            findings.append(.couldNotCheck("none of the \(shown.count) pieces of text could be read off the picture of the screen in \(pose), only "
+                + lines.prefix(3).map { "\"\($0.text)\"" }.joined(separator: ", ") + ", so the app may not have been drawn"))
+        }
         return FeelResult.judged(check: FeelCheck.wordsAreWhole.name,
                                  passing: "all \(shown.count) pieces of text are whole in \(pose)",
                                  failing: { "\($0 == 1 ? "1 piece of text is" : "\($0) pieces of text are") cut short in \(pose)" },
@@ -47,6 +53,10 @@ public enum FeelWhole {
                                  failing: { _ in "words cut short in \(failed) of \(results.count) poses" },
                                  measures: ["poses": Double(results.count)],
                                  findings: results.flatMap(\.findings), environment: results.first?.environment)
+    }
+
+    private static func inside(_ line: FeelReadLine, _ word: FeelElement) -> Bool {
+        word.frame.insetBy(dx: -2, dy: -2).contains(CGPoint(x: line.frame.midX, y: line.frame.midY))
     }
 
     /// Whether `line` lies at an edge of the list that `word` runs on past.

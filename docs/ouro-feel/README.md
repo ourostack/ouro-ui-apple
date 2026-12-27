@@ -759,6 +759,8 @@ feel.expect(feel.wordsAreWhole())
 ```
 
 From the same report. The fixture's `whole` page holds a long name to one line in its bug build (`testWordsAreWhole`).
+When three or more pieces of text are on screen and none can be read off the picture, the check says "could not check": the
+app may never have been drawn ([#530](https://github.com/ourostack/ouro-ui-apple/issues/530)).
 
 ### Rows keep one rhythm
 

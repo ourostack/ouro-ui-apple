@@ -389,6 +389,19 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!check(pastTheEnd, lineAt: 704, in: nil).passed, "nothing scrolls")
     }
 
+    /// Drift Remote run 51897127752: a black screen passed, because the carrier's name and the clock could be read off it (#530).
+    @Test func aScreenThatWasNeverDrawnNeverPasses() {
+        let words = (0..<5).map { FeelElement(key: "word \($0)", type: "text", frame: CGRect(x: 20, y: 100 + 40 * CGFloat($0), width: 120, height: 22)) }
+        func check(_ lines: [FeelReadLine], count: Int = 5) -> FeelResult {
+            FeelWhole.check(Array(words.prefix(count)), labels: Array(repeating: "Ethan", count: count), lines: lines, window: phone, pose: "p")
+        }
+        let black = check(read("Carrier", y: 4) + read("9:41", y: 4))
+        #expect(!black.passed)
+        #expect(black.detections.isEmpty, "it is not the app cutting its words")
+        #expect(check(read("9:41", y: 4) + read("Ethan")).passed, "one of its words was read, so it was drawn")
+        #expect(check(read("9:41", y: 4), count: 2).passed, "a word or two can go unread")
+    }
+
     @Test func anUnreadPictureNeverPasses() {
         let result = FeelWhole.check([name], labels: ["Ethan"], lines: [], window: phone, pose: "p")
         #expect(!result.passed)

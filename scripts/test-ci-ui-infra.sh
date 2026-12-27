@@ -33,6 +33,12 @@ check "only screenshot timeouts (#43)" retry \
   "<unknown>:0: error: -[G testA] : Failed to get screenshot: Timed out while requesting screenshot"
 check "only an unanswered read of the screen" retry \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Timed out while evaluating UI query."
+R="/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: could not check: reading the screen failed:"
+check "Ouro Feel couldn't read the screen (#549)" retry "$R Error Domain=X Code=1 \"Timed out while evaluating UI query.\"" "  - no buttons were on screen (not checked)"
+check "Ouro Feel's read of an app that hung" fail "$R Unable to perform work on main run loop, process main thread busy for 30.0s"
+check "Ouro Feel's lost read next to a fault it found" fail "$R Timed out while evaluating UI query." "$E"
+check "a fault Ouro Feel found on a screen it then couldn't read" fail \
+  "/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: 1 target is too small" "  - reading the screen failed: Timed out while evaluating UI query. (not checked)"
 check "a read of an app that hung (#393)" fail \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Unable to perform work on main run loop, process main thread busy for 30.0s"
 check "an unanswered read of the screen next to a real assertion" fail \
@@ -202,7 +208,7 @@ phone() {
   what="$1"; want="$2"; echo "$3" > "$work/exit1"; printf '%b' "$4" > "$work/go1"; echo "$5" > "$work/exit2"; printf '%b' "$6" > "$work/go2"
   echo 0 > "$work/goes"; : > "$work/env"; rm -rf "$work/feel"
   if (cd "$work" && PATH="$work/bin:$PATH" RUNNER_TEMP="$work" PRODUCTS="$work/products" ONLY_TESTING="" APP_NAME=App UDID=U OURO_SIM_DEVICE=Phone \
-    OURO_REQUEUED=0 OURO_QUIET_WATCH_NAP=1 GITHUB_ENV="$work/env" GITHUB_STEP_SUMMARY=/dev/null bash step.sh > "$work/said" 2>&1); then
+    OURO_REQUEUED="${requeued:-0}" FEEL_SECONDS="${seconds:-2220}" OURO_QUIET_WATCH_NAP=1 GITHUB_ENV="$work/env" GITHUB_STEP_SUMMARY=/dev/null bash step.sh > "$work/said" 2>&1); then
     if grep -q OURO_BROKEN_RUNNER=1 "$work/env"; then got=fresh; else got=pass; fi
   else got=fail; fi
   if [ "$got" = "$want" ]; then echo "ok: $what"; else echo "FAIL: $what (wanted $want, got $got)"; cat "$work/said"; failures=$((failures + 1)); fi
@@ -212,5 +218,21 @@ lost="${six}Lost connection to testmanagerd\nExecuted 7 tests, with 1 failure\n"
 phone "six pass, the seventh loses the simulator, and the second go runs nothing (#393)" fresh 65 "$lost" 0 "Executed 0 tests, with 0 failures\n"
 phone "the same, and the seventh passes on the second go" pass 65 "$lost" 0 "Executed 1 test, with 0 failures\n"
 phone "the same, and the seventh finds jank on the second go" fail 65 "$lost" 65 "$E\nExecuted 1 test, with 1 failure\n"
+# Poopalz run 52029858320 (#558): two of ten tests stalled for 448 and 346 s, and 343 s were left of the step.
+stalled="${six}$(for t in "testA 448" "testB 346"; do set -- $t; printf "%s" "<unknown>:0: error: -[U.Feel $1] : Failed to get matching snapshots: Timed out while evaluating UI query.\nTest Case '-[U.Feel $1]' failed ($2.5 seconds).\n"; done)Executed 8 tests, with 2 failures\n"
+cut="ci-quiet-watch: xcodebuild was still running after 343 s; stopped it (#164, #199)\n"
+goes() { if [ "$(cat "$work/goes")" = "$1" ]; then echo "ok: $2"; else echo "FAIL: $2 ($(cat "$work/goes") goes)"; failures=$((failures + 1)); fi; }
+seconds=343; phone "two tests stall, with too little time for a second go (#558)" fresh 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
+goes 1 "it asks for the fresh runner at once"
+if grep -q 'Feel/testA.*Timed out while evaluating UI query' "$work/stalls/1.md"; then echo "ok: the stall is kept for the app's issue"
+else echo "FAIL: the stall is kept for the app's issue"; cat "$work/stalls/1.md"; failures=$((failures + 1)); fi
+requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"; requeued=0
+phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
+phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
+goes 2 "it runs them again on the same runner"
+phone "the second go runs out of time" fresh 65 "$stalled" 124 "Executed 1 test, with 0 failures\n$cut"
+phone "the second go finds jank, then runs out of time" fail 65 "$stalled" 124 "$E\nExecuted 1 test, with 1 failure\n$cut"
+phone "the first go runs out of time" fresh 124 "${six}Executed 6 tests, with 0 failures\n$cut" 0 ""
+goes 1 "it gets no second go on the same runner"
 phone "a selector that matches nothing" fail 0 "Executed 0 tests, with 0 failures\n" 0 ""
 test "$failures" -eq 0

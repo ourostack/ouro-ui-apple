@@ -19,6 +19,11 @@ the review which device or simulator you used, cold or warm, and which observati
       "restraint is important, this is meant to be an app folks can grok immediately." For everything else on it, ask:
       **what would somebody new lose if this weren't here?** If the answer is nothing, or nothing yet, leave it out or put it
       where they will look for it.
+- [ ] You have counted the taps from opening the app to finishing its main job, and questioned every screen on the way that
+      can be passed with nothing changed on it. Ari, 2026-12-26: "we want to minimize clicks, no?" Ask: **what would most
+      people change here?** If nothing, put what it shows on the screen before and let that screen's button finish. A
+      screen that needs a real choice, or shows a cost or a loss before it's final, is worth its tap. The rule is core's
+      [as few taps as the job needs](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/fewest-taps.md).
 - [ ] Each symbol means one thing in the whole app, and a control does what it says when you press it.
 
 ## Before you start
@@ -106,6 +111,15 @@ much, because no number we tried can tell (2026-12-25, Poopalz's busy screens ag
 
 What it can't see: a control an app draws by hand reads as one thing, however many choices it holds, and an emoji drawn as a
 picture reads as none. The counts have yet to find something nobody had already listed. When they do, add it here.
+
+- [ ] You know how many taps the main job takes now and took in the last release, and your answer to each page a reader said
+      people only tap through is in the pull request: what you moved, or why it stays.
+
+The same report counts them, from the steps the Feel test saved with `feel.savePage("Main job 1: …")`: the screen the app opens on, before
+any tap, then one after each tap.
+With `--read`, three fresh models see those steps in order and name the pages people would only tap through. The builder
+decides; it blocks nothing. A count can't pick the page out: a payment page and a pointless page both let you straight
+through.
 
 ## Surprise and delight
 

@@ -56,6 +56,10 @@ An app also saves its pages once per build, so the builder can see what grew sin
 goes through every tab, each from its top to its end, and `feel.savePage("Send sheet")` saves a screen that is on no tab.
 An app with a first run launches as somebody new and saves each step of it too, as `feel.savePage("First run 1: Pick a name")`
 and so on: that is where a newcomer starts, and the report says so when no page is named that way.
+It also does the thing most people open the app for, the way most people do it, and saves the screen it opens on before
+any tap, as `feel.savePage("Main job 1: The wheel")`, then one after each tap, as `feel.savePage("Main job 2: Sent")` and so on. The report counts those taps and,
+with `--read`, asks which of the pages people only tap through; it says so when none are saved. Save a page of the job
+that is on no tab under its own name as well, because the readers who say what gets in a newcomer's way don't see the job's steps.
 It fails when a page can't be opened or read to its end, and judges nothing else. Then
 `python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no

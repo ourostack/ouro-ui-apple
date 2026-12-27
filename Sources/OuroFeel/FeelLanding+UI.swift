@@ -150,7 +150,7 @@ extension OuroFeel {
                                                            .textField, .secureTextField, .searchField, .textView]
 
     func targets(ignoring: Set<String>) -> (window: CGRect, targets: [FeelElement]) {
-        guard let root = try? app.snapshot() else { return (.zero, []) }
+        guard let root = readScreen() else { return (.zero, []) }
         let window = Self.mainWindow(root)
         let keyboardTop = Self.keyboardTop(root)
         var found: [FeelElement] = []

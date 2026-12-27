@@ -13,11 +13,15 @@ mkdir "$work/kept"; echo "Test Case started" > "$work/test.log"
 KEPT="$work/kept" OURO_RECORD_UPLOADER="$work/uploader.js" OURO_RECORD_BEAT=0.5 OURO_RECORD_SEND=2 \
   node "$here/ci-mac-record.mjs" "$work/record" mac "$work/test.log" "$work/not-there.log" &
 pid=$!
-sleep 5; kill -STOP "$pid"; sleep 4; kill -CONT "$pid"; sleep 4; kill -KILL "$pid"; wait "$pid" 2>/dev/null
+# Wait for each thing to happen, not for a set time: on a slow runner Node alone took 12 s to start (#575).
+soon() { tries=0; until "$@" 2>/dev/null; do tries=$((tries + 1)); [ "$tries" -lt 300 ] || return 1; sleep 0.2; done; }
+gap() { grep -qE "GAP: clock ([4-9]|[0-9]{2,}) s" "$work/record/mac.log"; }
+sent_three() { [ "$(wc -l < "$work/kept/order")" -ge 3 ]; }
+soon sent_three; kill -STOP "$pid"; sleep 5; kill -CONT "$pid"; soon gap; kill -KILL "$pid"; wait "$pid" 2>/dev/null
 failures=0
 check() { what="$1"; shift; if "$@"; then echo "ok: $what"; else echo "FAIL: $what"; failures=$((failures + 1)); fi; }
 check "it goes out in turns under two names" sh -c '[ "$(head -3 "$1" | tr "\n" " ")" = "mac-a mac-b mac-a " ]' _ "$work/kept/order"
 check "the test log goes with it" grep -q "Test Case started" "$work/kept/mac-b/test.log"
 check "it says how the Mac is doing" grep -qE "load [0-9.]+ .*free [0-9]+ MB" "$work/kept/mac-b/mac.log"
-check "a pause shows as a gap" grep -qE "GAP: clock [4-9] s" "$work/record/mac.log"
+check "a pause shows as a gap" gap
 [ "$failures" = 0 ] || { cat "$work/record/mac.log"; exit 1; }

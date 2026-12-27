@@ -1,4 +1,5 @@
 import OuroFeel
+import OuroFeelCore
 import OuroHX
 import OuroHXTesting
 import XCTest
@@ -56,6 +57,23 @@ final class FoldPostureTests: XCTestCase {
 
     private func sheet(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+    }
+
+    func testProbeWhereTheClockIs() throws {
+        try hinge.set(.open)
+        try hinge.rotateRight()
+        sleep(2)
+        for page in ["items", "forms", "buttons", "chat", "textfields", "navigation", "display", "choices", "sheet"] {
+            let app = launch(page, page == "sheet" ? ["-open", "1"] : [])
+            for off in [true, false] {
+                FeelClear.probeOff = off
+                print("[clock] \(page) \(off ? "WITHOUT" : "WITH") \(OuroFeel(app).clearOfChrome().text)")
+                if off == false { print("[clock] \(page) status: \(OuroFeel(app).clockStaysReadable().text)") }
+            }
+            try hinge.shot("tall-" + page)
+            app.terminate()
+        }
+        for _ in 0..<3 { try hinge.rotateRight() }
     }
 
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.

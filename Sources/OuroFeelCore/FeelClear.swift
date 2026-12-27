@@ -159,7 +159,9 @@ public enum FeelClear {
     /// The clock, battery and signal where they are drawn. iOS draws them at the top whichever way the device is held, and
     /// SpringBoard can report them half a turn round: on an iPhone Duo open and taller than wide, at the bottom left while
     /// they are drawn at the top right (iOS 27.1, run 52054478938). Parts in the window's lower half are turned back.
+    nonisolated(unsafe) public static var probeOff = false
     public static func rightWayUp(_ parts: [CGRect], in window: CGRect) -> [CGRect] {
+        if probeOff { return parts }
         guard parts.reduce(CGRect.null, { $0.union($1) }).midY > window.midY else { return parts }
         return parts.map { CGRect(x: window.minX + window.maxX - $0.maxX, y: window.minY + window.maxY - $0.maxY, width: $0.width, height: $0.height) }
     }

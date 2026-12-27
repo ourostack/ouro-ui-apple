@@ -1,0 +1,36 @@
+name: "Probe: does a fitted sheet show its whole field? (throwaway)"
+on:
+  push:
+    branches: [probe/fitted-sheet]
+permissions: { contents: read }
+jobs:
+  duo:
+    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
+    with:
+      name: Fitted sheet
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testAShutDuosFittedSheetShowsItsWholeField
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+  phone:
+    strategy: { fail-fast: false, matrix: { runner: [macos-26, xcode-27] } }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/install-xcodegen.sh
+      - run: |
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          xcodebuild -version
+          udid="$(xcrun simctl list devices available | grep -E '^ +iPhone 1[78]( Pro)? \(' | tail -1 | grep -oE '[0-9A-F-]{36}')"
+          xcrun simctl list devices | grep "$udid"
+          xcrun simctl boot "$udid" || exit 1
+          trap 'xcrun simctl shutdown "$udid" || true' EXIT
+          xcrun simctl bootstatus "$udid" -b
+          xcodebuild test -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination "id=$udid" -derivedDataPath .build/dd \
+            -only-testing:OuroHXGalleryUITests/ComponentClaimTests/testAFittedSheetShowsItsWholeContent CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "fitted-sheet|error:|Test Case|TEST|Executed"
+          exit ${PIPESTATUS[0]}

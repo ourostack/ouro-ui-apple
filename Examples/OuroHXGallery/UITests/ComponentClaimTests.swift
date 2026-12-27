@@ -542,6 +542,7 @@ extension XCTestCase {
         let views = app.scrollViews.containing(.any, identifier: "sheet.name").allElementsBoundByIndex.map(\.frame)
         guard let content = views.min(by: { $0.height < $1.height }) else { return XCTFail("\(when): the field is in no scroll view", line: line) }
         print("[fitted-sheet] \(when): field \(field.frame), scroll views \(views), action \(app.buttons["Create cookbook"].firstMatch.frame), window \(app.windows.firstMatch.frame)")
+        print("[fitted-sheet] \(when): \(app.staticTexts["probe.fit"].firstMatch.label)")
         XCTAssertLessThanOrEqual(field.frame.maxY, content.maxY + 0.5, "\(when): the field (\(field.frame)) is cut at the bottom of the sheet's content (\(content))", line: line)
     }
 }

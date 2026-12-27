@@ -536,6 +536,10 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             room = now
             if now.bottom <= OuroSheetMetrics.keyboardInset { restingBottom = now.bottom }
         }
+        .overlay(alignment: .top) {
+            Text("fit header \(header) body \(bodyHeight) footer \(footerHeight) fitted \(fittedHeight) container \(room.container) top \(room.top) bottom \(room.bottom) shown \(shown)")
+                .font(.system(size: 3)).lineLimit(1).fixedSize().allowsHitTesting(false).accessibilityIdentifier("probe.fit")
+        }
         .background {
             OuroSheetKeyboardEdge { cover in
                 keyboardCover = cover

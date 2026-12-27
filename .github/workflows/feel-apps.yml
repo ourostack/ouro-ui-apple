@@ -1,0 +1,27 @@
+name: "Probe: Spoonjoy's Reins tool with #567 (throwaway)"
+on:
+  push: { branches: ["probe/spoonjoy-reins"] }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: spoonjoy/spoonjoy-apple, path: spoonjoy }
+      - run: sh scripts/select-xcode.sh 26.0
+      - working-directory: spoonjoy
+        run: |
+          sed -i '' 's/revision: "[0-9a-f]\{40\}")/revision: "4546b07d12331611b68a3c37fbbb1a24886619f7")/' Package.swift
+          grep -n "4546b07d12331611b68a3c37fbbb1a24886619f7" Package.swift
+          rm -f Package.resolved
+          swift build --product spoonjoy-reins 2>&1 | tail -15
+          bin="$(swift build --show-bin-path)"
+          "$bin/spoonjoy-reins" --help
+          mkdir -p "$RUNNER_TEMP/out" && cp "$bin/spoonjoy-reins" "$RUNNER_TEMP/out/" && cp -R "$bin"/*.bundle "$RUNNER_TEMP/out/" || true
+          du -sh "$RUNNER_TEMP/out"
+          tar -czf "$RUNNER_TEMP/spoonjoy-reins.tgz" -C "$RUNNER_TEMP/out" .
+      - uses: actions/upload-artifact@v4
+        with: { name: spoonjoy-reins, path: "${{ runner.temp }}/spoonjoy-reins.tgz" }

@@ -1361,5 +1361,5 @@ unverified on macOS.
 ## Proof
 
 `Examples/OuroFeelFixture` has a page for each check with a known bug behind `-bug 1`. Its UI tests
-(`FeelCatchesTests`) prove each check fails on the bug and passes without it; CI runs them on every push to `main` and
-every release (the required "Ouro Feel catches every genre's bug").
+(`FeelCatchesTests`) prove each check fails on the bug and passes without it; CI runs them on `main`,
+unless the same inputs passed there or on a branch in the last 24 hours (the required "Ouro Feel catches every genre's bug").

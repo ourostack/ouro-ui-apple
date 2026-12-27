@@ -93,7 +93,7 @@ extension OuroFeel {
         guard let root = readScreen() else { return "" }
         var parts: [String] = []
         func walk(_ node: any XCUIElementSnapshot) {
-            guard node.elementType != .keyboard else { return }  // The keyboard is not the screen.
+            guard !Self.isKeyboardWindow(node) else { return }  // The keyboard is not the screen.
             // Nor is the tab bar, which every tab's screens share, and whose buttons the system renames (from "Kitchen"
             // to its image's "house") once a page has been pushed. A tab switch is told by ``selectedTab()``.
             guard node.elementType != .tabBar else { return }
@@ -196,7 +196,7 @@ extension OuroFeel {
         let keyboardTop = Self.keyboardTop(root)
         var keys: [String] = []
         func walk(_ node: any XCUIElementSnapshot, switcher: Bool) {
-            guard node.elementType != .keyboard, !Self.isSystemKeyboardKey(node, keyboardTop: keyboardTop) else { return }
+            guard !Self.isKeyboardWindow(node), !Self.isSystemKeyboardKey(node, keyboardTop: keyboardTop) else { return }
             let key = Self.key(node)
             // Never the screen's own way back (following it would walk backwards), and never a control that switches
             // what this screen shows (a tab, a segment, a menu), which is not a new screen to find a way back from.
@@ -210,6 +210,19 @@ extension OuroFeel {
         }
         walk(root, switcher: false)
         return keys
+    }
+
+    /// The system keyboard, or the tip about sliding to type that iOS shows over it once on a new device. While the tip is
+    /// up, the snapshot has no keyboard under it.
+    static func isKeyboard(_ node: any XCUIElementSnapshot) -> Bool {
+        node.elementType == .keyboard || node.identifier == "UIContinuousPathIntroductionView"
+    }
+
+    /// The keyboard, or the window iOS gives it, which also holds its suggestions, Emoji and Dictate. Those come and go,
+    /// and change as you type, on a page that stays the same (#270).
+    static func isKeyboardWindow(_ node: any XCUIElementSnapshot) -> Bool {
+        func holdsKeyboard(_ node: any XCUIElementSnapshot) -> Bool { isKeyboard(node) || node.children.contains(where: holdsKeyboard) }
+        return isKeyboard(node) || (node.elementType == .window && holdsKeyboard(node))
     }
 
     /// The top of the system keyboard on screen, if one is up.
@@ -521,7 +534,7 @@ extension OuroFeel {
         var all = Set<String>(), chrome = Set<String>(), content = Set<String>()
         func walk(_ node: any XCUIElementSnapshot, inChrome: Bool) {
             // A keyboard that a text field brought up floats over rows, but it is no overlay to dismiss.
-            guard node.elementType != .keyboard else { return }
+            guard !Self.isKeyboardWindow(node) else { return }
             let isChrome = inChrome || [.tabBar, .navigationBar, .toolbar].contains(node.elementType)
             let key = Self.key(node)
             if !key.isEmpty {

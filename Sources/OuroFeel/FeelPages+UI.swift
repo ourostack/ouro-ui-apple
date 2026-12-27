@@ -14,9 +14,10 @@ extension OuroFeel {
     public func savePages() -> FeelResult {
         Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
-        // One button, not selected, is what the tabs shrink into while a Search tab is open, so the others would go unsaved.
-        if bar.waitForExistence(timeout: timeout), bar.buttons.count == 1, selectedTab() == nil {
-            bringBackTheTabs(2)
+        // Tabs shrink into one, with Search beside it if there is one, as a page scrolls or while a Search tab is open, and the
+        // others would go unsaved. A tap on it brings them back, and does no harm in an app with two tabs.
+        if bar.waitForExistence(timeout: timeout), bar.buttons.count <= 2 {
+            if let open = selectedTab() { bar.buttons.element(boundBy: open.index).tap() } else { bringBackTheTabs(2) }
             _ = settled { bar.buttons.allElementsBoundByIndex.map(\.label).joined(separator: "\n") }
         }
         let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
@@ -77,7 +78,8 @@ extension OuroFeel {
             let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
             start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        let top = whereItSettles()
+        func tabs() -> Int { app.tabBars.firstMatch.buttons.count }
+        let top = whereItSettles(), topTabs = tabs()
         var place = top, looks = 0, atEnd = false, room = true
         while !atEnd, looks < 40 {
             attach(name, looks)
@@ -88,8 +90,9 @@ extension OuroFeel {
             atEnd = FeelPageScroll.isSame(now, place)
             place = now
         }
-        // No further than the top: one more drag down closes a sheet.
-        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) { drag(from: 0.3, to: 0.85); place = whereItSettles() }
+        // No further than the top: one more drag down closes a sheet. Tabs that shrank are brought back even when the page
+        // never moved, or savePages() would take the ones left for all of them.
+        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) || tabs() < topTabs { drag(from: 0.3, to: 0.85); place = whereItSettles() }
         guard room else { return saved(1, [.couldNotCheck("the keyboard leaves too little of \(name) to scroll it, so its end was not read")]) }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
     }
@@ -117,12 +120,7 @@ extension OuroFeel {
         return FeelPageScroll.place(reads)
     }
 
-    /// Where everything with a name is, without what it says: a time that ticks is not a page that scrolls.
-    private func whereThingsAre() -> String {
-        app.debugDescription.split(separator: "\n").filter { $0.contains(", label: '") }
-            .compactMap { line in line.firstRange(of: "{{").flatMap { open in line.firstRange(of: "}}").map { String(line[open.lowerBound..<$0.lowerBound]) } } }
-            .joined(separator: "\n")
-    }
+    private func whereThingsAre() -> String { FeelPageScroll.things(app.debugDescription) }
 
     private func attach(_ name: String, _ look: Int) {
         let tree = XCTAttachment(string: app.debugDescription), picture = XCTAttachment(screenshot: app.screenshot())

@@ -1333,6 +1333,22 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Found 1, read to the end"].exists, "it read Search to its end")
     }
 
+    /// Each drag on a page at its end shrank the tabs or brought them back, so Spoonjoy's pages never ended (#578). A page
+    /// saved on its own leaves every tab there, for savePages() to count.
+    func testSavingPagesEndsUnderATabBarThatShrinks() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("a tab bar shrinks from iOS 26") }
+        let (app, feel) = launch("shrinking-tabs", bug: false)
+        feel.expect(feel.savePage("Short on its own"))
+        XCTAssertEqual(app.tabBars.buttons.count, 3, "it left the tabs shrunk")
+        XCTAssertEqual(feel.expect(feel.savePages()).measures["pages"], 3)
+        app.tabBars.buttons["Long"].tap()
+        XCTAssertTrue(app.staticTexts["Long 1, read to the end"].waitForExistence(timeout: 5), "it read the long page to its end")
+        app.swipeUp()
+        expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: app.tabBars.buttons)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(feel.expect(feel.savePages()).measures["pages"], 3, "it counted the tabs while they were shrunk")
+    }
+
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).
     func testSavingASheetLeavesItOpen() {
         let (app, feel) = launch("viewport", bug: false)

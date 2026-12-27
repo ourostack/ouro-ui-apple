@@ -63,14 +63,15 @@ extension View {
 /// OuroButton("Done") { close() }
 /// ```
 public struct OuroFoldSheetClose: Sendable {
-    let action: @MainActor @Sendable () -> Void
+    /// The sheet itself, not a closure: a new closure each time the sheet is built can read as a change (#598).
+    let sheet: OuroBookSheetItem?
 
-    @MainActor public func callAsFunction() { action() }
+    @MainActor public func callAsFunction() { sheet?.close() }
 }
 
 extension EnvironmentValues {
     /// Closes the fold sheet this view is in; see ``OuroFoldSheetClose``.
-    @Entry public var ouroFoldSheetClose = OuroFoldSheetClose(action: {})
+    @Entry public var ouroFoldSheetClose = OuroFoldSheetClose(sheet: nil)
 }
 
 private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
@@ -94,11 +95,8 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         guard isPresented, onBookPage else { return }
         let item = bookSheet
         let scope = self.scope
-        let presented = $isPresented
-        let close: @MainActor @Sendable () -> Void = { presented.wrappedValue = false }
-        item.close = close
         item.make = { page in
-            AnyView(OuroFoldSheetCard(page: page, surface: surface, closeLabel: closeLabel, close: close, content: sheetContent)
+            AnyView(OuroFoldSheetCard(page: page, surface: surface, closeLabel: closeLabel, sheet: item, content: sheetContent)
                 .environment(\.ouroKeptScope, scope)
                 .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
@@ -114,10 +112,11 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let _ = refreshBookSheet()
-        let onBookPage = self.onBookPage
         let presented = $isPresented
         let bookSheet = self.bookSheet
+        let _ = bookSheet.close = { presented.wrappedValue = false }
+        let _ = refreshBookSheet()
+        let onBookPage = self.onBookPage
         let _ = bookSheet.onPage = onBookPage
         content
             .ouroKeepsSurroundings(for: bookSheet)
@@ -136,7 +135,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false } }),
                    onDismiss: { if !isPresented { onDismiss?() } }) {
                 sheetContent()
-                    .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: { presented.wrappedValue = false }))
+                    .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: bookSheet))
                     .environment(\.ouroKeptScope, scope)
                     .ouroSystemSheet(bookSheet)
             }
@@ -149,11 +148,13 @@ private struct OuroFoldSheetCard<Content: View>: View {
     let page: CGFloat
     let surface: Color?
     let closeLabel: String?
-    let close: @MainActor @Sendable () -> Void
+    let sheet: OuroBookSheetItem
     let content: () -> Content
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+
+    private func close() { sheet.close() }
 
     var body: some View {
         let palette = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
@@ -180,7 +181,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
                 .padding(.top, 8)
             }
             content()
-                .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(action: close))
+                .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: sheet))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Read before Close, which is drawn above it, as in `.ouroSheet`. As one group: a scroll view in the
                 // content takes no order of its own, so it would be read after Close.

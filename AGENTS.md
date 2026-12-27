@@ -72,6 +72,10 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 
 ## Working here
 
+- **Shut down a simulator you boot, however your script ends.** If a script of yours boots one on a Mac, run it with bash and
+  put these two lines in it, where `$udid` is the simulator's ID: `xcrun simctl boot "$udid" || exit 1`, then
+  `trap 'xcrun simctl shutdown "$udid" || true' EXIT`. A failed or stopped test then shuts it down too. If the boot fails
+  because that simulator is already up, someone else may be using it: leave it alone and pick another.
 - Swift 6 language mode, strict concurrency. The floor is iOS 18 and macOS 15; a newer API goes behind `#available`, never a raised floor.
 - Siri AI Developer Preview code (tool intents, SiriEvaluations) sits behind `#if canImport(SiriEvaluations)` or `#if OURO_SIRI_AI_SDK || canImport(AppIntents, _version: 301.2)`, so the package builds with Xcode 27.2. CI's `siri-ai-sdk` lane compiles it when the runner image has Xcode 27.3 or later.
 - Before you push: `swift build --build-tests`, `swift test`, and `sh scripts/docc.sh`. Keep DerivedData inside `.build/` (`-derivedDataPath .build/...`).

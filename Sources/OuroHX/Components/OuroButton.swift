@@ -589,6 +589,10 @@ public struct OuroButton<Label: View>: View {
                 .overlay { if loading { BusySpinner() } }
         }
         .buttonStyle(style)
+        .ouroReturnPresses {
+            presses += 1
+            action()
+        }
         .environment(\.ouroButtonOwnsLabel, true)
         // Busy, not unavailable, unless something around the button disabled it anyway.
         .environment(\.ouroButtonLoading, loading && outerEnabled)

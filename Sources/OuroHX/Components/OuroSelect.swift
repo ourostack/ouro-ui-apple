@@ -1,4 +1,7 @@
 public import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 /// One choice in an ``OuroSelect``.
 public struct OuroSelectOption<Value: Hashable>: Identifiable {
@@ -108,6 +111,13 @@ public struct OuroSelect<Value: Hashable>: View {
 
     private var invalid: Bool { OuroFieldMetrics.isInvalid(error) }
 
+    private func chevron(_ palette: OuroTextFieldPalette) -> some View {
+        Image(systemName: "chevron.up.chevron.down")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Color(palette.description))
+            .accessibilityHidden(true)
+    }
+
     public var body: some View {
         let palette = OuroTextFieldPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroTextFieldMetrics.radius), style: .continuous)
@@ -135,10 +145,11 @@ public struct OuroSelect<Value: Hashable>: View {
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color(palette.description))
-                        .accessibilityHidden(true)
+                    #if os(macOS)
+                    chevron(palette).hidden()
+                    #else
+                    chevron(palette)
+                    #endif
                 }
                 .padding(.horizontal, OuroTextFieldMetrics.horizontalPadding)
                 .padding(.vertical, 8)
@@ -149,12 +160,53 @@ public struct OuroSelect<Value: Hashable>: View {
             }
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
+            #if os(macOS)
+            .modifier(OuroSelectKeys(chosen: options.filter { !$0.disabled }.firstIndex { $0.value == selection } ?? 0))
+            #endif
             .ouroHaptic(.selected, trigger: selection)
             .accessibilityLabel(Text(OuroFieldMetrics.name(label, required: required)))
             .accessibilityValue(Text(OuroSelectMetrics.value(selection, options: options)))
             .accessibilityHint(OuroFieldMetrics.hint(description: description, error: error).map { Text($0) } ?? Text(""))
+            #if os(macOS)
+            // A Mac makes a menu's symbol a second menu button to VoiceOver, even when hidden, so it is drawn over the menu.
+            .overlay(alignment: .trailing) {
+                chevron(palette).padding(.trailing, OuroTextFieldMetrics.horizontalPadding).allowsHitTesting(false)
+            }
+            #endif
             OuroFieldError(error: error, palette: palette)
         }
         .opacity(isEnabled ? 1 : 0.5)
     }
 }
+
+#if os(macOS)
+/// Opens a select's menu from the keyboard as a Mac's pop-up button does: Return opens it as Space and the arrows do, and it
+/// opens on the chosen option, or the first. SwiftUI's `Menu` opens with nothing highlighted and has no way to open it from
+/// code, so this sends the menu the keys that do it.
+private struct OuroSelectKeys: ViewModifier {
+    /// Where the chosen option is among those that can be chosen.
+    let chosen: Int
+    /// Whether the next Space is the one sent here, which is the menu's.
+    @State private var sent = false
+
+    func body(content: Content) -> some View {
+        content.onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .down) { press in
+            if sent { sent = false; return .ignored }
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let window = NSApp.currentEvent?.window else { return .ignored }
+            sent = true
+            post(49, " ", to: window)
+            for _ in 0...chosen { post(125, "\u{F701}", to: window) }
+            return .handled
+        }
+    }
+
+    private func post(_ code: UInt16, _ characters: String, to window: NSWindow) {
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+}
+#endif

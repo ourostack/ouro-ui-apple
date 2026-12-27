@@ -112,10 +112,14 @@ public enum OuroAppearance: Equatable, Sendable {
 }
 
 enum OuroAnnounce {
+    /// Hears each announcement too, in a test that replays core's behaviour cases.
+    @MainActor static var heard: ((String) -> Void)?
+
     /// Speaks `text` through VoiceOver with the priority, without moving focus (WCAG 4.1.3).
     @MainActor
     static func post(_ text: String, priority: OuroAnnouncementPriority) {
         guard !text.isEmpty else { return }
+        heard?(text)
         var string = AttributedString(text)
         string.accessibilitySpeechAnnouncementPriority = priority == .high ? .high : .default
         AccessibilityNotification.Announcement(string).post()

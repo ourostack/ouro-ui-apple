@@ -311,6 +311,14 @@ jobs:
         run: |
           { echo "### Core's conformance cases, per case"; echo; echo "| Case | Result |"; echo "| --- | --- |"
             sort "$RUNNER_TEMP/cases.tsv" | awk -F'\t' '{print "| " $1 " | " $2 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
+      # One line per case, such as "behaviour dialog/tab-stays-inside: pass": web's cross-kit grid reads them from this job's
+      # log (ourostack/ouro-ui#6207). Without keyboard navigation (System Settings, Keyboard) a Mac's buttons take no focus.
+      - name: Core's behaviour cases, done with real input in a Mac window
+        if: ${{ !cancelled() }}
+        run: |
+          set -eu
+          defaults write -g AppleKeyboardUIMode -int 2
+          OURO_REPLAY=1 swift test --skip-build --filter ReplayKitTests
       # A missing or changed component snapshot fails the job (in the last step, so the builds and DocC below still
       # run); its render goes up as an artifact to record from.
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)

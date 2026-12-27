@@ -1,0 +1,42 @@
+# 2026-12-27: core's behaviour cases run on a Mac with real input
+
+Status: accepted. Apple's side of core's behaviour replay (#315), for the grid in ourostack/ouro-ui#6207.
+
+## Context
+
+Core's specs say what Button, Switch, Select and Dialog do, step by step: an input goes in, and the state an agent reads, the events the app hears, where focus is and what is announced come out. Fifteen cases are vendored in `Tests/OuroHXTests/Specs`, and #646 ported core's comparison. Nothing yet did the steps on this kit's own components.
+
+An iPhone simulator can't do them all. Its Tab moves only between text fields unless Full Keyboard Access is on, and CI's runner loses keys ([2026-12-14](2026-12-14-keyboard-and-focus.md), decision 4). A Mac window has every input the cases name, needs no simulator, and runs in a job that is already on.
+
+## Decision
+
+1. **The cases run in a Mac window, inside the unit tests.** `ReplayWindow` holds the component in a window nobody sees that acts as the key window of the active app, and sends it AppKit's own key and mouse events and accessibility presses. `ReplayStage` has a page for each case and reads what came of each step. `ReplayKitTests` prints one line per case, which the grid reads from the log of the job `Build, test, DocC and gallery …`.
+2. **They run alone, and only when asked** (`OURO_REPLAY=1`), because the window changes how the whole process sees focus and its menus show on screen. CI's step first turns keyboard navigation on for its own runner. Never do that on a Mac someone uses.
+3. **A step that can't be sent is a failure,** printed on the case's line, never a skip.
+4. **What the cases found is fixed in the kit, on a Mac only:**
+   - Tab left an open dialog for the controls behind it. Three unseen stops (`OuroFocusEdges`) now send it round inside the panel, and focus starts on the content.
+   - Focus didn't go back to what opened a dialog. `OuroFocusReturn` now remembers and restores the keyboard's focus.
+   - A dialog wasn't announced, and had no name an agent could read. Now it has both.
+   - The app couldn't hear how a dialog closed, or hide its title. `onClose` and `hideTitle` do that, on every platform.
+   - Return didn't press a focused button. A Mac's own buttons take only Space; ours take both, as the cases say.
+   - A select's menu ignored Return and opened with nothing highlighted, and its symbol was a second menu button to VoiceOver. Return now opens it, it opens on the chosen option, and the symbol is drawn over the menu.
+   - An assistive press on a switch did nothing, nor on a checkbox, which is built the same way.
+
+## Prior art
+
+Checked 2026-12-27.
+
+| Prior art | Verdict | What we take |
+|---|---|---|
+| Core's behaviour cases and comparison ([ourostack/ouro-ui-core](https://github.com/ourostack/ouro-ui-core), `standard/hx`) | adopt | The steps, what each must do, and the words of each problem |
+| Android's replay ([ourostack/ouro-ui-android#125](https://github.com/ourostack/ouro-ui-android/pull/125)) | adopt | One printed line per case, a failure for a step that can't be sent |
+| The gallery's Mac press test (`.github/workflows/gallery-mac-presses.yml`) | borrow | Keyboard navigation turned on for a throwaway runner. It drives a whole app through XCUITest; the cases need none |
+| Base UI's [Dialog](https://base-ui.com/react/components/dialog), which web uses | borrow | Unseen focusable stops at a panel's edges that send Tab round |
+| AppKit's [`NSWindow.selectKeyView(following:)`](https://developer.apple.com/documentation/appkit/nswindow/selectkeyview(following:)) | adopt | The Mac's own order of controls, so a dialog needs no list of its own |
+
+## Consequences
+
+- The lines say what a Mac does, not an iPhone. The gallery's UI tests still cover Escape, reading order and VoiceOver's return there.
+- A component that loses one of these behaviours turns `main` red, and the grid shows which case.
+- A new behaviour case in core fails here until `ReplayStage` has its page.
+- The confirm dialog and a dialog inside a dialog have no case, so nothing checks Tab in them.

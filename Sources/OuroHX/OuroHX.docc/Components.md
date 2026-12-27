@@ -65,7 +65,7 @@ struct SettingsScreen: View {
 | `ReactionBar` | ``OuroReactionBar`` | Reaction pills with counts, the person's own tinted and selected, quick reactions and "Add reaction". A toggle to VoiceOver ("Like, 3"), a selection tick and "Added Like" announced; read-only without `onReact`. |
 | `Markdown` | ``OuroMarkdown`` | An agent's reply written in Markdown: headings, lists, quotes, tables, code with Copy, bold, italic, strikethrough and links to web and mail addresses only. HTML shows as text and images as links. Web's `streaming` and `onLinkClick` have no counterpart: use SwiftUI's `openURL` for links. |
 | `Table` | ``OuroTable`` | A caption, column headers and rows that scroll sideways in their own region. A sortable header sorts ascending then reverses, and says "Sorted ascending" to VoiceOver; numbers sort as numbers; `striped`, `dense`, `hideCaption`. |
-| `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and it is modal to VoiceOver. Fades and grows over `slow`; only fades under Reduce Motion. |
+| `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and `onClose` hears which. It is modal to VoiceOver, and on a Mac Tab stays inside it, focus goes back to what opened it, and its title and description are announced. `hideTitle` hides the title from view and still names the dialog. Fades and grows over `slow`; only fades under Reduce Motion. |
 | `ConfirmDialog` | ``OuroConfirmDialog`` | A question that names its action, with Cancel focused first, presented with `.ouroConfirmDialog`. An outside press does not close it; `onConfirm` may be async, showing progress, closing on success and staying open on failure; a destructive `tone` warns with a haptic. |
 | `Skeleton` | ``OuroSkeleton`` | The outline of what is loading, in its place: `rect`, `text` (lines, the last shorter), `circle`, `row` (an ``OuroItem``'s height) or `card`. Holds still for a second, then breathes; still under Reduce Motion. VoiceOver hears one "Loading". |
 | `Spinner` | ``OuroSpinner`` | The system's activity indicator at web's sizes (16, 20, 32 points), named by what it waits for. |
@@ -308,6 +308,7 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroTabsPalette``
 - ``OuroTabsMetrics``
 - ``OuroDialog``
+- ``OuroDialogCloseReason``
 - ``OuroConfirmDialog``
 - ``OuroDialogMetrics``
 

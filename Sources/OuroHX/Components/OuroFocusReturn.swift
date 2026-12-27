@@ -1,6 +1,8 @@
 import SwiftUI
 #if canImport(UIKit)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Puts VoiceOver, or Switch Control, back on the control that opened a sheet or a dialog once it has closed, however
@@ -9,13 +11,20 @@ import UIKit
 /// line, and after Close closed a sheet on the gallery's first control, never the button that opened either.
 ///
 /// The presenter calls ``remember()`` as the surface opens, while focus is still on what opened it, and ``restore()``
-/// once the surface has gone. On the Mac it does nothing yet: Tab doesn't reach every control there (ouro-ui-apple#305).
+/// once the surface has gone. On a Mac it is the keyboard's focus that goes back, for a dialog: the presenter also calls
+/// ``enter()`` as the panel appears, and ``edges`` keep Tab inside it. A sheet is its own window there, and AppKit gives
+/// each window its own focus.
 @MainActor final class OuroFocusReturn {
     #if canImport(UIKit)
     private var opener: NSObject?
     private var label: String?
     private var frame: CGRect = .null
     private weak var window: UIWindow?
+    #elseif os(macOS)
+    private weak var opener: NSResponder?
+    private weak var leaving: NSResponder?
+    private weak var window: NSWindow?
+    let edges = OuroFocusEdges()
     #endif
 
     /// Remembers the element VoiceOver is on, or else the one Switch Control is on, with its name, where it is and its
@@ -28,6 +37,9 @@ import UIKit
         label = opener?.accessibilityLabel
         frame = opener?.accessibilityFrame ?? .null
         window = opener.flatMap(Self.window(of:))
+        #elseif os(macOS)
+        window = NSApp?.currentEvent?.window ?? NSApp?.keyWindow
+        opener = window.flatMap(Self.focused(in:))
         #endif
     }
 
@@ -38,8 +50,38 @@ import UIKit
         self.opener = nil
         let target = window.flatMap { Self.element(in: $0, for: opener, label: label, frame: frame) } ?? opener
         UIAccessibility.post(notification: .layoutChanged, argument: target)
+        #elseif os(macOS)
+        // Only when focus went with the panel: an app that moved it on purpose keeps it where it put it.
+        guard let window, let opener else { return }
+        self.opener = nil
+        let now = window.firstResponder
+        guard now === leaving || now === window || now === window.contentView || now is OuroFocusEdges.Edge else { return }
+        window.makeFirstResponder(opener)
         #endif
     }
+
+    #if os(macOS)
+    /// Notes what had focus as the panel starts to close.
+    func leave() { leaving = window?.firstResponder }
+
+    /// Moves the keyboard's focus into the panel, to its first stop, unless something in the panel took it already. Tries
+    /// for a second: AppKit can't focus a control the panel is still bringing in.
+    func enter() {
+        Task { @MainActor in
+            for _ in 0..<20 {
+                guard let first = edges.content, let window = first.window, !edges.holdControl(besides: opener) else { return }
+                window.makeFirstResponder(first)
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    /// What has the keyboard's focus in `window`: for a text field being edited, the field and not the editor AppKit lends it.
+    static func focused(in window: NSWindow) -> NSResponder? {
+        if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor { return editor.delegate as? NSResponder }
+        return window.firstResponder
+    }
+    #endif
 
     #if canImport(UIKit)
     /// The element in `window` to give focus back to: the opener, while the window's tree still holds it; else the
@@ -98,4 +140,118 @@ import UIKit
 struct OuroDialogOpenKey: PreferenceKey {
     static let defaultValue = false
     static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+#if os(macOS)
+/// Keeps Tab inside a dialog on a Mac. SwiftUI walks a window's controls in the order they lie on screen and takes the
+/// panel's and those behind it together, so the panel holds three unseen stops: at its top, just before its content and
+/// at its bottom. Tab onto the bottom one goes on to the first control in the panel, and Shift-Tab onto the top one to
+/// the last. The one before the content is where focus starts, so it goes to the content and not to the close button above.
+@MainActor final class OuroFocusEdges {
+    enum Place { case top, content, bottom }
+
+    weak var top: Edge?
+    weak var content: Edge?
+    weak var bottom: Edge?
+    /// How many edges in a row have passed focus on without it reaching a control.
+    private var passes = 0
+
+    /// Where the panel is in its window.
+    var panel: CGRect? {
+        guard let top, let bottom else { return nil }
+        return top.convert(top.bounds, to: nil).union(bottom.convert(bottom.bounds, to: nil))
+    }
+
+    fileprivate func pass(from edge: Edge, backward: Bool) {
+        guard let window = edge.window, window.firstResponder === edge else { return }
+        // With no control to land on, as when keyboard navigation is off or the panel is still arriving, focus rests here: a
+        // key pressed now must not reach a field behind the dialog. Tab tries again.
+        guard passes < 3 else { return passes = 0 }
+        passes += 1
+        if backward {
+            window.selectKeyView(preceding: edge === top ? bottom ?? edge : edge)
+        } else {
+            window.selectKeyView(following: edge === bottom ? top ?? edge : edge)
+        }
+        if !(window.firstResponder is Edge) { passes = 0 }
+    }
+
+    /// Whether focus is on a control in the panel, and not on `opener`, which can lie right behind it.
+    func holdControl(besides opener: NSResponder?) -> Bool {
+        guard let window = content?.window, let panel, let view = OuroFocusReturn.focused(in: window) as? NSView, view !== opener, !(view is Edge) else { return false }
+        return view !== window.contentView && panel.contains(view.convert(view.bounds, to: nil))
+    }
+
+    final class Edge: NSView {
+        weak var edges: OuroFocusEdges?
+        override var acceptsFirstResponder: Bool { true }
+        override var canBecomeKeyView: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func isAccessibilityElement() -> Bool { false }
+
+        override func becomeFirstResponder() -> Bool {
+            let backward = window?.keyViewSelectionDirection == .selectingPrevious
+            // AppKit is still moving focus here, so pass it on once it has.
+            DispatchQueue.main.async { [self] in edges?.pass(from: self, backward: backward) }
+            return true
+        }
+
+        override func keyDown(with event: NSEvent) {
+            // Tab from here, where focus rests, tries the panel again: AppKit would take it to what is behind.
+            guard event.keyCode == 48 else { return super.keyDown(with: event) }
+            edges?.pass(from: self, backward: event.modifierFlags.contains(.shift))
+        }
+    }
+}
+
+struct OuroFocusEdge: NSViewRepresentable {
+    let place: OuroFocusEdges.Place
+    let edges: OuroFocusEdges
+
+    func makeNSView(context: Context) -> OuroFocusEdges.Edge {
+        let edge = OuroFocusEdges.Edge()
+        edge.focusRingType = .none
+        edge.edges = edges
+        switch place {
+        case .top: edges.top = edge
+        case .content: edges.content = edge
+        case .bottom: edges.bottom = edge
+        }
+        return edge
+    }
+
+    func updateNSView(_ edge: OuroFocusEdges.Edge, context: Context) {}
+}
+
+extension EnvironmentValues {
+    /// The unseen stops of the dialog around this view.
+    @Entry var ouroFocusEdges: OuroFocusEdges?
+}
+#endif
+
+extension View {
+    /// Presses the button this is on with Return while it has focus, as on the web and as core's behaviour cases say. A Mac's
+    /// own buttons take only Space.
+    func ouroReturnPresses(_ action: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        onKeyPress(.return, phases: .down) { press in
+            guard press.modifiers.isEmpty else { return .ignored }
+            action()
+            return .handled
+        }
+        #else
+        self
+        #endif
+    }
+
+    /// Presses a toggle for assistive technology on a Mac, where a button whose own label is ignored
+    /// (`.accessibilityElement(children: .ignore)`) loses the press; iPhone and iPad keep it. With an action of its own it
+    /// would read as a button there, so it gives that trait up and stays a checkbox.
+    func ouroAssistivePresses(_ action: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        accessibilityAction(.default, action).accessibilityRemoveTraits(.isButton)
+        #else
+        self
+        #endif
+    }
 }

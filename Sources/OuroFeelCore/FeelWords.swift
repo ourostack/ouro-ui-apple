@@ -16,8 +16,9 @@ public enum FeelWords {
         ("a placeholder nothing filled in", placeholder),
     ]
 
-    /// `%@` or `%lld`, as written or as an address escapes it (`%25@`). No escaped byte reads this way.
-    static let placeholder = #"%(25)?([0-9]+\$)?(@|ll?[duf])"#
+    /// `%@`, `%lld` or `%.2f`, as written or as an address escapes it (`%25@`). Not a percentage run into the next word:
+    /// `100%lustig`, or `100%25luxury` in an address.
+    static let placeholder = #"(?<![0-9])%(25)?([0-9]+\$)?(@|((ll?)?[duf]|\.[0-9]+f)(?![A-Za-z0-9'’]))"#
 
     /// The kind of leak in a line of text, and nil for words meant for a person.
     public static func leak(in text: String) -> String? {

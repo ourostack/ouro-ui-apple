@@ -758,10 +758,10 @@ build (`testWordsKeepAMarginFromTheSides`).
 
 Proves: no text on screen is a value the program meant for itself: an error by its own name (`CancellationError`,
 `TypeError: …`), a bridged error's domain and code, an optional printed whole, an object's address, or a placeholder
-nothing filled in (`%@`). A sentence that names an error passes. A link in a line of text is read for its address too:
-`Text("[Privacy](\(url))")` never fills the address in, so a tap does nothing. Feel doesn't tap the link, so one that is dead
-for another reason still passes. Run it where the app can fail, such as with the network off or on a canceled load, and name in
-`ignoring:` text people wrote themselves.
+nothing filled in (`%@`, unless a digit comes right before it). A sentence that names an error passes. A link in a line
+of text is read for its address too: `Text("[Privacy](\(url))")` never fills the address in, so a tap does nothing. Feel
+doesn't tap the link, so one that is dead for another reason still passes. Run it where the app can fail, such as with
+the network off or on a canceled load, and name in `ignoring:` text people wrote themselves.
 
 ```swift
 feel.expect(feel.wordsAreForPeople())

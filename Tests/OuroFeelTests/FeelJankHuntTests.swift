@@ -440,11 +440,12 @@ private func button(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement
 
     /// Poopalz's privacy link at 5434fa5 read `%25@` on iOS 26.5 (#525).
     @Test func aPlaceholderNothingFilledInFails() {
-        let result = FeelWords.check(["%lld recipes", "Hi, %1$@"], links: [("How we handle your data", "%25@")])
-        #expect(result.detections.count == 3, "\(result.text)")
+        let result = FeelWords.check(["%lld recipes", "Hi, %1$@", "$%.2f"], links: [("Page", "/page/%25d"), ("How we handle your data", "%25@")])
+        #expect(result.detections.count == 5, "\(result.text)")
         #expect(result.detections.last?.what.hasPrefix("the link \"How we handle your data\" goes nowhere") == true, "\(result.text)")
-        let fine = [("Privacy", "https://example.com/a%20b%25d0?q=%2540"), ("Help", "help.link"), ("Web", "")]
-        #expect(FeelWords.check(["Save 20% less", "100%"], links: fine).passed)
+        let fine = [("Privacy", "https://example.com/a%20b%25d0?q=%2540"), ("Help", "help.link"), ("Web", ""),
+                    ("Sale", "https://example.com/?q=100%25luxury"), ("Half", "https://example.com/50%25@home"), ("Slash", "a%2fb%5d")]
+        #expect(FeelWords.check(["Save 20% less", "100%", "100%lustig", "50%@Target", "50 %d'eau"], links: fine).passed)
     }
 
     @Test func wordsForAPersonPass() {

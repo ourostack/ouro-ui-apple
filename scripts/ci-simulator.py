@@ -33,7 +33,7 @@ the push daemon gone, the whole Mac froze 2 to 7 times in each of six gallery Du
 didn't freeze (runs 52056107560 and 52056142695). Poopalz's Feel tests on a Duo read the screen in 28 and 53 s at the
 slowest with them, 1.3 and 2.0 s without (run 52054770835, #560).
 Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, and an
-iPad has a fourth device type to try, so 1020 s. Removing the jobs has taken 323 s at most (scripts/two-phones.py
+iPad has a fourth device type to try, so 1020 s. Removing the jobs has taken 360 s at most (scripts/two-phones.py
 uses it too), so the step limit is 24 minutes.
 """
 import contextlib

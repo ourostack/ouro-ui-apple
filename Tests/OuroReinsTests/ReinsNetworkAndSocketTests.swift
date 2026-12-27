@@ -100,11 +100,12 @@ struct SocketTests {
         try server.start()
         #expect(FileManager.default.fileExists(atPath: path))
 
-        let replies = try await Task.detached { try Self.exchange(path: path, lines: ["ls", "do bump", "do nope"]) }.value
-        #expect(replies.count == 3)
+        let replies = try await Task.detached { try Self.exchange(path: path, lines: ["ls", "do bump", "do nope", "what"]) }.value
+        #expect(replies.count == 4)
         #expect(try ReinsValue(json: replies[0])["screen"]?["focus"] == "tally")
         #expect(try ReinsValue(json: replies[1])["screen"]?["state"]?["count"] == 1)
         #expect(try ReinsValue(json: replies[2])["error"]?["code"] == "action-unavailable")
+        #expect(try ReinsValue(json: replies[3])["error"]?["thing"] == "request 4")
         #expect(tally.count == 1, "the socket drives the same object the screen is bound to")
 
         server.stop()

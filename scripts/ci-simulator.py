@@ -3,6 +3,7 @@
 
     python3 -I scripts/ci-simulator.py start <name>      # create one, start booting it, write UDID to $GITHUB_ENV
     python3 -I scripts/ci-simulator.py wait <name> [s] [--no-first-boot-jobs]   # wait for $UDID to finish booting (default 300 s)
+    python3 -I scripts/ci-simulator.py quiet <udid>   # for a simulator another script booted: the push daemon goes, as after `wait`
     python3 -I scripts/ci-simulator.py --selftest
 
 OURO_SIM_DEVICE names the phone itself ("iPhone SE (3rd generation)"), or several to try in order, separated by |
@@ -272,6 +273,8 @@ def main(argv):
         print((state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:])
         print(f"::error title=Simulator did not boot::A fresh simulator also failed: {describe(code, limit)}. No app code ran.")
         return 1
+    if len(argv) == 2 and argv[0] == "quiet":
+        return booted(argv[1], False)
     print(__doc__, file=sys.stderr)
     return 2
 
@@ -317,8 +320,8 @@ def check_quiet():
         for alone in (True, False):
             globals().update(quiet=lambda label, udid, wanted: did.append((udid, wanted)), alone_on_this_mac=lambda: alone, wait_boot=lambda *a: 0)
             with contextlib.redirect_stdout(io.StringIO()):
-                assert main(["wait", "any"]) == main(["wait", "any", "240", "--no-first-boot-jobs"]) == 0
-            assert did == [("a", [PUSH_DAEMON]), ("a", [PUSH_DAEMON, *FIRST_BOOT_JOBS])], "someone's own Mac keeps its simulators whole"
+                assert main(["wait", "any"]) == main(["wait", "any", "240", "--no-first-boot-jobs"]) == main(["quiet", "b"]) == 0
+            assert did == [("a", [PUSH_DAEMON]), ("a", [PUSH_DAEMON, *FIRST_BOOT_JOBS]), ("b", [PUSH_DAEMON])], "someone's own Mac keeps its simulators whole"
     finally:
         globals().update(was)
         del os.environ["UDID"]

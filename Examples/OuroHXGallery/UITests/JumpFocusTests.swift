@@ -45,6 +45,16 @@ final class JumpFocusTests: XCTestCase {
         XCTAssertTrue(shows("Still here", app), "a click moved the focus out of the message box; it is on \(focused(app))")
     }
 
+    /// The space around the words is part of the box: a click there puts you in it, as a click on the words does (#606).
+    func testAClickOnTheSpaceAroundTheWordsPutsYouInTheMessageBox() {
+        let app = launch()
+        defer { app.terminate() }
+        // The words' line is 16 points high in a box of 48, so 14 above its middle is inside the box and off the words.
+        box(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: -14)).click()
+        app.typeText("In the box")
+        XCTAssertTrue(shows("In the box", app), "the click did not reach the message box, \(box(app).frame); the focus is on \(focused(app))")
+    }
+
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200"]

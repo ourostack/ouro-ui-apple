@@ -78,8 +78,8 @@ extension OuroFeel {
     @MainActor static let front = XCUIScreen.main.screenshot().image.size
 
     /// Takes the picture of the screen in use, over and over. An open Duo held tall can hand it over upside down with a
-    /// note that it isn't, so its words say which way is up, and a page with none stays as it came. Reading them is slow: one camera reads them until it has an
-    /// answer, and keeps it. Make a new one after the phone is turned.
+    /// note that it isn't, so its words say which way is up, and a page with none stays as it came. Reading
+    /// them is slow: one camera reads them until it has an answer, and keeps it. Make a new one after the phone is turned.
     func camera() -> () -> UIImage {
         var upsideDown: Bool?
         return { [self] in

@@ -68,7 +68,8 @@ rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pag
 saved page, such as one you reach by a tap inside a tab.
 
 On GitHub nobody has to run that. Give the app a workflow of its own for it, `.github/workflows/pages.yml`, and its run's
-summary holds the report, compared with the last whole run's pages:
+summary holds the report, compared with the last whole run's pages. When a build takes more taps, saves another page or has more to
+press than the last one, an issue in the app's repository asks whether that's worth it; later builds add to it until it's closed:
 
 ```yaml
 name: Pages

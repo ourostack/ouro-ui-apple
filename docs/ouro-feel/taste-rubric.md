@@ -21,6 +21,11 @@ the review which device or simulator you used, cold or warm, and which observati
       people change here?** If nothing, put what it shows on the screen before and let that screen's button finish. A
       screen that needs a real choice, or shows a cost or a loss before it's final, is worth its tap. The rule is core's
       [as few taps as the job needs](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/fewest-taps.md).
+- [ ] On a screen about somebody else, you can tell who is there now, what they did and which of your things they did it to.
+      Ari, 2026-12-27, about a line saying a friend "left you something": "would he have any idea what i was talking about
+      if i asked him" Go through it once as each person, and ask: **would they know what this is about if somebody brought
+      it up?** The rule is core's
+      [when somebody else is in it](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/other-people.md).
 - [ ] Each symbol means one thing in the whole app, and a control does what it says when you press it.
 
 ## Before you start

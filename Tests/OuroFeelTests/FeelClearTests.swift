@@ -76,6 +76,32 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!FeelClear.nothingDrawn(of: time.insetBy(dx: 4, dy: 4), under: clock.frame, parts: [time]) { _ in white })
     }
 
+    /// iOS fades what a sheet draws beside a shut Duo's clock, so a Close there leaves a flat colour, and one above the clock
+    /// is where the camera is (Poopalz's drawing sheet and its picker, run 51963283978, iOS 27.2).
+    @Test func aCloseButtonInTheClocksColumnIsCovered() {
+        let status = FeelChrome(kind: .status, key: "status area", frame: CGRect(x: 399.7, y: 83, width: 37, height: 53.7))
+        func close(y: CGFloat) -> CGRect { CGRect(x: 394, y: y, width: 44, height: 44) }
+        #expect(!FeelClear.nothingDrawn(of: close(y: 68), under: status.frame, parts: [CGRect(x: 399.7, y: 83, width: 37, height: 19.3)]) { _ in [253, 246, 236] })
+        func check(_ frame: CGRect, scroll: CGRect? = nil, kind: FeelChrome.Kind? = nil) -> FeelResult {
+            let button = FeelElement(key: "Close", type: "button", frame: frame, scroll: scroll)
+            return FeelClear.check(content: [row("Title", y: 200, width: 300)] + (kind == nil ? [button] : []),
+                                   chrome: [status] + (kind.map { [FeelChrome(kind: $0, key: "Close", frame: frame)] } ?? []), window: cover, pose: "closed")
+        }
+        #expect(!check(close(y: 68)).passed)
+        #expect(check(close(y: 37)).detections.map(\.what) == ["button \"Close\" is under the status area by 37×44 pt in closed"])
+        #expect(!check(close(y: 37), scroll: list).passed)
+        #expect(!check(close(y: 37), kind: .floating).passed)
+        // Below the clock, where the system puts a sheet's own Close, and beside it.
+        #expect(check(close(y: 176)).passed)
+        #expect(check(close(y: 37).offsetBy(dx: -44, dy: 0)).passed)
+        // A wide row that only reaches in above the clock.
+        #expect(check(CGRect(x: 20, y: 30, width: 440, height: 44)).passed)
+        // Where the clock runs along the top there is no column.
+        let phoneClock = FeelChrome(kind: .status, key: "status area", frame: CGRect(x: 0, y: 20, width: 402, height: 40))
+        let top = FeelElement(key: "Close", type: "button", frame: CGRect(x: 340, y: 0, width: 44, height: 18), scroll: nil)
+        #expect(FeelClear.check(content: [top], chrome: [phoneClock], window: phone, pose: "upright").passed)
+    }
+
     @Test func aTimeInThePictureIsAClock() {
         for line in ["1:43", "13.05", "9:41 AM", " 12:00 ", "1:43 Chapter", "she rose 9:41 AM"] { #expect(FeelClear.holdsTime(line), "\(line)") }
         for line in ["Chapter VII", "143", "at 1:43 she rose", "1:4", "42%"] { #expect(!FeelClear.holdsTime(line), "\(line)") }

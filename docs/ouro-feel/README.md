@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", from: "0.4.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.21.1")
 ```
 
 ```swift
@@ -51,6 +51,15 @@ When a person reports jank, the first job is the missing check: write the Feel c
 caught it, see it fail on the bug, then fix the app and see it pass. If no check here covers it, add one (below, Add a
 check). Gatefold build 39 is why: none of its four reports (a swipe and a top-edge tap that lost the place, a header
 over the text, a text column off the side) was caught, because Gatefold never linked Ouro Feel.
+
+An app also saves its pages once per build, so the builder can see what grew since the last release: `feel.expect(feel.savePages())`
+goes through every tab, each from its top to its end, and `feel.savePage("Send sheet")` saves a screen that is on no tab.
+An app with a first run launches as somebody new and saves each step of it too, as `feel.savePage("First run 1: Pick a name")`
+and so on: that is where a newcomer starts, and the report says so when no page is named that way.
+It fails when a page can't be opened or read to its end, and judges nothing else. Then
+`python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
+rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
+saved page, such as one you reach by a tap inside a tab.
 
 ## The principles
 
@@ -113,8 +122,13 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   13 mini and the SE), on free runners. When a phone's only failures are the machine's
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
-  `phones: '["iPhone Duo"]'`. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
+  `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
+  The job that publishes builds with the package versions Feel tested: it calls the action
+  [`tested-packages`](../../.github/actions/tested-packages/action.yml) with the same `name`, then its build script runs
+  `sh "$TESTED_PACKAGES" use App.xcodeproj` once the project is generated, archives with
+  `-onlyUsePackageVersionsFromResolvedFile`, and runs `sh "$TESTED_PACKAGES" check App.xcodeproj`. Each stops the job when
+  the versions can't be the tested ones.
 - [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
 
@@ -132,6 +146,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | every target is big enough to hit | Every button, link and tab is at least the platform's default control size (44 by 44 points on iOS), so a tap lands where you aim. | `feel.targetsBigEnough(minimum:ignoring:poses:)` |
 | the keyboard has a way down | Once the keyboard is up, a button you can see or a drag down what you are reading puts it away. | `feel.keyboardHasAWayDown(in:)` |
 | nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
+| a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
 
 ### The way back
 
@@ -365,6 +380,16 @@ From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "
 yet." The rule for every platform is core's
 [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
 `unasked` page opens each kind by itself (`testNothingOpensUnasked`).
+
+### A sheet shows a way out
+
+Proves: with a sheet open, its grabber or a button that says Close, Cancel, Done or the like is on screen. A pull down that
+nothing hints at isn't enough. `feel.look()` runs it whenever a sheet is open, so an app that calls that has it already.
+
+An alert or a dialog ends with a choice, and a full-screen cover may be a step nobody is meant to leave (signing in), so none of
+them is judged. It reads English names only, and doesn't press the button: `feel.wayBack` does.
+
+From Poopalz's send sheet, 2026-12-25. The fixture's `wayout` page shows neither in its bug build (`testASheetShowsAWayOut`).
 
 ## Your place is yours
 
@@ -908,7 +933,8 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
 a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
 readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
-be taken while the page moved, the result is "could not check".
+be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down closes
+the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't check.
 
 ```swift
 feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another

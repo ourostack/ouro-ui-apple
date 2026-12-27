@@ -34,12 +34,13 @@ WHAT THEY SAID
 %s"""
 
 
-def ask(model, text, picture=None):
-    content = [{"type": "text", "text": text}]
-    if picture:
+def ask(model, text, *pictures):
+    content = []
+    for picture in pictures:
         data = base64.b64encode(pathlib.Path(picture).read_bytes()).decode()
         kind = "image/jpeg" if str(picture).lower().endswith((".jpg", ".jpeg")) else "image/png"
-        content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}})
+        content.append({"type": "image", "source": {"type": "base64", "media_type": kind, "data": data}})
+    content.append({"type": "text", "text": text})
     message = json.dumps({"type": "user", "message": {"role": "user", "content": content}})
     with tempfile.TemporaryDirectory() as empty:  # so it reads no project's instructions
         run = subprocess.run(["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--tools", "",

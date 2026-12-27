@@ -1171,6 +1171,25 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A sheet shows a way out: a Close button or a grabber. A full-screen cover is not judged.
+    func testASheetShowsAWayOut() {
+        func opened(_ app: XCUIApplication) {
+            app.buttons["wayout.open"].tap()
+            XCTAssertTrue(app.buttons["wayout.send"].waitForExistence(timeout: 10))
+        }
+        for way in ["close", "grabber"] {
+            both("wayout", ["-way", way]) { app, feel in
+                opened(app)
+                let result = feel.look().first { $0.check == FeelCheck.sheetShowsAWayOut.name }
+                XCTAssertNotNil(result, "look() judges an open sheet's way out:\n\(app.debugDescription)")
+                return (result ?? feel.sheetShowsAWayOut(), nil)
+            }
+        }
+        let (app, feel) = launch("wayout", bug: false, ["-way", "cover"])
+        opened(app)
+        XCTAssertEqual(feel.look().count, 4, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
+    }
+
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
     func testTheClockStaysReadable() {
         for bug in [true, false] {
@@ -1180,6 +1199,15 @@ final class FeelCatchesTests: XCTestCase {
             feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
             if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
         }
+    }
+
+    /// The clock is read over a sheet's list without dragging the sheet shut.
+    func testReadingTheClockLeavesASheetOpen() {
+        let (app, feel) = launch("clock-sheet", bug: false)
+        XCTAssertTrue(app.staticTexts["Chapter 0"].waitForExistence(timeout: 10))
+        let result = feel.clockStaysReadable()
+        XCTAssertTrue(result.passed, result.text)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Chapter '")).firstMatch.exists, "the check closed the sheet")
     }
 
     /// The screen shows only the before, the after or a veil, at a jump judged from screenshots: the bug shows another
@@ -1213,6 +1241,27 @@ final class FeelCatchesTests: XCTestCase {
             }
             return (result, film)
         }
+    }
+
+    /// Every tab is saved from its top to its end, and an app with no tab bar says so rather than passing with nothing.
+    func testSavingEveryPageLeavesNoneOut() {
+        let (app, feel) = launch("push", bug: false)
+        let result = feel.expect(feel.savePages())
+        XCTAssertEqual(result.measures["pages"], 2)
+        XCTAssertTrue(app.tabBars.buttons.element(boundBy: 1).isSelected, "it went through the tabs")
+        app.terminate()
+        let (_, none) = launch("keyboard", bug: false)
+        XCTAssertFalse(none.record(none.savePages(), name: "no-tab-bar").passed)
+        XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
+    }
+
+    /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).
+    func testSavingASheetLeavesItOpen() {
+        let (app, feel) = launch("viewport", bug: false)
+        app.buttons["viewport.card"].tap()
+        XCTAssertTrue(app.staticTexts["viewport.sheet"].waitForExistence(timeout: 5))
+        feel.expect(feel.savePage("Your year"))
+        XCTAssertTrue(app.staticTexts["viewport.sheet"].exists, "the sheet is still open")
     }
 
     /// Not a pass or fail: one `XCTHitchMetric` reading of the fixed motion page, so the result bundle shows what the

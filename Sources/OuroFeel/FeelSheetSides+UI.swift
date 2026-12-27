@@ -5,21 +5,20 @@ public import XCTest
 
 extension OuroFeel {
     /// A sheet sits even (the content is the canvas): call it with a sheet open. What is in the sheet has the same room on
-    /// its left and right, unless the sheet reaches up beside the clock. ``look(on:floating:)`` runs it whenever something
-    /// is open over the page.
+    /// its left and right, unless the sheet reaches up beside the clock. ``look(on:floating:)`` runs it whenever a sheet is
+    /// open; a full-screen cover is a page, not a sheet.
     public func sheetSitsEven() -> FeelResult {
         openSheetSitsEven() ?? {
             var result = FeelResult.judged(check: FeelCheck.sheetSitsEven.name, passing: "", failing: { _ in "" },
-                                           findings: [.couldNotCheck("nothing was open over the page")])
+                                           findings: [.couldNotCheck("no sheet was open over the page")])
             result.environment = environment
             return result
         }()
     }
 
-    /// Nil when nothing is open over the page.
+    /// Nil when no sheet is open.
     func openSheetSitsEven() -> FeelResult? {
-        guard FeelLayers.titles(app.debugDescription)?.count ?? 0 > 1, let root = try? app.snapshot(),
-              let sheet = Self.layers(in: root).last else { return nil }
+        guard let (sheet, window) = openSheet() else { return nil }
         var controls: [CGRect] = [], words: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType
@@ -34,7 +33,6 @@ extension OuroFeel {
             node.children.forEach(walk)
         }
         walk(sheet)
-        let window = Self.mainWindow(root)
         var result = FeelSheetSides.check(controls: controls, words: words, window: window,
                                           clockBottom: clockArea(window: window).parts.map(\.frame.maxY).max() ?? window.minY)
         result.environment = environment

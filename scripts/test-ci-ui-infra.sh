@@ -218,6 +218,8 @@ cut="ci-quiet-watch: xcodebuild was still running after 343 s; stopped it (#164,
 goes() { if [ "$(cat "$work/goes")" = "$1" ]; then echo "ok: $2"; else echo "FAIL: $2 ($(cat "$work/goes") goes)"; failures=$((failures + 1)); fi; }
 seconds=343; phone "two tests stall, with too little time for a second go (#558)" fresh 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
 goes 1 "it asks for the fresh runner at once"
+if grep -q 'Feel/testA.*Timed out while evaluating UI query' "$work/stalls/1.md"; then echo "ok: the stall is kept for the app's issue"
+else echo "FAIL: the stall is kept for the app's issue"; cat "$work/stalls/1.md"; failures=$((failures + 1)); fi
 requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"; requeued=0
 phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
 phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"

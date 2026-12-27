@@ -141,7 +141,7 @@ jobs:
       - name: The API check knows a break that was meant
         run: bash scripts/test-api-break.sh
       - name: UI shards retry the machine's failures, never the app's
-        run: sh scripts/test-ci-ui-infra.sh
+        run: sh scripts/test-ci-ui-infra.sh && python3 -I scripts/test-ci-stalls.py
       - name: The record of a Mac leaves it while the tests run, and shows a pause
         run: sh scripts/test-ci-mac-record.sh
       - name: The report of what a stranger made of a screen says what they got wrong

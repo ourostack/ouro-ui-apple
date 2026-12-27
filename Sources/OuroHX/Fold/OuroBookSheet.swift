@@ -187,15 +187,17 @@ extension View {
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides())
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
         #else
         self
         #endif
     }
 }
 
+#if os(iOS)
 /// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498).
 private struct OuroEvenSides: ViewModifier {
+    let item: OuroBookSheetItem
     /// The answer alone, never the measurements: those can change on every frame while a sheet opens or closes, and each
     /// change to state here runs this modifier again.
     @State private var even = false
@@ -212,10 +214,12 @@ private struct OuroEvenSides: ViewModifier {
                     let insets = sheet.safeAreaInsets
                     Color.clear
                         .onGeometryChange(for: OuroSheetMetrics.Sides.self) {
-                            OuroSheetMetrics.Sides(insets, height: $0.size.height, occlusions: $0.ouroOcclusions)
-                        } action: { even = $0.evens(besideClock: &besideClock) }
+                            OuroSheetMetrics.Sides(insets, height: $0.size.height, bottom: $0.frame(in: .global).maxY,
+                                                    occlusions: $0.ouroOcclusions)
+                        } action: { even = $0.evens(besideClock: &besideClock, window: item.system?.view.window?.bounds.height) }
                         .ignoresSafeArea()
                 }
             }
     }
 }
+#endif

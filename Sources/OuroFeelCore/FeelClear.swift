@@ -189,39 +189,54 @@ public enum FeelClear {
         return around.isEmpty || around.contains { FeelStrip.apart(first, $0) <= FeelStrip.evenness }
     }
 
-    /// What shows of an item that scrolls behind a row pinned over its page, such as "Saved copy" and its Close. The row
-    /// lies inside the scroll view's own frame, so only the picture says that the page is cut off below it (#507).
+    /// What shows of an item that scrolls behind a row pinned over its page, such as "Saved copy" and its Close: the part
+    /// above the control, the part below it, or both. The row lies inside the scroll view's own frame, so only the picture
+    /// says that the page is cut off below it (#507).
     ///
-    /// The item is cut short of the control only when words that don't scroll stand beside it, and nothing else is drawn
-    /// at its height from one side of the window to the other. A lone button over the page is no such row.
+    /// The item is cut only when words that don't scroll stand beside the control, nothing else is drawn at its height from
+    /// one side of the window to the other, and one of the page's own lines would have shown there if the row let the page
+    /// through. A lone button over the page is no such row.
     ///
     /// - Parameters:
+    ///   - lines: the words that scroll.
     ///   - row: the words that don't scroll.
     ///   - others: everything else that is drawn over the page.
     ///   - colour: red, green and blue, 0 to 255, at a point of the screen; nil outside the picture.
-    public static func shown(of item: CGRect, behind control: CGRect, row: [CGRect], others: [CGRect], window: CGRect,
-                             colour: (CGPoint) -> [UInt8]?) -> CGRect {
-        guard covers(control, item) else { return item }
+    public static func shown(of item: CGRect, behind control: CGRect, lines: [CGRect], row: [CGRect], others: [CGRect], window: CGRect,
+                             colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
+        guard covers(control, item) else { return [item] }
         let top = max(item.minY, control.minY), bottom = min(item.maxY, control.maxY)
-        guard row.contains(where: { $0.minY < bottom && $0.maxY > top }) else { return item }
-        let drawnOver = ([control] + row + others).map { $0.insetBy(dx: -4, dy: -4) }
-        var first: [UInt8]?, read = 0
+        guard row.contains(where: { $0.minY < bottom && $0.maxY > top }) else { return [item] }
+        let drawnOver = ([control] + row + others).map { $0.insetBy(dx: -4, dy: -4) }.filter { $0.minY < bottom && $0.maxY > top }
+        guard lines.contains(where: { wouldShow($0, from: top, to: bottom, beside: drawnOver) }) else { return [item] }
+        var first: [UInt8]?
         for y in stride(from: top + 0.5, to: bottom, by: 1) {
             for x in stride(from: window.minX + 0.5, to: window.maxX, by: 1) {
                 let point = CGPoint(x: x, y: y)
                 if drawnOver.contains(where: { $0.contains(point) }) { continue }
-                guard let seen = colour(point) else { return item }
-                if FeelStrip.apart(first ?? seen, seen) > FeelStrip.step { return item }
+                guard let seen = colour(point) else { return [item] }
+                if FeelStrip.apart(first ?? seen, seen) > FeelStrip.step { return [item] }
                 first = first ?? seen
-                if item.contains(point) { read += 1 }
             }
         }
-        // Too little of it beside the row to say that it isn't there.
-        guard CGFloat(read) >= 4 * (bottom - top) else { return item }
-        let above = CGRect(x: item.minX, y: item.minY, width: item.width, height: top - item.minY)
-        let below = CGRect(x: item.minX, y: bottom, width: item.width, height: item.maxY - bottom)
-        return below.height >= above.height ? below : above
+        return [CGRect(x: item.minX, y: item.minY, width: item.width, height: top - item.minY),
+                CGRect(x: item.minX, y: bottom, width: item.width, height: item.maxY - bottom)].filter { $0.height > 0 }
     }
+
+    /// Whether one line of words would be seen between two heights: most of its height is there, with a piece as wide as the
+    /// line is tall clear of what is drawn over it. A taller item can be blank anywhere, so it proves nothing.
+    static func wouldShow(_ line: CGRect, from top: CGFloat, to bottom: CGFloat, beside drawnOver: [CGRect]) -> Bool {
+        guard line.height <= oneLine, min(line.maxY, bottom) - max(line.minY, top) >= line.height / 2 else { return false }
+        var from = line.minX, widest: CGFloat = 0
+        for piece in drawnOver.sorted(by: { $0.minX < $1.minX }) {
+            widest = max(widest, min(piece.minX, line.maxX) - from)
+            from = max(from, piece.maxX)
+        }
+        return max(widest, line.maxX - from) >= line.height
+    }
+
+    /// The tallest one line of words is, in points; two lines of the smallest text are taller.
+    static let oneLine: CGFloat = 28
 
     /// The battery's ring and the signal dots below it, which iOS draws around the symbol under the clock where the clock
     /// is a column, and gives no name: 41 pt across on the iPhone Duo's cover (Anyhoo run 51725096113, iOS 27.2).

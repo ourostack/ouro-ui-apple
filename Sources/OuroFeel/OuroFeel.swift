@@ -49,12 +49,13 @@ public struct OuroFeel {
     static var screenRead = FeelScreenRead()
 
     /// The whole screen as it is now, read once more half a second later when the read fails or shows no window with
-    /// anything in it (#549). ``record(_:name:film:)`` puts the reason in the result that needed it.
-    func readScreen() -> (any XCUIElementSnapshot)? {
+    /// anything in it (#549). ``record(_:name:film:)`` puts the reason in the result that needed it. `blankCounts` takes a
+    /// screen with nothing on it as the answer, for a check that looks for one.
+    func readScreen(blankCounts: Bool = false) -> (any XCUIElementSnapshot)? {
         // A copy, since a read runs the run loop, and another read could start there.
         var read = Self.screenRead
         defer { Self.screenRead = read }
-        return read(isEmpty: { !$0.children.contains { $0.elementType == .window && !$0.children.isEmpty } },
+        return read(isEmpty: { root in !blankCounts && !root.children.contains { $0.elementType == .window && !$0.children.isEmpty } },
                     again: { pause(0.5) }) { try app.snapshot() }
     }
 

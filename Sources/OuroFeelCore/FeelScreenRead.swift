@@ -5,6 +5,8 @@ public struct FeelScreenRead: Sendable {
     var why: String?
     /// Whether the newest read failed.
     var unread = false
+    /// The app's main thread was too busy to answer a read. That is the app's own fault, so no later read makes up for it.
+    var busy: String?
 
     public init() {}
 
@@ -17,7 +19,9 @@ public struct FeelScreenRead: Sendable {
                 let screen = try read()
                 if last || !isEmpty(screen) { unread = false; return screen }
             } catch {
-                failure = "\(error)"
+                let said = "\(error)"
+                if said.contains("main thread busy") { busy = busy ?? said }
+                failure = said
             }
             if !last { pause() }
         }
@@ -30,13 +34,14 @@ public struct FeelScreenRead: Sendable {
     /// A check never passes on a screen it couldn't read. Each result answers for the reads since the one before it.
     public mutating func explain(_ result: FeelResult) -> FeelResult {
         defer { self = FeelScreenRead() }
-        guard let why, unread || result.findings.contains(where: \.unchecked) else { return result }
+        guard let why = busy ?? why, busy != nil || unread || result.findings.contains(where: \.unchecked) else { return result }
         var result = result
         result.passed = false
         let reason = "reading the screen failed: \(why)"
         result.findings.append(.couldNotCheck(reason))
-        // First in the log, where ci-ui-infra.sh looks for the machine's failures, unless the check found something itself.
-        if result.detections.isEmpty, !result.findings.contains(where: \.neverReady) { result.summary = "could not check: " + reason }
+        // First in the log, where ci-ui-infra.sh looks for the machine's failures, unless the check found something itself,
+        // or a later read worked and something else may be why it couldn't check.
+        if busy != nil || unread, result.detections.isEmpty, !result.findings.contains(where: \.neverReady) { result.summary = "could not check: " + reason }
         return result
     }
 }

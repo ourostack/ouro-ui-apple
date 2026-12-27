@@ -57,9 +57,16 @@ extension OuroFeel {
         if content.contains(where: { item in item.scroll != nil && floating.contains(where: item.frame.intersects) }), let colour = colours(window) {
             let row = content.filter { $0.scroll == nil && $0.type == "text" }.map(\.frame)
             let others = chrome.map(\.frame) + content.filter { $0.scroll == nil && $0.type != "text" }.map(\.frame)
-            for i in content.indices where content[i].scroll != nil {
-                for control in floating {
-                    content[i].frame = FeelClear.shown(of: content[i].frame, behind: control, row: row, others: others, window: window, colour: colour)
+            let lines = content.filter { $0.scroll != nil && $0.type == "text" }.map(\.frame)
+            content = content.flatMap { item in
+                guard item.scroll != nil else { return [item] }
+                let shown = floating.reduce([item.frame]) { parts, control in
+                    parts.flatMap { FeelClear.shown(of: $0, behind: control, lines: lines, row: row, others: others, window: window, colour: colour) }
+                }
+                return shown.map { frame in
+                    var part = item
+                    part.frame = frame
+                    return part
                 }
             }
         }

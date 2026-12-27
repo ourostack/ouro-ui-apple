@@ -161,6 +161,21 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
         #expect(pixel[0] > 200 && pixel[1] < 80 && pixel[2] < 80, "\(pixel)")
     }
 
+    /// #438: with no name, a symbol or initials draw as they would with one; only an avatar with nothing to draw is a placeholder.
+    @MainActor @Test func aSymbolOrInitialsNeedNoName() throws {
+        func pixels(name: String?, initials: String? = nil, systemImage: String? = nil) throws -> Data {
+            let avatar = OuroAvatar(name: name, initials: initials, systemImage: systemImage, alt: "")
+            return try #require(ImageRenderer(content: avatar).cgImage?.dataProvider?.data as Data?)
+        }
+        let placeholder = try pixels(name: nil)
+        let symbol = try pixels(name: nil, systemImage: "person.fill")
+        let initials = try pixels(name: nil, initials: "AL")
+        #expect(symbol != placeholder)
+        #expect(symbol == (try pixels(name: "", systemImage: "person.fill")))
+        #expect(initials != placeholder)
+        #expect(initials == (try pixels(name: "", initials: "AL")))
+    }
+
     /// Numbers SwiftUI gave for lists scrolled to their end between a 68-point and a 48-point bar.
     @Test func aBarAboveTheListDoesNotHideItsEnd() {
         #expect(OuroMessageMetrics.isAtEnd(offset: 448, container: 384, content: 900, topInset: 68))

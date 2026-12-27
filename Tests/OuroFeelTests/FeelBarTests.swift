@@ -1,0 +1,49 @@
+import CoreGraphics
+import Testing
+@testable import OuroFeelCore
+
+/// The frames are an open iPhone Duo's in Anyhoo's reader (ourostack/anyhoo#1475): a scrubber, a capsule of buttons, Search.
+@Suite struct FeelBarTests {
+    private func piece(_ key: String, x: CGFloat, width: CGFloat, y: CGFloat = 612) -> FeelElement {
+        FeelElement(key: key, type: "piece", frame: CGRect(x: x, y: y, width: width, height: 44))
+    }
+
+    @Test func theGapsAreBetweenNeighboursOnly() {
+        let gaps = FeelBar.gaps([piece("search", x: 746, width: 44), piece("scrubber", x: 178, width: 392), piece("contents", x: 598, width: 132)])
+        #expect(gaps.map(\.left) == ["scrubber", "contents"] && gaps.map(\.right) == ["contents", "search"])
+        #expect(gaps.first?.frame == CGRect(x: 570, y: 612, width: 28, height: 44))
+    }
+
+    @Test func piecesTouchingFarApartOrOnAnotherRowHaveNoGap() {
+        #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 44, width: 44)]).isEmpty)
+        #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 200, width: 44)]).isEmpty)
+        #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 54, width: 44, y: 10)]).isEmpty)
+    }
+
+    /// A letter's sides are sharp; glass's own shading is not, on a light page or a dark one.
+    @Test func aLetterIsSharpAndGlassIsNot() {
+        #expect(FeelBar.edges([250, 40, 250, 250, 40, 250], width: 3) == 4)
+        #expect(FeelBar.edges([20, 200, 20, 20, 200, 20], width: 3) == 4)
+        #expect(FeelBar.edges([255, 244, 232, 220, 232, 244], width: 3) == 0)
+        // The end of one row beside the start of the next is no edge.
+        #expect(FeelBar.edges([255, 255, 0, 0], width: 2) == 0)
+    }
+
+    @Test func lettersInAGapFailAndACleanOnePasses() {
+        let gap = FeelBar.gaps([piece("scrubber", x: 178, width: 392), piece("contents", x: 598, width: 132)])[0]
+        func check(_ edges: Int?) -> FeelResult {
+            var gap = gap
+            gap.edges = edges
+            return FeelBar.check([gap], found: 2, named: 2)
+        }
+        #expect(check(0).passed && check(FeelBar.letter - 1).passed)
+        let loose = check(20)
+        #expect(!loose.passed && loose.detections.map(\.what).contains { $0.contains("between \"scrubber\" and \"contents\"") }, "\(loose.text)")
+        #expect(!check(nil).passed, "a picture that can't be read is never a pass")
+    }
+
+    @Test func aBarThatIsNotUpIsNeverAPass() {
+        #expect(!FeelBar.check([], found: 1, named: 3).passed)
+        #expect(FeelBar.check([], found: 3, named: 3).passed)
+    }
+}

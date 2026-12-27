@@ -12,7 +12,7 @@ extension OuroFeel {
     /// starts with `prefix`.
     public func rowsKeepRhythm(prefix: String? = nil) -> FeelResult {
         var rows: [FeelElement] = [], others: [CGRect] = [], bars: [CGRect] = []
-        if let root = try? app.snapshot(), let picture = picture() {
+        if let root = readScreen(), let picture = picture() {
             let window = Self.mainWindow(root)
             func walk(_ node: any XCUIElementSnapshot, within: CGRect) {
                 let type = node.elementType, frame = node.frame

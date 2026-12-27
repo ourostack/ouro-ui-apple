@@ -10,6 +10,7 @@ extension OuroFeel {
     /// and on a card that floats over what scrolls until somebody puts it away. Run it at a fresh launch, and at one with
     /// the state an updated person has. Name in `ignoring:` a title or button that is there because the person asked.
     public func nothingOpensUnasked(for seconds: TimeInterval = 6, ignoring: [String] = []) -> FeelResult {
+        Self.screenRead.startCheck()
         let start = Date()
         var looks: [FeelUnaskedLook] = []
         repeat {
@@ -27,7 +28,7 @@ extension OuroFeel {
         guard let titles = FeelLayers.titles(app.debugDescription), !titles.isEmpty else { return nil }
         // iOS's own questions are SpringBoard's, not the app's.
         let system = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex.map(\.label)
-        let page = titles.count == 1 ? (try? app.snapshot()).flatMap { Self.layers(in: $0).first } : nil
+        let page = titles.count == 1 ? readScreen().flatMap { Self.layers(in: $0).first } : nil
         return (titles.dropFirst() + system, page.map(Self.cards) ?? [])
     }
 

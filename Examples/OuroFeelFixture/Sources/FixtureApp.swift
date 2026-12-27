@@ -18,6 +18,7 @@ struct FixtureApp: App {
             case "motion": MotionPage()
             case "place": PlacePage()
             case "overlay": OverlayPage()
+            case "menu": MenuPage()
             case "push": PushPage()
             case "search-tab": SearchTabPage()
             case "kitchen": KitchenPage()

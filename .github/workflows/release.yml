@@ -56,6 +56,7 @@ jobs:
           next="$(python3 -I scripts/next-release.py decide)"
           echo "$next" | tee -a "$GITHUB_STEP_SUMMARY"
           for key in action sha overdue why; do echo "$key=$(jq -r ".$key" <<< "$next")" >> "$GITHUB_OUTPUT"; done
+          if jq -e '.action == "none" and .overdue == 0' <<< "$next" >/dev/null; then echo "::notice title=Nothing to do::No commit is ready to release."; fi
 
   claims:
     name: The claims

@@ -25,7 +25,7 @@ one took the 1-min load from 76 to 584 in 90 s (2026-11-23). UI tests usually be
 It starts the simulator without the services no test of ours needs, such as Mail and Weather, because they are most of
 what a start costs. Each run says how many are off. The default list is quiet-sim.labels beside this script; to test
 something that needs one, pass a labels file without it, or /dev/null to have them all on. A simulator keeps the list
-sim-boot last started it with, however it is started later.
+sim-boot last started it with, however it is started later. That list replaces anything set with `launchctl disable`.
 
 Log: ~/.local/state/ouro-team/sim-boot.log gets a line before each boot and one for each outcome, with the folder it ran
 from, so a simulator left up can be traced to its lane.
@@ -307,8 +307,6 @@ def main(args):
     booted, child, own_group, ready, session, wanted = False, None, True, False, None, None
     mark_used()
     try:
-        if was_up and labels != LABELS:
-            say(f"was already up, so {labels} doesn't count. It does when sim-boot starts the simulator")
         if not was_up:
             wanted = services_in(labels)
             if wanted is None:
@@ -319,7 +317,7 @@ def main(args):
             except OSError as error:
                 say(f"not booted: cannot record boot in {LOG} ({error})")
                 return 1
-            if wanted is not None:
+            if wanted is not None and udid in known:
                 switch_off(wanted)
             booted = boot()
             signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
@@ -328,22 +326,24 @@ def main(args):
                 say("boot failed; simctl's error is above")
                 return 1
         came_up = wait_ready()
-        if came_up and booted:  # not ready yet: a stop before we know which boot is ours shuts it down
+        if came_up and booted:  # not ready yet: a stop before this run has said what it started shuts it down
             session = this_boot()
-        ready = came_up
-        if not ready:
+        if not came_up:
             say("did not get ready (limit 300 s)" + ("" if booted else "; another run booted it, so it was left alone"))
             return 1
+        if not booted and labels != LABELS:
+            say(f"{labels} doesn't count, as this run didn't start it")
         off = switched_off()
+        wrong = set(off).symmetric_difference(wanted) if booted and off is not None and wanted is not None else ()
         if off is None:
             say("can't tell which services are off in it")
+        elif wrong:
+            say(f"{len(off)} services are off in it, and {len(wrong)} aren't as {labels} says: {' '.join(sorted(wrong))}")
         elif off:
             say(f"{len(off)} services your tests shouldn't need are off in it: {' '.join(off[:3])}{' ...' if len(off) > 3 else ''}. "
                 f"All of them: xcrun simctl spawn {udid} launchctl print-disabled system. "
                 "To have them on, start it with sim-boot and /dev/null as the labels file")
-        wrong = set(off).symmetric_difference(wanted) if booted and off is not None and wanted is not None else ()
-        if wrong:
-            say(f"{len(wrong)} services aren't as {labels} says: {' '.join(sorted(wrong))}")
+        ready = True
         if booted:
             record("ready" if job else "ready-stays-up")
         if not job:

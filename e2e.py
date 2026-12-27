@@ -22,4 +22,8 @@ def go(name,*lab):
 W=sc("create","W",ty["identifier"],rt["identifier"]).stdout.strip();sc("boot",W);sc("bootstatus",W);time.sleep(120);sc("shutdown",W);time.sleep(20)
 say("\n| start | waiting-thread-seconds in 240 s | peak | processes | listed services running |");say("|---|---|---|---|---|")
 go("1st, new phone");go("2nd");go("3rd, everything on","/dev/null");go("4th, default list again")
+sc("boot",A);sc("bootstatus",A)
+off=lambda: len(re.findall(r"=> (?:disabled|true)",sc("spawn",A,"launchctl","print-disabled","system").stdout))
+f="/private/var/tmp/com.apple.CoreSimulator.SimDevice."+A+"/disabled.plist";x=off();open(f,"wb").write(plistlib.dumps({}))
+say(f"\nPhone started with plain simctl after that: {x} off. File emptied while it is up: it says {off()} off");sc("shutdown",A)
 print(open(LOGF).read())

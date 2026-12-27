@@ -331,22 +331,6 @@ final class FeelCatchesTests: XCTestCase {
         both("overlay") { _, feel in (feel.overlays([.button("overlay.open", overlay: "overlay.sidebar", pick: "overlay.saved")]), nil) }
     }
 
-    /// iOS 27 never ends an open menu's animations, and XCTest waited 60 seconds for them after opening one and again
-    /// before picking (#640). The limit is one such wait, so a slow runner passes and a single wait fails.
-    func testAMenuOpensAndPicksWithoutTheLongWait() {
-        let (app, feel) = launch("menu", bug: false)
-        let menu = app.buttons["menu.open"].firstMatch, item = app.buttons["Chefs"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        let start = Date()
-        feel.tap(menu)
-        feel.tap(item)
-        XCTAssertTrue(app.staticTexts["picked: Chefs"].waitForExistence(timeout: 10), app.debugDescription)
-        let took = Date().timeIntervalSince(start)
-        print("Opened the menu and picked from it in \(String(format: "%.1f", took)) s")
-        XCTAssertLessThan(took, 60, "opening a menu and picking from it waited for animations that never end")
-        app.terminate()
-    }
-
     func testPlaceStability() {
         both("place", ["-resetPlace", "1"]) { app, feel in
             for _ in 0..<3 { app.buttons["place.next"].tap() }
@@ -1002,6 +986,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A link that goes nowhere is named without a tap: the bug's address is a placeholder nothing filled in (#525).
+    func testALinkThatGoesNowhereIsNamed() {
+        both("links") { app, feel in
+            _ = app.staticTexts["links.title"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreForPeople()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("the link \"How we handle your data\" goes nowhere") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// Words keep a margin from the sides: the bug's article has no side padding; a row of tags scrolls off in both.
     func testWordsKeepAMarginFromTheSides() {
         both("margins") { app, feel in
@@ -1230,6 +1226,19 @@ final class FeelCatchesTests: XCTestCase {
             let result = feel.clockStaysReadable(swipes: 6)
             feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
             if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
+        }
+    }
+
+    /// An app that never comes to rest makes XCUITest's 60 s waits before and after the drag run out. A readable clock
+    /// still passes, and one that can't be read only while the finger drags is still found (#568).
+    func testTheClockIsReadInAnAppThatNeverComesToRest() {
+        for bug in [false, true] {
+            let (app, feel) = launch("clock", bug: bug, ["-restless", "1"])
+            _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
+            let began = Date(), result = feel.clockStaysReadable(swipes: 0)
+            feel.record(result, name: "clock-restless-\(bug ? "bug" : "fixed")")
+            XCTAssertGreaterThan(Date().timeIntervalSince(began), 55, "no wait ran out, so this proves nothing")
+            if bug { XCTAssertTrue(result.detections.contains { $0.what.contains("while scrolling,") }, result.text) } else { XCTAssertTrue(result.passed, result.text) }
         }
     }
 

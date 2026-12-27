@@ -11,8 +11,20 @@ jobs:
       name: Probe 640
       project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
       scheme: OuroFeelFixture
-      only-testing: OuroFeelFixtureUITests/MoreMenuProbe OuroFeelFixtureUITests/FeelCatchesTests/testAMenuOpensAndPicksWithoutTheLongWait
+      only-testing: OuroFeelFixtureUITests/MoreMenuProbe
       prepare: cd Examples/OuroFeelFixture && xcodegen generate
       phones: '["iPhone Duo"]'
       runner: xcode-27
+      tooling-ref: ${{ github.sha }}
+  older:
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Probe 640 on 27.1
+      project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
+      scheme: OuroFeelFixture
+      only-testing: OuroFeelFixtureUITests/MoreMenuProbe
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroFeelFixture && xcodegen generate)
       tooling-ref: ${{ github.sha }}

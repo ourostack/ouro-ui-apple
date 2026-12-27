@@ -80,7 +80,9 @@ let package = Package(
         // Ouro Feel. The core is pure analysis (no XCTest), so `swift test` proves every rule on a Mac; `OuroFeel` drives
         // XCUITest and links into an app's UI test bundle.
         .target(name: "OuroFeelCore", swiftSettings: strict),
-        .target(name: "OuroFeel", dependencies: ["OuroFeelCore"], swiftSettings: strict),
+        .target(name: "OuroFeel", dependencies: ["OuroFeelCore", "OuroFeelLaunch"], swiftSettings: strict),
+        // Runs when the UI test bundle loads: every launch leaves out Xcode's copy of the app's log (#559).
+        .target(name: "OuroFeelLaunch"),
         .target(name: "OuroFeelRecorder", dependencies: ["OuroFeelCore"], swiftSettings: strict),
         .target(name: "OuroFeelRecorderLoader", dependencies: ["OuroFeelRecorder"]),
         .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], swiftSettings: strict),

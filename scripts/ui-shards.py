@@ -51,7 +51,8 @@ SUITES = {
         "tests_dir": "Examples/OuroHXGallery/UITests",
         "target": "OuroHXGalleryUITests",
         # MotionTests: the main-only hitch probe. FoldPostureTests: needs an iPhone Duo and Device Hub, which Xcode 26 lacks.
-        "skipped_classes": {"MotionTests", "FoldPostureTests"},
+        # FeelMenuTests: its bug is iOS 27's, so it runs in the Duo job.
+        "skipped_classes": {"MotionTests", "FoldPostureTests", "FeelMenuTests"},
         # The audit's pages are its page claims, one file each (`override class var page: String { "toasts" }`), filtered
         # by OURO_AUDIT_PAGES; the gallery's own pages in `app_dir` must be the same set.
         "audit": {"test": "ComponentClaimTests/testEveryComponentPagePassesTheAccessibilityAudit",
@@ -103,9 +104,10 @@ SUITES = {
         "skipped_classes": set(),
         "audit": None,
         # The slower of two runs, 52056107560 and 52055938648 (one simulator, serial), for each test over 45 s.
+        # testTheClockIsReadInAnAppThatNeverComesToRest is from run 52058198034.
         "spread": 3,
         "seconds": {f"FeelCatchesTests/{test}": seconds for test, seconds in {
-            "testTheWayBackBugBuild": 322.4, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
+            "testTheWayBackBugBuild": 322.4, "testTheClockIsReadInAnAppThatNeverComesToRest": 287.6, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
             "testNearMissesOfWhatIsNotABrokenWayBack": 169.3, "testTheClockStaysReadable": 158.1,
             "testAPushUnderATabBar": 144.0, "testAnEntryThatLandsLate": 134.2, "testWhatIsNotABrokenWayBack": 120.7,
             "testSavingEveryPageSavesASearchTabThatBecomesItsField": 101.2,  # one run, 52147974129

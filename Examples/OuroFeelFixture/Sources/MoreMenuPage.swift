@@ -24,6 +24,11 @@ struct MoreMenuPage: View {
                                     Button("Add a recipe", systemImage: "plus") { opened = "Add" }.accessibilityIdentifier("more.add")
                                     Button("Import queue", systemImage: "tray.and.arrow.down") { opened = "Imports" }.accessibilityIdentifier("more.imports")
                                     Button("Chefs", systemImage: "person.2") { opened = "Chefs" }.accessibilityIdentifier("more.chefs")
+                                    Button("Extra 1", systemImage: "1.circle") { opened = "Extra 1" }
+                                    Button("Extra 2", systemImage: "2.circle") { opened = "Extra 2" }
+                                    Button("Extra 3", systemImage: "3.circle") { opened = "Extra 3" }
+                                    Button("Extra 4", systemImage: "4.circle") { opened = "Extra 4" }
+                                    Button("Extra 5", systemImage: "5.circle") { opened = "Extra 5" }
                                 }
                                 if #available(iOS 26, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
                                 ToolbarItem(placement: .topBarTrailing) {

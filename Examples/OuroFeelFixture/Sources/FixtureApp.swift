@@ -19,6 +19,7 @@ struct FixtureApp: App {
             case "place": PlacePage()
             case "overlay": OverlayPage()
             case "menu": MenuPage()
+            case "more": MoreMenuPage()
             case "push": PushPage()
             case "search-tab": SearchTabPage()
             case "kitchen": KitchenPage()
@@ -62,7 +63,7 @@ struct FixtureApp: App {
             case "unasked": UnaskedPage()
             case "sides": SheetSidesPage()
             case "wayout": SheetWayOutPage()
-            case "more": MoreMenuPage()
+            case "links": LinksPage()
             default: NavPage()
             }
         }

@@ -47,6 +47,10 @@ an iPad: portrait and landscape), with every check below that fits the screen. O
 call runs every check that needs only a look at it: `feel.expect(feel.look())`. A reader also runs its place checks in
 each reading mode (paged and scrolling).
 
+Linking `OuroFeel` also makes every `app.launch()` leave out Xcode's copy of the app's log, which can hold up the app's
+main thread on a busy Mac. An app first started by `activate()` or `open(_:)` still has it. The app's `print` lines and
+crash reports are untouched. A test that wants the copy sets `OS_ACTIVITY_DT_MODE` itself.
+
 When a person reports jank, the first job is the missing check: write the Feel check (or the step) that would have
 caught it, see it fail on the bug, then fix the app and see it pass. If no check here covers it, add one (below, Add a
 check). Gatefold build 39 is why: none of its four reports (a swipe and a top-edge tap that lost the place, a header
@@ -309,7 +313,8 @@ feel.expect(feel.overlays([
 On iOS 27 an open menu never stops animating, and XCUITest waits for animations to stop: 60 seconds after the tap that
 opens a menu, and 60 more before the tap that picks from it. That goes for any system menu, including the More menu iOS
 puts in the bar of a folded iPhone Duo. In your own tests, tap both with `feel.tap(_:)`, which skips that wait and taps once
-the element holds still; Feel's overlay checks already do.
+the element holds still. Do the same inside a `FeelOverlay`'s own `open:`. Feel's overlay checks tap that way while an overlay
+is open; the tap with which a `feel.wayBack` walk first tries a control still waits, so each menu it finds costs one wait.
 
 ```swift
 feel.tap(app.buttons["BottomOverflowBarButtonItem"].firstMatch)   // iOS's More menu
@@ -770,16 +775,19 @@ build (`testWordsKeepAMarginFromTheSides`).
 ### Words are for people
 
 Proves: no text on screen is a value the program meant for itself: an error by its own name (`CancellationError`,
-`TypeError: …`), a bridged error's domain and code, an optional printed whole, or an object's address. A sentence that
-names an error passes. Run it where the app can fail, such as with the network off or on a canceled load, and name in
-`ignoring:` text people wrote themselves.
+`TypeError: …`), a bridged error's domain and code, an optional printed whole, an object's address, or a placeholder
+nothing filled in (`%@`, unless a digit comes right before it). A sentence that names an error passes. A link in a line
+of text is read for its address too: `Text("[Privacy](\(url))")` never fills the address in, so a tap does nothing. Feel
+doesn't tap the link, so one that is dead for another reason still passes. Run it where the app can fail, such as with
+the network off or on a canceled load, and name in `ignoring:` text people wrote themselves.
 
 ```swift
 feel.expect(feel.wordsAreForPeople())
 ```
 
 A miss Ari spotted by eye: a screen that said `CancellationError`. Ouro check's `leaked-value` holds web pages to the
-same. The fixture's `words` page shows the error's name in its bug build (`testWordsAreForPeople`).
+same. The fixture's `words` page shows the error's name in its bug build (`testWordsAreForPeople`), and
+its `links` page has the link that did nothing on Poopalz's sign-in screen (`testALinkThatGoesNowhereIsNamed`, #525).
 
 ### Content keeps clear of the chrome
 

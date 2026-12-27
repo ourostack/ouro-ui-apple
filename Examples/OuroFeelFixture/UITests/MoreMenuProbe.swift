@@ -1,9 +1,15 @@
 import OuroFeel
 import OuroFeelCore
+import OuroHXTesting
 import XCTest
 
 @MainActor
 final class MoreMenuProbe: XCTestCase {
+    override func setUp() async throws {
+        continueAfterFailure = false
+        if ProcessInfo.processInfo.environment["OURO_DUO_POSTURE_DIR"] != nil { try OuroDuoHinge().set(.closed) }
+    }
+
     private func timed<T>(_ what: String, _ step: () -> T) -> T {
         let start = Date()
         defer { print("[probe640] \(what): \(String(format: "%.1f", Date().timeIntervalSince(start))) s") }
@@ -18,7 +24,7 @@ final class MoreMenuProbe: XCTestCase {
         let more = app.buttons[plain ? "more.plain" : "BottomOverflowBarButtonItem"].firstMatch
         XCTAssertTrue(more.waitForExistence(timeout: 20), app.debugDescription)
         timed("\(name) open") { if fixed { feel.tap(more) } else { more.tap() } }
-        let item = app.buttons.matching(NSPredicate(format: "label == 'Chefs' OR label == 'Account and settings'")).firstMatch
+        let item = app.buttons.matching(NSPredicate(format: "label == %@", plain ? "Chefs" : "Extra 5")).firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10), app.debugDescription)
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.lifetime = .keepAlways; shot.name = name; add(shot)
         timed("\(name) pick") { if fixed { feel.tap(item) } else { item.tap() } }
@@ -45,8 +51,9 @@ final class MoreMenuProbe: XCTestCase {
         app.launchArguments = ["-page", "menu"]
         app.launch()
         let feel = OuroFeel(app)
-        let result = timed("feel.wayBack") { feel.wayBack(from: [.launch]) }
+        let result = timed("feel.wayBack") { feel.wayBack(from: [.launch], follow: FeelFollow(prefixes: ["menu."]), depth: 1) }
         print("[probe640] " + result.text)
     }
+    func testDOrdinaryPlain() { walk("plain, ordinary", plain: true, fixed: false) }
     func testEOrdinaryOverflow() { walk("overflow, ordinary", plain: false, fixed: false) }
 }

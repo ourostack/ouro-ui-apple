@@ -579,7 +579,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
-          bundles="$(cd .build && ls -d gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.xcresult gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.log 2>/dev/null || true)"
+          bundles="$(cd .build && ls -d gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.xcresult gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*.log gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*-look-*.txt gallery-ui-"$SHARD-$OURO_SIM_FAMILY"*-load.txt 2>/dev/null || true)"
           test -n "$bundles" && tar -czf ".build/gallery-ui-$SHARD-$OURO_SIM_FAMILY.tgz" -C .build $bundles || true
       - id: upload4
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
@@ -1032,7 +1032,7 @@ jobs:
         run: |
           mkdir -p .build/feel-reports
           test -d .build/feel-fixture.xcresult && tar -czf .build/feel-reports/feel-fixture-xcresult.tgz -C .build feel-fixture.xcresult || true
-          cp .build/feel-fixture.log .build/feel-reports/ 2>/dev/null || true
+          cp .build/feel-fixture*.log .build/feel-fixture-*.txt .build/feel-reports/ 2>/dev/null || true
       - id: upload6
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true

@@ -934,7 +934,8 @@ only when all of these hold, and passes everything else:
 - at most 44 points of the page are left below that edge, too little to be worth a scroll;
 - what is cut is text on its own, not a row's or a button's, and no other text shares its line;
 - the picture shows letters, not just the tails of g and y, running into the edge and stopping there;
-- pulled up, the page shows the whole line and nothing more. Only a page about to fail is pulled, and it is put back.
+- pulled up, the page shows the whole line and nothing more. Only a page about to fail is pulled. It is put back, or the
+  check says it could not be.
 
 It can't judge a page that runs on under a solid bar (`safeAreaInset`), one that hides its scroll bar, one inside another
 scroll view, a web page, or a sheet that isn't at its full height. It also passes a last line so large that more than 44

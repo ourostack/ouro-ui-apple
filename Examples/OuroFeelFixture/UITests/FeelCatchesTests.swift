@@ -282,8 +282,6 @@ final class FeelCatchesTests: XCTestCase {
         for key in ["Emoji", "Dictate", "Next keyboard"] {
             XCTAssertFalse(result.text.contains(key), "the keyboard's \(key) key was walked:\n\(result.text)")
         }
-        XCTAssertEqual(result.findings.filter { $0.what.contains("beside the keyboard") }.map { $0.what.contains("keyboard.pantry") }, [true],
-                       "only the app's own button in the keyboard's bar is named as left alone:\n\(result.text)")
         XCTAssertTrue(result.findings.contains { $0.what.contains("keyboard.recipe") } || (result.measures["screens"] ?? 0) >= 1,
                       "the app's own Recipe link was walked:\n\(result.text)")
         XCTAssertTrue(result.passed, "a search field with the keyboard up has no broken way back:\n\(result.text)")

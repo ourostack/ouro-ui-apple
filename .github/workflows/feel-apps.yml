@@ -1,0 +1,30 @@
+name: "Probe: the Duo's clock, #467 and #481 (throwaway)"
+on:
+  push: { branches: ["probe/clock-right-way-up"] }
+permissions: { contents: read, actions: read }
+jobs:
+  clock:
+    name: Where the clock is
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: Gallery
+      project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
+      scheme: OuroHXGallery
+      only-testing: OuroHXGalleryUITests/FoldPostureTests/testProbeWhereTheClockIs
+      prepare: |
+        scripts/install-xcodegen.sh
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroHXGallery && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: main
+  unit:
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: sh scripts/select-xcode.sh 26.0
+      - run: swift test --filter OuroFeelTests 2>&1 | grep -E "✘|error:|Test run|failed|UpsideDown" | tail -40; exit ${PIPESTATUS[0]}
+      - run: git checkout -q origin/arimendelow/clock-the-right-way-up && scripts/api-break.sh 2>&1 | tail -20
+        if: always()

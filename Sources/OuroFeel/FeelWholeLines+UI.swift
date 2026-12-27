@@ -23,11 +23,16 @@ extension OuroFeel {
             var unread: [FeelFinding] = []
             for index in pages.indices.reversed() where !FeelWholeLines.check([pages[index]], below: below, ink: ink).detections.isEmpty {
                 guard let words = FeelWholeLines.cut(pages[index], below: below).first else { continue }
-                if let pull = pullUp(pages[index], to: words, on: panel, window: window) {
-                    pages[index] = pull
+                let (pulled, isBack) = pullUp(pages[index], at: index, to: words, on: panel, window: window)
+                if let pulled {
+                    pages[index] = pulled
                 } else {
                     pages.remove(at: index)
                     unread.append(.couldNotCheck("the page could not be read once it was pulled up to see the rest of \"\(words.key)\""))
+                }
+                if !isBack {
+                    unread.append(.couldNotCheck("the page was pulled up to see the rest of \"\(words.key)\" and did not go back, "
+                        + "so what is checked after this may start further down"))
                 }
             }
             result = FeelWholeLines.check(pages, below: below, ink: ink)
@@ -43,57 +48,63 @@ extension OuroFeel {
         return result
     }
 
-    /// The page with what a pull up on it shows: how far it goes, the rows made on the way, and the cut line whole. Nil when
-    /// the screen could not be read. Only a page about to fail is pulled, and it is put back.
-    private func pullUp(_ page: FeelOpenPage, to words: FeelElement, on panel: String?, window: CGRect) -> FeelOpenPage? {
-        let reach = min(200, page.scroll.height * 0.7)
+    /// The page, the `index`th in front, with what a pull up on it shows: how far it goes, the rows made on the way, and
+    /// the cut line whole. Nil when the screen could not be read. Only a page about to fail is pulled; `isBack` says
+    /// whether it is where it was.
+    private func pullUp(_ page: FeelOpenPage, at index: Int, to words: FeelElement, on panel: String?,
+                        window: CGRect) -> (page: FeelOpenPage?, isBack: Bool) {
         // Along the side, where a drag lands on nothing it could turn or slide.
         func drag(from y: CGFloat, by distance: CGFloat) {
             let x = page.scroll.minX + page.scroll.width * 0.03
             point(x, y).press(forDuration: 0.05, thenDragTo: point(x, min(y + distance, window.maxY - 20)),
                               withVelocity: .slow, thenHoldForDuration: 0.2)
         }
-        func look() -> [FeelOpenPage]? {
+        func look() -> FeelOpenPage? {
             guard let root = readScreen(), let front = panel.map({ Self.named($0, in: root) }) ?? frontLayer(of: root) else { return nil }
-            return Self.openPages(front).pages
+            let pages = Self.openPages(front).pages
+            return index < pages.count ? pages[index] : nil
         }
-        func line(in now: FeelOpenPage) -> FeelElement? { FeelWholeLines.again(words, from: page.words, in: now.words) }
-        func putBack() {
-            for _ in 0..<3 {
-                guard let now = look()?.first(where: { line(in: $0) != nil }), let line = line(in: now) else { return }
-                // A sheet that grew comes down first, and its page after it.
-                let grew = page.scroll.minY - now.scroll.minY, away = abs(grew) > 1 ? grew : words.frame.minY - line.frame.minY
-                if away <= 1 { return }
-                drag(from: now.scroll.minY + 20, by: away + 10)
+        /// How far the words went up; nil when none of them can be told again.
+        func went(_ now: FeelOpenPage) -> CGFloat? {
+            for one in [words] + page.words {
+                if let again = FeelWholeLines.again(one, from: page.words, in: now.words) { return one.frame.minY - again.frame.minY }
             }
+            return nil
         }
-        var page = page
+        func putBack() -> Bool {
+            for tries in 0...3 {
+                guard let now = look() else { return false }
+                // A sheet that grew comes down first, and its page after it.
+                let grew = page.scroll.minY - now.scroll.minY
+                guard let away = abs(grew) > 1 ? grew : went(now) else { return false }
+                if abs(away) <= 1 { return true }
+                // No further than the top: one more drag down closes a sheet. From the middle, since a page can start
+                // under the clock.
+                if away < 0 || tries == 3 { return false }
+                drag(from: now.scroll.intersection(window).midY, by: away + 10)
+            }
+            return false
+        }
+        var pulled = page
         // A simulator can lose a drag.
         for _ in 0..<2 {
-            drag(from: page.scroll.maxY - 8, by: -reach)
-            guard let pages = look() else {
-                putBack()
-                return nil
-            }
-            guard let after = pages.first(where: { $0.scroll == page.scroll }), let moved = line(in: after) else {
+            drag(from: page.scroll.maxY - 8, by: -min(200, page.scroll.height * 0.7))
+            guard let after = look() else { return (nil, putBack()) }
+            guard after.scroll == page.scroll, let line = FeelWholeLines.again(words, from: page.words, in: after.words) else {
                 // A sheet that isn't at its full height grew, or the line changed as it moved: neither says what is left.
-                page.pull = FeelPull(went: 0, ink: [])
+                pulled.pull = FeelPull(went: 0, ink: [])
                 break
             }
-            let went = words.frame.minY - moved.frame.minY
-            page.pull = FeelPull(went: went, ink: [])
+            let went = words.frame.minY - line.frame.minY
+            pulled.pull = FeelPull(went: went, ink: [])
             if went < words.frame.maxY - page.scroll.maxY - 1 { continue }
-            let ink = picture().map { Self.ink(in: moved.frame, of: $0, window: window) } ?? []
-            if ink.isEmpty {
-                putBack()
-                return nil
-            }
-            page.pull = FeelPull(went: went, ink: ink)
-            page.everything += after.everything.map { $0.offsetBy(dx: 0, dy: went) }
+            let ink = picture().map { Self.ink(in: line.frame, of: $0, window: window) } ?? []
+            if ink.isEmpty { return (nil, putBack()) }
+            pulled.pull = FeelPull(went: went, ink: ink)
+            pulled.everything += after.everything.map { $0.offsetBy(dx: 0, dy: went) }
             break
         }
-        putBack()
-        return page
+        return (pulled, putBack())
     }
 
     private func frontLayer(of root: any XCUIElementSnapshot) -> (any XCUIElementSnapshot)? {

@@ -1187,7 +1187,8 @@ final class FeelCatchesTests: XCTestCase {
     }
 
     /// A page opens on whole lines, and one look at it checks that. A row half seen, and a line cut on a page with plenty
-    /// more below, say there is more, so they pass. So does a page on a half-height sheet, which moves before its page does.
+    /// more below, say there is more, so they pass. So does a page on a sheet that
+    /// isn't at its full height, which moves before its page does.
     func testAPageOpensOnWholeLines() {
         func judged(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
             XCTAssertTrue(app.buttons["opens.send"].waitForExistence(timeout: 10))
@@ -1198,7 +1199,7 @@ final class FeelCatchesTests: XCTestCase {
             return (result ?? feel.opensOnWholeLines(), nil)
         }
         both("opens") { judged($0, $1) }
-        for kind in ["row", "more", "lazy", "sheet"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
+        for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
     /// A page stays until you close it, when an answer is picked on it.

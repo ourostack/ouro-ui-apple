@@ -276,7 +276,6 @@ public struct OuroButtonStyle: ButtonStyle {
                 // Wraps instead of truncating at every text size (core claim `text.reflows`).
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Color(palette.label))
-                .environment(\.ouroButtonInk, palette.label)
                 // An icon-only button has no padding at its sides, as on web: its height sets its width, below.
                 .padding(.horizontal, style.iconOnly ? 0 : style.size.horizontalPadding(for: style.variant))
                 // Centred, not on the margin, so the words can have the room inside.
@@ -435,8 +434,6 @@ extension EnvironmentValues {
     @Entry var ouroButtonLoading = false
     /// Set by ``OuroButton``, whose label takes Ouro's icon spacing; a plain `Button` keeps the label style around it.
     @Entry var ouroButtonOwnsLabel = false
-    /// The colour the button's style draws its label in, for the spinner that takes the label's place.
-    @Entry var ouroButtonInk: Color.Resolved?
 }
 
 private struct OuroHeldPressKey: EnvironmentKey {
@@ -651,19 +648,28 @@ struct PillShape: Shape {
     }
 }
 
-/// The spinner a busy button shows in its label's place, in the label's colour, so it reads on the fill as the words
-/// did. macOS draws its spinner grey whatever its tint, so there it takes the scheme whose grey suits the label.
+/// The spinner a busy button shows in its label's place, web's `button-spinner`: an arc on a faint ring, turning once
+/// every 0.8 seconds and still under Reduce Motion. It takes the label's colour and size from the button's style, so it
+/// reads on the fill as the words did; the system's spinner is grey on a Mac whatever its tint, and fades as it turns.
 private struct BusySpinner: View {
-    @Environment(\.ouroButtonInk) private var ink
-    @Environment(\.colorScheme) private var scheme
+    @State private var turning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric private var line: CGFloat = 2
 
     var body: some View {
-        ProgressView()
-            .tint(ink.map { Color($0) })
-            #if os(macOS)
-            .environment(\.colorScheme, ink.map { OuroColor.luminance($0) > 0.18 ? .dark : .light } ?? scheme)
-            #endif
-            .accessibilityHidden(true)
+        // The symbol is never seen: it makes the ring as big as an icon in the label's font.
+        Image(systemName: "circle").hidden().overlay {
+            ZStack {
+                Circle().stroke(lineWidth: line).opacity(0.25)
+                Circle().trim(from: 0, to: 0.25).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .animation(reduceMotion ? nil : .linear(duration: 0.8).repeatForever(autoreverses: false)) {
+                        $0.rotationEffect(.degrees(turning && !reduceMotion ? 360 : 0))
+                    }
+            }
+            .padding(line / 2)
+        }
+        .onAppear { turning = true }
+        .accessibilityHidden(true)
     }
 }
 

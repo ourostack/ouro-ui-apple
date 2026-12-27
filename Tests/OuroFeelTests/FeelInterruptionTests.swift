@@ -63,16 +63,24 @@ struct FeelInterruptionTests {
     /// A lively spring sent a little further is still settling, back and forth, long after it got there.
     @Test func settlingAfterItArrivesIsNotLosingItsSpeed() {
         let setOff = (0..<10).map { 20 + Double($0) * 0.25 }
-        let settling = (1...40).map { i in 100 - 77.75 * exp(-Double(i) * 0.25) * cos(Double(i) * 0.35) }
+        let settling = (1...40).map { (i: Int) -> Double in
+            let t = Double(i)
+            let swing: Double = exp(t * -0.25) * cos(t * 0.35)
+            return 100 - 77.75 * swing
+        }
         let result = film(setOff + settling).keepsMoving("card")
         #expect(result.passed, "\(result.text)")
     }
 
     /// The app draws nothing for a while after the press, then goes on from where it was.
     @Test func aFreezeIsNotLosingItsSpeed() {
+        let places: [Double] = going + (1...30).map { (i: Int) -> Double in 83 + Double(i) * 7 }
         for frozen in [0.08, 0.12, 0.2, 0.4] {
-            let on = (1...30).map { 83 + Double($0) * 7 }
-            let result = film(going + on, times: (0..<10).map { Double($0) / 60 } + on.indices.map { 9.0 / 60 + frozen + Double($0) / 60 }).keepsMoving("card")
+            let times = places.indices.map { (i: Int) -> Double in
+                if i < 10 { return Double(i) / 60 }
+                return Double(i - 1) / 60 + frozen
+            }
+            let result = film(places, times: times).keepsMoving("card")
             #expect(result.detections.isEmpty, "\(result.text)")
         }
     }
@@ -98,7 +106,7 @@ struct FeelInterruptionTests {
 
     /// A slow machine draws fewer frames, or the same one for a while, and each holds as much of the movement as the time it took.
     @Test func aBusyMachineIsNotAJump() {
-        let places = going + (1...30).map { 83 + Double($0) * 7 }
+        let places: [Double] = going + (1...30).map { (i: Int) -> Double in 83 + Double(i) * 7 }
         let kept = places.indices.filter { $0 < 11 || $0 % 5 == 0 }
         let sparse = film(kept.map { places[$0] }, times: kept.map { Double($0) / 60 }).keepsMoving("card")
         #expect(sparse.passed, "\(sparse.text)")

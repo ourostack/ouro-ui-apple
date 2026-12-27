@@ -63,7 +63,7 @@ public enum OuroDeviceHub {
     }
 
     /// The first node, parents before children, that `matches`, and how many were read to find it. It reads no further: each
-    /// read asks Device Hub a question, which a starved Mac is slow to answer (#531).
+    /// read asks Device Hub a question. 35 elements take about 0.3 s, and took 4.2 s once on a busy Mac (#531).
     static func first<Node>(from node: Node, depth: Int = 0, children: (Node) -> [Node], matches: (Node) -> Bool) -> (hit: Node?, read: Int) {
         if matches(node) { return (node, 1) }
         var read = 1

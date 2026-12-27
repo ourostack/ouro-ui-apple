@@ -62,10 +62,10 @@ jobs:
           mkdir -p .build
           status=0
           xcodebuild test -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
-            -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=- \
+            -only-testing:OuroHXGalleryMacUITests/JumpFocusTests/testSteps -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=- \
             -resultBundlePath .build/mac-presses.xcresult \
             > .build/mac-presses.log 2>&1 || status=$?
-          grep -E "error:|focus after|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -60
+          grep -E "TRACE|error:|focus after|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -150
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: failure()

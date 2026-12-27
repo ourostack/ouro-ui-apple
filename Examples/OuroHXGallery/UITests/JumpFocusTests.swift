@@ -14,6 +14,33 @@ final class JumpFocusTests: XCTestCase {
         }
     }
 
+    func testSteps() {
+        continueAfterFailure = true
+        for keep in ["NO", "YES"] {
+            for off in [0.0, -14.0] {
+                for steps in ["type", "scroll,type", "scroll,jump,type", "type,scroll,jump,type"] {
+                    let app = XCUIApplication()
+                    app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200", "-probeKeep", keep]
+                    app.launch()
+                    guard box(app).waitForExistence(timeout: 30) else { print("TRACE no box"); continue }
+                    print("TRACE == keep \(keep) off \(off) \(steps) box \(box(app).frame) before: \(focused(app))")
+                    box(app).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 0, dy: off)).click()
+                    print("TRACE    click: \(focused(app))")
+                    for s in steps.split(separator: ",") {
+                        switch s {
+                        case "scroll": scroll(app, up: true)
+                        case "jump": jump(app).click(); _ = jump(app).waitForNonExistence(timeout: 5)
+                        default: app.typeText("ab")
+                        }
+                        Thread.sleep(forTimeInterval: 0.7)
+                        print("TRACE    \(s): \(focused(app)) value \(String(describing: box(app).value))")
+                    }
+                    app.terminate()
+                }
+            }
+        }
+    }
+
     func testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation() {
         let app = launch()
         defer { app.terminate() }

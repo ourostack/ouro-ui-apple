@@ -286,25 +286,16 @@ public enum OuroToastMetrics {
 
 /// Sends toasts: `@Environment(\.ouroToast) private var toast`, then `toast("Saved")`. `.ouroToaster()` at the app's
 /// root installs a working one; without it, sending a toast logs the fix and shows nothing.
+/// A page you push reads it in a small view inside it, or is made by one that reads nothing: see <doc:Components>.
 public struct OuroToaster: Sendable {
+    /// Nothing but this reference, which is the same each time `.ouroToaster()` is built: with a flag and closures in
+    /// here, SwiftUI could call the toaster changed when it wasn't, and rebuild every page that reads it (#598).
+    private let model: OuroToastModel?
+
+    init(_ model: OuroToastModel?) { self.model = model }
+
     /// Whether an `.ouroToaster()` above this view will show the toasts.
-    public let isInstalled: Bool
-    private let send: @MainActor @Sendable (OuroToast) -> Void
-    private let remove: @MainActor @Sendable (String?) -> Void
-
-    init(isInstalled: Bool, send: @escaping @MainActor @Sendable (OuroToast) -> Void, remove: @escaping @MainActor @Sendable (String?) -> Void) {
-        self.isInstalled = isInstalled
-        self.send = send
-        self.remove = remove
-    }
-
-    static let missing = OuroToaster(
-        isInstalled: false,
-        send: { toast in
-            Logger(subsystem: "bot.ouro.hx", category: "OuroToast").fault("OuroToast \"\(toast.message, privacy: .public)\" was not shown: no .ouroToaster() above the view that sent it. Fix: add .ouroToaster() to your app's root view; if it is on the sending view itself, send from a child view instead.")
-        },
-        remove: { _ in }
-    )
+    public var isInstalled: Bool { model != nil }
 
     /// Shows a toast, and returns its id for ``dismiss(_:)``.
     @MainActor @discardableResult
@@ -315,18 +306,25 @@ public struct OuroToaster: Sendable {
     /// Shows a toast you built, and returns its id.
     @MainActor @discardableResult
     public func show(_ toast: OuroToast) -> String {
-        send(toast)
+        if let model {
+            withAnimation(OuroToastMetrics.arrival(reduceMotion: model.reduceMotion).animation) { model.queue.show(toast) }
+        } else {
+            Logger(subsystem: "bot.ouro.hx", category: "OuroToast").fault("OuroToast \"\(toast.message, privacy: .public)\" was not shown: no .ouroToaster() above the view that sent it. Fix: add .ouroToaster() to your app's root view; if it is on the sending view itself, send from a child view instead.")
+        }
         return toast.id
     }
 
     /// Dismisses one toast by id, or all of them.
     @MainActor
-    public func dismiss(_ id: String? = nil) { remove(id) }
+    public func dismiss(_ id: String? = nil) {
+        guard let model else { return }
+        withAnimation(OuroToastMetrics.departure(reduceMotion: model.reduceMotion).animation) { model.dismiss(id) }
+    }
 }
 
 extension EnvironmentValues {
     /// Sends toasts to the nearest `.ouroToaster()`.
-    @Entry public var ouroToast: OuroToaster = .missing
+    @Entry public var ouroToast = OuroToaster(nil)
 }
 
 extension View {
@@ -348,6 +346,8 @@ extension View {
 @MainActor @Observable
 final class OuroToastModel {
     var queue = OuroToastQueue()
+    /// Whether toasts come and go under Reduce Motion, from the view with the `.ouroToaster()`.
+    @ObservationIgnored var reduceMotion = false
     /// The open sheets, oldest first. The newest hosts the toasts; with none open, the root does.
     private var sheets: [UUID] = []
 
@@ -500,16 +500,10 @@ private struct OuroToasterModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        let model = model
-        let reduceMotion = reduceMotion
-        let toaster = OuroToaster(
-            isInstalled: true,
-            send: { toast in withAnimation(OuroToastMetrics.arrival(reduceMotion: reduceMotion).animation) { model.queue.show(toast) } },
-            remove: { id in withAnimation(OuroToastMetrics.departure(reduceMotion: reduceMotion).animation) { model.dismiss(id) } }
-        )
+        let _ = model.reduceMotion = reduceMotion
         content
             .modifier(OuroToastHost(isRoot: true))
-            .environment(\.ouroToast, toaster)
+            .environment(\.ouroToast, OuroToaster(model))
             .environment(\.ouroToastModel, model)
             .environment(\.ouroToasterLabels, OuroToasterLabels(label: label, closeLabel: closeLabel, showAllLabel: showAllLabel))
     }

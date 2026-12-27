@@ -13,7 +13,7 @@ lists the pages in the app's code that no saved page shows, by their titles.
 A number says what changed since the last release, never that a screen is too much: in the trial (docs/ouro-feel/
 taste-rubric.md, "Before the build goes out") calm screens had as many choices as busy ones.
 """
-import importlib.util, json, os, pathlib, re, statistics, sys, tempfile
+import importlib.util, json, os, pathlib, re, shutil, statistics, sys, tempfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -132,18 +132,23 @@ def count(trees):
         nodes, window = parse(tree)
         page = [n for n in nodes if not CHROME & (n["up"] | {n["kind"]})]
         inner = [n for n in page if SCROLL & n["up"] and n["kind"] not in SCROLL and n["frame"][3] > 0]
-        # How far it scrolled since the last look: what most of what is in both looks moved by.
-        at = {(n["kind"], n["name"]): n["frame"][1] for n in inner if n["name"]}
-        moved = [was[k] - y for k, y in at.items() if k in was]
-        down, was = down + max(0, statistics.median(moved) if moved else window[3] if was else 0), at
-        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2]])
+        # How far it scrolled since the last look: what most of what is in both looks moved by. A web view is told apart from
+        # the app's own, and the one that scrolled is the page: a chapter behind a card stays put while the card scrolls.
+        at = {(n["kind"], n["name"], "WebView" in n["up"]): n["frame"][1] for n in inner if n["name"]}
+        moved = {web: [was[k] - y for k, y in at.items() if k in was and k[2] == web] for web in (False, True)}
+        shift = {web: max(0, statistics.median(by)) for web, by in moved.items() if by}
+        down, was = down + (max(shift.values()) if shift else window[3] if was else 0), at
+        still = {web for web, by in shift.items() if by < 1 <= max(shift.values())}
+        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2] and ("WebView" in n["up"]) not in still])
         for n in page:
-            if not n["name"] or n["frame"][3] <= 0:
-                continue
+            if not n["name"] or n["frame"][3] < 4:
+                continue  # nobody can see it: what an app writes down for its own tests is a point tall
             if n["kind"] in PRESS:
                 (not_yet if n["off"] or NOT_YET.search(n["name"]) else choices).add(plain(n["name"]))
-            if n["kind"] == "StaticText":
-                words[plain(n["name"])] = len(n["name"].split())
+            # What's in a web view is a book's words or a site's, not the app's, and a reader has a whole chapter in it.
+            if n["kind"] == "StaticText" and "WebView" not in n["up"]:
+                said = plain(WHEN.sub(" ", n["name"]))
+                words[said] = len(said.split())
             for e in EMOJI.findall(n["name"]):
                 text = re.sub(r"^(\W+) #$", r"\1", plain(n["name"]))  # a tally beside it is the same use of it
                 # By itself it says nothing, so quote what it sits in: a tile or a badge, never the whole page.
@@ -154,9 +159,38 @@ def count(trees):
     return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
 
 
+# What the time of day or the week puts on a page. It isn't counted as words, or the same page would grow by itself.
+WHEN = re.compile(r"\b(?:\d{1,2}(?::\d\d){1,2}(?:\s?[AP]M)?|\d{1,2}\s?[AP]M|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Yesterday)\b", re.I)
+
+
 def plain(text):
     """A time or a tally changes by itself, so numbers don't make a thing new."""
     return re.sub(r"\d+", "#", " ".join(text.split()))
+
+
+PAGE = re.compile(r"feel-page (.+) (\d+)(?:\.(?:txt|png))?(?:_\d+_[0-9A-Fa-f-]{36})?\.(txt|png)$")
+
+
+def inside(a):
+    """Whether an export's own folder holds this file: a manifest can come from another run."""
+    return pathlib.Path(a["exportedFileName"]).name == a["exportedFileName"]
+
+
+def pages_only(folder, out):
+    """Copies the saved pages, and nothing else a test attached, from an export to `out`. How many files that was.
+    With pages already in `out`, from an earlier go, a page saved again replaces its older one and the rest stay."""
+    folder, out = pathlib.Path(folder), pathlib.Path(out)
+    manifest = folder / "manifest.json"
+    tests = json.loads(manifest.read_text()) if manifest.is_file() else []
+    kept = [a for test in tests for a in test["attachments"] if PAGE.match(a["suggestedHumanReadableName"]) and inside(a)]
+    if kept:
+        out.mkdir(parents=True, exist_ok=True)
+        for a in kept:
+            shutil.copy(folder / a["exportedFileName"], out)
+        again, held = {PAGE.match(a["suggestedHumanReadableName"])[1] for a in kept}, out / "manifest.json"
+        older = [a for test in json.loads(held.read_text()) for a in test["attachments"]] if held.is_file() else []
+        held.write_text(json.dumps([{"attachments": [a for a in older if PAGE.match(a["suggestedHumanReadableName"])[1] not in again] + kept}]))
+    return len(kept)
 
 
 def load(folder):
@@ -164,8 +198,8 @@ def load(folder):
     folder, pages = pathlib.Path(folder), {}
     saved = [a for test in json.loads((folder / "manifest.json").read_text()) for a in test["attachments"]]
     for a in sorted(saved, key=lambda a: a.get("timestamp", 0)):
-        m = re.match(r"feel-page (.+) (\d+)(?:\.(?:txt|png))?(?:_\d+_[0-9A-Fa-f-]{36})?\.(txt|png)$", a["suggestedHumanReadableName"])
-        if m:
+        m = PAGE.match(a["suggestedHumanReadableName"])
+        if m and inside(a):
             pages.setdefault(m[1], ({}, {}))[m[3] == "png"][int(m[2])] = folder / a["exportedFileName"]
     if not pages:
         raise SystemExit(f"feel-too-much: {folder} holds no pages: run a test that calls feel.savePages(), then export its attachments")
@@ -208,13 +242,13 @@ def report(now, before=None, read=None, missed=None, passed=None):
     else:
         out += ["", "Nothing to compare with: no pages saved from the last release."]
     if missed is None:
-        out += ["", "Pages nobody saved aren't in this report. `--source <the app's folder>` lists them."]
+        out += ["", "Pages nobody saved aren't in this report. `--source <the app's folder>` lists them. Words inside a web view, such as a book's, aren't counted."]
     elif missed:
         out += ["", "## Pages nobody saved", "", "The code gives these titles and no saved page shows them, so nothing here covers them. Open each in the test and call `feel.savePage(_:)`. A page whose title is all value, or that has none, can't be listed.", ""]
         out += [f"- {cell(title)} ({where})" for title, where in missed]
     if len(job) > 1:
         taps, was = len(job) - 1, len(main_job(before)) - 1
-        counted = f"{taps}, and the last release saved no main job to compare" if was < 1 else f"{taps}, the same as the last release" if was == taps else f"**{was} → {taps}**"
+        counted = f"{taps}, with no earlier main job to compare" if was < 1 else f"{taps}, the same as before" if was == taps else f"**{was} → {taps}**"
         out += ["", "## Taps to finish the main job", "", counted + ", if a screen was saved after each tap: " + " → ".join(cell(re.sub(r"(?i)^main job \d+\W*", "", page) or page) for page in job), ""]
         if passed is None:
             out += ["Could anybody pass one of these with nothing changed on it? `--read` asks three fresh readers."]
@@ -299,6 +333,21 @@ def selftest():
     assert "First run is missing" in text and "First run is missing" not in report({"First run 1: Add a pal": c}), text
     swap = lambda name: {"Me": count([tree(page, row("Button", 100.0, name))])}
     assert "New things" not in report(swap("More for Felix"), swap("More for Josh"))
+    # The same page, saved later in the day and the week, says as much. Buttons are still told apart by their day.
+    when = lambda kind, *names: count([tree(page, *(row(kind, 100.0 + 50 * n, name) for n, name in enumerate(names)))])
+    assert when("StaticText", "Frozen since 9:05\u202fam", "Yesterday", "Tuesday")["words"] == when("StaticText", "Frozen since 14:05:10", "Today", "Today")["words"] == 2
+    assert when("Button", "Save", "Monday", "Friday")["choices"] == {"Save", "Monday", "Friday"}
+    book = count([tree(page, row("StaticText", 100.0, "Your Page"), row("StaticText", 0.0, "turn wait", h=1.3), row("Button", 0.0, "probe", h=1.3),
+                       "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 200.0, "a whole chapter"), row("Link", 300.0, "Notes"))])
+    assert book["words"] == 2 and book["choices"] == {"Notes"}, book
+    behind = ["    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", *(row("StaticText", 100.0 + 50 * n, f"line {'abcdefgh'[n]}") for n in range(8))]
+    card = [tree(page, *behind, scroll, row("Button", y, "Top"), row("Button", y + 500.0, "Middle"), *([row("Button", 700.0, "Last")] if y < 0 else [])) for y in (100.0, -300.0)]
+    assert count(card)["tall"] == 1.4, count(card)
+    site = [tree(page, "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", y, "a site"), row("StaticText", 700.0, "its end" if y < 0 else "its middle"), scroll, row("Button", 100.0, "Stays")) for y in (100.0, -300.0)]
+    assert count(site)["tall"] == 1.4, count(site)
+    # An article under the app's own title scrolls with it, but for a rounded tenth of a point.
+    article = [tree(page, scroll, row("Button", 100.3 - by, "Title"), "      WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 150.0 - by + 0.1 * (by > 0), "a start"), *([row("StaticText", 700.0, "an end")] if by else [])) for by in (0, 300.3)]
+    assert count(article)["tall"] == 1.3, count(article)
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said
@@ -324,8 +373,20 @@ def selftest():
     sent = []
     tapped_through([("Main job 1: Wheel", ["a.png", "b.png"]), ("Main job 2: Sent", ["c.png"])], lambda _, prompt, *pictures: sent.append((prompt, pictures)) or {})
     assert "step 1 in screenshot 1 to 2, step 2 in screenshot 3" in sent[0][0] and sent[0][1] == ("a.png", "b.png", "c.png"), sent
-    assert "2, and the last release saved no main job to compare" in report(walk) and "2, the same as the last release" in report(walk, walk)
+    assert "2, with no earlier main job to compare" in report(walk) and "2, the same as before" in report(walk, walk)
     assert "None of 3 fresh readers named" in report(walk, passed=tapped_through(steps, named()))
+    with tempfile.TemporaryDirectory() as root:
+        shots, out = pathlib.Path(root, "shots"), pathlib.Path(root, "pages")
+        shots.mkdir()
+        assert pages_only(shots, out) == 0 and not out.exists()
+        for name in ("a.txt", "a.png", "video.mp4"):
+            (shots / name).write_text(name)
+        saved = lambda name, file: {"suggestedHumanReadableName": name, "exportedFileName": file}
+        (shots / "manifest.json").write_text(json.dumps([{"attachments": [saved("feel-page Me 0.txt", "a.txt"), saved("feel-page Me 0.png", "a.png"), saved("Screen Recording.mp4", "video.mp4"), saved("feel-page Me 1.png", "../a.png")]}]))
+        assert pages_only(shots, out) == 2 and sorted(f.name for f in out.iterdir()) == ["a.png", "a.txt", "manifest.json"]
+        assert list(load(out)) == ["Me"]
+        (shots / "manifest.json").write_text(json.dumps([{"attachments": [saved("feel-page Pals 0.txt", "a.txt")]}]))
+        assert pages_only(shots, out) == 1 and list(load(out)) == ["Me", "Pals"], "a second go keeps the first go's other pages"
     with tempfile.TemporaryDirectory() as root:
         pathlib.Path(root, "App.swift").write_text("""
             func appBar(_ title: String, pushed: Bool = false) -> some View { navigationTitle(title) }
@@ -343,6 +404,9 @@ def selftest():
 
 
 def main(words):
+    if words[:1] == ["--pages"] and len(words) == 3:
+        print(f"feel-too-much: {pages_only(*words[1:])} saved pictures and trees kept")
+        return
     if words == ["--selftest"]:
         return selftest()
     source = None

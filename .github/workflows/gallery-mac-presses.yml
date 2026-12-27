@@ -15,4 +15,4 @@ jobs:
           mkdir probe; cp scripts/click-probe.swift probe/main.swift
           O=.build/debug/OuroHX.o; [ -f "$O" ] || O=$(find .build/debug/OuroHX.build -name '*.o')
           swiftc -swift-version 6 -target arm64-apple-macos15 -I .build/debug -I .build/debug/Modules probe/main.swift $O -o click-probe
-          for f in 0; do ./click-probe -fka $f | sed "s/^/TRACE fka $f /"; done
+          for f in 0; do ./click-probe | sed "s/^/TRACE fka $f /"; done

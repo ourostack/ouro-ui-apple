@@ -122,6 +122,26 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
     }
 
+    /// On the shut Duo a sheet that fits its content shows all of it, as it opens and after the keyboard goes. The naming
+    /// sheet cut the bottom off its field, with room to spare under its button (#621).
+    func testAShutDuosFittedSheetShowsItsWholeField() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-sheetKeyboard", "1", "-sheetFocus", "0"])
+        try hinge.shot("0-shut-naming-opened")
+        expectAWholeField(app, "opened")
+        let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        sleep(2)
+        let from = field.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 1.3))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 330)), withVelocity: 600, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard is still up")
+        sleep(2)
+        try hinge.shot("0-shut-naming-keyboard-gone")
+        expectAWholeField(app, "keyboard gone")
+        app.terminate()
+    }
+
     /// On the shut Duo with the keyboard up, the whole answer comes into view after each send. The chat stopped at your own
     /// message, the answer below it, because the message box grew as it sent (Housesitter on 1.19.0, 2026-12-25).
     func testEachAnswerComesIntoView() throws {

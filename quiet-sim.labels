@@ -2,8 +2,8 @@
 # Most of the list is Gatefold CI's quiet-sim.labels, which says what each one cost there.
 # Left on because our apps use them: push (apsd), widgets (chronod), App Intents and Siri (siriactionsd, assistantd),
 # Core Spotlight (searchd, corespotlightservice), photos (assetsd, assetsd.nebulad), reminders and calendars (remindd,
-# calaccessd), speech (sirittsd, voicebankingd), hardware keyboards (gamecontrollerd), and downloaded fonts and speech models (mobileassetd). Never list one XCUITest needs: accessibility,
-# testmanagerd, runningboardd, SpringBoard.
+# calaccessd), speech (sirittsd, voicebankingd), hardware keyboards (gamecontrollerd), and downloaded fonts and speech
+# models (mobileassetd). Never list one XCUITest needs: accessibility, testmanagerd, runningboardd, SpringBoard.
 com.apple.PosterBoard
 com.apple.knowledgeconstructiond
 com.apple.amsengagementd

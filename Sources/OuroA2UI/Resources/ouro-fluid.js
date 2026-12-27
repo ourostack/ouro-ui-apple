@@ -1,4 +1,4 @@
-// Ouro UI core v1.17.3: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
+// Ouro UI core v1.17.4: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
 // globalThis.OuroFluid to every export. Never edit it: vendor it from a release by its hash.
 (function (root) {
 "use strict";
@@ -768,7 +768,7 @@ const PRESS_ORIGINS = Object.freeze(["pointer", "keyboard", "assistive-technolog
                 
                
                    
-                                                                                                        
+                                                                                                                                                                                                                   
                        
  
 
@@ -793,7 +793,8 @@ function resolveButton(button              , data      )               {
  * What pressing a composed button asks the app to do (after confirming, for a consequential one). A person-only button
  * never asks: it hands the person to the app's own screen. An adapter wraps it in its format's message. With `data`,
  * an input bound to a field the person filled in is read from it (resolveButton). With `origin`, the press says how it
- * arrived; every origin sends the same action and input.
+ * arrived; every origin sends the same action and input. A confirmed press passes the origin of the press on the confirm
+ * sheet's button.
  */
 function personPress(button              , confirmed          , data       , origin              )              {
   const p = (data === undefined ? button : resolveButton(button, data)).props;

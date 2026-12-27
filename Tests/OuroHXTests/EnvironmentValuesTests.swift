@@ -54,17 +54,11 @@ import Testing
     }
 
     @Test func noValueHasUnusedBytes() {
-        for (name, unused) in read.sorted(by: { $0.key < $1.key }) where name != "ouroTheme" {
+        for (name, unused) in read.sorted(by: { $0.key < $1.key }) {
             #expect(unused == 0, "\(name) has \(unused) unused bytes, so SwiftUI can call it changed when it isn't. Fix: store whole words, or one class reference, as OuroToaster does.")
         }
         struct Gap { var on: Bool; var model: OuroToastModel }
         #expect(Self.unusedBytes(Gap(on: true, model: OuroToastModel())) == 7, "the check no longer sees a gap")
-    }
-
-    /// `OuroTheme` is core's, generated, so its unused bytes go there: ourostack/ouro-ui-core#272.
-    /// Once a token bump brings that, delete this and the exception above. It passes either way, so the bump can land first.
-    @Test func theThemeWaitsForCore() {
-        withKnownIssue(isIntermittent: true) { #expect(read["ouroTheme"] == 0) }
     }
 
     /// A new public value joins the check above.

@@ -16,7 +16,8 @@ extension EnvironmentValues {
 
 /// A closure kept as an environment value by itself is wrapped anew each time SwiftUI reads it, so it always looked
 /// changed, and every view that reads it was built again whatever changed around it (#598). In a struct, which the kit's
-/// own views read, it is kept as it is. Building the view that sets the loader again still makes a new closure.
+/// own views read, it is kept as it is. Setting it again still makes a new closure: when the view that sets it is built
+/// again, and on macOS 26 when something above that view changes.
 struct A2UIStoredImageLoader: Sendable {
     let load: A2UIImageLoader?
 }

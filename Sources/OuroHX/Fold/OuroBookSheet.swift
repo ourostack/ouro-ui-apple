@@ -20,6 +20,8 @@ import os
     @ObservationIgnored var replaced = false
     #if os(iOS)
     @ObservationIgnored fileprivate weak var system: OuroSystemSheet.Controller?
+    /// Goes up as the system sheet joins its window, when what is around it can first be asked.
+    fileprivate var seated = 0
     #endif
 
     /// Takes this layout's system sheet away when the layout has gone and another shows the sheet. iOS sometimes leaves
@@ -155,6 +157,45 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             item.leaveIfReplaced()
         }
 
+        override func viewIsAppearing(_ animated: Bool) {
+            super.viewIsAppearing(animated)
+            item.seated += 1
+        }
+
+        private var sheet: UIViewController {
+            var sheet: UIViewController = self
+            while let parent = sheet.parent { sheet = parent }
+            return sheet
+        }
+
+        /// The clock and the heights this sheet can rest at. Asked of the window, which reaches under the clock while the
+        /// sheet is still below it; nil when nobody can say.
+        fileprivate var clockRoom: OuroSheetMetrics.ClockRoom? {
+            #if canImport(SwiftUICore, _version: 8.0.85)
+            guard #available(iOS 27.1, *), let window = view.window, let detents = sheet.sheetPresentationController?.detents else { return nil }
+            let height = window.bounds.height
+            let covered = window.reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame).filter { $0.midY < height / 2 }
+            guard let clock = covered.map(\.maxY).max() else { return nil }
+            let safe = window.safeAreaInsets
+            let most = Most(maximumDetentValue: height - safe.top - safe.bottom, containerTraitCollection: traitCollection)
+            // A detent leaves out the safe area below it, which the sheet covers.
+            let heights = detents.compactMap { $0.resolvedValue(in: most) }.map { $0 + safe.bottom }
+            return OuroSheetMetrics.ClockRoom(window: height, clock: clock, heights: heights)
+            #else
+            return nil
+            #endif
+        }
+
+        private final class Most: NSObject, UISheetPresentationControllerDetentResolutionContext {
+            let maximumDetentValue: CGFloat
+            let containerTraitCollection: UITraitCollection
+
+            init(maximumDetentValue: CGFloat, containerTraitCollection: UITraitCollection) {
+                self.maximumDetentValue = maximumDetentValue
+                self.containerTraitCollection = containerTraitCollection
+            }
+        }
+
         /// UIKit counts a sheet as still opening here, and won't dismiss it until the next turn of the run loop.
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
@@ -163,8 +204,7 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
 
         /// Hidden at once, so there are never two to see; dismissed as soon as UIKit allows it.
         fileprivate func leave() {
-            var sheet: UIViewController = self
-            while let parent = sheet.parent { sheet = parent }
+            let sheet = self.sheet
             sheet.presentationController?.containerView?.isHidden = true
             if !sheet.isBeingPresented, !sheet.isBeingDismissed { sheet.presentingViewController?.dismiss(animated: false) }
         }
@@ -195,18 +235,34 @@ extension View {
 }
 
 #if os(iOS)
-/// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498).
+/// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498), and keeps its words
+/// wrapped as they are when it is pulled up beside the clock (#648).
 private struct OuroEvenSides: ViewModifier {
     let item: OuroBookSheetItem
     /// The answer alone, never the measurements: those can change on every frame while a sheet opens or closes, and each
     /// change to state here runs this modifier again.
-    @State private var even = false
+    @State private var margins: OuroSheetMetrics.SideMargins?
+    /// What the sheet was last judged from. The body never reads it.
+    @State private var sides: OuroSheetMetrics.Sides?
     /// The sheet's height when the clock last touched it. The body never reads it, so it redraws nothing.
     @State private var besideClock: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func judge() {
+        guard let sides else { return }
+        let around = sides.leading == sides.trailing ? nil : item.system?.clockRoom
+        let even = sides.evens(besideClock: &besideClock, window: item.system?.view.window?.bounds.height, around: around)
+        let now = sides.margins(even: even, around: around)
+        guard now != margins else { return }
+        // Only a slide is animated: as wide before as after, so nothing wraps again on the way.
+        let slides = margins != nil && margins?.total == now?.total
+        withAnimation(slides ? OuroMotion.animation(.layout, reduceMotion: reduceMotion) : nil) { margins = now }
+    }
 
     func body(content: Content) -> some View {
         content
-            .ignoresSafeArea(.container, edges: even ? .horizontal : [])
+            .safeAreaPadding(EdgeInsets(top: 0, leading: margins?.leading ?? 0, bottom: 0, trailing: margins?.trailing ?? 0))
+            .ignoresSafeArea(.container, edges: margins == nil ? [] : .horizontal)
             // Asked across the whole sheet: iOS 27.2 tells a view about the clock only when the view reaches under it,
             // and the content stops short of it (anyhoo#1444).
             .background {
@@ -216,10 +272,11 @@ private struct OuroEvenSides: ViewModifier {
                         .onGeometryChange(for: OuroSheetMetrics.Sides.self) {
                             OuroSheetMetrics.Sides(insets, height: $0.size.height, bottom: $0.frame(in: .global).maxY,
                                                     occlusions: $0.ouroOcclusions)
-                        } action: { even = $0.evens(besideClock: &besideClock, window: item.system?.view.window?.bounds.height) }
+                        } action: { sides = $0; judge() }
                         .ignoresSafeArea()
                 }
             }
+            .onChange(of: item.seated) { judge() }
     }
 }
 #endif

@@ -93,10 +93,13 @@ public enum OuroSheetMetrics {
     /// What a sheet's sides are judged from: its height, where its bottom is in the window, whether the clock reaches it, and ``evensSides(_:height:occlusions:)``.
     struct Sides: Equatable, Sendable {
         var height: CGFloat, bottom: CGFloat, clock: Bool, even: Bool
+        var leading: CGFloat, trailing: CGFloat
 
         init(_ insets: EdgeInsets, height: CGFloat, bottom: CGFloat, occlusions: [CGRect]?) {
             self.height = height.rounded()
             self.bottom = bottom.rounded()
+            leading = insets.leading
+            trailing = insets.trailing
             even = OuroSheetMetrics.evensSides(insets, height: height, occlusions: occlusions)
             clock = !even && occlusions != nil && insets.leading != insets.trailing
         }
@@ -105,12 +108,40 @@ public enum OuroSheetMetrics {
         /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched. Sliding
         /// keeps that height and takes the sheet past the bottom of its window. A sheet the keyboard had lifted keeps its
         /// height too, but comes back to rest inside the window, clear of the clock, and is even from then on. `window` is the
-        /// window's height; nil when the sheet has none.
-        func evens(besideClock: inout CGFloat?, window: CGFloat?) -> Bool {
+        /// window's height; nil when the sheet has none. A sheet whose height takes it up to the clock (`around`) is beside
+        /// it from the start, before the two touch.
+        func evens(besideClock: inout CGFloat?, window: CGFloat?, around: ClockRoom? = nil) -> Bool {
             let leaving = window.map { bottom > $0 + 1 } ?? true
             if clock { besideClock = height } else if !leaving { besideClock = nil }
-            return even && besideClock != height
+            return even && besideClock != height && around?.reached(by: height) != true
         }
+
+        /// The margins the sheet keeps itself, or nil to leave them to iOS. A sheet that can be pulled up to the clock is as
+        /// wide below it as beside it, so its words wrap the same at every height and only slide across as the two meet
+        /// (#648). Any other sheet below the clock lays out to both edges.
+        func margins(even: Bool, around: ClockRoom?) -> SideMargins? {
+            guard leading != trailing else { return nil }
+            guard let around, around.isMetOnTheWay else { return even ? SideMargins(leading: 0, trailing: 0) : nil }
+            let half = (leading + trailing) / 2
+            return even ? SideMargins(leading: half, trailing: half) : SideMargins(leading: leading, trailing: trailing)
+        }
+    }
+
+    /// What a sheet keeps clear at its sides, in points.
+    struct SideMargins: Equatable, Sendable {
+        var leading: CGFloat, trailing: CGFloat
+        var total: CGFloat { leading + trailing }
+    }
+
+    /// Where a shut iPhone Duo's clock ends, against the heights a sheet can rest at (from the bottom of its window).
+    struct ClockRoom: Equatable, Sendable {
+        /// The window's height, and how far down it the clock comes.
+        var window: CGFloat, clock: CGFloat
+        var heights: [CGFloat]
+
+        func reached(by height: CGFloat) -> Bool { window - height < clock }
+        /// Whether the sheet can rest both below the clock and beside it.
+        var isMetOnTheWay: Bool { heights.contains { reached(by: $0) } && heights.contains { !reached(by: $0) } }
     }
 
     /// The widest a sheet is on a book's page, in points; a wider page keeps it centred.

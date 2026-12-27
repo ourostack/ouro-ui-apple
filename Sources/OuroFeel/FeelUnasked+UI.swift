@@ -10,6 +10,7 @@ extension OuroFeel {
     /// and on a card that floats over what scrolls until somebody puts it away. Run it at a fresh launch, and at one with
     /// the state an updated person has. Name in `ignoring:` a title or button that is there because the person asked.
     public func nothingOpensUnasked(for seconds: TimeInterval = 6, ignoring: [String] = []) -> FeelResult {
+        Self.screenRead.startCheck()
         let start = Date()
         var looks: [FeelUnaskedLook] = []
         repeat {

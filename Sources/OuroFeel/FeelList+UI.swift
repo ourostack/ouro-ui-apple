@@ -36,6 +36,7 @@ extension OuroFeel {
     /// the keyboard when there is one, then drags down inside the list named by identifier or label, and passes when either
     /// puts the keyboard away.
     public func keyboardHasAWayDown(in list: String) -> FeelResult {
+        Self.screenRead.startCheck()
         var ways: [(name: String, worked: Bool)] = []
         let keyboard = app.keyboards.firstMatch
         if keyboard.waitForExistence(timeout: 5) {

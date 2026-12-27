@@ -996,6 +996,7 @@ extension OuroFeel {
 
     /// Opens each overlay, taps outside it (it should go), opens it again and picks its item (it should go).
     public func overlays(_ overlays: [FeelOverlay]) -> FeelResult {
+        Self.screenRead.startCheck()
         var trials: [FeelOverlayTrial] = []
         for overlay in overlays {
             func shown() -> Bool {

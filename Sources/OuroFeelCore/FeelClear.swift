@@ -196,7 +196,8 @@ public enum FeelClear {
     /// The item is cut only when words that don't scroll stand beside the control, nothing else is drawn at its height from
     /// one side of the window to the other, and one of the page's own lines would have shown there if the row let the page
     /// through. A lone button over the page is no such row. A line's frame can be wider than its words, so a label that runs
-    /// the width of the page with its only words under the control is still taken for a line that would have shown.
+    /// the width of the page with its only words under the control is still taken for a line that would have shown, and so is one that has scrolled out of
+    /// a smaller scroll view inside the page's.
     ///
     /// - Parameters:
     ///   - lines: the words that scroll (``linesOnScreen(_:window:)``).

@@ -4,17 +4,17 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// A view that reads the image loader stays as it is when something else around it changes (#598).
+/// A view that reads the image loader as the surface's images do stays as it is when something else around it changes (#598).
 @MainActor @Suite struct ImageLoaderTests {
     @Observable final class Around { var word = 0 }
     final class Seen { var builds = 0; var loads = 0 }
 
     struct Reader: View {
         let seen: Seen
-        @Environment(\.a2uiImageLoader) private var loader
+        @Environment(\.a2uiStoredImageLoader) private var loader
         var body: some View {
             let _ = seen.builds += 1
-            let _ = loader?(URL(filePath: "/"))
+            let _ = loader?.load(URL(filePath: "/"))
             Text("Reads the loader")
         }
     }
@@ -33,11 +33,10 @@ import Testing
             around.word += 1
             for _ in 0..<5 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
         }
-        // SwiftUI may build it again on the first changes, while it works out how to compare its values.
-        for _ in 0..<5 { try await change() }
+        for _ in 0..<5 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
         let before = seen.builds
         for _ in 0..<5 { try await change() }
-        #expect(seen.builds == before)
+        #expect(before > 0 && seen.builds == before)
         #expect(seen.loads == seen.builds, "the loader still reaches the reader")
     }
 }

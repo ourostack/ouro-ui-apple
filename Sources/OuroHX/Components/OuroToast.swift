@@ -288,7 +288,7 @@ public enum OuroToastMetrics {
 /// root installs a working one; without it, sending a toast logs the fix and shows nothing.
 public struct OuroToaster: Sendable {
     /// Nothing but this reference, which is the same each time `.ouroToaster()` is built: with a flag and closures in
-    /// here, SwiftUI could call the toaster changed when it wasn't, and rebuild a page that reads it without end (#598).
+    /// here, SwiftUI could call the toaster changed when it wasn't, and rebuild every page that reads it (#598).
     private let model: OuroToastModel?
 
     init(_ model: OuroToastModel?) { self.model = model }

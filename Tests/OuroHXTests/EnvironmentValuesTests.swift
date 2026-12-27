@@ -1,12 +1,16 @@
+#if os(macOS)
+import AppKit
+#endif
 import Foundation
-@testable import OuroHX
+@_spi(OuroMotionClock) @testable import OuroHX
 import SwiftUI
 import Testing
 
 /// The first time SwiftUI compares a type of environment value, it works out the type's layout on another thread, and
 /// compares raw bytes until that is done. Unused bytes between fields hold anything, so a value with some can be called
 /// changed when it isn't, `Equatable` or not, and every view that reads it is built again. A pushed page whose toolbar
-/// then changes what is around it can go round and round (#598). So what the kit stores has no unused bytes.
+/// then changes what is around it can go round and round (#598). So what a view
+/// reads has no unused bytes: SwiftUI compares what the key path returns, not what a computed value keeps behind it.
 @MainActor @Suite struct EnvironmentValuesTests {
     /// Copies `value` over two different backgrounds: only the bytes its fields don't own still differ. It
     /// can't see a gap in a value of nothing but numbers, which Swift copies whole, gaps and all.
@@ -27,8 +31,8 @@ import Testing
         return (0..<size).count { copies[0].load(fromByteOffset: $0, as: UInt8.self) != copies[1].load(fromByteOffset: $0, as: UInt8.self) }
     }
 
-    /// Every value of the kit's that a view can read, as it is stored.
-    private var stored: [String: Int] {
+    /// Every value of the kit's that a view can read, as the view gets it.
+    private var read: [String: Int] {
         var values = EnvironmentValues()
         values.ouroToast = OuroToaster(OuroToastModel())
         values.ouroTheme = OuroTokens.theme(.cookbook)
@@ -36,7 +40,7 @@ import Testing
         let split = OuroFoldSplit(first: CGRect(x: 0, y: 0, width: 452, height: 669), fold: .zero, second: .zero, source: .hardware)
         return [
             "ouroToast": Self.unusedBytes(values.ouroToast),
-            "ouroStoredTheme": Self.unusedBytes(values.ouroStoredTheme),
+            "ouroTheme": Self.unusedBytes(values.ouroTheme),
             "ouroColors": Self.unusedBytes(values.ouroColors),
             "ouroAction": Self.unusedBytes(values.ouroAction),
             "ouroFoldSheetClose": Self.unusedBytes(values.ouroFoldSheetClose),
@@ -44,48 +48,89 @@ import Testing
             "ouroTouchTarget": Self.unusedBytes(values.ouroTouchTarget),
             "ouroArrivals": Self.unusedBytes(values.ouroArrivals),
             "ouroCheckboxPressed": Self.unusedBytes(values.ouroCheckboxPressed),
+            "ouroHeldPress": Self.unusedBytes(values.ouroHeldPress),
             "ouroButtonFillsWidth": Self.unusedBytes(values.ouroButtonFillsWidth),
         ]
     }
 
     @Test func noValueHasUnusedBytes() {
-        for (name, unused) in stored.sorted(by: { $0.key < $1.key }) {
-            #expect(unused == 0, "\(name) has \(unused) unused bytes, so SwiftUI can call it changed when it isn't. Fix: store whole words, or one class reference, as OuroToaster and OuroStoredTheme do.")
+        for (name, unused) in read.sorted(by: { $0.key < $1.key }) where name != "ouroTheme" {
+            #expect(unused == 0, "\(name) has \(unused) unused bytes, so SwiftUI can call it changed when it isn't. Fix: store whole words, or one class reference, as OuroToaster does.")
         }
         struct Gap { var on: Bool; var model: OuroToastModel }
         #expect(Self.unusedBytes(Gap(on: true, model: OuroToastModel())) == 7, "the check no longer sees a gap")
+    }
+
+    /// `OuroTheme` is core's, generated, so its unused bytes go there: ourostack/ouro-ui-core#272.
+    /// Once a token bump brings that, this fails: delete it, and the exception above.
+    @Test func theThemeWaitsForCore() {
+        withKnownIssue { #expect(read["ouroTheme"] == 0) }
     }
 
     /// A new public value joins the check above.
     @Test func everyPublicValueIsChecked() throws {
         let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/OuroHX")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
-        let declared = try files.flatMap { try String(contentsOf: $0, encoding: .utf8).matches(of: /@Entry public var (\w+)/).map { String($0.1) } }
+        let declared = try files.flatMap { file in
+            try String(contentsOf: file, encoding: .utf8).matches(of: /(?ms)^extension EnvironmentValues \{$(.*?)^\}/)
+                .flatMap { $0.1.matches(of: /public var (\w+)/).map { String($0.1) } }
+        }
         #expect(!declared.isEmpty)
-        #expect(Set(declared).subtracting(stored.keys) == [], "add these to `stored`")
+        #expect(Set(declared).subtracting(read.keys) == [], "add these to `read`")
     }
 
-    /// Built again, the toaster hands out the same bytes, so its readers stay as they are.
-    @Test func aToasterIsTheSameHoweverOftenItIsMade() {
-        let model = OuroToastModel()
-        func bytes(_ toaster: OuroToaster) -> [UInt8] { withUnsafeBytes(of: toaster) { Array($0) } }
-        #expect(bytes(OuroToaster(model)) == bytes(OuroToaster(model)))
-        #expect(OuroToaster(model).isInstalled)
+    @Test func aToasterIsInstalledOnlyUnderOne() {
+        #expect(OuroToaster(OuroToastModel()).isInstalled)
         #expect(!EnvironmentValues().ouroToast.isInstalled)
     }
+}
 
-    @Test func aThemeComesBackAsItWasSet() {
-        for name in OuroThemeName.allCases {
-            let theme = OuroTokens.theme(name)
-            var values = EnvironmentValues()
-            values.ouroTheme = theme
-            #expect(String(reflecting: values.ouroTheme) == String(reflecting: theme))
-        }
-        var values = EnvironmentValues()
-        let pearl = OuroTokens.theme(.pearl)
-        for corner in [nil, 0, 9999] as [Double?] {
-            values.ouroTheme = OuroTheme(name: .pearl, light: pearl.light, dark: pearl.dark, radius: 3, heading: ["Georgia"], controlRadius: corner)
-            #expect(values.ouroTheme.controlRadius == corner)
+#if os(macOS)
+/// A view that reads the toaster stays as it is when something else around it changes, and when the view with the
+/// `.ouroToaster()` is built again, from the first change on (#598).
+@MainActor @Suite struct ToasterReaderTests {
+    @Observable final class Around { var word = 0; var root = 0 }
+    final class Seen { var builds = 0; var installed = false }
+
+    struct Reader: View {
+        let seen: Seen
+        @Environment(\.ouroToast) private var toast
+        var body: some View {
+            let _ = seen.builds += 1
+            let _ = seen.installed = toast.isInstalled
+            Text("Reads the toaster")
         }
     }
+
+    struct Changing: View {
+        let around: Around
+        let seen: Seen
+        var body: some View { Reader(seen: seen).environment(\.toasterTestWord, around.word) }
+    }
+
+    struct Root: View {
+        let around: Around
+        let seen: Seen
+        var body: some View { Changing(around: around, seen: seen).ouroToaster(label: "Notifications \(around.root)") }
+    }
+
+    @Test func aReaderIsNotBuiltAgain() async throws {
+        let around = Around(), seen = Seen()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Root(around: around, seen: seen))
+        func settle() async throws {
+            for _ in 0..<5 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
+        }
+        try await settle()
+        let first = seen.builds
+        #expect(first > 0 && seen.installed)
+        for turn in 0..<20 {
+            if turn.isMultiple(of: 2) { around.word += 1 } else { around.root += 1 }
+            try await settle()
+        }
+        #expect(seen.builds == first)
+    }
 }
+
+extension EnvironmentValues { @Entry fileprivate var toasterTestWord = 0 }
+#endif

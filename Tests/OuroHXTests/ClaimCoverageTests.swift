@@ -50,11 +50,6 @@ import Testing
             "Examples/OuroHXGallery/UITests/ComponentClaimTests.swift: testCloseControlsClose",
             "Examples/OuroHXGallery/UITests/ComponentClaimTests.swift: testAToastShowsAboveASheet",
         ],
-    ]
-
-    /// Claims core has merged but the vendored claim set doesn't hold yet, to the tests that already prove them. The
-    /// pull request that vendors a claim set holding one moves it into `proofs`.
-    static let ahead: [String: [String]] = [
         "name.well-formed": [
             "Tests/OuroHXTests/AccessibleNameTests.swift: AccessibleNameTests",
             "Tests/OuroHXTests/ComponentNameTests.swift: ComponentNameTests",
@@ -80,17 +75,19 @@ import Testing
         ],
     ]
 
+    /// Claims core has merged but the vendored claim set doesn't hold yet, to the tests that already prove them. They
+    /// count once it does: Ouro Current updates it by itself and can't move them into `proofs`.
+    static let ahead: [String: [String]] = [:]
+
     static var root: URL { URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent() }
 
     @Test func everyClaimHasAProofAndNoProofNamesAMissingClaim() throws {
         let ids = try OuroHXClaims.components().claims.map(\.id)
         #expect(!ids.isEmpty)
         for id in ids {
-            let fix = Self.ahead[id] == nil ? "write one and list it in ClaimCoverageTests.proofs" : "move it from ClaimCoverageTests.ahead to proofs"
-            #expect(!(Self.proofs[id] ?? []).isEmpty, "claim \(id) has no Swift test. Fix: \(fix).")
+            #expect(!(Self.proofs[id] ?? Self.ahead[id] ?? []).isEmpty, "claim \(id) has no Swift test. Fix: write one and list it in ClaimCoverageTests.proofs.")
         }
         for id in Self.proofs.keys { #expect(ids.contains(id), "\(id) is not in the vendored claim set") }
-        for id in Self.ahead.keys { #expect(!ids.contains(id), "\(id) is in the vendored claim set now. Fix: move it from ClaimCoverageTests.ahead to proofs.") }
     }
 
     @Test func everyNamedProofExists() throws {

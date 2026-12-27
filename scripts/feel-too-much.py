@@ -138,7 +138,7 @@ def count(trees):
         moved = {web: [was[k] - y for k, y in at.items() if k in was and k[2] == web] for web in (False, True)}
         shift = {web: max(0, statistics.median(by)) for web, by in moved.items() if by}
         down, was = down + (max(shift.values()) if shift else window[3] if was else 0), at
-        still = {web for web, by in shift.items() if by < max(shift.values())}
+        still = {web for web, by in shift.items() if by < 1 <= max(shift.values())}
         tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2] and ("WebView" in n["up"]) not in still])
         for n in page:
             if not n["name"] or n["frame"][3] < 4:
@@ -345,6 +345,9 @@ def selftest():
     assert count(card)["tall"] == 1.4, count(card)
     site = [tree(page, "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", y, "a site"), row("StaticText", 700.0, "its end" if y < 0 else "its middle"), scroll, row("Button", 100.0, "Stays")) for y in (100.0, -300.0)]
     assert count(site)["tall"] == 1.4, count(site)
+    # An article under the app's own title scrolls with it, but for a rounded tenth of a point.
+    article = [tree(page, scroll, row("Button", 100.3 - by, "Title"), "      WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 150.0 - by + 0.1 * (by > 0), "a start"), *([row("StaticText", 700.0, "an end")] if by else [])) for by in (0, 300.3)]
+    assert count(article)["tall"] == 1.3, count(article)
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said

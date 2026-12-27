@@ -58,8 +58,23 @@ extension OuroFeel {
         if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
             return Self.upright(screen)
         }
-        return Self.upright(app.screenshot().image)
+        // An iPhone Duo has two screens and the main one is always the front. Open, the app's own picture is black, while
+        // its window's is what the inner screen shows (Anyhoo run 52087084904).
+        guard XCUIScreen.screens.count > 1 else { return Self.upright(app.screenshot().image) }
+        let inner = app.windows.firstMatch.screenshot().image
+        guard let picture = Self.upright(inner) else { return nil }
+        // Held tall, it comes upside down with a note that it isn't.
+        return inner.imageOrientation == .up && Self.isUpsideDown(picture) ? Self.upright(UIImage(cgImage: picture, scale: 1, orientation: .down)) : picture
         #endif
+    }
+
+    /// Whether most lines of words in `picture` stand on their heads. Vision reads such a line as well as any other, and
+    /// its corners say which way up it is; only its accurate reading gives them. A picture with no words is taken as it is.
+    static func isUpsideDown(_ picture: CGImage) -> Bool {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        guard (try? VNImageRequestHandler(cgImage: picture).perform([request])) != nil, let lines = request.results else { return false }
+        return lines.count { $0.topLeft.y < $0.bottomLeft.y } * 2 > lines.count
     }
 
     #if !os(macOS)

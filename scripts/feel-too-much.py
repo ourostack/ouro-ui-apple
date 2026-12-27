@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """Is the app getting to be too much for somebody new? A report for whoever is building it. It blocks nothing.
 
-    python3 -I scripts/feel-too-much.py now/ [before/] [--read] [--source <the app's folder>] > report.md
+    python3 -I scripts/feel-too-much.py now/ [before/] [--read] [--source <the app's folder>] [--grew <file>] > report.md
     python3 -I scripts/feel-too-much.py --selftest
 
 `now/` and `before/` are what `xcrun xcresulttool export attachments --path <run>.xcresult --output-path <folder>` saved
 from a test that ran `feel.savePages()`, on this build and on the last release. The counts need no model. `--read` also
 asks fresh models, who see only the pictures, what gets in their way, and which pages of the main job (saved as "Main job
 1: …" before any tap, then one after each) people would only tap through; it needs the `claude` command, signed in. `--source`
-lists the pages in the app's code that no saved page shows, by their titles.
+lists the pages in the app's code that no saved page shows, by their titles. `--grew` writes only what asks more of people
+than `before/` did, and an empty file when nothing does.
 
 A number says what changed since the last release, never that a screen is too much: in the trial (docs/ouro-feel/
 taste-rubric.md, "Before the build goes out") calm screens had as many choices as busy ones.
 """
-import importlib.util, json, os, pathlib, re, statistics, sys, tempfile
+import importlib.util, json, os, pathlib, re, shutil, statistics, sys, tempfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -132,18 +133,27 @@ def count(trees):
         nodes, window = parse(tree)
         page = [n for n in nodes if not CHROME & (n["up"] | {n["kind"]})]
         inner = [n for n in page if SCROLL & n["up"] and n["kind"] not in SCROLL and n["frame"][3] > 0]
-        # How far it scrolled since the last look: what most of what is in both looks moved by.
-        at = {(n["kind"], n["name"]): n["frame"][1] for n in inner if n["name"]}
-        moved = [was[k] - y for k, y in at.items() if k in was]
-        down, was = down + max(0, statistics.median(moved) if moved else window[3] if was else 0), at
-        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2]])
+        # How far it scrolled since the last look: what most of what is in both looks moved by. A web view is told apart from
+        # the app's own, and the one that scrolled is the page: a chapter behind a card stays put while the card scrolls.
+        at = {(n["kind"], n["name"], "WebView" in n["up"]): n["frame"][1] for n in inner if n["name"]}
+        moved = {web: [was[k] - y for k, y in at.items() if k in was and k[2] == web] for web in (False, True)}
+        shift = {web: max(0, statistics.median(by)) for web, by in moved.items() if by}
+        down, was = down + (max(shift.values()) if shift else window[3] if was else 0), at
+        still = {web for web, by in shift.items() if by < 1 <= max(shift.values())}
+        # Nor is a web view more page before it scrolls: behind a card, a book can give its place as lower than it is. And a box
+        # with no name, taller than the screen, can be a list's own, as tall as the list guessed before it had its rows.
+        if tree is trees[0] or shift and max(shift.values()) < 1:
+            still.add(True)
+        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if (n["name"] or n["kind"] != "Other" or n["frame"][3] <= window[3]) and n["frame"][2] <= window[2] and ("WebView" in n["up"]) not in still])
         for n in page:
-            if not n["name"] or n["frame"][3] <= 0:
-                continue
+            if not n["name"] or n["frame"][3] < 4:
+                continue  # nobody can see it: what an app writes down for its own tests is a point tall
             if n["kind"] in PRESS:
                 (not_yet if n["off"] or NOT_YET.search(n["name"]) else choices).add(plain(n["name"]))
-            if n["kind"] == "StaticText":
-                words[plain(n["name"])] = len(n["name"].split())
+            # What's in a web view is a book's words or a site's, not the app's, and a reader has a whole chapter in it.
+            if n["kind"] == "StaticText" and "WebView" not in n["up"]:
+                said = plain(WHEN.sub(" ", n["name"]))
+                words[said] = len(said.split())
             for e in EMOJI.findall(n["name"]):
                 text = re.sub(r"^(\W+) #$", r"\1", plain(n["name"]))  # a tally beside it is the same use of it
                 # By itself it says nothing, so quote what it sits in: a tile or a badge, never the whole page.
@@ -154,9 +164,112 @@ def count(trees):
     return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
 
 
+def covered(trees):
+    """What can be pressed but sits behind the tab bar at the page's end, where no more scrolling brings it out (#631)."""
+    nodes, window = parse(trees[-1])
+    bar = next((i for i, n in enumerate(nodes) if n["kind"] == "TabBar" and 0 < n["frame"][3] < window[3] * 0.3 and n["frame"][1] > window[3] / 2), None)
+    # With more of the page still below the screen, the saving stopped before its end. A keyboard hides the bar and puts itself away.
+    if bar is None or any(n["kind"] == "Keyboard" for n in nodes) or any(
+            n["name"] and SCROLL & n["up"] and "WebView" not in n["up"] and n["frame"][1] >= window[3] for n in nodes[:bar]):
+        return []
+    x, y, w, h = nodes[bar]["frame"]
+    def behind(n):
+        left, top, wide, high = n["frame"]
+        # Its middle is where a tap on it goes. A thing as tall as a quarter of the screen is an area to press, and what shows is enough.
+        return 4 <= high <= window[3] / 4 and x < left + wide / 2 < x + w and y < top + high / 2 < y + h
+    # Drawn before the bar, so under it; what comes after it in the tree is over it.
+    return sorted({plain(n["name"]) for n in nodes[:bar] if n["kind"] in PRESS and n["name"] and not PRESS & n["up"] and behind(n)})
+
+
+def shifted(before, after):
+    """What moved up or down on a page that stayed open through a tap, with nothing on it to say why (#631): [(name, points
+    down)]. A scroll, a new page, and a thing put in, taken out or grown to another size all say why."""
+    def look(tree):
+        nodes, _ = parse(tree)
+        leaves = [n for n, then in zip(nodes, nodes[1:] + [{"depth": 0}]) if then["depth"] <= n["depth"] and n["frame"][3] >= 1
+                  and (n["kind"] != "Other" or n["name"]) and "scroll bar" not in n["name"]]
+        return [[n for n in some if not (CHROME | {"NavigationBar", "Toolbar", "WebView"}) & (n["up"] | {n["kind"]})] for some in (nodes, leaves)]
+    (was, parts), (now, parts_now) = look(before[0]), look(after[0])
+    raw = {n["name"] for n in was} & {n["name"] for n in now}
+    def things(nodes):
+        found = defaultdict(list)
+        for n in nodes:
+            if n["name"] and n["frame"][3] >= 4 and n["kind"] in PRESS | {"StaticText", "Image"} and not PRESS & n["up"]:
+                # "3 left" that became "2 left" is the same thing.
+                found[bool(SCROLL & n["up"]), n["kind"], n["name"] if n["name"] in raw else plain(n["name"])].append(n["frame"])
+        return {k: f[0] for k, f in found.items() if len(f) == 1}
+    was, now = things(was), things(now)
+    both = [k for k in was if k in now]
+    if len(both) < 3 or len(both) * 3 < len(was) * 2:
+        return []  # another page
+    still = {k for k in both if all(abs(a - b) < 2 for a, b in zip(was[k], now[k]))}
+    # The same size, straight up or down: a wheel that turned, a row that was swiped or a picture that grew was meant to move.
+    moved = {k: now[k][1] - was[k][1] for k in both if abs(now[k][1] - was[k][1]) >= 8 and all(abs(was[k][i] - now[k][i]) < 2 for i in (0, 2, 3))}
+    out = []
+    for area, by in sorted({(k[0], round(d)) for k, d in moved.items()}):
+        group = [k for k, d in moved.items() if (k[0], round(d)) == (area, by)]
+        tops = [min(at[k][1] for k in group) for at in (was, now)]
+        # Without a thing above it that stayed, the page scrolled. With one it moved past, the page was put in another order.
+        if not any(k[0] == area and was[k][1] < tops[0] and now[k][1] < tops[1] for k in still) or any(
+                (was[k][1] < was[g][1]) != (now[k][1] < now[g][1]) for k in both for g in group if k[0] == area and abs(was[k][1] - was[g][1]) >= 8):
+            continue
+        sizes = [[(n["kind"], round(n["frame"][3]), n["frame"][1] < top) for n in some if bool(SCROLL & n["up"]) == area] for some, top in ((parts, tops[0]), (parts_now, tops[1]))]
+        above = [sorted((kind, high) for kind, high, over in some if over) for some in sizes]
+        below = [sum(high for _, high, over in some if not over) for some in sizes]
+        # What is kept in the middle or at the bottom moves up for more below it, and down for less.
+        if above[0] == above[1] and (below[1] - below[0]) * by >= 0:
+            out += [(name, by) for name in dict.fromkeys(plain(k[2]) for k in group)]
+    return out
+
+
+def after_a_tap(pages):
+    """{page: [what is wrong there]}, from the saved looks: what no picture of one page by itself gives away (#631)."""
+    wrong = defaultdict(list)
+    for page, (trees, _) in pages.items():
+        looks = [t.read_text(errors="replace") for t in trees]
+        if looks and len(looks) < 40:  # after 40 looks its end was never reached
+            wrong[page] += [("Behind the tab bar, where nobody can press it", name) for name in covered(looks)]
+    for steps in ("main job", "first run"):
+        walk = numbered(pages, steps)
+        for a, b in zip(walk, walk[1:]):
+            if pages[a][0] and pages[b][0]:
+                moves = shifted(*([t.read_text(errors="replace") for t in pages[p][0][:1]] for p in (a, b)))
+                wrong[b] += [(f"Moved {abs(by)} points {'down' if by > 0 else 'up'} from one step to the next, with nothing put in or taken out to move it", name) for name, by in moves]
+    return {page: found for page, found in wrong.items() if found}
+
+
+# What the time of day or the week puts on a page. It isn't counted as words, or the same page would grow by itself.
+WHEN = re.compile(r"\b(?:\d{1,2}(?::\d\d){1,2}(?:\s?[AP]M)?|\d{1,2}\s?[AP]M|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Yesterday)\b", re.I)
+
+
 def plain(text):
     """A time or a tally changes by itself, so numbers don't make a thing new."""
     return re.sub(r"\d+", "#", " ".join(text.split()))
+
+
+PAGE = re.compile(r"feel-page (.+) (\d+)(?:\.(?:txt|png))?(?:_\d+_[0-9A-Fa-f-]{36})?\.(txt|png)$")
+
+
+def inside(a):
+    """Whether an export's own folder holds this file: a manifest can come from another run."""
+    return pathlib.Path(a["exportedFileName"]).name == a["exportedFileName"]
+
+
+def pages_only(folder, out):
+    """Copies the saved pages, and nothing else a test attached, from an export to `out`. How many files that was.
+    With pages already in `out`, from an earlier go, a page saved again replaces its older one and the rest stay."""
+    folder, out = pathlib.Path(folder), pathlib.Path(out)
+    manifest = folder / "manifest.json"
+    tests = json.loads(manifest.read_text()) if manifest.is_file() else []
+    kept = [a for test in tests for a in test["attachments"] if PAGE.match(a["suggestedHumanReadableName"]) and inside(a)]
+    if kept:
+        out.mkdir(parents=True, exist_ok=True)
+        for a in kept:
+            shutil.copy(folder / a["exportedFileName"], out)
+        again, held = {PAGE.match(a["suggestedHumanReadableName"])[1] for a in kept}, out / "manifest.json"
+        older = [a for test in json.loads(held.read_text()) for a in test["attachments"]] if held.is_file() else []
+        held.write_text(json.dumps([{"attachments": [a for a in older if PAGE.match(a["suggestedHumanReadableName"])[1] not in again] + kept}]))
+    return len(kept)
 
 
 def load(folder):
@@ -164,8 +277,8 @@ def load(folder):
     folder, pages = pathlib.Path(folder), {}
     saved = [a for test in json.loads((folder / "manifest.json").read_text()) for a in test["attachments"]]
     for a in sorted(saved, key=lambda a: a.get("timestamp", 0)):
-        m = re.match(r"feel-page (.+) (\d+)(?:\.(?:txt|png))?(?:_\d+_[0-9A-Fa-f-]{36})?\.(txt|png)$", a["suggestedHumanReadableName"])
-        if m:
+        m = PAGE.match(a["suggestedHumanReadableName"])
+        if m and inside(a):
             pages.setdefault(m[1], ({}, {}))[m[3] == "png"][int(m[2])] = folder / a["exportedFileName"]
     if not pages:
         raise SystemExit(f"feel-too-much: {folder} holds no pages: run a test that calls feel.savePages(), then export its attachments")
@@ -176,13 +289,69 @@ def cell(text):
     return " ".join(str(text).split()).replace("|", "\\|")
 
 
-def main_job(pages):
-    """The pages saved as "Main job 1: …", in the order of their numbers."""
-    steps = [(int(m[1]), page) for page in pages if (m := re.match(r"main job (\d+)\b", page, re.I))]
+def numbered(pages, name):
+    steps = [(int(m[1]), page) for page in pages if (m := re.match(name + r" (\d+)\b", page, re.I))]
     return [page for _, page in sorted(steps)]
 
 
-def report(now, before=None, read=None, missed=None, passed=None):
+def main_job(pages):
+    """The pages saved as "Main job 1: …", in the order of their numbers."""
+    return numbered(pages, "main job")
+
+
+def more_to_press(now, before):
+    """Each page with more to press than it had, and what is new on it."""
+    for page in now:
+        if page in before:
+            things, were = (c["choices"] | c["not_yet"] for c in (now[page], before[page]))
+            if len(things) > len(were):  # as many as before is one swapped for another, mostly sample data
+                yield page, sorted(things - were)
+
+
+def unnumbered(pages):
+    """The same pages without the step numbers in their names: one step put in the middle renumbers every step after it."""
+    out = {}
+    for page, c in pages.items():
+        name = re.sub(r"(?i)^(main job|first run) \d+\W*", r"\1: ", page)
+        out[page if name in out else name] = c
+    return out
+
+
+def quote(text):
+    """As code, so an @name or a link in a label stays words."""
+    return "`" + " ".join(str(text).split()).replace("`", "'") + "`"
+
+
+def broke(now, before):
+    """A line for each thing wrong after a tap that the last build's pages didn't show."""
+    old = {(page, what, name) for page, found in unnumbered(before).items() for what, name in found}
+    out = []
+    for page, found in unnumbered(now).items():
+        by = defaultdict(list)
+        for what, name in found:
+            if (page, what, name) not in old:
+                by[what].append(quote(name))
+        out += [f"- **{what}:** {', '.join(names)}, on {quote(page)}" for what, names in by.items()]
+    return "\n".join(out)
+
+
+def grew(now, before):
+    """What a person now taps through, or chooses from, that the last build didn't ask of them. Empty when nothing."""
+    job, was = main_job(now), main_job(before)
+    out = []
+    if 1 < len(was) < len(job):
+        out.append(f"- **The main job takes more taps: {len(was) - 1} → {len(job) - 1}.** " + " → ".join(quote(re.sub(r"(?i)^main job \d+\W*", "", page) or page) for page in job))
+    if len(was) < 2:  # saved for the first time, so every step would look new
+        now = {page: c for page, c in now.items() if page not in job}
+    now, before = unnumbered(now), unnumbered(before)
+    added, gone = [p for p in now if p not in before], [p for p in before if p not in now]
+    if added:
+        out.append("- **Not among the last build's pages:** " + ", ".join(map(quote, added)) + ". Each may be new, renamed, or only saved for the first time." + (" No longer there: " + ", ".join(map(quote, gone)) + "." if gone else ""))
+    out += [f"- **More to press on {quote(page)}:** " + ", ".join(map(quote, things)) for page, things in more_to_press(now, before)]
+    return "\n".join(out)
+
+
+def report(now, before=None, read=None, missed=None, passed=None, wrong=""):
     out = ["# Is it getting to be too much?", "", "For whoever is building the app; it blocks nothing. A number says what changed, not that a screen is too much.", ""]
     if not any(page.lower().startswith("first run") for page in now):
         out += ["**First run is missing.** Nothing below covers what somebody new meets before the main screens. Save each step with `feel.savePage(\"First run 1: …\")`. An app with no first run has nothing to add.", ""]
@@ -199,22 +368,18 @@ def report(now, before=None, read=None, missed=None, passed=None):
         out.append(f"| {cell(page)}{'' if page in before or not before else ' (not saved last time)'} | " + " | ".join(cells) + " |")
     if before:
         out += ["", "Bold: last release → now."] + [f"\n**Gone:** {cell(page)}" for page in before if page not in now]
-        for page in now:
-            if page in before:
-                things, were = (c["choices"] | c["not_yet"] for c in (now[page], before[page]))
-                added = sorted(things - were)
-                if len(things) > len(were):  # as many as before is one swapped for another, mostly sample data
-                    out += ["", f"New things to press on {cell(page)}: " + "; ".join(f"“{cell(a)}”" for a in added)]
+        for page, added in more_to_press(now, before):
+            out += ["", f"New things to press on {cell(page)}: " + "; ".join(f"“{cell(a)}”" for a in added)]
     else:
         out += ["", "Nothing to compare with: no pages saved from the last release."]
     if missed is None:
-        out += ["", "Pages nobody saved aren't in this report. `--source <the app's folder>` lists them."]
+        out += ["", "Pages nobody saved aren't in this report. `--source <the app's folder>` lists them. Words inside a web view, such as a book's, aren't counted."]
     elif missed:
         out += ["", "## Pages nobody saved", "", "The code gives these titles and no saved page shows them, so nothing here covers them. Open each in the test and call `feel.savePage(_:)`. A page whose title is all value, or that has none, can't be listed.", ""]
         out += [f"- {cell(title)} ({where})" for title, where in missed]
     if len(job) > 1:
         taps, was = len(job) - 1, len(main_job(before)) - 1
-        counted = f"{taps}, and the last release saved no main job to compare" if was < 1 else f"{taps}, the same as the last release" if was == taps else f"**{was} → {taps}**"
+        counted = f"{taps}, with no earlier main job to compare" if was < 1 else f"{taps}, the same as before" if was == taps else f"**{was} → {taps}**"
         out += ["", "## Taps to finish the main job", "", counted + ", if a screen was saved after each tap: " + " → ".join(cell(re.sub(r"(?i)^main job \d+\W*", "", page) or page) for page in job), ""]
         if passed is None:
             out += ["Could anybody pass one of these with nothing changed on it? `--read` asks three fresh readers."]
@@ -224,6 +389,8 @@ def report(now, before=None, read=None, missed=None, passed=None):
                 out += [f"- {len(said)} of {passed['reads']}: **{cell(page)}**"] + [f"  - {cell(x.get('why') or x.get('what') or 'No reason given.')}" + (f" Instead: {cell(x['instead'])}" if x.get("instead") else "") for x in said]
             if passed["things"]:
                 out += ["", "**Your answer, before the build goes out** (what you moved, or why the page stays):"]
+    if wrong:
+        out += ["", "## Covered or moved", "", "Look at these on the saved pictures:", "", wrong]
     places = defaultdict(set)
     for page, c in now.items():
         for e, texts in c["emoji"].items():
@@ -299,6 +466,31 @@ def selftest():
     assert "First run is missing" in text and "First run is missing" not in report({"First run 1: Add a pal": c}), text
     swap = lambda name: {"Me": count([tree(page, row("Button", 100.0, name))])}
     assert "New things" not in report(swap("More for Felix"), swap("More for Josh"))
+    # The same page, saved later in the day and the week, says as much. Buttons are still told apart by their day.
+    when = lambda kind, *names: count([tree(page, *(row(kind, 100.0 + 50 * n, name) for n, name in enumerate(names)))])
+    assert when("StaticText", "Frozen since 9:05\u202fam", "Yesterday", "Tuesday")["words"] == when("StaticText", "Frozen since 14:05:10", "Today", "Today")["words"] == 2
+    assert when("Button", "Save", "Monday", "Friday")["choices"] == {"Save", "Monday", "Friday"}
+    book = count([tree(page, row("StaticText", 100.0, "Your Page"), row("StaticText", 0.0, "turn wait", h=1.3), row("Button", 0.0, "probe", h=1.3),
+                       "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 200.0, "a whole chapter"), row("Link", 300.0, "Notes"))])
+    assert book["words"] == 2 and book["choices"] == {"Notes"}, book
+    behind = ["    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", *(row("StaticText", 100.0 + 50 * n, f"line {'abcdefgh'[n]}") for n in range(8))]
+    card = [tree(page, *behind, scroll, row("Button", y, "Top"), row("Button", y + 500.0, "Middle"), *([row("Button", 700.0, "Last")] if y < 0 else [])) for y in (100.0, -300.0)]
+    assert count(card)["tall"] == 1.4, count(card)
+    site = [tree(page, "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", y, "a site"), row("StaticText", 700.0, "its end" if y < 0 else "its middle"), scroll, row("Button", 100.0, "Stays")) for y in (100.0, -300.0)]
+    assert count(site)["tall"] == 1.4, count(site)
+    # An article under the app's own title scrolls with it, but for a rounded tenth of a point.
+    article = [tree(page, scroll, row("Button", 100.3 - by, "Title"), "      WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 150.0 - by + 0.1 * (by > 0), "a start"), *([row("StaticText", 700.0, "an end")] if by else [])) for by in (0, 300.3)]
+    assert count(article)["tall"] == 1.3, count(article)
+    # A card over a book that never scrolls is one screen, however low the book gives its place, and a list is as long as its rows.
+    low = count([tree(page, scroll, row("Button", 100.0, "Save"), "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 860.0, "a chapter's last line"))])
+    assert low["tall"] == 1.0, low
+    rows = count([tree(page, scroll, "      Other, 0x8, {{0.0, 0.0}, {400.0, 5000.0}}", row("Button", 100.0, "Chapter I"), row("Button", 1160.0, "Chapter II"))])
+    assert rows["tall"] == 1.5, rows
+    # A tall picture at the end is page, named or not, and so is a web view when no look shares anything with the one before.
+    photo = [tree(page, scroll, row("Button", 100.0 - by, "Save"), row("Image", 200.0 - by, "", h=1200.0)) for by in (0, 600.0)]
+    assert count(photo)["tall"] == 1.8, count(photo)
+    lost = [tree(page, "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 1000.0 * n, name)) for n, name in enumerate(("a start", "an end"))]
+    assert count(lost)["tall"] == 2.3, count(lost)
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said
@@ -315,6 +507,54 @@ def selftest():
     short = {"Main job 1: Wheel": c, "Main job 2: Sent": c}
     assert "The main job is missing" in report({"Me": c}) and "The main job is missing" not in report(walk)
     assert "**2 → 1**, if a screen was saved after each tap: Wheel → Sent" in report(short, walk), report(short, walk)
+    more = grew(walk | {"Me": c, "Pals": c}, short | {"Me": count([top])})
+    assert more == "- **The main job takes more taps: 1 → 2.** `Wheel` → `Who gets it` → `Sent`\n- **Not among the last build's pages:** `Main job: Who gets it`, `Pals`. Each may be new, renamed, or only saved for the first time.\n- **More to press on `Me`:** `Early bird 🔥, not yet`, `Sign out`", more
+    # A step swapped for a fuller one, and more to press on a step that was renumbered, are both seen.
+    other = grew({"Main job 1: Wheel": c, "Main job 2: Who": c}, short)
+    assert "`Main job: Who`" in other and "No longer there: `Main job: Sent`." in other and "more taps" not in other, other
+    assert "- **More to press on `Main job: Sent`:** `Early bird" in grew(walk, short | {"Main job 2: Sent": count([top])})
+    assert "**More to press on `Me`:** `Ask @ada [x](y)`" in grew({"Me": count([tree(page, row("Button", 100.0, "Ask @ada [x](y)"))])}, {"Me": count([tree(page)])})
+    # Fewer taps, one thing swapped for another, more words, or a main job saved for the first time is no growth.
+    assert not grew(short, walk) and not grew(swap("More for Felix"), swap("More for Josh")) and not grew(walk, {}) and not grew({"Me": c}, {"Me": c | {"words": 1}})
+    # Only after a tap (#631): a card's button left behind the tab bar, and a page that jumps with nothing put in to move it.
+    look = lambda *rows: tree(page, scroll, *rows, *bar)
+    calm = [row("StaticText", 100.0, "Pick one"), row("Button", 300.0, "Send"), row("Button", 400.0, "To all"), row("Button", 500.0, "Edit")]
+    assert covered([look(*calm, row("Button", 690.0, "Not now 2"))]) == ["Not now #"]
+    assert not covered([look(*calm, row("Button", 650.0, "Not now"))]), "it clears the bar"
+    assert not covered([look(*calm, row("Button", 690.0, "Not now")), look(row("Button", 640.0, "Not now"))]), "scrolling brings it out"
+    assert not covered([look(row("Button", 690.0, "Not now"), row("StaticText", 850.0, "More"))]), "its end was never reached"
+    assert not covered([look(row("Button", 200.0, "Chuck one", h=550.0))]), "most of it shows"
+    assert not covered([tree(page, *bar, row("Button", 720.0, "Undo"))]), "it is drawn over the bar"
+    assert not covered([tree(page, row("Button", 720.0, "Next"))]), "there is no bar"
+    late = [*calm[:2], row("Button", 420.0, "To all"), row("Button", 520.0, "Edit")]
+    assert shifted([look(*calm)], [look(*late)]) == [("To all", 20), ("Edit", 20)]
+    assert shifted([look(*late)], [look(*calm)]) == [("To all", -20), ("Edit", -20)]
+    assert not shifted([look(*calm)], [look(*calm, row("StaticText", 600.0, "Sent"))]), "nothing moved"
+    assert not shifted([look(*calm)], [look(*calm[:2], row("StaticText", 400.0, "New row", h=20.0), *late[2:])]), "a row was put in"
+    assert not shifted([look(*calm[:2], row("StaticText", 400.0, "Old row", h=20.0), *late[2:])], [look(*calm)]), "a row was taken out"
+    assert shifted([look(*calm)], [look(*late, row("StaticText", 600.0, "New row"))]), "a row put in further down moves nothing above it"
+    assert not shifted([look(*calm)], [look(row("StaticText", 100.0, "Sent"), row("Button", 420.0, "To all"), row("Button", 500.0, "Done"))]), "another page"
+    assert not shifted([look(*calm)], [look(*(row(kind, y - 50.0, name) for kind, y, name in (("StaticText", 100.0, "Pick one"), ("Button", 300.0, "Send"), ("Button", 400.0, "To all"), ("Button", 500.0, "Edit"))))]), "it scrolled"
+    # Each of these moves for a reason, or is another page.
+    text, button = (lambda y, name, h=40.0: row("StaticText", float(y), name, h=h)), (lambda y, name, h=40.0: row("Button", float(y), name, h=h))
+    for why, a, b in (
+            ("a title over the page stayed as it scrolled", [text(300, "Hi"), text(360, "Fine"), text(420, "Lunch?")], [text(240, "Hi"), text(300, "Fine"), text(360, "Lunch?"), text(420, "Yes")]),
+            ("the words above took a second line", [text(100, "Title"), text(200, "Ready", 20.0), *calm[2:]], [text(100, "Title"), text(200, "Sent to Josh and Ada", 40.0), *late[2:]]),
+            ("the box above grew", [text(100, "Title"), row("TextView", 200.0, "Note"), *calm[2:]], [text(100, "Title"), row("TextView", 200.0, "Note", h=60.0), *late[2:]]),
+            ("a second Milk was put in", [text(100, "List"), text(150, "Milk"), button(200, "Add"), button(250, "Done")], [text(100, "List"), text(150, "Milk"), text(200, "Milk"), button(250, "Add"), button(300, "Done")]),
+            ("a spinner came", [*calm[:2], *calm[2:]], [*calm[:2], row("ActivityIndicator", 350.0, "In progress", h=20.0), *late[2:]]),
+            ("the one that was ticked went last", [text(100, "To do"), *(button(150 + 50 * i, n) for i, n in enumerate(("Milk", "Eggs", "Tea")))], [text(100, "To do"), *(button(150 + 50 * i, n) for i, n in enumerate(("Eggs", "Tea", "Milk")))]),
+            ("it is kept in the middle, and got a line", [button(70, "Back"), text(300, "All set"), text(350, "Pick one"), button(400, "Go")], [button(70, "Back"), text(275, "All set"), text(325, "Pick one"), text(375, "Saved"), button(425, "Go")]),
+            ("the next step has the same buttons", [button(70, "Back"), text(200, "Your name"), text(250, "So pals know you"), button(300, "Later"), button(600, "Go on")], [button(70, "Back"), text(200, "Your photo"), text(250, "Optional"), button(300, "Later"), button(660, "Go on")])):
+        bar_at_top = ["    NavigationBar, 0x4, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'P'", row("StaticText", 70.0, "Pals", h=20.0, depth=6)] if "title over" in why else []
+        assert not shifted([tree(page, *bar_at_top, scroll, *a, *bar)], [tree(page, *bar_at_top, scroll, *b, *bar)]), why
+    left = lambda y, n: look(*calm[:2], text(300 + y, f"{n} left"), button(350 + y, "Row 1"), button(400 + y, "Row 2"))
+    assert shifted([left(100, 3)], [left(130, 2)]) == [("# left", 30), ("Row #", 30)], "a tally that changed is no reason to move"
+    assert not covered([look(*calm, row("Button", 655.0, "Not now"))]), "its middle can be pressed"
+    assert not covered([look(*calm, row("Button", 690.0, "Not now"), "    Keyboard, 0x7, {{0.0, 540.0}, {402.0, 334.0}}")]), "the keyboard is up"
+    hid = "Behind the tab bar, where nobody can press it"
+    assert broke({"Main job 2: Sent": [(hid, "Not now"), (hid, "Ask @ada")]}, {}) == f"- **{hid}:** `Not now`, `Ask @ada`, on `Main job: Sent`"
+    assert not broke({"Main job 3: Sent": [(hid, "Not now")]}, {"Main job 2: Sent": [(hid, "Not now")]}), "the last build had it, and it was told then"
     named = lambda *screens: lambda *_: {"tapped_through": [{"step": s, "what": "w", "why": "All set.", "instead": "On the wheel."} for s in screens]}
     steps = [(page, ["a.png"]) for page in main_job(walk)]
     passed = tapped_through(steps, named(0, 1, 2, "2", 3, 9, None))
@@ -324,8 +564,20 @@ def selftest():
     sent = []
     tapped_through([("Main job 1: Wheel", ["a.png", "b.png"]), ("Main job 2: Sent", ["c.png"])], lambda _, prompt, *pictures: sent.append((prompt, pictures)) or {})
     assert "step 1 in screenshot 1 to 2, step 2 in screenshot 3" in sent[0][0] and sent[0][1] == ("a.png", "b.png", "c.png"), sent
-    assert "2, and the last release saved no main job to compare" in report(walk) and "2, the same as the last release" in report(walk, walk)
+    assert "2, with no earlier main job to compare" in report(walk) and "2, the same as before" in report(walk, walk)
     assert "None of 3 fresh readers named" in report(walk, passed=tapped_through(steps, named()))
+    with tempfile.TemporaryDirectory() as root:
+        shots, out = pathlib.Path(root, "shots"), pathlib.Path(root, "pages")
+        shots.mkdir()
+        assert pages_only(shots, out) == 0 and not out.exists()
+        for name in ("a.txt", "a.png", "video.mp4"):
+            (shots / name).write_text(name)
+        saved = lambda name, file: {"suggestedHumanReadableName": name, "exportedFileName": file}
+        (shots / "manifest.json").write_text(json.dumps([{"attachments": [saved("feel-page Me 0.txt", "a.txt"), saved("feel-page Me 0.png", "a.png"), saved("Screen Recording.mp4", "video.mp4"), saved("feel-page Me 1.png", "../a.png")]}]))
+        assert pages_only(shots, out) == 2 and sorted(f.name for f in out.iterdir()) == ["a.png", "a.txt", "manifest.json"]
+        assert list(load(out)) == ["Me"]
+        (shots / "manifest.json").write_text(json.dumps([{"attachments": [saved("feel-page Pals 0.txt", "a.txt")]}]))
+        assert pages_only(shots, out) == 1 and list(load(out)) == ["Me", "Pals"], "a second go keeps the first go's other pages"
     with tempfile.TemporaryDirectory() as root:
         pathlib.Path(root, "App.swift").write_text("""
             func appBar(_ title: String, pushed: Bool = false) -> some View { navigationTitle(title) }
@@ -343,12 +595,17 @@ def selftest():
 
 
 def main(words):
+    if words[:1] == ["--pages"] and len(words) == 3:
+        print(f"feel-too-much: {pages_only(*words[1:])} saved pictures and trees kept")
+        return
     if words == ["--selftest"]:
         return selftest()
-    source = None
-    if "--source" in words[:-1]:
-        at = words.index("--source")
-        source, words = words[at + 1], words[:at] + words[at + 2:]
+    named = {}
+    for option in ("--source", "--grew"):
+        if option in words[:-1]:
+            at = words.index(option)
+            named[option], words = words[at + 1], words[:at] + words[at + 2:]
+    source = named.get("--source")
     read, folders = "--read" in words, [w for w in words if w != "--read"]
     if len(folders) not in (1, 2) or any(f.startswith("-") for f in folders):
         raise SystemExit(__doc__)
@@ -366,7 +623,12 @@ def main(words):
         if len(job) > 1:
             passed = tapped_through([(page, pages[0][page][1]) for page in job], ask)
     missed = unsaved(source, [t.read_text(errors="replace") for trees, _ in pages[0].values() for t in trees]) if source else None
-    print(report(*counts, read=said, missed=missed, passed=passed))
+    # A page whose saving stopped early may have stopped with its last button still under the bar.
+    wrong = [{} if pathlib.Path(f, "partial").exists() else after_a_tap(one) for f, one in zip(folders, pages)]
+    if "--grew" in named:
+        lines = [broke(wrong[0], wrong[1] if len(wrong) > 1 else {}), grew(*counts) if len(counts) > 1 else ""]
+        pathlib.Path(named["--grew"]).write_text("\n".join(filter(None, lines)))
+    print(report(*counts, read=said, missed=missed, passed=passed, wrong=broke(wrong[0], {})))
 
 
 if __name__ == "__main__":

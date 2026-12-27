@@ -24,6 +24,8 @@ struct ButtonsPage: View {
             }
             // `-demo icons`: the icon-only row first, on screen at launch, for ButtonShapeShotsTests to measure and shoot.
             if demo == "icons" { iconOnly }
+            // `-demo busy`: every tone in every variant, busy, for BusyButtonTests to measure their spinners.
+            if demo == "busy" { busy }
             OuroButton("Save recipe", systemImage: "checkmark", fullWidth: true, haptic: .finished) { presses += 1 }
                 .accessibilityIdentifier("button.primary")
                 .environment(\.ouroHeldPress, held)
@@ -73,6 +75,17 @@ struct ButtonsPage: View {
             held = false
             clock.after(0.05) { held = true }
             clock.after(0.45) { held = false }
+        }
+    }
+
+    @ViewBuilder private var busy: some View {
+        ForEach(OuroButtonVariant.allCases, id: \.self) { variant in
+            HStack(spacing: 8) {
+                ForEach(OuroTone.allCases, id: \.self) { tone in
+                    OuroButton("Go", tone: tone, variant: variant, size: .sm, loading: true) {}
+                        .accessibilityIdentifier("button.busy.\(variant.rawValue).\(tone.rawValue)")
+                }
+            }
         }
     }
 

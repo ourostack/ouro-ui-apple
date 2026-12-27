@@ -586,7 +586,7 @@ public struct OuroButton<Label: View>: View {
         } label: {
             label
                 .opacity(loading ? 0 : 1)
-                .overlay { if loading { ProgressView().accessibilityHidden(true) } }
+                .overlay { if loading { BusySpinner() } }
         }
         .buttonStyle(style)
         .environment(\.ouroButtonOwnsLabel, true)
@@ -675,6 +675,31 @@ struct PillShape: Shape {
     func path(in rect: CGRect) -> Path {
         let radius = OuroButtonMetrics.pillRadius(height: rect.height)
         return RoundedRectangle(cornerRadius: words?.corner(radius, height: rect.height) ?? radius, style: .continuous).path(in: rect)
+    }
+}
+
+/// The spinner a busy button shows in its label's place, web's `button-spinner`: an arc on a faint ring, turning once
+/// every 0.8 seconds and still under Reduce Motion. It takes the label's colour and size from the button's style, so it
+/// reads on the fill as the words did; the system's spinner is grey on a Mac whatever its tint, and fades as it turns.
+private struct BusySpinner: View {
+    @State private var turning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric private var line: CGFloat = 2
+
+    var body: some View {
+        // The symbol is never seen: it makes the ring as big as an icon in the label's font.
+        Image(systemName: "circle").hidden().overlay {
+            ZStack {
+                Circle().stroke(lineWidth: line).opacity(0.25)
+                Circle().trim(from: 0, to: 0.25).stroke(style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .animation(reduceMotion ? nil : .linear(duration: 0.8).repeatForever(autoreverses: false)) {
+                        $0.rotationEffect(.degrees(turning && !reduceMotion ? 360 : 0))
+                    }
+            }
+            .padding(line / 2)
+        }
+        .onAppear { turning = true }
+        .accessibilityHidden(true)
     }
 }
 

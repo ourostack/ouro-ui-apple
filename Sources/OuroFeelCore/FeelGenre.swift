@@ -263,6 +263,13 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room.",
         principle: .canvas, calls: ["feel.sentWordsShow(_:within:)"])
 
+    /// No loose letters in a bar. From Anyhoo's reader, 2026-12-27: bits of the book's words showed between the pieces of
+    /// its bar in scroll mode.
+    public static let noLooseLetters = FeelCheck(
+        name: "no loose letters in a bar",
+        good: "Words that scroll behind a floating bar never show in bits between its pieces.",
+        principle: .canvas, calls: ["feel.noLooseLetters(between:)"])
+
     /// A list shows its rows, never a blank. From Ari's recording of a chat that opened blank (2026-12-24).
     public static let listStaysFilled = FeelCheck(
         name: "a list stays filled",
@@ -316,7 +323,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         viewportHolds, chromeFloats, finishesIntent,
         clearsTheFold, laysOutFresh, placeSurvivesTurns, landsInClearView, noticeGivesWay, landsOnItsOwn, targetsBigEnough,
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
-        rowsKeepRhythm, sentWordsShow,
+        rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut,
     ]

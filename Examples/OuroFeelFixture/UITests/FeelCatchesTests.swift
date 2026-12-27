@@ -1033,6 +1033,22 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
+    func testNoLooseLettersInABar() {
+        both("bar") { app, feel in
+            XCTAssertTrue(app.buttons["bar.search"].waitForExistence(timeout: 10))
+            let result = feel.noLooseLetters(between: ["bar.contents", "bar.search"])
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("between \"bar.contents\" and \"bar.search\"") }, result.text)
+            } else {
+                XCTAssertFalse(feel.noLooseLetters(between: ["no such bar"]).passed, "a bar that isn't up is never a pass")
+                let byLabel = feel.noLooseLetters(between: ["Contents", "Search"])
+                XCTAssertTrue(byLabel.passed, "pieces with identifiers are found by their labels too: \(byLabel.text)")
+            }
+            return (result, nil)
+        }
+    }
+
     /// A panel that covers the page is judged for what is on it, and the page behind it is not. The bug's Done floats over
     /// the panel's own heading, and its name is cut short. Unnamed, the panel reads as buttons over the page, and a panel
     /// that isn't there is never a pass.
@@ -1253,6 +1269,19 @@ final class FeelCatchesTests: XCTestCase {
         let (_, none) = launch("keyboard", bug: false)
         XCTAssertFalse(none.record(none.savePages(), name: "no-tab-bar").passed)
         XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
+    }
+
+    /// A Search tab's button leaves the bar when the tab turns into its field (#620). It starts there with the keyboard up, so
+    /// the other tabs must come back before they can be saved, and then saves Search again.
+    func testSavingEveryPageSavesASearchTabThatBecomesItsField() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("a Search tab becomes its field from iOS 26") }
+        let (app, feel) = launch("search-tab", bug: false)
+        app.tabBars.buttons["Search"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        let result = feel.expect(feel.savePages())
+        XCTAssertEqual(result.measures["pages"], 3)
+        XCTAssertTrue(app.searchFields.firstMatch.exists, "it ended on the Search tab")
+        XCTAssertTrue(app.staticTexts["Found 1, read to the end"].exists, "it read Search to its end")
     }
 
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).

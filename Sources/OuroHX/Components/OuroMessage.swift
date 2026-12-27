@@ -573,7 +573,7 @@ public struct OuroMessageList<Content: View>: View {
             .ignoresSafeArea(.container, edges: .horizontal)
             .defaultScrollAnchor(.bottom)
             .scrollPosition($spot)
-            .scrollDismissesKeyboard(.immediately)
+            .scrollDismissesKeyboard(UserDefaults.standard.bool(forKey: "keepKeys") ? .never : .immediately)
             .onScrollPhaseChange { _, now in
                 still = now == .idle
                 if arriving, now == .tracking || now == .interacting { arriving = false; reachEnd(!short) }

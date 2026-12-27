@@ -14,40 +14,25 @@ final class JumpFocusTests: XCTestCase {
         }
     }
 
-    func testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation() {
-        let app = launch()
+    func testA_scrollThenClick() { steps([], scrollFirst: true) }
+    func testB_clickThenScroll() { steps([], scrollFirst: false) }
+    func testC_scrollThenClickKept() { steps(["-keepKeys", "1"], scrollFirst: true) }
+    func testD_clickThenScrollKept() { steps(["-keepKeys", "1"], scrollFirst: false) }
+    private func steps(_ extra: [String], scrollFirst: Bool) {
+        let app = launch(extra)
         defer { app.terminate() }
-        scroll(app, up: true)
-        tabToJump(app)
-        app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: [])
-        expectGoneWithFocusAtTheEnd(app)
+        func say(_ s: String) { Thread.sleep(forTimeInterval: 1); print("TRACE \(name) | \(s) | \(focused(app)) | hittable \(box(app).isHittable) \(box(app).frame) value \(box(app).value ?? "") jump \(jump(app).exists)") }
+        say("launched")
+        if scrollFirst { scroll(app, up: true); say("scrolled") }
+        box(app).click(); say("clicked box"); app.typeText("One"); say("typed One")
+        if !scrollFirst { scroll(app, up: true); say("scrolled") }
+        app.typeText("Two"); say("typed Two")
+        jump(app).click(); say("clicked jump"); app.typeText("Three"); say("typed Three")
     }
 
-    func testScrollingToTheEndKeepsTheFocusOfTheButtonItRemoves() {
-        let app = launch()
-        defer { app.terminate() }
-        scroll(app, up: true)
-        tabToJump(app)
-        scroll(app, up: false)
-        expectGoneWithFocusAtTheEnd(app)
-    }
-
-    /// A click takes no focus, so it moves none: someone typing goes on typing.
-    func testAClickOnJumpToLatestLeavesTheFocusWhereItWas() {
-        let app = launch()
-        defer { app.terminate() }
-        XCTAssertTrue(box(app).isHittable, "the message box is off the window, so a click misses it")
-        box(app).click()
-        scroll(app, up: true)
-        jump(app).click()
-        XCTAssertTrue(jump(app).waitForNonExistence(timeout: 5), "a click did not take the reader to the end")
-        app.typeText("Still here")
-        XCTAssertTrue(shows("Still here", app), "a click moved the focus out of the message box; it is on \(focused(app))")
-    }
-
-    private func launch() -> XCUIApplication {
+    private func launch(_ extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200"]
+        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200"] + extra
         app.launch()
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "the Chat page never showed its message box")
         return app

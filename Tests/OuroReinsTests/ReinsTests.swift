@@ -132,7 +132,9 @@ struct SchemaTests {
         #expect(fixes(.object(properties: ["id": .oneOf(["pasta"])], required: ["id"]), ["id": "nope"]) == [#"set `id` to "pasta""#])
         #expect(fixes(.object(properties: ["items": .array(.object(properties: ["n": .integer], required: ["n"]))], required: ["items"]),
                       ["items": [["n": 1.5]]]) == ["set `items[0].n` to a whole number"])
-        #expect(fixes(.object(properties: ["id": .oneOf([])], required: ["id"]), [:]) == ["set `id` to a value from `ls`: none is valid right now"])
+        #expect(fixes(.object(properties: ["id": .oneOf([])], required: ["id"]), [:]) == ["set `id` to a value `ls` lists, once the screen offers one: it offers none now"])
+        #expect(ReinsSchema.oneOf([]).problems(in: "x") == [#"$: "x" isn't valid: the screen offers no value now"#])
+        #expect(fixes(.object(properties: ["n": .integer], required: ["n"]), ["n": 1e300]) == ["set `n` to a whole number from -9007199254740992 to 9007199254740992"])
     }
 
     @Test("the JSON Schema form closes objects and lists required keys in order")
@@ -347,15 +349,17 @@ struct WireTests {
     @Test("broken JSON says which request it was and where reading stopped")
     func brokenJSON() async throws {
         let lines = AsyncStream<String> { continuation in
-            for line in ["ls", "# a note", #"{"id":"é",op:"ls"}"#, #"do add {"by":"#, #"do add {"by":one}"#] { continuation.yield(line) }
+            for line in ["ls", "# a note", #"{"id":"é",op:"ls"}"#, #"do add {"by":"#, #"do add {"by":one}"#, "do add {by:1}", #"do add {"by":01}"#] { continuation.yield(line) }
             continuation.finish()
         }
         var out: [ReinsValue] = []
         try await ReinsWire.serve(lines, session: ReinsSession(Counter())) { out.append((try? ReinsValue(json: $0)) ?? .null) }
-        #expect(out.map { $0["error"]?["thing"]?.stringValue } == [nil, "request 2", "request 3", "request 4"])
+        #expect(out.map { $0["error"]?["thing"]?.stringValue } == [nil, "request 2", "request 3", "request 4", "request 5", "request 6"])
         #expect(out[1]["error"]?["problem"] == #"it starts with { but isn't JSON: reading stopped at character 11, at `op:"ls"}`"#)
         #expect(out[2]["error"]?["problem"] == "the input after `do add` isn't JSON: it ends before the JSON does")
         #expect(out[3]["error"]?["problem"] == "the input after `do add` isn't JSON: reading stopped at character 7, at `one}`")
+        #expect(out[4]["error"]?["problem"] == "the input after `do add` isn't JSON: reading stopped at character 2, at `by:1}`")
+        #expect(out[5]["error"]?["problem"] == "the input after `do add` isn't JSON: reading stopped at character 8, at `1}`")
     }
 
     @Test("serve answers lines in order")

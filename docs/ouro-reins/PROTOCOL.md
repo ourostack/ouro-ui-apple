@@ -73,7 +73,7 @@ A driver MUST check an action against `actions` and its input against the schema
 | Code | Exit | When | Where the detail is |
 | --- | --- | --- | --- |
 | `action-unavailable` | 2 | The action isn't offered on this screen. | `fix` lists the actions that are (`use one of: …`). A driver MAY also send them as `available`, an array. |
-| `input-invalid` | 2 | The input doesn't match the schema. | `problem` starts with the JSON path that's wrong (`$.id: …`), and `fix` says what to change (``set `id` to …``). A driver MAY also send the path as `path`. |
+| `input-invalid` | 2 | The input doesn't match the schema. | `problem` starts with the JSON path that's wrong (`$.id: …`), and `fix` says what to change (``set `id` to …``), pointing at `problem` for a list of values already there (`one of those 2`). A driver MAY also send the path as `path`. |
 | `input-unexpected` | 2 | Input was sent to an action that takes none. | |
 | `bad-request` | 2 | The line isn't a request. | For broken JSON, `problem` says where reading stopped. `thing` MAY number the request in its run or connection (`request 2`), counting from 1 as the replies do. |
 | `action-failed` | 1 | The action ran and failed. This is a finding, not something to retry. `fix` is usually null. | |

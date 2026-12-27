@@ -33,6 +33,7 @@ func arg(_ name: String, _ or: String = "") -> String {
 
 // MARK: #438
 struct AvatarPage: View {
+    @State private var arrived = false
     static let picture: UIImage = UIGraphicsImageRenderer(size: CGSize(width: 90, height: 90)).image { c in
         UIColor(red: 1, green: 0, blue: 0, alpha: 1).setFill(); c.fill(CGRect(x: 0, y: 0, width: 90, height: 90))
     }
@@ -46,15 +47,15 @@ struct AvatarPage: View {
     }
     var body: some View {
         VStack(spacing: 4) {
-            row("message") { OuroMessage(role: .assistant, imageURL: Self.url) { Text("No name") } }
-            row("named") { OuroMessage(role: .assistant, name: "Sam", imageURL: Self.url) { Text("With name") } }
-            row("url") { OuroAvatar(name: nil, url: Self.url) }
-            row("image") { OuroAvatar(name: nil, image: Image(uiImage: Self.picture)) }
             row("symbol") { OuroAvatar(name: nil, systemImage: "person.fill") }
-            row("agent") { OuroAvatar(name: nil, url: Self.url, shape: .agent) }
-            row("square") { OuroAvatar(name: nil, url: Self.url, shape: .square) }
+            row("symbol-square") { OuroAvatar(name: nil, systemImage: "person.fill", shape: .square) }
+            row("symbol-agent") { OuroAvatar(name: nil, systemImage: "person.fill", shape: .agent) }
+            row("initials") { OuroAvatar(name: nil, initials: "AL") }
+            row("symbol-named") { OuroAvatar(name: "Ana Lind", systemImage: "person.fill") }
+            row("picture") { OuroAvatar(name: nil, image: Image(uiImage: Self.picture)) }
             row("nothing") { OuroAvatar(name: nil) }
-            row("deadlink") { OuroAvatar(name: nil, url: URL(fileURLWithPath: "/nope.png")) }
+            row("late") { OuroAvatar(name: arrived ? "Ana Lind" : nil, systemImage: "person.fill") }
+            Button("Name arrives") { arrived = true }
         }.padding()
     }
 }

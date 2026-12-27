@@ -1,16 +1,9 @@
-name: See 516 (throwaway)
+name: See 438 (throwaway)
 on:
   push:
-    branches: [probe/see-516]
+    branches: [probe/438-released]
 permissions: { contents: read }
 jobs:
-  linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    strategy: { fail-fast: false, matrix: { a: [words, v1.19.0 small, v1.21.2 small, v1.19.0 usual, v1.21.2 usual] } }
-    steps:
-      - uses: actions/checkout@v4
-      - run: bash linux.sh ${{ matrix.a }}
   look:
     name: App on ${{ matrix.v }}
     runs-on: macos-26
@@ -19,10 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { v: 1.16.0, flags: "", only: "AvatarLook" }
-          - { v: 1.18.0, flags: "HAS_SENT", only: "ChatLook FeelLook/testWalks" }
-          - { v: 1.19.0, flags: "HAS_SENT", only: "ButtonLook FeelLook" }
-          - { v: 1.21.2, flags: "HAS_SENT HAS_UNASKED", only: "AvatarLook ButtonLook ChatLook FeelLook" }
+          - { v: 1.23.0, flags: "", only: "AvatarLook" }
     steps:
       - uses: actions/checkout@v4
         with: { path: mine }
@@ -51,64 +41,3 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "see-${{ matrix.v }}", path: out, retention-days: 7 }
-  lost:
-    name: Lost taps, on real failed results
-    runs-on: macos-26
-    timeout-minutes: 60
-    env: { GH_TOKEN: "${{ github.token }}" }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: ourostack/ouro-ui-apple, ref: v1.21.1, path: kit-v1.21.1 }
-      - uses: actions/checkout@v4
-        with: { repository: ourostack/ouro-ui-apple, ref: v1.21.2, path: kit-v1.21.2 }
-      - run: |
-          get() { mkdir -p "r/$1"; gh api "repos/ourostack/poopalz/actions/artifacts/$2/zip" > "z-$1.zip" && unzip -q "z-$1.zip" -d "r/$1"; rm "z-$1.zip"; find "r/$1" -maxdepth 3 | head -20; }
-          get 51970032227-cancelled 17922862264
-          get 51948388206-never-landed-and-real 17914892081
-          get 51962607515-real 17920106054
-          python3 -I lost.py r
-  duo-new:
-    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@v1.21.2
-    with: { name: Duo-1.21.2, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/DuoLook, tooling-ref: v1.21.2, prepare: "cd app && OURO=1.21.2 OURO_RULE=exactVersion FLAGS=HAS_SENT xcodegen generate" }
-  duo-old:
-    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@v1.21.2
-    with: { name: Duo-1.19.0, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/DuoLook, tooling-ref: v1.21.2, prepare: "cd app && OURO=1.19.0 OURO_RULE=exactVersion FLAGS=HAS_SENT xcodegen generate" }
-  # 542, 551, 540 (rerun by hand)
-  bad-new:
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.21.2
-    with: { name: Bad-new, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck/testBad, phones: '["iPhone 17"]', tooling-ref: v1.21.2, prepare: "cd app && OURO=1.21.2 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  bad-old:
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.21.0
-    with: { name: Bad-old, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck/testBad, phones: '["iPhone 17"]', tooling-ref: v1.21.0, prepare: "cd app && OURO=1.21.0 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  # 393
-  mask-new:
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.21.2
-    with: { name: Mask-new, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck/testFailsOnce, phones: '["iPhone 17"]', tooling-ref: v1.21.2, prepare: "cd app && OURO=1.21.2 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  mask-old:
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.15.0
-    with: { name: Mask-old, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck/testFailsOnce, phones: '["iPhone 17"]', tooling-ref: v1.15.0, prepare: "brew install xcodegen && cd app && OURO=1.16.0 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  # 539: this Mac's uploads and downloads fail from here on, and its simulator is gone. Its replacement is fine.
-  net-new:
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.21.2
-    with: { name: Net-new, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck/testGood, phones: '["iPhone 17"]', tooling-ref: v1.21.2, prepare: "cd app && OURO=1.21.1 OURO_RULE=exactVersion FLAGS= xcodegen generate", before-tests: "sh cut.sh" }
-  net-old:
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.21.0
-    with: { name: Net-old, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck/testGood, phones: '["iPhone 17"]', tooling-ref: v1.21.0, prepare: "cd app && OURO=1.21.0 OURO_RULE=exactVersion FLAGS= xcodegen generate", before-tests: "sh cut.sh" }
-  # 548: Feel tested 1.21.1 above; this app asks for any 1.21, and 1.21.2 is out.
-  publish:
-    name: Stand-in for publishing
-    needs: net-new
-    if: always()
-    runs-on: macos-26
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: ourostack/ouro-ui-apple, ref: v1.21.2, path: tooling }
-      - run: sh tooling/scripts/select-xcode.sh 26.0
-      - run: scripts/install-xcodegen.sh
-        working-directory: tooling
-      - uses: ourostack/ouro-ui-apple/.github/actions/tested-packages@v1.21.2
-        with: { name: Net-new }
-      - run: bash publish.sh

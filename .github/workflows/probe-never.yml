@@ -1,4 +1,4 @@
-name: "Probe: keep a new iPhone's first-day jobs from starting"
+name: "Probe: switch the first-day jobs off before the first boot"
 on: { push: { branches: [probe/never-start-first-day] } }
 permissions: { contents: read }
 jobs:

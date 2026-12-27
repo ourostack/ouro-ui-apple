@@ -125,6 +125,8 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   tests on the current lineup from the largest (Pro Max) through the Air, the base phone and the e to the smallest (the
   13 mini and the SE), on free runners. When a phone's only failures are the machine's
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
+  An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
+  of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).

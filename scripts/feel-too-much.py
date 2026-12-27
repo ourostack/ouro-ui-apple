@@ -143,7 +143,8 @@ def count(trees):
             if n["kind"] in PRESS:
                 (not_yet if n["off"] or NOT_YET.search(n["name"]) else choices).add(plain(n["name"]))
             if n["kind"] == "StaticText":
-                words[plain(n["name"])] = len(n["name"].split())
+                said = plain(WHEN.sub(" ", n["name"]))
+                words[said] = len(said.split())
             for e in EMOJI.findall(n["name"]):
                 text = re.sub(r"^(\W+) #$", r"\1", plain(n["name"]))  # a tally beside it is the same use of it
                 # By itself it says nothing, so quote what it sits in: a tile or a badge, never the whole page.
@@ -152,6 +153,10 @@ def count(trees):
                     continue  # the holder's own name already quotes it
                 emoji[e].add((text, "" if re.search(r"[^\W\d_]", text) else holder))
     return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
+
+
+# What the time of day or the week puts on a page. It isn't counted as words, or the same page would grow by itself.
+WHEN = re.compile(r"\b(?:\d{1,2}(?::\d\d){1,2}(?:\s?[AP]M)?|\d{1,2}\s?[AP]M|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Yesterday)\b", re.I)
 
 
 def plain(text):
@@ -324,6 +329,10 @@ def selftest():
     assert "First run is missing" in text and "First run is missing" not in report({"First run 1: Add a pal": c}), text
     swap = lambda name: {"Me": count([tree(page, row("Button", 100.0, name))])}
     assert "New things" not in report(swap("More for Felix"), swap("More for Josh"))
+    # The same page, saved later in the day and the week, says as much. Buttons are still told apart by their day.
+    when = lambda kind, *names: count([tree(page, *(row(kind, 100.0 + 50 * n, name) for n, name in enumerate(names)))])
+    assert when("StaticText", "Frozen since 9:05\u202fam", "Yesterday", "Tuesday")["words"] == when("StaticText", "Frozen since 14:05:10", "Today", "Today")["words"] == 2
+    assert when("Button", "Save", "Monday", "Friday")["choices"] == {"Save", "Monday", "Friday"}
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said

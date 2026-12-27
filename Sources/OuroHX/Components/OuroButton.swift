@@ -276,6 +276,7 @@ public struct OuroButtonStyle: ButtonStyle {
                 // Wraps instead of truncating at every text size (core claim `text.reflows`).
                 .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Color(palette.label))
+                .environment(\.ouroButtonInk, palette.label)
                 // An icon-only button has no padding at its sides, as on web: its height sets its width, below.
                 .padding(.horizontal, style.iconOnly ? 0 : style.size.horizontalPadding(for: style.variant))
                 // Centred, not on the margin, so the words can have the room inside.
@@ -434,6 +435,8 @@ extension EnvironmentValues {
     @Entry var ouroButtonLoading = false
     /// Set by ``OuroButton``, whose label takes Ouro's icon spacing; a plain `Button` keeps the label style around it.
     @Entry var ouroButtonOwnsLabel = false
+    /// The colour the button's style draws its label in, for the spinner that takes the label's place.
+    @Entry var ouroButtonInk: Color.Resolved?
 }
 
 private struct OuroHeldPressKey: EnvironmentKey {
@@ -572,7 +575,7 @@ public struct OuroButton<Label: View>: View {
         } label: {
             label
                 .opacity(loading ? 0 : 1)
-                .overlay { if loading { ProgressView().accessibilityHidden(true) } }
+                .overlay { if loading { BusySpinner() } }
         }
         .buttonStyle(style)
         .environment(\.ouroButtonOwnsLabel, true)
@@ -645,6 +648,22 @@ extension EnvironmentValues {
 struct PillShape: Shape {
     func path(in rect: CGRect) -> Path {
         RoundedRectangle(cornerRadius: OuroButtonMetrics.pillRadius(height: rect.height), style: .continuous).path(in: rect)
+    }
+}
+
+/// The spinner a busy button shows in its label's place, in the label's colour, so it reads on the fill as the words
+/// did. macOS draws its spinner grey whatever its tint, so there it takes the scheme whose grey suits the label.
+private struct BusySpinner: View {
+    @Environment(\.ouroButtonInk) private var ink
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        ProgressView()
+            .tint(ink.map { Color($0) })
+            #if os(macOS)
+            .environment(\.colorScheme, ink.map { OuroColor.luminance($0) > 0.18 ? .dark : .light } ?? scheme)
+            #endif
+            .accessibilityHidden(true)
     }
 }
 

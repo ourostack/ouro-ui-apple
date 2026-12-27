@@ -138,6 +138,20 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(passes(beside: down(11)))
     }
 
+    /// The frames SpringBoard gave on an iPhone Duo open and taller than wide, where the clock is drawn at the top right
+    /// (iOS 27.1, run 52054478938), and on its cover, where they are right (#467).
+    @Test func aClockReportedUpsideDownIsTurnedBack() {
+        let open = CGRect(x: 0, y: 0, width: 669, height: 951)
+        let time = CGRect(x: 80, y: 893, width: 37, height: 19), wifi = CGRect(x: 38, y: 896, width: 19, height: 14)
+        let turned = FeelClear.rightWayUp([time, wifi], in: open)
+        #expect(turned == [CGRect(x: 552, y: 39, width: 37, height: 19), CGRect(x: 612, y: 41, width: 19, height: 14)])
+        let status = FeelChrome(kind: .status, key: "status area", frame: turned[0].union(turned[1]))
+        #expect(FeelClear.check(content: [row("iPad", y: 890, width: 120, scroll: open)], chrome: [status], window: open, pose: "open").passed)
+        #expect(!FeelClear.check(content: [row("Close", y: 40, width: 640, scroll: open)], chrome: [status], window: open, pose: "open").passed)
+        let onTheCover = [CGRect(x: 400, y: 83, width: 37, height: 19), CGRect(x: 409, y: 123, width: 19, height: 14)]
+        #expect(FeelClear.rightWayUp(onTheCover, in: cover) == onTheCover)
+    }
+
     @Test func rowsBesideTheRailAndTheClockPass() {
         let rows = [row("Me", y: 90, width: 360), row("Ethan", y: 500, width: 360)]
         #expect(FeelClear.check(content: rows, chrome: [clock, rail], window: cover, pose: "closed").passed)

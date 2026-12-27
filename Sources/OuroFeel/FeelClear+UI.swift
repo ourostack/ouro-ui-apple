@@ -229,23 +229,20 @@ extension OuroFeel {
             find(root)
             for bar in bars {
                 let frame = bar.frame
-                guard let parts = Self.parts(bar, window: window) else { continue }
+                let each = Self.eachPart(bar, window: window)
+                guard !each.isEmpty else { continue }
                 guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
                 else { others = true; continue }
-                return (.at(frame.height < window.height * 0.2 ? frame : parts), Self.eachPart(bar, window: window))
+                if frame.height < window.height * 0.2 { return (.at(frame), each) }
+                let upright = FeelClear.rightWayUp(each.map(\.frame), in: window)
+                return (.at(upright.reduce(CGRect.null) { $0.union($1) }), zip(each, upright).map { ($0.name, $1) })
             }
         }
         // Turned on its side an iPhone hides its status bar, while SpringBoard keeps the upright one's frame.
         return (others && window.height >= window.width ? .unread : .hidden, [])
     }
 
-    /// The space the parts of a status bar take: its clock, battery and signal, not the containers around them.
-    static func parts(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
-        let frames = eachPart(bar, window: window).map(\.frame)
-        return frames.isEmpty ? nil : frames.reduce(CGRect.null) { $0.union($1) }
-    }
-
-    /// Each of those parts, with its name. The unnamed ones are the empty spaces around the rest, kept only when none has a
+    /// The parts of a status bar, its clock, battery and signal, each with its name, not the containers around them. The unnamed ones are the empty spaces around the rest, kept only when none has a
     /// name: on the iPhone Duo's cover they reach up beside a sheet's round corner.
     static func eachPart(_ bar: any XCUIElementSnapshot, window: CGRect) -> [(name: String, frame: CGRect)] {
         var found: [(name: String, frame: CGRect)] = []

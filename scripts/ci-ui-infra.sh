@@ -17,6 +17,9 @@
 #   when it found no fault of the app's (`FeelScreenRead`, #549).
 # - a tap the simulator lost (#532), read from the phone's log in the bundle by `lost_taps` below. Every test that
 #   failed for anything else must have lost one of its own taps.
+# None of these earns another go for a test in which the app's own code kept its main thread busy through two looks at it
+# (`froze` in scripts/ci-stalls.py, #477): the same freeze can pass on a second go, only slower. That is said on stderr. One look, a
+# thread that was waiting, or no look at all proves nothing, so the run keeps its other go.
 # `aftermath` is XCUITest tripping over a request the machine left hanging in an earlier test. It is no cause by itself.
 set -u
 log="$1"; bundle="${2:-}"
@@ -110,6 +113,13 @@ def main(bundle):
 main(sys.argv[1])
 PY
 }
+# Ends with 1, saying why, when a test failed because the app froze itself.
+unless_it_froze() {
+  if frozen="$(python3 -I "$(dirname "$0")/ci-stalls.py" froze "$log" ${bundle:+"$bundle"} 2>/dev/null)"; then
+    echo "::error title=The app froze::$frozen" >&2
+    exit 1
+  fi
+}
 # When the simulator's home screen crashes as a test launches the app, XCUITest reports the failed launch, then "crashed" for
 # the app and for the home screen. Only a "crashed" after that launch, in the same test, is the machine's.
 others="$(awk '
@@ -124,10 +134,12 @@ if [ -n "$others" ]; then
   # `-[Target.Class test]` in xcodebuild's own words, `-[Class/test()]` in the results'.
   echo "$others" | sed -E 's/.*: error: -\[([^].]+\.)?([^] ./]+)[ /]([^]()]+)(\(\))?\].*/\2\/\3/' | sort -u |
     while IFS= read -r test; do echo "$taps" | grep -qxF "$test" || exit 1; done || exit 1
+  unless_it_froze
   echo "The simulator lost a tap in $(echo "$taps" | tr '\n' ' ' | sed 's/ $//')"
   exit 0
 fi
 cause="$({ cat "$log"; test -n "$bundle" && xcrun xcresulttool get test-results summary --path "$bundle" 2>/dev/null; } |
   grep -m1 -oE "$runner|$unanswered" | head -1)"
 [ -n "$cause" ] || exit 1
+unless_it_froze
 echo "${cause#: error: }"

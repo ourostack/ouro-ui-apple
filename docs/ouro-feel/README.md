@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.21.2")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.22.0")
 ```
 
 ```swift
@@ -68,7 +68,8 @@ rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pag
 saved page, such as one you reach by a tap inside a tab.
 
 On GitHub nobody has to run that. Give the app a workflow of its own for it, `.github/workflows/pages.yml`, and its run's
-summary holds the report, compared with the last whole run's pages:
+summary holds the report, compared with the last whole run's pages. When a build takes more taps, saves another page or has more to
+press than the last one, an issue in the app's repository asks whether that's worth it; later builds add to it until it's closed:
 
 ```yaml
 name: Pages
@@ -174,6 +175,8 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   tests on the current lineup from the largest (Pro Max) through the Air, the base phone and the e to the smallest (the
   13 mini and the SE), on free runners. When a phone's only failures are the machine's
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
+  An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
+  of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
@@ -1390,5 +1393,5 @@ unverified on macOS.
 ## Proof
 
 `Examples/OuroFeelFixture` has a page for each check with a known bug behind `-bug 1`. Its UI tests
-(`FeelCatchesTests`) prove each check fails on the bug and passes without it; CI runs them on every push to `main` and
-every release (the required "Ouro Feel catches every genre's bug").
+(`FeelCatchesTests`) prove each check fails on the bug and passes without it; CI runs them on `main`,
+unless the same inputs passed there or on a branch in the last 24 hours (the required "Ouro Feel catches every genre's bug").

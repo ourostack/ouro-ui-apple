@@ -45,12 +45,22 @@ extension OuroFeel {
                                         withVelocity: .slow, thenHoldForDuration: 0.2)
         }
         drag(from: start, by: -reach)
-        guard let root = readScreen(), let front = panel.map({ Self.named($0, in: root) }) ?? frontLayer(of: root),
-              let after = Self.openPages(front).pages.first(where: { $0.scroll == page.scroll }),
-              let moved = after.words.first(where: { $0.key == words.key }) else { return page }
-        let went = words.frame.minY - moved.frame.minY
-        if went > 1 { drag(from: CGPoint(x: start.x, y: start.y - reach), by: went + 10) }
+        let held = CGPoint(x: start.x, y: start.y - reach)
+        guard let root = readScreen() else {
+            drag(from: held, by: reach)
+            return page
+        }
         var page = page
+        guard let front = panel.map({ Self.named($0, in: root) }) ?? frontLayer(of: root),
+              let after = Self.openPages(front).pages.first(where: { $0.scroll == page.scroll }),
+              let moved = after.words.first(where: { $0.key == words.key }) else {
+            // A sheet that isn't at its full height grows instead, so the pull did show more.
+            drag(from: held, by: reach)
+            page.pulled = .greatestFiniteMagnitude
+            return page
+        }
+        let went = words.frame.minY - moved.frame.minY
+        if went > 1 { drag(from: held, by: went + 10) }
         page.pulled = went
         page.everything += after.everything.map { $0.offsetBy(dx: 0, dy: went) }
         return page
@@ -95,14 +105,14 @@ extension OuroFeel {
         return (pages, below)
     }
 
-    /// What a scroll bar tells VoiceOver: "Vertical scroll bar, 2 pages", at "0%". By its numbers, since iOS says the words
+    /// What a scroll bar, which holds its knob, tells VoiceOver: "Vertical scroll bar, 2 pages", at "0%". By its numbers, since iOS says the words
     /// in the phone's language.
     private static func scrollBar(_ node: any XCUIElementSnapshot) -> (percent: Int?, screens: Int?)? {
         func number(_ text: String) -> Int? {
             let digits = text.compactMap(\.wholeNumberValue)
             return digits.isEmpty ? nil : digits.reduce(0) { $0 * 10 + $1 }
         }
-        guard node.elementType == .other, node.children.isEmpty, let value = node.value as? String,
+        guard node.elementType == .other, let value = node.value as? String,
               value.contains(where: { "%٪".contains($0) }),
               let percent = number(value), let screens = number(node.label) else { return nil }
         return (percent, screens)

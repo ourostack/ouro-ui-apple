@@ -10,7 +10,8 @@ import Testing
 /// compares raw bytes until that is done. Unused bytes between fields hold anything, so a value with some can be called
 /// changed when it isn't, `Equatable` or not, and every view that reads it is built again (#598). So what a view reads
 /// has no unused bytes: SwiftUI compares what the key path returns, not what a computed value keeps behind it. This
-/// doesn't stop a pushed page that reads any key path from looping, which SwiftUI's own values do too.
+/// doesn't stop a pushed page that reads `ouroToast` itself from looping while that layout work is held up: one that
+/// reads SwiftUI's `dismiss` or `dynamicTypeSize` loops too.
 @MainActor @Suite struct EnvironmentValuesTests {
     /// Copies `value` over two different backgrounds: only the bytes its fields don't own still differ. It
     /// can't see a gap in a value of nothing but numbers, which Swift copies whole, gaps and all.

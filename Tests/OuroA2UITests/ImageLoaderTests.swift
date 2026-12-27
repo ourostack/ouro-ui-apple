@@ -40,7 +40,7 @@ import Testing
         // is wrapped anew, and the image asks once more. Never more than that.
         before = seen.loads
         for _ in 0..<10 { try await change(\.above) }
-        #expect(seen.loads <= before + 10)
+        if #available(macOS 27.3, *) { #expect(seen.loads == before) } else { #expect(seen.loads <= before + 10) }
     }
 }
 

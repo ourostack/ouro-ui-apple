@@ -1,0 +1,13 @@
+name: "Probe: a leftover simulator (#560)"
+on:
+  push:
+    branches: [probe/leftover-simulator]
+jobs:
+  leftover:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env: { OURO_SIM_DEVICE: "iPhone Duo" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -I scripts/ci-simulator.py --selftest
+      - run: python3 -I .github/probe-leftover.py

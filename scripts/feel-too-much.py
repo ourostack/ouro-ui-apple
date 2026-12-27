@@ -132,17 +132,21 @@ def count(trees):
         nodes, window = parse(tree)
         page = [n for n in nodes if not CHROME & (n["up"] | {n["kind"]})]
         inner = [n for n in page if SCROLL & n["up"] and n["kind"] not in SCROLL and n["frame"][3] > 0]
-        # How far it scrolled since the last look: what most of what is in both looks moved by.
-        at = {(n["kind"], n["name"]): n["frame"][1] for n in inner if n["name"]}
-        moved = [was[k] - y for k, y in at.items() if k in was]
-        down, was = down + max(0, statistics.median(moved) if moved else window[3] if was else 0), at
-        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2]])
+        # How far it scrolled since the last look: what most of what is in both looks moved by. A web view is told apart from
+        # the app's own, and the one that scrolled is the page: a chapter behind a card stays put while the card scrolls.
+        at = {(n["kind"], n["name"], "WebView" in n["up"]): n["frame"][1] for n in inner if n["name"]}
+        moved = {web: [was[k] - y for k, y in at.items() if k in was and k[2] == web] for web in (False, True)}
+        shift = {web: max(0, statistics.median(by)) for web, by in moved.items() if by}
+        down, was = down + (max(shift.values()) if shift else window[3] if was else 0), at
+        still = {web for web, by in shift.items() if by < 1 <= max(shift.values())}
+        tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2] and ("WebView" in n["up"]) not in still])
         for n in page:
-            if not n["name"] or n["frame"][3] <= 0:
-                continue
+            if not n["name"] or n["frame"][3] < 4:
+                continue  # nobody can see it: what an app writes down for its own tests is a point tall
             if n["kind"] in PRESS:
                 (not_yet if n["off"] or NOT_YET.search(n["name"]) else choices).add(plain(n["name"]))
-            if n["kind"] == "StaticText":
+            # What's in a web view is a book's words or a site's, not the app's, and a reader has a whole chapter in it.
+            if n["kind"] == "StaticText" and "WebView" not in n["up"]:
                 said = plain(WHEN.sub(" ", n["name"]))
                 words[said] = len(said.split())
             for e in EMOJI.findall(n["name"]):
@@ -238,7 +242,7 @@ def report(now, before=None, read=None, missed=None, passed=None):
     else:
         out += ["", "Nothing to compare with: no pages saved from the last release."]
     if missed is None:
-        out += ["", "Pages nobody saved aren't in this report. `--source <the app's folder>` lists them."]
+        out += ["", "Pages nobody saved aren't in this report. `--source <the app's folder>` lists them. Words inside a web view, such as a book's, aren't counted."]
     elif missed:
         out += ["", "## Pages nobody saved", "", "The code gives these titles and no saved page shows them, so nothing here covers them. Open each in the test and call `feel.savePage(_:)`. A page whose title is all value, or that has none, can't be listed.", ""]
         out += [f"- {cell(title)} ({where})" for title, where in missed]
@@ -333,6 +337,17 @@ def selftest():
     when = lambda kind, *names: count([tree(page, *(row(kind, 100.0 + 50 * n, name) for n, name in enumerate(names)))])
     assert when("StaticText", "Frozen since 9:05\u202fam", "Yesterday", "Tuesday")["words"] == when("StaticText", "Frozen since 14:05:10", "Today", "Today")["words"] == 2
     assert when("Button", "Save", "Monday", "Friday")["choices"] == {"Save", "Monday", "Friday"}
+    book = count([tree(page, row("StaticText", 100.0, "Your Page"), row("StaticText", 0.0, "turn wait", h=1.3), row("Button", 0.0, "probe", h=1.3),
+                       "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 200.0, "a whole chapter"), row("Link", 300.0, "Notes"))])
+    assert book["words"] == 2 and book["choices"] == {"Notes"}, book
+    behind = ["    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", *(row("StaticText", 100.0 + 50 * n, f"line {'abcdefgh'[n]}") for n in range(8))]
+    card = [tree(page, *behind, scroll, row("Button", y, "Top"), row("Button", y + 500.0, "Middle"), *([row("Button", 700.0, "Last")] if y < 0 else [])) for y in (100.0, -300.0)]
+    assert count(card)["tall"] == 1.4, count(card)
+    site = [tree(page, "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", y, "a site"), row("StaticText", 700.0, "its end" if y < 0 else "its middle"), scroll, row("Button", 100.0, "Stays")) for y in (100.0, -300.0)]
+    assert count(site)["tall"] == 1.4, count(site)
+    # An article under the app's own title scrolls with it, but for a rounded tenth of a point.
+    article = [tree(page, scroll, row("Button", 100.3 - by, "Title"), "      WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 150.0 - by + 0.1 * (by > 0), "a start"), *([row("StaticText", 700.0, "an end")] if by else [])) for by in (0, 300.3)]
+    assert count(article)["tall"] == 1.3, count(article)
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said

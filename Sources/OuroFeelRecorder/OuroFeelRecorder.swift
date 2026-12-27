@@ -320,8 +320,11 @@ private struct Interruption {
             watched[id]?.places.append((t, place))
         }
         guard layer == nil else { return }
-        layer = watched.values.filter { Self.isUnderWay($0.places) }
-            .max { $0.places.last!.frame.width * $0.places.last!.frame.height < $1.places.last!.frame.width * $1.places.last!.frame.height }?.layer
+        // The largest that moves, and only once it is under way: what slides through the element's place can set off first.
+        let moving = watched.values.filter { $0.places.last?.t == t && $0.places.suffix(2).count == 2
+            && FeelFilm.distance($0.places.suffix(2).first!.frame, $0.places.last!.frame) > 0.1 }
+        let largest = moving.max { $0.places.last!.frame.width * $0.places.last!.frame.height < $1.places.last!.frame.width * $1.places.last!.frame.height }
+        layer = largest.flatMap { Self.isUnderWay($0.places) ? $0.layer : nil }
         if layer != nil { lastMoved = t }
     }
 

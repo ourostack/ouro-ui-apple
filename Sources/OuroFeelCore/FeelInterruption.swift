@@ -16,7 +16,7 @@ extension FeelFilm {
     }
 
     /// Judges a film the app recorded while something interrupted `key` (``interruptedAt``): no frame moved it more than
-    /// `limit` points further than its speed on either side explains, and going on the same way it never fell below a
+    /// `limit` points further than its speed on either side explains or away from both movements, and going on the same way it never fell below a
     /// third of its speed only to pick it up again.
     public func keepsMoving(_ key: String, limit: Double = 8) -> FeelResult {
         func result(_ findings: [FeelFinding], _ measures: [String: Double] = [:]) -> FeelResult {
@@ -43,27 +43,32 @@ extension FeelFilm {
         }
 
         let before = steps[first - 1]
-        var findings: [FeelFinding] = []
-        for i in first..<steps.count {
-            let step = steps[i]
-            let speed = max(steps[i - 1].speed, i + 1 < steps.count ? steps[i + 1].speed : 0)
-            // Half as fast again, for a spring picking up speed, and a frame more, for a place read late.
-            func explained(_ time: Double) -> Double { speed * 1.5 * (time + 1.0 / 60) + limit }
-            let at = "\(FeelResult.number(round3(step.end - cut))) s after it was interrupted"
-            if step.length > explained(step.time) {
-                findings.append(FeelFinding(what: "\"\(key)\" jumped \(FeelResult.number(round3(step.length))) pt \(at)"))
-            } else if step.length > explained(min(step.time, 0.1)) {
-                findings.append(.couldNotCheck("\"\(key)\" was drawn in one place for \(FeelResult.number(round3(step.time))) s, \(at), "
-                    + "too long to tell a jump from a busy machine"))
-            }
-        }
-
-        // Its speed along the way it was going, over at least 50 ms at a time.
+        // How far from one place to another along the way it was going.
         let way = [before.to.minX - before.from.minX, before.to.minY - before.from.minY, before.to.maxX - before.from.maxX, before.to.maxY - before.from.maxY]
         let size = way.map { $0 * $0 }.reduce(0, +)
         func along(_ a: CGRect, _ b: CGRect) -> Double {
             zip(way, [b.minX - a.minX, b.minY - a.minY, b.maxX - a.maxX, b.maxY - a.maxY]).map { Double($0 * $1) }.reduce(0, +) / Double(size) * before.length
         }
+        var findings: [FeelFinding] = []
+        for i in first..<steps.count {
+            let step = steps[i]
+            // The frame after a slow one can draw the time that one missed.
+            let owed = i > first ? max(0, steps[i - 1].time - 1.0 / 60) : 0
+            let speed = max(steps[i - 1].speed, i + 1 < steps.count ? steps[i + 1].speed : 0, i <= first + 1 ? before.speed : 0)
+            // Half as fast again, for a spring picking up speed, and a frame more, for a place read late.
+            func explained(_ time: Double) -> Double { speed * 1.5 * (time + 1.0 / 60) + limit }
+            let at = "\(FeelResult.number(round3(step.end - cut))) s after it was interrupted"
+            // Away from where it was going, and from where it ends up: neither movement goes there, however long the frame.
+            let astray = i == first && along(step.from, step.to) < -limit && along(step.from, end) > -limit
+            if astray || step.length > explained(step.time + owed) {
+                findings.append(FeelFinding(what: "\"\(key)\" jumped \(FeelResult.number(round3(step.length))) pt \(at)"))
+            } else if step.length > explained(min(step.time + owed, 0.1)) {
+                findings.append(.couldNotCheck("\"\(key)\" was drawn in one place for \(FeelResult.number(round3(step.time))) s, \(at), "
+                    + "too long to tell a jump from a busy machine"))
+            }
+        }
+
+        // Its speed the same way, over at least 50 ms at a time.
         let had = before.speed
         if findings.isEmpty, along(steps[first].from, end) > limit {
             let speeds = (first..<steps.count).compactMap { i -> Double? in
@@ -79,6 +84,14 @@ extension FeelFilm {
                     break
                 }
             }
+        }
+        // What a frozen app draws next is where the movement has got to by then, so it proves nothing.
+        var frozen = 0.0
+        for (last, next) in zip(track, track.dropFirst()) where last.t >= cut - 0.1 && last.t < steps[steps.count - 1].end {
+            frozen = max(frozen, next.t - last.t)
+        }
+        if !findings.isEmpty, frozen > 0.1 {
+            findings = [.couldNotCheck("the app drew nothing for \(FeelResult.number(round3(frozen))) s while \"\(key)\" moved")]
         }
         return result(findings, ["speed": Double(Int(had)), "frames": Double(track.count)])
     }

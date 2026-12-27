@@ -37,6 +37,14 @@ struct FeelInterruptionTests {
         #expect(result.detections.first?.what.contains("jumped 191.500 pt") == true, "\(result.text)")
     }
 
+    /// Read off Drift: the trackpad, told to go back while the keyboard came up, stood 100 points away from where it was
+    /// and from where it was going, in a frame slow enough to hide it in the speed.
+    @Test func aJumpAwayFromBothMovementsIsCaughtOnABusyMachine() {
+        let result = film([634.7, 607.8, 582.3, 558.0, 535.1, 634.8, 567.4, 551.3, 540.7, 532.9, 528.3, 527.3], interruptedAt: 4,
+                          times: [0.700, 0.717, 0.733, 0.750, 0.767, 0.830, 0.850, 0.867, 0.883, 0.900, 0.917, 0.933]).keepsMoving("card")
+        #expect(result.detections.first?.what.contains("jumped") == true, "\(result.text)")
+    }
+
     /// The first movement's completion puts it in place long after the interruption.
     @Test func aLateJumpIsCaught() {
         let back = ease(from: 83, to: 40, frames: 20)
@@ -64,6 +72,17 @@ struct FeelInterruptionTests {
         // Frozen on screen for longer than a movement can be judged across: not a pass, and not a jump either.
         let frozen = film(going + Array(repeating: 83, count: 14) + (15...30).map { 83 + Double($0) * 7 }).keepsMoving("card")
         #expect(!frozen.passed && frozen.detections.isEmpty, "\(frozen.text)")
+    }
+
+    /// Read off Drift with the Mac at a load of 780: the app draws nothing for a while, once more where it was, then where
+    /// the movement has got to by then.
+    @Test func catchingUpAfterAFreezeIsNotAJump() {
+        let short = film([519.4, 511.6, 502.0, 475.3, 430.4, 445.0, 450.7, 459.4, 470.0, 481.4, 492.8, 503.5, 512.9, 520.4, 525.5, 527.3], interruptedAt: 2,
+                         times: [0.567, 0.583, 0.600, 0.650, 0.667, 0.683, 0.700, 0.717, 0.733, 0.750, 0.767, 0.783, 0.800, 0.817, 0.833, 0.850])
+            .keepsMoving("card")
+        #expect(short.passed, "\(short.text)")
+        let long = film([526.0, 444.0, 427.8, 418.2, 411.7, 527.3], interruptedAt: 3, times: [1.476, 1.500, 1.517, 1.533, 1.932, 1.950]).keepsMoving("card")
+        #expect(!long.passed && long.detections.isEmpty, "\(long.text)")
     }
 
     @Test func whatWasNotSeenNeverPasses() {

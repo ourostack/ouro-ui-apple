@@ -27,11 +27,9 @@ extension OuroFeel {
             if film.stalledAt == 0 { break }
         } while !result.passed && result.detections.isEmpty && takes < 5
         result.measures["takes"] = Double(takes)
-        if !result.passed {
-            let frames = XCTAttachment(data: film.json, uniformTypeIdentifier: "public.json")
-            (frames.name, frames.lifetime) = ("ouro-feel-interruption-film.json", .keepAlways)
-            XCTContext.runActivity(named: "Ouro Feel: \(key), interrupted") { $0.add(frames) }
-        }
+        let frames = XCTAttachment(data: film.json, uniformTypeIdentifier: "public.json")
+        (frames.name, frames.lifetime) = ("ouro-feel-interruption-film.json", .keepAlways)
+        XCTContext.runActivity(named: "Ouro Feel: \(key), interrupted") { $0.add(frames) }
         return result
     }
 }

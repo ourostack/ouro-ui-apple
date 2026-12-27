@@ -310,6 +310,16 @@ feel.expect(feel.overlays([
 ]))
 ```
 
+On iOS 27 an open menu never stops animating, and XCUITest waits for animations to stop: 60 seconds after the tap that
+opens a menu, and 60 more before the tap that picks from it. That goes for any system menu, including the More menu iOS
+puts in the bar of a folded iPhone Duo. In your own tests, tap both with `feel.tap(_:)`, which skips that wait and taps once
+the element holds still; Feel's overlay checks already do.
+
+```swift
+feel.tap(app.buttons["BottomOverflowBarButtonItem"].firstMatch)   // iOS's More menu
+feel.tap(app.buttons["Chefs"].firstMatch)                         // an item in it
+```
+
 ### Tap landing
 
 Proves: single taps, never retried, land at the centre and the four edges (4 pt in). A loaded machine can report a

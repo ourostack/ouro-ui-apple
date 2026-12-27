@@ -62,9 +62,9 @@ import Testing
     }
 
     /// `OuroTheme` is core's, generated, so its unused bytes go there: ourostack/ouro-ui-core#272.
-    /// Once a token bump brings that, this fails: delete it, and the exception above.
+    /// Once a token bump brings that, delete this and the exception above. It passes either way, so the bump can land first.
     @Test func theThemeWaitsForCore() {
-        withKnownIssue { #expect(read["ouroTheme"] == 0) }
+        withKnownIssue(isIntermittent: true) { #expect(read["ouroTheme"] == 0) }
     }
 
     /// A new public value joins the check above.

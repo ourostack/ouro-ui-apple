@@ -66,4 +66,13 @@ private func read(_ markdown: String) -> [String] { OuroMarkdownBlock.read(markd
             }
         }
     }
+
+    @Test func aWideTableFadesOnlyWhereItHidesSomething() {
+        typealias Fade = OuroFadesWhereMore
+        #expect(Fade.more(offset: 0, width: 300, content: 300) == .init(), "it fits")
+        #expect(Fade.more(offset: 0, width: 300, content: 420) == .init(right: true), "more to the right")
+        #expect(Fade.more(offset: 60, width: 300, content: 420) == .init(left: true, right: true), "more on both sides")
+        #expect(Fade.more(offset: 120, width: 300, content: 420) == .init(left: true), "at its end")
+        #expect(Fade.more(offset: -20, width: 300, content: 300) == .init(right: true), "pulled past its start, its end is out of sight")
+    }
 }

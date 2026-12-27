@@ -882,6 +882,7 @@ extension OuroFeel {
                     let trial = checkOverlay(label, appeared: appeared, around: before, behind: behind) { tap(target) }
                     walk.overlays.append(trial)
                     // Its last tap didn't wait for what the pick opened.
+                    pause(0.8)
                     landed()
                     if elements().keys.contains(where: { appeared[$0] != nil }) {
                         guard recover(entry, path, because: "after \(label), whose overlay stayed open", &walk) else { return }

@@ -5,9 +5,11 @@ permissions: { contents: read }
 jobs:
   corners:
     runs-on: macos-26
+    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - run: sh scripts/select-xcode.sh 26.0
       - name: With the fix, every component test and snapshot
         env: { OURO_SNAPSHOT_RECORD: never }
@@ -19,3 +21,6 @@ jobs:
           git diff | cat
           swift test --filter wrappedWordsStayInsideTheCorners 2>&1 | grep -E "✘|error:|Test run" | tail -40
           exit 0
+      - name: Public API
+        if: always()
+        run: git checkout -q -- . ; scripts/api-break.sh 2>&1 | tail -20

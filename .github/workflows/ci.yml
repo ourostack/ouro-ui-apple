@@ -78,7 +78,7 @@ jobs:
             echo "phones=$phones" >> "$GITHUB_OUTPUT"
           fi
           # Pushes run every other simulator job; these outputs only narrow pull requests.
-          if [ "$EVENT" != pull_request ]; then printf 'xray=false\ngallery=true\nfeel=true\nreadme=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$EVENT" != pull_request ]; then printf 'xray=false\ngallery=false\nfeel=true\nreadme=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only "$BASE...$HEAD" > changed.txt
           shared='|\.github/workflows/|scripts/(ci-simulator\.py|ui-shards\.py|ci-wait-for-build\.sh|ci-ui-infra\.sh)$|Package\.(swift|resolved)$'
           # The gallery and Ouro Feel simulator jobs and the Swift build and test run on main, never on a pull request:

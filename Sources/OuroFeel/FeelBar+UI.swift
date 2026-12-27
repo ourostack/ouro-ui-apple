@@ -19,7 +19,7 @@ extension OuroFeel {
         let drawn = picture.map { !FeelBar.blank(Self.gray(in: bar, of: $0, window: window)) } ?? false
         let gaps = FeelBar.gaps(Array(found.values)).map { gap in
             var gap = gap
-            let area = gap.frame.integral
+            let area = gap.frame
             let gray = !drawn ? [] : picture.map { Self.gray(in: area, of: $0, window: window) } ?? []
             gap.edges = gray.isEmpty ? nil : FeelBar.edges(gray, width: Int(area.width))
             return gap

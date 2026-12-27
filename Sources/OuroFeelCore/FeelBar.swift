@@ -37,11 +37,12 @@ public enum FeelBar {
         return row.compactMap { left in
             func shared(_ other: FeelElement) -> CGFloat { min(left.frame.maxY, other.frame.maxY) - max(left.frame.minY, other.frame.minY) }
             guard let right = row.first(where: { $0.frame.minX >= left.frame.maxX && shared($0) > 0 }),
-                  right.frame.minX - left.frame.maxX > 1, right.frame.minX - left.frame.maxX <= reach else { return nil }
-            return FeelBarGap(left: left.key, right: right.key,
-                              frame: CGRect(x: left.frame.maxX, y: min(left.frame.minY, right.frame.minY),
-                                            width: right.frame.minX - left.frame.maxX,
-                                            height: max(left.frame.maxY, right.frame.maxY) - min(left.frame.minY, right.frame.minY)))
+                  right.frame.minX - left.frame.maxX <= reach else { return nil }
+            // In whole points inside the gap: rounded outward, it took in the edge of the piece beside it.
+            let from = left.frame.maxX.rounded(.up), to = right.frame.minX.rounded(.down)
+            guard to - from > 1 else { return nil }
+            let top = min(left.frame.minY, right.frame.minY).rounded(.up), bottom = max(left.frame.maxY, right.frame.maxY).rounded(.down)
+            return FeelBarGap(left: left.key, right: right.key, frame: CGRect(x: from, y: top, width: to - from, height: bottom - top))
         }
     }
 

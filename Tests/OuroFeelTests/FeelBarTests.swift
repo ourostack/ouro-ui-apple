@@ -17,6 +17,12 @@ import Testing
         #expect(FeelBar.gaps([slim, piece("contents", x: 598, width: 132)]).first?.frame == CGRect(x: 570, y: 612, width: 28, height: 44))
     }
 
+    /// Anyhoo's magnifier began at 419.67: rounded outward, the gap held its edge and a clean bar failed.
+    @Test func aGapHoldsNoPartOfThePieceBesideIt() {
+        let gap = FeelBar.gaps([piece("appearance", x: 348, width: 44), piece("search", x: 419.667, width: 22)]).first
+        #expect(gap?.frame.minX == 392 && gap?.frame.maxX == 419)
+    }
+
     @Test func piecesTouchingFarApartOrOnAnotherRowHaveNoGap() {
         #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 44, width: 44)]).isEmpty)
         #expect(FeelBar.gaps([piece("a", x: 0, width: 44), piece("b", x: 200, width: 44)]).isEmpty)

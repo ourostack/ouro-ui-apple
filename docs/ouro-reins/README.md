@@ -100,7 +100,9 @@ printf '{"id":1,"op":"ls"}\n{"id":2,"op":"do","action":"goBack"}\n' | swift run 
 Exit codes: 0 every line succeeded, 2 something was refused, 1 an action failed, 3 something tried to reach the network
 (listed on stderr). `settle` waits after the last line so a debounced save or sync is caught too. `--help` (or `-h`)
 prints the protocol and starts nothing; `help` as a request answers with it and the screen. Every run starts the app
-afresh, so the steps of a sequence go in one run.
+afresh, so the steps of a sequence go in one run. In such a run, a `do` that worked and isn't the last request names the
+actions (`action_names`) instead of listing them with their inputs; an `ls` after it lists them whole, and the last reply
+always does ([why](../decisions/2026-12-27-reins-shorter-replies.md)). Lines from stdin or the socket always get them whole.
 
 In a running debug build, `ReinsSocketServer` serves the same lines on a Unix socket. Its path is `OURO_REINS_SOCKET`
 when the launch environment sets it, else `ouro-reins.sock` in the app's temporary folder, or

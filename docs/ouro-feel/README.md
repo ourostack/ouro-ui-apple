@@ -47,6 +47,10 @@ an iPad: portrait and landscape), with every check below that fits the screen. O
 call runs every check that needs only a look at it: `feel.expect(feel.look())`. A reader also runs its place checks in
 each reading mode (paged and scrolling).
 
+Linking `OuroFeel` also makes every launch leave out Xcode's copy of the app's log, which can hold up the app's main
+thread on a busy Mac. The app's `print` lines and crash reports are untouched. A test that wants the copy sets
+`OS_ACTIVITY_DT_MODE` itself.
+
 When a person reports jank, the first job is the missing check: write the Feel check (or the step) that would have
 caught it, see it fail on the bug, then fix the app and see it pass. If no check here covers it, add one (below, Add a
 check). Gatefold build 39 is why: none of its four reports (a swipe and a top-edge tap that lost the place, a header

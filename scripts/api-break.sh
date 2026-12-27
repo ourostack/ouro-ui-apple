@@ -3,8 +3,9 @@
 #
 # Runs `swift package diagnose-api-breaking-changes` over every library product against the newest vX.Y.Z tag the
 # checkout contains. A break fails from 0.9.0 on, unless a commit since that tag starts "Breaking:"
-# (a merge takes its pull request's title); before 0.9.0 it is reported only. Exit 0 when nothing public changed that a
-# caller would notice.
+# (a merge takes its pull request's title); before 0.9.0 it is reported only. A new token in one of core's OuroExtra… lists
+# (OuroTokens.swift) isn't a break, though Swift's tool counts any new enum case as one; a token taken away is.
+# Exit 0 when nothing public changed that a caller would notice.
 set -uo pipefail
 base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
 if [ -z "$base" ]; then echo "No release tag in this checkout's history; fetch with tags (fetch-depth: 0)."; exit 1; fi
@@ -13,9 +14,10 @@ enforced=0; if [ "$major" -ge 1 ] || [ "$minor" -ge 9 ]; then enforced=1; fi
 echo "Comparing the public API with $base (breaks $( [ $enforced = 1 ] && echo fail || echo 'are reported only, before 0.9.0'))."
 out=$(swift package diagnose-api-breaking-changes "$base" 2>&1); status=$?
 echo "$out"
-breaks=$(printf '%s\n' "$out" | grep -E 'API breakage:' || true)
+found=$(printf '%s\n' "$out" | grep -E 'API breakage:' || true)
+breaks=$(printf '%s\n' "$found" | grep -vE 'enumelement OuroExtra[A-Za-z]+\.[A-Za-z0-9]+ has been added as a new enum case( \[#[a-z-]+\])?$' || true)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
-if [ $status -eq 0 ] && [ -z "$breaks" ]; then
+if [ -z "$breaks" ] && { [ $status -eq 0 ] || [ -n "$found" ]; }; then
   echo "### Public API: no break since $base" >> "$summary"; exit 0
 fi
 if [ -z "$breaks" ]; then echo "The comparison itself failed (exit $status), not a break: read the log above."; exit $status; fi

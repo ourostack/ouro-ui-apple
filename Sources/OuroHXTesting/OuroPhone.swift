@@ -121,7 +121,14 @@ public final class OuroPhone {
     }
 
     /// Leaves the app, so a push arrives as it does on a phone that's in a pocket.
-    public func goHome() { XCUIDevice.shared.press(.home) }
+    /// Returns once iOS has put the app away: opened again before that, it goes away after all and stays there (poopalz#257).
+    public func goHome() {
+        let app = XCUIApplication()
+        XCUIDevice.shared.press(.home)
+        let end = Date().addingTimeInterval(60)
+        while !app.wait(for: .runningBackground, timeout: 1), app.state == .runningForeground, Date() < end {}
+        if app.state == .runningForeground { XCTFail("iOS never put the app away on phone \(role.rawValue).") }
+    }
 
     /// Waits for a push whose words contain `words`, on whatever screen is up, and returns it to tap. The push has come
     /// from APNs: nothing here sends one. A banner is up for only a few seconds, which a busy Mac can miss, so when none

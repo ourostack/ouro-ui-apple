@@ -7,7 +7,8 @@ extension OuroFeel {
     /// A sheet shows a way out (your intent is the unit): call it with a sheet open. A grabber, or a button named Close,
     /// Cancel, Done or the like, is on screen. ``look(on:floating:)`` runs it whenever a sheet is open.
     public func sheetShowsAWayOut() -> FeelResult {
-        openSheetShowsAWayOut() ?? {
+        Self.screenRead.startCheck()
+        return openSheetShowsAWayOut() ?? {
             var result = FeelResult.judged(check: FeelCheck.sheetShowsAWayOut.name, passing: "", failing: { _ in "" },
                                            findings: [.couldNotCheck("no sheet was open over the page")])
             result.environment = environment
@@ -38,7 +39,7 @@ extension OuroFeel {
     /// in. A cover fills the window; a sheet never does, full height included. iOS's tap-to-dismiss region can't tell them
     /// apart: behind a sheet at full height it has no name (Poopalz, 2026-12-26).
     func openSheet() -> (sheet: any XCUIElementSnapshot, window: CGRect)? {
-        guard FeelLayers.titles(app.debugDescription)?.count ?? 0 > 1, let root = try? app.snapshot(),
+        guard FeelLayers.titles(app.debugDescription)?.count ?? 0 > 1, let root = readScreen(),
               let sheet = Self.layers(in: root).last else { return nil }
         let window = Self.mainWindow(root)
         func isNoSheet(_ node: any XCUIElementSnapshot) -> Bool {

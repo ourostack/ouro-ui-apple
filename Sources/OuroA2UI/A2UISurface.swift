@@ -8,18 +8,17 @@ public typealias A2UIImageLoader = @MainActor @Sendable (URL) -> Image?
 extension EnvironmentValues {
     /// The image loader ``A2UISurface`` uses; nil uses `AsyncImage`.
     public var a2uiImageLoader: A2UIImageLoader? {
-        get { a2uiStoredImageLoader?.load }
-        set { a2uiStoredImageLoader = newValue.map(A2UIStoredImageLoader.init) }
+        get { a2uiStoredImageLoader.load }
+        set { a2uiStoredImageLoader = A2UIStoredImageLoader(load: newValue) }
     }
-    @Entry var a2uiStoredImageLoader: A2UIStoredImageLoader? = nil
+    @Entry var a2uiStoredImageLoader = A2UIStoredImageLoader(load: nil)
 }
 
 /// A closure kept as an environment value by itself is wrapped anew each time SwiftUI reads it, so it always looked
-/// changed, and every view that reads it was built again whatever changed around it (#598). Here it is one reference,
-/// which the kit's own views read; reading `a2uiImageLoader` itself can still cost one more build.
-final class A2UIStoredImageLoader: Sendable {
-    let load: A2UIImageLoader
-    init(_ load: @escaping A2UIImageLoader) { self.load = load }
+/// changed, and every view that reads it was built again whatever changed around it (#598). In a struct, which the kit's
+/// own views read, it is kept as it is. Building the view that sets the loader again still makes a new closure.
+struct A2UIStoredImageLoader: Sendable {
+    let load: A2UIImageLoader?
 }
 
 /// A resolved A2UI surface drawn with Ouro HX: web's `a2ui-surface`. It is the A2UI entry point to
@@ -283,7 +282,7 @@ struct A2UIImageView: View {
 
     @ViewBuilder private var picture: some View {
         if let u = URL(string: url) {
-            if let load = loader?.load {
+            if let load = loader.load {
                 if let image = load(u) { image.resizable().scaledToFill() }
             } else {
                 AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { Color.clear }

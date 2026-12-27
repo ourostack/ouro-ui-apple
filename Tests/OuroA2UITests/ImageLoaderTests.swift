@@ -4,42 +4,45 @@ import AppKit
 import SwiftUI
 import Testing
 
-/// A view that reads the image loader as the surface's images do stays as it is when something else around it changes (#598).
+/// An image doesn't ask its loader again when something else around it changes, above or below where the loader is set (#598).
 @MainActor @Suite struct ImageLoaderTests {
-    @Observable final class Around { var word = 0 }
-    final class Seen { var builds = 0; var loads = 0 }
+    @Observable final class Around { var above = 0; var below = 0 }
+    final class Seen { var loads = 0 }
 
-    struct Reader: View {
-        let seen: Seen
-        @Environment(\.a2uiStoredImageLoader) private var loader
-        var body: some View {
-            let _ = seen.builds += 1
-            let _ = loader?.load(URL(filePath: "/"))
-            Text("Reads the loader")
-        }
-    }
-
-    struct Changing: View {
+    struct Below: View {
         let around: Around
-        let seen: Seen
-        var body: some View { Reader(seen: seen).environment(\.imageLoaderTestWord, around.word) }
+        var body: some View { A2UIImageView(url: "https://example.com/a.png", description: "A", aspect: "1:1").environment(\.imageLoaderTestBelow, around.below) }
     }
 
-    @Test func aReaderIsNotBuiltAgainWhenSomethingElseChanges() async throws {
+    /// The view under it, and the loader it sets, are built once: only what is around them changes.
+    struct Above<Content: View>: View {
+        let around: Around
+        let content: Content
+        var body: some View { content.environment(\.imageLoaderTestAbove, around.above) }
+    }
+
+    @Test func anImageIsLoadedAgainOnlyWhenItsLoaderChanges() async throws {
         let around = Around(), seen = Seen()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 200), styleMask: [], backing: .buffered, defer: false)
-        window.contentView = NSHostingView(rootView: Changing(around: around, seen: seen).environment(\.a2uiImageLoader) { _ in seen.loads += 1; return nil })
-        func change() async throws {
-            around.word += 1
-            for _ in 0..<5 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+        let content = Below(around: around).environment(\.a2uiImageLoader) { _ in seen.loads += 1; return nil }
+        window.contentView = NSHostingView(rootView: Above(around: around, content: content))
+        func change(_ path: ReferenceWritableKeyPath<Around, Int>) async throws {
+            around[keyPath: path] += 1
+            for _ in 0..<5 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(10)) }
         }
-        for _ in 0..<5 { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
-        let before = seen.builds
-        for _ in 0..<5 { try await change() }
-        #expect(before > 0 && seen.builds == before)
-        #expect(seen.loads == seen.builds, "the loader still reaches the reader")
+        // While SwiftUI works out how to compare its values, it may build the image again.
+        for _ in 0..<5 { try await change(\.below); try await change(\.above) }
+        #expect(seen.loads > 0)
+        for path in [\Around.below, \Around.above] {
+            let before = seen.loads
+            for _ in 0..<10 { try await change(path) }
+            #expect(seen.loads == before, "\(path)")
+        }
     }
 }
 
-extension EnvironmentValues { @Entry fileprivate var imageLoaderTestWord = 0 }
+extension EnvironmentValues {
+    @Entry fileprivate var imageLoaderTestAbove = 0
+    @Entry fileprivate var imageLoaderTestBelow = 0
+}
 #endif

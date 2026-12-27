@@ -72,7 +72,7 @@ import Testing
         let sources = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "Sources/OuroHX")
         let files = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
         let declared = try files.flatMap { file in
-            try String(contentsOf: file, encoding: .utf8).matches(of: /(?ms)^extension EnvironmentValues \{$(.*?)^\}/)
+            try String(contentsOf: file, encoding: .utf8).matches(of: /(?ms)^[^\n]*\bextension EnvironmentValues \{$(.*?)^\}/)
                 .flatMap { $0.1.matches(of: /public var (\w+)/).map { String($0.1) } }
         }
         #expect(!declared.isEmpty)

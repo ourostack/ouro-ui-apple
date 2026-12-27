@@ -1,0 +1,25 @@
+name: "Probe: Drift Remote's Help on a tall open Duo, #467 (throwaway)"
+on:
+  push: { branches: ["probe/drift-remote-help"] }
+permissions: { contents: read }
+jobs:
+  tour:
+    name: Drift Remote with the fix
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: DriftRemote
+      app-repo: ourostack/drift-remote
+      app-ref: main
+      project: DriftRemote.xcodeproj
+      scheme: DriftRemote iPhone
+      only-testing: DriftRemoteUITests/DuoTourUITests/testARealDuoThroughEveryPose
+      prepare: |
+        sed -i '' 's/exactVersion: 1.21.1/revision: dafdd44f410021ba118ddcb4422610ec40e4a4bf/' project.yml
+        sed -i '' 's/, clockMisread: true)/)/' DriftRemoteUITests/DuoTourUITests.swift
+        grep -n 'revision: dafdd44' project.yml
+        grep -n '12-open-tall-help")' DriftRemoteUITests/DuoTourUITests.swift
+        command -v xcodegen >/dev/null || brew install xcodegen
+        ./scripts/bootstrap.sh
+        defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+      tooling-ref: main
+      report-only: true

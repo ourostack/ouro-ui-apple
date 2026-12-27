@@ -26,6 +26,8 @@ import sys
 MAX_HOURS = 24
 WORKFLOW = ".github/workflows/ci.yml"
 EVENTS = ("push", "workflow_dispatch", "pull_request")
+# Each suite's shards, which ci.yml's matrices read. A run by hand of a branch that changes only this list doesn't test the new
+# split: name the suite in `only`. A run on main does test it.
 SHARDS = {"gallery-iPhone": ["1", "2", "3", "4"], "gallery-iPad": ["1", "2", "3", "4"], "feel": ["1", "2", "3", "ipad"]}
 # The package's own jobs, which a run by hand can also name.
 PACKAGE = ["swift", "api", "readme"]

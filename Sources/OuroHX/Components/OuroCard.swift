@@ -212,7 +212,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
                 shape.strokeBorder(Color(border), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
         }
-        .contentShape(shape)
+        .contentShape(Rectangle()) // not the outline (#606)
     }
 
     @ViewBuilder private func header(_ palette: OuroCardPalette) -> some View {

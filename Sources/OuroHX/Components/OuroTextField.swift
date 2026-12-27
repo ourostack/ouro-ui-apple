@@ -280,7 +280,7 @@ public struct OuroTextField: View {
                     .allowsHitTesting(false)
             }
         }
-        .contentShape(shape)
+        .contentShape(Rectangle()) // not the outline (#606)
         .onTapGesture { focused = true }
         .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
     }

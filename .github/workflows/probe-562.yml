@@ -44,3 +44,11 @@ jobs:
       pages-only: true
       phones: '["iPhone 17"]'
       prepare: cd Examples/OuroFeelFixture && xcodegen generate
+  units:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sh scripts/select-xcode.sh || true
+          swift test --filter 'FeelWholeLines|CatalogTests|GenreTests' 2>&1 | tail -60 || true

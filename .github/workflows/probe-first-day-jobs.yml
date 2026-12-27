@@ -1,0 +1,27 @@
+name: "Probe: a new iPhone's first-day jobs, on and off (#560, throwaway)"
+on:
+  push:
+    branches: [probe/first-day-jobs]
+permissions: { contents: read }
+jobs:
+  poopalz:
+    strategy:
+      fail-fast: false
+      # So it leaves Macs for the 1.21.2 checks.
+      max-parallel: 2
+      matrix: { jobs: [on, off], go: [1, 2] }
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Poopalz jobs-${{ matrix.jobs }}-${{ matrix.go }}
+      app-repo: ourostack/poopalz
+      # Its Duo check stalled on both goes at this commit (run 52035285094).
+      app-ref: 1b1a32a7ab332aab96b66bbae6bf50040d8449c3
+      tooling-ref: probe/first-day-jobs
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/FeelUITests PoopalzUITests/DuoUITests/testAddAPalCoversNothing
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      no-first-day-jobs: ${{ matrix.jobs == 'off' && '--no-first-boot-jobs' || '' }}
+      prepare: |
+        xcodegen generate

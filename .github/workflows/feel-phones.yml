@@ -36,6 +36,7 @@ on:
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
       app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose simulator script runs.", type: string, default: "main" }
+      no-first-day-jobs: { type: string, default: "" }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
 
 permissions:
@@ -189,11 +190,21 @@ jobs:
       - if: steps.whole.outcome == 'failure'
         working-directory: tooling
         run: tar -tf "$RUNNER_TEMP/products/products.tar" > /dev/null || sh scripts/ci-broken-runner.sh "The build could not be downloaded whole, twice"
+      - name: "PROBE: record the load from here to the end"
+        run: |
+          mkdir -p "$RUNNER_TEMP/feel"
+          cat > "$RUNNER_TEMP/load.sh" <<'END'
+          while :; do
+            echo "$(date -u +%H:%M:%S) load $(sysctl -n vm.loadavg | tr -d '{}') | $(ps -Arcwwxo pcpu=,comm= | head -6 | tr -s ' ' | tr '\n' ',')"
+            sleep 5
+          done
+          END
+          nohup bash "$RUNNER_TEMP/load.sh" > "$RUNNER_TEMP/feel/load.txt" 2>&1 &
       - name: The simulator finished booting
         if: env.OURO_BROKEN_RUNNER != '1'
         timeout-minutes: 24
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
+        run: python3 -I scripts/ci-simulator.py wait ouro-feel-phone 240 ${{ inputs.no-first-day-jobs }} || sh scripts/ci-broken-runner.sh "The simulator did not boot, on two devices"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1' && env.BUILD_HERE != '1'
         run: tar -xf "$RUNNER_TEMP/products/products.tar" -C "$RUNNER_TEMP" && echo "PRODUCTS=$RUNNER_TEMP/Products" >> "$GITHUB_ENV"
@@ -286,6 +297,19 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: "PROBE: how long each screen read took"
+        if: always()
+        continue-on-error: true
+        run: |
+          out="$RUNNER_TEMP/feel"
+          for result in "$out"/feel*.xcresult; do
+            d="$RUNNER_TEMP/diag-$(basename "$result" .xcresult)"; mkdir -p "$d"
+            xcrun xcresulttool export diagnostics --path "$result" --output-path "$d" > /dev/null 2>&1 || echo "no diagnostics from $result"
+            find "$d" -type f -size +100k | head -20
+          done
+          python3 -I tooling/.github/probe-reads.py "$RUNNER_TEMP"/diag-* | tee "$out/reads.txt"
+          awk '{print $3}' "$out/load.txt" | sort -n | awk '{a[NR]=$1} END {print "LOAD samples", NR, "median", a[int((NR+1)/2)], "highest", a[NR]}'
+          awk 'NR%12==1' "$out/load.txt" | cut -c1-200
       - name: This phone's name, safe for an artifact
         if: always()
         run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"

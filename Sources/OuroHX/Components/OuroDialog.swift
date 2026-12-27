@@ -115,7 +115,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
         .padding(OuroDialogMetrics.padding)
         .frame(maxWidth: OuroDialogMetrics.maxWidth)
         .background(shape.fill(Color(palette.surface)))
-        .overlay { shape.strokeBorder(Color(palette.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme) + 0.08), lineWidth: OuroSheetMetrics.rimWidth) }
+        .overlay { shape.strokeBorder(Color(palette.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme) + 0.08), lineWidth: OuroSheetMetrics.rimWidth).allowsHitTesting(false) }
         .overlay(alignment: .topTrailing) {
             if let onClose {
                 Button(action: onClose) {

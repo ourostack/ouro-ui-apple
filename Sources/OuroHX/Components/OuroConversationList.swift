@@ -332,7 +332,7 @@ public struct OuroConversationList<ID: Hashable>: View {
                     Capsule(style: .continuous).fill(Color(palette.bar)).frame(width: OuroConversationListMetrics.barWidth).padding(.vertical, 10)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            .contentShape(Rectangle()) // not the outline (#606)
         }
         .buttonStyle(.ouroPress)
         .focused($focused, equals: item.id)

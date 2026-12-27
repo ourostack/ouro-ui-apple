@@ -1003,6 +1003,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A link that goes nowhere is named without a tap: the bug's address is a placeholder nothing filled in (#525).
+    func testALinkThatGoesNowhereIsNamed() {
+        both("links") { app, feel in
+            _ = app.staticTexts["links.title"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreForPeople()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("the link \"How we handle your data\" goes nowhere") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// Words keep a margin from the sides: the bug's article has no side padding; a row of tags scrolls off in both.
     func testWordsKeepAMarginFromTheSides() {
         both("margins") { app, feel in
@@ -1191,6 +1203,14 @@ final class FeelCatchesTests: XCTestCase {
         both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
     }
 
+    /// A page stays until you close it, when an answer is picked on it.
+    func testAPageStaysOpen() {
+        both("stays") { app, feel in
+            app.buttons["stays.open"].tap()
+            return (feel.staysOpen(afterPicking: app.buttons["stays.Smooth"], with: app.buttons["stays.done"]), nil)
+        }
+    }
+
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in
@@ -1231,6 +1251,19 @@ final class FeelCatchesTests: XCTestCase {
             let result = feel.clockStaysReadable(swipes: 6)
             feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
             if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
+        }
+    }
+
+    /// An app that never comes to rest makes XCUITest's 60 s waits before and after the drag run out. A readable clock
+    /// still passes, and one that can't be read only while the finger drags is still found (#568).
+    func testTheClockIsReadInAnAppThatNeverComesToRest() {
+        for bug in [false, true] {
+            let (app, feel) = launch("clock", bug: bug, ["-restless", "1"])
+            _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
+            let began = Date(), result = feel.clockStaysReadable(swipes: 0)
+            feel.record(result, name: "clock-restless-\(bug ? "bug" : "fixed")")
+            XCTAssertGreaterThan(Date().timeIntervalSince(began), 55, "no wait ran out, so this proves nothing")
+            if bug { XCTAssertTrue(result.detections.contains { $0.what.contains("while scrolling,") }, result.text) } else { XCTAssertTrue(result.passed, result.text) }
         }
     }
 

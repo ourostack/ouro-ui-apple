@@ -17,7 +17,7 @@ public enum FeelSheetSides {
         func inside(_ frames: [CGRect]) -> [CGRect] {
             frames.filter { !$0.isEmpty && $0.width < window.width - 1 && $0.minX >= window.minX && $0.maxX <= window.maxX }
         }
-        let controls = inside(controls), all = controls + inside(words)
+        let controls = inside(controls), all = controls + inside(words.filter { $0.height > FeelClear.unreadable })
         let wide = controls.filter { $0.width >= window.width / 2 }
         let top = all.map(\.minY).min() ?? 0
         let left = (all.map(\.minX).min() ?? 0) - window.minX, right = window.maxX - (all.map(\.maxX).max() ?? 0)

@@ -1,4 +1,5 @@
-import OuroFeel
+@testable import OuroFeel
+import OuroFeelCore
 import OuroHX
 import OuroHXTesting
 import XCTest
@@ -99,6 +100,39 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
     }
 
+    /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, held wide and held tall, and the
+    /// films are the right way up. The main screen's picture and the app's own are black there (#625).
+    func testFeelsPicturesShowTheOpenDuo() throws {
+        try hinge.set(.open)
+        let app = launch("buttons"), feel = OuroFeel(app)
+        for held in ["wide", "tall"] {
+            if held == "tall" { try hinge.rotateRight() }
+            let window = app.windows.firstMatch.frame
+            let words = app.staticTexts.allElementsBoundByIndex.filter { $0.identifier != "fold.posture" && $0.isHittable }.map(\.frame)
+                .filter { !$0.isEmpty && window.contains($0) }
+            XCTAssertGreaterThan(words.count, 3, "\(held): too few words to look for")
+            let film = feel.screenFilm(cover: true, reads: 6, atLeast: 0, width: Int(window.width), statusBand: 0)
+            func drawn(_ frame: FeelScreenFrame, _ places: [CGRect]) -> Int {
+                places.count { place in
+                    let shades = (Int(place.minY)..<min(Int(place.maxY), frame.height)).flatMap { y in
+                        (Int(place.minX)..<min(Int(place.maxX), frame.width)).map { frame.gray[y * frame.width + $0] }
+                    }
+                    return Int(shades.max() ?? 0) - Int(shades.min() ?? 0) >= 48
+                }
+            }
+            let frames = [film.cover].compactMap { $0 } + film.frames
+            let mirrored = words.map { CGRect(x: window.width - $0.maxX, y: window.height - $0.maxY, width: $0.width, height: $0.height) }
+            let column = FeelChrome(kind: .bar, key: "column", frame: window.insetBy(dx: window.width / 3, dy: 100))
+            let beside = feel.strips(beside: [column], window: window).flatMap(\.colours)
+            print("[duo-pictures] \(held), \(window.size): \(words.count) words, drawn in each frame \(frames.map { drawn($0, words) }), upside down \(frames.map { drawn($0, mirrored) }); beside a column \(beside.count) colours, lightest \(beside.joined().max() ?? 0); \(film.timedBy)")
+            XCTAssertGreaterThan(frames.count, 1, "\(held): no film")
+            for frame in frames { XCTAssertEqual(drawn(frame, words), words.count, "\(held): the film misses words on the screen") }
+            XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
+        }
+        app.terminate()
+        for _ in 0..<3 { try hinge.rotateRight() }
+    }
+
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
     /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).
     func testAShutDuosSheetHasEvenSides() throws {
@@ -120,6 +154,26 @@ final class FoldPostureTests: XCTestCase {
             app.terminate()
         }
         XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
+    }
+
+    /// On the shut Duo a sheet that fits its content shows all of it, as it opens and after the keyboard goes. The naming
+    /// sheet cut the bottom off its field, with room to spare under its button (#621).
+    func testAShutDuosFittedSheetShowsItsWholeField() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-sheetKeyboard", "1", "-sheetFocus", "0"])
+        try hinge.shot("0-shut-naming-opened")
+        expectAWholeField(app, "opened")
+        let field = app.descendants(matching: .any).matching(identifier: "sheet.name").firstMatch
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        sleep(2)
+        let from = field.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 1.3))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 330)), withVelocity: 600, thenHoldForDuration: 0.1)
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard is still up")
+        sleep(2)
+        try hinge.shot("0-shut-naming-keyboard-gone")
+        expectAWholeField(app, "keyboard gone")
+        app.terminate()
     }
 
     /// On the shut Duo with the keyboard up, the whole answer comes into view after each send. The chat stopped at your own

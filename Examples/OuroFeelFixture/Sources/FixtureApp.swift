@@ -19,6 +19,7 @@ struct FixtureApp: App {
             case "place": PlacePage()
             case "overlay": OverlayPage()
             case "push": PushPage()
+            case "search-tab": SearchTabPage()
             case "kitchen": KitchenPage()
             case "transition": TransitionPage()
             case "flicker": FlickerPage()
@@ -47,6 +48,7 @@ struct FixtureApp: App {
             case "words": WordsPage()
             case "clear": ClearPage()
             case "panel": PanelPage()
+            case "bar": BarPage()
             case "whole": WholePage()
             case "rows": RowsPage()
             case "sent": SentPage()
@@ -58,9 +60,11 @@ struct FixtureApp: App {
             case "clock-sheet": ClockSheetPage()
             case "unasked": UnaskedPage()
             case "sides": SheetSidesPage()
+            case "stays": StaysPage()
             case "wayout": SheetWayOutPage()
             case "brief": BriefJumpPage()
             case "brief-springs": BriefJumpPage(springs: true)
+            case "links": LinksPage()
             default: NavPage()
             }
         }
@@ -1582,6 +1586,37 @@ struct ClearPage: View {
 
     private var add: some View {
         Button("Add a pal", systemImage: "plus") {}.labelStyle(.iconOnly).accessibilityIdentifier("clear.add")
+    }
+}
+
+/// Words scroll behind a floating bar. The bug: the bar is two pieces of glass with a gap between them, so letters show in
+/// it (ourostack/anyhoo#1475). Fixed, it is one piece. No spaces, so some letter always falls in the gap.
+struct BarPage: View {
+    var body: some View {
+        ScrollView {
+            Text(String(repeating: "wordsbehindthebar", count: 200)).font(.title3)
+        }
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 16) {
+                piece("Contents", "list.bullet", id: "bar.contents")
+                piece("Search", "magnifyingglass", id: "bar.search")
+            }
+            .modifier(Glass(on: !bug))
+            .padding(.bottom, 24)
+        }
+    }
+
+    private func piece(_ name: String, _ symbol: String, id: String) -> some View {
+        Button {} label: { Label(name, systemImage: symbol).labelStyle(.iconOnly).frame(width: 88, height: 44) }
+            .modifier(Glass(on: bug))
+            .accessibilityIdentifier(id)
+    }
+
+    private struct Glass: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View {
+            if on { content.background(Color(uiColor: .systemBackground).shadow(.drop(radius: 4)), in: Capsule(style: .continuous)) } else { content }
+        }
     }
 }
 

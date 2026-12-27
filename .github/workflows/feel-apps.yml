@@ -3,11 +3,11 @@ on:
   push: { branches: ["probe/drift-remote-help"] }
 permissions: { contents: read }
 jobs:
-  tour:
-    name: Drift Remote with the fix
+  fixed:
+    name: Help with the fix
     uses: ./.github/workflows/duo-tour.yml
     with:
-      name: DriftRemote
+      name: DriftRemote-fixed
       app-repo: ourostack/drift-remote
       app-ref: main
       project: DriftRemote.xcodeproj
@@ -15,9 +15,29 @@ jobs:
       only-testing: DriftRemoteUITests/DuoTourUITests/testARealDuoThroughEveryPose
       prepare: |
         sed -i '' 's/exactVersion: 1.21.1/revision: dafdd44f410021ba118ddcb4422610ec40e4a4bf/' project.yml
-        sed -i '' 's/, clockMisread: true)/)/' DriftRemoteUITests/DuoTourUITests.swift
         grep -n 'revision: dafdd44' project.yml
-        grep -n '12-open-tall-help")' DriftRemoteUITests/DuoTourUITests.swift
+        sed -i '' 's/try keep("01-open-wide")/try hinge.rotateRight(); try hinge.set(.partiallyOpen); assertTabletop("standing"); try hinge.set(.open); assertTabletop("open tall"); try keep("10-open-tall"); openHelp(); try keep("12-open-tall-help"); closeHelp(); if !remote.isEmpty { return }/' DriftRemoteUITests/DuoTourUITests.swift
+        grep -n 'if !remote.isEmpty' DriftRemoteUITests/DuoTourUITests.swift
+        grep -A3 -n 'OuroUIApple:' project.yml
+        command -v xcodegen >/dev/null || brew install xcodegen
+        ./scripts/bootstrap.sh
+        defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+      tooling-ref: main
+      report-only: true
+  released:
+    name: Help with 1.21.1
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: DriftRemote-released
+      app-repo: ourostack/drift-remote
+      app-ref: main
+      project: DriftRemote.xcodeproj
+      scheme: DriftRemote iPhone
+      only-testing: DriftRemoteUITests/DuoTourUITests/testARealDuoThroughEveryPose
+      prepare: |
+        sed -i '' 's/try keep("01-open-wide")/try hinge.rotateRight(); try hinge.set(.partiallyOpen); assertTabletop("standing"); try hinge.set(.open); assertTabletop("open tall"); try keep("10-open-tall"); openHelp(); try keep("12-open-tall-help"); closeHelp(); if !remote.isEmpty { return }/' DriftRemoteUITests/DuoTourUITests.swift
+        grep -n 'if !remote.isEmpty' DriftRemoteUITests/DuoTourUITests.swift
+        grep -A3 -n 'OuroUIApple:' project.yml
         command -v xcodegen >/dev/null || brew install xcodegen
         ./scripts/bootstrap.sh
         defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false

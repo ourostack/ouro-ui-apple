@@ -87,6 +87,13 @@ pages:
   permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
 
+Where your other checks run every test in the target, have this one skip itself there: `pages-only` sets
+`OURO_FEEL_PAGES` to `1` for the tests.
+
+```swift
+try XCTSkipUnless(ProcessInfo.processInfo.environment["OURO_FEEL_PAGES"] == "1", "Saves pages for the build that goes out")
+```
+
 ## The principles
 
 Ouro Feel holds an app to a few promises. Each promise owns a set of checks, and the set is open: every time a person

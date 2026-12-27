@@ -217,6 +217,8 @@ jobs:
           ONLY_TESTING: ${{ inputs.only-testing }}
           APP_NAME: ${{ inputs.name }}
           PAGES_ONLY: ${{ inputs.pages-only && '1' || '' }}
+          # xcodebuild hands the tests this as OURO_FEEL_PAGES, so a test that only saves pages can skip itself elsewhere.
+          TEST_RUNNER_OURO_FEEL_PAGES: ${{ inputs.pages-only && '1' || '' }}
         run: |
           set -eo pipefail
           out="$RUNNER_TEMP/feel"; mkdir -p "$out"

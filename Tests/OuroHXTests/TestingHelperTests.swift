@@ -141,7 +141,7 @@ private func scratch() throws -> URL {
         let dir = try scratch()
         var channel = OuroDuoRequests(directory: dir)
         let open = try channel.write("Open")
-        let odd = try channel.write("Fold In Half Twice")
+        let odd = try channel.write("Rotate Left") // Device Hub has no such button (#213).
         var pressed: [String] = []
         var said: [String] = []
         let handled = OuroDuoDriver.handlePending(in: dir, log: { said.append($0) }) { pressed.append($0); return true }
@@ -149,7 +149,7 @@ private func scratch() throws -> URL {
         #expect(pressed == ["Open"])
         #expect(try OuroDuoRequests.outcome(of: open) == "ok")
         #expect(try OuroDuoRequests.outcome(of: odd).hasPrefix("unsupported"))
-        #expect(said.prefix(3) == ["01 \"Open\" taken up", "01 \"Open\" answered: ok", "02 \"Fold In Half Twice\" taken up"])
+        #expect(said.prefix(3) == ["01 \"Open\" taken up", "01 \"Open\" answered: ok", "02 \"Rotate Left\" taken up"])
     }
 
     /// Each element read is a question a starved Mac answers slowly, so the search stops at the button (#531).

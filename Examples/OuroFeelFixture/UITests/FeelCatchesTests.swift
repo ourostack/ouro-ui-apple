@@ -1033,6 +1033,22 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
+    func testNoLooseLettersInABar() {
+        both("bar") { app, feel in
+            XCTAssertTrue(app.buttons["bar.search"].waitForExistence(timeout: 10))
+            let result = feel.noLooseLetters(between: ["bar.contents", "bar.search"])
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("between \"bar.contents\" and \"bar.search\"") }, result.text)
+            } else {
+                XCTAssertFalse(feel.noLooseLetters(between: ["no such bar"]).passed, "a bar that isn't up is never a pass")
+                let byLabel = feel.noLooseLetters(between: ["Contents", "Search"])
+                XCTAssertTrue(byLabel.passed, "pieces with identifiers are found by their labels too: \(byLabel.text)")
+            }
+            return (result, nil)
+        }
+    }
+
     /// A panel that covers the page is judged for what is on it, and the page behind it is not. The bug's Done floats over
     /// the panel's own heading, and its name is cut short. Unnamed, the panel reads as buttons over the page, and a panel
     /// that isn't there is never a pass.

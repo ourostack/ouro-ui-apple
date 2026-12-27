@@ -555,6 +555,7 @@ covered or crowded out by chrome.
 | words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(on:ignoring:poses:)` |
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
+| no loose letters in a bar | Words that scroll behind a floating bar never show in bits between its pieces. | `feel.noLooseLetters(between:)` |
 | a list stays filled | A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes. | `feel.listStaysFilled(_:for:during:)` |
 | a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 | curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
@@ -844,6 +845,25 @@ feel.expect(feel.sentWordsShow("Train is late again"))
 
 From Tandem, 2026-11-25: the list made room for a long message and drew nothing in it. The fixture's `sent` page does that
 in its bug build (`testWhatYouSendShows`).
+
+### No loose letters in a bar
+
+Proves: nothing sharp enough to be a letter shows in the gaps between a floating bar's pieces, while words are scrolled
+behind it. Accessibility says where the pieces are, and the picture of the screen says what shows between them, so that
+it is letters is inference. Name the bar's controls and call it with the bar up and still. One of them
+missing, no gap to look in, or neighbours more than 40 pt apart is "could not check": 40 pt is our judgement, and pieces
+further apart are separate controls. A gap is as tall as the taller piece. Anything sharp a piece draws outside its own frame counts too. Only the gaps are judged: words passing under the bar and out at its ends are how floating
+works. Whether a letter falls in a gap depends on where the page has scrolled to, so scroll a little and call it again.
+
+```swift
+feel.expect(feel.noLooseLetters(between: ["reader.scrubber", "reader.contents", "reader.search"]))
+```
+
+A bar over words that scroll is best as one piece of glass. A bar over a page that keeps its band clear can be in pieces.
+
+From Anyhoo's reader on an open iPhone Duo, 2026-12-27 ([anyhoo#1475](https://github.com/ourostack/anyhoo/issues/1475)):
+a stray "d" of the book stood beside the Contents button. The fixture's `bar` page is in two pieces in its bug build
+(`testNoLooseLettersInABar`).
 
 ### A sheet sits even
 

@@ -96,7 +96,9 @@ final class FeelLook: Base {
             say("pop \(kind) after=\(after): passed=\(r.passed) \(r.summary)")
             #else
             sleep(6)
+            #if HAS_SENT
             for r in feel.look() where !r.passed { say("pop \(kind) after=\(after): look failed: \(r.check) \(r.summary)") }
+            #endif
             say("pop \(kind) after=\(after): look finished, no check here names a pop-up")
             #endif
             keep("pop-\(kind)-\(after)")

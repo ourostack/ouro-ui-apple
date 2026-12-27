@@ -72,10 +72,13 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 
 ## Working here
 
-- **Shut down a simulator you boot, however your script ends.** If a script of yours boots one on a Mac, run it with bash and
-  put these two lines in it, where `$udid` is the simulator's ID: `xcrun simctl boot "$udid" || exit 1`, then
-  `trap 'xcrun simctl shutdown "$udid" || true' EXIT`. A failed or stopped test then shuts it down too. If the boot fails
-  because that simulator is already up, someone else may be using it: leave it alone and pick another.
+- **On a Mac of ours, start a simulator with `sim-boot`, never plain `simctl boot`.** Run simulator tests in CI where
+  you can. If one has to run on a Mac, use `sim-boot <udid> -- <command>`. It's in the desk, at
+  `agent-capacity/_team/scripts/sim-boot`. It starts the simulator without services our tests don't need, keeps it up
+  for your next run, and shuts it down once it's unused. Make one simulator and use it for every run, because a new
+  one's first start costs the most. If a test needs a fresh app, uninstall the app, and run `xcrun simctl keychain
+  <udid> reset` if it saves a sign-in. Run `scripts/ouro-feel-cold.sh` and `scripts/xray-probe.sh` in CI, because they
+  start fresh simulators. Without `sim-boot`, shut down what you started, however your script ends.
 - Swift 6 language mode, strict concurrency. The floor is iOS 18 and macOS 15; a newer API goes behind `#available`, never a raised floor.
 - Siri AI Developer Preview code (tool intents, SiriEvaluations) sits behind `#if canImport(SiriEvaluations)` or `#if OURO_SIRI_AI_SDK || canImport(AppIntents, _version: 301.2)`, so the package builds with Xcode 27.2. CI's `siri-ai-sdk` lane compiles it when the runner image has Xcode 27.3 or later.
 - Before you push: `swift build --build-tests`, `swift test`, and `sh scripts/docc.sh`. Keep DerivedData inside `.build/` (`-derivedDataPath .build/...`).

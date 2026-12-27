@@ -243,12 +243,18 @@ jobs:
           ran() { grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; }
           infra() { sh tooling/scripts/ci-ui-infra.sh "$out/test.log" "$out/feel.xcresult"; }
           # What stalled goes on the app's issue even when a later go passes (#558): the `stalls` job below.
-          set_aside() {
-            mv "$out/test.log" "$out/test-attempt-$1.log"; if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi
+          stalled() {
             mkdir -p "$RUNNER_TEMP/stalls"
-            # shellcheck disable=SC2046
-            python3 -I tooling/scripts/ci-stalls.py "$OURO_SIM_DEVICE, go $1$(if [ "${OURO_REQUEUED:-0}" = 1 ]; then echo " on a fresh Mac"; fi)" \
-              "$out/test-attempt-$1.log" $(find "$out" -name 'test-stuck-*.txt') > "$RUNNER_TEMP/stalls/$1.md" || true
+            python3 -I tooling/scripts/ci-stalls.py "$1" "$OURO_SIM_DEVICE, go $2$(if [ "${OURO_REQUEUED:-0}" = 1 ]; then echo " on a fresh Mac"; fi)" \
+              "$3" "$4" > "$RUNNER_TEMP/stalls/$2.md" || true
+            if [ -s "$RUNNER_TEMP/stalls/$2.md" ]; then cat "$RUNNER_TEMP/stalls/$2.md" | tee -a "$GITHUB_STEP_SUMMARY"; else rm -f "$RUNNER_TEMP/stalls/$2.md"; fi
+          }
+          set_aside() {
+            for each in "$out"/test.log "$out"/test-look-*.txt "$out"/test-load.txt; do
+              if [ -e "$each" ]; then mv "$each" "$out/test-attempt-$1$(basename "$each" | sed 's/^test//')" || true; fi
+            done
+            if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi
+            stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"
           }
           status=0; feel "$@" || status=$?
           said
@@ -280,6 +286,10 @@ jobs:
               set_aside 2
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
             fi
+          fi
+          # An app that hung gets no second go, so what it was doing goes on the issue from here (#477).
+          if [ "$status" -ne 0 ]; then
+            stalled hung "$(if [ -e "$out/test-attempt-1.log" ]; then echo 2; else echo 1; fi)" "$out/test.log" "$out/feel.xcresult"
           fi
           # A selector that matches nothing passes with no test run; that is not a pass here.
           if [ "$status" = 0 ] && ! ran; then
@@ -468,7 +478,7 @@ jobs:
           write() {
             issue="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title | jq -r --arg title "$TITLE" 'map(select(.title == $title))[0].number // empty')"
             if [ -n "$issue" ]; then gh issue comment "$issue" --body-file "$body"; return; fi
-            { printf 'A phone in the Ouro Feel check stopped answering, so its tests ran again. Each stall is a comment here. The same screen stalling again and again may be the app: read its main thread first.\n\n'; cat "$body"; } > "$body.new"
+            { printf 'A phone in the Ouro Feel check stopped answering. Each time is a comment here, with what the app was doing and what it counts as. The same screen stalling again and again may be the app even when no one time proves it.\n\n'; cat "$body"; } > "$body.new"
             gh issue create --title "$TITLE" --body-file "$body.new"
           }
           write || echo "::warning title=A stall nobody will see::Could not write to $GH_REPO's issues. Give the job that calls feel-phones.yml permissions: { contents: read, issues: write }."

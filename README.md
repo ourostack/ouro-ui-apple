@@ -381,7 +381,8 @@ Ouro UI for Apple follows [semantic versioning](https://semver.org), on
 every public declaration, not starting with an underscore, in the library products (`OuroHX`, `OuroHXTesting`,
 `OuroAX`, `OuroAXTesting`, `OuroAXTestingProbe`, `OuroFeel`, `OuroFeelCore`, `OuroFeelRecorder`, `OuroReins`,
 `OuroA2UI`). From 1.0.0, a change that breaks a caller's source waits for 2.0; a minor release may add API, deprecate
-it, or raise the toolchain it needs. Not covered: the executables' output, the gallery, snapshots and what the
+it, or raise the toolchain it needs. The `OuroExtra…` enums list every theme's own tokens, and a minor release may add to
+them, so give a `switch` over one a `default`. Not covered: the executables' output, the gallery, snapshots and what the
 components look like, which follow the design and may change in any release.
 
 `main` runs `scripts/api-break.sh` before any release, and so does the full CI on a branch. It compares the API with the

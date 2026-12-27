@@ -8,6 +8,11 @@ import Foundation
 import OuroDeviceHub
 
 #if os(macOS)
+/// Straight to the file: `print` keeps its lines in memory, and they are lost when the workflow stops this process.
+func log(_ line: String) {
+    FileHandle.standardError.write(Data("\(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(line)\n".utf8))
+}
+
 let args = Array(CommandLine.arguments.dropFirst())
 do {
     switch args.first ?? "dump" {
@@ -18,10 +23,10 @@ do {
         print("pressed \(args[1]): 0")
     case "serve" where args.count == 2:
         let dir = URL(fileURLWithPath: args[1], isDirectory: true)
-        print("serving \(dir.path)")
+        log("serving \(dir.path)")
         while true {
-            OuroDuoDriver.handlePending(in: dir) { button in
-                do { try OuroDeviceHub.press(button); sleep(8); return true } catch { print(error); return false }
+            OuroDuoDriver.handlePending(in: dir, log: log) { button in
+                do { try OuroDeviceHub.press(button, log: log); sleep(8); return true } catch { log("\(error)"); return false }
             }
             usleep(500_000)
         }

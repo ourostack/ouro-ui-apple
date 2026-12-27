@@ -129,7 +129,7 @@ def guarded(text, at, target, folder):
 
 def arguments(rest):
     """What follows a script's name, up to where its command ends."""
-    return re.match(r"""["']?((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^"'\n;|&)])*)""", rest)
+    return re.match(r"""["']?((?:"(?:[^"\\]|\\.)*"|'[^']*'|>&|&>|[^"'\n;|&)])*)""", rest)
 
 
 def options(text, use):
@@ -139,7 +139,7 @@ def options(text, use):
     if '"$@"' in words:
         words += "".join(" " + arguments(text[put.end():]).group(1) for put in re.finditer(r"\bset\s+--(?=\s)", text[:use.start()]))
     after = text[use.end() + given.end():]
-    again = re.match(r"\s*\|\|([^;\n|&]*)", after)
+    again = re.match(r"\s*\|\|\s*([^;\n|&]*)", after)
     first = re.match(r"\s*([a-z][\w-]*)(?=\s|$)", given.group(1))
     return (first.group(1) if first else "", sorted(set(re.findall(r"(?<![\w-])--[a-z][\w-]*", words))),
             lets_go(text[use.end():]) or bool(again and use.group(0) in again.group(1)))
@@ -372,6 +372,8 @@ def selftest():
         ('set -- --unlisted\nset -- "$@" "--new=$a"\n' + old_sh + ' wait "$@"', None, "broken"),
         ('set -- --new\n' + old_sh + " wait a", None, "fine"), ('set -- --unlisted a\n' + old_sh + ' wait "$@"', None, "fine"),
         (f"{old_sh} quiet a --quick || {old_sh} quiet a", None, "without"), (old_sh + " quiet a --quick || true", None, "without"),
+        (f"{old_sh} quiet a --quick 2>&1 || {old_sh} quiet a", None, "without"), (f"{old_sh} quiet a --quick ||\n  {old_sh} quiet a", None, "without"),
+        (old_sh + " quiet a 2>&1 --quick", None, "broken"), (f"{old_sh} quiet a --quick\n{old_sh} quiet a", None, "broken"),
         (f"{old_sh} quiet a --quick || {old_sh} quiet a --new", None, "broken"), (old_sh + " quiet a --quick || sh b.sh", None, "broken"),
         (f"if [ -f tooling/scripts/old.sh ]; then {old_sh} quiet a --quick; fi", None, "broken"),
     ]:

@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.21.1")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.21.2")
 ```
 
 ```swift
@@ -56,14 +56,67 @@ caught it, see it fail on the bug, then fix the app and see it pass. If no check
 check). Gatefold build 39 is why: none of its four reports (a swipe and a top-edge tap that lost the place, a header
 over the text, a text column off the side) was caught, because Gatefold never linked Ouro Feel.
 
+### An app saves its pages
+
 An app also saves its pages once per build, so the builder can see what grew since the last release: `feel.expect(feel.savePages())`
 goes through every tab, each from its top to its end, and `feel.savePage("Send sheet")` saves a screen that is on no tab.
 An app with a first run launches as somebody new and saves each step of it too, as `feel.savePage("First run 1: Pick a name")`
 and so on: that is where a newcomer starts, and the report says so when no page is named that way.
+It also does the thing most people open the app for, the way most people do it, and saves the screen it opens on before
+any tap, as `feel.savePage("Main job 1: The wheel")`, then one after each tap, as `feel.savePage("Main job 2: Sent")` and so on. The report counts those taps and,
+with `--read`, asks which of the pages people only tap through; it says so when none are saved. Save a page of the job
+that is on no tab under its own name as well, because the readers who say what gets in a newcomer's way don't see the job's steps.
 It fails when a page can't be opened or read to its end, and judges nothing else. Then
 `python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
 saved page, such as one you reach by a tap inside a tab.
+
+On GitHub nobody has to run that. Give the app a workflow of its own for it, `.github/workflows/pages.yml`, and its run's
+summary holds the report, compared with the last whole run's pages:
+
+```yaml
+name: Pages
+on:
+  workflow_dispatch:
+    inputs: { sha: { description: "The commit that went out (default: the newest)", required: false, type: string } }
+concurrency: pages                             # of builds that go out close together, the newest waits its turn
+jobs:
+  pages:
+    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@main
+    with:
+      name: Poopalz pages                      # not the check's name: their artifacts would overwrite each other
+      pages-only: true
+      app-ref: ${{ inputs.sha }}
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
+      prepare: xcodegen generate
+      phones: '["iPhone 17"]'
+    permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
+```
+
+The workflow that sends the build starts it once the build is out, in a job with `actions: write`:
+
+```yaml
+- name: Save this build's pages, for the review of what grew
+  continue-on-error: true
+  env: { GH_TOKEN: "${{ github.token }}", SHA: "${{ needs.pick.outputs.sha }}" }   # the commit that went out
+  run: gh workflow run pages.yml -R "$GITHUB_REPOSITORY" -f "sha=$SHA"
+```
+
+Don't call it from the workflow that sends the build: that run would last until the pages are saved, up to an hour or more,
+and where runs take turns the next build would wait for it. A page that can't be saved, or a phone that won't start, is a
+warning. An app that can't be checked out, prepared or built shows a red job, and the run still ends green.
+
+An app that calls apple-distribution-kit's own `testflight.yml` isn't told which commit went out. Start `pages.yml` in a job
+that needs that one, and leave out `-f "sha=$SHA"`: it takes the default branch's newest commit.
+
+Where your other checks run every test in the target, have this one skip itself there: `pages-only` sets
+`OURO_FEEL_PAGES` to `1` for the tests.
+
+```swift
+try XCTSkipUnless(ProcessInfo.processInfo.environment["OURO_FEEL_PAGES"] == "1", "Saves pages for the build that goes out")
+```
 
 ## The principles
 
@@ -125,6 +178,8 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   tests on the current lineup from the largest (Pro Max) through the Air, the base phone and the e to the smallest (the
   13 mini and the SE), on free runners. When a phone's only failures are the machine's
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
+  An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
+  of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
@@ -1312,5 +1367,5 @@ unverified on macOS.
 ## Proof
 
 `Examples/OuroFeelFixture` has a page for each check with a known bug behind `-bug 1`. Its UI tests
-(`FeelCatchesTests`) prove each check fails on the bug and passes without it; CI runs them on every push to `main` and
-every release (the required "Ouro Feel catches every genre's bug").
+(`FeelCatchesTests`) prove each check fails on the bug and passes without it; CI runs them on `main`,
+unless the same inputs passed there or on a branch in the last 24 hours (the required "Ouro Feel catches every genre's bug").

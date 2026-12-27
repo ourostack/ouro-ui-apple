@@ -189,20 +189,23 @@ public final class ReinsSocketServer: @unchecked Sendable {
             lock.unlock()
         }
         var pending: [UInt8] = []
+        var number = 1
         var buffer = [UInt8](repeating: 0, count: 4096)
         while true {
             let count = read(client, &buffer, buffer.count)
             if count < 0, errno == EINTR { continue }
             guard count > 0 else {
                 // The last line may come without a newline, as on stdin.
-                if !pending.isEmpty, let reply = handle(ReinsWire.line(pending)) { _ = send(reply, to: client) }
+                if !pending.isEmpty, let reply = handle(ReinsWire.line(pending), number: number) { _ = send(reply, to: client) }
                 return
             }
             pending.append(contentsOf: buffer[0..<count])
             while let newline = pending.firstIndex(of: UInt8(ascii: "\n")) {
                 let line = ReinsWire.line(pending[..<newline])
                 pending.removeSubrange(...newline)
-                if let reply = handle(line), !send(reply, to: client) { return }
+                guard let reply = handle(line, number: number) else { continue }
+                number += 1
+                guard send(reply, to: client) else { return }
             }
             guard pending.count <= Self.maximumLineBytes else { return }
         }
@@ -223,14 +226,14 @@ public final class ReinsSocketServer: @unchecked Sendable {
 
     /// Runs one request on the main actor, after any request already running, and waits for its reply on this
     /// connection's thread.
-    private func handle(_ line: String) -> String? {
+    private func handle(_ line: String, number: Int) -> String? {
         serial.wait()
         defer { serial.signal() }
         let box = ReplyBox()
         let done = DispatchSemaphore(value: 0)
         let session = self.session
         Task { @MainActor in
-            box.value = await ReinsWire.handle(line, session: session)
+            box.value = await ReinsWire.handle(line, number: number, session: session)
             done.signal()
         }
         done.wait()

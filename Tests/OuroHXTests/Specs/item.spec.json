@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "item",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "summary": "A row in a list: a title, a description, leading media and trailing actions; pressable when it opens something.",
   "role": "group",
   "properties": [
@@ -103,16 +103,21 @@
     "outlineInset": 16
   },
   "claims": [
+    "keyboard.operable",
+    "focus.order",
     "name.spoken",
+    "name.well-formed",
     "text.reflows",
-    "contrast.text"
+    "contrast.text",
+    "theme.same-tree"
   ],
   "accessibility": {
     "name": "Its title; a pressable row is described by its description too.",
     "keyboard": "A pressable row is one tab stop; Enter and Space press it. Its actions are their own tab stops.",
     "web": "A <div> (or li, article); with href the title's link stretches over the row.",
     "apple": "With onPress, one button named by its title and description; its actions stay their own controls.",
-    "windows": "Pressable: UI Automation ControlType.Button with the Invoke pattern, named by its title, help text its description. Otherwise ControlType.Group named by its title. Actions keep their own controls."
+    "windows": "Pressable: UI Automation ControlType.Button with the Invoke pattern, named by its title, help text its description. Otherwise ControlType.Group named by its title. Actions keep their own controls.",
+    "android": "Pressable: one merged Role.Button node with OnClick, named by its title and description. Otherwise one merged node with no click action. Actions keep their own nodes."
   },
   "cases": [
     {
@@ -130,7 +135,13 @@
         "role": "button",
         "name": "Braised short ribs",
         "focusable": true
-      }
+      },
+      "focusOrder": [
+        {
+          "role": "button",
+          "name": "Braised short ribs"
+        }
+      ]
     },
     {
       "id": "static-row",
@@ -143,7 +154,8 @@
         "role": "group",
         "name": "Lemon orzo",
         "focusable": false
-      }
+      },
+      "focusOrder": []
     }
   ],
   "platforms": {
@@ -158,6 +170,9 @@
     },
     "windows": {
       "type": "Ouro.UI.Windows.OuroItem, a templated WinUI Control"
+    },
+    "android": {
+      "type": "bot.ouro.ui.hx.OuroItem, in Jetpack Compose (ourostack/ouro-ui-android)"
     }
   }
 }

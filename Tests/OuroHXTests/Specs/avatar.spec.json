@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "avatar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "summary": "A person's or a thing's picture, or their initials on a colour that is theirs.",
   "role": "label",
   "properties": [
@@ -122,7 +122,10 @@
   },
   "claims": [
     "contrast.text",
-    "name.spoken"
+    "focus.order",
+    "name.spoken",
+    "name.well-formed",
+    "theme.same-tree"
   ],
   "accessibility": {
     "name": "Its name (or alt), then its presence's words: \"Ana Lind, Busy\". The initials are drawn, not read.",
@@ -141,7 +144,8 @@
         "role": "image",
         "name": "Ana Lind",
         "focusable": false
-      }
+      },
+      "focusOrder": []
     },
     {
       "id": "busy",
@@ -156,7 +160,8 @@
         "role": "image",
         "name": "Ana Lind, Busy",
         "focusable": false
-      }
+      },
+      "focusOrder": []
     }
   ],
   "platforms": {

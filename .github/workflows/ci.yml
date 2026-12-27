@@ -1131,11 +1131,11 @@ jobs:
     name: Remember which Mac suites passed
     # Leaves an artifact, proof-<suite>-<key>, for each suite that ran and passed here, so a later run with the same inputs skips it
     # (scripts/ci-proof.py, #609). Also when another suite failed or the run was stopped: what passed has passed.
-    # No step can fail the run: a lost proof only costs a second test, and main's release waits for a green run.
+    # No step can fail the run, or hold it to this job's limit: a lost proof only costs a second test, and main's release waits for a green run.
     needs: [paths, gallery-build, gallery-shard, gallery-ui, gallery-motion, gallery-duo, two-phones, xray, feel-build, feel-shard, feel-fixture]
     if: always() && needs.paths.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         continue-on-error: true
@@ -1151,29 +1151,36 @@ jobs:
           echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > proof.txt
       - if: steps.passed.outputs.gallery-iPhone != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.gallery-iPhone }}", path: proof.txt, retention-days: 1, overwrite: true }
       - if: steps.passed.outputs.gallery-iPad != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.gallery-iPad }}", path: proof.txt, retention-days: 1, overwrite: true }
       - if: steps.passed.outputs.motion != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.motion }}", path: proof.txt, retention-days: 1, overwrite: true }
       - if: steps.passed.outputs.duo != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.duo }}", path: proof.txt, retention-days: 1, overwrite: true }
       - if: steps.passed.outputs.feel != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.feel }}", path: proof.txt, retention-days: 1, overwrite: true }
       - if: steps.passed.outputs.phones != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.phones }}", path: proof.txt, retention-days: 1, overwrite: true }
       - if: steps.passed.outputs.xray != ''
         continue-on-error: true
+        timeout-minutes: 1
         uses: actions/upload-artifact@v4
         with: { name: "${{ steps.passed.outputs.xray }}", path: proof.txt, retention-days: 1, overwrite: true }

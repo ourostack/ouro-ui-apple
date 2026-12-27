@@ -1,0 +1,43 @@
+name: Probe 562
+on:
+  push:
+    branches: [probe/562-whole-lines]
+permissions: { contents: read, issues: write }
+jobs:
+  reported:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Reported page
+      app-repo: ourostack/poopalz
+      app-ref: 1b1a32a
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/Probe562
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      prepare: |
+        curl -fsSL "https://raw.githubusercontent.com/ourostack/ouro-ui-apple/probe/562-whole-lines/probe562.sh" | bash
+  now:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Poopalz now
+      app-repo: ourostack/poopalz
+      app-ref: 2db5819
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/Probe562 PoopalzUITests/FeelUITests/testEveryScreenReadsWell PoopalzUITests/FeelUITests/testFullHeightSheetsReadWell PoopalzUITests/FeelUITests/testFirstRunReadsWell
+      phones: '["iPhone Duo"]'
+      runner: xcode-27
+      prepare: |
+        curl -fsSL "https://raw.githubusercontent.com/ourostack/ouro-ui-apple/probe/562-whole-lines/probe562.sh" | bash
+  fixture:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Feel fixture
+      app-repo: ourostack/ouro-ui-apple
+      app-ref: probe/562-whole-lines
+      project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
+      scheme: OuroFeelFixture
+      only-testing: OuroFeelFixtureUITests/FeelCatchesTests/testAPageOpensOnWholeLines OuroFeelFixtureUITests/FeelCatchesTests/testOneLookCatchesEveryStillScreenBug OuroFeelFixtureUITests/FeelCatchesTests/testASheetSitsEven OuroFeelFixtureUITests/FeelCatchesTests/testASheetShowsAWayOut
+      phones: '["iPhone 17"]'
+      prepare: cd Examples/OuroFeelFixture && xcodegen generate

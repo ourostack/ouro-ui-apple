@@ -23,19 +23,22 @@ It never refuses or waits for a turn. It says what's up and how busy the Mac is,
 one took the 1-min load from 76 to 584 in 90 s (2026-11-23). UI tests usually belong on GitHub's machines.
 
 It also switches off services no test of ours needs, such as Mail and Weather, because they are most of what a start
-costs. They stay off for that simulator, from its next start on, however it is started. The labels file lists them
-(default: quiet-sim.labels beside this script). To test something that needs one, pass a labels file without it, or /dev/null for
-none; that counts from the next start too.
+costs. They go off in the background, count from that simulator's next start, however it is started, and stay off. Each
+run says how many are off. Services off are listed in ~/.local/state/ouro-team/sim-services-off/<udid>. The default is
+quiet-sim.labels beside this script; to test something that needs one, pass a labels file without it, or /dev/null to
+have them all on. sim-boot turns those back on and restarts the simulator before it runs your command.
 
 Log: ~/.local/state/ouro-team/sim-boot.log gets a line before each boot and one for each outcome, with the folder it ran
 from, so a simulator left up can be traced to its lane.
 Exit codes: the command's own, or 0 ready; 1 failed; 64 usage.
 """
 import os, re, signal, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
 
 LOG = os.path.expanduser("~/.local/state/ouro-team/sim-boot.log")
 KEEPER = "--shut-down-when-unused"  # how this script starts itself, detached, to do that
 USED = os.path.expanduser("~/.local/state/ouro-team/sim-used")  # a file per simulator, touched by each run that uses it
+OFF = os.path.expanduser("~/.local/state/ouro-team/sim-services-off")  # a file per simulator: what sim-boot switched off in it
 SWITCHER = "--switch-services-off"  # and how it starts itself to do that while the command gets on
 LABELS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "quiet-sim.labels")
 STOPS = {signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM}
@@ -102,11 +105,12 @@ def used_by(name, job_group, finished=()):
     while pid in rows and pid > 1:
         ours.add(pid)
         pid = rows[pid][0]
+    helpers = {g for p, (_, g, c) in rows.items() if p == g and (KEEPER in c or SWITCHER in c)}  # and the simctl calls they make
     for pid, (_, group, command) in rows.items():
         # The simulator's own processes name it in their path.
         theirs = re.sub(r"CoreSimulator/Devices/\S+", "", command)
         left_over = group in finished and group not in rows and "sim-boot" not in theirs
-        if KEEPER in theirs or SWITCHER in theirs or re.search(r"simctl spawn \S+ launchctl ", theirs[:200]) or left_over:
+        if group in helpers or left_over:
             continue
         named = udid in theirs.upper() or ("xcodebuild" in theirs and re.search(rf"name={re.escape(name)}(?=[,'\"\s]|$)", theirs))
         if named and pid not in ours and group != job_group and os.path.basename(theirs.split()[0]) not in READERS:
@@ -154,23 +158,54 @@ def detach(*arguments):
                      preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS))
 
 
-def switch_services(off):
-    """Make the simulator's own launchd remember these services as off, and the rest of the default list as on.
-    `simctl boot --disabledJob` is accepted and ignored on iOS 26.5 and 27.3; this lasts until the simulator is erased."""
-    known = out("xcrun", "simctl", "spawn", udid, "launchctl", "print-disabled", "system")
+def switched_off():
+    return services_in(os.path.join(OFF, udid)) or []
+
+
+def launchctl(*arguments):
+    """launchctl inside the simulator. Its launchd remembers what is disabled until the simulator is erased, on iOS 26.5;
+    `simctl boot --disabledJob` is accepted and ignored on iOS 26.5 and 27.3."""
+    return out("xcrun", "simctl", "spawn", udid, "launchctl", *arguments)
+
+
+def switch_off(session, services):
+    """Runs detached while the command gets on. Records each one, so only what sim-boot switched off is ever turned on."""
+    known = launchctl("print-disabled", "system")
     if known.returncode:
         return 1
     already = set(re.findall(r'"(\S+)" => (?:disabled|true)', known.stdout))
-    changes = [("disable", s) for s in off if s not in already]
-    changes += [("enable", s) for s in services_in(LABELS) or [] if s in already and s not in off]
-    failed = 0
-    for verb, service in changes:
-        failed += out("xcrun", "simctl", "spawn", udid, "launchctl", verb, "system/" + service).returncode != 0
-        if failed > 2:  # it has probably been shut down; the next start does the rest
-            break
-    if changes:
-        record("services-not-all-switched" if failed else f"switched-{len(changes)}-services")
-    return 1 if failed else 0
+    done = 0
+    os.makedirs(OFF, exist_ok=True)
+    for service in services:
+        if service in already:
+            continue
+        if session != "unknown" and boot_session() not in (session, None):
+            break  # shut down, and perhaps started again to have them on; the next start does the rest
+        if launchctl("disable", "system/" + service).returncode == 0:
+            done += 1
+            with open(os.path.join(OFF, udid), "a") as record_of_it:
+                record_of_it.write(service + "\n")
+    if done:
+        record(f"switched-off-{done}")
+    return 0
+
+
+def turn_on(services):
+    """The services that couldn't be turned back on."""
+    with ThreadPoolExecutor(6) as pool:
+        worked = dict(zip(services, pool.map(lambda s: launchctl("enable", "system/" + s).returncode == 0, services)))
+    still = [s for s in switched_off() if not worked.get(s)]
+    with open(os.path.join(OFF, udid), "w") as file:
+        file.write("".join(s + "\n" for s in still))
+    record(f"turned-on-{sum(worked.values())}")
+    return [s for s in services if not worked[s]]
+
+
+def wait_ready():
+    try:  # No -b: that would boot a device its owner has just shut down.
+        return subprocess.run(["xcrun", "simctl", "bootstatus", udid], stdout=subprocess.DEVNULL, timeout=300).returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
 
 
 def boot_session():
@@ -258,7 +293,7 @@ def main(args):
         return shut_down_when_unused(args[1], float(args[2]), None if args[3] == "unknown" else args[3])
     if args[:1] == [SWITCHER]:
         HERE = os.environ.get("SIM_BOOT_FROM", HERE)
-        return switch_services(args[1:])
+        return switch_off(args[1], args[2:])
     labels = args.pop(0) if args and args[0] != "--" else LABELS
     if not re.fullmatch(r"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}", udid) or args == ["--"] or (args and args[0] != "--"):
         print("usage: sim-boot <udid> [labels-file] [-- <command>...]   (list UDIDs: xcrun simctl list devices)", file=sys.stderr)
@@ -278,11 +313,11 @@ def main(args):
     say(f"before booting: 15-min load {load15()} on {os.cpu_count()} processors, {free[-1] if free else 'unknown'} memory free, "
         f"{len(up)} simulators up" + "".join(up))
 
-    booted, child, own_group, ready, session = False, None, True, False, None
+    booted, child, own_group, ready, session, off = False, None, True, False, None, None
     mark_used()
     try:
         if was_up and labels != LABELS:
-            say(f"it was already up, so {labels} doesn't count; it does when sim-boot starts the simulator")
+            say(f"was already up, so {labels} doesn't count. It does when sim-boot starts the simulator")
         if not was_up:
             off = services_in(labels)
             if off is None:
@@ -304,10 +339,20 @@ def main(args):
                 record("boot-failed")
                 say("boot failed; simctl's error is above")
                 return 1
-        try:  # No -b: that would boot a device its owner has just shut down.
-            ready = subprocess.run(["xcrun", "simctl", "bootstatus", udid], stdout=subprocess.DEVNULL, timeout=300).returncode == 0
-        except subprocess.TimeoutExpired:
-            pass
+        ready = wait_ready()
+        needed = [s for s in switched_off() if s not in off] if ready and booted and off is not None else []
+        if needed:
+            say(f"turning {len(needed)} services back on, then restarting it so they run")
+            ready = False
+            missed = turn_on(needed)
+            if missed:
+                say(f"couldn't turn on: {' '.join(missed)}")
+            if used_by(name, None) == "":
+                out("xcrun", "simctl", "shutdown", udid, limit=120)
+                out("xcrun", "simctl", "boot", udid, limit=300)
+            else:
+                say("not restarted, as another command is using it: they come back on its next start")
+            ready = wait_ready()
         if not ready:
             say("did not get ready (limit 300 s)" + ("" if booted else "; another run booted it, so it was left alone"))
             return 1
@@ -319,13 +364,18 @@ def main(args):
                     break
                 time.sleep(1)
             signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
-            if off is not None:
+            waiting = [s for s in off or [] if s not in switched_off()]
+            if waiting:
                 try:
-                    detach(SWITCHER, *off)
-                    say(f"{len(off)} services such as Mail and Weather are off from its next start; {labels} lists them")
+                    detach(SWITCHER, "unknown" if session is None else session, *waiting)
+                    say(f"{len(waiting)} services your tests shouldn't need, such as Mail, go off from its next start: {labels} lists them")
                 except OSError as error:
                     say(f"can't switch services off ({error})")
             record("ready" if job else "ready-stays-up")
+        now_off = [s for s in switched_off() if not booted or s not in waiting]
+        if now_off:
+            say(f"{len(now_off)} services are off in it, such as {now_off[0]}: {os.path.join(OFF, udid)} lists them. "
+                "To have them on, start it with sim-boot and /dev/null as the labels file")
         if not job:
             say(f"ready. It stays up until you run: xcrun simctl shutdown {udid}" if booted
                 else "ready. It was already up, so whoever booted it may shut it down")

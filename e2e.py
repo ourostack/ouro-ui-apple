@@ -19,5 +19,5 @@ def go(name,*lab):
     a=up();w=time.time()
     while up() and time.time()-w<240: time.sleep(2)
     out.write(f"\n<!-- up after the command: {a}; down {time.time()-w:.0f} s later -->\n");print("up after",a,"down after",round(time.time()-w));time.sleep(20)
-go("1st, new phone");go("2nd");go("3rd");go("4th, /dev/null","/dev/null");go("5th, /dev/null: everything back on","/dev/null")
+go("1st, new phone");go("2nd");go("3rd");go("4th, all back on","/dev/null")print(open(LOGF).read())
 print(open(LOGF).read())

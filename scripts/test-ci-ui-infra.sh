@@ -162,7 +162,7 @@ taps "a phone log that isn't there" fail "$FA"
 mv "$work/phone/no-log" "$work/phone/had-no-log"; printf '#!/bin/sh\nexit 1\n' > "$work/phone/log"
 taps "a phone log that can't be read" fail "$FA"
 # Nothing here may sample or photograph the machine the test runs on.
-mkdir -p "$work/idle"; for tool in xcrun sample screencapture pgrep; do printf '#!/bin/sh\nexit 1\n' > "$work/idle/$tool"; done
+mkdir -p "$work/idle"; for tool in xcrun sample screencapture pgrep sudo; do printf '#!/bin/sh\nexit 1\n' > "$work/idle/$tool"; done
 chmod +x "$work"/idle/*; PATH="$work/idle:$PATH"
 # The watch itself: a command that goes quiet is stopped with 124 and the line above; one that finishes keeps its status.
 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 2 "$work/quiet.log" sh -c 'echo started; exec sleep 30'; got=$?
@@ -178,20 +178,30 @@ if [ "$got" -eq 3 ] && grep -q two "$work/busy.log" && ! grep -q "wrote nothing"
   echo "ok: a command that finishes keeps its status and output"
 else echo "FAIL: a command that finishes (status $got)"; failures=$((failures + 1)); fi
 
-# The watch samples the app that stopped answering, not the test runner or iOS's own apps, and once for each time (#477).
-mkdir -p "$work/stuck"
-printf '#!/bin/sh\nprintf "11\\t0\\tUIKitApplication:com.a.app[1]\\n12\\t0\\tUIKitApplication:com.a.xctrunner[1]\\n13\\t0\\tUIKitApplication:com.apple.b[1]\\n14\\t0\\tcom.a.daemon\\n"\n' > "$work/stuck/xcrun"
-printf '#!/bin/sh\necho "sampled $1"\n' > "$work/stuck/sample"; chmod +x "$work/stuck/xcrun" "$work/stuck/sample"
-PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 9 "$work/stuck.log" sh -c 'echo "process main thread busy for 30.0s"; sleep 4'
-if [ "$(cat "$work"/stuck-stuck-*.txt | grep sampled)" = "sampled 11" ]; then echo "ok: an app that stops answering is sampled once"
-else echo "FAIL: an app that stops answering is sampled once"; failures=$((failures + 1)); fi
+# While its log is quiet, the watch looks at the app under test twice: not at the test runner or iOS's own apps, and at
+# nothing when two apps could be the one (#477).
+mkdir -p "$work/stuck"; B="/U/CoreSimulator/Devices/D/data/Containers/Bundle/Application"
+printf '#!/bin/sh\ncat "%s/processes"\n' "$work" > "$work/stuck/ps"
+printf '#!/bin/sh\nshift; [ "$1" = spindump ] || exit 0\npid=$2; while [ "$1" != -o ]; do shift; done; echo "looked at $pid" > "$2"\n' > "$work/stuck/sudo"
+chmod +x "$work/stuck/ps" "$work/stuck/sudo"
+printf '%s\n' "   11 $B/A/My App.app/My App" "   12 $B/B/U-Runner.app/U-Runner" "   13 /R/CoreSimulator/Volumes/iOS/Applications/Maps.app/Maps" \
+  "   14 $B/A/My App.app/PlugIns/W.appex/W" "   15 /Applications/Other.app/Contents/MacOS/Other" > "$work/processes"
+PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_LOOK=1 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 30 "$work/stuck.log" sleep 10
+if [ "$(cat "$work"/stuck-look-*.txt)" = "looked at 11
+looked at 11" ] && [ "$(wc -l < "$work/stuck-load.txt")" -ge 5 ]; then echo "ok: an app is looked at twice while the log is quiet"
+else echo "FAIL: an app is looked at twice while the log is quiet"; ls "$work"; failures=$((failures + 1)); fi
+echo "   16 $B/C/Pals.app/Pals" >> "$work/processes"
+PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_LOOK=1 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 30 "$work/pair.log" sleep 4
+if ls "$work"/pair-look-* 2>/dev/null; then echo "FAIL: with two apps on the phone, neither is looked at"; failures=$((failures + 1))
+else echo "ok: with two apps on the phone, neither is looked at"; fi
+sed -i.old '$d' "$work/processes"
 
 # A run that goes quiet leaves what was stuck beside its log, even when one process never answers (#518).
 printf '#!/bin/sh\necho 21; echo 22\n' > "$work/stuck/pgrep"; printf '#!/bin/sh\necho picture > "$2"\n' > "$work/stuck/screencapture"
 printf '#!/bin/sh\n[ "$1" = 22 ] && exec sleep 90\necho "sampled $1"\n' > "$work/stuck/sample"; chmod +x "$work"/stuck/*
 began="$(date +%s)"
 PATH="$work/stuck:$PATH" OURO_QUIET_WATCH_KEEP=5 OURO_QUIET_WATCH_NAP=1 sh "$here/ci-quiet-watch.sh" 2 "$work/halt.log" sleep 60; got=$?
-if [ "$got" -eq 124 ] && grep -q "sampled 21" "$work/halt-stopped-21.txt" && grep -q "sampled 11" "$work"/halt-stuck-*.txt &&
+if [ "$got" -eq 124 ] && grep -q "sampled 21" "$work/halt-stopped-21.txt" && grep -q "looked at 11" "$work"/halt-look-*.txt &&
   [ -s "$work/halt-stopped.png" ] && [ -s "$work/halt-stopped.txt" ] && [ $(($(date +%s) - began)) -lt 40 ]; then
   echo "ok: a stopped run keeps what was stuck"
 else echo "FAIL: a stopped run keeps what was stuck (status $got)"; ls "$work"; failures=$((failures + 1)); fi
@@ -230,6 +240,26 @@ requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 
 phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
 phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
 goes 2 "it runs them again on the same runner"
+# The same stall, with the app's own code on a processor in both looks at it (#477).
+cat > "$work/bin/looks" <<'LOOKS'
+#!/bin/sh
+for at in 09:58:39 10:00:06; do
+  { echo "Date/Time:        2026-12-27 $at.658 +0000"; echo "PID:              11"; echo "Duration:         3.00s"; echo
+    echo "Process:          App [11]"; echo "Path:             /Containers/Bundle/Application/B/App.app/App"; echo
+    echo '  Thread 0x1    DispatchQueue "com.apple.main-thread"(1)    300 samples (1-300)    priority 47    cpu time 2.9s'
+    echo "  300  Page.body.getter + 1 (Page.swift:12,9 in App + 1) [0x1] 1-300"; echo
+    echo "           0x1 -        0x2  app 1 (1)  <U>  /Containers/Bundle/Application/B/App.app/App"; } > "$1/test-look-$(echo $at | tr -d :).txt"
+done
+LOOKS
+chmod +x "$work/bin/looks"
+printf '#!/bin/sh\nn=$(($(cat "%s/goes") + 1)); echo $n > "%s/goes"; cat "%s/go$n"; "%s/bin/looks" "%s/feel"; exit "$(cat "%s/exit$n")"\n' "$work" "$work" "$work" "$work" "$work" "$work" > "$work/bin/xcodebuild"
+froze="${six}    t =     0.00s Start Test at 2026-12-27 09:56:00.751\n<unknown>:0: error: -[U.Feel testA] : Failed to get matching snapshots: Timed out while evaluating UI query.\nTest Case '-[U.Feel testA]' failed (300.5 seconds).\nExecuted 7 tests, with 1 failure\n"
+rm -rf "$work/stalls"; phone "an app that froze itself" fail 65 "$froze" 0 "Executed 1 test, with 0 failures\n"
+goes 1 "it gets no second go"
+if grep -q 'This is App, not a slow Mac.*`Page.body` (Page.swift:12)' "$work/stalls/1.md" && grep -q "::error title=The app froze::App stopped answering in Feel/testA" "$work/said"; then
+  echo "ok: the check and the app's issue say where it froze"
+else echo "FAIL: the check and the app's issue say where it froze"; cat "$work/said" "$work/stalls/1.md"; failures=$((failures + 1)); fi
+printf '#!/bin/sh\nn=$(($(cat "%s/goes") + 1)); echo $n > "%s/goes"; cat "%s/go$n"; exit "$(cat "%s/exit$n")"\n' "$work" "$work" "$work" "$work" > "$work/bin/xcodebuild"
 phone "the second go runs out of time" fresh 65 "$stalled" 124 "Executed 1 test, with 0 failures\n$cut"
 phone "the second go finds jank, then runs out of time" fail 65 "$stalled" 124 "$E\nExecuted 1 test, with 1 failure\n$cut"
 phone "the first go runs out of time" fresh 124 "${six}Executed 6 tests, with 0 failures\n$cut" 0 ""

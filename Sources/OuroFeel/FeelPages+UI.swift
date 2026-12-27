@@ -36,19 +36,26 @@ extension OuroFeel {
             let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
             start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        let top = settled(whereThingsAre)
+        let top = whereItSettles()
         var place = top, looks = 0, atEnd = false
         while !atEnd, looks < 40 {
             attach(name, looks)
             looks += 1
             drag(from: 0.75, to: 0.3)
-            let now = settled(whereThingsAre)
-            atEnd = FeelPageScroll.isSamePlace(place, now)
+            let now = whereItSettles()
+            atEnd = now == place
             place = now
         }
         // No further than the top: one more drag down closes a sheet.
-        for _ in 0..<looks where !FeelPageScroll.isSamePlace(place, top) { drag(from: 0.3, to: 0.85); place = settled(whereThingsAre) }
+        for _ in 0..<looks where place != top { drag(from: 0.3, to: 0.85); place = whereItSettles() }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
+    }
+
+    /// Where the page is once a drag is over, leaving out what goes on moving by itself.
+    private func whereItSettles() -> String {
+        var reads = [settled(whereThingsAre)]
+        for _ in 0..<3 { pause(0.3); reads.append(whereThingsAre()) }
+        return FeelPageScroll.place(reads)
     }
 
     /// Where everything with a name is, without what it says: a time that ticks is not a page that scrolls.

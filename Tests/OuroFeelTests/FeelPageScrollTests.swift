@@ -3,23 +3,35 @@ import Testing
 
 @Suite("Where a saved page ends")
 struct FeelPageScrollTests {
-    private let end = ["{{184.3, 70.3}, {33.0, 27.3", "{{38.4, -296.7}, {84.0, 74.2", "{{20.0, 520.0}, {362.0, 108.0", "{{79.3, 640.0}, {125.7, 44.0"]
-    private func same(_ after: [String]) -> Bool { FeelPageScroll.isSamePlace(end.joined(separator: "\n"), after.joined(separator: "\n")) }
-
-    @Test("a mascot bobbing on a page that has ended is not a scroll")
-    func bobbing() {
-        var after = end
-        after[1] = "{{36.5, -290.0}, {85.6, 72.4"
-        #expect(same(end))
-        #expect(same(after))
+    /// A bar, a mascot at `mascot` and two rows that start at `row`.
+    private func read(mascot: Double, row: Double) -> String {
+        "{{184.3, 70.3}, {33.0, 27.3\n{{38.4, \(mascot)}, {84.0, 74.2\n{{20.0, \(row)}, {362.0, 108.0\n{{20.0, \(row + 120)}, {362.0, 108.0"
     }
 
-    @Test("a page that scrolled, even a little, is somewhere else")
+    @Test("a mascot that bobs on a page that has ended leaves it in one place")
+    func bobbing() {
+        #expect(FeelPageScroll.place([read(mascot: -296.7, row: 520), read(mascot: -299.1, row: 520)])
+            == FeelPageScroll.place([read(mascot: -290, row: 520), read(mascot: -292.4, row: 520)]))
+    }
+
+    @Test("a page that scrolled a little is somewhere else, with a mascot bobbing or not")
     func scrolled() {
-        #expect(!same([end[0], "{{38.4, -300.7}, {84.0, 74.2", "{{20.0, 516.0}, {362.0, 108.0", "{{79.3, 636.0}, {125.7, 44.0"]))
-        // One long text under a fixed bar: only one thing moves, but far.
-        #expect(!FeelPageScroll.isSamePlace("{{0.0, 0.0}, {402.0, 60.0\n{{9.0, 70.0}, {40.0, 20.0\n{{0.0, 90.0}, {402.0, 3000.0",
-                                            "{{0.0, 0.0}, {402.0, 60.0\n{{9.0, 70.0}, {40.0, 20.0\n{{0.0, -300.0}, {402.0, 3000.0"))
-        #expect(!same(end + ["{{0.0, 700.0}, {10.0, 10.0"]))
+        #expect(FeelPageScroll.place([read(mascot: -296.7, row: 520), read(mascot: -299.1, row: 520)])
+            != FeelPageScroll.place([read(mascot: -300.7, row: 516), read(mascot: -303.1, row: 516)]))
+        #expect(FeelPageScroll.place([read(mascot: 9, row: 520), read(mascot: 9, row: 520)])
+            != FeelPageScroll.place([read(mascot: 5, row: 516), read(mascot: 5, row: 516)]))
+    }
+
+    @Test("when something came or went between two reads, the last one stands")
+    func cameAndWent() {
+        let last = read(mascot: 9, row: 520)
+        #expect(FeelPageScroll.place([last + "\n{{0.0, 700.0}, {10.0, 10.0", last]) == last)
+        #expect(FeelPageScroll.place([]).isEmpty)
+    }
+
+    @Test("a page that is still scrolling by itself is not one place")
+    func stillScrolling() {
+        #expect(FeelPageScroll.place([read(mascot: 300, row: 520), read(mascot: 290, row: 510)])
+            != FeelPageScroll.place([read(mascot: 100, row: 320), read(mascot: 90, row: 310)]))
     }
 }

@@ -189,23 +189,29 @@ def quiet(label, udid, wanted, ask=ask, files=job_files, clock=time.monotonic):
         listed = ask(udid, "launchctl", "list")
         return None if listed is None else {line.split("\t")[-1] for line in listed.splitlines()} & set(wanted)
 
-    before = running()
-    paths = [known[job] for job in wanted if job in known]
-    if paths:
-        ask(udid, "launchctl", "bootout", "system", *paths)
-    left = running()
-    for job in sorted(left if left is not None else [job for job in wanted if job not in known]):
-        if clock() - start > 300:
-            break  # a machine this slow keeps the rest
+    late = lambda: clock() - start > 300  # a machine this slow keeps the rest
+    left = None
+    for _ in range(3):  # an overloaded Mac can leave the first bootout unanswered, and one by one is slower still (#560)
+        paths = [known[job] for job in wanted if job in known and (left is None or job in left)]
+        if paths:
+            ask(udid, "launchctl", "bootout", "system", *paths)
+        left = running()
+        if late() or not paths or left is not None and not left & known.keys():
+            break
+    found = PUSH_DAEMON in known or PUSH_DAEMON in (left or ())
+    by_name = [] if late() else sorted(left if left is not None else [job for job in wanted if job not in known])
+    for job in by_name:
+        if late():
+            break
         ask(udid, "launchctl", "remove", job, limit=30)
-    left = running() if left is None or left else left
+    left = running() if by_name else left
     said = "launchd gave no list, so nobody knows which jobs run" if left is None else f"still running: {', '.join(sorted(left)) or 'none'}"
     if PUSH_DAEMON not in wanted:
         daemon = "kept"
-    elif left is None or before is None:
+    elif left is None:
         daemon = "unknown, since launchd gave no list"
     else:
-        daemon = "still running" if PUSH_DAEMON in left else "removed" if PUSH_DAEMON in before else "not found, so not removed"
+        daemon = "still running" if PUSH_DAEMON in left else "removed" if found else "not found, so not removed"
     print(f"{label}: removed background jobs in {clock() - start:.0f} s; {said}; push daemon: {daemon}", flush=True)
 
 
@@ -336,7 +342,7 @@ def check_quiet():
         return text.getvalue()
 
     assert "still running: none; push daemon: removed" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.SpringBoard", "com.apple.chronod"}, up
-    assert [what[1] for what in asked] == ["list", "bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
+    assert [what[1] for what in asked] == ["bootout", "list", "remove", "list"], "PosterBoard has no file, so it goes by name"
     up.add(PUSH_DAEMON)
     assert "push daemon: kept" in said(ask=phone, keep=[PUSH_DAEMON]) and PUSH_DAEMON in up, "an app can keep the push daemon"
     up.discard(PUSH_DAEMON)
@@ -344,7 +350,14 @@ def check_quiet():
     assert "still running: com.apple.homed" in said(ask=lambda *a, **k: phone(*a, stuck=["com.apple.homed"], **k)), "a job that stays is named"
     assert "nobody knows" in said(ask=lambda *a, **k: None), "no answer is not success"
     assert "push daemon: unknown" in said(ask=lambda *a, **k: None)
+    its_file = files.pop(PUSH_DAEMON)
     assert "push daemon: not found" in said(ask=phone), "an iOS that renamed it must not read as removed"
+    files[PUSH_DAEMON] = its_file
+    up.update({PUSH_DAEMON, *FIRST_BOOT_JOBS})
+    asked.clear()
+    dead = iter([None])  # the first bootout gets no answer and takes nothing
+    slow = lambda *a, **k: next(dead) if a[2] == "bootout" and not any(what[1] == "bootout" for what in asked) and not asked.append(a[1:]) else phone(*a, **k)
+    assert "still running: none" in said(ask=slow) and [what[1] for what in asked].count("remove") == 1, "a second bootout takes the rest, not one by one"
     up.add(PUSH_DAEMON)
     assert "push daemon: still running" in said(ask=lambda *a, **k: phone(*a, stuck=[PUSH_DAEMON], **k))
     files.clear()

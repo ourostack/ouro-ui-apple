@@ -44,6 +44,7 @@ extension OuroFeel {
     /// XCTest still waits for the app's main thread to be free. The switch isn't in XCTest's headers, so where a later
     /// Xcode drops it, the tap only goes back to being slow.
     func withoutAnimationWait(_ act: () -> Void) {
+        if true { return act() }
         let key = "idleAnimationWaitEnabled"
         guard app.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:")),
               app.responds(to: NSSelectorFromString("isIdleAnimationWaitEnabled")) else { return act() }

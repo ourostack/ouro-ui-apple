@@ -72,4 +72,30 @@ WORK="$work" PATH="$work/bin:$PATH" sh "$here/feel-pages-save.sh" "$work/feel" "
 WORK="$work" PATH="$work/bin:$PATH" sh "$here/feel-pages-save.sh" "$work/feel" "$work/all" > "$work/out"
 [ -f "$work/all/manifest.json" ] && [ ! -e "$work/all/partial" ] || fail "a whole run: its pages are lost, or marked partial"
 WORK="$work" PATH="$work/bin:$PATH" sh "$here/feel-pages-save.sh" "$work/nothing" "$work/none-saved" > "$work/out" || fail "no results: it stopped with an error"
+
+# What asks more of people than the last build did goes on one issue, and nothing goes there otherwise.
+cat > "$work/bin/gh" <<'GH'
+#!/bin/sh
+[ -z "${REFUSED:-}" ] || exit 1
+if [ "$1 $2" = "issue list" ]; then cat "$WORK/issues.json"; exit; fi
+echo "$*" >> "$WORK/told"
+while [ "$1" != --body-file ]; do shift; done; cat "$2" >> "$WORK/told"
+GH
+tell() { : > "$work/told"; WORK="$work" PATH="$work/bin:$PATH" GH_REPO=o/shop RUN_ID=9 APP_REF=abc TITLE="Shop pages: too much?" sh "$here/feel-pages-tell.sh" "$1" > "$work/log" 2>&1 || fail "$2: it stopped with an error"; cp "$work/told" "$work/out"; }
+echo '[]' > "$work/issues.json"
+python3 -I "$here/feel-too-much.py" "$work/earlier" "$work/now/$name" --grew "$work/grew.md" > /dev/null
+tell "$work/grew.md" "a longer main job"
+says "a longer main job" "issue create --title Shop pages: too much?"
+says "a longer main job" "The main job takes more taps: 1 → 2."
+says "a longer main job" "Is each of these worth it?"
+echo '[{"number":3,"title":"Shop pages: too much? No"},{"number":4,"title":"Shop pages: too much?"}]' > "$work/issues.json"
+tell "$work/grew.md" "an issue already open"
+says "an issue already open" "issue comment 4 "
+export REFUSED=1; tell "$work/grew.md" "no right to write"; unset REFUSED
+grep -q "::warning" "$work/log" || fail "no right to write: does not say so"
+python3 -I "$here/feel-too-much.py" "$work/now/$name" "$work/earlier" --grew "$work/grew.md" > /dev/null
+tell "$work/grew.md" "a shorter main job"
+[ ! -s "$work/told" ] || fail "a shorter main job: it told somebody"
+tell "$work/no-such-file" "a report that stopped"
+[ ! -s "$work/told" ] || fail "a report that stopped: it told somebody"
 echo "The report of an app's pages compares with the last build and never fails: passed"

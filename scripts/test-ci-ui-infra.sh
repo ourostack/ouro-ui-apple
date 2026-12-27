@@ -102,6 +102,10 @@ M="/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed -
 C="/x/FoldPostureTests.swift:33: error: -[FoldPostureTests testFold] : failed: caught error: \"The Mac stalled: a 90 s wait took 1263 s. The posture driver did not answer \"Open\" within 90 seconds.\""
 check "a Mac that stopped for 21 minutes, and the error that ends its test (#425)" retry "$M" "$C"
 check "the same next to a real assertion" fail "$M" "$E"
+K="/x/FoldPostureTests.swift:264: error: -[FoldPostureTests testFold] : failed - iOS kept the keys from the app after a fold, 3 times (#460)"
+L="/x/FoldPostureTests.swift:310: error: -[FoldPostureTests testFold] : XCTAssertEqual failed: (\"Fold \") is not equal to (\"Fold night\") - what was typed should survive the fold"
+check "iOS kept the keys after a fold in every go (#460)" retry "$K"
+check "iOS kept the keys, and what was typed was lost too" fail "$K" "$L"
 check "a posture driver that didn't answer in time" fail \
   "/x/FoldPostureTests.swift:163: error: -[FoldPostureTests testFold] : failed - The posture driver did not answer \"Open\" within 90 seconds."
 check "a real assertion" fail "$E" "** TEST FAILED **"

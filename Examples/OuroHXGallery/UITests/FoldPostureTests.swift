@@ -258,6 +258,7 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "in a book, Done should close the app's own sheet")
         own.terminate()
         // Only a fold after which iOS kept the keys for itself earns another go: what the page loses fails at once.
+        // scripts/ci-ui-infra.sh reads the failure's words to rerun the job once on a fresh Mac: change both together.
         var goes = 1
         while try !anOpenSheetSurvivesTheFold(go: goes) {
             goes += 1

@@ -35,6 +35,7 @@ one() { printf '{"expired":%s,"created_at":"%s","workflow_run":{"id":%s,"head_br
 
 report "$work/none" "no pages"
 says "no pages" "This run saved no pages."
+says "no pages" "its simulator may not have started"
 
 report "$work/now" "artifacts it cannot list"
 says "artifacts it cannot list" "GitHub wouldn't list"

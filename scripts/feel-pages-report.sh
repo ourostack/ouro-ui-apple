@@ -8,7 +8,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 now="$(find "$1" -mindepth 1 -maxdepth 1 -type d -name 'feel-pages-*' 2>/dev/null | sort | head -1)"
 if [ -z "$now" ]; then
-  echo "**This run saved no pages.** So nothing here says what grew since the last build, or how many taps the app's main job takes. [How to save them](https://github.com/ourostack/ouro-ui-apple/blob/main/docs/ouro-feel/README.md#an-app-saves-its-pages)."
+  echo "**This run saved no pages.** So nothing here says what grew since the last build, or how many taps the app's main job takes. Look at the phone's job first: its simulator may not have started, or the app may not have built. If the tests did run, none of them saves a page: [how to save them](https://github.com/ourostack/ouro-ui-apple/blob/main/docs/ouro-feel/README.md#an-app-saves-its-pages)."
   exit 0
 fi
 artifact="$(basename "$now")"

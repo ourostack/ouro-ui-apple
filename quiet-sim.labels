@@ -1,0 +1,67 @@
+# Simulator services sim-boot switches off, because no test of ours needs them and they are most of what a start costs.
+# Most of the list is Gatefold CI's quiet-sim.labels, which says what each one cost there.
+# Left on because our apps use them: push (apsd), widgets (chronod), App Intents and Siri (siriactionsd, assistantd),
+# Core Spotlight (searchd, corespotlightservice), photos (assetsd, assetsd.nebulad), reminders and calendars (remindd,
+# calaccessd), and downloaded fonts and speech models (mobileassetd). Never list one XCUITest needs: accessibility,
+# testmanagerd, runningboardd, SpringBoard.
+com.apple.PosterBoard
+com.apple.knowledgeconstructiond
+com.apple.amsengagementd
+com.apple.mediaanalysisd
+com.apple.mediaanalysisd.service
+com.apple.photoanalysisd
+com.apple.spotlightknowledged
+com.apple.spotlightknowledged.updater
+com.apple.hybridsearchd
+com.apple.suggestd
+com.apple.siriknowledged
+com.apple.contacts.postersyncd
+com.apple.cloudphotod
+com.apple.managedassetsd
+com.apple.homed
+com.apple.geod
+com.apple.weatherd
+com.apple.triald
+com.apple.icloudmailagent
+com.apple.ScreenTimeAgent
+com.apple.gamed
+com.apple.intelligenceplatformd
+com.apple.modelmanagerd
+com.apple.newsd
+com.apple.familycircled
+com.apple.findmy.findmylocated
+com.apple.passd
+com.apple.fitcore
+com.apple.ap.adprivacyd
+com.apple.financed
+com.apple.SafariBookmarksSyncAgent
+com.apple.FamilyControlsAgent
+com.apple.email.maild
+com.apple.navd
+com.apple.intelligencetasksd
+com.apple.parsecd
+com.apple.dataaccess.dataaccessd
+com.apple.ClipServices.clipserviced
+com.apple.healthd
+com.apple.healthappd
+com.apple.amsaccountsd
+com.apple.GameController.gamecontrollerd
+com.apple.jetpackassetd
+com.apple.nanotimekitcompaniond
+com.apple.videosubscriptionsd
+com.apple.siriinferenced
+com.apple.telephonyutilities.callservicesd
+com.apple.appstored
+com.apple.Safari.passwordbreachd
+com.apple.ap.promotedcontentd
+com.apple.modelcatalogd
+com.apple.wcd
+com.apple.sirittsd
+com.apple.imautomatichistorydeletionagent
+com.apple.webprivacyd
+com.apple.avatarsd
+com.apple.fileindexerd
+com.apple.Safari.SafeBrowsing.Service
+com.apple.geoanalyticsd
+com.apple.generativeexperiencesd
+com.apple.voicebankingd

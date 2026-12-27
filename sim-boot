@@ -1,0 +1,367 @@
+#!/bin/sh
+''':'
+# Apple's /usr/bin/python3 sets these for macOS builds. Say which were already set, so the command never gets the others.
+export SIM_BOOT_HAD="${SDKROOT+SDKROOT} ${CPATH+CPATH} ${LIBRARY_PATH+LIBRARY_PATH} ${MANPATH+MANPATH}"
+exec /usr/bin/python3 "$0" "$@"
+'''
+"""sim-boot <udid> [labels-file] [-- <command>...]: boot one simulator, run the command on it, shut it down once unused.
+
+  sim-boot <udid> -- xcodebuild test-without-building -destination id=<udid> ...
+
+With a command, a simulator this run booted stays up for your next run and shuts down by itself after 15 minutes
+unused, however the command ended (only kill -9 skips that). Any sim-boot run on it counts as use, and so does a command
+naming it that is running at a check, one every 20 s. A quick `simctl` call can fall between checks, and what a finished
+run left running is not use (at a terminal it is: it can't be told apart there). Starting one is what costs: on 2026-12-27
+several starts within about 90 s took the 1-min load past 900, and one that was up but unused took under half a
+processor. SIM_BOOT_KEEP=<seconds> changes the 15 minutes, and 0 shuts it down at once. sim-boot exits with the
+command's status. Without a command it returns when the simulator is ready and leaves it up, so shut it down yourself.
+
+It never shuts down a simulator that was already up, or one that another command names by UDID or as xcodebuild's
+name=<device>. It can't see a command that only says `simctl ... booted`. If it can't tell, it leaves it up.
+
+It never refuses or waits for a turn. It says what's up and how busy the Mac is, and you decide. A boot is expensive:
+one took the 1-min load from 76 to 584 in 90 s (2026-11-23). UI tests usually belong on GitHub's machines.
+
+It also switches off services no test of ours needs, such as Mail and Weather, because they are most of what a start
+costs. They stay off for that simulator, from its next start on, however it is started. The labels file lists them
+(default: quiet-sim.labels beside this script). To test something that needs one, pass a labels file without it, or /dev/null for
+none; that counts from the next start too.
+
+Log: ~/.local/state/ouro-team/sim-boot.log gets a line before each boot and one for each outcome, with the folder it ran
+from, so a simulator left up can be traced to its lane.
+Exit codes: the command's own, or 0 ready; 1 failed; 64 usage.
+"""
+import os, re, signal, subprocess, sys, time
+
+LOG = os.path.expanduser("~/.local/state/ouro-team/sim-boot.log")
+KEEPER = "--shut-down-when-unused"  # how this script starts itself, detached, to do that
+USED = os.path.expanduser("~/.local/state/ouro-team/sim-used")  # a file per simulator, touched by each run that uses it
+SWITCHER = "--switch-services-off"  # and how it starts itself to do that while the command gets on
+LABELS = os.path.join(os.path.dirname(os.path.realpath(__file__)), "quiet-sim.labels")
+STOPS = {signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM}
+READERS = {"tee", "cat", "grep", "tail", "head"}  # a pipe beside this run, whose log file may name the simulator
+HERE = os.getcwd()
+started = time.time()
+
+
+def say(text):
+    try:
+        print(f"sim-boot: {udid} {text}", file=sys.stderr, flush=True)
+    except OSError:  # whoever was reading has gone; the simulator still needs shutting down
+        os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
+
+
+def out(*command, limit=60):
+    try:
+        return subprocess.run(command, stdout=subprocess.PIPE, text=True, errors="replace", timeout=limit)
+    except (OSError, subprocess.TimeoutExpired):  # an overloaded Mac may not even start it
+        return subprocess.CompletedProcess(command, 1, "")
+
+
+def load15():
+    try:
+        return out("sysctl", "-n", "vm.loadavg").stdout.split()[3]
+    except (OSError, IndexError):
+        return "unknown"
+
+
+def note(outcome):
+    with open(LOG, "a") as log:
+        stamp = time.strftime("%FT%TZ", time.gmtime())
+        log.write(f"{stamp} {udid} {outcome} {time.time() - started:.0f}s load15={load15()} from={HERE}\n")
+
+
+def record(outcome):  # once a simulator is up, a log that can't be written must not stop it being shut down
+    try:
+        note(outcome)
+    except OSError as error:
+        say(f"couldn't write {outcome} to {LOG} ({error})")
+
+
+def simulators():
+    """{udid: (name, whether it is up)} for every simulator, or None if simctl can't say."""
+    listed = out("xcrun", "simctl", "list", "devices", limit=300)
+    found = re.findall(r"^\s*(.+?) \(([0-9A-F-]{36})\) \((\w+)", listed.stdout, re.M)
+    return None if listed.returncode else {u: (name, state in ("Booted", "Booting")) for name, u, state in found}
+
+
+def is_up():
+    known = simulators()
+    return None if known is None else known.get(udid, ("", False))[1]
+
+
+def used_by(name, job_group, finished=()):
+    """A command outside this run that names this simulator, "" if there is none, or None if ps can't say. What's left of
+    a finished run's process group doesn't count. That group's number is free again once a process has it as its PID."""
+    listed = out("ps", "-axwwo", "pid=,ppid=,pgid=,command=")
+    rows = {int(f[0]): (int(f[1]), int(f[2]), f[3] if len(f) > 3 else "")
+            for f in (line.split(None, 3) for line in listed.stdout.splitlines())}
+    if listed.returncode or os.getpid() not in rows:
+        return None
+    ours, pid = set(), os.getpid()  # this run, and what started it
+    while pid in rows and pid > 1:
+        ours.add(pid)
+        pid = rows[pid][0]
+    for pid, (_, group, command) in rows.items():
+        # The simulator's own processes name it in their path.
+        theirs = re.sub(r"CoreSimulator/Devices/\S+", "", command)
+        left_over = group in finished and group not in rows and "sim-boot" not in theirs
+        if KEEPER in theirs or SWITCHER in theirs or re.search(r"simctl spawn \S+ launchctl ", theirs[:200]) or left_over:
+            continue
+        named = udid in theirs.upper() or ("xcodebuild" in theirs and re.search(rf"name={re.escape(name)}(?=[,'\"\s]|$)", theirs))
+        if named and pid not in ours and group != job_group and os.path.basename(theirs.split()[0]) not in READERS:
+            return f"{pid} {theirs[:120]}"
+    return ""
+
+
+def shut_down(name, job_group=None):
+    user = used_by(name, job_group)
+    if user is None or user:
+        record("left-up")
+        say(f"left up: another command is using it: {user}" if user else "left up: ps can't say whether another command is using it")
+        say(f"shut it down when that ends: xcrun simctl shutdown {udid}")
+        return
+    take_down()
+
+
+def take_down():
+    try:
+        failed = subprocess.run(["xcrun", "simctl", "shutdown", udid], timeout=120).returncode
+    except (OSError, subprocess.TimeoutExpired):
+        failed = True
+    if failed and is_up() is not False:
+        record("still-up")
+        say(f"may still be up: the shutdown failed. Try: xcrun simctl shutdown {udid}")
+        return False
+    record("shut-down")
+    say("shut down")
+    return True
+
+
+def services_in(labels):
+    try:
+        with open(labels) as file:
+            return re.sub("#.*", "", file.read()).split()
+    except OSError:
+        return None
+
+
+def detach(*arguments):
+    """A copy of this script that outlives this run and holds none of its pipes."""
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), udid, *arguments],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     cwd="/", env={**os.environ, "SIM_BOOT_FROM": HERE}, start_new_session=True,
+                     preexec_fn=lambda: signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS))
+
+
+def switch_services(off):
+    """Make the simulator's own launchd remember these services as off, and the rest of the default list as on.
+    `simctl boot --disabledJob` is accepted and ignored on iOS 26.5 and 27.3; this lasts until the simulator is erased."""
+    known = out("xcrun", "simctl", "spawn", udid, "launchctl", "print-disabled", "system")
+    if known.returncode:
+        return 1
+    already = set(re.findall(r'"(\S+)" => (?:disabled|true)', known.stdout))
+    changes = [("disable", s) for s in off if s not in already]
+    changes += [("enable", s) for s in services_in(LABELS) or [] if s in already and s not in off]
+    failed = 0
+    for verb, service in changes:
+        failed += out("xcrun", "simctl", "spawn", udid, "launchctl", verb, "system/" + service).returncode != 0
+        if failed > 2:  # it has probably been shut down; the next start does the rest
+            break
+    if changes:
+        record("services-not-all-switched" if failed else f"switched-{len(changes)}-services")
+    return 1 if failed else 0
+
+
+def boot_session():
+    """The process that is this boot of the simulator, "" if there is none, or None if ps can't say. A new boot has a new one."""
+    listed = out("ps", "-axwwo", "pid=,command=", limit=10)
+    if listed.returncode or not listed.stdout:
+        return None
+    found = re.search(rf"^\s*(\d+) (?:/\S*/)?launchd_sim .*{udid}", listed.stdout, re.M)
+    return found.group(1) if found else ""
+
+
+def ended(session):
+    """Whether the boot this run made is over: someone shut the simulator down, and may have booted it again."""
+    now = boot_session()
+    return is_up() is False or (None not in (session, now) and now != session)
+
+
+def mark_used(group=None):
+    try:
+        os.makedirs(USED, exist_ok=True)
+        with open(os.path.join(USED, udid), "a") as mark:
+            mark.write(f"{group or 0}\n")
+    except OSError:
+        pass
+
+
+def marks():
+    """When a run last used it, and the process groups of the runs that have finished."""
+    try:
+        with open(os.path.join(USED, udid)) as mark:
+            return os.fstat(mark.fileno()).st_mtime, {int(g) for g in mark.read().split()[-200:]}
+    except (OSError, ValueError):
+        return 0, set()
+
+
+def keep_seconds():
+    try:
+        return max(0.0, float(os.environ.get("SIM_BOOT_KEEP", "900")))
+    except ValueError:
+        return 900.0
+
+
+def finish(name, job_group, session):
+    """Leave it up for the next run, with a detached copy of this script to shut it down once nobody uses it."""
+    if ended(session):
+        record("shut-down" if is_up() is False else "ended")
+        say("this run's boot has already been shut down, so there's nothing left to do")
+        return
+    keep = keep_seconds()
+    if keep:
+        try:
+            detach(KEEPER, name, str(keep), "unknown" if session is None else session)
+            record("kept-up")
+            say(f"stays up for your next run. It shuts down by itself after {keep / 60:g} min unused, "
+                f"or now with: xcrun simctl shutdown {udid}")
+            return
+        except OSError as error:
+            say(f"can't leave it up for later ({error})")
+    shut_down(name, job_group)
+
+
+def shut_down_when_unused(name, keep, session):
+    seen = time.time()
+    while True:
+        time.sleep(min(20, keep / 5))
+        if ended(session):
+            return 0
+        if used_by(name, None, marks()[1]) != "":  # in use, or ps can't say
+            seen = time.time()
+        elif time.time() - max(seen, marks()[0]) >= keep:
+            if take_down():
+                return 0
+            seen = time.time()  # try again later
+
+
+def stop(sig, _):
+    raise SystemExit(128 + sig)
+
+
+def main(args):
+    global udid, HERE
+    udid = args.pop(0).upper() if args else ""
+    if args[:1] == [KEEPER]:
+        HERE = os.environ.get("SIM_BOOT_FROM", HERE)
+        return shut_down_when_unused(args[1], float(args[2]), None if args[3] == "unknown" else args[3])
+    if args[:1] == [SWITCHER]:
+        HERE = os.environ.get("SIM_BOOT_FROM", HERE)
+        return switch_services(args[1:])
+    labels = args.pop(0) if args and args[0] != "--" else LABELS
+    if not re.fullmatch(r"[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}", udid) or args == ["--"] or (args and args[0] != "--"):
+        print("usage: sim-boot <udid> [labels-file] [-- <command>...]   (list UDIDs: xcrun simctl list devices)", file=sys.stderr)
+        return 64
+    job = args[1:]
+
+    for sig in STOPS:
+        if signal.getsignal(sig) != signal.SIG_IGN:  # nohup keeps working
+            signal.signal(sig, stop)
+    known = simulators()
+    if known is None:
+        say("not booted: simctl can't list devices")
+        return 1
+    name, was_up = known.get(udid, ("?", False))
+    up = [f"; {n} ({u})" for u, (n, on) in known.items() if on]
+    free = re.findall(r"\d+%", out("memory_pressure").stdout)
+    say(f"before booting: 15-min load {load15()} on {os.cpu_count()} processors, {free[-1] if free else 'unknown'} memory free, "
+        f"{len(up)} simulators up" + "".join(up))
+
+    booted, child, own_group, ready, session = False, None, True, False, None
+    mark_used()
+    try:
+        if was_up and labels != LABELS:
+            say(f"it was already up, so {labels} doesn't count; it does when sim-boot starts the simulator")
+        if not was_up:
+            off = services_in(labels)
+            if off is None:
+                say(f"can't read {labels}, so its services stay as they are")
+            try:
+                os.makedirs(os.path.dirname(LOG), exist_ok=True)
+                note("booting")
+            except OSError as error:
+                say(f"not booted: cannot record boot in {LOG} ({error})")
+                return 1
+            # A stop that arrives during the boot is handled just after it, when we know whether there's one to shut down.
+            signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
+            try:
+                booted = subprocess.run(["xcrun", "simctl", "boot", udid], timeout=300).returncode == 0
+            except subprocess.TimeoutExpired:
+                booted = True  # it may still come up, and this run asked for it
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
+            if not booted and not is_up():
+                record("boot-failed")
+                say("boot failed; simctl's error is above")
+                return 1
+        try:  # No -b: that would boot a device its owner has just shut down.
+            ready = subprocess.run(["xcrun", "simctl", "bootstatus", udid], stdout=subprocess.DEVNULL, timeout=300).returncode == 0
+        except subprocess.TimeoutExpired:
+            pass
+        if not ready:
+            say("did not get ready (limit 300 s)" + ("" if booted else "; another run booted it, so it was left alone"))
+            return 1
+        if booted:
+            signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
+            for _ in range(5):
+                session = boot_session()
+                if session is not None:
+                    break
+                time.sleep(1)
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, STOPS)
+            if off is not None:
+                try:
+                    detach(SWITCHER, *off)
+                    say(f"{len(off)} services such as Mail and Weather are off from its next start; {labels} lists them")
+                except OSError as error:
+                    say(f"can't switch services off ({error})")
+            record("ready" if job else "ready-stays-up")
+        if not job:
+            say(f"ready. It stays up until you run: xcrun simctl shutdown {udid}" if booted
+                else "ready. It was already up, so whoever booted it may shut it down")
+            return 0
+        say("ready")
+        try:
+            for extra in {"SDKROOT", "CPATH", "LIBRARY_PATH", "MANPATH"} - set(os.environ.pop("SIM_BOOT_HAD", "").split()):
+                os.environ.pop(extra, None)
+            # Its own group, so a stop reaches all of it. Not at a terminal: a command outside the terminal's group can't read it.
+            own_group = not os.isatty(0)
+            child = subprocess.Popen(job, preexec_fn=os.setpgrp if own_group else None)
+        except OSError as error:
+            say(f"can't run the command: {error}")
+            return 127
+        status = child.wait()
+        return status if status >= 0 else 128 - status
+    except SystemExit:
+        signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)  # a second stop mustn't interrupt the shutdown
+        if child:
+            try:
+                (os.killpg if own_group else os.kill)(child.pid, signal.SIGTERM)
+                child.wait(10)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        raise
+    finally:
+        signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
+        group = child.pid if child and own_group else None
+        mark_used(group)
+        if booted and not ready:
+            shut_down(name, group)
+        elif booted and job:
+            finish(name, group, session)
+        elif child:
+            say("stays up: this run didn't boot it")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

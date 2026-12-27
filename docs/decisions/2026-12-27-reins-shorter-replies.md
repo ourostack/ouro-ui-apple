@@ -30,6 +30,19 @@ Marking repeats saves little because most of a run's schemas are new: they are n
 
 What it costs: an agent that sends several steps and then wonders what else a middle screen took has to run again with an `ls` there.
 
+## Measured again
+
+We built Spoonjoy's tool on this change ([run](https://github.com/ourostack/ouro-ui-apple/actions/runs/52105760897)) and ran every command in the four recordings on it twice: as typed, and with the arguments sent on stdin instead, which still gets whole replies. Exit codes were the same.
+
+| Recording | Whole replies, bytes | As built, bytes | Change |
+| --- | --- | --- | --- |
+| cook-a-recipe-first | 103,563 | 64,788 | −37% |
+| cook-a-recipe | 43,370 | 25,946 | −40% |
+| only-the-name | 9,199 | 9,199 | 0% |
+| from-a-script | 27,948 | 27,948 | 0% |
+
+A fresh agent that had only the tool then opened a recipe, changed its units, cooked a step, went forward and back and left cook mode, in five runs with nothing refused. It said what `action_names` was from the help alone and never needed an extra `ls`, because it ended each run on the screen it wanted to learn. It also noted that names alone don't tell `goBack` on a recipe from `goBack` in cook mode; their titles do, and an `ls` or the last reply has those.
+
 ## Prior art
 
 | Find | Verdict | Why |

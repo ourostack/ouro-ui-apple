@@ -52,6 +52,8 @@ caught it, see it fail on the bug, then fix the app and see it pass. If no check
 check). Gatefold build 39 is why: none of its four reports (a swipe and a top-edge tap that lost the place, a header
 over the text, a text column off the side) was caught, because Gatefold never linked Ouro Feel.
 
+### An app saves its pages
+
 An app also saves its pages once per build, so the builder can see what grew since the last release: `feel.expect(feel.savePages())`
 goes through every tab, each from its top to its end, and `feel.savePage("Send sheet")` saves a screen that is on no tab.
 An app with a first run launches as somebody new and saves each step of it too, as `feel.savePage("First run 1: Pick a name")`
@@ -64,6 +66,23 @@ It fails when a page can't be opened or read to its end, and judges nothing else
 `python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
 saved page, such as one you reach by a tap inside a tab.
+
+On GitHub nobody has to run that. When a test run by `feel-phones.yml` saves pages, the run's summary holds the report,
+compared with the last build's, for whoever ships it. Call the workflow a second time from the one that sends the build
+out, with only the test that saves the pages and one phone, in a job the publishing job doesn't need:
+
+```yaml
+pages:
+  uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@main
+  with:
+    name: Poopalz pages
+    project: Poopalz.xcodeproj
+    scheme: Poopalz
+    only-testing: PoopalzUITests/PagesUITests
+    prepare: xcodegen generate
+    phones: '["iPhone 17"]'
+  permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last build's pages
+```
 
 ## The principles
 

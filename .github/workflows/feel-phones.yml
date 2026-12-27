@@ -301,6 +301,15 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      # What `feel.savePages()` and `feel.savePage(_:)` saved, by themselves, for the review below (#578). Kept 90 days, so
+      # the next build has this one to compare with. The newest try's, when there were several.
+      - name: The pages the tests saved
+        if: always()
+        continue-on-error: true
+        run: |
+          for shots in "$RUNNER_TEMP"/feel/shots-attempt-* "$RUNNER_TEMP/feel/shots"; do
+            if [ -d "$shots" ]; then python3 -I tooling/scripts/feel-too-much.py --pages "$shots" "$RUNNER_TEMP/pages"; fi
+          done
       - name: This phone's name, safe for an artifact
         if: always()
         run: echo "PHONE_FILE=$(printf '%s' "$OURO_SIM_DEVICE" | tr -c 'A-Za-z0-9\n' '-')" >> "$GITHUB_ENV"
@@ -325,6 +334,15 @@ jobs:
           path: ${{ runner.temp }}/stalls
           if-no-files-found: ignore
           retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: feel-pages-${{ inputs.name }}-${{ env.PHONE_FILE }}
+          path: ${{ runner.temp }}/pages
+          if-no-files-found: ignore
+          retention-days: 90
           overwrite: true
       # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
       - uses: actions/upload-artifact@v4
@@ -382,6 +400,27 @@ jobs:
       OURO_REQUEUED: "1"
       BUILD_HERE: *build-here
     steps: *phone-steps
+
+  # What grew since the last build, and how many taps the main job takes, beside the results of the build going out (#578).
+  # It has the calling job's permissions, judges nothing and never fails the check.
+  pages:
+    name: ${{ inputs.name }}'s pages, for whoever ships it
+    needs: [phone, phone-again]
+    if: always() && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 10
+    steps:
+      - *tooling
+      - uses: actions/download-artifact@v4
+        with: { pattern: "feel-pages-${{ inputs.name }}-*", path: "${{ runner.temp }}/pages" }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          HERE: ${{ github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+        run: sh tooling/scripts/feel-pages-report.sh "$RUNNER_TEMP/pages" >> "$GITHUB_STEP_SUMMARY"
 
   # Each stall goes on one open issue of the app's, so a check that keeps needing a second go is seen (#558). It has the
   # calling job's permissions, and only writes when the app grants `issues: write` there.

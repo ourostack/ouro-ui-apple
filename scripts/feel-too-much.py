@@ -13,7 +13,7 @@ lists the pages in the app's code that no saved page shows, by their titles.
 A number says what changed since the last release, never that a screen is too much: in the trial (docs/ouro-feel/
 taste-rubric.md, "Before the build goes out") calm screens had as many choices as busy ones.
 """
-import importlib.util, json, os, pathlib, re, statistics, sys, tempfile
+import importlib.util, json, os, pathlib, re, shutil, statistics, sys, tempfile
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -159,12 +159,29 @@ def plain(text):
     return re.sub(r"\d+", "#", " ".join(text.split()))
 
 
+PAGE = re.compile(r"feel-page (.+) (\d+)(?:\.(?:txt|png))?(?:_\d+_[0-9A-Fa-f-]{36})?\.(txt|png)$")
+
+
+def pages_only(folder, out):
+    """Copies the saved pages, and nothing else a test attached, from an export to `out`. How many files that was."""
+    folder, out = pathlib.Path(folder), pathlib.Path(out)
+    manifest = folder / "manifest.json"
+    tests = json.loads(manifest.read_text()) if manifest.is_file() else []
+    kept = [a for test in tests for a in test["attachments"] if PAGE.match(a["suggestedHumanReadableName"]) and pathlib.Path(a["exportedFileName"]).name == a["exportedFileName"]]
+    if kept:
+        out.mkdir(parents=True, exist_ok=True)
+        for a in kept:
+            shutil.copy(folder / a["exportedFileName"], out)
+        (out / "manifest.json").write_text(json.dumps([{"attachments": kept}]))
+    return len(kept)
+
+
 def load(folder):
     """{page: (trees, pictures)}, in the order they were saved."""
     folder, pages = pathlib.Path(folder), {}
     saved = [a for test in json.loads((folder / "manifest.json").read_text()) for a in test["attachments"]]
     for a in sorted(saved, key=lambda a: a.get("timestamp", 0)):
-        m = re.match(r"feel-page (.+) (\d+)(?:\.(?:txt|png))?(?:_\d+_[0-9A-Fa-f-]{36})?\.(txt|png)$", a["suggestedHumanReadableName"])
+        m = PAGE.match(a["suggestedHumanReadableName"])
         if m:
             pages.setdefault(m[1], ({}, {}))[m[3] == "png"][int(m[2])] = folder / a["exportedFileName"]
     if not pages:
@@ -327,6 +344,16 @@ def selftest():
     assert "2, and the last release saved no main job to compare" in report(walk) and "2, the same as the last release" in report(walk, walk)
     assert "None of 3 fresh readers named" in report(walk, passed=tapped_through(steps, named()))
     with tempfile.TemporaryDirectory() as root:
+        shots, out = pathlib.Path(root, "shots"), pathlib.Path(root, "pages")
+        shots.mkdir()
+        assert pages_only(shots, out) == 0 and not out.exists()
+        for name in ("a.txt", "a.png", "video.mp4"):
+            (shots / name).write_text(name)
+        saved = lambda name, file: {"suggestedHumanReadableName": name, "exportedFileName": file}
+        (shots / "manifest.json").write_text(json.dumps([{"attachments": [saved("feel-page Me 0.txt", "a.txt"), saved("feel-page Me 0.png", "a.png"), saved("Screen Recording.mp4", "video.mp4"), saved("feel-page Me 1.png", "../a.png")]}]))
+        assert pages_only(shots, out) == 2 and sorted(f.name for f in out.iterdir()) == ["a.png", "a.txt", "manifest.json"]
+        assert list(load(out)) == ["Me"]
+    with tempfile.TemporaryDirectory() as root:
         pathlib.Path(root, "App.swift").write_text("""
             func appBar(_ title: String, pushed: Bool = false) -> some View { navigationTitle(title) }
             Me().appBar("Me"); Log().appBar("Your log", pushed: true) // .navigationTitle("A comment")
@@ -343,6 +370,9 @@ def selftest():
 
 
 def main(words):
+    if words[:1] == ["--pages"] and len(words) == 3:
+        print(f"feel-too-much: {pages_only(*words[1:])} saved pictures and trees kept")
+        return
     if words == ["--selftest"]:
         return selftest()
     source = None

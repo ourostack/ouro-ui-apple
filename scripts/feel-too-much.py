@@ -138,11 +138,12 @@ def count(trees):
         down, was = down + max(0, statistics.median(moved) if moved else window[3] if was else 0), at
         tall = max([tall] + [(down + n["frame"][1] + n["frame"][3]) / window[3] for n in inner if n["frame"][2] <= window[2]])
         for n in page:
-            if not n["name"] or n["frame"][3] <= 0:
-                continue
+            if not n["name"] or n["frame"][3] < 4:
+                continue  # nobody can see it: what an app writes down for its own tests is a point tall
             if n["kind"] in PRESS:
                 (not_yet if n["off"] or NOT_YET.search(n["name"]) else choices).add(plain(n["name"]))
-            if n["kind"] == "StaticText":
+            # What's in a web view is a book's words or a site's, not the app's, and a reader has a whole chapter in it.
+            if n["kind"] == "StaticText" and "WebView" not in n["up"]:
                 said = plain(WHEN.sub(" ", n["name"]))
                 words[said] = len(said.split())
             for e in EMOJI.findall(n["name"]):
@@ -333,6 +334,9 @@ def selftest():
     when = lambda kind, *names: count([tree(page, *(row(kind, 100.0 + 50 * n, name) for n, name in enumerate(names)))])
     assert when("StaticText", "Frozen since 9:05\u202fam", "Yesterday", "Tuesday")["words"] == when("StaticText", "Frozen since 14:05:10", "Today", "Today")["words"] == 2
     assert when("Button", "Save", "Monday", "Friday")["choices"] == {"Save", "Monday", "Friday"}
+    book = count([tree(page, row("StaticText", 100.0, "Your Page"), row("StaticText", 0.0, "turn wait", h=1.3), row("Button", 0.0, "probe", h=1.3),
+                       "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 200.0, "a whole chapter"), row("Link", 300.0, "Notes"))])
+    assert book["words"] == 2 and book["choices"] == {"Notes"}, book
     tiles = count([tree(page, row("Other", 100.0, "day streak: 30"), row("StaticText", 110.0, "🔥", 10), row("Button", 200.0, "Regulars, not yet"), row("StaticText", 210.0, "🔥", 10), row("StaticText", 400.0, "🔥"))])
     said = report({"Me": tiles})
     assert "- 🔥 “🔥” (Me); “🔥” in “Regulars, not yet” (Me); “🔥” in “day streak: #” (Me)" in said, said

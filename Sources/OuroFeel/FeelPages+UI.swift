@@ -117,12 +117,7 @@ extension OuroFeel {
         return FeelPageScroll.place(reads)
     }
 
-    /// Where everything with a name is, without what it says: a time that ticks is not a page that scrolls.
-    private func whereThingsAre() -> String {
-        app.debugDescription.split(separator: "\n").filter { $0.contains(", label: '") }
-            .compactMap { line in line.firstRange(of: "{{").flatMap { open in line.firstRange(of: "}}").map { String(line[open.lowerBound..<$0.lowerBound]) } } }
-            .joined(separator: "\n")
-    }
+    private func whereThingsAre() -> String { FeelPageScroll.things(app.debugDescription) }
 
     private func attach(_ name: String, _ look: Int) {
         let tree = XCTAttachment(string: app.debugDescription), picture = XCTAttachment(screenshot: app.screenshot())

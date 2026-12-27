@@ -30,7 +30,7 @@ fish or he'll just starve". So this is a check for every app, and it is a narrow
 5. The picture shows letters running into the edge and stopping there. An edge that falls between two lines slices nothing.
 6. Pulled up, the page shows nothing more. The scroll bar counts in whole screens, so on a page of one or two it can't tell a
    sliver left from a screenful. So a page that is about to fail is pulled up, read again and put back; one that goes further
-   than 88 points, or shows more rows, passes. No other page is touched.
+   than 88 points, or shows more rows, passes, and so does a sheet that grows. No other page is touched.
 
 The 44 points in rule 3 are our judgement. `feel.look()` runs the check on iOS, so an app gets it by upgrading.
 

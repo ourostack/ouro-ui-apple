@@ -1255,6 +1255,17 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(none.expect(none.savePage("Keyboard")).passed)
     }
 
+    /// A Search tab's button leaves the bar when the tab turns into its field, and the tabs after it are still saved (#620).
+    func testSavingEveryPageSavesASearchTabThatBecomesItsField() {
+        for keyboard in ["0", "1"] {
+            let (app, feel) = launch("search-tab", bug: false, ["-keyboard", keyboard])
+            let result = feel.record(feel.savePages(), name: "search-tab-\(keyboard)")
+            XCTAssertTrue(result.passed, "keyboard \(keyboard):\n\(result.text)")
+            XCTAssertEqual(result.measures["pages"], 3)
+            app.terminate()
+        }
+    }
+
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).
     func testSavingASheetLeavesItOpen() {
         let (app, feel) = launch("viewport", bug: false)

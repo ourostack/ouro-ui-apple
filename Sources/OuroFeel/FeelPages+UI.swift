@@ -19,13 +19,46 @@ extension OuroFeel {
         var findings: [FeelFinding] = []
         // By place: iOS can rename a tab's button after a tap.
         for (place, name) in tabs.enumerated() {
+            bringBackTheTabs(tabs.count)
             let tab = bar.buttons.element(boundBy: place)
             guard tab.waitForExistence(timeout: timeout) else { findings.append(.couldNotCheck("the \(name) tab went away")); continue }
             tab.tap()
-            guard tab.wait(for: \.isSelected, toEqual: true, timeout: timeout) else { findings.append(.couldNotCheck("the \(name) tab did not open")); continue }
+            guard opens(place, of: tabs.count) else { findings.append(.couldNotCheck("the \(name) tab did not open")); continue }
             findings += savePage(name).findings
         }
         return saved(tabs.count, findings)
+    }
+
+    /// Whether the tab at `place` opens after its tap: its button is selected, or it was a Search tab that turned into its
+    /// field, which takes its button and most of the others off the bar (iOS 26).
+    private func opens(_ place: Int, of count: Int) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            if app.tabBars.firstMatch.buttons.count < count {
+                if app.searchFields.firstMatch.exists { return true }
+            } else if selectedTab()?.index == place {
+                return true
+            }
+            pause(0.2)
+        } while Date() < end
+        return false
+    }
+
+    /// Brings every tab back after a Search tab turned into its field: closes the keyboard's search with the button beside
+    /// the field, then taps the one tab the others shrank into. Does nothing while all `count` are there.
+    private func bringBackTheTabs(_ count: Int) {
+        let bar = app.tabBars.firstMatch, field = app.searchFields.firstMatch
+        for _ in 0..<3 where bar.buttons.count < count {
+            if app.keyboards.firstMatch.exists, field.exists {
+                // By place, since its name is in the phone's language.
+                let row = field.frame
+                app.buttons.allElementsBoundByIndex.first { $0.frame.midX > row.maxX && abs($0.frame.midY - row.midY) < row.height / 2 }?.tap()
+            } else if bar.buttons.firstMatch.exists {
+                bar.buttons.firstMatch.tap()
+            }
+            let end = Date().addingTimeInterval(3)
+            while bar.buttons.count < count, Date() < end { pause(0.2) }
+        }
     }
 
     /// Saves the page on screen as `name`, from its top to its end, and goes back to its top. See ``savePages()``.
@@ -41,7 +74,7 @@ extension OuroFeel {
         while !atEnd, looks < 40 {
             attach(name, looks)
             looks += 1
-            drag(from: 0.75, to: 0.3)
+            drag(from: lowest(in: window), to: 0.3)
             let now = whereItSettles()
             atEnd = FeelPageScroll.isSame(now, place)
             place = now
@@ -49,6 +82,16 @@ extension OuroFeel {
         // No further than the top: one more drag down closes a sheet.
         for _ in 0..<looks where !FeelPageScroll.isSame(place, top) { drag(from: 0.3, to: 0.85); place = whereItSettles() }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
+    }
+
+    /// How far down `window` a drag up can start: above the keyboard and a search field standing on it, where it would type.
+    private func lowest(in window: XCUIElement) -> CGFloat {
+        let keyboard = app.keyboards.firstMatch, field = app.searchFields.firstMatch, height = window.frame.height
+        guard keyboard.exists, height > 0 else { return 0.75 }
+        let top = keyboard.frame.minY, above = field.exists ? field.frame.minY : top
+        // The keyboard's glass begins above the frame it reports.
+        let edge = above > height / 2 ? min(above, top - 70) : top - 70
+        return max(0.4, min(0.75, (edge - 20) / height))
     }
 
     /// Where the page is once a drag is over, leaving out what goes on moving by itself.

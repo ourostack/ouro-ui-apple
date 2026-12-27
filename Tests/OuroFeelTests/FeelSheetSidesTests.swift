@@ -37,6 +37,13 @@ import Testing
         #expect(!check(links.map { $0.offsetBy(dx: 36, dy: 0) }, in: air).passed, "56 on the left, and at most 1 on the right")
     }
 
+    /// Anyhoo's Contents has two 1-point texts for its tests in the sheet's corner, outside the 16 points it keeps on both sides.
+    @Test func aMarkerTooSmallToReadIsNotWords() {
+        let phone = CGRect(x: 0, y: 0, width: 402, height: 874), rows = [CGRect(x: 16, y: 300, width: 370, height: 44)]
+        #expect(check(rows, words: [CGRect(x: 0, y: 240, width: 1, height: 1)], in: phone).passed)
+        #expect(!check(rows, words: [CGRect(x: 0, y: 240, width: 90, height: 20)], in: phone).passed, "words you can read still count")
+    }
+
     /// A row and the button inside it start at different places, so the sheet is still judged.
     @Test func aRowWithAButtonInsideItIsJudged() {
         #expect(!check([CGRect(x: 28, y: 580, width: 334, height: 60), CGRect(x: 44, y: 588, width: 302, height: 44)]).passed)

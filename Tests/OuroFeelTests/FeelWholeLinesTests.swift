@@ -5,7 +5,6 @@ import Testing
 /// The page is Poopalz's send page on a shut iPhone Duo in shape: a scroll view above a button that stays put
 /// (ouro-ui-apple#562). Its numbers are round ones near that page's.
 @Suite struct FeelWholeLinesTests {
-    private let window = CGRect(x: 0, y: 0, width: 466, height: 678)
     private let scroll = CGRect(x: 0, y: 80, width: 466, height: 500)
     /// Letters down to the edge, and nothing past it.
     private let stops = [true, true, true, false, false, false]
@@ -14,10 +13,11 @@ import Testing
         FeelElement(key: "This sends the poo", type: "text", frame: CGRect(x: 28, y: y, width: 300, height: height), scroll: scroll)
     }
 
-    private func check(_ words: [FeelElement], rows: [CGRect] = [], scroll: CGRect? = nil, top: CGFloat = 100, ink: [Bool]? = nil) -> FeelResult {
-        let title = CGRect(x: 28, y: top, width: 200, height: 30)
-        let page = FeelOpenPage(scroll: scroll ?? self.scroll, words: words, everything: [title] + rows + words.map(\.frame))
-        return FeelWholeLines.check([page], window: window) { _ in ink ?? self.stops }
+    private func check(_ words: [FeelElement], rows: [CGRect] = [], percent: Int? = 0, screens: Int? = 2,
+                       below: [CGRect] = [CGRect(x: 20, y: 600, width: 426, height: 50)], ink: [Bool]? = nil) -> FeelResult {
+        let title = CGRect(x: 28, y: 100, width: 200, height: 30)
+        let page = FeelOpenPage(scroll: scroll, words: words, everything: [title] + rows + words.map(\.frame), percent: percent, screens: screens)
+        return FeelWholeLines.check([page], below: below) { _ in ink ?? self.stops }
     }
 
     @Test func aLastLineSlicedAboveTheButtonFails() {
@@ -42,12 +42,25 @@ import Testing
     }
 
     @Test func aPageSomebodyHasScrolledPasses() {
-        #expect(check([line(570)], top: 40).passed)
+        #expect(check([line(570)], percent: 3).passed)
+        #expect(check([line(570)], percent: nil, screens: nil).passed, "with no scroll bar, nobody can tell")
     }
 
-    /// Under a tab bar or the home indicator, words run on to the end of the screen.
-    @Test func aPageThatRunsToTheBottomOfTheScreenPasses() {
-        #expect(check([line(668)], scroll: CGRect(x: 0, y: 80, width: 466, height: 598)).passed)
+    /// Rows not made yet are nowhere on the screen, but the scroll bar counts them.
+    @Test func aPageStillToBeMadePasses() {
+        #expect(check([line(570)], screens: 3).passed)
+    }
+
+    /// A page that runs to the bottom of the screen, or of an iPad's sheet, has nothing below it.
+    @Test func aPageWithNothingBelowItPasses() {
+        #expect(check([line(570)], below: []).passed)
+        #expect(check([line(570)], below: [CGRect(x: 0, y: 540, width: 466, height: 100)]).passed, "tabs float over it")
+        #expect(check([line(570)], below: [CGRect(x: 500, y: 600, width: 100, height: 50)]).passed, "beside it, not below")
+    }
+
+    /// Only the room for the tails of g and y is past the edge.
+    @Test func lettersThatEndAtTheEdgePass() {
+        #expect(check([line(565)]).passed)
     }
 
     /// The edge of a paragraph's frame crosses, but the picture shows it falls between two of its lines.

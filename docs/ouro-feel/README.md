@@ -873,13 +873,15 @@ feel.expect(feel.look())
 Text cut by an edge is normal while somebody scrolls, and something half seen can say there is more. So it fails a page
 only when all of these hold, and passes everything else:
 
-- nobody has scrolled the page, and the keyboard is down;
-- the page stops at least 44 points above the bottom of the window, because something below it stays put;
+- nobody has scrolled the page (its scroll bar says 0%), and the keyboard is down;
+- something that stays put, such as a button, sits below the page's end;
 - at most 44 points of the page are left below that edge, too little to be worth a scroll;
 - what is cut is text on its own, not a row's or a button's;
 - the picture shows letters running into the edge and stopping there.
 
-Two pages it can't judge: one that runs on under a solid bar (`safeAreaInset`), and one inside a pager. To fix a finding, move the line out of what scrolls, or make room for it.
+It can't judge a page that runs on under a solid bar (`safeAreaInset`), one that hides its scroll bar, one inside another
+scroll view, or a web page. It also passes a last line so large that more than 44 points of it are left. To fix a finding,
+move the line out of what scrolls, or make room for it.
 
 From Poopalz, 2026-12-27 ([#562](https://github.com/ourostack/ouro-ui-apple/issues/562);
 [decision](../decisions/2026-12-27-a-page-opens-on-whole-lines.md)). The fixture's `opens` page slices its last line in its

@@ -113,6 +113,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/check-provenance.py
+      - name: Every component claim has a Swift test
+        run: python3 -I scripts/check-claims.py
       - name: One changed byte fails the check
         run: |
           set -u

@@ -22,7 +22,7 @@ import time
 SHIPPED = ["Package.swift", "Sources", "Plugins", "Templates", "scripts", ".github/actions", ".github/workflows/duo-tour.yml",
            ".github/workflows/feel-phones.yml", ".github/workflows/two-phones.yml", ".github/workflows/xray-app.yml"]
 # Scripts only this repository runs.
-OWN = re.compile(r"^scripts/(test-|next-release\.py$|release-gate\.sh$|last-finished-main\.sh$|ios27-claims\.sh$|check-provenance\.py$)")
+OWN = re.compile(r"^scripts/(test-|next-release\.py$|release-gate\.sh$|last-finished-main\.sh$|ios27-claims\.sh$|check-provenance\.py$|check-claims\.py$)")
 # How long merged work may wait before an issue says so. A judgment: main's run and the claims take 2 to 6 hours when Macs are short.
 OVERDUE_HOURS = 12
 # How often the claims may fail on one commit before only a start by hand tries it again: they hold a scarce Mac for up to 95 minutes.

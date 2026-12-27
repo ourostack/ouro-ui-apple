@@ -44,7 +44,8 @@ extension OuroFeel {
     }
 
     /// Words are for people (the content is the canvas): no text on screen is an error by its own name
-    /// (`CancellationError`), a bridged error's domain and code, an optional printed whole or an object's address.
+    /// (`CancellationError`), a bridged error's domain and code, an optional printed whole, an object's address or a placeholder
+    /// nothing filled in (`%@`). Nor is a link's address, as in `Text("[Privacy](\(url))")`, where a tap does nothing.
     /// Run it where an app can fail: with the network off, on a canceled load, after a refused sign-in.
     ///
     /// Name in `ignoring`, by identifier or label, text people wrote themselves, such as a chat about code.
@@ -59,7 +60,7 @@ extension OuroFeel {
 
     private func wordsAreForPeople(onPanel panel: String?, ignoring: [String]) -> FeelResult {
         let read = words(on: panel, ignoring: Set(ignoring))
-        var result = FeelWords.check(read.labels)
+        var result = FeelWords.check(read.labels, links: read.links)
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen")) }
         result.environment = environment
         return result
@@ -68,10 +69,10 @@ extension OuroFeel {
     /// Where the system places the words.
     static let systemPlaced: Set<XCUIElement.ElementType> = [.navigationBar, .tabBar, .toolbar, .statusBar, .keyboard, .menu, .menuBar, .touchBar]
 
-    func words(on panel: String? = nil, ignoring: Set<String>) -> (window: CGRect, words: [FeelElement], labels: [String], found: Bool) {
-        guard let root = readScreen() else { return (.zero, [], [], false) }
+    func words(on panel: String? = nil, ignoring: Set<String>) -> (window: CGRect, words: [FeelElement], labels: [String], links: [(label: String, address: String)], found: Bool) {
+        guard let root = readScreen() else { return (.zero, [], [], [], false) }
         let window = Self.mainWindow(root)
-        var found: [FeelElement] = [], labels: [String] = []
+        var found: [FeelElement] = [], labels: [String] = [], links: [(label: String, address: String)] = []
         func walk(_ node: any XCUIElementSnapshot, across: Bool, list: CGRect? = nil, web: Bool = false) {
             let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             if Self.systemPlaced.contains(type) || ignoring.contains(identifier) || ignoring.contains(label) { return }
@@ -79,16 +80,17 @@ extension OuroFeel {
                 found.append(FeelElement(key: Self.key(node), type: web ? FeelMargins.webText : "text", frame: frame, scroll: list, scrollsHorizontally: across))
                 labels.append(label)
             }
+            if type == .link { links.append((label, identifier)) }
             let scrolls = Self.scrollTypes.contains(type), inner = scrolls ? Self.sideways(node) : across
             for child in node.children { walk(child, across: inner, list: scrolls && !inner ? frame : list, web: web || type == .webView) }
         }
         if let panel {
-            guard let on = Self.named(panel, in: root) else { return (window, [], [], false) }
+            guard let on = Self.named(panel, in: root) else { return (window, [], [], [], false) }
             walk(on, across: false)
         } else {
             walk(root, across: false)
         }
-        return (window, found, labels, true)
+        return (window, found, labels, links, true)
     }
 }
 #endif

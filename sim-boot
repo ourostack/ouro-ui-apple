@@ -27,6 +27,9 @@ what a start costs. Each run says how many are off. The default list is quiet-si
 something that needs one, pass a labels file without it, or /dev/null to have them all on. A simulator keeps the list
 sim-boot last started it with, however it is started later. That list replaces anything set with `launchctl disable`.
 
+Keep one simulator and use it again. A new one's first start costs about 4 to 9 times as much as a later one, even with
+those services off (GitHub's Macs, iOS 26.5, 2026-12-27).
+
 Log: ~/.local/state/ouro-team/sim-boot.log gets a line before each boot and one for each outcome, with the folder it ran
 from, so a simulator left up can be traced to its lane.
 Exit codes: the command's own, or 0 ready; 1 failed; 64 usage.
@@ -63,6 +66,19 @@ def load15():
         return out("sysctl", "-n", "vm.loadavg").stdout.split()[3]
     except (OSError, IndexError):
         return "unknown"
+
+
+def load_now():
+    """The 1-min load, or 0 if it can't be read. Some languages write it with a comma."""
+    try:
+        return float(out("sysctl", "-n", "vm.loadavg", limit=10).stdout.split()[1].replace(",", "."))
+    except (IndexError, ValueError):
+        return 0
+
+
+def builds():
+    listed = out("ps", "-axo", "comm=", limit=10)
+    return "unknown" if listed.returncode else sum(os.path.basename(c.strip()) == "xcodebuild" for c in listed.stdout.splitlines())
 
 
 def note(outcome):
@@ -252,7 +268,7 @@ def finish(name, job_group, session):
         try:
             detach(KEEPER, name, str(keep), "unknown" if session is None else session)
             record("kept-up")
-            say(f"stays up for your next run. It shuts down by itself after {keep / 60:g} min unused, "
+            say(f"stays up for your next run. Keep using this one: a new one's first start costs several times as much. It shuts down by itself after {keep / 60:g} min unused, "
                 f"or now with: xcrun simctl shutdown {udid}")
             return
         except OSError as error:
@@ -302,13 +318,17 @@ def main(args):
     up = [f"; {n} ({u})" for u, (n, on) in known.items() if on]
     free = re.findall(r"\d+%", out("memory_pressure").stdout)
     say(f"before booting: 15-min load {load15()} on {os.cpu_count()} processors, {free[-1] if free else 'unknown'} memory free, "
-        f"{len(up)} simulators up" + "".join(up))
+        f"{builds()} xcodebuild running, {len(up)} simulators up" + "".join(up))
+    times = load_now() / os.cpu_count()
+    if times >= 4 and not was_up:
+        say(f"this Mac is overloaded right now: its 1-min load is about {times:.0f} times its processors, and starting a simulator adds more. "
+            "Next time, see if GitHub's machines can run this instead. It's your call, and nothing stops you")
 
-    booted, child, own_group, ready, session, wanted = False, None, True, False, None, None
+    booted, child, own_group, ready, session = False, None, True, False, None
     mark_used()
+    wanted = services_in(labels)
     try:
         if not was_up:
-            wanted = services_in(labels)
             if wanted is None:
                 say(f"can't read {labels}, so its services stay as they are")
             try:
@@ -334,11 +354,13 @@ def main(args):
         if not booted and labels != LABELS:
             say(f"{labels} doesn't count, as this run didn't start it")
         off = switched_off()
-        wrong = set(off).symmetric_difference(wanted) if booted and off is not None and wanted is not None else ()
+        wrong = set()
+        if off is not None and wanted is not None:
+            wrong = set(off) - set(wanted) | (set(wanted) - set(off) if booted else set())  # a run that joined: what it may miss
         if off is None:
             say("can't tell which services are off in it")
         elif wrong:
-            say(f"{len(off)} services are off in it, and {len(wrong)} aren't as {labels} says: {' '.join(sorted(wrong))}")
+            say(f"{len(off)} services are off in it, and not as {labels} says: {' '.join(sorted(wrong))}")
         elif off:
             say(f"{len(off)} services your tests shouldn't need are off in it: {' '.join(off[:3])}{' ...' if len(off) > 3 else ''}. "
                 f"All of them: xcrun simctl spawn {udid} launchctl print-disabled system. "

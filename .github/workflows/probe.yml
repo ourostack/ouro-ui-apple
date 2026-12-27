@@ -1,7 +1,7 @@
 name: Probe simulator start cost
 on:
   push:
-    branches: [probe/quiet-simulators]
+    branches: [probe/quieter-simulators]
 permissions:
   contents: read
 jobs:
@@ -9,6 +9,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 60
     continue-on-error: true
+    strategy:
+      matrix:
+        n: [0, 1, 2]
+    env:
+      FLIP: ${{ matrix.n }}
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -20,7 +25,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: result
+          name: result-${{ matrix.n }}
           path: |
             result.md
             probe.log

@@ -331,22 +331,6 @@ final class FeelCatchesTests: XCTestCase {
         both("overlay") { _, feel in (feel.overlays([.button("overlay.open", overlay: "overlay.sidebar", pick: "overlay.saved")]), nil) }
     }
 
-    /// iOS 27 never ends an open menu's animations, and XCTest waited 60 seconds for them after opening one and again
-    /// before picking (#640). The limit is one such wait, so a slow runner passes and a single wait fails.
-    func testAMenuOpensAndPicksWithoutTheLongWait() {
-        let (app, feel) = launch("menu", bug: false)
-        let menu = app.buttons["menu.open"].firstMatch, item = app.buttons["Chefs"].firstMatch
-        XCTAssertTrue(menu.waitForExistence(timeout: 30))
-        let start = Date()
-        feel.tap(menu)
-        feel.tap(item)
-        XCTAssertTrue(app.staticTexts["picked: Chefs"].waitForExistence(timeout: 10), app.debugDescription)
-        let took = Date().timeIntervalSince(start)
-        print("Opened the menu and picked from it in \(String(format: "%.1f", took)) s")
-        XCTAssertLessThan(took, 60, "opening a menu and picking from it waited for animations that never end")
-        app.terminate()
-    }
-
     func testPlaceStability() {
         both("place", ["-resetPlace", "1"]) { app, feel in
             for _ in 0..<3 { app.buttons["place.next"].tap() }

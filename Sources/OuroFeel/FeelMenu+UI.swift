@@ -22,15 +22,23 @@ extension OuroFeel {
         tapOnceStill({ (try? element.snapshot()).map { [$0.frame] } }) { element.tap() }
     }
 
-    /// Runs `tap`, without the wait for animations, once two reads in a row give the same `frames`, or after two seconds.
+    /// How long an overlay has to go away after a tap made without the wait for animations: its exit is part of it.
+    var leaving: TimeInterval { timeout * 2 }
+
+    /// Runs `tap`, without the wait for animations, once `frames` hold still.
     func tapOnceStill(_ frames: () -> [CGRect]?, _ tap: () -> Void) {
+        onceStill(frames)
+        withoutAnimationWait(tap)
+    }
+
+    /// Returns once two reads in a row give the same `frames`, or after two seconds.
+    func onceStill(_ frames: () -> [CGRect]?) {
         var last = frames()
         wait(2) {
             let now = frames()
             defer { last = now }
             return now == last
         }
-        withoutAnimationWait(tap)
     }
 
     /// XCTest still waits for the app's main thread to be free. The switch isn't in XCTest's headers, so where a later

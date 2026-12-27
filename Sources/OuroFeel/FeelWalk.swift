@@ -629,15 +629,14 @@ extension OuroFeel {
         var outsideDismisses: Bool?
         if let p = outside {
             tapOnceStill(p)
-            // The walk's own timeout for a dismissal or a return: on a slow runner a popover's exit can outlast 3 s,
-            // and a slow dismissal is still a dismissal (#48).
-            outsideDismisses = wait(timeout) { !showing() }
+            // On a slow runner a popover's exit can outlast 3 s, and a slow dismissal is still a dismissal (#48).
+            outsideDismisses = wait(leaving) { !showing() }
             // A loaded runner can drop one synthesized tap (seen in CI on a sort menu that closed on the next run). One
             // more, somewhere else outside it, tells a dropped tap from an overlay that ignores taps outside; an
             // overlay that never closes fails as before.
             if outsideDismisses == false, let again = free(of: controls, besides: p) {
                 tapOnceStill(again)
-                outsideDismisses = wait(timeout) { !showing() }
+                outsideDismisses = wait(leaving) { !showing() }
             }
             // A tap that went through the overlay to the screen behind (a row it opened) is no dismissal: the screen
             // it left is mostly gone, and stays gone. Say so, and let the walk recover.
@@ -687,7 +686,7 @@ extension OuroFeel {
         // destructive has nothing to pick either, and the report says so rather than passing it quietly.
         guard let item = pickable(appeared) ?? pickable(appeared, orBack: true) else {
             // Leave it closed, as a person would, so the walk carries on without a relaunch.
-            if let p = outside, showing() { tapOnceStill(p); _ = wait(timeout) { !showing() } }
+            if let p = outside, showing() { tapOnceStill(p); _ = wait(leaving) { !showing() } }
             return FeelOverlayTrial(name: name, appeared: true, outsideDismisses: outsideDismisses,
                                     noPickBecause: parts.isEmpty ? "nothing in it is safe to pick (each item is disabled or reads as destructive)"
                                         : "it holds only a stepper or slider, which it stays open to adjust")
@@ -696,7 +695,7 @@ extension OuroFeel {
         do {
             let f = item.value.frame
             tapOnceStill(CGPoint(x: f.midX, y: f.midY))
-            pickDismisses = wait(timeout) { !showing() }
+            pickDismisses = wait(leaving) { !showing() }
             if pickDismisses == false {
                 let now = elements()
                 let new = now.filter { appeared[$0.key] == nil && before[$0.key] == nil }
@@ -708,7 +707,7 @@ extension OuroFeel {
                 let submenu = new.filter { !$0.value.frame.intersects(f) && $0.value.frame.intersects(reach) }
                 if opened, let inner = pickable(submenu) {
                     tapOnceStill(CGPoint(x: inner.value.frame.midX, y: inner.value.frame.midY))
-                    pickDismisses = wait(timeout) { !showing() }
+                    pickDismisses = wait(leaving) { !showing() }
                 }
             }
         }
@@ -882,6 +881,8 @@ extension OuroFeel {
                     // A menu or popover: it must go away with a tap outside and once an item is picked.
                     let trial = checkOverlay(label, appeared: appeared, around: before, behind: behind) { tap(target) }
                     walk.overlays.append(trial)
+                    // Its last tap didn't wait for what the pick opened.
+                    landed()
                     if elements().keys.contains(where: { appeared[$0] != nil }) {
                         guard recover(entry, path, because: "after \(label), whose overlay stayed open", &walk) else { return }
                     }
@@ -1015,6 +1016,7 @@ extension OuroFeel {
                 trials.append(FeelOverlayTrial(name: overlay.name, appeared: false))
                 continue
             }
+            onceStill { (try? element(overlay.overlay).snapshot()).map { [$0.frame] } }
             let frame = element(overlay.overlay).frame, w = windowFrame
             let outside = [CGPoint(x: w.maxX - 20, y: w.midY), CGPoint(x: w.minX + 20, y: w.midY),
                            CGPoint(x: w.midX, y: w.maxY - 60), CGPoint(x: w.midX, y: w.minY + 80)]
@@ -1022,7 +1024,7 @@ extension OuroFeel {
             var outsideDismisses: Bool?
             if let p = outside {
                 tapOnceStill(p)
-                outsideDismisses = wait(timeout) { !shown() }
+                outsideDismisses = wait(leaving) { !shown() }
             }
             var pickDismisses: Bool?
             if let pick = overlay.pick {
@@ -1032,7 +1034,7 @@ extension OuroFeel {
                     let item = element(pick)
                     if item.waitForExistence(timeout: timeout) {
                         tap(item)
-                        pickDismisses = wait(timeout) { !shown() }
+                        pickDismisses = wait(leaving) { !shown() }
                     } else {
                         pickDismisses = false
                     }

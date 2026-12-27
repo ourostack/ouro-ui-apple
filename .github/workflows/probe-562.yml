@@ -9,7 +9,7 @@ jobs:
     with:
       name: Reported page
       app-repo: ourostack/poopalz
-      app-ref: 1b1a32a
+      app-ref: 1b1a32a7ab332aab96b66bbae6bf50040d8449c3
       project: Poopalz.xcodeproj
       scheme: Poopalz
       only-testing: PoopalzUITests/Probe562
@@ -23,7 +23,7 @@ jobs:
     with:
       name: Poopalz now
       app-repo: ourostack/poopalz
-      app-ref: 2db5819
+      app-ref: 2db581988f86bdd73b4b4b90dc27a2e5377ee9a5
       project: Poopalz.xcodeproj
       scheme: Poopalz
       only-testing: PoopalzUITests/Probe562 PoopalzUITests/FeelUITests/testEveryScreenReadsWell PoopalzUITests/FeelUITests/testFullHeightSheetsReadWell PoopalzUITests/FeelUITests/testFirstRunReadsWell

@@ -66,34 +66,33 @@ final class GrabLook: Base {
     }
 }
 
-/// #549. Each case says what every check answers.
-final class ReadLook: Base {
-    func checks(_ what: String, _ feel: OuroFeel) {
-        let began = Date()
-        tell("read \(what) targets", feel.targetsBigEnough()); tell("read \(what) window", feel.insideWindow())
-        tell("read \(what) chrome", feel.clearOfChrome()); tell("read \(what) sheet", feel.sheetSitsEven())
-        say("read \(what) took \(Int(Date().timeIntervalSince(began))) s")
+/// #549, through `record` and `look()`, as an app's own tests call it: that is where v1.22.0 says why a read failed.
+final class ReadAgain: Base {
+    func judge(_ what: String, _ feel: OuroFeel) {
+        let began = Date(); let r = feel.record(feel.targetsBigEnough(), name: what)
+        tell("again \(what)", r); say("again \(what) took \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
     }
-    func testA_fine() { let app = open("buttons"); checks("fine", OuroFeel(app)) }
-    /// The app has gone, so nothing can be read.
-    func testB_gone() { let app = open("buttons"), feel = OuroFeel(app); app.terminate(); checks("gone", feel) }
-    /// The app is gone at the first read and back soon after.
+    func testA_fine() { judge("fine", OuroFeel(open("buttons"))) }
+    func testB_gone() {
+        let app = open("buttons"), feel = OuroFeel(app); app.terminate(); judge("gone", feel)
+        for r in feel.look() { tell("again gone look", r) }
+    }
     func testC_backSoon() {
-        for wait in ["0.5", "2", "5"] {
-            let app = open("buttons"), feel = OuroFeel(app); app.terminate(); host("relaunch \(wait)")
-            tell("read back after \(wait) s targets", feel.targetsBigEnough()); sleep(6)
+        for go in 1...6 {
+            let app = open("buttons"), feel = OuroFeel(app); app.terminate(); host("relaunch 0")
+            usleep(useconds_t(go * 150_000)); judge("back go \(go)", feel); sleep(4); judge("back go \(go) later", feel)
         }
     }
-    /// The app itself hangs: always its fault.
-    func testD_hangs() {
-        let app = open("buttons", ["-hold", "36"]), feel = OuroFeel(app)
-        any(app, "hold").tap(); sleep(3); let began = Date()
-        tell("read hang targets", feel.targetsBigEnough()); say("read hang took \(Int(Date().timeIntervalSince(began))) s"); sleep(5)
+    /// The Mac stops the whole app, so no read is answered until it goes on.
+    func testD_stopped() {
+        for wait in [75, 150] {
+            let app = open("buttons"), feel = OuroFeel(app); host("stop \(wait)"); sleep(2); judge("stopped \(wait) s", feel)
+            sleep(UInt32(wait)); judge("stopped \(wait) s later", feel)
+        }
     }
-    /// The Mac stops the whole app for 36 s, then lets it go on.
-    func testE_stopped() {
-        let app = open("buttons"), feel = OuroFeel(app); host("stop 36"); sleep(2); let began = Date()
-        tell("read stopped targets", feel.targetsBigEnough()); say("read stopped took \(Int(Date().timeIntervalSince(began))) s"); sleep(5)
+    /// The app's own main thread is held.
+    func testE_hangs() {
+        let app = open("buttons", ["-hold", "90"]), feel = OuroFeel(app); any(app, "hold").tap(); sleep(3); judge("hang 90 s", feel)
     }
 }
 

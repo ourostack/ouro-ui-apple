@@ -9,11 +9,16 @@ public struct FeelOpenPage: Codable, Equatable, Sendable {
     public var words: [FeelElement]
     /// Where everything on the page is, rows, controls and pictures too, whether or not it shows.
     public var everything: [CGRect]
+    /// How far down it is scrolled, in percent, and how many screens long it is, as its scroll bar tells VoiceOver. Nil
+    /// when it shows no scroll bar, and then nobody can tell whether it was scrolled.
+    public var percent: Int?, screens: Int?
 
-    public init(scroll: CGRect, words: [FeelElement], everything: [CGRect]) {
+    public init(scroll: CGRect, words: [FeelElement], everything: [CGRect], percent: Int?, screens: Int?) {
         self.scroll = scroll
         self.words = words
         self.everything = everything
+        self.percent = percent
+        self.screens = screens
     }
 }
 
@@ -22,22 +27,25 @@ public struct FeelOpenPage: Codable, Equatable, Sendable {
 ///
 /// From Poopalz's send page on a shut iPhone Duo (2026-12-27, ouro-ui-apple#562): of its last line, only the tops of the
 /// letters showed above the button. Text cut by an edge is normal while somebody scrolls, and something half seen can say
-/// there is more, so this judges only a page nobody has scrolled, whose scroll view ends above something that stays put,
-/// with too little left over to be worth a scroll. Everything else passes.
+/// there is more, so this judges only a page nobody has scrolled, that ends above something that stays put, with too
+/// little left over to be worth a scroll. Everything else passes.
 public enum FeelWholeLines {
-    /// The most that can be left over, in points: Apple's smallest control. A page with more than a row left below has
-    /// something to scroll to, so what is cut there is a hint.
+    /// The most that can be left over, in points: iOS's default size for a control. A page with more than a row left below
+    /// has something to scroll to, so what is cut there is a hint.
     public static let leftOver: CGFloat = 44
-    /// How far above the window's bottom a scroll view ends when something stays put below it.
-    static let below: CGFloat = 44
+    /// How much of a line's frame must be past the edge. Below the letters a frame keeps room for the tails of g and y, so
+    /// an edge that leaves less than this past it can have cut nothing.
+    static let past: CGFloat = 6
 
-    /// The words an edge may slice, by where things are. Whether it does is for the picture to say.
-    public static func cut(_ page: FeelOpenPage, window: CGRect) -> [FeelElement] {
+    /// The words an edge may slice, by where things are. Whether it does is for the picture to say. `below` is what stays
+    /// put on the screen, on no page that scrolls.
+    public static func cut(_ page: FeelOpenPage, below: [CGRect]) -> [FeelElement] {
         let edge = page.scroll.maxY
-        guard edge <= window.maxY - below, edge > window.minY,
-              let top = page.everything.map(\.minY).min(), top >= page.scroll.minY - 2,
-              let end = page.everything.map(\.maxY).max(), end <= edge + leftOver else { return [] }
-        return page.words.filter { $0.frame.minY < edge - 2 && $0.frame.maxY > edge + 2 }
+        // The scroll bar counts the rows that haven't been made yet, which `everything` can't.
+        guard page.percent == 0, let screens = page.screens, screens <= 2,
+              let end = page.everything.map(\.maxY).max(), end <= edge + leftOver,
+              below.contains(where: { $0.minY >= edge - 2 && $0.minX < page.scroll.maxX && $0.maxX > page.scroll.minX }) else { return [] }
+        return page.words.filter { $0.frame.minY < edge - 2 && $0.frame.maxY > edge + past }
     }
 
     /// The three points above `edge` and the three below it, where a sliced letter stops dead.
@@ -52,11 +60,11 @@ public enum FeelWholeLines {
     }
 
     /// `ink` reads the picture down a strip of the screen, one answer a point: whether anything is drawn there.
-    public static func check(_ pages: [FeelOpenPage], window: CGRect, ink: (CGRect) -> [Bool]) -> FeelResult {
+    public static func check(_ pages: [FeelOpenPage], below: [CGRect], ink: (CGRect) -> [Bool]) -> FeelResult {
         var findings: [FeelFinding] = [], judged = 0
         for page in pages {
             let edge = page.scroll.maxY
-            for words in cut(page, window: window) {
+            for words in cut(page, below: below) {
                 judged += 1
                 switch sliced(ink(strip(words, edge: edge))) {
                 case true?:

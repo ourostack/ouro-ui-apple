@@ -19,17 +19,21 @@ fish or he'll just starve". So this is a check for every app, and it is a narrow
 
 `feel.opensOnWholeLines()` fails a page only when all of these hold:
 
-1. Nobody has scrolled it, and the keyboard is down.
-2. It stops at least 44 points above the bottom of the window, because something below it stays put.
-3. At most 44 points of it are left below that edge. That is [Apple's default control size](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobility):
+1. Nobody has scrolled it, and the keyboard is down. iOS's scroll bar tells VoiceOver how far down a page is and how many
+   screens long, and XCUITest reads it. The length counts rows that haven't been made yet, so a list longer than two
+   screens is never judged as nearly fitting.
+2. Something that stays put, such as a button, sits below the page's end. A page that runs to the bottom of the screen, or
+   of an iPad's sheet, is cut where every page is.
+3. At most 44 points of it are left below that edge. That is [iOS's default control size](https://developer.apple.com/design/human-interface-guidelines/accessibility#Mobility):
    with less than a row left, a hint to scroll leads nowhere, and the page was meant to fit. With more, a cut line is a hint.
 4. What is cut is text on its own, not a row's or a button's words.
 5. The picture shows letters running into the edge and stopping there. An edge that falls between two lines slices nothing.
 
-The 44 points in rules 2 and 3 are our judgement. `feel.look()` runs the check on iOS, so an app gets it by upgrading.
+The 44 points in rule 3 are our judgement. `feel.look()` runs the check on iOS, so an app gets it by upgrading.
 
-**What it can't judge:** a page that runs on under a solid bar (SwiftUI's `safeAreaInset`), because its scroll view reaches the
-bottom of the screen; and a page inside a pager. Those pass.
+**What it can't judge:** a page that runs on under a solid bar (SwiftUI's `safeAreaInset`), because its scroll view reaches
+the bottom of the screen; a page that hides its scroll bar; a page inside another scroll view; a web page; and a last line
+so large that more than 44 points of it are left. Those pass.
 
 ## Prior art
 

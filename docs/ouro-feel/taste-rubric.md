@@ -12,6 +12,9 @@ the review which device or simulator you used, cold or warm, and which observati
       would. The rule is core's
       [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md).
 
+- [ ] A page stays until the person closes it. Picking an answer never closes it, however sure you are that it was the last
+      one. Ari, 2026-12-26: "clicked my thing on the scale and whole thing got dismissed!"
+
 - [ ] You can say the one thing somebody new comes to this screen for, and it is the first thing they see. Ari, 2026-12-25:
       "restraint is important, this is meant to be an app folks can grok immediately." For everything else on it, ask:
       **what would somebody new lose if this weren't here?** If the answer is nothing, or nothing yet, leave it out or put it

@@ -238,6 +238,7 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
             let p = OuroMessagePalette(style: style)
             #expect(ratio(p.userLabel, p.userFill) >= text(style), "\(name) the user's words")
             #expect(ratio(p.jumpLabel, p.jumpFill) >= text(style), "\(name) jump to latest")
+            #expect(ratio(p.ring, p.surface) >= graphic(style), "\(name) focus ring")
             #expect(ratio(p.body, p.surface) >= text(style), "\(name) reply")
             #expect(ratio(p.meta, p.surface) >= text(style), "\(name) time")
             #expect(ratio(p.system, p.surface) >= text(style), "\(name) system note")

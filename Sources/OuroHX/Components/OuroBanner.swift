@@ -165,6 +165,7 @@ public struct OuroBanner<Action: View>: View {
         .overlay {
             RoundedRectangle(cornerRadius: OuroBannerMetrics.cornerRadius, style: .continuous)
                 .strokeBorder(Color(p.border), lineWidth: contrast == .increased ? 2 : 1)
+                .allowsHitTesting(false)
         }
         .accessibilityElement(children: .contain)
         // Shown and hidden in place: its height, scale and opacity are animated values, so a banner hidden and shown

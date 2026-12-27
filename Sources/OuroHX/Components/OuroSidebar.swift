@@ -247,7 +247,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
                         .padding(.vertical, 8)
                 }
             }
-            .contentShape(RoundedRectangle(cornerRadius: theme.radius(.md), style: .continuous))
+            .contentShape(Rectangle()) // not the outline (#606)
         }
         .buttonStyle(.ouroPress)
         .disabled(item.disabled)

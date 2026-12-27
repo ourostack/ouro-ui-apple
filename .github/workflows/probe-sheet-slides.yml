@@ -1,11 +1,11 @@
 name: "Probe: film a full-height sheet sliding on a shut Duo (throwaway)"
 on:
   push:
-    branches: [probe/sheet-slides-film]
+    branches: [probe/sheet-keyboard-film]
 permissions: { contents: read }
 jobs:
   duo:
-    strategy: { fail-fast: false, matrix: { build: [reviewed-1, reviewed-2] } }
+    strategy: { fail-fast: false, matrix: { build: [keyboard] } }
     uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
     with:
       name: Sheet slides ${{ matrix.build }}

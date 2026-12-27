@@ -46,7 +46,7 @@ import Testing
     func wrappedWordsStayInsideTheCorners(variant: OuroButtonVariant, shape: OuroButtonShape) throws {
         for size in OuroButtonSize.allCases {
             func drawn(words: Double) throws -> NSBitmapImageRep {
-                let button = Button {} label: { Text("HHHHHHHHHH pppppppppp HHHHHHHHHH yyyyyyyyyy").opacity(words) }
+                let button = Button {} label: { Text("HHHHHHHHHH pppppppppp HHHHHHHHHH yyyyyyyyyy HHHHHHHHHH pppppppppp HHHHHHHHHH yyyyyyyyyy").opacity(words) }
                     .buttonStyle(.ouro(variant, size: size, shape: shape)).disabled(true)
                     .frame(width: 112 + 2 * size.horizontalPadding(for: variant)).fixedSize(horizontal: false, vertical: true)
                     .padding(20).background(Color.white).ouroTheme(.cookbook).environment(\.colorScheme, .light)
@@ -59,7 +59,8 @@ import Testing
                 return max(abs(a.redComponent - b.redComponent), abs(a.greenComponent - b.greenComponent), abs(a.blueComponent - b.blueComponent))
             }
             let chip = try drawn(words: 0), both = try drawn(words: 1)
-            #expect(chip.pixelsHigh > 2 * (40 + 60), "\(variant) \(shape) \(size): the words did not wrap")
+            // Tall enough that half the height would cut the words at every size: over 99 points on a large button.
+            #expect(chip.pixelsHigh > 2 * (40 + 99), "\(variant) \(shape) \(size): the words did not wrap")
             let page = chip.colorAt(x: 0, y: 0)
             var inked = 0, outside = 0
             for y in 0..<both.pixelsHigh {

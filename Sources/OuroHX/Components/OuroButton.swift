@@ -178,7 +178,8 @@ public enum OuroButtonMetrics {
     public static func controlCorner(theme: OuroTheme, height: Double) -> Double { min(theme.controlCorner, height / 2) }
 
     /// A pill's end radius for a button `height` points tall: half of it, a capsule, at every text size, up to 44
-    /// points, so a label wrapped onto several lines becomes a rounded rectangle rather than an oval.
+    /// points, so a label wrapped onto several lines becomes a rounded rectangle rather than an oval. A small or plain
+    /// button has less room beside its words, so its ends stop sooner once they wrap (`WordsRoom`).
     public static func pillRadius(height: CGFloat) -> CGFloat { min(height / 2, 44) }
 
     /// The room above and below a button's words.
@@ -658,7 +659,7 @@ extension EnvironmentValues {
 struct WordsRoom {
     /// The room at each side of the words.
     var beside: CGFloat
-    /// The tallest a button of one line is.
+    /// The tallest a button of one line is, in Ouro's own fonts: a label that sets its own font is judged by its height too.
     var oneLine: CGFloat
 
     func corner(_ radius: CGFloat, height: CGFloat) -> CGFloat {

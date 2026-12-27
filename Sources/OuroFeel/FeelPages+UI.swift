@@ -14,9 +14,10 @@ extension OuroFeel {
     public func savePages() -> FeelResult {
         Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
-        // One button, not selected, is what the tabs shrink into while a Search tab is open, so the others would go unsaved.
-        if bar.waitForExistence(timeout: timeout), bar.buttons.count == 1, selectedTab() == nil {
-            bringBackTheTabs(2)
+        // Tabs shrink into one, with Search beside it if there is one, as a page scrolls or while a Search tab is open, and the
+        // others would go unsaved. A tap on it brings them back, and does no harm in an app with two tabs.
+        if bar.waitForExistence(timeout: timeout), bar.buttons.count <= 2 {
+            if let open = selectedTab() { bar.buttons.element(boundBy: open.index).tap() } else { bringBackTheTabs(2) }
             _ = settled { bar.buttons.allElementsBoundByIndex.map(\.label).joined(separator: "\n") }
         }
         let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []

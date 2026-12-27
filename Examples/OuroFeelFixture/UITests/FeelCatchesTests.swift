@@ -1294,6 +1294,10 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertEqual(feel.expect(feel.savePages()).measures["pages"], 3)
         app.tabBars.buttons["Long"].tap()
         XCTAssertTrue(app.staticTexts["Long 1, read to the end"].waitForExistence(timeout: 5), "it read the long page to its end")
+        app.swipeUp()
+        expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: app.tabBars.buttons)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(feel.expect(feel.savePages()).measures["pages"], 3, "it counted the tabs while they were shrunk")
     }
 
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).

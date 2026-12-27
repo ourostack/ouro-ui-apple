@@ -7,7 +7,17 @@ public typealias A2UIImageLoader = @MainActor @Sendable (URL) -> Image?
 
 extension EnvironmentValues {
     /// The image loader ``A2UISurface`` uses; nil uses `AsyncImage`.
-    @Entry public var a2uiImageLoader: A2UIImageLoader? = nil
+    public var a2uiImageLoader: A2UIImageLoader? {
+        get { a2uiStoredImageLoader.load }
+        set { a2uiStoredImageLoader = A2UIStoredImageLoader(load: newValue) }
+    }
+    @Entry fileprivate var a2uiStoredImageLoader = A2UIStoredImageLoader(load: nil)
+}
+
+/// A closure kept as an environment value by itself is wrapped anew each time SwiftUI reads it, so it always looked
+/// changed, and every view that reads it was built again whatever changed around it (#598). In a struct it is kept as it is.
+private struct A2UIStoredImageLoader: Sendable {
+    let load: A2UIImageLoader?
 }
 
 /// A resolved A2UI surface drawn with Ouro HX: web's `a2ui-surface`. It is the A2UI entry point to

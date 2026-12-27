@@ -64,10 +64,38 @@ public struct OuroHXStyle: Sendable {
 
 extension EnvironmentValues {
     /// The Ouro HX theme in effect. Set it with `.ouroTheme(_:)`.
-    @Entry public var ouroTheme: OuroTheme = OuroTokens.theme(OuroTokens.defaultTheme)
+    public var ouroTheme: OuroTheme {
+        get { ouroStoredTheme.theme }
+        set { ouroStoredTheme = OuroStoredTheme(newValue) }
+    }
+    @Entry var ouroStoredTheme = OuroStoredTheme(OuroTokens.theme(OuroTokens.defaultTheme))
     /// The theme's colours for the current colour scheme and contrast. Set by `.ouroTheme(_:)`; without it, Pearl's
     /// light colours whatever the scheme, so theme the root.
     @Entry public var ouroColors: OuroColors = OuroTokens.theme(OuroTokens.defaultTheme).light
+}
+
+/// A theme as the environment keeps it: the same fields, each in whole words. `OuroTheme` has unused bytes after its name
+/// and its control radius, so SwiftUI could call a theme changed when it wasn't, and rebuild what reads it (#598).
+struct OuroStoredTheme: Sendable {
+    private static let names = OuroThemeName.allCases
+    private let name: Int
+    private let light, dark: OuroColors
+    private let radius, controlRadius: Double
+    private let hasControlRadius: Int
+    private let extras: OuroThemeExtras
+    private let heading: [String]
+
+    init(_ theme: OuroTheme) {
+        name = Self.names.firstIndex(of: theme.name)!
+        (light, dark, radius) = (theme.light, theme.dark, theme.radius)
+        (controlRadius, hasControlRadius) = (theme.controlRadius ?? 0, theme.controlRadius == nil ? 0 : 1)
+        (extras, heading) = (theme.extras, theme.heading)
+    }
+
+    var theme: OuroTheme {
+        OuroTheme(name: Self.names[name], light: light, dark: dark, radius: radius, extras: extras, heading: heading,
+                  controlRadius: hasControlRadius == 1 ? controlRadius : nil)
+    }
 }
 
 private struct OuroThemeModifier: ViewModifier {

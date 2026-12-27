@@ -18,12 +18,12 @@ jobs:
       runner: xcode-27
       prepare: |
         curl -fsSL "https://raw.githubusercontent.com/ourostack/ouro-ui-apple/probe/562-whole-lines/probe562.sh" | bash
-  now:
+  fixed:
     uses: ./.github/workflows/feel-phones.yml
     with:
-      name: Poopalz now
+      name: Poopalz fixed
       app-repo: ourostack/poopalz
-      app-ref: 2db581988f86bdd73b4b4b90dc27a2e5377ee9a5
+      app-ref: ca9ee989555083ab9ee2cff805de246625dcef9c
       project: Poopalz.xcodeproj
       scheme: Poopalz
       only-testing: PoopalzUITests/Probe562 PoopalzUITests/FeelUITests/testEveryScreenReadsWell PoopalzUITests/FeelUITests/testFullHeightSheetsReadWell PoopalzUITests/FeelUITests/testFirstRunReadsWell

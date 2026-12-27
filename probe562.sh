@@ -23,6 +23,7 @@ final class Probe562: XCTestCase {
         add(shot)
         let feel = OuroFeel(app)
         let result = feel.opensOnWholeLines()
+        print(app.debugDescription)
         print("PROBE562 \(result.passed) \(result.measures)\n\(result.text)")
         feel.expect(result)
         XCTAssertEqual(result.measures["pages"], 1)

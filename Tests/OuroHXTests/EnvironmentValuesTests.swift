@@ -8,8 +8,8 @@ import Testing
 /// changed when it isn't, `Equatable` or not, and every view that reads it is built again. A pushed page whose toolbar
 /// then changes what is around it can go round and round (#598). So what the kit stores has no unused bytes.
 @MainActor @Suite struct EnvironmentValuesTests {
-    /// Copies `value` over two different backgrounds: only the bytes its fields don't own still differ. (A value of
-    /// nothing but numbers is copied whole, gaps and all, so `wholeWords` says what this can't.)
+    /// Copies `value` over two different backgrounds: only the bytes its fields don't own still differ. It
+    /// can't see a gap in a value of nothing but numbers, which Swift copies whole, gaps and all.
     static func unusedBytes<Value>(_ value: Value) -> Int {
         let size = MemoryLayout<Value>.size
         let copies = [UInt8(0x55), 0xAA].map { background in

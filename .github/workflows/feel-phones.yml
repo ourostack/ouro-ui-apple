@@ -169,11 +169,12 @@ jobs:
         working-directory: tooling
         env:
           BREAK: ${{ inputs.break-phone }}
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
         run: |
           if [ "${OURO_REQUEUED:-0}" != 1 ] && [ -n "$BREAK" ] && [ "$BREAK" = "$OURO_SIM_DEVICE" ]; then
             sh scripts/ci-broken-runner.sh "The caller asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-feel-phone || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-feel-phone --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       # A runner's network can fail where GitHub is fine ("ListArtifacts: ETIMEDOUT", poopalz job 158353784774). The
       # download can also stop partway and still report success (run 51283801009: three phones, each cut off at a

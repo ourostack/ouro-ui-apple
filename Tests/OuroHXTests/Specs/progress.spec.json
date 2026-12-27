@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "progress",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "summary": "How far along some work is, with its name above.",
   "role": "label",
   "properties": [
@@ -84,8 +84,11 @@
   },
   "claims": [
     "contrast.text",
+    "focus.order",
     "name.spoken",
-    "text.reflows"
+    "name.well-formed",
+    "text.reflows",
+    "theme.same-tree"
   ],
   "accessibility": {
     "name": "Its label; its value is a whole percentage, or the indeterminate text.",
@@ -107,7 +110,8 @@
         "role": "progressbar",
         "name": "Uploading photos",
         "focusable": false
-      }
+      },
+      "focusOrder": []
     },
     {
       "id": "unknown",
@@ -119,7 +123,8 @@
         "role": "progressbar",
         "name": "Preparing your cookbook",
         "focusable": false
-      }
+      },
+      "focusOrder": []
     }
   ],
   "platforms": {

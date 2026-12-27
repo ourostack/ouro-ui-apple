@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "spinner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "summary": "A small sign that something is under way, beside the words that say what.",
   "role": "label",
   "properties": [
@@ -52,7 +52,10 @@
     "lg": 32
   },
   "claims": [
-    "name.spoken"
+    "focus.order",
+    "name.spoken",
+    "name.well-formed",
+    "theme.same-tree"
   ],
   "accessibility": {
     "name": "Its label.",
@@ -72,7 +75,8 @@
         "role": "status",
         "name": "Saving recipe",
         "focusable": false
-      }
+      },
+      "focusOrder": []
     }
   ],
   "platforms": {

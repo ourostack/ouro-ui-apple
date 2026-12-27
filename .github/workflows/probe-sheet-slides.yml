@@ -5,7 +5,7 @@ on:
 permissions: { contents: read }
 jobs:
   duo:
-    strategy: { fail-fast: false, matrix: { build: [with-the-fix, before-the-fix] } }
+    strategy: { fail-fast: false, matrix: { build: [with-the-fix-2, with-the-fix-3] } }
     uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
     with:
       name: Sheet slides ${{ matrix.build }}

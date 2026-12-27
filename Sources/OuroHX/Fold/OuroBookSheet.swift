@@ -220,10 +220,12 @@ private struct OuroEvenSides: ViewModifier {
                             #else
                             even = $0.evens(besideClock: &besideClock)
                             #endif
-                            NSLog("SLIDE even %@ -> %@ height %.0f clock %@ saw-even %@", "\(before)", "\(even)", $0.height, "\($0.clock)", "\($0.even)")
+                            let said = "SLIDE even \(before) -> \(even) height \($0.height) clock \($0.clock) saw-even \($0.even)"
+                            Logger(subsystem: "probe", category: "slide").notice("\(said, privacy: .public)")
                         }
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
-                            NSLog("SLIDE at y %.1f height %.1f width %.1f", $0.minY, $0.height, $0.width)
+                            let said = "SLIDE at y \($0.minY) height \($0.height) width \($0.width)"
+                            Logger(subsystem: "probe", category: "slide").notice("\(said, privacy: .public)")
                         }
                         .ignoresSafeArea()
                 }

@@ -1,4 +1,3 @@
-
 extension FeelTests {
     func testPullsThenTheWork() throws {
         guard ProcessInfo.processInfo.environment["OURO_DUO_POSTURE_DIR"] != nil else { throw XCTSkip("Duo only") }
@@ -7,35 +6,36 @@ extension FeelTests {
         start("13")
         for _ in 0..<3 where app.frame.width > app.frame.height { try hinge.rotateRight() }
         try hinge.set(.open)
-        let left: [(CGFloat, CGFloat, CGFloat)] = [(13.5, 384, 292), (13.5, 288, 380)]
-        let inner: [(CGFloat, CGFloat, CGFloat)] = [(40, 384, 292), (40, 288, 380)]
-        let right: [(CGFloat, CGFloat, CGFloat)] = [(513.2, 416, 254), (513.2, 256, 418)]
-        let farRight: [(CGFloat, CGFloat, CGFloat)] = [(560, 416, 254), (560, 256, 418)]
-        let ways: [(String, [(CGFloat, CGFloat, CGFloat)])] = [
-            ("none", []), ("left edge", left), ("left inner", inner), ("right", right), ("far right", farRight),
-            ("left edge, up only", [left[0]]), ("right, up only", [right[0]]), ("both", left + right), ("none again", []),
+        let both: [(CGFloat, CGFloat, CGFloat)] = [(13.5, 384, 292), (13.5, 288, 380), (513.2, 416, 254), (513.2, 256, 418)]
+        // What runs before the page is scrolled to its end, and how long the tap waits after the last swipe.
+        let ways: [(name: String, look: Bool, pulls: Bool, wait: UInt32)] = [
+            ("nothing", false, false, 0), ("look", true, false, 0), ("look, then wait", true, false, 2), ("pulls", false, true, 0),
+            ("look again", true, false, 0), ("look, then wait again", true, false, 2), ("nothing again", false, false, 0), ("look a third time", true, false, 0),
         ]
-        for (name, pulls) in ways {
+        for way in ways {
             start("13")
             sleep(2)
-            for (x, from, to) in pulls {
-                let origin = app.coordinate(withNormalizedOffset: .zero)
-                origin.withOffset(CGVector(dx: x, dy: from)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: to)),
-                                                                   withVelocity: .slow, thenHoldForDuration: 0.2)
-                sleep(1)
+            if way.look { OuroFeel(app).look().forEach { print("LOOK486 \($0.summary)") } }
+            if way.pulls {
+                for (x, from, to) in both {
+                    let origin = app.coordinate(withNormalizedOffset: .zero)
+                    origin.withOffset(CGVector(dx: x, dy: from)).press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: to)),
+                                                                       withVelocity: .slow, thenHoldForDuration: 0.2)
+                }
             }
             let note = see("Housesitter is working on")
-            var swipes = 0
-            for _ in 0..<4 where !note.isHittable { app.swipeUp(); swipes += 1 }
+            for _ in 0..<4 where !note.isHittable { app.swipeUp() }
+            let swiped = Date()
+            if way.wait > 0 { sleep(way.wait) }
             let work = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Setting up the kitchen iMac")).firstMatch
             var taps = 0, opened = false
             while taps < 3 && !opened {
-                let at = note.exists ? note.frame : .null
+                let after = Date().timeIntervalSince(swiped)
                 note.tap(); taps += 1
                 opened = work.waitForExistence(timeout: 10)
-                print("PULL486 \(name): swipes \(swipes), tap \(taps) on \(at), opened \(opened)")
+                print("PULL486 \(way.name): tap \(taps), \(after) s after the last swipe, opened \(opened), now at \(note.exists ? note.frame : .null)")
             }
-            try hinge.shot("pulls \(name)")
+            try hinge.shot("after \(way.name)")
         }
     }
 }

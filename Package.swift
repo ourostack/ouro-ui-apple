@@ -36,6 +36,8 @@ let package = Package(
         .library(name: "OuroReins", targets: ["OuroReins"]),
         // Ouro HX for agent-composed UI: renders Ouro HX's A2UI catalog with the action model's consent.
         .library(name: "OuroA2UI", targets: ["OuroA2UI"]),
+        // "Got an idea?": the idea board any app can put in, over the app's own store.
+        .library(name: "OuroIdeas", targets: ["OuroIdeas"]),
     ],
     targets: [
         // Ouro HX for Apple: tokens (vendored from ouro-ui-core), theme, colour, motion, haptics, fold posture.
@@ -99,6 +101,10 @@ let package = Package(
         // engine, the plain script Resources/ouro-fluid.js, in JavaScriptCore (its cases are in Tests/OuroA2UITests/Fluid).
         .target(name: "OuroA2UI", dependencies: ["OuroHX"], resources: [.copy("Resources/ouro-fluid.js")], swiftSettings: strict),
         .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance"), .copy("Fluid")], swiftSettings: strict),
+
+        // The idea board's screens and model. It keeps nothing and sends nothing: an IdeasStore is the app's functions.
+        .target(name: "OuroIdeas", dependencies: ["OuroHX", "OuroReins"], swiftSettings: strict),
+        .testTarget(name: "OuroIdeasTests", dependencies: ["OuroIdeas", "OuroHX", "OuroReins"], swiftSettings: strict),
 
         // `__Snapshots__/macOS-<major>` holds the component snapshot references, one folder per host macOS major.
         .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),

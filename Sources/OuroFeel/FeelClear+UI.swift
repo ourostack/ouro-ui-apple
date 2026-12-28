@@ -10,7 +10,8 @@ extension OuroFeel {
     ///
     /// It finds the chrome itself, on any screen shape: the clock and battery wherever the device puts them (on the
     /// iPhone Duo's cover, a column at the top right), the system's bars, and every control outside a scroll view that
-    /// sits over one. Content in a scroll view may pass under a bar that runs across the window, never under the rest.
+    /// sits over one. Content in a scroll view may pass under a bar that runs across the window or, with half of it clear,
+    /// across that scroll view (one page of an open iPhone Duo), never under the rest.
     ///
     /// On a Mac the system's own part is the window's close, minimize and zoom buttons: nothing of the app's sits under
     /// them, in its toolbar or out of it, and what scrolls passes under them only behind a toolbar.
@@ -95,15 +96,77 @@ extension OuroFeel {
             note = .note("no close, minimize or zoom button was on screen in \(pose)")
         }
         #endif
+        #if os(iOS)
+        let pulled = pullClear(&content, whole: read.content, chrome: chrome, on: panel, window: window, ignoring: ignoring)
+        #endif
         let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
         var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window),
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
+        #if os(iOS)
+        if !pulled { result.findings.append(.note("a page was pulled to see what its bar hides and did not go all the way back in \(pose)")) }
+        #endif
+        result.findings += read.layers.map { .note("\"\($0)\" covers a whole page in \(pose), so what is under it was not judged against it") }
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
         return result
     }
 
     #if os(iOS)
+    /// Marks what comes out from under a page's own bar when the page is pulled, then puts the page back; false when it
+    /// didn't go back. Nothing is pulled unless a bar covers something, and only what the page really moved counts: one that
+    /// fits, a pager, a shelf and a page already at its end leave it where it was.
+    private func pullClear(_ content: inout [FeelElement], whole: [FeelElement], chrome: [FeelChrome], on panel: String?, window: CGRect,
+                           ignoring: Set<String>) -> Bool {
+        let under = FeelClear.underPageBars(content, chrome: chrome, window: window)
+        var isBack = true, pages: [(scroll: CGRect, up: Bool)] = []
+        for (index, move) in under.sorted(by: { $0.key < $1.key }) {
+            guard let scroll = content[index].scroll, !pages.contains(where: { $0.scroll == scroll && $0.up == (move < 0) }) else { continue }
+            pages.append((scroll, move < 0))
+        }
+        for (scroll, up) in pages {
+            let hidden = under.filter { content[$0.key].scroll == scroll && ($0.value < 0) == up }
+            guard let furthest = hidden.values.map(abs).max() else { continue }
+            // Along the side, where a drag lands on nothing it could turn or slide, and off the edge that goes home.
+            func drag(by distance: CGFloat) {
+                let x = scroll.minX + scroll.width * 0.03, y = scroll.midY - distance / 2
+                point(x, y).press(forDuration: 0.05, thenDragTo: point(x, y + distance), withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            let before = whole.filter { $0.scroll == scroll }
+            func now() -> [FeelElement] {
+                guard let root = readScreen() else { return [] }
+                return Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls)).content.filter { $0.scroll == scroll }
+            }
+            /// How far down one of them went; nil when it can't be told again.
+            func went(_ item: FeelElement, _ after: [FeelElement]) -> CGFloat? {
+                FeelWholeLines.again(item, from: before, in: after).map { $0.frame.minY - item.frame.minY }
+            }
+            let distance = min(furthest + 40, scroll.height * 0.7) * (up ? -1 : 1)
+            var after: [FeelElement] = []
+            // A simulator can lose a drag.
+            for _ in 0..<2 {
+                drag(by: distance)
+                after = now()
+                if before.contains(where: { abs(went($0, after) ?? 0) > 1 }) { break }
+            }
+            for index in hidden.keys {
+                let part = content[index]
+                // What shows beside a button can be a part of the item, so its page's item is what is found again.
+                guard let item = before.first(where: { $0.key == part.key && $0.frame.insetBy(dx: -1, dy: -1).contains(part.frame) }),
+                      let move = went(item, after) else { continue }
+                content[index].comesClear = FeelClear.isClear(part, movedBy: move, chrome: chrome, window: window)
+            }
+            for tries in 0...3 {
+                // A pinned header stays where it is, so the page went as far as what went furthest.
+                guard let away = before.compactMap({ went($0, after) }).max(by: { abs($0) < abs($1) }) else { isBack = false; break }
+                if abs(away) <= 4 { break }
+                if tries == 3 { isBack = false; break }
+                drag(by: -away + (away < 0 ? 10 : -10))
+                after = now()
+            }
+        }
+        return isBack
+    }
+
     /// The screen as it is now: red, green and blue, 0 to 255, at any point of the window.
     private func colours(_ window: CGRect) -> ((CGPoint) -> [UInt8]?)? {
         guard let picture = picture() else { return nil }
@@ -120,8 +183,8 @@ extension OuroFeel {
     /// Every piece of the app's chrome, and every word and control that is not chrome, from one snapshot.
     /// With `panel`, the bars around it and what is on it; `found` is false when it isn't there.
     static func chromeAndContent(_ root: any XCUIElementSnapshot, window: CGRect, on panel: String? = nil, ignoring: Set<String>)
-        -> (chrome: [FeelChrome], content: [FeelElement], found: Bool) {
-        var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = []
+        -> (chrome: [FeelChrome], content: [FeelElement], layers: [String], found: Bool) {
+        var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = [], layers: [String] = []
         func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, across: Bool) {
             let type = node.elementType, identifier = node.identifier, label = said(node), frame = node.frame
             if type == .keyboard || type == .statusBar || ignoring.contains(identifier) || ignoring.contains(label) { return }
@@ -136,11 +199,13 @@ extension OuroFeel {
             if isControl || (type == .staticText && !label.isEmpty) {
                 let middle = CGPoint(x: frame.midX, y: frame.midY)
                 // Drawn after a scroll view and over it, but not in it.
-                if isControl, scroll == nil, scrolls.contains(where: { $0.contains(middle) }) {
+                if isControl, scroll == nil, let over = scrolls.first(where: { $0.contains(middle) }) {
+                    // A control over the whole page is a layer (Housesitter's screen of a Mac), so it is neither.
+                    if FeelClear.isLayer(frame, over: over, in: window) { layers.append(key(node)); return }
                     chrome.append(FeelChrome(kind: .floating, key: key(node), frame: frame))
                 } else {
                     content.append(FeelElement(key: key(node), type: isControl ? name(type) : "text", frame: frame,
-                                               scroll: scroll, scrollsHorizontally: across))
+                                           scroll: scroll, scrollsHorizontally: across))
                 }
                 return
             }
@@ -155,14 +220,14 @@ extension OuroFeel {
         let main = root.children.first { $0.elementType == .window && $0.frame == window } ?? root
         guard let panel else {
             walk(main, scroll: nil, across: false)
-            return (chrome, content, true)
+            return (chrome, content, layers, true)
         }
-        guard let on = named(panel, in: main) else { return ([], [], false) }
+        guard let on = named(panel, in: main) else { return ([], [], [], false) }
         walk(main, scroll: nil, across: false)
         let bars = chrome.filter { $0.kind == .bar }
-        (chrome, content, scrolls) = ([], [], [])
+        (chrome, content, scrolls, layers) = ([], [], [], [])
         walk(on, scroll: nil, across: false)
-        return (bars + chrome.filter { $0.kind != .bar }, content, true)
+        return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
     }
 
     /// The first element with this identifier.
@@ -175,11 +240,11 @@ extension OuroFeel {
     }
 
     /// Where a bar is drawn. The rail of tabs on the iPhone Duo's cover is a toolbar whose frame is the whole screen, and
-    /// SwiftUI can leave an empty one over a pushed page (Spoonjoy's recipe, 2026-12-23), so a bar that claims most of the
-    /// window is measured by the controls in it; nil when it holds none.
+    /// SwiftUI can leave an empty one over a pushed page (Spoonjoy's recipe, 2026-12-23) or over one page of an open Duo
+    /// (Housesitter's chat, #486), so a bar too thick to be one is measured by the controls in it; nil when it holds none.
     static func drawnFrame(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
         let frame = bar.frame
-        if frame.width * frame.height < window.width * window.height * 0.4 { return frame.isEmpty ? nil : frame }
+        if FeelClear.isThin(frame, in: window) { return frame.isEmpty ? nil : frame }
         var drawn: CGRect?
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType, at = node.frame
@@ -216,7 +281,8 @@ extension OuroFeel {
     enum StatusArea { case at(CGRect), hidden, unread }
 
     /// Where the clock and battery are drawn. SpringBoard holds a status bar for every display, and on the iPhone Duo's
-    /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts.
+    /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts. The open Duo's is given upright while the
+    /// screen is held wide, so it is turned first.
     func clockArea(window: CGRect) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
         var others = false
         for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
@@ -228,9 +294,13 @@ extension OuroFeel {
             }
             find(root)
             for bar in bars {
-                let frame = bar.frame
-                let each = Self.eachPart(bar, window: window)
+                var frame = bar.frame
+                var each = Self.eachPart(bar, window: window)
                 guard !each.isEmpty else { continue }
+                if FeelClear.isOnItsSide(frame, in: window) {
+                    each = zip(each, FeelClear.turned(each.map(\.frame), into: window)).map { ($0.name, $1) }
+                    frame = window
+                }
                 guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
                 else { others = true; continue }
                 if frame.height < window.height * 0.2 { return (.at(frame), each) }

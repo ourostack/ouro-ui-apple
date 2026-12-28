@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.23.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.24.0")
 ```
 
 ```swift
@@ -802,15 +802,23 @@ its `links` page has the link that did nothing on Poopalz's sign-in screen (`tes
 
 Proves: in each pose, no words and no control sit under the status area, a rail of tabs or a floating control, and no
 bar, row or card ends behind the clock's column or the rail. You name nothing: the check finds the chrome. It reads the
-clock and battery's own frames from SpringBoard, wherever the device draws them; the system's bars, measured by their
-controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
+clock and battery's own frames from SpringBoard, wherever the device draws them, the open iPhone Duo's too; the system's
+bars, measured by their controls when their frame is too thick to be a bar; and every control outside a scroll view that
+sits over one. A control that covers the whole of one page, where the window shows several (an open iPhone Duo, an iPad's
+split view), is a layer over that page: the check notes it and judges nothing against it, the clock included. One over the whole window is judged like any other, so name a
+button you mean to be there in `ignoring:`.
 
-Content in a scroll view may pass under a bar that runs across the window (80% of its width or more), and under nothing
-else, because beside a rail or a button it doesn't come out the other side. Floating controls side by side (24 pt apart
-or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
-while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
-chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient
-there passes. A status area that is there but can't be placed is "could not check", which fails; hidden, it is a note.
+Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width
+or more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out
+the other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's
+height clear and the page can bring out what its bar hides. No frame says how far a page goes, so on iPhone and iPad the
+check pulls the page a little, looks, and puts it back. A page that fits, a pager, a shelf that scrolls sideways and a page
+already at its end leave the row where it was, and it fails. Floating
+controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
+keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the
+picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
+A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
+hidden, it is a note.
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides

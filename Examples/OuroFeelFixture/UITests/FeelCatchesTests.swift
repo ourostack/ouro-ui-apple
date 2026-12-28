@@ -71,8 +71,9 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("interruption", bug: false)
         feel.expect(feel.keepsMoving("interruption.panel", whenPressing: "Panel") { app.buttons["Panel"].tap() })
-        // Nothing to press is never a pass.
-        XCTAssertFalse(feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }.passed)
+        // Nothing to press is never a pass, and says so.
+        let unpressed = feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }
+        XCTAssertTrue(!unpressed.passed && unpressed.text.contains("was never interrupted while it moved"), unpressed.text)
         // On its way out there's nothing to press, so it's the way back that is followed and pressed.
         feel.expect(feel.keepsMoving("interruption.drawer", whenPressing: "Shut") { for _ in 0..<2 { app.buttons["Drawer"].tap() } })
     }

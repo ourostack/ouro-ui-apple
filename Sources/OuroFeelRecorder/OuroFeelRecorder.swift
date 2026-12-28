@@ -298,12 +298,14 @@ private struct Interruption {
     /// The largest layer that is on its way, once one is.
     private(set) var layer: CALayer?
     private(set) var lastMoved: Double?
+    /// The last movement that ended unpressed, which is the film when no other follows.
+    private var rested: [FeelFrame] = []
     private var watched: [ObjectIdentifier: (layer: CALayer, window: UIWindow, places: [(t: Double, frame: CGRect)])] = [:]
 
     init(key: String, by: String) { (self.key, self.by) = (key, by) }
 
     var film: [FeelFrame] {
-        layer.flatMap { watched[ObjectIdentifier($0)] }?.places.map { FeelFrame(t: $0.t, seen: [FeelSeen(key: key, frame: $0.frame)]) } ?? []
+        layer.flatMap { watched[ObjectIdentifier($0)] }?.places.map { FeelFrame(t: $0.t, seen: [FeelSeen(key: key, frame: $0.frame)]) } ?? rested
     }
 
     /// Watches every layer drawn inside `place`, on screen.
@@ -321,7 +323,7 @@ private struct Interruption {
             watched[id]?.places.append((t, place))
         }
         // It came to rest with nothing to press, as what the last take left behind does: the one to interrupt is still to come.
-        if layer != nil, pressedAt == nil, t - (lastMoved ?? t) > 0.1 { (layer, watched) = (nil, [:]) }
+        if layer != nil, pressedAt == nil, t - (lastMoved ?? t) > 0.1 { (rested, layer, watched) = (film, nil, [:]) }
         guard layer == nil else { return }
         // The largest that moves, and only once it is under way: what slides through the element's place can set off first.
         let moving = watched.values.filter { $0.places.last?.t == t && $0.places.suffix(2).count == 2

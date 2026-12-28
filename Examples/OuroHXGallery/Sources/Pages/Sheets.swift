@@ -11,10 +11,14 @@ final class SheetsGalleryPage: GalleryComponentPage {
 struct SheetsPage: View {
     @State private var open = opensAtLaunch
     @State private var filters = false
-    private static var saveDetents: Set<PresentationDetent>? {
+    @State private var grown = false
+    private var saveDetents: Set<PresentationDetent>? {
         switch UserDefaults.standard.string(forKey: "sheetDetent") {
         case "large": [.large]
         case "medium": [.medium]
+        case "both": [.medium, .large]
+        case "custom": [.height(300), .fraction(0.95)]
+        case "grows": grown ? [.medium, .large] : [.medium]
         default: nil
         }
     }
@@ -31,6 +35,12 @@ struct SheetsPage: View {
     @OuroKeptState private var own = UserDefaults.standard.string(forKey: "foldSheet") != nil
     @Environment(\.ouroToast) private var toast
 
+    private func grow() async {
+        guard UserDefaults.standard.string(forKey: "sheetDetent") == "grows" else { return }
+        try? await Task.sleep(for: .seconds(2))
+        grown = true
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             OuroButton("Save to cookbook", systemImage: "book") { open = true }
@@ -40,9 +50,10 @@ struct SheetsPage: View {
             RecipeFeed()
         }
         // `-sheetDetent large` shows it at full height, where iOS draws it unscaled, for the audit's clipped-text check;
-        // `-sheetDetent medium` at half height, shorter than its content at the largest sizes.
+        // `-sheetDetent medium` at half height, shorter than its content at the largest sizes; `both` and `custom` can be
+        // pulled up, and `grows` only from two seconds after it opens. `-sheetRecord 1` keeps every place its rows are drawn in, for FoldPostureTests.
         .ouroSheet(isPresented: $open, title: "Save to cookbook", description: "Pick where this recipe lives.",
-                   detents: Self.saveDetents) {
+                   detents: saveDetents) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(["Weeknights", "Sunday bakes", "Party food"], id: \.self) { name in
                     CookbookRow(name: name, picked: $picked)
@@ -53,6 +64,10 @@ struct SheetsPage: View {
                 // page's header, and its marker, from accessibility.
                 GallerySettingMarker()
             }
+            #if os(iOS)
+            .background { if UserDefaults.standard.bool(forKey: "sheetRecord") { DrawnPlaces() } }
+            #endif
+            .task { await grow() }
         } footer: {
             OuroButton("Save", fullWidth: true) {
                 open = false
@@ -61,7 +76,7 @@ struct SheetsPage: View {
         }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
         .ouroFoldSheet(isPresented: $own) {
-            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents([.medium]) }
+            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents(saveDetents ?? [.medium]).task { await grow() } }
         }
         // A sheet with a field that takes focus, the keyboard up: with it, at the largest sizes, the words above scroll
         // and the action keeps its height.
@@ -92,6 +107,39 @@ struct SheetsPage: View {
         }
     }
 }
+
+#if os(iOS)
+/// Keeps each place it is drawn in while on screen, frame by frame: its left edge in the window, and its width before the
+/// sheet's own scaling. Its accessibility value is "66 334|60 334", oldest first.
+private struct DrawnPlaces: UIViewRepresentable {
+    func makeUIView(context: Context) -> Recorder { Recorder() }
+    func updateUIView(_ view: Recorder, context: Context) {}
+    static func dismantleUIView(_ view: Recorder, coordinator: ()) { view.link?.invalidate() }
+
+    final class Recorder: UIView {
+        fileprivate var link: CADisplayLink?
+        private var places: [String] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            isAccessibilityElement = true
+            accessibilityIdentifier = "sheet.places"
+            isUserInteractionEnabled = false
+            link?.invalidate()
+            link = window == nil ? nil : CADisplayLink(target: self, selector: #selector(look))
+            link?.add(to: .main, forMode: .common)
+        }
+
+        @objc private func look() {
+            guard let window else { return }
+            let shown = layer.presentation() ?? layer, frame = shown.convert(shown.bounds, to: window.layer.presentation() ?? window.layer)
+            guard shown.bounds.width > 0, frame.minY < window.bounds.height else { return }
+            let place = "\(Int(frame.minX.rounded())) \(Int(shown.bounds.width.rounded()))"
+            if places.last != place { places.append(place); accessibilityValue = places.joined(separator: "|") }
+        }
+    }
+}
+#endif
 
 /// A sheet's text field, focused as it appears, as a naming sheet's usually is.
 private struct NameField: View {
@@ -240,6 +288,9 @@ private struct OwnSheet: View {
                         .accessibilityIdentifier("fold.sheet.own.name")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(iOS)
+                .background { if UserDefaults.standard.bool(forKey: "sheetRecord") { DrawnPlaces() } }
+                #endif
             }
             .accessibilityIdentifier("fold.sheet.own.card")
             OuroButton("Done", fullWidth: true) { close() }

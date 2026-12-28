@@ -1,7 +1,6 @@
 import Foundation
 @testable import OuroA2UI
 @testable import OuroHX
-import OuroHXTesting
 import SwiftUI
 import Testing
 
@@ -138,12 +137,9 @@ import Testing
         let c = try ConformanceTests.load("updates/replace-and-set.json")
         let bad = try Self.ouro("update", try A2UIJSON.parse(#"{"nodes":[{"id":"subtitle","component":"Text","props":{"text":"x","tone":"default"},"children":[]}]}"#))
         let results = [try Self.ouro("tree", c["tree"]!, data: c["data"]!), bad]
-        func image(_ view: some View) throws -> Data {
-            try #require(OuroSnapshot.render(view.padding(16).frame(width: 390, alignment: .top).ouroTheme(.pearl), size: nil).flatMap(OuroSnapshot.png))
-        }
-        let drawn = try image(ComposedSurface(results: results, catalog: Self.app, onPress: { _ in }, onHandoff: { _, _ in }))
-        #expect(drawn == (try image(OuroBanner("This card can't be shown", description: "It didn't pass the checks for composed UI.", tone: .destructive))))
-        let good = try image(ComposedSurface(results: Array(results.prefix(1)), catalog: Self.app, onPress: { _ in }, onHandoff: { _, _ in }))
+        let drawn = try DrawnPicture(ComposedSurface(results: results, catalog: Self.app, onPress: { _ in }, onHandoff: { _, _ in }))
+        #expect(drawn == (try DrawnPicture(OuroBanner("This card can't be shown", description: "It didn't pass the checks for composed UI.", tone: .destructive))))
+        let good = try DrawnPicture(ComposedSurface(results: Array(results.prefix(1)), catalog: Self.app, onPress: { _ in }, onHandoff: { _, _ in }))
         #expect(good != drawn, "a tree that passes draws itself")
     }
 }

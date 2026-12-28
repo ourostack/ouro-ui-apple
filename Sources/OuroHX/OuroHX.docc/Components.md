@@ -137,6 +137,8 @@ What the components don't do for you, and how to match them:
   [6 of 6 opens](https://github.com/ourostack/poopalz/actions/runs/52250500009).
   ``OuroKeptState`` and `@ScaledMetric`, which read the environment inside, did the same, and making the page `Equatable`
   didn't help. ``OuroPushedPage`` reads nothing from the environment, so the page inside it can read what it likes.
+  It stops the rebuilding, not every stall: with that background work held up on iOS 26.5, Poopalz's push of one line of
+  text under its own top bar still [stalled for about 20 seconds](https://github.com/ourostack/poopalz/actions/runs/52286485657), and why isn't known yet.
 
   ```swift
   .navigationDestination(isPresented: $inSettings) {

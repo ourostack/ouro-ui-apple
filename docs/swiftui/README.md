@@ -23,6 +23,8 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
   nothing it was built once or twice (measurements: [27.2](https://github.com/ourostack/ouro-ui-apple/issues/598),
   [26.5](https://github.com/ourostack/ouro-ui-apple/issues/598#issuecomment-8145369252),
   [the two wrappers](https://github.com/ourostack/ouro-ui-apple/actions/runs/52250551334)).
+  It doesn't stop every stall: on iOS 26.5, Poopalz's push of one line of text under its own top bar still
+  [stalled for about 20 seconds](https://github.com/ourostack/poopalz/actions/runs/52286485657) with that work held up.
   `feel-phones.yml` fails on each push it can follow to such a page; `scripts/pushed-pages.py` lists what it can't follow.
 - Keep UI state on the main actor; isolate UI-facing model mutations explicitly when the compiler does not infer
   isolation. Do not assume `async` moves CPU work off the main actor. Measure expensive work, move it to an

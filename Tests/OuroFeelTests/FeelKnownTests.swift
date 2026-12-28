@@ -1,0 +1,43 @@
+import OuroFeelCore
+import Testing
+
+@Suite("An app says only what it knows")
+struct FeelKnownTests {
+    private func said(_ before: [FeelKnown.Line], _ after: [FeelKnown.Line], answered: Bool = true, ignoring: [String] = []) -> FeelResult {
+        FeelKnown.check(before: before, after: after, answered: answered, when: "a remembered Mac", ignoring: ignoring)
+    }
+    private let owner = "Only the person who owns this Mac can see its screen, from their phone."
+
+    @Test func aGuessIsNamed() {
+        let result = said([.init("Studio"), .init(owner)], [.init("Studio"), .init("Control Studio", isControl: true)])
+        #expect(!result.passed)
+        #expect(result.findings.map(\.what) == ["\"\(owner)\" was on screen before any answer came and gone after it, on a remembered Mac"])
+        #expect(!said([.init("Nothing here yet")], [.init("Milk"), .init("Eggs")]).passed, "a list that is still loading isn't empty")
+        #expect(!said([.init("Set up", isControl: true)], [.init("Studio")]).passed, "a button is a claim too")
+        #expect(!said([.init("Connected")], [.init("Not connected")]).passed, "the same word in another sentence says something else")
+    }
+
+    @Test func waitingAndRememberedWordsPass() {
+        for words in ["Loading…", "Connecting to Studio, which can take a minute", "Still checking your Macs", "Last heard from it 5 minutes ago.", "Awake, 2 hours ago", "Connecting… Last known: awake."] {
+            #expect(said([.init("Studio"), .init(words)], [.init("Studio"), .init("Up")]).passed, "\(words)")
+        }
+        #expect(!said([.init("Nothing is loading")], [.init("Up")]).passed)
+    }
+
+    @Test func aRowIsJudgedByItsParts() {
+        let up = FeelKnown.Line("Studio, Up", isControl: true)
+        #expect(said([.init("Studio, Connecting…", isControl: true)], [up]).passed)
+        #expect(said([.init("Studio, Frozen, 5 minutes ago", isControl: true)], [up]).passed)
+        #expect(!said([.init("Studio, Frozen", isControl: true)], [up]).passed)
+        #expect(said([.init("Studio")], [up]).passed, "its name moved into its row")
+    }
+
+    @Test func nothingToJudgeIsNoPass() {
+        #expect(!said([.init("Studio")], [], answered: false).passed)
+        #expect(!said([], [.init("Studio")]).passed)
+        #expect(!FeelKnown.check(before: [.init("Studio")], after: nil, answered: true, when: "a first launch").passed)
+        let same = said([.init("Studio")], [.init("Studio")])
+        #expect(same.passed && same.findings.contains { $0.note }, "answers that changed nothing may never have been held")
+        #expect(said([.init("Tip: drag to reorder")], [.init("Studio")], ignoring: ["Tip: drag to reorder"]).passed)
+    }
+}

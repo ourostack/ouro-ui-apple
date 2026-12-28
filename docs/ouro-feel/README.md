@@ -589,6 +589,7 @@ covered or crowded out by chrome.
 | a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 | curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
 | a sheet sits even | A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too. | `feel.sheetSitsEven()` |
+| an app says only what it knows | Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a "no", a "none" or a button that the answer takes back. | `feel.saysOnlyWhatItKnows(when:ignoring:answers:)` |
 
 ### Inside the window
 
@@ -944,6 +945,43 @@ points of it are left. To fix a finding, move the line out of what scrolls, or m
 From Poopalz, 2026-12-27 ([#562](https://github.com/ourostack/ouro-ui-apple/issues/562);
 [decision](../decisions/2026-12-27-a-page-opens-on-whole-lines.md)). The fixture's `opens` page slices its last line in its
 bug build (`testAPageOpensOnWholeLines`).
+
+### An app says only what it knows
+
+Finds: words and buttons an app shows while it waits for an answer, which the answer takes back. Open a screen with every
+answer from outside held back, then let them in:
+
+```swift
+// The app's test server holds its answers until it is asked for this.
+hold()
+app.launch()
+app.buttons["Studio"].tap()
+feel.record(feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
+    release()
+    return app.buttons["Control Studio"].waitForExistence(timeout: 20)
+})
+```
+
+It reads the words and buttons on screen, lets the answers in, touches nothing, reads again, and names each one that went.
+Do it on a first launch and on one with what the last launch remembered, for every screen that shows something from outside.
+
+It reports, so use `record`, which never fails the test. Whether a line was a guess is for a person or an agent, from the
+pictures it saves before and after. These pass:
+
+- words that start by saying the app is still finding out: loading, connecting, checking;
+- words that carry their time: "Last heard from it 5 minutes ago";
+- anything still on the page afterwards, scrolled out of view too.
+
+It knows the first two in English only. A row is judged by the parts VoiceOver reads, so "Studio, Connecting…" becoming
+"Studio, Up" passes. A count that went up is reported too: name words like that in `ignoring:`. If the answers changed
+nothing, a note says to make sure they were held back.
+
+To fix a finding, treat "not known yet" as its own state. Say what was last
+known and when, or that it is loading.
+
+From Housesitter, 2026-12-27 ([#666](https://github.com/ourostack/ouro-ui-apple/issues/666)). The fixture's `known` page says
+it in its bug build (`testAnAppSaysOnlyWhatItKnows`). On the web, Ouro check's `first-paint-swap` catches a control that
+changes in a page's first frames.
 
 ### Curves meet smoothly
 

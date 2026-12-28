@@ -256,6 +256,13 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
         principle: .canvas, calls: ["feel.opensOnWholeLines(on:)"])
 
+    /// An app says only what it knows. From Housesitter, 2026-12-27 (ouro-ui-apple#666): until a Mac answered, its owner read
+    /// that only its owner could see its screen.
+    public static let saysOnlyWhatItKnows = FeelCheck(
+        name: "an app says only what it knows",
+        good: "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+        principle: .canvas, calls: ["feel.saysOnlyWhatItKnows(when:ignoring:answers:)"])
+
     /// Rows keep one rhythm. From a recipe of Spoonjoy's, 2026-10-11: an ingredient that wrapped sat closer to its
     /// neighbours than the rest.
     public static let rowsKeepRhythm = FeelCheck(
@@ -338,5 +345,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
+        saysOnlyWhatItKnows,
     ]
 }

@@ -236,6 +236,13 @@
           ],
           "good" : "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
           "name" : "a page opens on whole lines"
+        },
+        {
+          "calls" : [
+            "feel.saysOnlyWhatItKnows(when:ignoring:answers:)"
+          ],
+          "good" : "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+          "name" : "an app says only what it knows"
         }
       ],
       "id" : "canvas",

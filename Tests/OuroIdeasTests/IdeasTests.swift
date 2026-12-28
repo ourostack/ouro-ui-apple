@@ -224,6 +224,15 @@ import Testing
         #expect(ideas.others.map(\.id) == ["ours"])
     }
 
+    @Test func aReportThatDoesntGoThroughPutsItBack() async {
+        let service = Service(IdeasPage(others: [Self.gold]))
+        let ideas = await board(service)
+        await service.set(down: true)
+        await ideas.report("gold")
+        #expect(ideas.others == [Self.gold])
+        #expect(ideas.failure == .idea("gold"))
+    }
+
     @Test func takingBackEverythingLeavesNothingOfTheirs() async {
         let ideas = await board(Service(IdeasPage(yours: [Self.brick], others: [Self.gold])))
         await ideas.takeAllBack()
@@ -237,8 +246,8 @@ import Testing
         #expect(ideas.others.isEmpty)
         #expect(ideas.drawing(drawing) == nil)
         #expect(ideas.news == "There's an answer")
-        #expect(ideas.words.beforeSend(board: false, readBy: ["Anthropic"]) == "Only we see your idea. Anthropic's AI reads it first.")
-        #expect(ideas.beforeSend == "Everyone can see your idea, without your name. Anthropic's AI reads it first.")
+        #expect(ideas.beforeSend == "Only we see your idea. Anthropic's AI reads it first.")
+        #expect(ideas.words.beforeSend(board: true, readBy: ["Anthropic"]) == "Everyone can see your idea, without your name. Anthropic's AI reads it first.")
     }
 
     @Test func aCrowdedBoardIsCutUntilWritingFindsTheRest() {

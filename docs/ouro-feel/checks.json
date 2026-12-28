@@ -116,6 +116,13 @@
           ],
           "good" : "After a turn, the first words on screen are within a line of the first words before it, however you scrolled since the last turn.",
           "name" : "your place survives a turn"
+        },
+        {
+          "calls" : [
+            "feel.typingSurvives(_:in:typing:appHasKeys:)"
+          ],
+          "good" : "Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was.",
+          "name" : "what you're typing survives a new shape"
         }
       ],
       "id" : "place",

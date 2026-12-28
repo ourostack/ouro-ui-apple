@@ -63,6 +63,45 @@ final class FoldPostureTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
     }
 
+    /// A web page in the app is told where the fold is (`ouroReportsFold(to:)`): the line it draws there lies on the
+    /// app's own fold, held wide and flat, then in the same page held tall and bent, then in a page that opens held
+    /// that way. It does whether the page runs under the safe area, starts below it or inside the app's own insets, is zoomed, or sits to one
+    /// side in a right-to-left app.
+    func testAWebPageDrawsItsFoldWhereTheAppsIs() throws {
+        for fit in ["cover", "auto", "zoomed", "rtl", "inset"] {
+            try hinge.set(.open)
+            var app = launch("buttons", ["-webFold", fit])
+            var line: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Page's fold")).firstMatch }
+            func check(_ name: String, hinge kind: String) {
+                let told = NSPredicate(format: "label == %@", "Page's fold, \(kind)")
+                XCTAssertTrue(line.waitForExistence(timeout: 20), "\(fit), \(name): the page drew no fold")
+                XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: told, evaluatedWith: line)], timeout: 20), .completed, "\(fit), \(name): the page says \(line.label)")
+                let held = posture(app), drawn = name == "book" ? line.frame.midX : line.frame.midY
+                print("[web-fold] \(fit), \(name): page's line \(line.frame), app's fold \(held)")
+                XCTAssertEqual(held.name, name)
+                XCTAssertEqual(drawn, (held.from + held.to) / 2, accuracy: 2, "\(fit), \(name): the page's fold is off the app's")
+                guard fit == "inset" else { return }
+                // Without its insets the page would pass as `cover` does.
+                let corner = app.descendants(matching: .any)["Page's corner"].firstMatch.frame, window = app.windows.firstMatch.frame
+                print("[web-fold] \(fit), \(name): page's corner \(corner), window \(window)")
+                XCTAssertEqual(corner.minX - window.minX, 60, accuracy: 2, "\(name): the insets didn't move the page across")
+                XCTAssertEqual(corner.minY - window.minY, 100, accuracy: 2, "\(name): the insets didn't move the page down")
+            }
+            check("book", hinge: "fullyOpen")
+            try hinge.shot("web-fold-\(fit)-book")
+            try hinge.rotateRight()
+            try hinge.set(.partiallyOpen)
+            check("tabletop", hinge: "partiallyOpen")
+            try hinge.shot("web-fold-\(fit)-tabletop")
+            app.terminate()
+            app = launch("buttons", ["-webFold", fit])
+            check("tabletop", hinge: "partiallyOpen")
+            app.terminate()
+            try hinge.set(.open)
+            for _ in 0..<3 { try hinge.rotateRight() }
+        }
+    }
+
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
     /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
     func testAChatOnOnePageKeepsItsLastMessage() throws {
@@ -102,6 +141,32 @@ final class FoldPostureTests: XCTestCase {
         _ = OuroFeel(app).placeHeld(across: [.strayTap(at: at)], read: { box.exists ? "chat" : "" })
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Feel's tap at \(at) never reached the message box")
         app.terminate()
+    }
+
+    /// Ouro Feel's check that what you're typing survives a new shape, through real folds, on a sheet whose layout is built
+    /// again at each (#694). `-caretIn` puts the caret mid-word, which no key does on a Duo. Another go when iOS kept the keys
+    /// (#460); scripts/ci-ui-infra.sh reads the third's words to rerun the job on a fresh Mac: change both together.
+    func testTypingSurvivesTheFold() throws {
+        let hinge = try XCTUnwrap(self.hinge)
+        defer { try? hinge.set(.open) }
+        for go in 1...3 {
+            // Open first: launched shut with these layouts, the page is built twice at once and its sheet is gone.
+            try hinge.set(.open)
+            let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "24|68"])
+            let feel = OuroFeel(app)
+            let result = feel.typingSurvives([
+                FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+                FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
+            ], in: "fold.sheet.own.name", appHasKeys: { try? hinge.appHasKeys("bot.ouro.hx.gallery") })
+            app.terminate()
+            guard result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys") }) else {
+                feel.expect(result)
+                XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
+                return
+            }
+            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)")
+        }
+        XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
     }
 
     /// Ouro Feel judges each page of an open Duo as a page: its rows may scroll out from under its own button, words that

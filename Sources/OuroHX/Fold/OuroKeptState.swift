@@ -21,6 +21,7 @@ public import SwiftUI
 ///   sheet opens empty the next time; in an ``SwiftUICore/View/ouroKeptPage(_:)``, once the person
 ///   has left the page; anywhere else, set it back yourself. A view that appears with its sheet already open is taken
 ///   for a swapped layout, and the sheet keeps what it held.
+/// - A page you push that has one goes in ``OuroPushedPage``, or SwiftUI can rebuild it without end as it opens.
 @propertyWrapper public struct OuroKeptState<Value>: DynamicProperty {
     private let name: String
     @Environment(\.ouroKeptStates) private var states

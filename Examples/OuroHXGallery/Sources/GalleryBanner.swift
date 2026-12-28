@@ -36,8 +36,8 @@ private let galleryBannerAsked: CFNotificationCallback = { _, _, _, _, _ in
     }
 
     /// Shown as a banner while the gallery is in front, where an app's own notifications otherwise stay silent.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
-        -> UNNotificationPresentationOptions {
-        [.banner]
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping @Sendable (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner])
     }
 }

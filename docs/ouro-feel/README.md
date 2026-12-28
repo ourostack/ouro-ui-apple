@@ -186,6 +186,7 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
   An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
+  A test that lost a tap to the simulator while the app went on answering is named in the run's warning and not on that issue.
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
@@ -216,6 +217,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
 | a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
 | a page stays until you close it | Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it. | `feel.staysOpen(afterPicking:with:for:)` |
+| a tapped notification opens what it is about | Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open. | `feel.notificationOpens(in:payload:landing:leave:)` |
 
 ### The way back
 
@@ -489,6 +491,34 @@ them is judged. It reads English names only, and doesn't press the button: `feel
 
 From Poopalz's send sheet, 2026-12-25. The fixture's `wayout` page shows neither in its bug build (`testASheetShowsAWayOut`).
 
+### A tapped notification opens what it is about
+
+Proves: the banner of a real notification, tapped with the app closed and again with it in the background, opens the app, which is
+still in front five seconds later with what the notification was about on screen.
+
+```swift
+// First have the test do what makes the app ask to send notifications. The check presses Allow.
+feel.expect(feel.notificationOpens(in: "bot.ouro.housesitter", payload: ["kind": "answer"], landing: app.textFields["Message"]))
+```
+
+`payload:` is what the app reads from its own notifications; the banner's words are the check's. `landing:` names something only on
+the screen it opens. iOS starts a closed app with none of the test's launch arguments, so it must be there without them.
+An app that opens where you left it also needs `leave:`, which takes it off that screen before each notification.
+
+**Run it on iOS 27,** as the iPhone Duo jobs do. An `async` delegate method that isn't on the main actor answers UIKit off the main thread, and iOS 27 then
+closes the app ([cause and fix](https://9io.ai/blog/ios-27-notification-tap-crash)). iOS 26 keeps it open, so a pass there says so. Write
+`userNotificationCenter(_:didReceive:withCompletionHandler:)` and call its handler on the main thread. `feel-phones.yml` warns an app that
+handles notifications and never runs this check, and names each `async` method not marked `@MainActor` (`scripts/feel-notifications.py`).
+
+It needs a simulator, and `python3 -I scripts/simulator-push.py` from this repository running on the Mac: a test can't reach the
+Mac's simulator service from inside a simulator, so that sends its notification with `simctl push`. `feel-phones.yml` and
+`duo-tour.yml` start it. It says nothing about whether a real push arrives; the
+[two-phone walk](../../README.md#apps-walk-their-first-run-on-two-phones) does that. On the Lock Screen and in Notification Center, taps opened no app on an iOS 27.2
+simulator (the same write-up), so only banners are checked.
+
+From Housesitter, 2026-12-27, which closed when a tester tapped its notification. The fixture's `tapped` page loses the message or stops
+in its bug builds (`testATappedNotificationOpensWhatItIsAbout`).
+
 ## Your place is yours
 
 Where you are reading or working stays put through relaunches, turns, stray touches and late replies.
@@ -603,6 +633,7 @@ covered or crowded out by chrome.
 | a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 | curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
 | a sheet sits even | A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too. | `feel.sheetSitsEven()` |
+| an app says only what it knows | Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a "no", a "none" or a button that the answer takes back. | `feel.saysOnlyWhatItKnows(when:ignoring:answers:)` |
 
 ### Inside the window
 
@@ -968,6 +999,49 @@ points of it are left. To fix a finding, move the line out of what scrolls, or m
 From Poopalz, 2026-12-27 ([#562](https://github.com/ourostack/ouro-ui-apple/issues/562);
 [decision](../decisions/2026-12-27-a-page-opens-on-whole-lines.md)). The fixture's `opens` page slices its last line in its
 bug build (`testAPageOpensOnWholeLines`).
+
+### An app says only what it knows
+
+Finds: words and buttons an app shows while it waits for an answer, which the answer takes back. Open a screen with every
+answer from outside held back, then let them in:
+
+```swift
+// The app's test server holds its answers until it is asked for this.
+hold()
+app.launch()
+app.buttons["Studio"].tap()
+feel.record(feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
+    release()
+    return app.buttons["Control Studio"].waitForExistence(timeout: 20)
+})
+```
+
+It reads the words and buttons on screen, lets the answers in, touches nothing, reads again, and names each one that went.
+Do it on a first launch and on one with what the last launch remembered, for every screen that shows something from outside.
+
+It reports, so use `record`, which never fails the test. Whether a line was a guess is for a person or an agent, from the
+pictures it saves before and after. These pass:
+
+- words that start by saying the app is still finding out: loading, connecting, checking; or a sentence, though not a button, that ends in "…".
+  Not when they also say "no", as "Connecting isn't allowed" and "No Macs yet…" do;
+- words that carry their time: "Last heard from it 5 minutes ago", "Updated 3:14 PM";
+- anything the page still reads out afterwards. A lazy list (`List`, `LazyVStack`) leaves out rows far out of view, so a row the
+  answers pushed that far is reported: the pictures show it.
+
+It knows the words for waiting and for time in English only. A row is judged by the parts VoiceOver reads, so "Studio, Connecting…" becoming
+"Studio, Up" passes, and "Studio, Offline" becoming "Studio, Up" is reported while another Mac is still offline. A count that
+went up is reported too: name words like that in `ignoring:`. If the answers changed nothing, a note says to make sure they were
+held back.
+
+It compares words, so it can't see a switch that was off and turns on, a dimmed button that wakes up, or a picture's name.
+Look for those in the two pictures.
+
+To fix a finding, treat "not known yet" as its own state. Say what was last
+known and when, or that it is loading.
+
+From Housesitter, 2026-12-27 ([#666](https://github.com/ourostack/ouro-ui-apple/issues/666)). The fixture's `known` page says
+it in its bug build (`testAnAppSaysOnlyWhatItKnows`). On the web, Ouro check's `first-paint-swap` catches a control that
+changes in a page's first frames.
 
 ### Curves meet smoothly
 

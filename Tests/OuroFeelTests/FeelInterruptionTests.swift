@@ -1,0 +1,136 @@
+import CoreGraphics
+import Foundation
+@testable import OuroFeelCore
+import Testing
+
+/// Films in the shape the in-app recorder makes: one place a frame, 60 a second, interrupted at the tenth.
+struct FeelInterruptionTests {
+    private func film(_ xs: [Double], interruptedAt frame: Int? = 9, times: [Double]? = nil) -> FeelFilm {
+        var film = FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800), frames: xs.enumerated().map { i, x in
+            FeelFrame(t: times?[i] ?? Double(i) / 60, seen: [FeelSeen(key: "card", frame: CGRect(x: x, y: 200, width: 100, height: 60))])
+        }, timedBy: FeelRecording.timedBy)
+        film.interruptedAt = frame.map { film.frames[$0].t }
+        return film
+    }
+
+    /// On its way at 7 pt a frame when it is interrupted.
+    private let going = (0..<10).map { 20 + Double($0) * 7 }
+    private func ease(from: Double, to: Double, frames: Int) -> [Double] {
+        (1...frames).map { i in
+            let p = Double(i) / Double(frames)
+            return from + (to - from) * p * p * (3 - 2 * p)
+        }
+    }
+
+    /// Read off iOS 27.3: a spring told to go back holds for three frames, then draws where it has got to.
+    @Test func aSpringThatTurnsBackPasses() {
+        let after = [152.8, 152.8, 163.8, 161.9, 158.2, 153.3, 147.5, 139.7, 132.9, 126, 119, 112, 106, 100, 95, 90]
+        let result = film([101.0, 112.3, 123.1, 133.5, 143.4, 152.8] + after, interruptedAt: 5).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+    }
+
+    /// Read off iOS 27.3: UIKit told to start over from the end it had not reached.
+    @Test func startingOverFromTheEndJumps() {
+        let result = film([40.9, 45.5, 50.5, 56.0, 61.9, 68.3, 259.8, 259.3, 258.3, 256.9, 255.0, 252.8, 250.0, 246.8, 243.2], interruptedAt: 5)
+            .keepsMoving("card")
+        #expect(result.detections.count == 1, "\(result.text)")
+        #expect(result.detections.first?.what.contains("jumped 191.500 pt") == true, "\(result.text)")
+    }
+
+    /// Read off Drift: the trackpad, told to go back while the keyboard came up, stood 100 points away from where it was
+    /// and from where it was going, in a frame slow enough to hide it in the speed.
+    @Test func aJumpAwayFromBothMovementsIsCaughtOnABusyMachine() {
+        let result = film([634.7, 607.8, 582.3, 558.0, 535.1, 634.8, 567.4, 551.3, 540.7, 532.9, 528.3, 527.3], interruptedAt: 4,
+                          times: [0.700, 0.717, 0.733, 0.750, 0.767, 0.830, 0.850, 0.867, 0.883, 0.900, 0.917, 0.933]).keepsMoving("card")
+        #expect(result.detections.first?.what.contains("jumped") == true, "\(result.text)")
+    }
+
+    /// The first movement's completion puts it in place once the second has arrived.
+    @Test func aLateJumpIsCaught() {
+        let back = ease(from: 83, to: 40, frames: 20)
+        #expect(!film(going + back + [200, 200, 200]).keepsMoving("card").detections.isEmpty)
+    }
+
+    /// Its speed one way explains nothing about a jump the other way, however short.
+    @Test func aJumpBackIsNotExcusedByTheSpeedOnTheWayOut() {
+        let out = [0] + ease(from: 0, to: 80, frames: 24).prefix(8)
+        #expect(!film(out + [0, 0, 0], interruptedAt: 8).keepsMoving("card").detections.isEmpty)
+        // The end it was going to, shown for one frame, then the way back.
+        let back = ease(from: 83, to: 20, frames: 20)
+        #expect(!film(going + [383] + back).keepsMoving("card").detections.isEmpty)
+    }
+
+    /// A lively spring sent a little further is still settling, back and forth, long after it got there.
+    @Test func settlingAfterItArrivesIsNotLosingItsSpeed() {
+        let setOff = (0..<10).map { 20 + Double($0) * 0.25 }
+        let settling = (1...40).map { (i: Int) -> Double in
+            let t = Double(i)
+            let swing: Double = exp(t * -0.25) * cos(t * 0.35)
+            return 100 - 77.75 * swing
+        }
+        let result = film(setOff + settling).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+    }
+
+    /// The app draws nothing for a while after the press, then goes on from where it was.
+    @Test func aFreezeIsNotLosingItsSpeed() {
+        let places: [Double] = going + (1...30).map { (i: Int) -> Double in 83 + Double(i) * 7 }
+        for frozen in [0.08, 0.12, 0.2, 0.4] {
+            let times = places.indices.map { (i: Int) -> Double in
+                if i < 10 { return Double(i) / 60 }
+                return Double(i - 1) / 60 + frozen
+            }
+            let result = film(places, times: times).keepsMoving("card")
+            #expect(result.detections.isEmpty, "\(result.text)")
+        }
+    }
+
+    @Test func aFilmThatStoppedIsNotAPass() {
+        var stopped = film(going + ease(from: 83, to: 40, frames: 20))
+        stopped.stalledAt = 20
+        let result = stopped.keepsMoving("card")
+        #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
+    }
+
+    @Test func goingOnFurtherWithoutADipPasses() {
+        let result = film(going + (1...20).map { 83 + Double($0) * 7 } + (1...6).map { 223 + Double($0) }).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+    }
+
+    @Test func stoppingAndStartingAgainLosesItsSpeed() {
+        let result = film(going + ease(from: 83, to: 500, frames: 60)).keepsMoving("card")
+        #expect(result.detections.first?.what.contains("lost its speed") == true, "\(result.text)")
+        // The same after standing still for a fifth of a second.
+        #expect(!film(going + Array(repeating: 83, count: 12) + (1...20).map { 83 + Double($0) * 7 }).keepsMoving("card").detections.isEmpty)
+    }
+
+    /// A slow machine draws fewer frames, or the same one for a while, and each holds as much of the movement as the time it took.
+    @Test func aBusyMachineIsNotAJump() {
+        let places: [Double] = going + (1...30).map { (i: Int) -> Double in 83 + Double(i) * 7 }
+        let kept = places.indices.filter { $0 < 11 || $0 % 5 == 0 }
+        let sparse = film(kept.map { places[$0] }, times: kept.map { Double($0) / 60 }).keepsMoving("card")
+        #expect(sparse.passed, "\(sparse.text)")
+        // Frozen on screen for longer than a movement can be judged across: not a pass, and not a jump either.
+        let frozen = film(going + Array(repeating: 83, count: 14) + (15...30).map { 83 + Double($0) * 7 }).keepsMoving("card")
+        #expect(!frozen.passed && frozen.detections.isEmpty, "\(frozen.text)")
+    }
+
+    /// Read off Drift with the Mac at a load of 780: the app draws nothing for a while, once more where it was, then where
+    /// the movement has got to by then.
+    @Test func catchingUpAfterAFreezeIsNotAJump() {
+        let short = film([519.4, 511.6, 502.0, 475.3, 430.4, 445.0, 450.7, 459.4, 470.0, 481.4, 492.8, 503.5, 512.9, 520.4, 525.5, 527.3], interruptedAt: 2,
+                         times: [0.567, 0.583, 0.600, 0.650, 0.667, 0.683, 0.700, 0.717, 0.733, 0.750, 0.767, 0.783, 0.800, 0.817, 0.833, 0.850])
+            .keepsMoving("card")
+        #expect(short.passed, "\(short.text)")
+        let long = film([526.0, 444.0, 427.8, 418.2, 411.7, 527.3], interruptedAt: 3, times: [1.476, 1.500, 1.517, 1.533, 1.932, 1.950]).keepsMoving("card")
+        #expect(!long.passed && long.detections.isEmpty, "\(long.text)")
+    }
+
+    @Test func whatWasNotSeenNeverPasses() {
+        let rested = going + Array(repeating: 83, count: 20)
+        for unseen in [film(rested + ease(from: 83, to: 20, frames: 20), interruptedAt: rested.count - 1), film(going, interruptedAt: nil), film([], interruptedAt: nil), film(Array(repeating: 20, count: 20)), film(going)] {
+            let result = unseen.keepsMoving("card")
+            #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
+        }
+    }
+}

@@ -337,6 +337,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
         principle: .intent, calls: ["feel.sheetShowsAWayOut()"])
 
+    /// A movement carries on when interrupted. From Ari, 2026-12-27, about Smooth's motion tests.
+    public static let movementCarriesOn = FeelCheck(
+        name: "a movement carries on when interrupted",
+        good: "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
+        principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -345,6 +351,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
-        saysOnlyWhatItKnows,
+        movementCarriesOn, saysOnlyWhatItKnows,
     ]
 }

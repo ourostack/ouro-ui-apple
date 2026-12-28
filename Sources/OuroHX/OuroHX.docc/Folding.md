@@ -28,7 +28,8 @@ up. The reader measures its space under the keyboard, so give it the bottom of t
 below it, iOS can't say what the keyboard took, and the posture follows what is left.
 
 The panes are where the fold is, and the content is still given the space above the keyboard. So a field in a tabletop's
-lower half is under the keyboard: move it above the fold while it is typed in. A sheet on a book's page stays above the
+lower half is under the keyboard: move it above the fold while it is typed in. A field at the foot of a book's page,
+laid out by the pane's height, is under it too. A sheet on a book's page stays above the
 keyboard by itself. An app that calls ``OuroFoldPosture/resolve(size:hinge:regions:rules:)`` with a size of its own has
 to leave the keyboard out of that size itself.
 

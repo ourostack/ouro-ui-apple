@@ -137,14 +137,20 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertEqual(reader.label, before, "\(when): the keyboard going changed the posture")
             XCTAssertEqual(given(), all, "\(when): the reader gave another posture while the keyboard came and went")
         }
-        /// Turns the Duo with the keyboard up. What the reader gives then is what it gives once the keyboard is gone.
-        func turnsWhileTyping(to name: String, _ when: String) throws {
+        /// Turns the Duo with the keyboard up. What the reader gives then is what it gives once the keyboard is gone,
+        /// with no single page on the way, and the box still takes what is typed.
+        func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
             bringUp(when)
+            let all = given()
             try turn()
             XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): the keyboard should stay up through the turn")
             try hinge.shot("typing-\(when)")
             let up = reader.label
             XCTAssertTrue(up.hasPrefix(name), "\(when): the Duo should read as \(name), not \(up)")
+            let onTheWay = given().dropFirst(all.count)
+            XCTAssertTrue(given().hasPrefix(all) && !onTheWay.contains("single"), "\(when): the turn went by way of another posture: \(onTheWay)")
+            box.typeText(letter)
+            XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
             putAway(when)
             XCTAssertEqual(reader.label, up, "\(when): the posture under the keyboard was not the Duo's")
         }
@@ -152,8 +158,8 @@ final class FoldPostureTests: XCTestCase {
         try types("a", "book", "open-wide")
         try turn()
         try types("b", "tabletop", "open-tall")
-        try turnsWhileTyping(to: "book", "turned-wide")
-        try turnsWhileTyping(to: "tabletop", "turned-tall")
+        try turnsWhileTyping(to: "book", "e", "turned-wide")
+        try turnsWhileTyping(to: "tabletop", "f", "turned-tall")
         try hinge.set(.partiallyOpen)
         try types("c", "tabletop", "on-a-table")
         try hinge.set(.closed)

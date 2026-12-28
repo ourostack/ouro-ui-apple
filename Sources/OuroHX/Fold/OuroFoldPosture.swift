@@ -135,14 +135,16 @@ public enum OuroFoldPosture: Equatable, Sendable {
     /// The size a posture is taken from: a container's as it is with no keyboard up. A keyboard leaves less of an open
     /// Duo held tall than it is wide, which read as one page, which could take the field and its keyboard away, and so
     /// on without end (#740). `measured` is the size under the keyboard, `visible` what is above it and `below` the
-    /// bottom safe area inset. A turn reaches `visible` before `measured`, so a keyboard's inset is added back to it.
+    /// bottom safe area inset. A turn reaches `visible` before `measured`, so a keyboard's inset is added back to it, no
+    /// further than the side that was across: a reader already under the keyboard has that height, and the inset too.
     /// With nothing measured yet, as in the reader's first frame, it is `visible`.
     static func wholeSize(measured: CGSize?, visible: CGSize, below: CGFloat) -> CGSize {
         guard let measured else { return visible }
         if measured.width == visible.width {
             return CGSize(width: visible.width, height: max(measured.height, visible.height))
         }
-        return CGSize(width: visible.width, height: visible.height + (below > OuroSheetMetrics.keyboardInset ? below : 0))
+        let keyboard = below > OuroSheetMetrics.keyboardInset ? below : 0
+        return CGSize(width: visible.width, height: max(visible.height, min(visible.height + keyboard, measured.width)))
     }
 
     /// A book's fold that reaches the bottom of what is visible goes on to the bottom of the whole, so a keyboard

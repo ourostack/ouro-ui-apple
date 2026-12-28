@@ -4,8 +4,8 @@ public import SwiftUI
 /// the posture is `.single`. From Gatefold's `FoldReader` and `HingeObserver`.
 ///
 /// The keyboard coming or going leaves the posture as it is: its panes are where the fold is. The content is still given
-/// the space above the keyboard, so a field in a tabletop's lower half is under it: move it above the fold while it is
-/// typed in. Give the reader the bottom of the screen: with a view of the app's own below it, iOS can't say what the
+/// the space above the keyboard, so a field in a tabletop's lower half, or at the foot of a book's page, is under it: move
+/// it up while it is typed in. Give the reader the bottom of the screen: with a view of the app's own below it, iOS can't say what the
 /// keyboard took, and the posture follows what is left.
 ///
 /// ```swift

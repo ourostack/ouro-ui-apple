@@ -277,7 +277,7 @@ private struct ThemedPage: View {
                     .frame(minHeight: 44)
             }
             .accessibilityIdentifier("gallery.theme")
-            Text("\(scheme == .dark ? "Dark" : "Light")\(contrast == .increased ? ", increased contrast" : "") · ouro-ui-core v0.14.0")
+            Text("\(scheme == .dark ? "Dark" : "Light")\(contrast == .increased ? ", increased contrast" : "") · ouro-ui-core")
                 .font(.subheadline)
                 .foregroundStyle(colors.mutedForeground)
                 // The gallery's chrome, which names the setting: the same-tree test leaves it out.

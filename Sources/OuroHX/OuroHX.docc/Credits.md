@@ -14,4 +14,4 @@ Ouro HX for Apple was pulled out of two apps that shipped it first:
   from where).
 - Both: `devicehub.swift`, byte-identical in each, is now `ouro-devicehub`.
 
-The tokens are [ouro-ui-core](https://github.com/ourostack/ouro-ui-core) v0.14.0's (`core-provenance.json` names the tag).
+The tokens are [ouro-ui-core](https://github.com/ourostack/ouro-ui-core)'s, from the release that [core-provenance.json](https://github.com/ourostack/ouro-ui-apple/blob/main/core-provenance.json) names as `coreTag`.

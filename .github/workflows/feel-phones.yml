@@ -75,6 +75,11 @@ jobs:
         uses: actions/checkout@v4
         if: env.BUILD_HERE == '1' || inputs.before-tests != ''
         with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
+      # Before the build, so a page that can freeze is named in seconds. The app's own release may lack the script.
+      - &pushes
+        name: Pushed pages that can freeze as they open
+        if: env.BUILD_HERE == '1' && !inputs.pages-only
+        run: if [ -f tooling/scripts/pushed-pages.py ]; then python3 -I tooling/scripts/pushed-pages.py app; fi
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - &xcodegen
         name: XcodeGen, for a project made from project.yml
@@ -165,6 +170,7 @@ jobs:
       - *tooling
       - *xcode
       - *app
+      - *pushes
       - *xcodegen
       - *prepare
       # Before the simulator starts: a build beside a first boot took three to six times as long (#524).

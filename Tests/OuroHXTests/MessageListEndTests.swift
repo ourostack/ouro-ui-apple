@@ -186,6 +186,47 @@ import Testing
         #expect(abs(left(scroll)) < 40, "then the answer came: \(left(scroll)) points from the end")
     }
 
+    /// The app can take a message long after the list has come to rest at its end. The list had stopped watching by then, so a
+    /// scroll lost at that moment would have left the answer out of view (#529).
+    @Test(arguments: [0.02, 0.08, 0.3, 0.6])
+    func aJumpBackAsALateMessageIsTakenDoesNotLeaveYouThere(after: Double) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Sending(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        let clip = scroll.contentView, before = clip.bounds.minY
+        send(chat)
+        try await settle(window, 3)
+        #expect(abs(left(scroll)) < 40, "it came to rest \(left(scroll)) points from the end")
+        let taken = ContinuousClock.now
+        chat.sent = nil
+        chat.words.append("Has your message and is working on it")
+        repeat { try await settle(window, 0.02) } while ContinuousClock.now - taken < .seconds(after)
+        clip.scroll(to: CGPoint(x: 0, y: before))
+        #expect(left(scroll) > 40, "the test moved it back")
+        try await settle(window, 1.5)
+        #expect(abs(left(scroll)) < 40, "moved back \(after) s after the message was taken, it rests \(left(scroll)) points from the end")
+        chat.words[chat.words.count - 1] = reply
+        try await settle(window, 1)
+        #expect(abs(left(scroll)) < 40, "then the answer came: \(left(scroll)) points from the end")
+    }
+
+    @Test func aLateMessageBeingTakenDoesNotPullYouBackWhenYouScrolledUp() async throws {
+        let chat = Chat()
+        let (window, scroll) = try await open(chat, .large)
+        send(chat)
+        try await settle(window, 3)
+        try await scrollUp(scroll, 750, in: window)
+        try await settle(window, 0.3)
+        let place = scroll.contentView.bounds.minY
+        #expect(left(scroll) > 400, "scrolled up, \(left(scroll)) to go")
+        chat.sent = nil
+        chat.words.append(reply)
+        try await settle(window, 1.5)
+        #expect(abs(scroll.contentView.bounds.minY - place) < 2, "it moved from \(place) to \(scroll.contentView.bounds.minY)")
+    }
+
     /// It rests before it is there, starts over when the end moves, and gives up after three seconds away from it, so "Jump
     /// to latest" comes back. An answer that keeps growing is no reason to give up.
     @Test func aListThatCannotReachItsEndGivesUp() {

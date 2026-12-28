@@ -292,4 +292,39 @@ phone "saving pages, a page that can't be opened" pass 65 "$E\nExecuted 1 test, 
 if [ ! -e "$work/feel/whole" ]; then echo "ok: its pages are marked as perhaps not all"; else echo "FAIL: its pages are marked as perhaps not all"; failures=$((failures + 1)); fi
 phone "saving every page" pass 0 "${six}Executed 6 tests, with 0 failures\n" 0 ""
 if [ -e "$work/feel/whole" ]; then echo "ok: its pages are whole"; else echo "FAIL: its pages are whole"; failures=$((failures + 1)); fi
+# A probe tries something on purpose, so its stalls stay off the issue somebody acts on (#680).
+awk '/^        run: \|/ { on = 1; body = ""; next } on && /[^ ]/ && !/^          / { if (body ~ /Nothing stalled/) printf "%s", body; on = 0 } on { body = body substr($0, 11) "\n" }
+  END { if (on && body ~ /Nothing stalled/) printf "%s", body }' "$here/../.github/workflows/feel-phones.yml" > "$work/stalls.sh"
+printf '#!/bin/sh\necho "$*" >> "%s/told"\n[ "$2" = list ] && echo "[]"\nexit 0\n' "$work" > "$work/bin/gh"; chmod +x "$work/bin/gh"
+mkdir -p "$work/stalls"; echo "- testA" > "$work/stalls/1.md"
+for each in "probe/a-tap no" "someone/a-fix yes" "main yes"; do
+  set -- $each; : > "$work/told"; : > "$work/summary"
+  PATH="$work/bin:$PATH" RUNNER_TEMP="$work" BRANCH="$1" TITLE=T RUN=R APP_REF=A GH_REPO=o/r GITHUB_STEP_SUMMARY="$work/summary" bash "$work/stalls.sh" > "$work/said" 2>&1 || true
+  if grep -q "issue create" "$work/told"; then got=yes; else got=no; fi
+  if [ "$got" = "$2" ] && grep -q "Stalled in" "$work/summary"; then echo "ok: a stall on $1 opens an issue: $2"
+  else echo "FAIL: a stall on $1 opens an issue: $2 (got $got)"; cat "$work/said"; failures=$((failures + 1)); fi
+done
+# A test that stops two fresh Macs is named, and that failure asks for no rerun (#632). Another test's failure still does.
+twice() {
+  what="$1" want="$2" why="$3" first="$4" second="$5"
+  printf '%b' "$first" > "$work/first.log"; printf '%b' "$second" > "$work/second.log"
+  said="$(GITHUB_ENV="$work/env" sh scripts/ci-broken-runner.sh "$why" "$work/first.log" | tr '\n' ' ')"
+  on="$(SAID="$said" python3 -I -c '
+import importlib.util, os
+spec = importlib.util.spec_from_file_location("plan", "scripts/ci-requeue-plan.py")
+plan = importlib.util.module_from_spec(spec); spec.loader.exec_module(plan)
+job = {"id": 1, "name": "Ouro Feel shard 2 of 3 (free)", "conclusion": "success", "run_attempt": 1, "started_at": "1"}
+print(plan.plan("feel", [job], lambda i: os.environ["SAID"])[0].get("stopped", ""))')"
+  again="$(OURO_REQUEUED=1 OURO_STOPPED_ON="$on" GITHUB_ENV="$work/env" sh scripts/ci-broken-runner.sh "$why" "$work/second.log")" && again="it passed"
+  case "$again" in *"stopped on two fresh Macs"*"rerun it on"*) got=both ;; *"$want stopped on two fresh Macs"*) got="$want" ;; *"rerun it on a fresh runner (#74)"*) got=runner ;; *) got="$again" ;; esac
+  if [ "$got" = "$want" ]; then echo "ok: $what"; else echo "FAIL: $what: $again"; failures=$((failures + 1)); fi
+}
+fell() { printf "<unknown>:0: error: -[FixtureUITests.Catches %s] : Failed to get matching snapshot: Timed out while evaluating UI query.\\\\nTest Case '-[FixtureUITests.Catches %s]' failed (181.8 seconds).\\\\n" "$1" "$1"; }
+long="xcodebuild was still running after 2700 s"; quiet="xcodebuild wrote nothing for 600 s"
+running="Test Case '-[FixtureUITests.Catches testA]' started.\nTest Case '-[FixtureUITests.Catches testA]' passed (2.0 seconds).\nTest Case '-[FixtureUITests.Catches testB]' started.\n"
+twice "the same test fails on two Macs" Catches/testA "$long" "$(fell testA)" "$(fell testZ)$(fell testA)"
+twice "different tests fail on two Macs" runner "Timed out" "$(fell testA)" "$(fell testB)"
+twice "the same test hangs on two Macs" Catches/testB "$quiet" "$running" "$running"
+twice "two slow Macs run out of time in the same test" runner "$long" "$running" "$running"
+twice "no test ran on either" runner "The simulator did not boot" "" ""
 test "$failures" -eq 0

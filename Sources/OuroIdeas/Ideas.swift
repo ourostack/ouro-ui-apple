@@ -163,8 +163,8 @@ public final class Ideas {
         return nil
     }
 
-    /// Whether "Take back my ideas" has anything to take back.
-    var hasSomethingToTakeBack: Bool { !yours.isEmpty || others.contains(where: \.wanted) }
+    /// Whether there's an idea of theirs for "Take back my ideas" to take back. Tapping a want again undoes it.
+    var hasSomethingToTakeBack: Bool { !yours.isEmpty }
 
     // MARK: Opening
 

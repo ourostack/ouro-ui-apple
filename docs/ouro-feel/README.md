@@ -186,6 +186,7 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
   An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
+  A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
@@ -309,6 +310,17 @@ feel.expect(feel.overlays([
     .button("sidebar.toggle", overlay: "sidebar", pick: "sidebar.saved"),
     .button("Sort", overlay: "sort.menu"),
 ]))
+```
+
+On iOS 27 a menu opened from the navigation bar of a screen with tabs keeps animating, and XCUITest waits for animations to
+stop: 60 seconds after the tap that opens it, and 60 more after the tap that picks from it. That includes the More menu iOS
+puts in the bar of a folded iPhone Duo. In your own tests, tap both with `feel.tap(_:)`, which skips that wait and taps once
+the element holds still. Do the same inside a `FeelOverlay`'s own `open:`. Feel's overlay checks tap that way while an overlay
+is open; the tap with which a `feel.wayBack` walk first tries a control still waits, so a menu like that costs it one wait.
+
+```swift
+feel.tap(app.buttons["BottomOverflowBarButtonItem"].firstMatch)   // iOS's More menu
+feel.tap(app.buttons["Chefs"].firstMatch)                         // an item in it
 ```
 
 ### Tap landing
@@ -1063,6 +1075,7 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | snap with no transition | Things that move travel there; nothing teleports across the screen. | `film.snaps(of:distance:appearing:)` |
 | settle time | The screen comes to rest promptly after you act. | `film.settles(_:within:)` |
 | flicker | Each thing changes once on its way to where it ends; nothing flips back and forth before it settles. With no input, nothing changes at all. | `film.flickers(of:within:changes:)`; for the whole screen, `feel.screenFilm(...).flickers(within:states:)`; with no input, `feel.stillWhileIdle(for:watch:poses:)` |
+| a movement carries on when interrupted | Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again. | `feel.keepsMoving(_:whenPressing:_:)` |
 | hitches (a measure) | Motion runs at the display's pace with no visible stall. | `FeelHitches.analyze(timestamps:refresh:)`, `film.hitches()`, `feel.measureHitches(in:)` |
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
@@ -1166,6 +1179,18 @@ if let recorder = OuroFeel.injectedRecorderEnvironment {
 }
 ```
 
+**A movement carries on when interrupted.** With the recorder in, name what moves, what to press while it is on its way, and what sets it off:
+
+```swift
+feel.expect(feel.keepsMoving("drawer", whenPressing: "drawer.close") { app.buttons["drawer.open"].tap() })
+```
+
+The recorder presses the control itself as soon as the movement is under way, so a slow test runner can't press too late. The check fails when a frame moves the thing further than its speed that way explains (it allows half as far again, over one more frame, and 8 pt), and when it goes on the same way but nearly stops first. A film in which the app froze or nothing could be interrupted is taken again, up to five times, and then says it could not be checked. It follows the layer that draws the element, so it sees SwiftUI's offsets and transitions too.
+
+Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
+
+Prior art: borrowed from [Smooth](https://github.com/fursonek/smooth)'s `interrupting_does_not_jump` test (the rule; no code), and beside Ouro UI for the web's `motionInterruption`, which measures a finger catching a drag as it settles.
+
 What it cannot do:
 
 - **It runs on the simulator only.** The test and the app share a folder under the test runner's temporary
@@ -1174,7 +1199,7 @@ What it cannot do:
 - **Frames the app does not draw are not in the film.** While the app's main thread is busy (laying out a new page,
   for example) the display link does not fire, so the film has a long frame. A page that arrives in full across a
   frame shorter than `maxGap` (0.15 s by default) is a snap; a longer one cannot be judged and the check says so.
-- **It sees UIKit-level motion, and SwiftUI's only through the accessibility frame.** Pushes, sheets, zooms and
+- **`recordedFilm` sees UIKit-level motion, and SwiftUI's only through the accessibility frame.** Pushes, sheets, zooms and
   `UIView` animations move layers the recorder reads. An `.offset`, `.scaleEffect` or `.opacity` that SwiftUI
   applies inside its hosting view shows only as far as SwiftUI moves the element's accessibility frame, so put the
   identifier on the view that moves.

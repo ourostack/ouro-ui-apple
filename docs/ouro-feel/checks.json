@@ -335,6 +335,13 @@
           ],
           "good" : "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
           "name" : "the clock stays readable"
+        },
+        {
+          "calls" : [
+            "feel.keepsMoving(_:whenPressing:_:)"
+          ],
+          "good" : "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
+          "name" : "a movement carries on when interrupted"
         }
       ],
       "id" : "motion",

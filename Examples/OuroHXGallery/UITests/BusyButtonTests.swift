@@ -8,7 +8,8 @@ import XCTest
 final class BusyButtonTests: XCTestCase {
     /// Every tone in every variant, under core's 14 settings, measured from the screen's own pixels: the spinner reads
     /// at the contrast its label is held to (``OuroButtonPalette``, 5:1, or 7:1 under Increase Contrast), less what a thin
-    /// mark loses at its edges. And it turns: two pictures of it differ.
+    /// mark loses at its edges. And it turns: two pictures of it differ. The glass buttons' words are held to the same,
+    /// because iOS 26's glass could keep the last theme's look after a switch (#647).
     func testABusyButtonsSpinnerReadsLikeItsLabel() {
         continueAfterFailure = true
         let app = XCUIApplication()
@@ -19,6 +20,7 @@ final class BusyButtonTests: XCTestCase {
         let frames = OuroButtonVariant.allCases.flatMap { variant in
             OuroTone.allCases.map { tone in (variant, tone, app.buttons["button.busy.\(variant.rawValue).\(tone.rawValue)"].frame) }
         }
+        let words = OuroTone.allCases.map { ($0, app.buttons["button.glass.\($0.rawValue)"].frame.insetBy(dx: 12, dy: 10)) }
         let drawn = app.staticTexts.matching(identifier: "gallery.drawn")
         let first = frames[0].2
         func spinner() -> Data? {
@@ -47,6 +49,13 @@ final class BusyButtonTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(ratio, setting.increasedContrast ? 6.5 : 4.5, "\(setting.name): the \(variant) \(tone) button's spinner reads at \(ratio):1")
             }
             print("[ouro-hx] busy spinners, \(setting.name): \(ratios.joined(separator: ", "))")
+            var labels: [String] = []
+            for (tone, frame) in words {
+                let ratio = ComponentClaimTests.inkContrast(shot.image, in: frame)
+                labels.append("\(tone) \(String(format: "%.1f", ratio))")
+                XCTAssertGreaterThanOrEqual(ratio, setting.increasedContrast ? 6.5 : 4.5, "\(setting.name): the glass \(tone) button's words read at \(ratio):1")
+            }
+            print("[ouro-hx] glass words, \(setting.name): \(labels.joined(separator: ", "))")
         }
     }
 }

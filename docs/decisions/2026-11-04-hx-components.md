@@ -224,6 +224,10 @@ It compiled and used every component as documented. What it found, and what chan
   (`OuroButtonMetrics.glassPageTint`: 0.6 dark, 0.35 light; 0.5 in light read as solid white pills) and toasts tint
   theirs with their surface (`OuroToastMetrics.glassSurfaceTint`, 0.6). The 5:1 claim stands, measured from the
   screen's pixels.
+  Glass buttons on iOS 26 take the same tint since 2026-12-28 (#647). Untinted, they could keep the last scheme's glass
+  after a theme switch: [a probe on iOS 26.5](https://github.com/ourostack/ouro-ui-apple/actions/runs/52194206059) took
+  88 readings each on an iPad and an iPhone, and 84 of the 176 fell short, the lowest at 1.04:1. With the tint none did,
+  and the lowest was 5.38:1.
 - **Toast words.** iOS 27's vibrant secondary style read faint on a toast, so there the description takes the theme's
   colour, made readable on the surface, on glass too. Xcode 27's audit still reads the dark error toast's description
   and the expanded stack's messages as failing contrast though the screen shows them at 5.7:1 and 15:1; the gallery
@@ -577,3 +581,18 @@ Read on 2026-11-20.
 - Photos and Safari on iOS 26: borrow, controls that come and go over a photo or a page without moving it.
 - SwiftUI's `.toolbar` with `.toolbarVisibility(.hidden)`: ignore here. It belongs to a navigation stack, and its bars change
   the content's safe area as they come and go, so content that keeps to the safe area moves with them.
+
+## OuroOtpField (2026-12-28)
+
+Asked for in [#381](https://github.com/ourostack/ouro-ui-apple/issues/381): Poopalz drew its own code field, and Spoonjoy would be the second copy.
+
+- **Its own component, not a type of `OuroTextField`.** Web has `OtpField`, so the name, `length` and `onValueComplete` are web's. A new `OuroTextFieldType` would break every app that switches over the public enum, and would let an email field take a code's length.
+- **One field, not web's slots.** SwiftUI's `TextField` with `.oneTimeCode` gets iOS's offer of the code, paste and the edit menu from the system, and VoiceOver reads the code as one value.
+- **Digits.** Any script's decimal digits are kept and written as 0 to 9, because a number pad types the digits of its language. The box shows its own copy of the text, so a digit past the end disappears from the screen as well as from `text` (`testACodeIsCleanedAsItIsTypedOrPastedAndCompletesOnce`). One digit typed into a full code changes nothing, so correcting one without deleting it first doesn't send a different code.
+- **Left out until an app needs them:** web's `validationType`, `groupSize`, `mask`, `autoSubmit` and `readOnly`.
+
+### Prior art
+
+- [Web's `OtpField`](https://ui.ouroboros.bot/docs/otp-field): adopt its names, ignore its slots.
+- [Poopalz's `CodeField`](https://github.com/ourostack/poopalz/pull/90): adopt its look (large, spaced, rounded monospaced digits) and its cleaning after each change.
+- [`UITextContentType.oneTimeCode`](https://developer.apple.com/documentation/uikit/uitextcontenttype/onetimecode): adopt.

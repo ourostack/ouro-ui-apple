@@ -1,0 +1,29 @@
+name: "Probe: the job the keyboard needs (throwaway)"
+on:
+  push:
+    branches: [probe/keyboard-job]
+permissions: { contents: read }
+jobs:
+  find:
+    strategy: { fail-fast: false, matrix: { order: [forward, backward] } }
+    runs-on: macos-26
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/install-xcodegen.sh
+      - name: Build the fixture
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          (cd Examples/OuroFeelFixture && xcodegen generate)
+          xcodebuild build-for-testing -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture \
+            -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
+            -derivedDataPath .build/feel-fixture CODE_SIGNING_ALLOWED=NO 2>&1 | tail -20
+          echo "XCTESTRUN=$(ls "$PWD"/.build/feel-fixture/Build/Products/*.xctestrun | head -1)" >> "$GITHUB_ENV"
+      - name: Find it
+        continue-on-error: true
+        run: python3 -I -u scripts/find-job.py ${{ matrix.order }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with: { name: "find-${{ matrix.order }}", path: .build/find, include-hidden-files: true, retention-days: 7 }

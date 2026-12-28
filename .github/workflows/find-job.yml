@@ -5,12 +5,13 @@ on:
 permissions: { contents: read }
 jobs:
   find:
-    strategy: { fail-fast: false, matrix: { order: [forward, backward] } }
+    strategy: { fail-fast: false, matrix: { order: [now, fixed] } }
     runs-on: macos-26
     timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
       - run: scripts/install-xcodegen.sh
+      - run: cp scripts/probe-${{ matrix.order }}.txt Sources/OuroFeel/FeelWalk.swift
       - name: Build the fixture
         continue-on-error: true
         run: |

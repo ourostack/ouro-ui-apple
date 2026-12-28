@@ -62,11 +62,7 @@ def smallest(jobs):
         n = min(len(jobs), 2 * n)
     return jobs
 
+GOES = 1
 os.makedirs(".build/find", exist_ok=True)
-rest = [j for j in ALL if j != A]
-order = rest if sys.argv[1] == "forward" else rest[::-1]
-if works([]) and (seen.clear() or works([])): raise SystemExit("It passes six times with assistantd alone")
-if not works(order): raise SystemExit("It fails with every job kept too, so the jobs aren't the cause")
-found = smallest(order)
-say(f"FOUND, besides assistantd: {short(found)}")
-seen.clear(); works(found, (CHAT, WALK))
+for _ in range(4):
+    seen.clear(); works([], (CHAT, WALK))

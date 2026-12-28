@@ -250,23 +250,27 @@ final class FeelCatchesTests: XCTestCase {
         var (_, feel) = launch("push", bug: false, ["-late", "600"])
         feel.readyTimeout = 3
         let follow = FeelFollow(types: [], prefixes: ["none."])
-        let never = feel.record(feel.wayBack(from: [chefs], follow: follow), name: "entry-never-lands")
+        let never = feel.record(feel.wayBack(from: [chefs()], follow: follow), name: "entry-never-lands")
         XCTAssertFalse(never.passed, never.text)
         XCTAssertTrue(never.findings.contains { $0.what.contains("Chefs: the launch screen was still showing") }, never.text)
         let tab = feel.record(feel.wayBack(from: [.tab("Kitchen")], follow: follow), name: "entry-launch-tab")
         XCTAssertFalse(tab.findings.contains { $0.what.contains("still showing") }, "the launch tab is there:\n\(tab.text)")
     }
 
-    private var chefs: FeelEntry {
+    private func chefs(requiringProfile: Bool = false) -> FeelEntry {
         FeelEntry("Chefs") { app in
             let link = app.buttons["push.chefs"].firstMatch
             if link.waitForExistence(timeout: 10) { link.tap() }
+            if requiringProfile {
+                XCTAssertTrue(app.buttons["push.chef"].waitForExistence(timeout: 30),
+                              "the Chefs entry must show the profile link before the walk")
+            }
         }
     }
 
     private func aPushUnderATabBar(_ extra: [String] = []) {
         both("push", extra) { app, feel in
-            let result = feel.wayBack(from: [chefs], follow: FeelFollow(types: [.button]), depth: 1)
+            let result = feel.wayBack(from: [chefs(requiringProfile: extra.isEmpty)], follow: FeelFollow(types: [.button]), depth: 1)
             XCTAssertEqual(result.measures["overlays"] ?? 0, 0, "a push is no overlay:\n\(result.text)")
             XCTAssertGreaterThanOrEqual(result.measures["screens"] ?? 0, 1, "the pushed profile is a screen:\n\(result.text)")
             if isBugBuild(app) {

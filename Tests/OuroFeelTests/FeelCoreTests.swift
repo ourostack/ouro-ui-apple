@@ -592,6 +592,30 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
         let frames = [0, 0.1, 0.2, 1.4, 1.5].enumerated().map { i, t in FeelFrame(t: t, seen: [card(i == 0 ? 200 : (i < 3 ? 500 : 540))]) }
         #expect(!FeelFilm(window: phone, frames: frames).settles("card", within: 1).passed)
     }
+
+    @Test func aGapDuringAnOverLimitMotionCannotProveSlowSettling() {
+        let samples: [(Double, [FeelSeen])] = [
+            (0, [card(0)]), (0.05, [card(10)]), (0.10, [card(20)]),
+            (0.30, [card(30)]), (0.35, [card(40)]), (0.40, [card(50)]),
+            (0.45, [card(50)]), (0.60, [card(50)]), (0.75, [card(50)])
+        ]
+        let result = film(samples).settles("card", within: 0.3)
+        #expect(!result.passed)
+        #expect(result.findings.contains { $0.unchecked && $0.what.contains("0.2") })
+        #expect(result.detections.isEmpty)
+    }
+
+    @Test func gapsOutsideMotionDoNotHideSlowSettling() {
+        let samples: [(Double, [FeelSeen])] = [
+            (0, [card(0)]), (0.2, [card(0)]), (0.25, [card(0)]),
+            (0.30, [card(10)]), (0.35, [card(20)]), (0.40, [card(30)]),
+            (0.45, [card(40)]), (0.50, [card(50)]), (0.55, [card(50)]),
+            (0.60, [card(50)]), (0.85, [card(50)])
+        ]
+        let result = film(samples).settles("card", within: 0.15)
+        #expect(!result.passed)
+        #expect(!result.detections.isEmpty)
+    }
 }
 
 /// A check never passes on what it could not see (decision record, point 6).

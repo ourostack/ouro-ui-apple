@@ -150,7 +150,8 @@ public struct FeelFilm: Codable, Equatable, Sendable {
     /// Passes when the element comes to rest within `limit` seconds of starting to move and stays still for `hold`
     /// seconds before the film ends. It fails, saying why, when the element never appeared, was never seen moving (a
     /// film started by a tap begins after XCUITest's idle wait, when the motion is over), was still moving when the film
-    /// ended, or when samples are usually more than `maxGap` apart.
+    /// ended, or when samples are usually more than `maxGap` apart. An over-limit motion with a long sampling gap
+    /// during it could not be checked: the missing samples cannot distinguish slow motion from a busy recorder.
     public func settles(_ key: String, within limit: Double, hold: Double = 0.3, maxGap: Double = 0.15, tolerance: Double = 0.5) -> FeelResult {
         timed(settlesUntimed(key, within: limit, hold: hold, maxGap: maxGap, tolerance: tolerance))
     }
@@ -178,6 +179,16 @@ public struct FeelFilm: Codable, Equatable, Sendable {
         if let sparse = tooSparse(maxGap) {
             return FeelResult(check: FeelGenre.settleTime.rawValue, passed: false, summary: "could not check: " + sparse.what,
                               measures: ["settle": t, "cadence": round3(cadence), "typicalGap": round3(typicalGap)], findings: [sparse])
+        }
+        if t > limit, let gap = zip(frames, frames.dropFirst()).first(where: {
+            let duration = $1.t - $0.t
+            return $0.t < end && $1.t > start && duration > maxGap && duration >= typicalGap * 3
+        }) {
+            let duration = round3(gap.1.t - gap.0.t)
+            let finding = FeelFinding.couldNotCheck("samples were \(FeelResult.number(duration)) s apart while \"\(key)\" was moving; "
+                + "whether it settled late was not seen")
+            return FeelResult(check: check, passed: false, summary: "could not check: " + finding.what,
+                              measures: ["settle": t, "cadence": round3(cadence)], findings: [finding])
         }
         let ok = t <= limit
         return FeelResult(check: FeelGenre.settleTime.rawValue, passed: ok,

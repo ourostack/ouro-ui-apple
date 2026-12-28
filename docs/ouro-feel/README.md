@@ -1219,7 +1219,8 @@ Each snapshot holds the app's main thread while it answers, so a film samples ev
 in one run with back-to-back sampling a 0.8 s ease measured 1.84 s (we infer the sampling slowed it). Settle times are
 timed on the test runner's clock and can run long under load, so leave margin in the limit. Settle fails when the
 element was never seen moving (a film started by a tap begins after the motion is over) or was still moving when the
-film ended. `jumps` counts moves after the first one, so start the film before the transition. To see every
+film ended. An over-limit motion with a gap over 0.15 s and at least three times the usual gap during it fails as
+"could not check", not as a proven slow transition. `jumps` counts moves after the first one, so start the film before the transition. To see every
 frame of a transition, record it inside the app (above).
 
 ### Flicker

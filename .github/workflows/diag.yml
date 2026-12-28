@@ -11,7 +11,7 @@ jobs:
           for mode in 2 0; do
             defaults write -g AppleKeyboardUIMode -int $mode
             echo "== mode $mode"
-            f='selectDoes|tabNever|assistive'; [ $mode = 0 ] && f=tabStaysInside
+            f=ReplayKitTests; [ $mode = 0 ] && f=tabStaysInside
             OURO_REPLAY=1 perl -e 'alarm 300; exec @ARGV' swift test --skip-build --filter $f > o.txt 2>&1 || true
             grep -E 'diag|behaviour |Test run|recorded an issue' o.txt | cut -c1-900
           done

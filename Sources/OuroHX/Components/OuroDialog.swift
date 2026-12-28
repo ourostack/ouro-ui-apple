@@ -149,7 +149,8 @@ public struct OuroDialog<Content: View, Actions: View>: View {
             .padding(.trailing, onClose == nil ? 0 : OuroDialogMetrics.closeTarget - 12)
             .fixedSize(horizontal: false, vertical: true)
             #if os(macOS)
-            .overlay(alignment: .bottom) { edge(.content) }
+            // Right above the content: level with the close button, as a short header's end is, the button would come next.
+            .overlay(alignment: .bottom) { edge(.content).offset(y: OuroDialogMetrics.spacing - 1) }
             #endif
             content
             let layout = OuroDialogMetrics.stacksActions(compactWidth: compact, typeSize: typeSize)

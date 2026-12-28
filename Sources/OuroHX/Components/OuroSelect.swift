@@ -218,10 +218,14 @@ private struct OuroSelectPress: ViewModifier {
             guard let view = holder.view, let window = view.window else { return }
             view.scrollToVisible(view.bounds)
             let at = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            do { let o = window.accessibilityHitTest(window.convertPoint(toScreen: at)) as? NSObject
+                let ax = o.map { o in "\(type(of: o)) \(o.responds(to: NSSelectorFromString("accessibilityRole")) ? String(describing: o.value(forKey: "accessibilityRole")) : "-") \(o.responds(to: NSSelectorFromString("accessibilityFrame")) ? String(describing: o.value(forKey: "accessibilityFrame")) : "-")" } ?? "nil"
+                print("diag press looks", looks, "at", at, "visible", view.visibleRect, "box", window.convertToScreen(view.convert(view.bounds, to: nil)), "hit", window.contentView?.hitTest(at).map { "\(type(of: $0))" } ?? "nil", "ax", ax) }
             guard isMenu(window.accessibilityHitTest(window.convertPoint(toScreen: at)), at: window.convertToScreen(view.convert(view.bounds, to: nil))) else {
                 guard looks > 1 else { return }
                 return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { click(looks: looks - 1) }
             }
+            print("diag press sent")
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,

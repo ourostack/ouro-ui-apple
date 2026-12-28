@@ -109,7 +109,7 @@ final class FoldPostureTests: XCTestCase {
     func testFeelJudgesEachPageOfTheOpenDuo() throws {
         for pose in [OuroDuoHinge.Posture.open, .partiallyOpen] {
             try hinge.set(pose)
-            for kind in ["plain", "stuck", "faint"] {
+            for kind in ["plain", "layers", "stuck", "short", "faint"] {
                 let app = launch("colors", ["-foldPages", kind]), feel = OuroFeel(app), name = "\(pose.rawValue), \(kind)"
                 try hinge.shot("pages-\(pose.rawValue)-\(kind)")
                 // What Feel once failed: a row under a button too narrow to run across the window.
@@ -121,8 +121,9 @@ final class FoldPostureTests: XCTestCase {
                 }
                 let clear = feel.record(feel.clearOfChrome(), name: "\(name) chrome")
                 let clock = feel.record(feel.clockStaysReadable(swipes: 1), name: "\(name) clock")
-                XCTAssertEqual(clear.passed, kind != "stuck", "\(name): \(clear.text)")
+                XCTAssertEqual(clear.passed, kind != "stuck" && kind != "short", "\(name): \(clear.text)")
                 XCTAssertEqual(clear.detections.filter { $0.what.contains("words that never move") }.count, kind == "stuck" ? 2 : 0, "\(name): \(clear.text)")
+                XCTAssertEqual(clear.findings.contains { $0.note && $0.what.contains("The whole page") }, kind == "layers", "\(name): \(clear.text)")
                 XCTAssertEqual(clock.passed, kind != "faint", "\(name): \(clock.text)")
                 XCTAssertEqual(clock.detections.isEmpty, kind != "faint", "\(name), a clock that wasn't read proves nothing: \(clock.text)")
                 app.terminate()

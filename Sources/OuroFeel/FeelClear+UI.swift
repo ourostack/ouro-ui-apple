@@ -100,6 +100,7 @@ extension OuroFeel {
         var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window),
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
+        result.findings += read.layers.map { .note("\"\($0)\" covers a whole page in \(pose), so what is under it was not judged against it") }
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
         return result
     }
@@ -121,9 +122,9 @@ extension OuroFeel {
     /// Every piece of the app's chrome, and every word and control that is not chrome, from one snapshot.
     /// With `panel`, the bars around it and what is on it; `found` is false when it isn't there.
     static func chromeAndContent(_ root: any XCUIElementSnapshot, window: CGRect, on panel: String? = nil, ignoring: Set<String>)
-        -> (chrome: [FeelChrome], content: [FeelElement], found: Bool) {
-        var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = []
-        func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, across: Bool) {
+        -> (chrome: [FeelChrome], content: [FeelElement], layers: [String], found: Bool) {
+        var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = [], layers: [String] = []
+        func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, holds: CGRect?, across: Bool) {
             let type = node.elementType, identifier = node.identifier, label = said(node), frame = node.frame
             if type == .keyboard || type == .statusBar || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if barTypes.contains(type) {
@@ -139,33 +140,56 @@ extension OuroFeel {
                 // Drawn after a scroll view and over it, but not in it.
                 if isControl, scroll == nil, let over = scrolls.first(where: { $0.contains(middle) }) {
                     // A control over the whole page is a layer (Housesitter's screen of a Mac), so it is neither.
-                    if FeelClear.isLayer(frame, over: over, in: window) { return }
+                    if FeelClear.isLayer(frame, over: over, in: window) { layers.append(key(node)); return }
                     chrome.append(FeelChrome(kind: .floating, key: key(node), frame: frame))
                 } else {
-                    content.append(FeelElement(key: key(node), type: isControl ? name(type) : "text", frame: frame,
-                                               scroll: scroll, scrollsHorizontally: across))
+                    var item = FeelElement(key: key(node), type: isControl ? name(type) : "text", frame: frame,
+                                           scroll: scroll, scrollsHorizontally: across)
+                    item.scrollContent = holds
+                    content.append(item)
                 }
                 return
             }
             // Not `across || (isScroll && sideways(node))`: a closure that captures the snapshot fails a Release build
             // ("sending 'node' risks causing data races"), and `&&` and `||` take their right side as one.
             let goesAcross = isScroll ? sideways(node) : false
+            let holding = scroll == nil && isScroll ? extent(node) : holds
             for child in node.children {
-                walk(child, scroll: scroll ?? (isScroll ? frame : nil), across: across || goesAcross)
+                walk(child, scroll: scroll ?? (isScroll ? frame : nil), holds: holding, across: across || goesAcross)
             }
         }
         // The app's own window only: the keyboard's and other helper windows lie over the whole screen.
         let main = root.children.first { $0.elementType == .window && $0.frame == window } ?? root
         guard let panel else {
-            walk(main, scroll: nil, across: false)
-            return (chrome, content, true)
+            walk(main, scroll: nil, holds: nil, across: false)
+            return (chrome, content, layers, true)
         }
-        guard let on = named(panel, in: main) else { return ([], [], false) }
-        walk(main, scroll: nil, across: false)
+        guard let on = named(panel, in: main) else { return ([], [], [], false) }
+        walk(main, scroll: nil, holds: nil, across: false)
         let bars = chrome.filter { $0.kind == .bar }
-        (chrome, content, scrolls) = ([], [], [])
-        walk(on, scroll: nil, across: false)
-        return (bars + chrome.filter { $0.kind != .bar }, content, true)
+        (chrome, content, scrolls, layers) = ([], [], [], [])
+        walk(on, scroll: nil, holds: nil, across: false)
+        return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
+    }
+
+    /// Everything inside a scroll view as one frame, on screen or not. A list's rows aren't made until they show, but its
+    /// scroll bar counts them.
+    static func extent(_ scroll: any XCUIElementSnapshot) -> CGRect {
+        var all = CGRect.null
+        for child in scroll.children {
+            let at = child.frame
+            if at.width <= 40, at.height > at.width, let value = child.value as? String,
+               let bar = FeelWholeLines.scrollBar(value: value, label: child.label) {
+                if bar.screens > 1 {
+                    let page = scroll.frame
+                    all = all.union(CGRect(x: page.minX, y: page.minY, width: page.width, height: page.height * CGFloat(bar.screens)))
+                }
+                continue
+            }
+            if !child.frame.isEmpty { all = all.union(child.frame) }
+            all = all.union(extent(child))
+        }
+        return all
     }
 
     /// The first element with this identifier.

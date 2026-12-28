@@ -2,7 +2,9 @@ import SwiftUI
 
 /// `-foldPages plain`: a page on each side of an open iPhone Duo's fold, each with a list that scrolls out from under the
 /// page's own bottom button, as Housesitter shows a house beside a Mac (#486). `stuck` puts words under a button that
-/// never move, and `faint` a white clock on a white page, for FoldPostureTests to see Ouro Feel fail them.
+/// never move, `short` a page that fits with its last row under the button, and `faint` a white clock on a white page, for
+/// FoldPostureTests to see Ouro Feel fail them. `layers` has an empty toolbar over half of one page and a button as big as
+/// the other, which Housesitter had while nothing was wrong.
 struct FoldPages: View {
     static var kind: String? { UserDefaults.standard.string(forKey: "foldPages") }
     private let kind = Self.kind
@@ -20,10 +22,17 @@ struct FoldPages: View {
     private func page(_ name: String, button: String) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(0..<40, id: \.self) { Text("\(name) row \($0)").frame(minHeight: 24) }
+                if kind == "short" {
+                    Text("\(name) row 0")
+                    Spacer()
+                    Text("\(name) row 1").frame(minHeight: 24)
+                } else {
+                    ForEach(0..<40, id: \.self) { Text("\(name) row \($0)").frame(minHeight: 24) }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
+            .containerRelativeFrame(.vertical) { height, _ in kind == "short" ? height : nil }
         }
         .overlay(alignment: .bottom) {
             ZStack {
@@ -33,11 +42,27 @@ struct FoldPages: View {
                     Text(button)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .foregroundStyle(.white)
-                        .background(Color(red: 0.1, green: 0.4, blue: 0.3), in: .capsule)
+                        .background(Color(red: 0.1, green: 0.4, blue: 0.3), in: .capsule(style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
             .padding(16)
         }
+        .overlay(alignment: .top) {
+            if kind == "layers", name == "House" { EmptyToolbar().frame(height: 380).allowsHitTesting(false) }
+            if kind == "layers", name == "Mac" {
+                Button {} label: { Color.clear.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("The whole page").ignoresSafeArea()
+            }
+        }
     }
+}
+
+private struct EmptyToolbar: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIToolbar {
+        let bar = UIToolbar()
+        bar.setBackgroundImage(UIImage(), forToolbarPosition: .any, barMetrics: .default)
+        return bar
+    }
+    func updateUIView(_ bar: UIToolbar, context: Context) {}
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIToolbar, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
 }

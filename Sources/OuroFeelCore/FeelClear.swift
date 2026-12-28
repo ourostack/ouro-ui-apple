@@ -120,7 +120,7 @@ public enum FeelClear {
             return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
         }
         let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
-        let room = besideTheClock(pieces, window)
+        let room = besideTheClock(pieces, window), moving = movingPages(content)
         var findings: [FeelFinding] = []
         for piece in pieces {
             for item in shown {
@@ -128,7 +128,7 @@ public enum FeelClear {
                 // A list may pass under a bar that runs across its page; nothing else may be under one.
                 // On a Mac that bar is the toolbar, with the window's controls in its corner.
                 if item.scroll != nil, spans(piece, with: pieces, room) || behindBar(area, pieces, room) { continue }
-                if let page = page(of: item, pieces, room, window),
+                if let page = page(of: item, pieces, room, moving),
                    behindBar(area, pieces, page) || piece.key != FeelChrome.windowControls && spans(piece, with: pieces, page) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
                     + "\(size(area)) pt in \(pose)"))
@@ -163,9 +163,10 @@ public enum FeelClear {
     }
 
     /// Whether a control covers the whole page beneath it, so it is a layer over that page and no chrome floating on it. A
-    /// scroll view that takes up less than 60% of the window's height is a strip in a page, which a button only hides.
+    /// scroll view that takes up less than 60% of the window's height is a strip in a page, which a button only hides, and a
+    /// button over the whole window hides everything there is.
     public static func isLayer(_ control: CGRect, over scroll: CGRect, in window: CGRect) -> Bool {
-        scroll.height >= window.height * 0.6 && control.insetBy(dx: -tolerance, dy: -tolerance).contains(scroll)
+        scroll.height >= window.height * 0.6 && !runs(scroll, across: window) && control.insetBy(dx: -tolerance, dy: -tolerance).contains(scroll)
     }
 
     /// The clock, battery and signal where they are drawn, which is in the upper half of the screen. SpringBoard can report
@@ -327,10 +328,19 @@ public enum FeelClear {
             : CGRect(x: clock.maxX, y: window.minY, width: window.maxX - clock.maxX, height: window.height)
     }
 
-    /// What shows of the item's scroll view, as a page with bars of its own. Nil for a carousel, whose words never move up or
-    /// down, and where bars leave less than half its height clear in one piece, too little for what they hide to come out.
-    static func page(of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect, _ window: CGRect) -> CGRect? {
-        guard let scroll = item.scroll, !(item.scrollsHorizontally && scroll.height < window.height * 0.6) else { return nil }
+    /// The scroll views with something above or below what they show, so what a bar hides there can come out. A carousel's
+    /// words never move up or down, and a page that fits has nowhere to go.
+    static func movingPages(_ content: [FeelElement]) -> [CGRect] {
+        content.compactMap { item in
+            guard let scroll = item.scroll else { return nil }
+            let holds = item.scrollContent?.union(item.frame) ?? item.frame
+            return holds.minY < scroll.minY - tolerance || holds.maxY > scroll.maxY + tolerance ? scroll : nil
+        }
+    }
+
+    /// What shows of the item's scroll view, as a page with bars of its own. Nil where it can't move up or down, and where bars leave less than half its height clear in one piece, too little for what they hide to come out.
+    static func page(of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect, _ moving: [CGRect]) -> CGRect? {
+        guard let scroll = item.scroll, moving.contains(scroll) else { return nil }
         let page = room.intersection(scroll)
         guard !page.isEmpty else { return nil }
         let bars = pieces.filter { $0.frame.intersects(page) && spans($0, with: pieces, page) }.map(\.frame)

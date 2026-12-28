@@ -14,6 +14,8 @@ public struct FeelElement: Codable, Equatable, Sendable {
     /// frame of the outer one: a cover past the window's side is the row's to excuse, and past its top or bottom the
     /// shelf's (#67).
     public var outerScroll: CGRect? = nil
+    /// Everything ``scroll`` holds as one frame, on screen or not; nil when it wasn't read.
+    public var scrollContent: CGRect? = nil
 
     public init(key: String, type: String, frame: CGRect, scroll: CGRect? = nil, scrollsHorizontally: Bool = false) {
         self.key = key

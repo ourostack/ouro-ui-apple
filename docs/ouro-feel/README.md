@@ -804,12 +804,15 @@ Proves: in each pose, no words and no control sit under the status area, a rail 
 bar, row or card ends behind the clock's column or the rail. You name nothing: the check finds the chrome. It reads the
 clock and battery's own frames from SpringBoard, wherever the device draws them, the open iPhone Duo's too; the system's
 bars, measured by their controls when their frame is too thick to be a bar; and every control outside a scroll view that
-sits over one, unless it covers that whole page.
+sits over one. A control that covers the whole of one page of an open iPhone Duo is a layer over that page: the check
+notes it and judges nothing against it, the clock included. One over the whole window is judged like any other, so name a
+button you mean to be there in `ignoring:`.
 
 Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width
 or more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out
 the other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's
-height clear. A shelf that scrolls sideways, on its own rather than in a page, may not lie under such a bar. Floating
+height clear and there is more of the page to scroll to. A page that fits, a pager and a shelf that scrolls sideways
+can't bring out what such a bar hides, so nothing of theirs may lie under one. Floating
 controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
 keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the
 picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.

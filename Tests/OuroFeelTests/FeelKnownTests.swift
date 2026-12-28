@@ -21,7 +21,12 @@ struct FeelKnownTests {
         for words in ["Loading…", "Connecting to Studio, which can take a minute", "Still checking your Macs", "Last heard from it 5 minutes ago.", "Awake, 2 hours ago", "Connecting… Last known: awake.", "The shelf is dusting itself off…"] {
             #expect(said([.init("Studio"), .init(words)], [.init("Studio"), .init("Up")]).passed, "\(words)")
         }
-        #expect(!said([.init("Nothing is loading")], [.init("Up")]).passed)
+        for words in ["Updated 3:14 PM", "Offline since 3:14", "Last sync 3:14"] {
+            #expect(said([.init(words)], [.init("Up")]).passed, "\(words)")
+        }
+        for words in ["Nothing is loading", "Connecting isn't allowed on this Mac", "Connecting isn’t allowed", "Loading failed", "No Macs yet…", "Opening hours: closed", "Last heard from: never"] {
+            #expect(!said([.init(words)], [.init("Up")]).passed, "\(words)")
+        }
         #expect(!said([.init("Set up this Mac…", isControl: true)], [.init("Up")]).passed, "on a button, the dots promise another step")
     }
 
@@ -43,6 +48,9 @@ struct FeelKnownTests {
                      [.init("Studio, Up", isControl: true), kitchen]).findings.count == 2, "two rows that swapped")
         let words = said([.init("Studio"), .init("Offline"), .init("Kitchen"), .init("Offline")], [.init("Studio"), .init("Up"), .init("Kitchen"), .init("Offline")])
         #expect(words.findings.map(\.what) == ["\"Offline\" was there 2 times before any answer came and fewer after, on a remembered Mac"])
+        let further = FeelKnown.Line("Offline", onScreen: false)
+        #expect(said([.init("Offline"), further, further], [.init("Up"), further, further]).findings.count == 1, "the same words further down")
+        #expect(said([.init("Studio"), further], [.init("Studio"), .init("Up")]).passed, "words nobody could see are only counted")
         #expect(said([.init("Studio, Offline", isControl: true), kitchen], [.init("Studio"), kitchen]).findings.count == 1, "only its name is left")
         #expect(said([.init("Offline"), kitchen], [.init("Up"), kitchen]).findings.map(\.what) == ["\"Offline\" was on screen before any answer came and gone after it, on a remembered Mac"])
         #expect(said([.init("Studio, Offline")], [.init("Studio"), .init("Offline")]).passed, "the row's words came apart")

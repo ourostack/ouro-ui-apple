@@ -980,8 +980,9 @@ Do it on a first launch and on one with what the last launch remembered, for eve
 It reports, so use `record`, which never fails the test. Whether a line was a guess is for a person or an agent, from the
 pictures it saves before and after. These pass:
 
-- words that start by saying the app is still finding out: loading, connecting, checking; or a sentence, though not a button, that ends in "…";
-- words that carry their time: "Last heard from it 5 minutes ago";
+- words that start by saying the app is still finding out: loading, connecting, checking; or a sentence, though not a button, that ends in "…".
+  Not when they also say "no", as "Connecting isn't allowed" and "No Macs yet…" do;
+- words that carry their time: "Last heard from it 5 minutes ago", "Updated 3:14 PM";
 - anything the page still reads out afterwards. A lazy list (`List`, `LazyVStack`) leaves out rows far out of view, so a row the
   answers pushed that far is reported: the pictures show it.
 
@@ -989,6 +990,9 @@ It knows the words for waiting and for time in English only. A row is judged by 
 "Studio, Up" passes, and "Studio, Offline" becoming "Studio, Up" is reported while another Mac is still offline. A count that
 went up is reported too: name words like that in `ignoring:`. If the answers changed nothing, a note says to make sure they were
 held back.
+
+It compares words, so it can't see a switch that was off and turns on, a dimmed button that wakes up, or a picture's name.
+Look for those in the two pictures.
 
 To fix a finding, treat "not known yet" as its own state. Say what was last
 known and when, or that it is loading.

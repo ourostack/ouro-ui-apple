@@ -24,10 +24,10 @@ extension OuroFeel {
     ///   - answers: lets the answers in, and returns whether they came: wait for something only an answer brings.
     public func saysOnlyWhatItKnows(when: String, ignoring: [String] = [], answers: () -> Bool) -> FeelResult {
         Self.screenRead.startCheck()
-        let before = settledLines(onScreen: true, apart: 0.5, within: 5)
+        let before = settledLines(apart: 0.5, within: 5)
         keepPicture("before the answers, on \(when)")
         let answered = answers()
-        let after = answered ? settledLines(onScreen: false, apart: 1, within: 10) : nil
+        let after = answered ? settledLines(apart: 1, within: 10) : nil
         keepPicture("after the answers, on \(when)")
         var result = FeelKnown.check(before: before, after: after, answered: answered, when: when, ignoring: ignoring)
         result.environment = environment
@@ -35,19 +35,19 @@ extension OuroFeel {
     }
 
     /// The words once two looks in a row find the same ones, or the last look when they never stop changing.
-    private func settledLines(onScreen: Bool, apart: TimeInterval, within: TimeInterval) -> [FeelKnown.Line]? {
+    private func settledLines(apart: TimeInterval, within: TimeInterval) -> [FeelKnown.Line]? {
         let start = Date()
-        var last = lines(onScreen: onScreen)
+        var last = lines()
         while Date().timeIntervalSince(start) < within {
             pause(apart)
-            let now = lines(onScreen: onScreen)
+            let now = lines()
             if let now, !now.isEmpty, now == last { return now }
             last = now
         }
         return last
     }
 
-    private func lines(onScreen: Bool) -> [FeelKnown.Line]? {
+    private func lines() -> [FeelKnown.Line]? {
         guard let root = readScreen() else { return nil }
         let window = Self.mainWindow(root)
         var found: [FeelKnown.Line] = []
@@ -60,10 +60,10 @@ extension OuroFeel {
             if type == .other, FeelWholeLines.scrollBar(value: value, label: label) != nil { return }
             // A cell and a tab bar hold their own words and buttons.
             let isControl = Self.controlTypes.contains(type) && type != .cell
-            // A row whose words are read as one, with no button in it, can be any element.
-            if isControl || type == .staticText || (type == .other && isLeaf) {
-                if !words.isEmpty, !onScreen || FeelCover.visible(frame.intersection(within), in: window) {
-                    found.append(FeelKnown.Line(words, isControl: isControl))
+            // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
+            if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
+                if !words.isEmpty {
+                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: FeelCover.visible(frame.intersection(within), in: window)))
                 }
                 return
             }

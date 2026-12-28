@@ -4,7 +4,7 @@ public struct FeelScreenRead: Sendable {
     /// Why a read failed twice, for the next result to say.
     var why: String?
     /// Whether the newest read failed.
-    var unread = false
+    public internal(set) var unread = false
     /// The app's main thread was too busy to answer a read. That is the app's own fault, so no later read makes up for it.
     var busy: String?
     /// Why a picture couldn't be taken. A later read doesn't make up for it: a check without its picture may find nothing.
@@ -39,9 +39,11 @@ public struct FeelScreenRead: Sendable {
     }
 
     /// Says that the app's frame came back empty after `seconds`, and that reading the whole screen gave none either.
-    public mutating func loseFrame(after seconds: Double) {
-        if unread, let why { return losePicture(why) }
-        losePicture(Self.cameBackEmpty(after: seconds))
+    /// `before` is whether the check's own newest read had failed: the one made for the picture isn't the check's, and must
+    /// not excuse what a read that worked found missing.
+    public mutating func loseFrame(after seconds: Double, unread before: Bool) {
+        losePicture(unread ? why ?? Self.cameBackEmpty(after: seconds) : Self.cameBackEmpty(after: seconds))
+        unread = before
     }
 
     /// What to say of a frame that was empty after `seconds`, and again when asked once more. `ci-ui-infra.sh` knows the

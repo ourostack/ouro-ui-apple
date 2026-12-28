@@ -109,7 +109,7 @@ import Testing
                                           (empty, 0.1, "the app came back with an empty frame, twice")] {
             var screen = FeelScreenRead()
             let _: Int? = screen(isEmpty: { $0 == 0 }, again: {}) { try answer.get() }
-            screen.loseFrame(after: seconds)
+            screen.loseFrame(after: seconds, unread: false)
             let _: Int? = screen(isEmpty: { $0 == 0 }, again: {}) { 1 }
             let first = screen.explain(pass), second = screen.explain(pass)
             #expect(!first.passed && first.summary == "could not check: reading the screen failed: \(reason)")
@@ -120,11 +120,16 @@ import Testing
     /// A control missing from a read that worked may be the app's fault, so the picture lost beside it isn't said first.
     @Test func aPictureLostBesideAMissingControlDoesntExcuseIt() {
         let gap = FeelBarGap(left: "a", right: "b", frame: CGRect(x: 0, y: 0, width: 8, height: 20), edges: nil)
-        for (found, excused) in [(1, false), (2, true)] {
+        // Whether the check's own read worked, and how many of its two pieces it found.
+        for (worked, found, excused) in [(true, 1, false), (true, 2, true), (false, 0, true)] {
             var screen = FeelScreenRead()
-            screen.loseFrame(after: 30.2)
+            func read(_ works: Bool) { let _: Int? = screen(isEmpty: { _ in false }, again: {}) { guard works else { throw Lost() }; return 1 } }
+            read(worked)
+            let before = screen.unread
+            read(false) // for the picture
+            screen.loseFrame(after: 30.2, unread: before)
             let result = FeelBar.check([gap], found: found, named: 2), explained = screen.explain(result)
-            #expect(!explained.passed && explained.text.contains("a read of the app hung for 30 s"))
+            #expect(!explained.passed && explained.text.contains("Timed out while evaluating UI query."))
             #expect((explained.summary != result.summary) == excused, "\(explained.summary)")
         }
     }

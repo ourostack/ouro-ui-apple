@@ -73,9 +73,9 @@ extension OuroFeel {
     func appFrame() -> CGRect? {
         let start = Date(), frame = app.frame
         guard frame.isEmpty else { return frame }
-        let seconds = Date().timeIntervalSince(start)
+        let seconds = Date().timeIntervalSince(start), unread = Self.screenRead.unread
         if let read = readScreen()?.frame, !read.isEmpty { return read }
-        Self.screenRead.loseFrame(after: seconds)
+        Self.screenRead.loseFrame(after: seconds, unread: unread)
         return nil
     }
 

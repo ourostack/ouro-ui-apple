@@ -9,7 +9,7 @@ final class SheetsGalleryPage: GalleryComponentPage {
 }
 
 struct SheetsPage: View {
-    @State private var open = opensAtLaunch
+    @OuroKeptState private var open = opensAtLaunch
     @State private var filters = false
     @State private var grown = false
     private var saveDetents: Set<PresentationDetent>? {

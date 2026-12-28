@@ -301,6 +301,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     @State private var shown = false
     @State private var focusReturn = OuroFocusReturn()
     @State private var bookSheet = OuroBookSheetItem()
+    @State private var ready = true
 
     private var scope: String { OuroKeptStates.scope(in: outerScope, of: SheetContent.self) }
 
@@ -343,8 +344,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { bookSheet.gone = false; shown = isPresented; if shown { kept?.hold(scope, bookSheet) }; placeBookSheet() }
-            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
+            .onAppear { OuroProbe.log(bookSheet, "onAppear open \(isPresented)"); bookSheet.gone = false; if OuroProbe.waits, isPresented, let last = kept?.holder(scope), last !== bookSheet { ready = false; Task { @MainActor in await OuroProbe.untilGone(last); ready = true } }; shown = isPresented; if shown { kept?.hold(scope, bookSheet) }; placeBookSheet() }
+            .onDisappear { OuroProbe.log(bookSheet, "onDisappear"); bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now { focusReturn.remember() }
@@ -360,8 +361,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
-                   onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
+            .sheet(isPresented: Binding(get: { shown && !onBookPage && ready }, set: { if !$0 { OuroProbe.closed(bookSheet) { if !bookSheet.onPage, !bookSheet.gone { shown = false } } } }),
+                   onDismiss: { OuroProbe.log(bookSheet, "onDismiss open \(isPresented)"); if !shown { focusReturn.restore(); onDismiss?() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)

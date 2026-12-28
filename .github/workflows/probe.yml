@@ -1,0 +1,35 @@
+name: Probe, a sheet opened at launch on a shut Duo (#704)
+on:
+  push:
+    branches: [probe/704-launch-sheet]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      OURO_SIM_FAMILY: Duo
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_27.1*.app | head -1)/Contents/Developer" >> "$GITHUB_ENV"
+      - run: scripts/install-xcodegen.sh
+      - name: Build
+        run: |
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          xcodebuild build -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$RUNNER_TEMP/build" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 > "$RUNNER_TEMP/build.log" 2>&1 \
+            || { grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -30; tail -40 "$RUNNER_TEMP/build.log"; exit 1; }
+          swift build -c release --product ouro-devicehub
+          echo "HUB=$(swift build -c release --show-bin-path)/ouro-devicehub" >> "$GITHUB_ENV"
+      - run: python3 -I scripts/ci-simulator.py start probe-704 --no-first-boot-jobs
+      - timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait probe-704 240 --no-first-boot-jobs
+      - run: open -a "$(xcode-select -p)/../Applications/DeviceHub.app"; sleep 20; "$HUB" dump | tail -5
+      - name: Launch it over and over
+        timeout-minutes: 45
+        run: bash probe/run.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe, path: "${{ runner.temp }}/out", retention-days: 14 }

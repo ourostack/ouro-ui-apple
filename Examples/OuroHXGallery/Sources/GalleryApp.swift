@@ -528,6 +528,7 @@ struct FoldPane: ViewModifier {
                 if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
             }
             .ouroKeepsState(layout: swapped)
+            .task { if let after = UserDefaults.standard.object(forKey: "swapAfter") { _ = after; try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAfter"))); swapped = true } }
             .overlay(alignment: .topTrailing) {
                 Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap")
             }

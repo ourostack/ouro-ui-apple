@@ -20,6 +20,7 @@ import os
     @ObservationIgnored var replaced = false
     #if os(iOS)
     @ObservationIgnored fileprivate weak var system: OuroSystemSheet.Controller?
+    var isUp: Bool { system?.viewIfLoaded?.window != nil }
     /// Goes up as the system sheet joins its window, when its heights are known, and each time it is given new ones.
     fileprivate var seated = 0
     #endif
@@ -155,6 +156,7 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             item.system = self
+            OuroProbe.log(item, "willAppear")
             item.leaveIfReplaced()
         }
 
@@ -180,12 +182,16 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         /// UIKit counts a sheet as still opening here, and won't dismiss it until the next turn of the run loop.
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            OuroProbe.log(item, "didAppear")
             Task { @MainActor [item] in item.leaveIfReplaced() }
         }
+
+        override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); OuroProbe.log(item, "didDisappear") }
 
         /// Hidden at once, so there are never two to see; dismissed as soon as UIKit allows it.
         fileprivate func leave() {
             let sheet = self.sheet
+            OuroProbe.log(item, "leave, beingPresented \(sheet.isBeingPresented) beingDismissed \(sheet.isBeingDismissed) presents \(sheet.presentedViewController != nil) presenter \(sheet.presentingViewController != nil)")
             sheet.presentationController?.containerView?.isHidden = true
             if !sheet.isBeingPresented, !sheet.isBeingDismissed { sheet.presentingViewController?.dismiss(animated: false) }
         }
@@ -255,6 +261,37 @@ private struct OuroEvenSides: ViewModifier {
                 }
             }
             .onChange(of: item.seated) { judge() }
+    }
+}
+#endif
+
+#if os(iOS)
+@MainActor enum OuroProbe {
+    static let arm = UserDefaults.standard.string(forKey: "sheetArm") ?? "base"
+    static var later: Bool { arm == "later" || arm == "both" }
+    static var waits: Bool { arm == "wait" || arm == "both" }
+    static let began = Date()
+    private static var watching = false
+    static func log(_ item: OuroBookSheetItem?, _ what: String) {
+        let id = item.map { String(UInt(bitPattern: ObjectIdentifier($0).hashValue) & 0xffff, radix: 16) } ?? "-"
+        let flags = item.map { "gone \($0.gone) replaced \($0.replaced) onPage \($0.onPage)" } ?? ""
+        FileHandle.standardError.write(Data(String(format: "PROBE %.3f %@ %@ [%@]\n", Date().timeIntervalSince(began), id, what, flags).utf8))
+        if !watching { watching = true; Task { try? await Task.sleep(for: .seconds(6)); end() } }
+    }
+    private static func end() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        var chain = 0
+        for window in windows { var c = window.rootViewController?.presentedViewController; while let now = c { chain += 1; c = now.presentedViewController } }
+        log(nil, "END presented \(chain)")
+    }
+    /// The system said false. `apply` closes the sheet if this wasn't the layout going.
+    static func closed(_ item: OuroBookSheetItem, _ apply: @escaping @MainActor () -> Void) {
+        log(item, "SET FALSE")
+        if later { Task { @MainActor in log(item, "a turn later"); apply() } } else { apply() }
+    }
+    static func untilGone(_ last: OuroBookSheetItem?) async {
+        try? await Task.sleep(for: .milliseconds(100))
+        for _ in 0..<100 where last?.isUp == true { try? await Task.sleep(for: .milliseconds(20)) }
     }
 }
 #endif

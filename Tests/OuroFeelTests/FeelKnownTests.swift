@@ -42,6 +42,9 @@ struct FeelKnownTests {
                      [.init("Studio, Up", isControl: true), kitchen]).findings.count == 2, "two rows that swapped")
         let words = said([.init("Studio"), .init("Offline"), .init("Kitchen"), .init("Offline")], [.init("Studio"), .init("Up"), .init("Kitchen"), .init("Offline")])
         #expect(words.findings.map(\.what) == ["\"Offline\" was there 2 times before any answer came and fewer after, on a remembered Mac"])
+        #expect(said([.init("Studio, Offline", isControl: true), kitchen], [.init("Studio"), kitchen]).findings.count == 1, "only its name is left")
+        #expect(said([.init("Offline"), kitchen], [.init("Up"), kitchen]).findings.map(\.what) == ["\"Offline\" was on screen before any answer came and gone after it, on a remembered Mac"])
+        #expect(said([.init("Studio, Offline")], [.init("Studio"), .init("Offline")]).passed, "the row's words came apart")
         #expect(said([.init("Studio, Connecting…", isControl: true), kitchen], [.init("Studio, Offline", isControl: true), kitchen]).passed)
     }
 

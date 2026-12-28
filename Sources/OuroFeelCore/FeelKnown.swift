@@ -37,7 +37,8 @@ public enum FeelKnown {
         if answered, !first.isEmpty, !then.isEmpty {
             let ignored = Set(ignoring.map(plain)), was = Set(first.map { plain($0.words) })
             // A row said just as it was is that row still, so it is no match for another that changed.
-            let rows = then.map(\.parts).filter { $0.count > 1 }, changed = then.filter { !was.contains(plain($0.words)) }.map(\.parts).filter { $0.count > 1 }
+            let changed = then.filter { !was.contains(plain($0.words)) }.map(\.parts), alone = Set(changed.filter { $0.count == 1 }.flatMap { $0 })
+            func times(_ part: String, _ lines: [Line]) -> Int { lines.filter { $0.parts.contains(part) }.count }
             var told: Set<String> = []
             for line in first where told.insert(plain(line.words)).inserted && !ignored.contains(plain(line.words)) {
                 judged += 1
@@ -47,10 +48,10 @@ public enum FeelKnown {
                 if still >= said {
                     gone = []
                 } else if parts.count > 1, let row = sameRow(as: parts, in: changed) {
-                    gone = parts.filter { !row.contains($0) }
+                    gone = parts.filter { !row.contains($0) && !alone.contains($0) }
                 } else {
-                    // Said on its own: once more in a row counts, so a name that moved into its row is still there.
-                    gone = parts.filter { part in then.filter { plain($0.words) == part }.count + rows.filter { $0.contains(part) }.count < (parts.count > 1 ? 1 : said) }
+                    // Counted in rows too, so a name that moved into its row is still there.
+                    gone = parts.filter { times($0, then) < times($0, first) }
                 }
                 if carriesItsTime(line.words) || !line.isControl && isWaiting(line.words) { continue }
                 if gone.allSatisfy({ isWaiting($0) || ignored.contains($0) }) { continue }

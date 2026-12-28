@@ -9,19 +9,24 @@ struct KnownPage: View {
     @State private var answered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Studio").font(.title)
-            Text("Last heard from it 5 minutes ago").opacity(answered ? 0 : 1).accessibilityHidden(answered)
-            if answered {
-                Text("Setting up the kitchen iMac")
-                Button("Control Studio") {}.accessibilityIdentifier("known.control")
-            } else if !bug {
-                Text("Connecting…")
-            } else {
-                Text(kind == "nothing" ? "Nothing here yet" : "Only the person who owns this Mac can see its screen, from their phone.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Studio").font(.title)
+                Text("Last heard from it 5 minutes ago").opacity(answered ? 0 : 1).accessibilityHidden(answered)
+                if answered {
+                    Text("Setting up the kitchen iMac")
+                    Button("Control Studio") {}.accessibilityIdentifier("known.control")
+                } else if !bug {
+                    Text("Connecting…")
+                } else {
+                    Text(kind == "nothing" ? "Nothing here yet" : "Only the person who owns this Mac can see its screen, from their phone.")
+                }
+                // Long enough to scroll once they're in, so its scroll bar changes too.
+                if answered { ForEach(1..<40) { Text("Message \($0)") } }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24)
         }
-        .padding(24)
         .task {
             let answers = AsyncStream<Void> { stream in
                 var token: Int32 = 0

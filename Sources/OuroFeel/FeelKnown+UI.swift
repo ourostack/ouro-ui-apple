@@ -54,10 +54,14 @@ extension OuroFeel {
         func walk(_ node: any XCUIElementSnapshot, within: CGRect) {
             let type = node.elementType, frame = node.frame, words = Self.said(node)
             if [.keyboard, .statusBar, .textField, .secureTextField, .searchField, .textView].contains(type) { return }
+            // Read before the `&&` and `||` below: they capture `node` in a closure, which a Release build refuses.
+            let isLeaf = node.children.isEmpty, value = node.value as? String ?? "", label = node.label
+            // A scroll bar says how many pages there are, which the answers change.
+            if type == .other, FeelWholeLines.scrollBar(value: value, label: label) != nil { return }
             // A cell and a tab bar hold their own words and buttons.
             let isControl = Self.controlTypes.contains(type) && type != .cell
             // A row whose words are read as one, with no button in it, can be any element.
-            if isControl || type == .staticText || type == .other && node.children.isEmpty {
+            if isControl || type == .staticText || (type == .other && isLeaf) {
                 if !words.isEmpty, !onScreen || FeelCover.visible(frame.intersection(within), in: window) {
                     found.append(FeelKnown.Line(words, isControl: isControl))
                 }

@@ -43,6 +43,13 @@ on:
       pages-only: { description: "Only save the app's pages (feel.savePages(), feel.savePage(_:)) and show the review of them in the run's summary. Never fails. Give it a name of its own, such as Poopalz pages: the artifacts are kept by name.", type: boolean, default: false }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
 
+env:
+  # Once connected, git gives up on a server that says nothing for 30 seconds, and actions/checkout then tries again, three
+  # tries in all. Without this a silent GitHub holds a checkout until its job's time limit. The app's own `env` doesn't
+  # reach here (spoonjoy/spoonjoy-apple#801).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 jobs:
   build:
     permissions: { contents: read }
@@ -175,11 +182,12 @@ jobs:
         working-directory: tooling
         env:
           BREAK: ${{ inputs.break-phone }}
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
         run: |
           if [ "${OURO_REQUEUED:-0}" != 1 ] && [ -n "$BREAK" ] && [ "$BREAK" = "$OURO_SIM_DEVICE" ]; then
             sh scripts/ci-broken-runner.sh "The caller asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-feel-phone || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-feel-phone --no-first-boot-jobs || python3 -I scripts/ci-simulator.py start ouro-feel-phone || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       # A runner's network can fail where GitHub is fine ("ListArtifacts: ETIMEDOUT", poopalz job 158353784774). The
       # download can also stop partway and still report success (run 51283801009: three phones, each cut off at a

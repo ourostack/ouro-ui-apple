@@ -133,7 +133,8 @@ What the components don't do for you, and how to match them:
   another one takes over for the views inside it.
 - **A page you push.** Make it in ``OuroPushedPage``, with its modifiers inside. A page pushed by `navigationDestination`
   that has an `@Environment` itself could freeze for as long as SwiftUI's own background work was held up: on iOS 27.2
-  with `\.ouroToast`, `\.dismiss` or `\.dynamicTypeSize`, and on iOS 26.5 with the app's model (`AppModel.self`).
+  with `\.ouroToast`, `\.dismiss` or `\.dynamicTypeSize`, and on iOS 26.5 with the app's model (`AppModel.self`), in
+  [6 of 6 opens](https://github.com/ourostack/poopalz/actions/runs/52250500009).
   ``OuroKeptState`` and `@ScaledMetric`, which read the environment inside, did the same, and making the page `Equatable`
   didn't help. ``OuroPushedPage`` reads nothing from the environment, so the page inside it can read what it likes.
 

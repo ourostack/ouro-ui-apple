@@ -13,12 +13,16 @@ public struct IdeasPage: Codable, Sendable, Equatable {
     public var others: [IdeasOther]
     /// The one new thing in the whole app that gets a line under it.
     public var new: IdeasNew?
+    /// The companies whose AI reads an idea, when the service says. It wins over ``IdeasWords/readBy``.
+    public var readBy: [String]?
 
-    public init(open: Bool = true, yours: [IdeasMine] = [], others: [IdeasOther] = [], new: IdeasNew? = nil) {
+    public init(open: Bool = true, yours: [IdeasMine] = [], others: [IdeasOther] = [], new: IdeasNew? = nil,
+                readBy: [String]? = nil) {
         self.open = open
         self.yours = yours
         self.others = others
         self.new = new
+        self.readBy = readBy
     }
 
     public init(from decoder: any Decoder) throws {
@@ -27,6 +31,7 @@ public struct IdeasPage: Codable, Sendable, Equatable {
         yours = try values.decodeIfPresent([Readable<IdeasMine>].self, forKey: .yours)?.compactMap(\.value) ?? []
         others = try values.decodeIfPresent([Readable<IdeasOther>].self, forKey: .others)?.compactMap(\.value) ?? []
         new = try? values.decodeIfPresent(IdeasNew.self, forKey: .new)
+        readBy = try? values.decodeIfPresent([String].self, forKey: .readBy)
     }
 
     /// A value, or nothing when it can't be read.
@@ -44,8 +49,23 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
         /// We like it, and it waits for "Yes, that!".
         case asked
         case yes
+        /// Not going in, or not going on the board. ``IdeasMine/answer`` says why.
         case no
         case `in`
+
+        /// A service can also say `kept`, for one that stays off the board, and `deciding`, for one still being decided.
+        public init(from decoder: any Decoder) throws {
+            let name = try decoder.singleValueContainer().decode(String.self)
+            switch name {
+            case "kept": self = .no
+            case "deciding": self = .sent
+            default:
+                guard let state = State(rawValue: name) else {
+                    throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "No such state: \(name)"))
+                }
+                self = state
+            }
+        }
     }
 
     public var id: String
@@ -60,9 +80,11 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
     public var spot: String?
     /// Something here the person hasn't seen yet.
     public var unseen: Bool
+    /// It's in a newer version than the one on this phone.
+    public var update: Bool
 
     public init(id: String, words: String, state: State = .sent, answer: String? = nil, line: String? = nil,
-                drawing: IdeasDrawing? = nil, spot: String? = nil, unseen: Bool = false) {
+                drawing: IdeasDrawing? = nil, spot: String? = nil, unseen: Bool = false, update: Bool = false) {
         self.id = id
         self.words = words
         self.state = state
@@ -71,6 +93,7 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
         self.drawing = drawing
         self.spot = spot
         self.unseen = unseen
+        self.update = update
     }
 
     public init(from decoder: any Decoder) throws {
@@ -83,6 +106,7 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
         drawing = try? values.decodeIfPresent(IdeasDrawing.self, forKey: .drawing)
         spot = try values.decodeIfPresent(String.self, forKey: .spot)
         unseen = try values.decodeIfPresent(Bool.self, forKey: .unseen) ?? false
+        update = try values.decodeIfPresent(Bool.self, forKey: .update) ?? false
     }
 }
 
@@ -114,10 +138,12 @@ public struct IdeasOther: Codable, Sendable, Equatable, Identifiable {
     public var canReport: Bool
     public var spot: String?
     public var unseen: Bool
+    /// It's in a newer version than the one on this phone.
+    public var update: Bool
 
     public init(id: String, words: String?, place: Place = .idea, answer: String? = nil, line: String? = nil,
                 drawing: IdeasDrawing? = nil, wanted: Bool = false, count: Int? = nil, canReport: Bool = true,
-                spot: String? = nil, unseen: Bool = false) {
+                spot: String? = nil, unseen: Bool = false, update: Bool = false) {
         self.id = id
         self.words = words
         self.place = place
@@ -129,6 +155,7 @@ public struct IdeasOther: Codable, Sendable, Equatable, Identifiable {
         self.canReport = canReport
         self.spot = spot
         self.unseen = unseen
+        self.update = update
     }
 
     public init(from decoder: any Decoder) throws {
@@ -144,7 +171,8 @@ public struct IdeasOther: Codable, Sendable, Equatable, Identifiable {
             count: try values.decodeIfPresent(Int.self, forKey: .count),
             canReport: try values.decodeIfPresent(Bool.self, forKey: .canReport) ?? true,
             spot: try values.decodeIfPresent(String.self, forKey: .spot),
-            unseen: try values.decodeIfPresent(Bool.self, forKey: .unseen) ?? false
+            unseen: try values.decodeIfPresent(Bool.self, forKey: .unseen) ?? false,
+            update: try values.decodeIfPresent(Bool.self, forKey: .update) ?? false
         )
     }
 
@@ -154,7 +182,7 @@ public struct IdeasOther: Codable, Sendable, Equatable, Identifiable {
     /// The same idea, wanted or not. Its count comes back from the service.
     func wanting(_ wanted: Bool) -> IdeasOther {
         IdeasOther(id: id, words: words, place: place, answer: answer, line: line, drawing: drawing, wanted: wanted,
-                   count: nil, canReport: canReport, spot: spot, unseen: unseen)
+                   count: nil, canReport: canReport, spot: spot, unseen: unseen, update: update)
     }
 }
 

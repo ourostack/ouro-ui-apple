@@ -72,6 +72,8 @@ struct IdeasPinned: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let drawing, let alone = drawing.alone {
                 IdeasPicture(ideas: ideas, name: alone, says: drawing.says)
+                    // On the paper, whatever the theme around it.
+                    .foregroundStyle(IdeasPaper.ink)
                     .frame(maxHeight: 140)
             }
         }

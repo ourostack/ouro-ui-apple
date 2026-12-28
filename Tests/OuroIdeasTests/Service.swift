@@ -6,13 +6,21 @@ actor Service {
     struct Down: Error {}
     var page: IdeasPage
     var isDown = false
+    var refusal: IdeasRefusal?
+    /// Runs once the next load has read the page and before its reply is back.
+    var duringLoad: (@Sendable () async -> Void)?
+    /// The next idea arrives, and the phone never hears so.
+    var losesReply = false
     private(set) var sent: [IdeasDraft] = []
     private(set) var seen: [String] = []
     private(set) var calls = 0
 
     init(_ page: IdeasPage) { self.page = page }
 
+    func onLoad(_ work: @escaping @Sendable () async -> Void) { duringLoad = work }
+    func loseReply() { losesReply = true }
     func set(down: Bool) { isDown = down }
+    func refuse(_ says: String?) { refusal = says.map(IdeasRefusal.init) }
     func set(_ page: IdeasPage) { self.page = page }
 
     private func answer<Value>(_ work: () -> Value) throws -> Value {
@@ -26,9 +34,21 @@ actor Service {
         return try answer { change(&page.yours[index]); return page.yours[index] }
     }
 
-    func load() throws -> IdeasPage { try answer { page } }
+    func load() async throws -> IdeasPage {
+        let page = try answer { page }
+        if let during = duringLoad {
+            duringLoad = nil
+            await during()
+        }
+        return page
+    }
     func send(_ draft: IdeasDraft) throws -> IdeasMine {
         sent.append(draft)
+        if losesReply {
+            losesReply = false
+            page.yours.insert(IdeasMine(id: draft.id, words: draft.words), at: 0)
+            throw Down()
+        }
         return try answer {
             let mine = IdeasMine(id: draft.id, words: draft.words)
             page.yours.insert(mine, at: 0)
@@ -36,7 +56,10 @@ actor Service {
         }
     }
     func yes(_ id: String) throws -> IdeasMine { try mine(id) { $0.state = .yes } }
-    func change(_ id: String, _ words: String) throws -> IdeasMine { try mine(id) { $0.words = words; $0.state = .sent } }
+    func change(_ id: String, _ words: String) throws -> IdeasMine {
+        if let refusal { throw refusal }
+        return try mine(id) { $0.words = words; $0.state = .sent }
+    }
     func takeDown(_ id: String) throws { try answer { page.yours.removeAll { $0.id == id } } }
     func takeAllBack() throws { try answer { page.yours = [] } }
     func want(_ id: String, _ wanted: Bool) throws -> IdeasOther {
@@ -62,7 +85,7 @@ actor Service {
 
 @MainActor
 func board(_ service: Service, parts: IdeasParts = .all, show: (@MainActor (String) -> Void)? = nil) async -> Ideas {
-    let ideas = Ideas(words: IdeasWords(app: "Poopalz", questions: ["is there a poo missing from the wheel?"], readBy: "Anthropic"),
+    let ideas = Ideas(words: IdeasWords(app: "Poopalz", questions: ["is there a poo missing from the wheel?"], readBy: ["Anthropic"]),
                       store: service.store, parts: parts, show: show)
     await ideas.refresh()
     return ideas

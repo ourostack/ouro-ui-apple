@@ -23,11 +23,8 @@ public struct IdeasSpot<Thing: View>: View {
 
     public var body: some View {
         VStack(spacing: 12) {
-            if let ideas, let landing = ideas.landing, landing.spot == spot, let alone = landing.drawing?.alone {
-                IdeasColouringIn(ideas: ideas, pencil: alone, thing: thing).id(landing.id)
-            } else {
-                thing
-            }
+            // Always the same view around the app's own, so nothing it holds is lost when somebody arrives or leaves.
+            thing.modifier(IdeasColouringIn(ideas: ideas, landing: ideas?.landing.flatMap { $0.spot == spot ? $0 : nil }))
             IdeasSpotCaption(spot, ideas)
         }
     }
@@ -55,16 +52,15 @@ public struct IdeasSpotCaption: View {
 }
 
 /// The pencil drawing over the thing, which then colours in.
-private struct IdeasColouringIn<Thing: View>: View {
-    let ideas: Ideas
-    let pencil: String
-    let thing: Thing
+private struct IdeasColouringIn: ViewModifier {
+    let ideas: Ideas?
+    let landing: Ideas.Landing?
     @State private var picture: CGImage?
     @State private var isIn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
-        thing
+    func body(content: Content) -> some View {
+        content
             .saturation(isPencil ? 0 : 1)
             .opacity(isPencil ? 0 : 1)
             .overlay {
@@ -72,10 +68,13 @@ private struct IdeasColouringIn<Thing: View>: View {
                     Image(decorative: picture, scale: 1).resizable().scaledToFit().opacity(isIn ? 0 : 1).allowsHitTesting(false)
                 }
             }
-            .task {
-                guard !reduceMotion, let image = IdeasPictures.image(await ideas.picture(pencil)) else { return }
+            .task(id: landing?.id) {
+                picture = nil
+                isIn = false
+                guard !reduceMotion, let ideas, let pencil = landing?.drawing?.alone,
+                      let image = IdeasPictures.image(await ideas.picture(pencil)), !Task.isCancelled else { return }
                 picture = image
-                try? await Task.sleep(for: .seconds(0.9))
+                guard (try? await Task.sleep(for: .seconds(0.9))) != nil else { return }
                 withAnimation(.easeInOut(duration: 0.9)) { isIn = true }
             }
     }

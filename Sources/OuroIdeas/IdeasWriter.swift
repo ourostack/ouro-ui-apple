@@ -18,9 +18,10 @@ struct IdeasWriter: View {
             }
             .padding(16)
             .ideasPaper()
-            if ideas.failure == .send, let problem = IdeasText.problem(.send) { IdeasProblem(text: problem) }
+            .disabled(ideas.isSending)
+            if ideas.failure == .send, let problem = ideas.problem { IdeasProblem(text: problem) }
             if !ideas.draft.isEmpty || ideas.isRewording {
-                Text(ideas.isRewording ? "This replaces what you sent." : ideas.words.beforeSend(board: ideas.parts.contains(.board)))
+                Text(ideas.isRewording ? "This replaces what you sent." : ideas.beforeSend)
                     .font(.footnote)
                     .ideasQuiet()
                     .fixedSize(horizontal: false, vertical: true)
@@ -118,6 +119,8 @@ private struct IdeasPhotoButton: View {
         .foregroundStyle(IdeasPaper.question(contrast))
         .task(id: chosen) {
             guard let chosen else { return }
+            ideas.isAddingPicture = true
+            defer { ideas.isAddingPicture = false }
             let data = try? await chosen.loadTransferable(type: Data.self)
             ideas.photo = data.flatMap { IdeasPictures.plain($0) }
             failed = ideas.photo == nil

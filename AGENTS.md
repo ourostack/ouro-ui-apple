@@ -118,8 +118,8 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 `Sources/OuroIdeas` is "Got an idea?" for every app. Decision: `docs/decisions/2026-12-28-ouro-ideas.md`.
 
 - It never saves or sends anything: a new need is a function on `IdeasStore`, which the app writes. No web address goes in here.
-- Never add a sender, a ranking, or a count before the person wants the idea. Never open, present or navigate from loading the page, only from a press. `Tests/OuroIdeasTests` fails on each.
-- Anything a button does is a method on `Ideas`, and an action in `IdeasReins.swift` that calls it.
+- Never add a sender, a ranking, or a count before the person wants the idea. Never open, present or navigate from loading the page, only from a press. `Tests/OuroIdeasTests` fails on a sender, an early count and a screen that moves by itself.
+- Anything a button does is a method on `Ideas`, and an action in `IdeasReins.swift` too, except adding a picture and the iPhone's notification question. An agent never changes what's on the person's paper.
 
 ## Ouro Feel
 

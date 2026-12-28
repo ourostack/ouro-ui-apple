@@ -27,7 +27,7 @@ private struct IdeasBoardBody: View {
                     IdeasQuestionPage(ideas: ideas, mine: asked)
                 } else if ideas.isRewording {
                     IdeasWriter(ideas: ideas)
-                    OuroButton("Leave it as it was", variant: .plain) { ideas.backToBoard() }
+                    OuroButton("Leave it as it was", variant: .plain) { ideas.backToBoard() }.disabled(ideas.isSending)
                 } else {
                     IdeasBoardList(ideas: ideas)
                 }
@@ -39,7 +39,9 @@ private struct IdeasBoardBody: View {
         .foregroundStyle(colors.foreground)
         .background(colors.background)
         .navigationTitle(asked == nil && !ideas.isRewording ? "Got an idea?" : "Your idea")
-        .task { if ideas.page == nil { await ideas.refresh() } }
+        // An answer comes in minutes, so every visit looks again.
+        .task { await ideas.refresh() }
+        .refreshable { await ideas.refresh() }
     }
 }
 
@@ -53,10 +55,10 @@ private struct IdeasBoardList: View {
         } else {
             Text("We're behind, so this is shut for now.")
         }
-        if ideas.page == nil {
-            if ideas.failure == .load, let problem = IdeasText.problem(.load) {
+        if ideas.needsLoad {
+            if ideas.didNotLoad, !ideas.isLoading {
                 VStack(alignment: .leading, spacing: 8) {
-                    IdeasProblem(text: problem)
+                    IdeasProblem(text: IdeasText.didNotLoad)
                     OuroButton("Try again", variant: .soft) { Task { await ideas.refresh() } }
                 }
             } else {
@@ -64,7 +66,7 @@ private struct IdeasBoardList: View {
             }
         }
         if !sections.waiting.isEmpty {
-            IdeasSection("Yours") { ForEach(sections.waiting) { IdeasMineRow(ideas: ideas, mine: $0) } }
+            IdeasSection("Yours") { ForEach(sections.waiting) { IdeasMineRow(ideas: ideas, mine: $0, offersPhone: $0.id == toldAbout) } }
         }
         if !sections.arrived.isEmpty || !sections.new.isEmpty {
             IdeasSection("New in \(ideas.words.app)") {
@@ -74,13 +76,15 @@ private struct IdeasBoardList: View {
         }
         section("Being built", sections.building)
         section("Ideas", sections.ideas)
-        section("Not doing", sections.notDoing)
         if sections.isCut { Text("Start writing to find the rest.").font(.footnote).ideasQuiet() }
         if ideas.hasSomethingToTakeBack { IdeasTakeBack(ideas: ideas) }
         // Everything above has been on screen once somebody opens the page.
         Color.clear.frame(height: 0).accessibilityHidden(true)
-            .task(id: ideas.page == nil) { await ideas.sawBoard() }
+            .task(id: ideas.unseen) { await ideas.sawBoard() }
     }
+
+    /// "Tell me on my phone" is one switch for the whole app, so it's under the newest idea that's waiting and no other.
+    private var toldAbout: String? { ideas.canAskPhone ? ideas.yours.first { $0.state != .in && $0.state != .no }?.id : nil }
 
     @ViewBuilder private func section(_ title: String, _ others: [IdeasOther]) -> some View {
         if !others.isEmpty {
@@ -111,14 +115,15 @@ private struct IdeasSection<Content: View>: View {
 private struct IdeasMineRow: View {
     let ideas: Ideas
     let mine: IdeasMine
+    var offersPhone = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             IdeasPinned(ideas: ideas, words: mine.words, drawing: ideas.drawing(mine.drawing), sticks: ideas.justSent == mine.id) {
                 ideas.stuck(mine.id)
             }
-            if let line = mine.line { Text(line).font(.subheadline).ideasQuiet() }
-            if let says = IdeasText.back(mine, sent: ideas.words.sent) { Text(says).fixedSize(horizontal: false, vertical: true) }
+            if let line = ideas.line(mine.line, mine.drawing) { Text(line).font(.subheadline).ideasQuiet() }
+            if let says = IdeasText.back(mine, sent: ideas.sentHere.contains(mine.id) && ideas.isOpen ? ideas.words.sent : nil) { Text(says).fixedSize(horizontal: false, vertical: true) }
             if mine.state == .asked {
                 OuroButton("Is this what you meant?") { ideas.ask(mine.id) }
             } else if ideas.canShow(mine.id) {
@@ -128,12 +133,12 @@ private struct IdeasMineRow: View {
                 IdeasFlow {
                     if mine.canChange { OuroButton("Change my words", variant: .plain, size: .sm) { ideas.changeWords(mine.id) } }
                     OuroButton("Take it down", variant: .plain, size: .sm) { Task { await ideas.takeDown(mine.id) } }
-                    if ideas.canAskPhone, mine.state != .no {
-                        OuroButton("Tell me on my phone", variant: .plain, size: .sm) { Task { await ideas.askPhone() } }
+                    if offersPhone {
+                        OuroButton(IdeasText.tellMe, variant: .plain, size: .sm) { Task { await ideas.askPhone() } }
                     }
                 }
             }
-            if ideas.failure == .idea(mine.id), let problem = IdeasText.problem(ideas.failure) { IdeasProblem(text: problem) }
+            if ideas.failure == .idea(mine.id), let problem = ideas.problem { IdeasProblem(text: problem) }
         }
         .disabled(ideas.busy.contains(mine.id))
         .accessibilityElement(children: .contain)
@@ -190,7 +195,7 @@ private struct IdeasOtherRow: View {
                 OuroButton("Show me", variant: .soft, size: .sm) { Task { await ideas.show(other.id) } }
                     .accessibilityLabel(IdeasText.name("Show me", other))
             }
-            if ideas.failure == .idea(other.id), let problem = IdeasText.problem(ideas.failure) { IdeasProblem(text: problem) }
+            if ideas.failure == .idea(other.id), let problem = ideas.problem { IdeasProblem(text: problem) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -199,7 +204,7 @@ private struct IdeasOtherRow: View {
     @ViewBuilder private var words: some View {
         let text = VStack(alignment: .leading, spacing: 4) {
             if let words = other.words { Text(words) }
-            if let line = other.line { Text(line).font(.subheadline).ideasQuiet() }
+            if let line = ideas.line(other.line, other.drawing) { Text(line).font(.subheadline).ideasQuiet() }
         }
         .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
@@ -213,6 +218,7 @@ private struct IdeasOtherRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(IdeasText.reads(other))
             .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
         } else {
             text
@@ -258,7 +264,7 @@ private struct IdeasTakeBack: View {
             } else {
                 OuroButton("Take back my ideas", variant: .plain, size: .sm) { isAsking = true }
             }
-            if ideas.failure == .takeAllBack, let problem = IdeasText.problem(.takeAllBack) { IdeasProblem(text: problem) }
+            if ideas.failure == .takeAllBack, let problem = ideas.problem { IdeasProblem(text: problem) }
         }
     }
 }
@@ -277,14 +283,14 @@ private struct IdeasQuestionPage: View {
                 IdeasPicture(ideas: ideas, name: drawing.screen, says: drawing.says)
                     .frame(maxWidth: .infinity, maxHeight: 460)
             }
-            if let line = mine.line { Text(line).fixedSize(horizontal: false, vertical: true) }
+            if let line = ideas.line(mine.line, mine.drawing) { Text(line).fixedSize(horizontal: false, vertical: true) }
             VStack(alignment: .leading, spacing: 8) {
                 if mine.state == .asked { OuroButton("Yes, that!", fullWidth: true) { Task { await ideas.yes(mine.id) } } }
                 if mine.canChange { OuroButton("Change my words", variant: .soft, fullWidth: true) { ideas.changeWords(mine.id) } }
-                OuroButton("See the other ideas", variant: .plain, fullWidth: true) { ideas.backToBoard() }
+                OuroButton(ideas.others.isEmpty ? "Not now" : "See the other ideas", variant: .plain, fullWidth: true) { ideas.backToBoard() }
             }
             .disabled(ideas.busy.contains(mine.id))
-            if ideas.failure == .idea(mine.id), let problem = IdeasText.problem(ideas.failure) { IdeasProblem(text: problem) }
+            if ideas.failure == .idea(mine.id), let problem = ideas.problem { IdeasProblem(text: problem) }
         }
     }
 }

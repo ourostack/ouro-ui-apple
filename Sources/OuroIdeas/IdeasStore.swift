@@ -52,20 +52,29 @@ public struct IdeasStore: Sendable {
     }
 }
 
+/// Thrown by an ``IdeasStore`` function when the service said no, so the person reads why instead of being told to check
+/// their connection. The page loads again after one.
+public struct IdeasRefusal: Error, Sendable, Equatable {
+    /// One plain sentence for the person, such as "There's an answer already, so send that as a new idea."
+    public var says: String
+    public init(_ says: String) { self.says = says }
+}
+
 /// The app's own words for its board.
 public struct IdeasWords: Sendable, Equatable {
     /// The app's name, as in "New in Poopalz".
     public var app: String
     /// Real questions that get somebody going, such as "is there a poo missing from the wheel?".
     public var questions: [String]
-    /// The company whose AI reads an idea, such as "Anthropic". Nil only when no outside company's does.
-    public var readBy: String?
+    /// The companies whose AI reads an idea, such as "Anthropic". Empty only when no outside company's does. The service
+    /// can say for itself, in ``IdeasPage/readBy``.
+    public var readBy: [String]
     /// Who sees an idea. Nil says "Everyone can see your idea, without your name.", or with no board, "Only we see your idea."
     public var whoSees: String?
     /// What it says under an idea that was just sent.
     public var sent: String
 
-    public init(app: String, questions: [String], readBy: String?, whoSees: String? = nil,
+    public init(app: String, questions: [String], readBy: [String], whoSees: String? = nil,
                 sent: String = "Sent. You'll usually get an answer in a few minutes.") {
         self.app = app
         self.questions = questions
@@ -75,10 +84,11 @@ public struct IdeasWords: Sendable, Equatable {
     }
 
     /// The line under the paper before Send.
-    func beforeSend(board: Bool) -> String {
+    func beforeSend(board: Bool, readBy: [String]) -> String {
         let who = whoSees ?? (board ? "Everyone can see your idea, without your name." : "Only we see your idea.")
-        guard let readBy else { return who }
-        return "\(who) \(readBy)'s AI reads it first."
+        guard !readBy.isEmpty else { return who }
+        let owners = readBy.map { "\($0)'s" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        return "\(who) \(owners) AI \(readBy.count == 1 ? "reads" : "read") it first."
     }
 }
 

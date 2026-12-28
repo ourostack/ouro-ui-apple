@@ -15,7 +15,7 @@ Our apps took ideas through an email link at the bottom of Settings. Ari approve
 5. **The paper looks the same in every theme.** It's a thing somebody wrote on, like a photo, so it keeps its colour in dark mode. The words on it stay above 5:1, and 7:1 with Increase Contrast. Everything around it takes the theme's colours.
 6. **A crowded board shows twelve in a section,** and what somebody is writing finds the rest. A short board never changes under somebody writing.
 7. **No popups, for deleting everything too.** "Take back my ideas" asks once more where it is.
-8. **An agent does all of it by the same methods the buttons call,** through Ouro Reins. An idea it sends leaves the person's half-written one alone. Siri comes later, as Ari asked.
+8. **An agent can send, want, report, answer, change and take back,** through Ouro Reins, and be shown a finished idea. Adding a picture and the iPhone's notification question stay with the person. What it sends leaves the person's half-written one alone. Siri comes later, as Ari asked.
 
 ## Prior art
 

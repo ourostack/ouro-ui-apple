@@ -30,7 +30,21 @@ import Testing
         let kept = String(decoding: try JSONEncoder().encode(try page()), as: UTF8.self)
         #expect(!kept.contains("Eytan"))
         #expect(Set(Mirror(reflecting: try page().others[0]).children.compactMap(\.label))
-            == ["id", "words", "place", "answer", "line", "drawing", "wanted", "count", "canReport", "spot", "unseen"])
+            == ["id", "words", "place", "answer", "line", "drawing", "wanted", "count", "canReport", "spot", "unseen", "update"])
+    }
+
+    @Test func anIdeaKeptOffTheBoardStillSaysWhy() throws {
+        let sent = """
+        {"readBy": ["Cloudflare", "Anthropic"], "yours": [
+          {"id": "a", "words": "rude", "state": "kept", "answer": "It has somebody's phone number in it."},
+          {"id": "b", "words": "a hat", "state": "deciding", "answer": "Still thinking about this one."},
+          {"id": "c", "words": "a brick", "state": "in", "spot": "wheel.brick", "update": true}]}
+        """
+        let page = try JSONDecoder().decode(IdeasPage.self, from: Data(sent.utf8))
+        #expect(page.yours.map(\.state) == [.no, .sent, .in])
+        #expect(page.yours.map { IdeasText.back($0, sent: "Sent.") }
+            == ["It has somebody's phone number in it.", "Still thinking about this one.", IdeasText.newer])
+        #expect(page.readBy == ["Cloudflare", "Anthropic"])
     }
 
     @Test func aCountShowsOnlyOnceYouWantItAndNeverSaysNobodyElseDoes() throws {
@@ -57,6 +71,36 @@ import Testing
         #expect(ideas.landing == nil)
         #expect(shown.isEmpty)
         #expect(ideas.news == "There's an answer")
+    }
+
+    /// The place isn't in this phone's copy yet, so going there would show nothing.
+    @Test func somethingInANewerVersionIsNotOpened() async {
+        var brick = Self.brick
+        brick.update = true
+        let ideas = await board(Service(IdeasPage(yours: [brick]))) { _ in Issue.record("nothing to show") }
+        #expect(!ideas.canShow("brick"))
+        #expect(await ideas.open())
+    }
+
+    @Test func wordsThatComeTooLateAreReadyToSendAsANewIdea() async {
+        let service = Service(IdeasPage(yours: [IdeasMine(id: "q", words: "a hat", state: .asked)]))
+        let ideas = await board(service)
+        await service.refuse("There's an answer already, so send that as a new idea.")
+        ideas.changeWords("q")
+        ideas.draft = "a red hat"
+        await ideas.send()
+        #expect(ideas.problem == "There's an answer already, so send that as a new idea.")
+        #expect(ideas.screen == .board)
+        #expect(ideas.draft == "a red hat")
+        #expect(ideas.yours.map(\.words) == ["a hat"])
+        await ideas.send()
+        #expect(ideas.problem == nil)
+        #expect(ideas.yours.map(\.words) == ["a red hat", "a hat"])
+    }
+
+    @Test func everyCompanyThatReadsItIsNamed() async {
+        let ideas = await board(Service(IdeasPage(readBy: ["Cloudflare", "Anthropic"])))
+        #expect(ideas.beforeSend == "Everyone can see your idea, without your name. Cloudflare's and Anthropic's AI read it first.")
     }
 
     @Test func theRowOpensTheQuestionFirst() async {
@@ -121,6 +165,44 @@ import Testing
         #expect(ideas.draft == "something else")
     }
 
+    @Test func aPageAskedForBeforeAChangeNeverUndoesIt() async {
+        let service = Service(IdeasPage(others: [Self.gold]))
+        let ideas = await board(service)
+        await service.onLoad { await ideas.want("gold", true) }
+        await ideas.refresh()
+        #expect(ideas.others.first?.wanted == true)
+        await service.onLoad { await ideas.takeAllBack() }
+        await ideas.refresh()
+        #expect(!ideas.hasSomethingToTakeBack)
+    }
+
+    @Test func anEditAfterALostReplyIsStillOneIdea() async {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await service.loseReply()
+        await ideas.send()
+        #expect(ideas.failure == .send)
+        ideas.draft = "a red hat"
+        await ideas.send()
+        #expect(ideas.draft.isEmpty)
+        #expect(await service.page.yours.map(\.words) == ["a red hat"])
+        #expect(ideas.yours.map(\.words) == ["a red hat"])
+    }
+
+    @Test func sendingBeforeTheBoardLoadsStillLoadsIt() async {
+        let service = Service(IdeasPage(others: [Self.gold]))
+        await service.set(down: true)
+        let ideas = await board(service)
+        #expect(ideas.didNotLoad && ideas.needsLoad)
+        await service.set(down: false)
+        ideas.draft = "a hat"
+        await ideas.send()
+        #expect(!ideas.needsLoad)
+        #expect(ideas.yours.map(\.words) == ["a hat"])
+        #expect(ideas.others.map(\.id) == ["gold"])
+    }
+
     @Test func wantingIsUndoneWhenItDoesntGoThrough() async {
         let service = Service(IdeasPage(others: [Self.gold]))
         let ideas = await board(service)
@@ -155,8 +237,8 @@ import Testing
         #expect(ideas.others.isEmpty)
         #expect(ideas.drawing(drawing) == nil)
         #expect(ideas.news == "There's an answer")
-        #expect(ideas.words.beforeSend(board: false) == "Only we see your idea. Anthropic's AI reads it first.")
-        #expect(ideas.words.beforeSend(board: true) == "Everyone can see your idea, without your name. Anthropic's AI reads it first.")
+        #expect(ideas.words.beforeSend(board: false, readBy: ["Anthropic"]) == "Only we see your idea. Anthropic's AI reads it first.")
+        #expect(ideas.beforeSend == "Everyone can see your idea, without your name. Anthropic's AI reads it first.")
     }
 
     @Test func aCrowdedBoardIsCutUntilWritingFindsTheRest() {
@@ -174,13 +256,12 @@ import Testing
         let sections = IdeasSections(yours: [Self.brick], others: [
             IdeasOther(id: "n", words: "x", place: .no, answer: "It would cost too much."), IdeasOther(id: "w", words: "y", place: .no, answer: "It would cost too much.", wanted: true),
         ])
-        #expect(sections.notDoing.map(\.id) == ["w"])
+        #expect(sections.ideas.map(\.id) == ["w"])
         #expect(sections.waiting.isEmpty)
         #expect(sections.arrived.map(\.id) == ["brick"])
     }
 }
 
-/// An agent does the whole of it by the same methods the buttons call.
 @MainActor @Suite struct IdeasReinsTests {
     @Test func anAgentSendsWantsAndTakesBack() async throws {
         let service = Service(IdeasPage(others: [IdeasTests.gold]))

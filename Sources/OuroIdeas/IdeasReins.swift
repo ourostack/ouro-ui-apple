@@ -1,3 +1,4 @@
+import Foundation
 public import OuroReins
 
 /// The board for an agent: what a person reads on it, and what they can press.
@@ -15,18 +16,18 @@ extension Ideas: ReinsDrivable {
         var state: [String: ReinsValue] = [
             "open": .bool(isOpen),
             "yours": .array(yours.map(reinsValue)),
-            "beforeSend": .string(words.beforeSend(board: parts.contains(.board))),
+            "beforeSend": .string(beforeSend),
         ]
         if parts.contains(.board) { state["others"] = .array(others.map(reinsValue)) }
         if let news { state["news"] = .string(news) }
-        if let problem = IdeasText.problem(failure) { state["problem"] = .string(problem) }
+        if let problem = problem ?? (didNotLoad ? IdeasText.didNotLoad : nil) { state["problem"] = .string(problem) }
         return .object(state)
     }
 
     private func reinsValue(_ mine: IdeasMine) -> ReinsValue {
         var value: [String: ReinsValue] = ["id": .string(mine.id), "words": .string(mine.words), "state": .string(mine.state.rawValue)]
         value["answer"] = mine.answer.map(ReinsValue.string)
-        value["line"] = mine.line.map(ReinsValue.string)
+        value["line"] = line(mine.line, mine.drawing).map(ReinsValue.string)
         value["drawing"] = drawing(mine.drawing).map { .string($0.says) }
         return .object(value)
     }
@@ -35,7 +36,7 @@ extension Ideas: ReinsDrivable {
         var value: [String: ReinsValue] = ["id": .string(other.id), "place": .string(other.place.rawValue), "wanted": .bool(other.wanted)]
         value["words"] = other.words.map(ReinsValue.string)
         value["answer"] = other.answer.map(ReinsValue.string)
-        value["line"] = other.line.map(ReinsValue.string)
+        value["line"] = line(other.line, other.drawing).map(ReinsValue.string)
         value["drawing"] = drawing(other.drawing).map { .string($0.says) }
         value["says"] = IdeasText.wanted(other).map(ReinsValue.string)
         return .object(value)
@@ -45,7 +46,7 @@ extension Ideas: ReinsDrivable {
         var actions: [ReinsAction] = []
         if isOpen {
             actions.append(ReinsAction("send", "Send an idea, in the person's own words", input: Written.self) { [unowned self] in
-                try await self.sendNew($0.words)
+                try await self.sendApart(try self.written($0.words))
             })
         }
         if others.contains(where: \.canWant) {
@@ -72,12 +73,15 @@ extension Ideas: ReinsDrivable {
         if yours.contains(where: \.canChange) {
             actions.append(ReinsAction("changeWords", "Change my words, which replaces what was sent", input: Reworded.self) { [unowned self] input in
                 try self.known(self.yours.contains { $0.id == input.id && $0.canChange }, input.id)
-                try await self.sendNewWords(input.words, for: input.id)
+                guard self.screen != .rewording(input.id) else {
+                    throw IdeasReinsError(description: "The person is changing those words themselves.")
+                }
+                try await self.changeApart(input.id, try self.written(input.words))
             })
         }
-        if !yours.isEmpty {
+        if yours.contains(where: { $0.state != .in }) {
             actions.append(ReinsAction("takeDown", "Take it down", input: Chosen.self) { [unowned self] input in
-                try self.known(self.yours.contains { $0.id == input.id }, input.id)
+                try self.known(self.yours.contains { $0.id == input.id && $0.state != .in }, input.id)
                 await self.takeDown(input.id)
                 try self.wentThrough(.idea(input.id))
             })
@@ -99,31 +103,17 @@ extension Ideas: ReinsDrivable {
 
     private func known(_ found: Bool, _ id: String) throws {
         guard found else { throw IdeasReinsError(description: "That doesn't work for \(id). Read ls again for the ideas it works for.") }
+        guard !busy.contains(id) else { throw IdeasReinsError(description: "Something is still going through for \(id). Try again when it's done.") }
     }
 
     private func wentThrough(_ kind: Failure) throws {
-        if failure == kind, let problem = IdeasText.problem(kind) { throw IdeasReinsError(description: problem) }
+        if failure == kind, let problem { throw IdeasReinsError(description: problem) }
     }
 
-    /// Sends an agent's words and leaves whatever the person was writing where it was.
-    private func sendNew(_ text: String) async throws {
-        guard !isRewording, !isSending else { throw IdeasReinsError(description: "Something else is being sent or changed. Try again when it's done.") }
-        try await sendApart(text)
-    }
-
-    private func sendNewWords(_ text: String, for id: String) async throws {
-        guard !isRewording, !isSending else { throw IdeasReinsError(description: "Something else is being sent or changed. Try again when it's done.") }
-        changeWords(id)
-        draft = text
-        guard canSend else {
-            backToBoard()
-            throw IdeasReinsError(description: "There are no words to send.")
-        }
-        await send()
-        if failure == .send {
-            backToBoard()
-            throw IdeasReinsError(description: IdeasText.problem(.send) ?? "")
-        }
+    private func written(_ text: String) throws -> String {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw IdeasReinsError(description: "There are no words to send.") }
+        return text
     }
 }
 

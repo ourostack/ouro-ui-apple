@@ -10,7 +10,7 @@ runs no step that could say so: GitHub fails the job with its own annotation.
 
 This reruns the failed jobs on fresh runners, once (the run's first attempt only), and only when every failed job
 either carries that line or is a job that fails because one that did failed (the two required summary checks).
-Another failure, cancellation or timeout blocks the rerun (#357). Report-only jobs (the hitch probe) are ignored.
+Another failure, cancellation or timeout blocks the rerun (#357).
 
 Since #74's requeue, a gallery or Ouro Feel shard on a broken runner doesn't fail: it ends at once and its requeue job
 runs it on a fresh runner within the same run (scripts/ci-broken-runner.sh, scripts/ci-requeue-plan.py). This is the
@@ -25,7 +25,6 @@ import sys
 MARK = re.compile(r"no app code ran \(#74\)|not the app; rerun it on a fresh runner \(#74\)|The hosted runner lost communication with the server")
 # Required checks that fail only because a job they wait for failed.
 SUMMARIES = {"Gallery UI tests, the component claims (free macos-26, Xcode 26)", "Ouro Feel catches every genre's bug (free macos-26, Xcode 26)"}
-REPORT_ONLY = ("Gallery hitch probe",)
 
 
 def decide(failed):
@@ -33,7 +32,7 @@ def decide(failed):
     if not failed:
         return False, "no failed jobs"
     broken = [name for name, log in failed if MARK.search(log)]
-    other = [name for name, log in failed if not MARK.search(log) and name not in SUMMARIES and not name.startswith(REPORT_ONLY)]
+    other = [name for name, log in failed if not MARK.search(log) and name not in SUMMARIES]
     if not broken:
         return False, "no job failed on a broken or lost runner"
     if other:
@@ -65,7 +64,7 @@ def main(run_id):
     jobs = json.loads(gh("api", "--paginate", f"{repo}/actions/runs/{run_id}/attempts/1/jobs", "--jq", "[.jobs[]|{id, name, conclusion}]"))
     # GitHub's rerun-failed-jobs can also restart cancelled jobs (#357).
     interrupted = [f"{job['name']} ({job['conclusion']})" for job in jobs
-                   if job["conclusion"] in ("cancelled", "timed_out") and not job["name"].startswith(REPORT_ONLY)]
+                   if job["conclusion"] in ("cancelled", "timed_out")]
     if interrupted:
         print("Not rerunning: " + "; ".join(interrupted))
         return
@@ -98,7 +97,7 @@ def selftest():
     assert not MARK.search(open(".github/workflows/duo-tour.yml").read()), "every Duo failure would read as the runner's"
     lost = "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process can cause this error."
     assert decide([(shard, lost), (summary, "")])[0], "a runner GitHub lost (#57)"
-    assert decide([(shard, hung), ("Gallery hitch probe (main, report only)", "error")])[0], "a report-only job doesn't block"
+    assert not decide([(shard, hung), ("Gallery Release build, and its hitch probe (main, probe report only)", "error")])[0], "a failed Release build is a real failure (#270)"
     assert not decide([(shard, hung), ("Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)", "error: -[G testA] : failed")])[0], "a real failure beside it is left"
     assert not decide([(shard, "error: -[G testA] : failed"), (summary, "")])[0], "a real failure alone is left"
     assert not decide([(summary, "")])[0], "a summary alone is left"
@@ -107,7 +106,6 @@ def selftest():
     # #357: the run-wide retry included a cancelled X-ray alongside the broken iPad runner.
     ipad = "Gallery UI shard 3 of 4 on iPad, requeued on a fresh runner (free macos-26, Xcode 26)"
     xray = "X-ray the fixture app (iOS 27.0 simulator, Xcode 27.0)"
-    probe = "Gallery hitch probe (main, report only)"
 
     def attempt(name, conclusion):
         jobs = [{"id": 1, "name": ipad, "conclusion": "failure"},
@@ -133,9 +131,8 @@ def selftest():
     for conclusion in ("cancelled", "timed_out"):
         posts, reason = attempt(xray, conclusion)
         assert not posts and xray in reason and conclusion in reason, (posts, reason)
-    for name, conclusion in ((xray, "success"), (probe, "cancelled")):
-        posts, reason = attempt(name, conclusion)
-        assert posts == [("POST", "repos/{owner}/{repo}/actions/runs/123/rerun-failed-jobs")], reason
+    posts, reason = attempt(xray, "success")
+    assert posts == [("POST", "repos/{owner}/{repo}/actions/runs/123/rerun-failed-jobs")], reason
     print("ok: ci-rerun-broken-runner selftest")
 
 

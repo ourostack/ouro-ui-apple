@@ -1,4 +1,8 @@
+#if DEBUG
 @testable import OuroFeel
+#else
+import OuroFeel
+#endif
 import OuroFeelCore
 import OuroHX
 import OuroHXTesting
@@ -132,6 +136,8 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
     }
 
+    // Reads Ouro Feel's internals, which a Release build (the hitch probe's) doesn't open to tests.
+    #if DEBUG
     /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, held wide and held tall, and the
     /// films are the right way up. The main screen's picture and the app's own are black there (#625).
     func testFeelsPicturesShowTheOpenDuo() throws {
@@ -164,6 +170,7 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
         for _ in 0..<3 { try hinge.rotateRight() }
     }
+    #endif
 
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
     /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).

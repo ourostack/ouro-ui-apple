@@ -2,13 +2,13 @@ name: replay diag
 on: { push: { branches: [arimendelow/replay-diag] } }
 jobs:
   diag:
-    strategy: { fail-fast: false, matrix: { os: [macos-26, macos-15] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: |
-          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ ${{ matrix.os }} = macos-26 ] || echo "DEVELOPER_DIR=$x/Contents/Developer" >> $GITHUB_ENV; sw_vers
+          x=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ ${{ matrix.os }} = macos-26 ] || echo "DEVELOPER_DIR=$x/Contents/Developer" >> $GITHUB_ENV; echo $x; sw_vers
       - run: swift build --build-tests > b.txt 2>&1 || { grep -A6 'error' b.txt | head -60; exit 1; }
       - run: |
           for mode in 2 0; do

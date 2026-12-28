@@ -11,8 +11,8 @@ import XCTest
 extension ComponentClaimTests {
     /// Runs core's list journey and reads the screen after each step: the reading is one core's `readingProblems`
     /// accepts, every node lies inside the journey's 390 × 600 screen, and the open screen reads as Apple's kit draws
-    /// it. Once web's reading (core's `journeys/list.web.json`, ourostack/ouro-ui#6204) is vendored beside the journey,
-    /// each difference from it that the journey's `platforms.apple` doesn't allow fails, in core's words. Then, by
+    /// it. Each difference from web's reading (core's `journeys/list.web.json`, vendored beside the journey) that the
+    /// journey's `platforms.apple` doesn't allow fails, in core's words. Then, by
     /// pointer, New recipe adds Untitled recipe at the end of the list, as the journey's add step says.
     ///
     /// On iOS, without Full Keyboard Access, Tab moves only between text inputs, and this screen has none: no button

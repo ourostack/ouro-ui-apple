@@ -81,9 +81,9 @@ follow the fold:
   kit logs a fault that says so each time such a sheet opens. The same goes for a sheet of your own, below.
 - **A sheet on the shut Duo.** iOS keeps a strip clear down one side for the clock, for the sheet's whole height. A
   sheet that opens below the clock lays its content out with the same margin on both sides; one tall enough to reach
-  the clock keeps clear of it, like a page. One that can be pulled up from below the clock to beside it (`[.medium,
-  .large]`) is as wide at every height, so its words never wrap again as it arrives: they slide across, away from the
-  clock, or move at once under Reduce Motion. This covers `.ouroSheet` and `.ouroFoldSheet`, on iOS 27.1 or later.
+  the clock keeps clear of it, like a page. One with more than one height (`[.medium, .large]`)
+  is as wide at each of them, leaving out the width of the strip, so its words never wrap again as it is pulled up:
+  they slide across, away from the clock, or move at once under Reduce Motion. This covers `.ouroSheet` and `.ouroFoldSheet`, on iOS 27.1 or later.
 - **A sheet of your own.** `.ouroFoldSheet(isPresented:)` and `.ouroFoldSheet(item:)` take the place of SwiftUI's
   `.sheet` for a sheet with its own header and actions: a system sheet everywhere but in a book, where it rests on
   the page that opened it, at the page's height less 8 points above and below, on the theme's sheet surface (or the

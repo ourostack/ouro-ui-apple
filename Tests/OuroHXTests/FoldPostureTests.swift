@@ -184,23 +184,19 @@ private let wide = CGSize(width: 800, height: 600)
     @Test func aSheetPulledUpToTheClockKeepsItsWidth() throws {
         let shut = EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 76), clock = CGRect(x: 374, y: -8, width: 84, height: 174)
         var beside: CGFloat?
-        func margins(_ height: CGFloat, _ occlusions: [CGRect], heights: [CGFloat], bottom: CGFloat = 678, _ insets: EdgeInsets? = nil) -> OuroSheetMetrics.SideMargins? {
-            let around = OuroSheetMetrics.ClockRoom(window: 678, clock: 208, heights: heights)
+        func margins(_ height: CGFloat, _ occlusions: [CGRect], resizes: Bool = true, bottom: CGFloat = 678, _ insets: EdgeInsets? = nil) -> OuroSheetMetrics.SideMargins? {
             let sides = OuroSheetMetrics.Sides(insets ?? shut, height: height, bottom: bottom, occlusions: occlusions)
-            return sides.margins(even: sides.evens(besideClock: &beside, window: 678, around: around), around: around)
+            return sides.margins(even: sides.evens(besideClock: &beside, window: 678), resizes: resizes)
         }
-        let half = try #require(margins(356, [], heights: [356, 678])), full = try #require(margins(636, [clock], heights: [356, 678]))
+        let half = try #require(margins(356, [])), full = try #require(margins(636, [clock]))
         #expect(half.leading == half.trailing, "below the clock, the same on both sides")
         #expect(full == .init(leading: 0, trailing: 76), "beside the clock, clear of it")
         #expect(half.total == full.total, "as wide at both, so nothing wraps again")
-        #expect(margins(636, [], heights: [356, 678], bottom: 878) == full, "and it leaves as it rested")
+        #expect(margins(636, [], bottom: 878) == full, "and it leaves as it rested")
         beside = nil
-        #expect(margins(636, [], heights: [356, 678], bottom: 1300) == full, "opening at full height, before it meets the clock")
-        beside = nil
-        #expect(margins(356, [], heights: [356]) == .init(leading: 0, trailing: 0), "one that never gets there has the whole width")
-        #expect(margins(356, [], heights: [300, 356]) == .init(leading: 0, trailing: 0), "nor with two heights, both below the clock")
-        #expect(margins(636, [clock], heights: [678]) == nil, "full height alone is iOS's own")
-        #expect(margins(356, [], heights: [356, 678], EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 0)) == nil, "an open Duo has no strip")
+        #expect(margins(356, [], resizes: false) == .init(leading: 0, trailing: 0), "one with a single height has the whole width")
+        #expect(margins(636, [clock], resizes: false) == nil, "full height alone is iOS's own")
+        #expect(margins(356, [], EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 0)) == nil, "an open Duo has no strip")
     }
 
     @Test func everyOtherPostureKeepsTheSheetsOwnDetents() {

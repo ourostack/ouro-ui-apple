@@ -20,7 +20,7 @@ import os
     @ObservationIgnored var replaced = false
     #if os(iOS)
     @ObservationIgnored fileprivate weak var system: OuroSystemSheet.Controller?
-    /// Goes up as the system sheet joins its window, when what is around it can first be asked.
+    /// Goes up as the system sheet joins its window, when its heights are known.
     fileprivate var seated = 0
     #endif
 
@@ -168,33 +168,9 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             return sheet
         }
 
-        /// The clock and the heights this sheet can rest at. Asked of the window, which reaches under the clock while the
-        /// sheet is still below it; nil when nobody can say.
-        fileprivate var clockRoom: OuroSheetMetrics.ClockRoom? {
-            #if canImport(SwiftUICore, _version: 8.0.85)
-            guard #available(iOS 27.1, *), let window = view.window, let detents = sheet.sheetPresentationController?.detents else { return nil }
-            let height = window.bounds.height
-            let covered = window.reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame).filter { $0.midY < height / 2 }
-            guard let clock = covered.map(\.maxY).max() else { return nil }
-            let safe = window.safeAreaInsets
-            let most = Most(maximumDetentValue: height - safe.top - safe.bottom, containerTraitCollection: traitCollection)
-            // A detent leaves out the safe area below it, which the sheet covers.
-            let heights = detents.compactMap { $0.resolvedValue(in: most) }.map { $0 + safe.bottom }
-            return OuroSheetMetrics.ClockRoom(window: height, clock: clock, heights: heights)
-            #else
-            return nil
-            #endif
-        }
-
-        private final class Most: NSObject, UISheetPresentationControllerDetentResolutionContext {
-            let maximumDetentValue: CGFloat
-            let containerTraitCollection: UITraitCollection
-
-            init(maximumDetentValue: CGFloat, containerTraitCollection: UITraitCollection) {
-                self.maximumDetentValue = maximumDetentValue
-                self.containerTraitCollection = containerTraitCollection
-            }
-        }
+        /// Whether the sheet can be pulled to another height. Counted, never measured: iOS's own detents crash when asked
+        /// for their height with a resolution context that isn't iOS's.
+        fileprivate var resizes: Bool { (sheet.sheetPresentationController?.detents.count ?? 0) > 1 }
 
         /// UIKit counts a sheet as still opening here, and won't dismiss it until the next turn of the run loop.
         override func viewDidAppear(_ animated: Bool) {
@@ -250,9 +226,8 @@ private struct OuroEvenSides: ViewModifier {
 
     private func judge() {
         guard let sides else { return }
-        let around = sides.leading == sides.trailing ? nil : item.system?.clockRoom
-        let even = sides.evens(besideClock: &besideClock, window: item.system?.view.window?.bounds.height, around: around)
-        let now = sides.margins(even: even, around: around)
+        let even = sides.evens(besideClock: &besideClock, window: item.system?.view.window?.bounds.height)
+        let now = sides.margins(even: even, resizes: item.system?.resizes == true)
         guard now != margins else { return }
         // Only a slide is animated: as wide before as after, so nothing wraps again on the way.
         let slides = margins != nil && margins?.total == now?.total

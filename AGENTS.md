@@ -113,6 +113,14 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - A component joins only when core's catalog has it and web renders it too.
 - A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
 
+## The idea board
+
+`Sources/OuroIdeas` is "Got an idea?" for every app. Decision: `docs/decisions/2026-12-28-ouro-ideas.md`.
+
+- It never saves or sends anything: a new need is a function on `IdeasStore`, which the app writes. No web address goes in here.
+- Never add a sender, a ranking, or a count before the person wants the idea. Never open, present or navigate from loading the page, only from a press. `Tests/OuroIdeasTests` fails on a sender, an early count and a screen that moves by itself.
+- Anything a button does is a method on `Ideas`, and an action in `IdeasReins.swift` too, except adding a picture and the iPhone's notification question. An agent never changes what's on the person's paper.
+
 ## Ouro Feel
 
 `OuroFeel` and `OuroFeelCore` check how an app feels, deterministically, from a UI test: a few principles

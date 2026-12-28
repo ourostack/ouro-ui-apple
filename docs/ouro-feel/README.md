@@ -186,6 +186,7 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
   An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
+  A test that lost a tap to the simulator while the app went on answering is named in the run's warning and not on that issue.
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build

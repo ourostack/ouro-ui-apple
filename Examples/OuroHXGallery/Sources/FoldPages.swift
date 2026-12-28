@@ -59,7 +59,7 @@ struct FoldPages: View {
             .padding(16)
         }
         .overlay(alignment: .top) {
-            #if canImport(UIKit)
+            #if os(iOS)
             if kind == "layers", name == "House" { EmptyToolbar().frame(height: 380).allowsHitTesting(false) }
             #endif
             if kind == "layers", name == "Mac" {
@@ -70,7 +70,7 @@ struct FoldPages: View {
     }
 }
 
-#if canImport(UIKit)
+#if os(iOS)
 private struct EmptyToolbar: UIViewRepresentable {
     func makeUIView(context: Context) -> UIToolbar {
         let bar = UIToolbar()

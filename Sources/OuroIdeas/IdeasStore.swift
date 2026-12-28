@@ -11,7 +11,7 @@ public import Foundation
 /// )
 /// ```
 public struct IdeasStore: Sendable {
-    /// The whole page. Tell the service the app's version here, so it knows whose copy has what's been built.
+    /// The whole page. Tell the service the app's version in every call, so it knows whose copy has what's been built.
     public var load: @Sendable () async throws -> IdeasPage
     public var send: @Sendable (IdeasDraft) async throws -> IdeasMine
     /// "Yes, that!"
@@ -23,7 +23,8 @@ public struct IdeasStore: Sendable {
     public var takeAllBack: @Sendable () async throws -> Void
     public var want: @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther
     public var report: @Sendable (_ id: String) async throws -> Void
-    public var seen: @Sendable (_ ids: [String]) async throws -> Void
+    /// What the person has looked at, each with the state it was in on their screen.
+    public var seen: @Sendable (_ ideas: [IdeasSeen]) async throws -> Void
     /// A drawing's picture, by the name in ``IdeasDrawing``.
     public var picture: @Sendable (_ name: String) async throws -> Data
 
@@ -36,7 +37,7 @@ public struct IdeasStore: Sendable {
         takeAllBack: @escaping @Sendable () async throws -> Void,
         want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
         report: @escaping @Sendable (_ id: String) async throws -> Void,
-        seen: @escaping @Sendable (_ ids: [String]) async throws -> Void,
+        seen: @escaping @Sendable (_ ideas: [IdeasSeen]) async throws -> Void,
         picture: @escaping @Sendable (_ name: String) async throws -> Data
     ) {
         self.load = load
@@ -49,6 +50,19 @@ public struct IdeasStore: Sendable {
         self.report = report
         self.seen = seen
         self.picture = picture
+    }
+}
+
+/// An idea the person has looked at, and what they saw of it. A service that has moved on since knows they haven't seen
+/// the newer answer.
+public struct IdeasSeen: Codable, Sendable, Equatable {
+    public var id: String
+    /// Its state or place, exactly as the service sent it.
+    public var state: String
+
+    public init(id: String, state: String) {
+        self.id = id
+        self.state = state
     }
 }
 

@@ -47,7 +47,7 @@ jobs:
           xcodebuild -version
           scripts/install-xcodegen.sh
       - name: Start an iOS 27 simulator
-        run: python3 -I scripts/ci-simulator.py start ouro-hx-ios27
+        run: python3 -I scripts/ci-simulator.py start ouro-hx-ios27 --no-first-boot-jobs
       - name: The simulator finished booting
         timeout-minutes: 24
         run: python3 -I scripts/ci-simulator.py wait ouro-hx-ios27 240 --no-first-boot-jobs

@@ -15,14 +15,17 @@ public struct IdeasPage: Codable, Sendable, Equatable {
     public var new: IdeasNew?
     /// The companies whose AI reads an idea, when the service says. It wins over ``IdeasWords/readBy``.
     public var readBy: [String]?
+    /// There are others the service didn't send, which ``IdeasStore/find`` reaches.
+    public var more: Bool
 
     public init(open: Bool = true, yours: [IdeasMine] = [], others: [IdeasOther] = [], new: IdeasNew? = nil,
-                readBy: [String]? = nil) {
+                readBy: [String]? = nil, more: Bool = false) {
         self.open = open
         self.yours = yours
         self.others = others
         self.new = new
         self.readBy = readBy
+        self.more = more
     }
 
     public init(from decoder: any Decoder) throws {
@@ -32,6 +35,7 @@ public struct IdeasPage: Codable, Sendable, Equatable {
         others = try values.decodeIfPresent([Readable<IdeasOther>].self, forKey: .others)?.compactMap(\.value) ?? []
         new = try? values.decodeIfPresent(IdeasNew.self, forKey: .new)
         readBy = try? values.decodeIfPresent([String].self, forKey: .readBy)
+        more = (try? values.decodeIfPresent(Bool.self, forKey: .more)) ?? false
     }
 
     /// A value, or nothing when it can't be read.

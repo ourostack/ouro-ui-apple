@@ -49,7 +49,7 @@ private struct IdeasBoardList: View {
     let ideas: Ideas
 
     var body: some View {
-        let sections = ideas.sections.showing(ideas.draft)
+        let sections = ideas.sections
         if ideas.isOpen {
             IdeasWriter(ideas: ideas)
         } else {
@@ -81,6 +81,11 @@ private struct IdeasBoardList: View {
         // Everything above has been on screen once somebody opens the page.
         Color.clear.frame(height: 0).accessibilityHidden(true)
             .task(id: ideas.unseen) { await ideas.sawBoard() }
+            .task(id: ideas.draft) {
+                // Once the person pauses, so it isn't asked for every letter.
+                guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                await ideas.find()
+            }
     }
 
     /// "Tell me on my phone" is one switch for the whole app, so it's under the newest idea that's waiting and no other.

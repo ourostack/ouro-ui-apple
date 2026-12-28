@@ -27,6 +27,9 @@ public struct IdeasStore: Sendable {
     public var seen: @Sendable (_ ideas: [IdeasSeen]) async throws -> Void
     /// A drawing's picture, by the name in ``IdeasDrawing``.
     public var picture: @Sendable (_ name: String) async throws -> Data
+    /// Searches the whole board for what the person is writing, and gives back a page with only what it finds. It's
+    /// called only when ``IdeasPage/more`` says some weren't sent. Without it, writing finds only the ones that were.
+    public var find: (@Sendable (_ words: String) async throws -> IdeasPage)?
 
     public init(
         load: @escaping @Sendable () async throws -> IdeasPage,
@@ -38,7 +41,8 @@ public struct IdeasStore: Sendable {
         want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
         report: @escaping @Sendable (_ id: String) async throws -> Void,
         seen: @escaping @Sendable (_ ideas: [IdeasSeen]) async throws -> Void,
-        picture: @escaping @Sendable (_ name: String) async throws -> Data
+        picture: @escaping @Sendable (_ name: String) async throws -> Data,
+        find: (@Sendable (_ words: String) async throws -> IdeasPage)? = nil
     ) {
         self.load = load
         self.send = send
@@ -50,6 +54,7 @@ public struct IdeasStore: Sendable {
         self.report = report
         self.seen = seen
         self.picture = picture
+        self.find = find
     }
 }
 

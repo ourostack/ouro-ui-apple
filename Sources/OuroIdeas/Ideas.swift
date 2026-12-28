@@ -67,6 +67,8 @@ public final class Ideas {
     var isAddingPicture = false
     /// Goes up with every change made here, so a page loaded before one isn't shown.
     @ObservationIgnored private var changes = 0
+    /// The words last searched for, and the ideas the service found for them.
+    private var found: (words: String, ids: Set<String>)?
     /// What was last sent from the paper with no answer back.
     @ObservationIgnored private var tried: IdeasDraft?
     /// Whether "Tell me on my phone" can be offered.
@@ -137,8 +139,10 @@ public final class Ideas {
         return nil
     }
 
-    /// The page in the order it reads.
-    var sections: IdeasSections { IdeasSections(yours: yours, others: others) }
+    /// The page in the order it reads, with what the paper's words find.
+    var sections: IdeasSections {
+        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [])
+    }
 
     /// Whether the row shows its "New" dot.
     public var hasUnseen: Bool { yours.contains(where: \.unseen) || others.contains { $0.wanted && $0.unseen } }
@@ -171,7 +175,7 @@ public final class Ideas {
             for _ in 0..<3 {
                 await quiet()
                 let before = changes
-                let loaded = try await store.load()
+                let loaded = try await withFound(store.load())
                 guard before == changes, isQuiet else { continue }
                 page = loaded
                 isPartial = false
@@ -182,6 +186,35 @@ public final class Ideas {
             didNotLoad = true
         }
         canAskPhone = await phone?.canAsk() ?? false
+    }
+
+    /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.
+    func find() async {
+        for _ in 0..<3 {
+            guard let page, page.more, found?.words != trimmedDraft else { return }
+            let before = changes
+            let looked = await withFound(page)
+            // An idea reported while it looked would come back.
+            guard !Task.isCancelled else { return }
+            if before == changes, isQuiet {
+                self.page = looked
+                return
+            }
+            found = nil
+            await quiet()
+        }
+    }
+
+    /// The page, with any other ideas the service finds for what's on the paper.
+    private func withFound(_ page: IdeasPage) async -> IdeasPage {
+        let words = trimmedDraft
+        guard page.more, let find = store.find, parts.contains(.board), !isRewording, !IdeasText.keys(words).isEmpty,
+              let others = try? await find(words).others, words == trimmedDraft else { return page }
+        found = (words, Set(others.map(\.id)))
+        var page = page
+        let held = Set(page.others.map(\.id))
+        page.others += others.filter { !held.contains($0.id) }
+        return page
     }
 
     private var isQuiet: Bool { busy.isEmpty && !isSending && !isTakingBack }
@@ -505,13 +538,16 @@ struct IdeasSections: Equatable {
 
     /// What shows while `draft` is being written. A short board never changes under somebody writing; a cut one shows
     /// what their words find, once they find something.
-    func showing(_ draft: String) -> IdeasSections {
+    /// `ids` are the ones the service found for the same words, by its own search.
+    func showing(_ draft: String, found ids: Set<String> = []) -> IdeasSections {
         guard [new, building, ideas].contains(where: { $0.count > Self.limit }) else { return self }
         var shown = self
-        let found = IdeasText.matching(draft, in: new + building + ideas)
+        let all = new + building + ideas
+        let here = Set(IdeasText.matching(draft, in: all).map(\.id))
+        let found = here.union(ids.intersection(all.map(\.id)))
         shown.isCut = found.isEmpty
         func cut(_ section: [IdeasOther]) -> [IdeasOther] {
-            guard found.isEmpty else { return section.filter { idea in found.contains { $0.id == idea.id } } }
+            guard found.isEmpty else { return section.filter { found.contains($0.id) } }
             // One they wanted is never held back.
             var room = Self.limit
             return section.filter { idea in
@@ -617,7 +653,7 @@ enum IdeasText {
         "some", "there", "they", "them", "then", "than", "app", "please", "into", "just", "also", "how", "who", "why", "all",
     ]
 
-    private static func keys(_ text: String) -> [String] {
+    static func keys(_ text: String) -> [String] {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 && !common.contains($0) }
     }

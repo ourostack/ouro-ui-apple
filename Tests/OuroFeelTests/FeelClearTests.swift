@@ -291,7 +291,8 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let chrome = [clock, restart, ask, control]
         let row = FeelElement(key: "Used its screen", type: "text", frame: CGRect(x: 523.7, y: 580, width: 319.3, height: 40), scroll: right)
         let under = FeelClear.underPageBars([row], chrome: chrome, window: window)
-        #expect(under.map(\.move) == [509 - 620, 509 - 620])
+        let up: CGFloat = 509 - 620
+        #expect(under.map(\.move) == [up, up])
         for part in under {
             #expect(!FeelClear.comesClear(part.area, movedBy: -85, in: right, chrome: chrome, window: window))
             #expect(FeelClear.comesClear(part.area, movedBy: part.move - 40, in: right, chrome: chrome, window: window))

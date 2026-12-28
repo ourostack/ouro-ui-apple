@@ -280,7 +280,7 @@ jobs:
               if [ -e "$each" ]; then mv "$each" "$out/test-attempt-$1$(basename "$each" | sed 's/^test//')" || true; fi
             done
             if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi
-            stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"
+            OURO_STALL_CAUSE="$cause" stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"
           }
           status=0; feel "$@" || status=$?
           said

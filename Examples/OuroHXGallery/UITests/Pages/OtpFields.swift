@@ -42,7 +42,7 @@ final class OtpFieldTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Checked once"].exists, "a seventh digit completed the code again")
         keep(app, "one-time code, typed")
 
-        app.buttons["Send a new code"].tap()
+        tap(app.buttons["Send a new code"], app)
         XCTAssertFalse((field.value as? String ?? "").contains("1"), "the field kept a code the app cleared")
         XCTAssertTrue(app.staticTexts["Checked once"].exists, "clearing the code completed it")
 
@@ -51,13 +51,13 @@ final class OtpFieldTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Checked 2 times"].waitForExistence(timeout: 5), "a pasted code did not complete once")
         keep(app, "one-time code, pasted")
 
-        app.buttons["Fill in the code"].tap()
+        tap(app.buttons["Fill in the code"], app)
         expect(field, "246810")
         XCTAssertTrue(app.staticTexts["Checked 2 times"].exists, "a code the app set completed it")
 
         // The app clears this one as it completes: typed, then pasted, where the app's text is empty before and after.
         let pairing = app.textFields.matching(NSPredicate(format: "label == %@", "Pairing code")).firstMatch
-        pairing.tap()
+        tap(pairing, app)
         pairing.typeText(XCUIKeyboardKey.delete.rawValue + "9")
         XCTAssertTrue(app.staticTexts["Checked 3 times"].waitForExistence(timeout: 5), "a corrected code did not complete once")
         paste("5 6 7 8", into: pairing, app)
@@ -65,10 +65,25 @@ final class OtpFieldTests: XCTestCase {
         XCTAssertFalse((pairing.value as? String ?? "").contains("5"), "the field kept a code the app cleared as it completed")
     }
 
+    private func tap(_ element: XCUIElement, _ app: XCUIApplication) {
+        uncover(element, app)
+        element.tap()
+    }
+
+    /// An iPad shows the number pad as a popover, and iPadOS spends the next tap outside it on closing it. So a
+    /// control outside it takes a tap only once the pad is away. An iPhone's pad sits below the page.
+    private func uncover(_ element: XCUIElement, _ app: XCUIApplication) {
+        let outside = app.descendants(matching: .any)["PopoverDismissRegion"].firstMatch
+        guard outside.exists, !element.isHittable else { return }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)).tap()
+        XCTAssertTrue(outside.waitForNonExistence(timeout: 5), "the number pad stayed open after a tap outside it")
+    }
+
     private func paste(_ words: String, into field: XCUIElement, _ app: XCUIApplication) {
         UIPasteboard.general.string = words
         let paste = app.menuItems["Paste"].firstMatch
         for _ in 0..<3 where !paste.exists {
+            uncover(field, app)
             field.press(forDuration: 1.2)
             _ = paste.waitForExistence(timeout: 5)
         }

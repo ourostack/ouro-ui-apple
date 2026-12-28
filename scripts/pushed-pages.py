@@ -4,14 +4,15 @@
     python3 -I scripts/pushed-pages.py --selftest
 
 It reads the Swift source for what each `navigationDestination` and `NavigationLink` pushes, through the app's own functions and
-properties that make a page. A page that is one of the app's views and has an `@Environment(\\.…)` of its own is named, with the
-push. A page made inside another of the app's views, or in `OuroPushedPage`, is fine.
+properties that make a page. A page that is one of the app's views and has an `@Environment(\\.…)`, an `@OuroKeptState` or
+a `@ScaledMetric` of its own is named, with the push. A page made inside another of the app's views, or in `OuroPushedPage`, is
+fine.
 
 It passes what it can't follow: a page that arrives as a closure or a stored value, one that another package makes, one made by a
 function whose result is a type's own name (`-> Page`) or of a name that several types share when it is called on a value
-(`route.view`), one an operator or a macro makes, one that is a `View` only by an extension, and a `UINavigationController`. When
-two views or two functions of one name could be meant and only one can freeze, it passes too. It leaves out rows in a list, code
-for another system than iOS, and previews.
+(`route.view`), one an operator or a macro makes, one that is a `View` only by an extension, one that reads through another property
+wrapper, and a `UINavigationController`. When two views or two functions of one name could be meant and only one can freeze, it
+passes too. It leaves out rows in a list, code for another system than iOS, and previews.
 """
 import collections
 import os
@@ -20,7 +21,8 @@ import sys
 import tempfile
 
 SKIP = {".build", ".git", "build", "Build", "DerivedData", "Pods", "Carthage", "SourcePackages", "node_modules"}
-READ = re.compile(r"@Environment\(\s*(\\\s*(?:EnvironmentValues)?\.\w+)")
+# `@OuroKeptState` and `@ScaledMetric` read the environment inside, and froze a pushed page the same way.
+READ = re.compile(r"@(?:Environment\(\s*(?=\\)|(?=(?:\w+\.)?(?:OuroKeptState|ScaledMetric)\b))(\\\s*(?:EnvironmentValues)?\.\w+|[\w.]+)")
 VIEW = re.compile(r"\bstruct\s+(\w+)\s*(?:<[^{]*?>)?\s*:\s*([^{]*?)\{")
 # What SwiftUI lays its content out in, so what is inside is what is pushed.
 HOLDERS = {"Group", "VStack", "HStack", "ZStack", "ScrollView", "AnyView", "ViewThatFits", "GeometryReader", "ScrollViewReader"}
@@ -411,6 +413,10 @@ def selftest():
     push = home(".navigationDestination(isPresented: $on) { Page() }")
     assert told(push, mac) == [], "a page for the Mac"
     assert told(push, mac.replace("macOS", "iOS")) == hit, "a page for the iPhone"
+    for read, said in (("@OuroKeptState private var on = false", "OuroKeptState"), ("@ScaledMetric(relativeTo: .body) var size = 10.0", "ScaledMetric"),
+                       ("@SwiftUI.ScaledMetric var size = 10.0", "SwiftUI.ScaledMetric"), ("@State private var on = false", None),
+                       ("@AppStorage(\"on\") private var on = false", None)):
+        assert told(push, page.replace("@Environment(\\.dismiss) private var dismiss", read)) == ([("App/A0.swift:4", "Page", [said])] if said else []), read
     empty = "struct Page: View { var body: some View { Text(\"\") } }\n"
     for when, found in (("os(macOS) || os(tvOS)", 0), ("canImport(AppKit)", 0), ("os(visionOS)", 0), ("!(os(iOS) || os(visionOS))", 0),
                         ("os(iOS) && !DEBUG", 1), ("os(macOS) || DEBUG", 1), ("DEBUG", 1), ("os(iOS) || os(visionOS)", 1)):

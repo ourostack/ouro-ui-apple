@@ -7,8 +7,8 @@ import SwiftUI
 ///     }
 ///
 /// On iOS 27.2 a pushed page that reads an `@Environment(\.…)` value itself, SwiftUI's own included, can be rebuilt thousands
-/// of times while SwiftUI's background layout work is held up. This view reads nothing, and the page inside it can read what
-/// it likes. Put the page's own modifiers inside too. See <doc:Components>.
+/// of times while SwiftUI's background layout work is held up. So can one with an ``OuroKeptState`` or a `@ScaledMetric`,
+/// which read the environment inside. This view reads nothing, and the page inside it can read what it likes. Put the page's own modifiers inside too. See <doc:Components>.
 public struct OuroPushedPage<Page: View>: View {
     private let page: () -> Page
 

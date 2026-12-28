@@ -18,8 +18,9 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
   stable model IDs in collections so updates preserve identity, focus and local state.
 - Make a page you push in `OuroPushedPage`: `.navigationDestination(for: Recipe.self) { recipe in OuroPushedPage { RecipePage(recipe) } }`.
   On iOS 27.2 a pushed page that read an `@Environment(\.…)` value itself, SwiftUI's own (`\.dismiss`, `\.dynamicTypeSize`)
-  included, was rebuilt thousands of times while SwiftUI's background layout work was held up, and the app froze; inside
-  a view that reads nothing it was built once ([measurements](https://github.com/ourostack/ouro-ui-apple/issues/598)).
+  included, was rebuilt thousands of times while SwiftUI's background layout work was held up, and the app froze. So was
+  one with an `@OuroKeptState` or a `@ScaledMetric`. Inside a view that reads nothing it was built once or twice
+  ([measurements](https://github.com/ourostack/ouro-ui-apple/issues/598), [and more](https://github.com/ourostack/ouro-ui-apple/issues/682)).
   `feel-phones.yml` fails on each push it can follow to a page that reads one itself; `scripts/pushed-pages.py` lists what it can't follow.
 - Keep UI state on the main actor; isolate UI-facing model mutations explicitly when the compiler does not infer
   isolation. Do not assume `async` moves CPU work off the main actor. Measure expensive work, move it to an

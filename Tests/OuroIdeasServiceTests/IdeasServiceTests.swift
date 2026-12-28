@@ -102,7 +102,7 @@ import OuroIdeas
         let done = Line(#"{"ok": true}"#)
         try await done.store.report("B")
         #expect(done.call == "POST /v1/boards/poopalz/ideas/B/report?version=2.1")
-        try await done.store.seen([IdeasSeen(id: "B", state: "in")])
+        try await done.store.saw([IdeasSeen(id: "B", state: "in")])
         #expect(done.call == "POST /v1/boards/poopalz/seen?version=2.1")
         #expect(done.body?["ideas"] as? [[String: String]] == [["id": "B", "state": "in"]])
         try await done.store.takeDown("A")

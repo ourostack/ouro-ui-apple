@@ -277,7 +277,7 @@ public final class Ideas {
     /// The person has met the newest thing in the app. Its line stays until they leave it, and never comes back.
     func met(_ new: IdeasNew) async {
         // Lost, it only shows the line once more.
-        try? await store.seen([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
+        try? await store.saw([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
     }
 
     func left(_ new: IdeasNew) {

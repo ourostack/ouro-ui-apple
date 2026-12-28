@@ -44,7 +44,7 @@ extension IdeasStore {
             takeAllBack: { try await service.takeBack("ideas") },
             want: { try await service.call("PUT", "ideas", $0, "want", body: ["wanted": $1]) },
             report: { let _: IdeasService.Done = try await service.call("POST", "ideas", $0, "report") },
-            seen: { let _: IdeasService.Done = try await service.call("POST", "seen", body: ["ideas": $0]) },
+            saw: { let _: IdeasService.Done = try await service.call("POST", "seen", body: ["ideas": $0]) },
             picture: { try await service.picture($0) },
             find: { try await service.call("POST", "find", id: .ifThere, body: ["find": $0]) }
         )

@@ -1,0 +1,60 @@
+name: Probe 666
+on:
+  push:
+    branches: [probe/666-known]
+permissions: { contents: read, issues: write }
+jobs:
+  broken:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Housesitter as it was
+      tooling-ref: probe/666-known
+      app-repo: ourostack/housesitter
+      app-ref: bd53b7e4abd6607d458294bf13ce1689a0e7fa22
+      project: app/Housesitter.xcodeproj
+      scheme: Housesitter
+      only-testing: HousesitterUITests/KnownTests
+      phones: '["iPhone 17 Pro"]'
+      runner: macos-26
+      prepare: sh "$GITHUB_WORKSPACE/tooling/probe666/prepare.sh" broken
+      before-tests: nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+  fixed:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Housesitter fixed
+      tooling-ref: probe/666-known
+      app-repo: ourostack/housesitter
+      app-ref: 4944856b51df6ed417ea9c2bbc75deeaa1c63dea
+      project: app/Housesitter.xcodeproj
+      scheme: Housesitter
+      only-testing: HousesitterUITests/KnownTests
+      phones: '["iPhone 17 Pro"]'
+      runner: macos-26
+      prepare: sh "$GITHUB_WORKSPACE/tooling/probe666/prepare.sh" fixed
+      before-tests: nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+  poopalz:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Poopalz
+      tooling-ref: probe/666-known
+      app-repo: ourostack/poopalz
+      app-ref: fded240e2f79fa7f97a187caeb80faaf62ee4330
+      project: Poopalz.xcodeproj
+      scheme: Poopalz
+      only-testing: PoopalzUITests/KnownTests
+      phones: '["iPhone 17 Pro"]'
+      runner: macos-26
+      prepare: sh "$GITHUB_WORKSPACE/tooling/probe666/prepare.sh" poopalz
+  anyhoo:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Anyhoo
+      tooling-ref: probe/666-known
+      app-repo: ourostack/anyhoo
+      app-ref: dcd97dbd5266b0c150052de1b5e937d803ba6994
+      project: Gatefold.xcodeproj
+      scheme: Gatefold
+      only-testing: GatefoldUITests/KnownTests
+      phones: '["iPhone 18 Pro|iPhone 17 Pro"]'
+      runner: xcode-27
+      prepare: sh "$GITHUB_WORKSPACE/tooling/probe666/prepare.sh" anyhoo

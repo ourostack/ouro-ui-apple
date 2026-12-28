@@ -577,3 +577,18 @@ Read on 2026-11-20.
 - Photos and Safari on iOS 26: borrow, controls that come and go over a photo or a page without moving it.
 - SwiftUI's `.toolbar` with `.toolbarVisibility(.hidden)`: ignore here. It belongs to a navigation stack, and its bars change
   the content's safe area as they come and go, so content that keeps to the safe area moves with them.
+
+## OuroOtpField (2026-12-28)
+
+Asked for in [#381](https://github.com/ourostack/ouro-ui-apple/issues/381): Poopalz drew its own code field, and Spoonjoy would be the second copy.
+
+- **Its own component, not a type of `OuroTextField`.** Web has `OtpField`, so the name, `length` and `onValueComplete` are web's. A new `OuroTextFieldType` would break every app that switches over the public enum, and would let an email field take a code's length.
+- **One field, not web's slots.** SwiftUI's `TextField` with `.oneTimeCode` gets iOS's offer of the code, paste and the edit menu from the system, and VoiceOver reads the code as one value.
+- **Digits.** Any script's decimal digits are kept and written as 0 to 9, because a number pad types the digits of its language. The box shows its own copy of the text, so a digit past the end disappears from the screen as well as from `text` (`testACodeIsCleanedAsItIsTypedOrPastedAndCompletesOnce`).
+- **Left out until an app needs them:** web's `validationType`, `groupSize`, `mask`, `autoSubmit` and `readOnly`.
+
+### Prior art
+
+- [Web's `OtpField`](https://ui.ouroboros.bot/docs/otp-field): adopt its names, ignore its slots.
+- [Poopalz's `CodeField`](https://github.com/ourostack/poopalz/pull/90): adopt its look (large, spaced, rounded monospaced digits) and its cleaning after each change.
+- [`UITextContentType.oneTimeCode`](https://developer.apple.com/documentation/uikit/uitextcontenttype/onetimecode): adopt.

@@ -3,7 +3,7 @@ public import SwiftUI
 /// What kind of text a field holds, as web's `type`: each sets the keyboard, autofill and capitalisation for you.
 /// `password` hides the text and adds a show and hide button. A date or a time is SwiftUI's `DatePicker`, not a text
 /// field, so neither is a type here.
-public enum OuroTextFieldType: String, CaseIterable, Sendable { case text, email, password, tel, url, search, oneTimeCode }
+public enum OuroTextFieldType: String, CaseIterable, Sendable { case text, email, password, tel, url, search }
 
 /// A field's frame, as on web: `outline` is the bordered box, `plain` draws none, for a field inside a frame your app
 /// draws (a search row with its own rules).
@@ -88,7 +88,6 @@ public enum OuroTextFieldMetrics {
         case .tel: .phonePad
         case .url: .URL
         case .search: .webSearch
-        case .oneTimeCode: .numberPad
         }
     }
     #endif
@@ -101,16 +100,15 @@ public enum OuroTextFieldMetrics {
         case .password: .password
         case .tel: .telephoneNumber
         case .url: .url
-        case .oneTimeCode: .oneTimeCode
         }
     }
 
     /// Whether the type turns off capitalisation and autocorrection, as web does for `email`, `url` and `password`.
-    public static func isLiteral(_ type: OuroTextFieldType) -> Bool { type == .email || type == .url || type == .password || type == .tel || type == .oneTimeCode }
+    public static func isLiteral(_ type: OuroTextFieldType) -> Bool { type == .email || type == .url || type == .password || type == .tel }
 }
 
 /// The autofill kinds ``OuroTextFieldMetrics/contentType(_:)`` names, so it reads the same on every platform.
-public enum OuroTextContentType: String, Sendable { case emailAddress, password, telephoneNumber, url, oneTimeCode }
+public enum OuroTextContentType: String, Sendable { case emailAddress, password, telephoneNumber, url }
 
 /// Ouro HX's text field: a label above that stays, a description under it, an error that says what is wrong, and the
 /// keyboard and autofill for its type, web's `TextField`.
@@ -119,7 +117,6 @@ public enum OuroTextContentType: String, Sendable { case emailAddress, password,
 /// OuroTextField("Email", text: $email, type: .email, description: "We send the recipe here.")
 /// OuroTextField("Password", text: $password, type: .password, error: passwordError)
 /// OuroTextField("Search recipes", text: $query, type: .search, hideLabel: true, clearable: true)
-/// OuroTextField("Sign-in code", text: $code, type: .oneTimeCode, onComplete: { code in verify(code) })
 /// ```
 ///
 /// VoiceOver names it by its label (kept even with `hideLabel`), then reads its error and description. A placeholder
@@ -137,13 +134,13 @@ public struct OuroTextField: View {
     let hideLabel: Bool
     let clearable: Bool
     let onSubmit: (() -> Void)?
-    let codeLength: Int
-    let onComplete: ((String) -> Void)?
     /// Grows over several lines, for a longer answer. Only an agent-composed `TextField` with `multiline` sets it, so
     /// it isn't public: web draws that with its `TextArea`, which Ouro HX for Apple doesn't have yet.
     var multiline = false
     /// Offers the keyboard with numbers and a minus sign, for an agent-composed `TextField` whose `type` is `number`.
     var number = false
+    /// Large, spaced digits with the number pad and one-time-code autofill, for ``OuroOtpField``.
+    var code = false
     @State private var revealed = false
     @FocusState private var focused: Bool
     @Environment(\.ouroTheme) private var theme
@@ -164,13 +161,10 @@ public struct OuroTextField: View {
         required: Bool = false,
         hideLabel: Bool = false,
         clearable: Bool = false,
-        codeLength: Int = 6,
-        onComplete: ((String) -> Void)? = nil,
         onSubmit: (() -> Void)? = nil
     ) {
         self.init(label, named: nil, text: text, placeholder: placeholder, description: description, error: error, type: type, variant: variant,
-                  size: size, required: required, hideLabel: hideLabel, clearable: clearable,
-                  codeLength: codeLength, onComplete: onComplete, onSubmit: onSubmit)
+                  size: size, required: required, hideLabel: hideLabel, clearable: clearable, onSubmit: onSubmit)
     }
 
     /// A field named by `name` in place of its label, as an agent-composed one's `@label` names it: the label is then
@@ -188,12 +182,9 @@ public struct OuroTextField: View {
         required: Bool = false,
         hideLabel: Bool = false,
         clearable: Bool = false,
-        codeLength: Int = 6,
-        onComplete: ((String) -> Void)? = nil,
         onSubmit: (() -> Void)? = nil
     ) {
         OuroAccessibleName.check(name ?? label, visible: name == nil ? nil : label, as: name == nil ? "OuroTextField's label" : "OuroTextField's name")
-        precondition(type != .oneTimeCode || codeLength > 0, "A one-time code must have at least one digit")
         self.label = label
         self._text = text
         self.placeholder = placeholder
@@ -206,8 +197,6 @@ public struct OuroTextField: View {
         self.hideLabel = hideLabel
         self.clearable = clearable
         self.onSubmit = onSubmit
-        self.codeLength = codeLength
-        self.onComplete = onComplete
     }
 
     private var invalid: Bool { !(error ?? "").isEmpty }
@@ -308,34 +297,20 @@ public struct OuroTextField: View {
                     .lineLimit(3...)
                     .padding(.vertical, 10)
             } else {
-                TextField(label, text: type == .oneTimeCode ? OuroOneTimeCode.binding($text, length: codeLength, onComplete: onComplete) : $text, prompt: prompt)
+                TextField(label, text: $text, prompt: prompt)
             }
         }
         .textFieldStyle(.plain)
-        .codeAppearance(type)
+        .codeDigits(code)
         .foregroundStyle(Color(palette.text))
         .focused($focused)
         .ouroKeepsFocus($focused, "OuroTextField.\(label)")
-        .literalInput(type, number: number)
+        .literalInput(type, number: number, code: code)
         .submitLabel(type == .search ? .search : .done)
         .onSubmit { onSubmit?() }
         .accessibilityLabel(Text(required ? "\(label), required" : label))
         .accessibilityHint(OuroTextFieldMetrics.hint(description: description, error: error).map { Text($0) } ?? Text(""))
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-enum OuroOneTimeCode {
-    static func binding(_ text: Binding<String>, length: Int, onComplete: ((String) -> Void)?) -> Binding<String> {
-        Binding(
-            get: { text.wrappedValue },
-            set: { value in
-                let digits = String(decoding: value.utf8.filter { (48...57).contains($0) }.prefix(length), as: UTF8.self)
-                let previous = text.wrappedValue
-                text.wrappedValue = digits
-                if digits != previous, digits.count == length { onComplete?(digits) }
-            }
-        )
     }
 }
 
@@ -348,13 +323,18 @@ extension OuroTextField {
         field.number = number
         return field
     }
+
+    func oneTimeCode() -> OuroTextField {
+        var field = self
+        field.code = true
+        return field
+    }
 }
 
 private extension View {
-    @ViewBuilder func codeAppearance(_ type: OuroTextFieldType) -> some View {
-        if type == .oneTimeCode {
-            self
-                .font(.system(.title, design: .rounded, weight: .semibold).monospacedDigit())
+    @ViewBuilder func codeDigits(_ code: Bool) -> some View {
+        if code {
+            font(.system(.title, design: .rounded, weight: .semibold).monospacedDigit())
                 .kerning(6)
                 .multilineTextAlignment(.center)
         } else {
@@ -363,17 +343,17 @@ private extension View {
     }
 
     /// The type's keyboard and autofill, and no capitalisation or autocorrection for what must be typed exactly.
-    @ViewBuilder func literalInput(_ type: OuroTextFieldType, number: Bool) -> some View {
-        let literal = OuroTextFieldMetrics.isLiteral(type)
+    @ViewBuilder func literalInput(_ type: OuroTextFieldType, number: Bool, code: Bool) -> some View {
+        let literal = code || OuroTextFieldMetrics.isLiteral(type)
         #if os(iOS) || os(visionOS)
         self
-            .keyboardType(number ? .numbersAndPunctuation : OuroTextFieldMetrics.keyboard(type))
-            .textContentType(OuroTextFieldMetrics.contentType(type).map(\.uiKit))
+            .keyboardType(code ? .numberPad : number ? .numbersAndPunctuation : OuroTextFieldMetrics.keyboard(type))
+            .textContentType(code ? .oneTimeCode : OuroTextFieldMetrics.contentType(type).map(\.uiKit))
             .textInputAutocapitalization(literal ? .never : nil)
             .autocorrectionDisabled(literal)
         #else
         self
-            .textContentType(OuroTextFieldMetrics.contentType(type).map(\.appKit))
+            .textContentType(code ? .oneTimeCode : OuroTextFieldMetrics.contentType(type).map(\.appKit))
             .autocorrectionDisabled(literal)
         #endif
     }
@@ -387,7 +367,6 @@ extension OuroTextContentType {
         case .password: .password
         case .telephoneNumber: .telephoneNumber
         case .url: .URL
-        case .oneTimeCode: .oneTimeCode
         }
     }
     #else
@@ -397,7 +376,6 @@ extension OuroTextContentType {
         case .password: .password
         case .telephoneNumber: .telephoneNumber
         case .url: .URL
-        case .oneTimeCode: .oneTimeCode
         }
     }
     #endif

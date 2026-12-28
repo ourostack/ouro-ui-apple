@@ -11,7 +11,6 @@ final class TextFieldsPageClaims: GalleryPageClaims {
         // and reads its error; its buttons are named.
         XCTAssertTrue(app.textFields["Email, required"].exists, "textfields: no field named \"Email, required\"")
         XCTAssertTrue(app.secureTextFields["Password"].exists, "textfields: the password is not a secure field named Password")
-        XCTAssertTrue(app.textFields["Sign-in code"].exists, "textfields: no field named Sign-in code")
         XCTAssertTrue(app.buttons["Show password"].exists, "textfields: no show password button")
         XCTAssertTrue(app.textFields["Search recipes"].exists, "textfields: a hidden label is not the field's name")
         XCTAssertTrue(app.buttons["Clear"].exists, "textfields: no clear button while the search has text")

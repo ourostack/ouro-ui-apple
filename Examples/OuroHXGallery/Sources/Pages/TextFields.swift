@@ -9,11 +9,10 @@ final class TextFieldsGalleryPage: GalleryComponentPage {
 }
 
 /// Text fields as an app's sign-in and editor screens use them: an email with a description, a password, a field
-/// with a one-time code, an error, a search with a clear button, a large field, a plain one in the app's own frame and a disabled one.
+/// with an error, a search with a clear button, a large field, a plain one in the app's own frame and a disabled one.
 struct TextFieldsPage: View {
     @OuroKeptState private var email = "cook@example.com"
     @OuroKeptState private var password = "lemon-orzo"
-    @OuroKeptState private var code = ""
     @OuroKeptState private var title = ""
     @OuroKeptState private var query = "orzo"
     @OuroKeptState private var servings = "6"
@@ -23,7 +22,6 @@ struct TextFieldsPage: View {
         VStack(alignment: .leading, spacing: 20) {
             OuroTextField("Email", text: $email, placeholder: "you@example.com", description: "We send your recipes here.", type: .email, required: true)
             OuroTextField("Password", text: $password, type: .password)
-            OuroTextField("Sign-in code", text: $code, placeholder: "000000", type: .oneTimeCode)
             OuroTextField("Recipe title", text: $title, placeholder: "Lemon orzo with peas", error: title.isEmpty ? "Give the recipe a title." : nil, required: true)
             OuroTextField("Search recipes", text: $query, placeholder: "Search recipes", type: .search, hideLabel: true, clearable: true)
             OuroTextField("Servings", text: $servings, size: .lg)

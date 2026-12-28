@@ -32,9 +32,16 @@ public struct FeelScreenRead: Sendable {
         return nil
     }
 
-    /// Says that a picture of the app couldn't be taken, after a second read of the app gave no frame either.
-    public mutating func losePicture() {
-        noPicture = unread ? why : "the app came back with an empty frame, twice"
+    /// Says why a picture of the app couldn't be taken.
+    public mutating func losePicture(_ why: String) {
+        noPicture = noPicture ?? why
+    }
+
+    /// Says that the app's frame came back empty after `seconds`, and that reading the whole screen gave none either.
+    /// `ci-ui-infra.sh` knows the words for a read that hung, which is the Mac's fault; a quick empty one is the app's.
+    public mutating func loseFrame(after seconds: Double) {
+        if unread, let why { return losePicture(why) }
+        losePicture(seconds >= 20 ? "a read of the app hung for \(Int(seconds)) s and came back empty" : "the app came back with an empty frame, twice")
     }
 
     /// For the start of a check that can fail before it reads the screen itself: a read lost earlier, such as the test's own

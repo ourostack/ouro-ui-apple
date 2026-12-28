@@ -225,8 +225,11 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
                                       width: 118, height: 18)
                     let content = FeelElement(key: "recipe line", type: "text", frame: line, scroll: window)
                     let lines = FeelClear.linesOnScreen([content], window: window)
-                    func shown(row: [CGRect] = [saved], colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
-                        FeelClear.shown(of: line, behind: close, lines: lines, row: row, others: [], window: window, colour: colour)
+                    func shown(_ item: FeelElement = content, row: [CGRect] = [saved], colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
+                        let ownLine = FeelClear.linesOnScreen([item], window: window).first
+                        let observed = lines + FeelClear.linesOnScreen([item], window: window)
+                        return FeelClear.shown(of: item.frame, behind: close, lines: observed,
+                                               row: row, others: [], window: window, ownLine: ownLine, colour: colour)
                     }
                     func check(_ frames: [CGRect]) -> FeelResult {
                         FeelClear.check(content: frames.map {
@@ -244,6 +247,25 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
                         let other = FeelClear.shown(of: close, behind: close, lines: lines, row: [saved], others: [],
                                                    window: window) { _ in paper }
                         #expect(other == [close], "a short blank overlap cannot exempt a different covered control")
+                        let button = FeelElement(key: "button", type: "button", frame: line, scroll: window)
+                        #expect(shown(button) { _ in paper } == [line], "an equal frame does not make a control a text line")
+                        var clipped = content
+                        clipped.frame.size.width = window.width - line.minX + 1
+                        #expect(check(shown(clipped) { _ in paper }).passed, "the line keeps its identity when clipped by the window")
+                        clipped = content
+                        clipped.scroll = window.insetBy(dx: 43, dy: 0)
+                        #expect(check(shown(clipped) { _ in paper }).passed, "the line keeps its identity when clipped by its scroll view")
+                        if style != "bottom" {
+                            let next = CGRect(x: close.minX, y: close.maxY, width: close.width, height: 2)
+                            let parts = [close, next].reduce([line]) { parts, control in
+                                parts.flatMap {
+                                    FeelClear.shown(of: $0, behind: control, lines: lines, row: [saved], others: [],
+                                                    window: window, ownLine: line) { _ in paper }
+                                }
+                            }
+                            #expect(parts == [CGRect(x: line.minX, y: next.maxY, width: line.width, height: line.maxY - next.maxY)],
+                                    "the original line remains its witness after another control cuts it")
+                        }
                     }
                 }
             }

@@ -106,25 +106,6 @@ public struct IdeasStore: Sendable {
                   picture: picture)
         self.acknowledgement = .ids(seen)
     }
-
-    @available(*, deprecated, message: "Use init with saw to include the state the person saw.")
-    public init(
-        load: @escaping @Sendable () async throws -> IdeasPage,
-        send: @escaping @Sendable (IdeasDraft) async throws -> IdeasMine,
-        yes: @escaping @Sendable (_ id: String) async throws -> IdeasMine,
-        changeWords: @escaping @Sendable (_ id: String, _ words: String) async throws -> IdeasMine,
-        takeDown: @escaping @Sendable (_ id: String) async throws -> Void,
-        takeAllBack: @escaping @Sendable () async throws -> Void,
-        want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
-        report: @escaping @Sendable (_ id: String) async throws -> Void,
-        seen: @escaping @Sendable (_ ids: [String]) async throws -> Void,
-        picture: @escaping @Sendable (_ name: String) async throws -> Data
-    ) {
-        self.init(load: load, send: send, yes: yes, changeWords: changeWords, takeDown: takeDown,
-                  takeAllBack: takeAllBack, want: want, report: report, saw: { try await seen($0.map(\.id)) },
-                  picture: picture)
-        self.acknowledgement = .ids(seen)
-    }
 }
 
 /// An idea the person has looked at, and what they saw of it. A service that has moved on since knows they haven't seen

@@ -103,8 +103,10 @@ public enum OuroItemMetrics {
 /// }
 /// ```
 ///
-/// A row with an `onPress` closure is one button for VoiceOver, named by its title, and at least 44 points tall; its
-/// actions stay their own controls beside it. The media is decorative when it is an icon.
+/// A row with an `onPress` closure is one button for VoiceOver, named by its title with its description as its value, and at
+/// least 44 points tall; its actions stay their own controls beside it. The media is decorative when it is an icon.
+/// A tap on the media or on an ``OuroBadge`` in the actions presses the row too, so a pressable row's media can't hold a
+/// control. Give other words or pictures in the actions `.allowsHitTesting(false)`, or they keep the tap from the row.
 public struct OuroItem<Media: View, Actions: View>: View {
     let title: String
     let description: String?
@@ -150,9 +152,9 @@ public struct OuroItem<Media: View, Actions: View>: View {
         let lifted = hasMedia && OuroItemMetrics.liftsMedia(mediaSize, at: typeSize)
         let stacked = hasActions && OuroItemMetrics.stacksActions(at: typeSize)
         VStack(alignment: .leading, spacing: 8) {
-            if lifted { mediaView(palette, lifted: true) }
+            if lifted { mediaView(palette, lifted: true).allowsHitTesting(onPress == nil) }
             HStack(alignment: description == nil ? .center : .top, spacing: OuroItemMetrics.spacing) {
-                if hasMedia && !lifted { mediaView(palette, lifted: false) }
+                if hasMedia && !lifted { mediaView(palette, lifted: false).allowsHitTesting(onPress == nil) }
                 if hasActions && !stacked {
                     OuroItemWordsAndActions(alignTop: description != nil) {
                         pressable(words(palette))
@@ -174,6 +176,9 @@ public struct OuroItem<Media: View, Actions: View>: View {
             if variant == .outline {
                 shape.strokeBorder(Color(palette.line), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
+        }
+        .background {
+            if let onPress { OuroItemPressArea(onPress: onPress) }
         }
         .accessibilityElement(children: .contain)
     }
@@ -197,8 +202,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The words are the row's one button when it has an `onPress`, as web's stretched link: VoiceOver reads the
-    /// title and the description and presses the row, while the actions stay their own controls.
+    /// The words are the row's one button when it has an `onPress`, as web's stretched link: its name is the title, as on
+    /// web, and VoiceOver reads the description after it, as its value. The actions stay their own controls.
     @ViewBuilder private func pressable(_ words: some View) -> some View {
         if let onPress {
             Button(action: onPress) {
@@ -208,6 +213,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
             }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel(title)
+                .accessibilityValue(description ?? "")
                 .accessibilityAddTraits(.isButton)
         } else {
             words.accessibilityElement(children: .combine)
@@ -238,6 +245,23 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     private var actionsView: some View {
         HStack(spacing: 8) { actions }
+            .environment(\.ouroBadgeLetsTapsThrough, onPress != nil)
+    }
+}
+
+/// Takes a tap on the part of a pressable row its button doesn't cover: the space around the words, the media, a badge.
+/// It lies behind the row's content, so a control in the actions keeps its own tap (a gesture around the row would also
+/// fire on a `Menu`); the media and a badge let the tap through to it. It is hidden from VoiceOver, which presses the
+/// row's one button.
+private struct OuroItemPressArea: View {
+    let onPress: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(TapGesture().onEnded { onPress() }, including: isEnabled ? .all : .none)
+            .accessibilityHidden(true)
     }
 }
 

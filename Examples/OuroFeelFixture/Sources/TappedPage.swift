@@ -38,14 +38,14 @@ struct TappedPage: View {
         UNUserNotificationCenter.current().delegate = delegate
     }
 
-    private final class Delegate: NSObject, UNUserNotificationCenterDelegate {
+    private final class Delegate: NSObject, UNUserNotificationCenterDelegate, Sendable {
         private let kind: String
         init(kind: String) { self.kind = kind }
 
         nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                                 withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
             let message = response.notification.request.content.userInfo["message"] as? String
-            Task { @MainActor in
+            Task { @MainActor [kind] in
                 if kind == "crash" { fatalError("the bug: a tapped notification stops the app") }
                 if kind != "lost" { Opened.shared.message = message }
                 completionHandler()

@@ -2,8 +2,8 @@
 public import OuroFeelCore
 
 extension OuroFeel {
-    /// Every check that needs only a look at the screen as it is, for each screen an app's walk stops on: content keeps
-    /// clear of the chrome, words are whole, words keep a margin from the sides, words are for people, a page nobody has
+    /// Every check that needs no step of its own, for each screen an app's walk stops on (on iPhone and iPad two of them can
+    /// pull a page a little and put it back): content keeps clear of the chrome, words are whole, words keep a margin from the sides, words are for people, a page nobody has
     /// scrolled opens on whole lines (iOS) and, with a sheet open, the sheet shows a way out and sits even.
     ///
     /// ```swift

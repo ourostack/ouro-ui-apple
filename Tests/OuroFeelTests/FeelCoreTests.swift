@@ -671,6 +671,36 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
     }
 }
 
+/// #67: Gatefold's covers, 150 by 272, in a row of a shelf that scrolls up and down.
+@Suite struct TallRowTests {
+    private func cover(_ x: CGFloat, y: CGFloat, in window: CGRect, shelf: CGRect?) -> FeelElement {
+        let row = CGRect(x: 0, y: y, width: window.width, height: 272)
+        var cover = FeelElement(key: "Frankenstein, 66%", type: "button", frame: CGRect(x: x, y: y, width: 150, height: 271.667),
+                                scroll: row, scrollsHorizontally: true)
+        cover.outerScroll = shelf
+        return cover
+    }
+
+    @Test func coversPastTheSideOfAShutDuoAreTheRows() {
+        let duo = CGRect(x: 0, y: 0, width: 466, height: 678)
+        #expect(FeelLayout.check([cover(364, y: 138, in: duo, shelf: duo), cover(536, y: 138, in: duo, shelf: duo)], window: duo, pose: "portrait").passed)
+    }
+
+    @Test func aRowThatFillsMostOfALandscapePhoneIsStillARow() {
+        let landscape = CGRect(x: 0, y: 0, width: 874, height: 402)
+        #expect(FeelLayout.check([cover(908, y: 100, in: landscape, shelf: landscape)], window: landscape, pose: "landscape").passed)
+        #expect(!FeelLayout.check([cover(908, y: 100, in: landscape, shelf: nil)], window: landscape, pose: "landscape").passed)
+    }
+
+    /// A list as tall as the pager around it isn't a row, so a control off its side is still off the window.
+    @Test func aListThatFillsWhatItsInIsNoRow() {
+        let landscape = CGRect(x: 0, y: 0, width: 874, height: 402)
+        var off = FeelElement(key: "t", type: "switch", frame: CGRect(x: 900, y: 200, width: 51, height: 31), scroll: landscape, scrollsHorizontally: true)
+        off.outerScroll = landscape
+        #expect(!FeelLayout.check([off], window: landscape, pose: "landscape").passed)
+    }
+}
+
 @Suite struct SafetyTests {
     @Test func dangerousWordsMatchWhateverTheCase() {
         for key in ["account.signOut", "logout", "settings.delete-account", "Checkout", "trash_item", "Clear History"] {

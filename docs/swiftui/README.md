@@ -16,11 +16,16 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
 - Give each piece of state one owner. Use private `@State` for view-owned state, `@Binding` for a child's edits to
   its parent's state, and environment values for shared context. Model mutually exclusive states with an enum. Use
   stable model IDs in collections so updates preserve identity, focus and local state.
-- Push a small view that reads nothing from the environment and only makes the page. Count SwiftUI's own values
-  (`\.dismiss`, `\.dynamicTypeSize`) and a model read by its type (`@Environment(AppModel.self)`) too. While SwiftUI's
-  background layout work was held up, a pushed page that read one itself was rebuilt thousands of times and the app
-  froze, on [iOS 27.2](https://github.com/ourostack/ouro-ui-apple/issues/682) and
-  [iOS 26.5](https://github.com/ourostack/poopalz/actions/runs/52250500009); made by such a view, it was built once.
+- Make a page you push in `OuroPushedPage`: `.navigationDestination(for: Recipe.self) { recipe in OuroPushedPage { RecipePage(recipe) } }`.
+  A pushed page that had an `@Environment` itself was rebuilt thousands of times while SwiftUI's background layout work
+  was held up, and the app froze: on iOS 27.2 with SwiftUI's own values (`\.dismiss`, `\.dynamicTypeSize`), and on iOS 26.5
+  with the app's model (`AppModel.self`). So was one with an `@OuroKeptState` or a `@ScaledMetric`. Inside a view that reads
+  nothing it was built once or twice (measurements: [27.2](https://github.com/ourostack/ouro-ui-apple/issues/598),
+  [26.5](https://github.com/ourostack/ouro-ui-apple/issues/598#issuecomment-8145369252),
+  [the two wrappers](https://github.com/ourostack/ouro-ui-apple/actions/runs/52250551334)).
+  It doesn't stop every stall: on iOS 26.5, Poopalz's push of one line of text under its own top bar still
+  [stalled for about 20 seconds](https://github.com/ourostack/poopalz/actions/runs/52286485657) with that work held up.
+  `feel-phones.yml` fails on each push it can follow to such a page; `scripts/pushed-pages.py` lists what it can't follow.
 - Give "not known yet" its own state. Until something from outside has answered, show what was last known and when, or
   that it is loading, never the "no", "none" or "not allowed" version. `feel.saysOnlyWhatItKnows`
   finds what an answer takes back ([Ouro Feel](../ouro-feel/README.md#an-app-says-only-what-it-knows)).

@@ -1284,6 +1284,19 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertEqual(feel.look().count, 5, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
     }
 
+    /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
+    func testNothingJumpsAndComesBack() {
+        for page in ["brief", "brief-springs"] {
+            both(page) { app, feel in
+                let send = app.buttons["brief.send"]
+                XCTAssertTrue(send.waitForExistence(timeout: 30))
+                let result = feel.nothingJumpsAndComesBack { send.tap() }
+                XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
+                return (result, nil)
+            }
+        }
+    }
+
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
     func testTheClockStaysReadable() {
         for bug in [true, false] {

@@ -58,7 +58,15 @@ extension OuroFeel {
         if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
             return Self.upright(screen)
         }
-        return Self.upright(isOpenDuo ? camera()() : app.screenshot().image)
+        if isOpenDuo { return Self.upright(camera()()) }
+        guard frame.isEmpty else { return Self.upright(app.screenshot().image) }
+        // A read of the app that hung on a busy Mac comes back empty, and `app.screenshot()` would then fail the test as if
+        // the app had no window (#676). A caller that gave its own frame may be mid-drag, when the app can't be read (#568).
+        guard known == nil, let read = readScreen()?.frame, !read.isEmpty else {
+            Self.screenRead.losePicture()
+            return nil
+        }
+        return picture(frame: read)
         #endif
     }
 

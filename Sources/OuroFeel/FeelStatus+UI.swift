@@ -47,7 +47,9 @@ extension OuroFeel {
         var looks: [FeelStatusLook] = [], looking = false
 
         init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect) {
-            (self.feel, self.parts, self.window, frame) = (feel, parts, window, feel.app.frame)
+            let frame = feel.app.frame
+            (self.feel, self.parts, self.window) = (feel, parts, window)
+            self.frame = frame.isEmpty ? feel.readScreen()?.frame ?? frame : frame
         }
 
         func look(moving: Bool) {

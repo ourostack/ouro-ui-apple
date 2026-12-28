@@ -15,6 +15,9 @@
 #   only when the app did answer and a slow Mac took over a minute to finish it. An app that hangs for 30 s fails with
 #   "process main thread busy" instead, which always exits 1 (#393). Ouro Feel says the same of a screen it couldn't read,
 #   when it found no fault of the app's (`FeelScreenRead`, #549).
+# - `held_up`: XCUITest says the app "has an empty frame" straight after a read of it that took 20 s or more, or Ouro Feel says
+#   the same later in that test. The read came back empty because it hung, not because the app has no window (#676). With no
+#   such read before it, it is the app's.
 # - a tap the simulator lost (#532), read from the phone's log by `lost_taps` below. Every test that
 #   failed for anything else must have lost one of its own taps.
 # None of these earns another go for a test in which the app's own code kept its main thread busy through two looks at it
@@ -168,6 +171,22 @@ unless_it_froze() {
     exit 1
   fi
 }
+# Prints each "empty frame" failure that came within 10 s of the end of a read of the app that took 20 s or more. Ouro Feel
+# says its own at the end of a check, so any such read earlier in the test counts for that.
+held_up() {
+  awk '
+    /^Test Case .* started\./ || /Start Test at / { step = ""; hung = 0; next }
+    match($0, /^ *t = +[0-9.]+s /) {
+      now = substr($0, RSTART, RLENGTH); gsub(/[^0-9.]/, "", now); now += 0
+      if (step ~ /Find the Target Application/ && now - then >= 20) hung = now
+      step = $0; then = now
+      next
+    }
+    / : Element Target Application .* cannot request screenshot data because it has an empty frame/ && hung > 0 && then - hung <= 10
+    / : failed - FAIL [^:]*: could not check: reading the screen failed: the app came back with an empty frame, twice/ && hung > 0
+  ' "$log"
+}
+held="$(held_up)"
 # When the simulator's home screen crashes as a test launches the app, XCUITest reports the failed launch, then "crashed" for
 # the app and for the home screen. Only a "crashed" after that launch, in the same test, is the machine's.
 others="$(awk '
@@ -175,7 +194,7 @@ others="$(awk '
     test = substr($0, RSTART, RLENGTH)
     if (/ : Failed to get launch progress for .*The system shell \(SpringBoard:[0-9]+\) probably crashed/) fell[test] = 1
     if (!(test in fell && / : [^ ]+ crashed$/)) print
-  }' "$log" | grep -vE "$runner|$unanswered|$aftermath")"
+  }' "$log" | grep -vE "$runner|$unanswered|$aftermath" | grep -vxF -e "${held:-no read was held up}")"
 if [ -n "$others" ]; then
   [ -d "$bundle" ] || exit 1
   taps="$(lost_taps "$bundle")" && [ -n "$taps" ] || exit 1
@@ -188,6 +207,7 @@ if [ -n "$others" ]; then
 fi
 cause="$({ cat "$log"; test -n "$bundle" && xcrun xcresulttool get test-results summary --path "$bundle" 2>/dev/null; } |
   grep -m1 -oE "$runner|$unanswered" | head -1)"
+if [ -z "$cause" ] && [ -n "$held" ]; then cause="$(echo "$held" | sed -nE '1s/.*(: error: -\[[^]]+\] : .*)/\1, after a read of it hung/p')"; fi
 [ -n "$cause" ] || exit 1
 unless_it_froze
 echo "${cause#: error: }"

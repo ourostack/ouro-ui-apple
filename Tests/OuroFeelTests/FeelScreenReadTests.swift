@@ -99,4 +99,18 @@ import Testing
         #expect(!unsure.passed && explained.summary == unsure.summary)
         #expect(explained.text.contains("reading the screen failed"), "the reason is still in the report")
     }
+
+    /// #676: a hung read left no frame to take a picture with, and later reads worked.
+    @Test func aPictureThatCouldntBeTakenNeverPasses() {
+        let pass = judged([.success([button])]).result
+        for (answer, reason) in [(Result<Int, any Error>.failure(Lost()), "Timed out while evaluating UI query."), (.success(0), "the app came back with an empty frame, twice")] {
+            var screen = FeelScreenRead()
+            let _: Int? = screen(isEmpty: { $0 == 0 }, again: {}) { try answer.get() }
+            screen.losePicture()
+            let _: Int? = screen(isEmpty: { $0 == 0 }, again: {}) { 1 }
+            let first = screen.explain(pass), second = screen.explain(pass)
+            #expect(!first.passed && first.summary == "could not check: reading the screen failed: \(reason)")
+            #expect(second.passed, "a reason is said once")
+        }
+    }
 }

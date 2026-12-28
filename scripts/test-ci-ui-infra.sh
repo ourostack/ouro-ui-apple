@@ -39,6 +39,20 @@ check "Ouro Feel's read of an app that hung" fail "$R Unable to perform work on 
 check "Ouro Feel's lost read next to a fault it found" fail "$R Timed out while evaluating UI query." "$E"
 check "a fault Ouro Feel found on a screen it then couldn't read" fail \
   "/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: 1 target is too small" "  - reading the screen failed: Timed out while evaluating UI query. (not checked)"
+# Spoonjoy run 52201223455 (#676): a read of the app hung for 30 s and came back empty, then its picture failed.
+S="    t =     0.00s Start Test at 2026-12-28 03:20:01.100"
+H="    t =   469.92s     Find the Target Application 'app.spoonjoy'"
+N="    t =   500.13s     Requesting snapshot of accessibility hierarchy for app with pid 27903"
+P="/x/FeelWhole+UI.swift:61: error: -[G testA] : Element Target Application 'app.spoonjoy' cannot request screenshot data because it has an empty frame"
+W="$R the app came back with an empty frame, twice"
+check "an empty frame straight after a read that hung (#676)" retry "$S" "$H" "$N" "$P"
+check "the same, in Ouro Feel's words, later in the test" retry "$S" "$H" "$N" "    t =   560.00s Tear Down" "$W"
+check "the same next to a real assertion" fail "$S" "$H" "$N" "$P" "$E"
+check "an empty frame with no read held up" fail "$S" "    t =   499.90s     Find the Target Application 'app.spoonjoy'" "$N" "$P"
+check "the same, in Ouro Feel's words" fail "$S" "    t =   499.90s     Find the Target Application 'app.spoonjoy'" "$N" "$W"
+check "an empty frame long after the read that hung" fail "$S" "$H" "$N" "    t =   540.00s Swipe up" "    t =   541.00s Checking" "$P"
+check "an empty frame after a long step that was no read" fail "$S" "    t =   469.92s     Synthesize event" "$N" "$P"
+check "an empty frame in the test after the one whose read hung" fail "$S" "$H" "$N" "$S" "    t =     1.00s Launch app.spoonjoy" "$P"
 check "a read of an app that hung (#393)" fail \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Unable to perform work on main run loop, process main thread busy for 30.0s"
 check "an unanswered read of the screen next to a real assertion" fail \

@@ -27,7 +27,9 @@ struct FoldPages: View {
                     Spacer()
                     Text("\(name) row 1").frame(minHeight: 24)
                 } else {
-                    ForEach(0..<40, id: \.self) { Text("\(name) row \($0)").frame(minHeight: 24) }
+                    ForEach(0..<40, id: \.self) { row in
+                        HStack { Text("\(name) row \(row)"); Text("Online") }.frame(minHeight: 24)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

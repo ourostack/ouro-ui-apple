@@ -330,31 +330,41 @@ public enum FeelClear {
         return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
     }
 
-    /// The items under a bar that runs across their own page and not across the window (one page of an open iPhone Duo), by
-    /// their place in `content`, and how far each must move to come out: up is negative. No frame says how far a page goes,
-    /// or whether it has room at its end, so the page is pulled to see.
-    public static func underPageBars(_ content: [FeelElement], chrome: [FeelChrome], window: CGRect) -> [Int: CGFloat] {
+    /// What a bar that runs across an item's own page and not across the window (one page of an open iPhone Duo) hides of
+    /// it, by the item's place in `content`, and how far that must move to come out: up is negative. No frame says how far a
+    /// page goes, or whether it has room at its end, so the page is pulled to see.
+    public static func underPageBars(_ content: [FeelElement], chrome: [FeelChrome], window: CGRect) -> [Int: (area: CGRect, move: CGFloat)] {
         let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
         let room = besideTheClock(pieces, window)
-        var under: [Int: CGFloat] = [:]
+        var under: [Int: (area: CGRect, move: CGFloat)] = [:]
         for (index, item) in content.enumerated() {
             guard let item = showing(item, window), let scroll = item.scroll else { continue }
             for piece in pieces {
                 guard let area = covered(item.frame, by: piece, window), !spans(piece, with: pieces, room), !behindBar(area, pieces, room),
                       isPageBar(piece, over: area, of: item, pieces, room) else { continue }
-                let move = piece.frame.midY > scroll.midY ? piece.frame.minY - item.frame.maxY : piece.frame.maxY - item.frame.minY
-                if abs(move) > abs(under[index] ?? 0) { under[index] = move }
+                let move = piece.frame.midY > scroll.midY ? piece.frame.minY - area.maxY : piece.frame.maxY - area.minY
+                if abs(move) > abs(under[index]?.move ?? 0) { under[index] = (area, move) }
             }
         }
         return under
     }
 
-    /// Whether an item under a bar of its page is out in the open once the page has moved it by `move`.
-    public static func isClear(_ item: FeelElement, movedBy move: CGFloat, chrome: [FeelChrome], window: CGRect) -> Bool {
-        guard abs(move) > tolerance, var part = showing(item, window) else { return false }
-        part.frame = part.frame.offsetBy(dx: 0, dy: move)
-        guard let now = showing(part, window) else { return false }
-        return !chrome.contains { covered(now.frame, by: $0, window) != nil }
+    /// Whether what a bar hid is out in the open once it has moved by `move`, against the scroll view and the chrome as they
+    /// are by then: a sheet can grow when it is pulled.
+    public static func isClear(_ area: CGRect, movedBy move: CGFloat, in scroll: CGRect, chrome: [FeelChrome], window: CGRect) -> Bool {
+        let now = area.offsetBy(dx: 0, dy: move)
+        return abs(move) > tolerance && scroll.insetBy(dx: -tolerance, dy: -tolerance).contains(now) && FeelCover.visible(now, in: window)
+            && !chrome.contains { covered(now, by: $0, window) != nil }
+    }
+
+    /// Where to start a drag of `distance` down the side of a page, as near its middle as it can: off the chrome, and never
+    /// starting and ending on one control, which would press it on a page that doesn't scroll. Nil when there is no such place.
+    public static func dragStart(in scroll: CGRect, x: CGFloat, by distance: CGFloat, controls: [CGRect], chrome: [CGRect]) -> CGFloat? {
+        let page = scroll.insetBy(dx: 0, dy: 24)
+        return stride(from: page.minY, through: page.maxY, by: 8).filter { y in
+            let from = CGPoint(x: x, y: y), to = CGPoint(x: x, y: y + distance)
+            return page.contains(to) && !chrome.contains { $0.contains(from) } && !controls.contains { $0.contains(from) && $0.contains(to) }
+        }.min { abs($0 + distance / 2 - page.midY) < abs($1 + distance / 2 - page.midY) }
     }
 
     static func isPageBar(_ piece: FeelChrome, over area: CGRect, of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect) -> Bool {

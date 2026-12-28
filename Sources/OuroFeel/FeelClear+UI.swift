@@ -104,7 +104,7 @@ extension OuroFeel {
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
         #if os(iOS)
-        if !pulled { result.findings.append(.note("a page was pulled to see what its bar hides and did not go all the way back in \(pose)")) }
+        if !pulled { result.findings.append(.couldNotCheck("a page was pulled to see what its bar hides and did not go back in \(pose), so what is checked after this may start elsewhere")) }
         #endif
         result.findings += read.layers.map { .note("\"\($0)\" covers a whole page in \(pose), so what is under it was not judged against it") }
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
@@ -119,49 +119,60 @@ extension OuroFeel {
                            ignoring: Set<String>) -> Bool {
         let under = FeelClear.underPageBars(content, chrome: chrome, window: window)
         var isBack = true, pages: [(scroll: CGRect, up: Bool)] = []
-        for (index, move) in under.sorted(by: { $0.key < $1.key }) {
-            guard let scroll = content[index].scroll, !pages.contains(where: { $0.scroll == scroll && $0.up == (move < 0) }) else { continue }
-            pages.append((scroll, move < 0))
+        for (index, hidden) in under.sorted(by: { $0.key < $1.key }) {
+            guard let scroll = content[index].scroll, !pages.contains(where: { $0.scroll == scroll && $0.up == (hidden.move < 0) }) else { continue }
+            pages.append((scroll, hidden.move < 0))
         }
         for (scroll, up) in pages {
-            let hidden = under.filter { content[$0.key].scroll == scroll && ($0.value < 0) == up }
-            guard let furthest = hidden.values.map(abs).max() else { continue }
-            // Along the side, where a drag lands on nothing it could turn or slide, and off the edge that goes home.
+            let hidden = under.filter { content[$0.key].scroll == scroll && ($0.value.move < 0) == up }
+            guard let furthest = hidden.values.map({ abs($0.move) }).max() else { continue }
+            let before = whole.filter { $0.scroll == scroll }
+            var after = before, page = scroll, bars = chrome
+            func look() {
+                (after, bars) = ([], chrome)
+                guard let root = readScreen() else { return }
+                let read = Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls))
+                // A sheet that isn't at its full height grows when its page is pulled, so its page has another frame.
+                let scrolls = read.content.compactMap(\.scroll).filter { abs($0.minX - scroll.minX) <= 1 && abs($0.width - scroll.width) <= 1 }
+                guard let now = scrolls.first(where: { $0 == scroll }) ?? scrolls.first else { return }
+                (page, after, bars) = (now, read.content.filter { $0.scroll == now }, read.chrome)
+            }
             func drag(by distance: CGFloat) {
-                let x = scroll.minX + scroll.width * 0.03, y = scroll.midY - distance / 2
+                // Along the side, where a drag lands on nothing it could turn or slide.
+                let x = page.minX + page.width * 0.03
+                guard let y = FeelClear.dragStart(in: page.intersection(window), x: x, by: distance, controls: after.filter { $0.type != "text" }.map(\.frame),
+                                                  chrome: bars.map(\.frame)) else { return }
                 point(x, y).press(forDuration: 0.05, thenDragTo: point(x, y + distance), withVelocity: .slow, thenHoldForDuration: 0.2)
             }
-            let before = whole.filter { $0.scroll == scroll }
-            func now() -> [FeelElement] {
-                guard let root = readScreen() else { return [] }
-                return Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls)).content.filter { $0.scroll == scroll }
+            /// How far down it went; nil when it can't be told from others like it, or is gone.
+            func went(_ item: FeelElement) -> CGFloat? {
+                let now = after.filter { $0.key == item.key }
+                return now.count == 1 && before.filter { $0.key == item.key }.count == 1 ? now[0].frame.minY - item.frame.minY : nil
             }
-            /// How far down one of them went; nil when it can't be told again.
-            func went(_ item: FeelElement, _ after: [FeelElement]) -> CGFloat? {
-                FeelWholeLines.again(item, from: before, in: after).map { $0.frame.minY - item.frame.minY }
+            /// How far down the page went. A pinned header stays where it is, so as far as what went furthest.
+            func pageWent() -> CGFloat? { before.compactMap(went).max { abs($0) < abs($1) } }
+            // A simulator can lose a drag, and a sheet pulled too little springs back, so the second goes further.
+            for reach in [furthest + 40, scroll.height * 0.6] {
+                drag(by: min(reach, scroll.height * 0.6) * (up ? -1 : 1))
+                look()
+                if abs(pageWent() ?? 0) > 1 { break }
             }
-            let distance = min(furthest + 40, scroll.height * 0.7) * (up ? -1 : 1)
-            var after: [FeelElement] = []
-            // A simulator can lose a drag.
-            for _ in 0..<2 {
-                drag(by: distance)
-                after = now()
-                if before.contains(where: { abs(went($0, after) ?? 0) > 1 }) { break }
-            }
-            for index in hidden.keys {
+            for (index, at) in hidden {
                 let part = content[index]
-                // What shows beside a button can be a part of the item, so its page's item is what is found again.
+                // What shows beside a button can be a part of the item, so the item it is part of is what is found again.
                 guard let item = before.first(where: { $0.key == part.key && $0.frame.insetBy(dx: -1, dy: -1).contains(part.frame) }),
-                      let move = went(item, after) else { continue }
-                content[index].comesClear = FeelClear.isClear(part, movedBy: move, chrome: chrome, window: window)
+                      let move = went(item) ?? pageWent(),
+                      after.contains(where: { $0.key == item.key && abs($0.frame.minY - item.frame.minY - move) <= 2 }) else { continue }
+                content[index].comesClear = FeelClear.isClear(at.area, movedBy: move, in: page, chrome: bars, window: window)
             }
             for tries in 0...3 {
-                // A pinned header stays where it is, so the page went as far as what went furthest.
-                guard let away = before.compactMap({ went($0, after) }).max(by: { abs($0) < abs($1) }) else { isBack = false; break }
-                if abs(away) <= 4 { break }
+                // The sheet comes down first, and its page after it.
+                let grew = page.minY - scroll.minY
+                guard let away = abs(grew) > 1 ? grew : pageWent() else { isBack = false; break }
+                if abs(away) <= 10 { break }
                 if tries == 3 { isBack = false; break }
                 drag(by: -away + (away < 0 ? 10 : -10))
-                after = now()
+                look()
             }
         }
         return isBack

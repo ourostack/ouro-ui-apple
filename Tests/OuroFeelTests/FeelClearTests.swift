@@ -259,14 +259,28 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!passes(520, offScreen, [button(494, 422)]), "nor of a page that is mostly off the screen")
         let above = FeelChrome(kind: .floating, key: "Ask", frame: CGRect(x: 494, y: 544, width: 422, height: 52))
         #expect(!passes(520, CGRect(x: 478, y: 542, width: 454, height: 112), [above, button(494, 422)]), "nor where two buttons cover it all")
-        // The page is pulled to see: 48 pt up for this row, and it must come out whole.
-        let studio = row("Studio", x: 520, y: 604, width: 300, scroll: right)
-        #expect(FeelClear.underPageBars([row("Up", x: 520, y: 200, width: 300, scroll: right), studio], chrome: both, window: open) == [1: 600 - studio.frame.maxY])
+        // The page is pulled to see: 48 pt up for this row, and what was hidden must come out.
+        let up = row("Up", x: 520, y: 200, width: 300, scroll: right), studio = row("Studio", x: 520, y: 604, width: 300, scroll: right)
+        let under = FeelClear.underPageBars([up, studio], chrome: both, window: open)
+        #expect(under.count == 1 && under[1]?.area == studio.frame && under[1]?.move == 600 - studio.frame.maxY)
         #expect(FeelClear.underPageBars([row("fixed", x: 520, y: 604, width: 300, scroll: nil)], chrome: both, window: open).isEmpty)
-        func comesOut(_ move: CGFloat) -> Bool { FeelClear.isClear(studio, movedBy: move, chrome: both, window: open) }
+        func comesOut(_ move: CGFloat) -> Bool { FeelClear.isClear(studio.frame, movedBy: move, in: right, chrome: both, window: open) }
         #expect(comesOut(-90))
         #expect(!comesOut(0) && !comesOut(-10), "a page that goes 10 pt leaves its last row under the button")
         #expect(!comesOut(-700), "off the page is not out in the open")
+        // A paragraph taller than the room between two bars comes out line by line, so only its hidden end is judged.
+        let title = FeelChrome(kind: .floating, key: "Title", frame: CGRect(x: 494, y: 0, width: 422, height: 52))
+        let long = FeelElement(key: "long", type: "text", frame: CGRect(x: 520, y: 80, width: 300, height: 560), scroll: right)
+        #expect(FeelClear.underPageBars([long], chrome: both + [title], window: open)[0]?.area == CGRect(x: 520, y: 600, width: 300, height: 40))
+    }
+
+    /// A page that doesn't scroll would take a drag that starts and ends on one button as a press.
+    @Test func aPullNeverStartsAndEndsOnOneControl() {
+        let page = CGRect(x: 478, y: 0, width: 454, height: 678), card = CGRect(x: 478, y: 230, width: 454, height: 200)
+        let bar = CGRect(x: 478, y: 600, width: 454, height: 78)
+        let start = FeelClear.dragStart(in: page, x: 490, by: -88, controls: [card], chrome: [bar])
+        #expect(start.map { !(card.contains(CGPoint(x: 490, y: $0)) && card.contains(CGPoint(x: 490, y: $0 - 88))) && $0 < 600 } == true)
+        #expect(FeelClear.dragStart(in: page, x: 490, by: -88, controls: [page], chrome: []) == nil)
     }
 
     /// The clock of an iPhone Duo open and held wide, which SpringBoard gives as if the screen were upright, and the row

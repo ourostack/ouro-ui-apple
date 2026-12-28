@@ -34,6 +34,7 @@ extension FeelFilm {
         let from = places[start].frame, to = last.frame
         let pressed = abs(from.midX - to.midX) < 1 && abs(from.midY - to.midY) < 1
             && min(from.width, to.width) >= 0.94 * max(from.width, to.width)
+            && min(from.height, to.height) >= 0.94 * max(from.height, to.height)
         return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(from, to) >= 8 && !pressed
     }
 

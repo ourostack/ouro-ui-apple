@@ -144,6 +144,15 @@ struct FeelInterruptionTests {
         #expect(pressed.t < 0.6 && pressed.frame.minY < points, "pressed at \(pressed)")
     }
 
+    /// A panel that opens about its middle: taller, wider, or both.
+    @Test(arguments: [60.0, 8], [(0.0, 200.0), (200, 0), (200, 200)]) func openingAboutItsMiddleIsAMovement(rate: Double, by: (Double, Double)) {
+        let places = (0...Int(rate / 2)).map { i in
+            let t = Double(i) / rate
+            return (t: t, frame: CGRect(x: 200, y: 200, width: 100, height: 40).insetBy(dx: -by.0 * t, dy: -by.1 * t))
+        }
+        #expect(places.indices.contains { FeelFilm.isUnderWay(Array(places[...$0])) })
+    }
+
     /// A button that gives under a finger, one that shrinks, a layer put somewhere else at once, and one only just setting off.
     @Test(arguments: [60.0, 8]) func whatIsNotOnItsWayIsNotInterrupted(rate: Double) {
         func at(_ y: Double, width: Double = 350) -> CGRect { CGRect(x: (350 - width) / 2, y: y, width: width, height: 60) }

@@ -277,7 +277,7 @@ import SwiftUI
         let nodes = stage.nodes
         if let dialog { state["open"] = .bool(nodes.contains { $0.role == "AXGroup" && $0.name == dialog }) }
         if let box = nodes.first(where: { $0.role == "AXCheckBox" }) {
-            state["checked"] = .bool((box.value as? NSNumber)?.boolValue ?? (box.value as? String == "On"))
+            state["checked"] = .bool((box.value as? NSNumber)?.boolValue ?? ["On", "Checked"].contains(box.value as? String))
         }
         if let select = nodes.first(where: { $0.role == "AXMenuButton" || $0.role == "AXPopUpButton" }) {
             state["expanded"] = .bool(stage.menu != nil)

@@ -172,6 +172,8 @@ jobs:
           set +e +o pipefail -u
           "$HUB" serve "$DUO_DIR" > "$RUNNER_TEMP/duo-out/devicehub.log" 2>&1 &
           serve=$!
+          # Sends the notifications a test asks for (`feel.notificationOpens`, #664), which the test can't do from the simulator.
+          if [ -f ../tooling/scripts/simulator-push.py ]; then python3 -I ../tooling/scripts/simulator-push.py > "$RUNNER_TEMP/duo-out/simulator-push.log" 2>&1 & fi
           # xcodebuild hands a test only the variables that start TEST_RUNNER_, with the prefix taken off.
           export "TEST_RUNNER_$DUO_VARIABLE=$DUO_DIR"
           while IFS= read -r line; do

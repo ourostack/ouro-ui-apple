@@ -11,7 +11,8 @@ extension OuroFeel {
     ///
     /// Call it once the app may send notifications: have the test do what makes the app ask, and this presses Allow.
     /// iOS starts a closed app with none of the test's launch arguments, so `landing` must be there without them.
-    /// It needs a simulator, and iOS 27 to see an app that iOS 27 closes.
+    /// It needs a simulator, iOS 27 to see an app that iOS 27 closes, and `scripts/simulator-push.py` running on the Mac,
+    /// which `feel-phones.yml` and `duo-tour.yml` start.
     ///
     /// - Parameters:
     ///   - bundleID: the app's, such as `bot.ouro.housesitter`.
@@ -62,7 +63,7 @@ extension OuroFeel {
         var tapped = false
         for _ in 0..<3 where !tapped {
             let title = "Ouro Feel \(UUID().uuidString.prefix(8))"
-            if let refused = Self.push(payload, title: title, to: bundleID) { tap.problem = refused; return tap }
+            if let refused = push(payload, title: title, to: bundleID) { tap.problem = refused; return tap }
             let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
             if banner.waitForExistence(timeout: 15), banner.isHittable { banner.tap(); tapped = true }
         }
@@ -81,49 +82,29 @@ extension OuroFeel {
         return tap
     }
 
-    /// Nil once the simulator took the notification; otherwise why it didn't.
-    private static func push(_ payload: [String: Any], title: String, to bundleID: String) -> String? {
+    /// Nil once the simulator took the notification; otherwise why it didn't. A simulator's processes share the Mac's files
+    /// but can't reach its simulator service, so `scripts/simulator-push.py` sends it from the Mac.
+    private func push(_ payload: [String: Any], title: String, to bundleID: String) -> String? {
         #if targetEnvironment(simulator)
         guard let phone = ProcessInfo.processInfo.environment["SIMULATOR_UDID"] else { return "the simulator doesn't say which one it is" }
-        let folder = FileManager.default.temporaryDirectory
-        let file = folder.appendingPathComponent("\(title).json"), said = folder.appendingPathComponent("\(title).txt")
-        defer { for url in [file, said] { try? FileManager.default.removeItem(at: url) } }
-        do { try FeelNotification.payload(payload, title: title).write(to: file) } catch { return "the notification's payload is not JSON: \(error)" }
-        let status = onTheMac(["/usr/bin/xcrun", "simctl", "push", phone, bundleID, file.path], output: said.path)
-        guard status != 0 else { return nil }
-        let words = (try? String(contentsOf: said, encoding: .utf8)) ?? ""
-        return "the simulator refused the notification (\(status)): \(words.split(separator: "\n").joined(separator: " "))"
+        let folder = URL(fileURLWithPath: "/tmp/ouro-simulator-push-\(getuid())"), name = UUID().uuidString
+        let pid = (try? String(contentsOf: folder.appendingPathComponent("running"), encoding: .utf8)).flatMap { pid_t($0) }
+        guard let pid, kill(pid, 0) == 0 else {
+            return "nothing on the Mac sends notifications: start `python3 -I scripts/simulator-push.py` from ouro-ui-apple there first"
+        }
+        let part = folder.appendingPathComponent("\(name).part"), done = folder.appendingPathComponent("\(name).done")
+        defer { try? FileManager.default.removeItem(at: done) }
+        do {
+            try FeelNotification.request(payload, title: title, to: bundleID, on: phone).write(to: part)
+            try FileManager.default.moveItem(at: part, to: folder.appendingPathComponent("\(name).push"))
+        } catch { return "the notification could not be handed over: \(error)" }
+        guard wait(75, until: { FileManager.default.fileExists(atPath: done.path) }) else { return "the Mac didn't send the notification in 75 s" }
+        let answer = ((try? String(contentsOf: done, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        guard answer.first != "0" else { return nil }
+        return "the simulator refused the notification (\(answer.first ?? "no answer")): \(answer.dropFirst().joined(separator: " "))"
         #else
         return "a notification can be sent only to a simulator"
         #endif
     }
-
-    #if targetEnvironment(simulator)
-    /// Runs a command on the Mac, which a simulator's processes share, and gives back its exit status. Its environment is
-    /// a plain one: the simulator's own would load iOS's libraries into it.
-    private static func onTheMac(_ command: [String], output: String) -> Int32 {
-        var environment = ["PATH=/usr/bin:/bin:/usr/sbin:/sbin"]
-        if let home = ProcessInfo.processInfo.environment["SIMULATOR_HOST_HOME"] { environment.append("HOME=\(home)") }
-        var arguments = command.map { strdup($0) } + [nil], variables = environment.map { strdup($0) } + [nil]
-        defer { (arguments + variables).forEach { free($0) } }
-        var files: posix_spawn_file_actions_t?
-        posix_spawn_file_actions_init(&files)
-        defer { posix_spawn_file_actions_destroy(&files) }
-        posix_spawn_file_actions_addopen(&files, 1, output, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
-        posix_spawn_file_actions_adddup2(&files, 1, 2)
-        var pid: pid_t = 0
-        let failed = posix_spawn(&pid, command[0], &files, nil, &arguments, &variables)
-        guard failed == 0 else { return failed }
-        var status: Int32 = 0
-        let end = Date().addingTimeInterval(90)
-        while true {
-            let ended = waitpid(pid, &status, WNOHANG)
-            if ended == pid { return status & 0x7f == 0 ? (status >> 8) & 0xff : status & 0x7f }
-            if ended == -1, errno != EINTR { return errno }
-            if Date() > end { kill(pid, SIGKILL); waitpid(pid, &status, 0); return ETIMEDOUT }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-    }
-    #endif
 }
 #endif

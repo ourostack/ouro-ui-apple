@@ -27,12 +27,22 @@ struct ItemsPage: View {
                 OuroItem("Black bean soup", description: "40 minutes", onPress: { toast("Opening black bean soup") }) {
                     OuroButton("Save", variant: .outline, size: .sm) { toast("Saved the soup", tone: .success) }
                 }
+                OuroItem("Miso soup", description: "15 minutes", mediaSize: .md, onPress: { toast("Opening miso soup") }) {
+                    LinearGradient(colors: [.orange, .brown], startPoint: .topLeading, endPoint: .bottomTrailing)
+                } actions: {
+                    Menu {
+                        Button("Share") { toast("Sharing the miso soup") }
+                    } label: {
+                        Text("More").frame(minWidth: 44, minHeight: 44)
+                    }
+                }
             }
             OuroItemGroup("Shopping list", variant: .outline) {
                 OuroItem("Flour", description: "1 kg", size: .sm)
                 OuroItem("Lemons", description: "4", size: .sm)
             }
             OuroItem("Pantry", description: "12 items", systemImage: "basket", variant: .outline, onPress: { toast("Opening the pantry") }) {
+                OuroBadge("Low", tone: .primary, variant: .soft)
                 OuroButton("Restock", variant: .outline, size: .sm) { toast("Restocking") }.disabled(true)
             }
             OuroItemGroup("Steps", ordered: true) {

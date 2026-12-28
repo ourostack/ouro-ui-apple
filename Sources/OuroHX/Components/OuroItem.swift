@@ -175,7 +175,9 @@ public struct OuroItem<Media: View, Actions: View>: View {
                 shape.strokeBorder(Color(palette.line), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
         }
-        .modifier(OuroItemRowPress(onPress: onPress))
+        .background {
+            if let onPress { OuroItemPressArea(onPress: onPress) }
+        }
         .accessibilityElement(children: .contain)
     }
 
@@ -243,20 +245,17 @@ public struct OuroItem<Media: View, Actions: View>: View {
 }
 
 /// Takes a tap on the part of a pressable row its button doesn't cover: the space around the words, the media, a badge.
-/// The button and the row's own actions are inside, so they take theirs first. It is a gesture, not `onTapGesture`,
-/// which would give VoiceOver a second way to press the row.
-private struct OuroItemRowPress: ViewModifier {
-    let onPress: (() -> Void)?
+/// It lies behind the row's content, so a control in the media or the actions keeps its own tap (a gesture around the row
+/// would also fire on a `Menu`), and it is hidden from VoiceOver, which presses the row's one button.
+private struct OuroItemPressArea: View {
+    let onPress: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
-    func body(content: Content) -> some View {
-        if let onPress {
-            content
-                .contentShape(Rectangle())
-                .gesture(TapGesture().onEnded { onPress() }, including: isEnabled ? .all : .subviews)
-        } else {
-            content
-        }
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .gesture(TapGesture().onEnded { onPress() }, including: isEnabled ? .all : .none)
+            .accessibilityHidden(true)
     }
 }
 

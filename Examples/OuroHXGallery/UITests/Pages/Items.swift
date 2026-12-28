@@ -18,9 +18,10 @@ final class ItemsPageClaims: GalleryPageClaims {
 }
 
 extension ComponentClaimTests {
-    /// A tap anywhere on a pressable row presses it (#721): on the space above and below its words, and on its icon.
+    /// A tap anywhere on a pressable row presses it (#721): on the space above and below its words, its icon,
+    /// its picture and its badge.
     /// The row's button is only its words, so each tap here lands outside it. A tap on a row's own action does only that,
-    /// and nothing when the action is off.
+    /// a menu there only opens, and an action that is off does nothing.
     func testATapAnywhereOnAPressableRowPressesIt() {
         let rows: [(row: String, toast: String, spots: [(name: String, spot: (CGRect) -> CGPoint)])] = [
             ("Pantry", "Opening the pantry", [("its icon", { CGPoint(x: $0.minX - 36, y: $0.midY) })]),
@@ -28,6 +29,7 @@ extension ComponentClaimTests {
                 ("the space above its words", { CGPoint(x: $0.midX, y: $0.minY - 7) }),
                 ("the space below its words", { CGPoint(x: $0.midX, y: $0.maxY + 7) }),
             ]),
+            ("Miso soup", "Opening miso soup", [("its picture", { CGPoint(x: $0.minX - 48, y: $0.midY) })]),
         ]
         for (row, toast, spots) in rows {
             for (name, spot) in spots {
@@ -43,6 +45,13 @@ extension ComponentClaimTests {
         app.buttons["Save"].tap()
         XCTAssertTrue(shows("Saved the soup", in: app), "the row's action did nothing")
         XCTAssertFalse(shows("Opening black bean soup", in: app, within: 2), "the row's action opened the row too")
+        app = launch("items")
+        app.staticTexts["Low"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(shows("Opening the pantry", in: app), "a tap on the row's badge didn't press the row")
+        app = launch("items")
+        app.buttons["More"].tap()
+        XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 10), "the row's menu didn't open")
+        XCTAssertFalse(shows("Opening miso soup", in: app, within: 2), "opening the row's menu opened the row too")
         app = launch("items")
         app.buttons["Restock"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertFalse(shows("Opening the pantry", in: app, within: 4), "an action that is off opened the row")

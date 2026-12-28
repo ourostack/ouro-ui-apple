@@ -31,7 +31,9 @@ public struct FeelElement: Codable, Equatable, Sendable {
 /// `isHittable`. A control scrolled out of view is fine when the scroll view around it is itself inside the window and
 /// the control is off only along the axis it scrolls: a vertical list does not excuse a control off the side. A
 /// scroll view marked as scrolling sideways counts as a carousel only while it is under 60% of the window's height, so
-/// a list filling a landscape window (wide and short, like a carousel) never excuses a control off the side.
+/// a list filling a landscape window (wide and short, like a carousel) never excuses a control off the side. Inside a
+/// scroll view that scrolls up and down, a row counts at any height below that one's: book covers fill most of a phone's
+/// height in landscape (#67).
 public enum FeelLayout {
     /// Half a point of slack for rounding at the window's edge.
     public static let tolerance: CGFloat = 0.5
@@ -44,7 +46,8 @@ public enum FeelLayout {
             counted += 1
             if slack.contains(control.frame) { continue }
             if let scroll = control.scroll {
-                let carousel = control.scrollsHorizontally && scroll.height < window.height * 0.6
+                let carousel = control.scrollsHorizontally
+                    && (scroll.height < window.height * 0.6 || scroll.height < (control.outerScroll?.height ?? 0) - tolerance)
                 if slack.contains(scroll) {
                     let across = carousel
                         ? control.frame.minY >= slack.minY && control.frame.maxY <= slack.maxY

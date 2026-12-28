@@ -34,6 +34,7 @@ public struct FeelScreenRead: Sendable {
 
     /// Says why a picture of the app couldn't be taken.
     public mutating func losePicture(_ why: String) {
+        if why.contains("main thread busy") { busy = busy ?? why }
         noPicture = noPicture ?? why
     }
 

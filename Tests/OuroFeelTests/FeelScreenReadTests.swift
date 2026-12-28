@@ -116,4 +116,14 @@ import Testing
             #expect(second.passed, "a reason is said once")
         }
     }
+
+    /// The app's own hang outranks a lost read, or `ci-ui-infra.sh` would run the phone again for it.
+    @Test func aPictureLostToAnAppThatHungBlamesTheApp() {
+        var screen = FeelScreenRead()
+        screen.losePicture("Timed out while evaluating UI query.")
+        screen.losePicture("process main thread busy for 30.0s")
+        screen.startCheck()
+        let result = screen.explain(judged([.success([button])]).result)
+        #expect(!result.passed && result.summary == "could not check: reading the screen failed: process main thread busy for 30.0s")
+    }
 }

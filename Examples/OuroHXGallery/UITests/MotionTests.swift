@@ -76,11 +76,11 @@ final class MotionTests: XCTestCase {
     /// once unmeasured first (`-warm 1`), so the probe times what every play costs: on CI's GPU-less VM the first glass
     /// a process draws stalled 180 to 415 ms on every launch, which a Mac's simulator never showed. The first play is
     /// timed by the host-video captures instead (W8 round 6).
-    private func demo(_ name: String, page: String, repeats: Int = 1) -> Result? {
+    private func demo(_ name: String, page: String, repeats: Int = 1, parts: String = "") -> Result? {
         let app = XCUIApplication()
         let seconds = 1.0 + 4.0 * Double(repeats) + 1.0
         app.launchArguments = ["-theme", "pearl", "-page", page, "-open", "0", "-demo", name, "-probe", "1", "-warm", "1",
-                               "-repeat", String(repeats), "-probeSeconds", String(seconds)]
+                               "-repeat", String(repeats), "-probeSeconds", String(seconds), "-sheetParts", parts]
         app.launch()
         defer { app.terminate() }
         // The window starts a second after the warm-up play ends (up to 7 s); launch takes a few more.
@@ -145,6 +145,14 @@ final class MotionTests: XCTestCase {
             XCTAssertFalse(first.exists, "a toast swiped up goes")
             XCTAssertFalse(app.staticTexts["Recipe deleted"].exists, "the next toast, swiped up, goes")
             return result
+        }
+    }
+
+    /// Probe #738, never merge: the sheet with each part taken out, beside the system's.
+    func testParts() {
+        for name in ["sheet-twin", "sheet"] { print("PART \(name): \(demo(name, page: "sheet", repeats: 2)?.summary ?? "none")") }
+        for parts in ["relative", "relative,nolines"] {
+            print("PART sheet with \(parts): \(demo("sheet", page: "sheet", repeats: 2, parts: parts)?.summary ?? "none")")
         }
     }
 

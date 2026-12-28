@@ -467,7 +467,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     /// A probe behind the title or description, through which the keyboard scroll keeps the top edge between lines.
     @ViewBuilder private func lineProbe(_ role: LineRole) -> some View {
         #if os(iOS) || os(visionOS)
-        OuroSheetScrollProbe(host: scrollHost, role: role == .title ? .title : .detail)
+        if !probeNoLines { OuroSheetScrollProbe(host: scrollHost, role: role == .title ? .title : .detail) }
         #endif
     }
     private enum LineRole { case title, detail }
@@ -629,11 +629,15 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     var fitted: CGFloat { max(160, header + body + footer + max(16, restingBottom)) }
 }
 
+let probeRelative = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("relative")
+let probeNoLines = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("nolines")
 /// The room the sheet shows, or, where the whole sheet scrolls (`fits`), its content's own height.
 private struct SheetRoomFrame: ViewModifier {
     let sizes: OuroSheetSizes
     let fits: Bool
-    func body(content: Content) -> some View { content.frame(height: fits || sizes.shown == 0 ? nil : sizes.shown) }
+    @ViewBuilder func body(content: Content) -> some View {
+        if probeRelative { content.containerRelativeFrame(.vertical) } else { content.frame(height: fits || sizes.shown == 0 ? nil : sizes.shown) }
+    }
 }
 
 /// Cuts the scrolling body at its own edges, or on down to the sheet's bottom edge when nothing is under it.

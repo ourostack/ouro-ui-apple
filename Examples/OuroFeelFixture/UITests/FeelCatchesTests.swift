@@ -1,4 +1,4 @@
-import OuroFeel
+@testable import OuroFeel
 import OuroFeelCore
 import XCTest
 
@@ -56,6 +56,23 @@ final class FeelCatchesTests: XCTestCase {
     private func isBugBuild(_ app: XCUIApplication) -> Bool {
         guard let i = app.launchArguments.firstIndex(of: "-bug"), i + 1 < app.launchArguments.count else { return false }
         return app.launchArguments[i + 1] == "1"
+    }
+
+    /// A movement interrupted halfway, by SwiftUI and by UIKit. A panel on its way out is off the accessibility tree at
+    /// once, so it has no bug build: it shows a leaving view is still followed.
+    func testAMovementCarriesOnWhenInterrupted() {
+        for (name, button, bug) in [("drawer", "Drawer", "jumped"), ("card", "Card", "jumped"), ("stepper", "Step", "lost its speed")] {
+            both("interruption") { app, feel in
+                let result = feel.keepsMoving("interruption.\(name)", whenPressing: button) { app.buttons[button].tap() }
+                // Caught for what it is, not because it could not be checked.
+                if isBugBuild(app) { XCTAssertTrue(result.detections.contains { $0.what.contains(bug) }, result.text) }
+                return (result, nil)
+            }
+        }
+        let (app, feel) = launch("interruption", bug: false)
+        feel.expect(feel.keepsMoving("interruption.panel", whenPressing: "Panel") { app.buttons["Panel"].tap() })
+        // Nothing to press is never a pass.
+        XCTAssertFalse(feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }.passed)
     }
 
     /// A push filmed in the app, frame by frame: the fixed build's page slides in and settles; the bug build's page
@@ -268,7 +285,17 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(app.textFields["keyboard.field"].waitForExistence(timeout: 30))
         // A simulator with a hardware keyboard attached shows no software keyboard, and then there is nothing to skip.
         try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no software keyboard on this simulator")
-        let result = feel.record(feel.wayBack(follow: FeelFollow(types: [.button]), depth: 1), name: "keyboard")
+        let buttons = FeelFollow(types: [.button])
+        // The page is its bar and its one link; the keyboard's suggestions, Emoji, Dictate and first-use tip are
+        // neither (#270). Read again after the walk, since the tip can come up either time.
+        func readsOnlyThePage(_ when: String) {
+            XCTAssertEqual(feel.followable(buttons), ["keyboard.recipe"], when)
+            XCTAssertEqual(feel.signature(buttons).split(separator: "|").count, 2, "\(when): \(feel.signature(buttons))")
+            XCTAssertEqual(feel.targets(ignoring: []).targets.filter { $0.key == "Continue" }.count, 0, when)
+        }
+        readsOnlyThePage("before the walk")
+        let result = feel.record(feel.wayBack(follow: buttons, depth: 1), name: "keyboard")
+        readsOnlyThePage("after the walk")
         for key in ["Emoji", "Dictate", "Next keyboard"] {
             XCTAssertFalse(result.text.contains(key), "the keyboard's \(key) key was walked:\n\(result.text)")
         }

@@ -13,11 +13,15 @@ it at that tag, read once per tag: downloading each of them ran into GitHub's li
 A third section, "assets", pins a release asset by its own tag (Ouro Fluid's engine, ouro-fluid.js): the check compares
 its SHA-256 with that tag's dist-manifest.json and with the asset itself, as for "files".
 
-Exit codes: 0 ok, 1 error (the check could not run), 2 usage, 3 findings (a hash differs).
+It also fails on a core version typed where people read about this package ("Meets core v1.2.3"): a bump changes the
+vendored files and core-provenance.json alone, so such a sentence is wrong from the next one on.
+
+Exit codes: 0 ok, 1 error (the check could not run), 2 usage, 3 findings (a hash differs, or a typed core version).
 """
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
@@ -122,6 +126,31 @@ def unreachable(error: Exception) -> bool:
     return isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError))
 
 
+# "core v1.2.3", "core 1.2.3", "core's v1.2.3", "core at v1.2.3", "[ouro-ui-core](url) v1.2.3's", across a line break
+# too, and a link to a core release.
+CORE_VERSION = re.compile(
+    r"(?P<dated>\b(?:before|since)[\s/]+)?(?:\bouro-ui-)?\bcore\b"
+    r"(?:\(https?://[^)\s]*\)|'s\b|\b(?:releases?|version|tag|at|is)\b|[\s/`*\[\](,:])*v?\d+\.\d+\.\d+", re.IGNORECASE)
+
+
+def typed_core_versions(text: str) -> list[tuple[int, str]]:
+    """Each core version the text types, as (line, words). "Before core v1.9.0" and "since core v1.9.0" stay true, so they pass."""
+    return [(text.count("\n", 0, m.start()) + 1, " ".join(m.group().split()))
+            for m in CORE_VERSION.finditer(text) if not m["dated"]]
+
+
+def reader_files(root: str) -> list[str]:
+    """What a person reads about this package: its README, its docs pages and comments, and the gallery's screens."""
+    found = ["README.md"]
+    for top in ("Sources", "Examples"):
+        for folder, folders, names in os.walk(os.path.join(root, top)):
+            folders[:] = [f for f in folders if not f.startswith(".") and f != "build"]
+            # Core writes its version into OuroTokens.swift itself.
+            found += [os.path.relpath(os.path.join(folder, n), root) for n in names
+                      if n.endswith((".md", ".swift")) and n != "OuroTokens.swift"]
+    return sorted(found)
+
+
 def main(argv: list[str]) -> int:
     args = argv[1:]
     if any(a not in ("--offline",) for a in args):
@@ -139,6 +168,11 @@ def main(argv: list[str]) -> int:
         return 1
 
     findings = 0
+    for path in reader_files(root):
+        with open(os.path.join(root, path), encoding="utf-8") as f:
+            for line, words in typed_core_versions(f.read()):
+                print(f"{TOOL}: {path}:{line}: \"{words}\" is wrong after the next core bump. Fix: leave the version out, and link to core-provenance.json where a reader needs it.")
+                findings += 1
     manifest = None
     if not offline:
         try:

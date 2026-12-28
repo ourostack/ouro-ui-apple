@@ -58,7 +58,9 @@ import AppKit
         guard let window, let opener else { return }
         focused.removeAllObjects()
         let now = Self.focused(in: window)
-        guard now === leaving || now === window || now === window.contentView || (now as? OuroFocusEdges.Edge)?.edges === edges else { return }
+        // A view around the opener, such as the window's own, is no control.
+        let around = (now as? NSView).map { (opener as? NSView)?.isDescendant(of: $0) == true } ?? false
+        guard now === leaving || now === window || now === window.contentView || around || (now as? OuroFocusEdges.Edge)?.edges === edges else { return }
         window.makeFirstResponder(opener)
         #endif
     }

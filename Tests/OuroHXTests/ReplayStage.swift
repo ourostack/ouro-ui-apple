@@ -49,6 +49,42 @@ import SwiftUI
                     OuroSelect("Course", selection: value, error: "Main is full.", options: options)
                 }
             }
+        case ("select", "first-closed"):
+            app.value = "dessert"
+            page = Bound(app: app) { app in
+                OuroSelect("Course", selection: Binding(get: { app.value }, set: { app.value = $0; app.fires.append(.init(event: "change", value: $0.map { .words($0) })) }), options: [
+                    OuroSelectOption("Starter", value: "starter", disabled: true), OuroSelectOption("Main", value: "main"), OuroSelectOption("Dessert", value: "dessert"),
+                ])
+            }
+        case ("select", "scrolled-away"):
+            page = ScrollView {
+                Color.clear.frame(height: 1500)
+                OuroSelect("Course", selection: .constant("main"), options: [OuroSelectOption("Main", value: "main")])
+                Color.clear.frame(height: 200)
+            }
+        case ("select", "covered"):
+            page = OuroSelect("Course", selection: .constant("main"), hideLabel: true, options: [OuroSelectOption("Main", value: "main")])
+                .overlay { Button { app.fires.append(.init(event: "press")) } label: { Color.gray.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("On top") }
+        case ("select", "under-a-bar"):
+            page = ScrollView {
+                OuroSelect("Course", selection: .constant("main"), hideLabel: true, options: [OuroSelectOption("Main", value: "main")])
+            }
+            .overlay(alignment: .top) { Button { app.fires.append(.init(event: "press")) } label: { Color.gray.frame(height: 60).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityLabel("Bar") }
+        case ("dialog", "fields-behind"):
+            dialog = "Edit recipe"
+            page = Bound(app: app) { app in
+                @Bindable var app = app
+                VStack(spacing: 12) {
+                    ForEach(1..<4) { OuroTextField("Above \($0)", text: .constant("")) }
+                    OuroButton("Edit") { app.open = true }
+                    ForEach(1..<4) { OuroTextField("Below \($0)", text: .constant("")) }
+                }
+                .ouroDialog("Edit recipe", isPresented: $app.open, onClose: { app.fires.append(.init(event: "close", reason: $0.rawValue)) }) {
+                    OuroTextField("Name", text: $app.name)
+                } actions: {
+                    OuroButton("Save") { app.open = false }
+                }
+            }
         case ("dialog", "edit-recipe"):
             dialog = "Edit recipe"
             page = Bound(app: app) { app in

@@ -323,6 +323,10 @@ jobs:
           cases=$(jq -s '[.[] | (.behaviour // []) | length] | add' Tests/OuroHXTests/Specs/*.spec.json)
           lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
+          # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
+          defaults write -g AppleKeyboardUIMode -int 0
+          OURO_REPLAY=1 swift test --skip-build --filter tabStaysInsideWithKeyboardNavigationOff 2>&1 | tee "$RUNNER_TEMP/behaviour-off.txt"
+          grep -q 'tabStaysInsideWithKeyboardNavigationOff() passed' "$RUNNER_TEMP/behaviour-off.txt" || { echo "::error::The dialog's Tab test with keyboard navigation off never ran."; exit 1; }
       # A missing or changed component snapshot fails the job (in the last step, so the builds and DocC below still
       # run); its render goes up as an artifact to record from.
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)

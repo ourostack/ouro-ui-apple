@@ -139,7 +139,7 @@ public struct OuroSelect<Value: Hashable>: View {
             Menu {
                 Picker(label, selection: $selection) {
                     ForEach(options) { option in
-                        Text(option.label).tag(Optional(option.value)).disabled(option.disabled)
+                        Text(option.label).tag(Optional(option.value)).selectionDisabled(option.disabled)
                     }
                 }
                 .pickerStyle(.inline)
@@ -212,15 +212,36 @@ private struct OuroSelectPress: ViewModifier {
         }
         func updateNSView(_ view: NSView, context: Context) {}
 
-        func click() {
-            guard let view = holder.view, let window = view.window else { return }
-            let at = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        /// Scrolls the box into view and clicks it, unless another control lies over it: the click would press that one, so then
+        /// nothing happens. It looks for half a second, for a page still scrolling.
+        func click(looks: Int = 10) {
+            guard looks > 0, let view = holder.view, let window = view.window else { return }
+            let middle = CGPoint(x: view.bounds.midX, y: view.bounds.midY), at = view.convert(middle, to: nil)
+            guard view.visibleRect.contains(middle), isOnTop(view, at: window.convertPoint(toScreen: at), in: window) else {
+                view.scrollToVisible(view.bounds)
+                return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { click(looks: looks - 1) }
+            }
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                     context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else { continue }
                 NSApp.postEvent(event, atStart: false)
             }
+        }
+
+        /// Whether the menu's button is what lies at `point`, on screen, as the accessibility tree has it. A hit test stops at a scroll
+        /// view, so inside one its content is asked, and content that names no control there has nothing over the box.
+        private func isOnTop(_ view: NSView, at point: CGPoint, in window: NSWindow) -> Bool {
+            let found = window.accessibilityHitTest(point) as? NSObject
+            guard let around = found as? NSScrollView, view.isDescendant(of: around) else { return isMenu(found) }
+            let inside = view.enclosingScrollView?.documentView?.accessibilityHitTest(point) as? NSObject
+            return inside == nil || inside is NSView || isMenu(inside)
+        }
+
+        /// SwiftUI's accessibility nodes answer without declaring the protocol, so they are asked by name.
+        private func isMenu(_ found: NSObject?) -> Bool {
+            guard let found, found.responds(to: NSSelectorFromString("accessibilityRole")), let role = found.value(forKey: "accessibilityRole") as? String else { return false }
+            return role == NSAccessibility.Role.menuButton.rawValue || role == NSAccessibility.Role.popUpButton.rawValue
         }
     }
 }

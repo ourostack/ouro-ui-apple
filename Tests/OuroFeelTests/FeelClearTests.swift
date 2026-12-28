@@ -277,6 +277,24 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(Set(FeelClear.underPageBars([both20], chrome: both + [title], window: open).map(\.move)) == [-40, 32])
     }
 
+    /// Housesitter's Mac page on an open Duo: "Restart" floats right above "Ask about it", so 96 pt up, enough for the one, left a
+    /// row under the other (run 52226882269).
+    @Test func aRowComesOutFromUnderEveryButtonStackedOnIt() {
+        let window = CGRect(x: 0, y: 0, width: 951, height: 669), right = CGRect(x: 499.7, y: 0, width: 451.3, height: 669)
+        let restart = FeelChrome(kind: .floating, key: "Restart", frame: CGRect(x: 523.7, y: 509, width: 319.3, height: 56))
+        let ask = FeelChrome(kind: .floating, key: "Ask", frame: CGRect(x: 523.7, y: 577, width: 234.7, height: 52))
+        let control = FeelChrome(kind: .floating, key: "Control", frame: CGRect(x: 768, y: 575, width: 75, height: 56))
+        let clock = FeelChrome(kind: .status, key: "clock", frame: CGRect(x: 867, y: 0, width: 84, height: 200))
+        let chrome = [clock, restart, ask, control]
+        let row = FeelElement(key: "Used its screen", type: "text", frame: CGRect(x: 523.7, y: 580, width: 319.3, height: 40), scroll: right)
+        let under = FeelClear.underPageBars([row], chrome: chrome, window: window)
+        #expect(under.map(\.move) == [509 - 620, 509 - 620])
+        for part in under {
+            #expect(!FeelClear.isClear(part.area, movedBy: -85, in: right, chrome: chrome, window: window))
+            #expect(FeelClear.isClear(part.area, movedBy: part.move - 40, in: right, chrome: chrome, window: window))
+        }
+    }
+
     /// How far a page went is what most rows agree on, however many rows look alike.
     @Test func aPageIsFoundAgainByTheRowsThereIsOneOf() {
         let list = CGRect(x: 478, y: 0, width: 454, height: 678), grown = CGRect(x: 478, y: 0, width: 454, height: 900)

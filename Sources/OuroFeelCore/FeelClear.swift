@@ -349,9 +349,21 @@ public enum FeelClear {
             return pieces.compactMap { piece in
                 guard let area = covered(item.frame, by: piece, window), !spans(piece, with: pieces, room), !behindBar(area, pieces, room),
                       isPageBar(piece, over: area, of: item, pieces, room) else { return nil }
-                return Hidden(item: index, area: area, move: piece.frame.midY > scroll.midY ? piece.frame.minY - area.maxY : piece.frame.maxY - area.minY)
+                return Hidden(item: index, area: area, move: wayOut(of: area, from: piece, pieces, up: piece.frame.midY > scroll.midY))
             }
         }
+    }
+
+    /// How far `area` must go to come out from under the piece and every other piece stacked on it: out from under one button
+    /// can be in under the next.
+    static func wayOut(of area: CGRect, from piece: FeelChrome, _ pieces: [FeelChrome], up: Bool) -> CGFloat {
+        let room = max(gap, area.height)
+        var edge = up ? piece.frame.minY : piece.frame.maxY
+        while let next = pieces.first(where: {
+            covers($0.frame, CGRect(x: area.minX, y: up ? edge - room : edge, width: area.width, height: room))
+                && (up ? $0.frame.minY < edge : $0.frame.maxY > edge)
+        }) { edge = up ? next.frame.minY : next.frame.maxY }
+        return edge - (up ? area.maxY : area.minY)
     }
 
     /// Whether what a bar hid is out in the open once it has moved by `move`, against the scroll view and the chrome as they

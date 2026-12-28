@@ -221,6 +221,11 @@ struct GalleryScreen: View {
                 while !DemoWarmup.done, defaults.string(forKey: "demo") != nil { try? await Task.sleep(for: .milliseconds(50)) }
                 try? await Task.sleep(for: .seconds(defaults.object(forKey: "probeDelay") == nil ? 1 : defaults.double(forKey: "probeDelay")))
                 probe.start()
+                #if canImport(UIKit)
+                if FrameProbe.startsAtTouch {
+                    guard await probe.waitForTouch() else { return probe.giveUp() }
+                }
+                #endif
                 try? await Task.sleep(for: .seconds(max(6, UserDefaults.standard.double(forKey: "probeSeconds"))))
                 probe.stop()
                 print("PROBE \(probe.summary) \(probe.hitchLog)")

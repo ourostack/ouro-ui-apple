@@ -37,14 +37,58 @@ final class FrameProbe: NSObject, ObservableObject {
     private var link: CADisplayLink?
     #endif
 
-    func start() {
-        frames = 0; hitches = 0; hitchTime = 0; worst = 0; worstFrames = 0; last = nil; hitchLog = []
-        began = CACurrentMediaTime()
-        measuring = true
-        summary = "measuring"
+    /// `-probeTouch 1`: times from the moment a finger lands, not from `start()`. XCUITest keeps the app busy for up to
+    /// 250 ms before it puts a touch down, and on CI's hosted Mac that dropped frames before any press, on a plain system
+    /// button too (#25). The first frame's wait counts from the touch itself, so work the touch causes counts and work before
+    /// it doesn't.
+    static var startsAtTouch: Bool { UserDefaults.standard.bool(forKey: "probeTouch") }
+    private(set) var touched = false
+
+    #if canImport(UIKit)
+    /// Sees each touch as it lands and takes none: it fails at once, so the button's own gesture carries on.
+    private final class TouchWatch: UIGestureRecognizer {
+        var landed: (TimeInterval) -> Void = { _ in }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            landed(touches.map(\.timestamp).min() ?? event.timestamp)
+            state = .failed
+        }
+    }
+
+    /// Restarts the count when the next finger lands, and waits for it, up to `timeout` seconds. False when none did.
+    func waitForTouch(timeout: Double = 20) async -> Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        touched = false
+        let watches = windows.map { window in
+            let watch = TouchWatch(target: nil, action: nil)
+            watch.cancelsTouchesInView = false
+            watch.landed = { [weak self] time in
+                guard let self, !self.touched else { return }
+                self.touched = true
+                self.open(at: time)
+            }
+            window.addGestureRecognizer(watch)
+            return (window, watch)
+        }
+        let end = CACurrentMediaTime() + timeout
+        while !touched, CACurrentMediaTime() < end { try? await Task.sleep(for: .milliseconds(20)) }
+        for (window, watch) in watches { window.removeGestureRecognizer(watch) }
+        return touched
+    }
+    #endif
+
+    private func open(at time: CFTimeInterval) {
+        frames = 0; hitches = 0; hitchTime = 0; worst = 0; worstFrames = 0; hitchLog = []
+        began = time
         let id = OSSignpostID(log: Self.log)
         signpost = id
         os_signpost(.animationBegin, log: Self.log, name: "transition", signpostID: id)
+    }
+
+    func start() {
+        last = nil
+        if Self.startsAtTouch { began = .infinity } else { open(at: CACurrentMediaTime()) }
+        measuring = true
+        summary = "measuring"
         #if canImport(UIKit)
         if link == nil {
             let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
@@ -55,6 +99,13 @@ final class FrameProbe: NSObject, ObservableObject {
         #endif
     }
 
+    /// Ends a window no finger landed in: `summary` never becomes a result, so the test says the probe gave none.
+    func giveUp() {
+        began = CACurrentMediaTime()
+        stop()
+        summary = "no touch"
+    }
+
     func stop() {
         measuring = false
         #if canImport(UIKit)
@@ -62,6 +113,7 @@ final class FrameProbe: NSObject, ObservableObject {
         link = nil
         #endif
         if let signpost { os_signpost(.end, log: Self.log, name: "transition", signpostID: signpost) }
+        signpost = nil
         let seconds = max(0.001, CACurrentMediaTime() - began)
         let ratio = hitchTime * 1000 / seconds
         summary = String(format: "frames=%d;hitches=%d;hitchMs=%.1f;seconds=%.2f;ratio=%.2f;worstMs=%.1f;worstFrames=%.2f", frames, hitches, hitchTime * 1000, seconds, ratio, worst * 1000, worstFrames)
@@ -73,8 +125,9 @@ final class FrameProbe: NSObject, ObservableObject {
         guard measuring else { last = nil; return }
         let now = link.timestamp
         let interval = link.targetTimestamp - link.timestamp
+        guard now >= began else { last = now; return }
         if let last, interval > 0 {
-            let late = (now - last) - interval
+            let late = (now - max(last, began)) - interval
             if late > interval * 0.25 {
                 hitches += 1
                 hitchTime += late

@@ -529,6 +529,7 @@ Where you are reading or working stays put through relaunches, turns, stray touc
 | place kept through stray input | A stray tap (the middle, the top edge), an edge swipe that goes nowhere, a swipe across and back, dismissing a sheet or leaving the app never moves your place. | `feel.placeHeld(across:reads:between:read:)`; for a reader, `across: FeelPlaceStep.strayReading` |
 | navigation that fights you | After you move, your place stays where you put it: no late restore, re-sent jump or sync landing moves it again. | `feel.placeFights(_:reads:hold:between:read:)` |
 | your place survives a turn | After a turn, the first words on screen are within a line of the first words before it, however you scrolled since the last turn. | `feel.placeSurvivesTurns(_:within:line:between:read:)` |
+| what you're typing survives a new shape | Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was. | `feel.typingSurvives(_:in:typing:appHasKeys:)` |
 
 ### Place stability
 
@@ -609,6 +610,40 @@ From Gatefold, 2026-11-27 (ourostack/gatefold#650): in scroll mode, rotating aft
 previous rotation's place, a screen and a half earlier. The fixture's `turn-place` page saves its place at the first
 turn only in its bug build, and runs under the status bar in both (`testYourPlaceSurvivesATurn`).
 
+### What you're typing survives a new shape
+
+Proves: open, shut or turn the device while you type, and the app is still running, the field has your words, and what you
+type next lands where the caret was. It goes through every change twice, first with the field as it is and then with words in
+it, and the report says which of the three was lost. Name the field, or put the caret in one first. By default the device
+turns on its side and back:
+
+```swift
+feel.expect(feel.typingSurvives(in: "search.field"))
+```
+
+On an iPhone Duo, in the app's Duo tour, give it the folds:
+
+```swift
+let hinge = try OuroDuoHinge()
+try hinge.set(.closed)
+feel.expect(feel.typingSurvives([
+    FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
+    FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+], in: "search.field", appHasKeys: { try? hinge.appHasKeys("com.example.app") }))
+```
+
+After a fold, iOS now and then keeps the keys for itself (#460). `appHasKeys` tells that from an app that lost the caret, and
+the check then says "could not check". Any other change goes in the same way, as a step of your own; nothing here has tried an
+iPad window's new size yet. When the app quits, XCTest adds a failure of its own that the app crashed.
+
+It types digits, which iOS never corrects, and leaves them in the field, so choose one that sends nothing as you type. Arrow
+keys put the caret mid-word. They do nothing on an iPhone Duo's simulator, so there the caret is at the end, and a note says
+that one put back at the end would not show. A field that hides or rewrites what is typed can't be checked.
+
+From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search quit the app. The fixture's `typing` page
+quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`).
+The gallery's Duo job runs it through real folds.
+
 ## The content is the canvas
 
 What you read fills its space and stays there: inside the window, still on every axis it doesn't scroll, and never
@@ -641,10 +676,12 @@ Proves: every enabled control's frame lies inside the window frame in portrait, 
 the round trip (`FeelPose.roundTrip`). It compares frames and never asks `isHittable`, because the simulator accepts
 XCUITest taps past the window's edge where no finger can reach. A control scrolled out of view passes when its scroll
 view is inside the window and the control is off only along the way it scrolls. Accessibility does not say which way
-that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off its
-sides, and it is under 60% of the window's height or shorter than the list it's in; any other is a list, which never excuses a control off the side. A
-full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without one, or
-read the finding. When the app stays portrait as the device turns, the report adds a note, marked as inference, and the check still passes.
+that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off
+its sides, and it is under 60% of the window's height, or it's shorter than the list it's in and the control is at
+least half its height, as a book cover is; any other is a list, which never excuses a control off the side. A
+full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without
+one, or read the finding. When the app stays portrait as the device turns, the report adds a note, marked as
+inference, and the check still passes.
 
 ```swift
 feel.expect(feel.insideWindow())                     // portrait, landscape, portrait again

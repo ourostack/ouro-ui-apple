@@ -104,6 +104,32 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
     }
 
+    /// Ouro Feel's check that what you're typing survives a new shape, through real folds, on a sheet whose layout is built
+    /// again at each (#694). `-caretIn` puts the caret mid-word, which no key does on a Duo. Another go when iOS kept the keys
+    /// (#460); scripts/ci-ui-infra.sh reads the third's words to rerun the job on a fresh Mac: change both together.
+    func testTypingSurvivesTheFold() throws {
+        let hinge = try XCTUnwrap(self.hinge)
+        defer { try? hinge.set(.open) }
+        for go in 1...3 {
+            // Open first: launched shut with these layouts, the page is built twice at once and its sheet is gone.
+            try hinge.set(.open)
+            let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "24|68"])
+            let feel = OuroFeel(app)
+            let result = feel.typingSurvives([
+                FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+                FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
+            ], in: "fold.sheet.own.name", appHasKeys: { try? hinge.appHasKeys("bot.ouro.hx.gallery") })
+            app.terminate()
+            guard result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys") }) else {
+                feel.expect(result)
+                XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
+                return
+            }
+            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)")
+        }
+        XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
+    }
+
     /// Ouro Feel judges each page of an open Duo as a page: its rows may scroll out from under its own button, words that
     /// never move may not lie under one, and a white clock on the white inner screen is too faint (#486).
     func testFeelJudgesEachPageOfTheOpenDuo() throws {

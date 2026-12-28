@@ -374,6 +374,12 @@ public enum FeelClear {
             && !chrome.contains { covered(now, by: $0, window) != nil }
     }
 
+    /// Whether what a bar hid was out in the open anywhere on the way as its page went by `move`: a page can rest at any of
+    /// those places, and a pull that goes on past one can end with the row under the next button.
+    public static func comesClear(_ area: CGRect, movedBy move: CGFloat, in scroll: CGRect, chrome: [FeelChrome], window: CGRect) -> Bool {
+        (stride(from: 0, to: move, by: move < 0 ? -1 : 1) + [move]).contains { isClear(area, movedBy: $0, in: scroll, chrome: chrome, window: window) }
+    }
+
     /// How far a page has gone since `before`, after a pull up or down: what most of the items there is one of, before and
     /// after, agree on. A header that stays put doesn't count, and neither does one that went the other way: that is one row
     /// that left and another like it that came. Zero when nothing went; nil when no item can be found again.

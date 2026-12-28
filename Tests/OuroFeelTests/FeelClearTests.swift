@@ -290,9 +290,17 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let under = FeelClear.underPageBars([row], chrome: chrome, window: window)
         #expect(under.map(\.move) == [509 - 620, 509 - 620])
         for part in under {
-            #expect(!FeelClear.isClear(part.area, movedBy: -85, in: right, chrome: chrome, window: window))
-            #expect(FeelClear.isClear(part.area, movedBy: part.move - 40, in: right, chrome: chrome, window: window))
+            #expect(!FeelClear.comesClear(part.area, movedBy: -85, in: right, chrome: chrome, window: window))
+            #expect(FeelClear.comesClear(part.area, movedBy: part.move - 40, in: right, chrome: chrome, window: window))
         }
+        // 24 pt apart, a one-line row fits between them, and the 90 pt a pull goes at least leaves it under the upper one.
+        let upper = FeelChrome(kind: .floating, key: "Restart", frame: CGRect(x: 523.7, y: 485, width: 319.3, height: 52))
+        let lower = FeelChrome(kind: .floating, key: "Ask", frame: CGRect(x: 523.7, y: 561, width: 319.3, height: 52))
+        let line = CGRect(x: 523.7, y: 577, width: 319.3, height: 20)
+        func out(_ move: CGFloat) -> Bool { FeelClear.comesClear(line, movedBy: move, in: right, chrome: [clock, upper, lower], window: window) }
+        #expect(!FeelClear.isClear(line, movedBy: -90, in: right, chrome: [clock, upper, lower], window: window))
+        #expect(out(-90))
+        #expect(!out(-10) && !out(0) && !out(20), "it never came out")
     }
 
     /// How far a page went is what most rows agree on, however many rows look alike.

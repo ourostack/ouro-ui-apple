@@ -325,9 +325,15 @@ public final class Ideas {
     /// so nobody's idea is on the board twice.
     private func deliver(_ idea: IdeasDraft) async throws -> IdeasMine {
         if let tried, tried != idea {
-            let arrived = try await store.load().yours.contains { $0.id == tried.id }
-            if arrived, tried.photo == idea.photo { return try await store.changeWords(tried.id, idea.words) }
-            if arrived { try await store.takeDown(tried.id) }
+            do {
+                // Sending the same one twice is safe, and it says whether the first arrived. The page can't, because the
+                // service may have made several ideas of it, each with an id of its own.
+                _ = try await store.send(tried)
+                if tried.photo == idea.photo { return try await store.changeWords(tried.id, idea.words) }
+                try await store.takeDown(tried.id)
+            } catch is IdeasRefusal {
+                // It has its answer already, so these words are an idea of their own.
+            }
             draftID = UUID().uuidString
         }
         let idea = IdeasDraft(id: draftID, words: idea.words, photo: idea.photo)

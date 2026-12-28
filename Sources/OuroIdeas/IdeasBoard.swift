@@ -81,6 +81,11 @@ private struct IdeasBoardList: View {
         // Everything above has been on screen once somebody opens the page.
         Color.clear.frame(height: 0).accessibilityHidden(true)
             .task(id: ideas.unseen) { await ideas.sawBoard() }
+            .task(id: ideas.justSent) {
+                // The service reads an idea in about ten seconds, and makes one Send with two ideas in it into two.
+                guard ideas.justSent != nil, (try? await Task.sleep(for: .seconds(12))) != nil else { return }
+                await ideas.refresh()
+            }
             .task(id: ideas.draft) {
                 // Once the person pauses, so it isn't asked for every letter.
                 guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }

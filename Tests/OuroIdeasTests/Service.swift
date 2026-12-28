@@ -11,6 +11,11 @@ actor Service {
     var duringLoad: (@Sendable () async -> Void)?
     /// The next idea arrives, and the phone never hears so.
     var losesReply = false
+    /// Others the page leaves out, which only a search finds.
+    private var rest: [IdeasOther] = []
+    private(set) var searches: [String] = []
+    /// Runs while a search is on its way back.
+    private var duringFind: (@Sendable () async -> Void)?
     private(set) var sent: [IdeasDraft] = []
     private(set) var seen: [IdeasSeen] = []
     private(set) var calls = 0
@@ -19,6 +24,22 @@ actor Service {
 
     func onLoad(_ work: @escaping @Sendable () async -> Void) { duringLoad = work }
     func loseReply() { losesReply = true }
+    func leaveOut(_ others: [IdeasOther]) { rest = others; page.more = true }
+    func onFind(_ work: @escaping @Sendable () async -> Void) { duringFind = work }
+    /// Makes one idea two, each with an id of its own, as the service does once it has read a Send.
+    func split(_ id: String, into parts: [String]) {
+        page.yours.removeAll { $0.id == id }
+        page.yours += parts.enumerated().map { IdeasMine(id: "\(id)-\($0)", words: $1) }
+    }
+    func find(_ words: String) async throws -> IdeasPage {
+        searches.append(words)
+        let others = (page.others + rest).filter { $0.words?.contains("hat") == true || $0.line?.contains("hat") == true }
+        if let during = duringFind {
+            duringFind = nil
+            await during()
+        }
+        return try answer { IdeasPage(others: others, more: true) }
+    }
     func set(down: Bool) { isDown = down }
     func refuse(_ says: String?) { refusal = says.map(IdeasRefusal.init) }
     func set(_ page: IdeasPage) { self.page = page }
@@ -30,7 +51,7 @@ actor Service {
     }
 
     private func mine(_ id: String, _ change: (inout IdeasMine) -> Void) throws -> IdeasMine {
-        guard let index = page.yours.firstIndex(where: { $0.id == id }) else { throw Down() }
+        guard let index = page.yours.firstIndex(where: { $0.id == id || $0.id.hasPrefix(id + "-") }) else { throw Down() }
         return try answer { change(&page.yours[index]); return page.yours[index] }
     }
 
@@ -43,6 +64,7 @@ actor Service {
         return page
     }
     func send(_ draft: IdeasDraft) throws -> IdeasMine {
+        if let already = page.yours.first(where: { $0.id == draft.id || $0.id.hasPrefix(draft.id + "-") }) { return try answer { already } }
         sent.append(draft)
         if losesReply {
             losesReply = false
@@ -58,9 +80,11 @@ actor Service {
     func yes(_ id: String) throws -> IdeasMine { try mine(id) { $0.state = .yes } }
     func change(_ id: String, _ words: String) throws -> IdeasMine {
         if let refusal { throw refusal }
-        return try mine(id) { $0.words = words; $0.state = .sent }
+        let mine = try mine(id) { $0.words = words; $0.state = .sent }
+        page.yours.removeAll { $0.id.hasPrefix(id + "-") && $0.id != mine.id }
+        return mine
     }
-    func takeDown(_ id: String) throws { try answer { page.yours.removeAll { $0.id == id } } }
+    func takeDown(_ id: String) throws { try answer { page.yours.removeAll { $0.id == id || $0.id.hasPrefix(id + "-") } } }
     func takeAllBack() throws {
         try answer {
             page.yours = []
@@ -68,6 +92,7 @@ actor Service {
         }
     }
     func want(_ id: String, _ wanted: Bool) throws -> IdeasOther {
+        if let left = rest.firstIndex(where: { $0.id == id }) { page.others.append(rest.remove(at: left)) }
         guard let index = page.others.firstIndex(where: { $0.id == id }) else { throw Down() }
         return try answer {
             let old = page.others[index]
@@ -75,7 +100,7 @@ actor Service {
             return page.others[index]
         }
     }
-    func report(_ id: String) throws { try answer { page.others.removeAll { $0.id == id } } }
+    func report(_ id: String) throws { try answer { rest.removeAll { $0.id == id }; page.others.removeAll { $0.id == id } } }
     func see(_ ideas: [IdeasSeen]) throws { try answer { seen += ideas } }
 
     nonisolated var store: IdeasStore {
@@ -83,7 +108,8 @@ actor Service {
             load: { try await self.load() }, send: { try await self.send($0) }, yes: { try await self.yes($0) },
             changeWords: { try await self.change($0, $1) }, takeDown: { try await self.takeDown($0) },
             takeAllBack: { try await self.takeAllBack() }, want: { try await self.want($0, $1) },
-            report: { try await self.report($0) }, seen: { try await self.see($0) }, picture: { _ in throw Down() }
+            report: { try await self.report($0) }, seen: { try await self.see($0) }, picture: { _ in throw Down() },
+            find: { try await self.find($0) }
         )
     }
 }

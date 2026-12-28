@@ -196,6 +196,32 @@ import Testing
         #expect(ideas.yours.map(\.words) == ["a red hat"])
     }
 
+    @Test func anEditAfterALostReplyReplacesEveryPartOfIt() async throws {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat and a scarf"
+        await service.loseReply()
+        await ideas.send()
+        await service.split(try #require(await service.sent.first?.id), into: ["a hat", "and a scarf"])
+        ideas.draft = "a red hat"
+        await ideas.send()
+        #expect(await service.page.yours.map(\.words) == ["a red hat"])
+        #expect(await service.sent.count == 1)
+    }
+
+    @Test func anEditAfterALostReplyAndAnAnswerIsAnIdeaOfItsOwn() async {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await service.loseReply()
+        await ideas.send()
+        await service.refuse("That one has its answer.")
+        ideas.draft = "a red hat"
+        await ideas.send()
+        #expect(ideas.failure == nil)
+        #expect(await service.page.yours.map(\.words) == ["a red hat", "a hat"])
+    }
+
     @Test func sendingBeforeTheBoardLoadsStillLoadsIt() async {
         let service = Service(IdeasPage(others: [Self.gold]))
         await service.set(down: true)
@@ -265,6 +291,48 @@ import Testing
         #expect(sections.showing("a unicorn please").ideas.map(\.id) == ["30"])
         let short = IdeasSections(yours: [], others: Array(crowd.prefix(5)))
         #expect(short.showing("unicorn") == short)
+    }
+
+    /// A page with more than it can show, and one idea only a search finds.
+    private static func big(_ left: IdeasOther) async -> Service {
+        let service = Service(IdeasPage(others: (0..<20).map { IdeasOther(id: "\($0)", words: "idea number \($0)") }))
+        await service.leaveOut([left])
+        return service
+    }
+
+    @Test func writingFindsAndWantsAnIdeaThePageLeftOut() async {
+        // The phone's own match wouldn't pick this one, because its words were taken back.
+        let service = await Self.big(IdeasOther(id: "hat", words: nil, line: "Every poo gets a hat."))
+        let ideas = await board(service)
+        #expect(await service.searches.isEmpty)
+        ideas.draft = "something for its head"
+        await ideas.find()
+        #expect(ideas.sections.ideas.map(\.id) == ["hat"])
+        await ideas.want("hat", true)
+        #expect(ideas.others.first { $0.id == "hat" }?.wanted == true)
+        await ideas.find()
+        #expect(await service.searches == ["something for its head"])
+        ideas.draft = ""
+        #expect(ideas.sections.isCut)
+    }
+
+    @Test func aSearchNeverBringsBackAnIdeaReportedWhileItLooked() async {
+        let service = await Self.big(IdeasOther(id: "hat", words: "a hat"))
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await ideas.find()
+        ideas.draft = "a top hat"
+        await service.onFind { await ideas.report("hat") }
+        await ideas.find()
+        #expect(!ideas.others.contains { $0.id == "hat" })
+    }
+
+    @Test func aWholePageIsNeverSearchedFor() async {
+        let service = Service(IdeasPage(others: [Self.gold]))
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await ideas.find()
+        #expect(await service.searches.isEmpty)
     }
 
     @Test func onlyANoYouWantedIsShown() {

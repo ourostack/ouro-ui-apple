@@ -13,6 +13,8 @@ public import Foundation
 public struct IdeasStore: Sendable {
     /// The whole page. Tell the service the app's version in every call, so it knows whose copy has what's been built.
     public var load: @Sendable () async throws -> IdeasPage
+    /// Sends an idea, or gives back the one already sent with this id. A service may make several of one Send; this id
+    /// then stands for all of them in ``changeWords`` and ``takeDown``.
     public var send: @Sendable (IdeasDraft) async throws -> IdeasMine
     /// "Yes, that!"
     public var yes: @Sendable (_ id: String) async throws -> IdeasMine

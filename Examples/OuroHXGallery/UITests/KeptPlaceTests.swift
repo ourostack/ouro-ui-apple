@@ -39,16 +39,33 @@ final class KeptPlaceTests: XCTestCase {
 
     /// The old layout's sheet is still on its way up, and iOS refuses the new layout's until that one has gone (#704).
     func testASheetOpenAtLaunchStaysOpenWhenTheLayoutIsSwappedAsItOpens() {
+        sheetStaysOpen(["-foldSheet", "1"], holding: { $0.textFields.matching(identifier: "fold.sheet.own.name") }, closedBy: "Done")
+    }
+
+    func testOurSheetOpenAtLaunchStaysOpenWhenTheLayoutIsSwappedAsItOpens() {
+        sheetStaysOpen(["-open", "1"], holding: { $0.buttons.matching(identifier: "Save") }, closedBy: "Close")
+    }
+
+    /// The new layout opens its sheet a moment after it appears, with the old one's still on its way up.
+    func testASheetTheNewLayoutOpensLateIsShownWhenTheLayoutIsSwapped() {
+        sheetStaysOpen(["-openLate", "1"], holding: { $0.buttons.matching(identifier: "Save") }, closedBy: "Close")
+    }
+
+    /// Launches with a sheet opening, swaps the layout as it rises, and looks for one sheet that closes.
+    private func sheetStaysOpen(_ arguments: [String], holding: (XCUIApplication) -> XCUIElementQuery, closedBy button: String, line: UInt = #line) {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "sheet", "-scheme", "light", "-swapLayouts", "1", "-swapAfter", "0.2", "-foldSheet", "1"]
+        app.launchArguments = ["-theme", "pearl", "-page", "sheet", "-scheme", "light", "-swapLayouts", "1", "-swapAfter", "0.2"] + arguments
         app.launch()
         // Past the first layout's sheet, which can show for a moment.
         sleep(6)
-        let field = app.textFields.matching(identifier: "fold.sheet.own.name")
-        XCTAssertTrue(field.firstMatch.waitForExistence(timeout: 10), "the sheet went with the first layout")
-        XCTAssertEqual(field.count, 1)
-        app.buttons["Done"].firstMatch.tap()
-        XCTAssertTrue(field.firstMatch.waitForNonExistence(timeout: 10), "Done should close the sheet")
+        let inside = holding(app)
+        XCTAssertTrue(inside.firstMatch.waitForExistence(timeout: 10), "the sheet went with the first layout", line: line)
+        XCTAssertEqual(inside.count, 1, line: line)
+        app.buttons[button].firstMatch.tap()
+        XCTAssertTrue(inside.firstMatch.waitForNonExistence(timeout: 10), "\(button) should close the sheet", line: line)
+        // The page can be read again, and the first layout's tabs are gone.
+        XCTAssertTrue(app.buttons["gallery.swap"].waitForExistence(timeout: 10), line: line)
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "the layout was never swapped", line: line)
     }
 
     func testThePageStaysWhereItWasScrolledWhenTheLayoutIsSwapped() throws {

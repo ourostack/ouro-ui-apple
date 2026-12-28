@@ -101,7 +101,7 @@ final class OuroKeptStates {
 
     /// `sheet`'s view has it open now. The layout that had it before takes its own system sheet away once it has gone.
     /// Returns that layout's sheet.
-    @discardableResult @MainActor func hold(_ scope: String, _ sheet: OuroBookSheetItem) -> OuroBookSheetItem? {
+    @MainActor func hold(_ scope: String, _ sheet: OuroBookSheetItem) -> OuroBookSheetItem? {
         let last = holders[scope]?.sheet
         holders[scope] = Holder(sheet: sheet)
         sheet.replaced = false

@@ -9,7 +9,9 @@ final class SheetsGalleryPage: GalleryComponentPage {
 }
 
 struct SheetsPage: View {
+    // `-openLate 1` opens it just after the page appears, for KeptPlaceTests.
     @State private var open = opensAtLaunch
+    private static var opensLate: Bool { UserDefaults.standard.bool(forKey: "openLate") }
     @State private var filters = false
     @State private var grown = false
     private var saveDetents: Set<PresentationDetent>? {
@@ -74,6 +76,7 @@ struct SheetsPage: View {
                 toast("Saved to \(picked)", tone: .success)
             }
         }
+        .task { if Self.opensLate { open = true } }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
         .ouroFoldSheet(isPresented: $own) {
             if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents(saveDetents ?? [.medium]).task { await grow() } }

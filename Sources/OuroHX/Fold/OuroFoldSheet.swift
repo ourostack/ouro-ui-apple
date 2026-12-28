@@ -129,7 +129,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }
                 kept?.forget(scope: scope)
-                if now { kept?.hold(scope, bookSheet) }
+                if now { bookSheet.wait(for: kept?.hold(scope, bookSheet)) }
                 placeBookSheet()
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat

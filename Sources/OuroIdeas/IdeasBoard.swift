@@ -55,7 +55,8 @@ private struct IdeasBoardList: View {
         } else {
             Text("We're behind, so this is shut for now.")
         }
-        if ideas.needsLoad {
+        // A Send that didn't go says so by itself. Sending again loads the page too.
+        if ideas.needsLoad, ideas.failure != .send, !ideas.isSending {
             if ideas.didNotLoad, !ideas.isLoading {
                 VStack(alignment: .leading, spacing: 8) {
                     IdeasProblem(text: IdeasText.didNotLoad)

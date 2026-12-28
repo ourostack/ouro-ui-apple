@@ -150,6 +150,7 @@ final class IdeasSceneTests: XCTestCase {
         app.buttons["Send"].tap()
         XCTAssertTrue(app.staticTexts["That didn't send. Check your connection and send it again."].waitForExistence(timeout: 10))
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == 'sort my list by aisle'")).firstMatch.exists, "the words went")
+        XCTAssertFalse(app.staticTexts["This didn't load. Check your connection."].exists, "two lines say to check the connection")
         keep(app, "no-signal")
     }
 

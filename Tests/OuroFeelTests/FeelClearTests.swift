@@ -248,6 +248,10 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!passes(300, right, [button(100, 422)]), "a button over the other page is no bar of this one")
         let strip = CGRect(x: 478, y: 596, width: 454, height: 60), offScreen = CGRect(x: 478, y: 596, width: 454, height: 678)
         #expect(!passes(520, strip, [button(494, 422)]), "nothing comes out of a strip the button covers")
+        let high = FeelChrome(kind: .floating, key: "Ask", frame: CGRect(x: 494, y: 304, width: 422, height: 52))
+        let hidden = row("Studio", x: 520, y: 306, width: 300, scroll: CGRect(x: 478, y: 300, width: 454, height: 60))
+        #expect(!FeelClear.check(content: [hidden], chrome: [high, button(494, 422)], window: open, pose: "open").passed,
+                "the space down to a bar below the strip is no room in it")
         #expect(!passes(520, offScreen, [button(494, 422)]), "nor of a page that is mostly off the screen")
         let above = FeelChrome(kind: .floating, key: "Ask", frame: CGRect(x: 494, y: 544, width: 422, height: 52))
         #expect(!passes(520, CGRect(x: 478, y: 542, width: 454, height: 112), [above, button(494, 422)]), "nor where two buttons cover it all")

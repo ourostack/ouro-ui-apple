@@ -808,7 +808,7 @@ controls when their frame claims the whole screen; and every control outside a s
 Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width or
 more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out the
 other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's height
-clear. A row that scrolls sideways never comes out from under one. Floating controls side by side (24 pt apart
+clear. A shelf that scrolls sideways, on its own rather than in a page, may not lie under such a bar. Floating controls side by side (24 pt apart
 or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
 while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
 chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient

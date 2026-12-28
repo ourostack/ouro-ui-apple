@@ -43,6 +43,13 @@ on:
       pages-only: { description: "Only save the app's pages (feel.savePages(), feel.savePage(_:)) and show the review of them in the run's summary. Never fails. Give it a name of its own, such as Poopalz pages: the artifacts are kept by name.", type: boolean, default: false }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
 
+env:
+  # Once connected, git gives up on a server that says nothing for 30 seconds, and actions/checkout then tries again, three
+  # tries in all. Without this a silent GitHub holds a checkout until its job's time limit. The app's own `env` doesn't
+  # reach here (spoonjoy/spoonjoy-apple#801).
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 30
+
 jobs:
   build:
     permissions: { contents: read }
@@ -483,6 +490,7 @@ jobs:
           TITLE: "Ouro Feel's check of ${{ inputs.name }} stalls"
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
           APP_REF: ${{ inputs.app-ref || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -eu
           body="$RUNNER_TEMP/body.md"
@@ -490,6 +498,7 @@ jobs:
           if [ -z "$found" ]; then echo "Nothing stalled."; exit 0; fi
           { printf 'Stalled in [this run](%s), at %s:\n\n' "$RUN" "$APP_REF"; echo "$found" | while IFS= read -r each; do cat "$each"; echo; done; } > "$body"
           cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          case "$BRANCH" in probe/*) echo "A probe's stalls stay in this run's summary: whoever started it reads them there."; exit 0;; esac
           write() {
             issue="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title | jq -r --arg title "$TITLE" 'map(select(.title == $title))[0].number // empty')"
             if [ -n "$issue" ]; then gh issue comment "$issue" --body-file "$body"; return; fi

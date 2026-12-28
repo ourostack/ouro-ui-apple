@@ -338,6 +338,13 @@
         },
         {
           "calls" : [
+            "feel.keepsMoving(_:whenPressing:_:)"
+          ],
+          "good" : "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
+          "name" : "a movement carries on when interrupted"
+        },
+        {
+          "calls" : [
             "feel.nothingJumpsAndComesBack(for:ignoring:during:)",
             "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"
           ],

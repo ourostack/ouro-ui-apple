@@ -39,7 +39,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
 ## Components
 
 - For SwiftUI authoring, follow [the guide](docs/swiftui/README.md) and [agent skill](docs/swiftui/SKILL.md).
-- `Sources/OuroHX/Components/` holds `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet`, the toast and `.ouroImmersiveControls` (which draws no colour of its own: its bars hold the app's glass controls). Each
+- `Sources/OuroHX/Components/` holds `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet`, the toast and `.ouroImmersiveControls` (which draws no colour of its own: its bars hold the app's glass controls). Each
   resolves its colours as a palette value (`OuroButtonPalette` and friends) that raises every label to 5:1, a margin over 4.5 (7:1
   under Increase Contrast) on what is behind it; a new component does the same, and `ContrastTests` covers it in
   every theme.
@@ -184,7 +184,7 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and
     settle time (`feel.film` then `jumps`, `chrome`, `snaps`, `settles`), flicker (`flickers`, and
-    `feel.stillWhileIdle`), the screen shows only the before, the after or a veil (`feel.screenFilm(cover: true)` then
+    `feel.stillWhileIdle`), a movement carries on when interrupted (`feel.keepsMoving`), the screen shows only the before, the after or a veil (`feel.screenFilm(cover: true)` then
     `feel.beforeAfterOrVeil(film)`), nothing jumps and comes back (`feel.nothingJumpsAndComesBack`, around the tap the app is
     opened for), and hitches as a measure (`FeelHitches`, `measureHitches`).
 - **Copy-paste:** `let feel = OuroFeel(app); feel.expect(feel.wayBack(from: [.launch]))`. `expect` fails the test;

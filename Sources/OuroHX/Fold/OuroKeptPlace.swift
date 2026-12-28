@@ -511,7 +511,11 @@ struct OuroScrollPlace: Equatable {
     private var rested: (top: CGFloat, length: CGFloat, width: CGFloat?)?
     private var widths: [Source: CGFloat] = [:]
     private var returnsUntil: ContinuousClock.Instant?
+    /// It went back to its place, and the person hasn't scrolled it since.
+    private var isRestored = false
     private var isAtEnd = false
+    /// How far it is pulled past its top (negative) or its end, to spring back.
+    private var pulled: CGFloat = 0
     /// The page's length when its place was past its end: until it grows, there is nowhere further to go.
     private var tooShort: CGFloat?
     private var isFollowing = false
@@ -548,8 +552,8 @@ struct OuroScrollPlace: Equatable {
         self.lease = lease
         place = lease.replaces ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
-        returnsUntil = place == nil ? nil : .responsive + Self.patience
-        (back, mayGoBack) = (nil, true)
+        returnsUntil = nil
+        if place != nil { goBack() }
         (self.places, self.inAPage) = (places, inAPage)
         // A scroll view that goes on to show something else is a new visit to its texts too.
         textLeases = [:]
@@ -557,9 +561,15 @@ struct OuroScrollPlace: Equatable {
         follow()
     }
 
-    func pageMoved(top: CGFloat, end: CGFloat, insets: EdgeInsets, width: CGFloat, isAtEnd: Bool) {
+    private func goBack() {
+        returnsUntil = .responsive + Self.patience
+        (back, mayGoBack, isRestored) = (nil, true, true)
+    }
+
+    func pageMoved(top: CGFloat, end: CGFloat, insets: EdgeInsets, width: CGFloat, isAtEnd: Bool, pulled: CGFloat = 0) {
         self.insets = insets
         self.isAtEnd = isAtEnd
+        self.pulled = pulled
         page = .init(top: top, end: end)
         measured(width, by: .page)
     }
@@ -651,8 +661,7 @@ struct OuroScrollPlace: Equatable {
             var next = place ?? read
             (next.line, next.scrolled) = (read.line, read.scrolled)
             place = next
-            returnsUntil = .responsive + Self.patience
-            (back, mayGoBack) = (nil, true)
+            goBack()
         }
     }
 
@@ -664,12 +673,18 @@ struct OuroScrollPlace: Equatable {
         return own < when || own == when && text.line?.isInside == true && place?.line?.isInside == false
     }
 
+    /// Where the page rests: a pull past its top or end springs back.
+    private func resting(_ page: OuroScrollPlace.Page) -> (top: CGFloat, length: CGFloat, width: CGFloat?) {
+        (page.top + pulled, page.end - page.top, widths[.page])
+    }
+
     /// Whether the page has moved under the screen while it stayed as it was, which only scrolling does.
     private func noteScrolling(_ page: OuroScrollPlace.Page) {
-        let now = (top: page.top, length: page.end - page.top, width: widths[.page])
+        let now = resting(page)
         if let rested, abs(rested.length - now.length) <= 1, rested.width == now.width {
             guard abs(rested.top - now.top) > 1 else { return }
             scrolled = .now
+            isRestored = false
         }
         rested = now
     }
@@ -678,10 +693,9 @@ struct OuroScrollPlace: Equatable {
 
     /// At a new width the text wraps anew under an offset that stays: go back to the place rather than save where it slid to.
     private func measured(_ width: CGFloat, by source: Source) {
-        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 || place.field != nil {
+        if let last = widths.updateValue(width, forKey: source), last != width, let place, place.overall > 0 || place.field != nil || (place.line?.read ?? 0) > 0 {
             OuroResponsiveTime.follow()
-            returnsUntil = .responsive + Self.patience
-            (back, mayGoBack) = (nil, true)
+            goBack()
         }
         follow()
     }
@@ -702,7 +716,7 @@ struct OuroScrollPlace: Equatable {
         page.texts = texts.mapValues { [top = covered.top] in ($0.lowerBound - top)...($0.upperBound - top) }
         takeTexts()
         if let until = returnsUntil, let place, .responsive < until {
-            rested = (page.top, page.end - page.top, widths[.page])
+            rested = resting(page)
             var off = place.y(on: page)
             let from = off - page.top
             if let back, abs(back.from - from) > 1 { self.back = nil }
@@ -728,17 +742,21 @@ struct OuroScrollPlace: Equatable {
             noteScrolling(page)
             var now = OuroScrollPlace(at: 0, on: page)
             now.scrolled = scrolled ?? place?.scrolled
-            // Until the person scrolls here, the place is still the one taken over: this pane may show only the line or
-            // only the mark, or be too short to scroll to it.
-            if scrolled == nil, let place, place.line != nil {
-                now = place
-                now.field = nil
+            // Until the person scrolls again, they are still at the line it went back to, or at none: this pane may show
+            // only the line or only the mark, be too short to scroll to it, or have come to rest beside a text.
+            if isRestored, let place {
+                if place.line == nil {
+                    now.line = nil
+                } else {
+                    now = place
+                    now.field = nil
+                }
             }
             if let field = named(typedIn.flatMap { fields[$0.field]?.name }), field.shows { now.field = field.name }
             place = now
             save(now)
             // A pane that shows the whole text can't scroll to the line, and leaves it as it was.
-            guard scrolled != nil else { return }
+            guard scrolled != nil, !isRestored else { return }
             for (name, lease) in textLeases where lease.isShown && page.texts[name] != nil {
                 var read = now
                 (read.mark, read.toNext, read.line) = (nil, 0, page.line(of: name, at: 0))
@@ -758,7 +776,7 @@ private struct OuroKeepsScroll: ViewModifier {
     @State private var own = OuroKeptPlaces()
     @State private var ownPosition = ScrollPosition()
 
-    private struct Extent: Equatable { var top, end, width: CGFloat; var insets: EdgeInsets; var isAtEnd: Bool }
+    private struct Extent: Equatable { var top, end, width: CGFloat; var insets: EdgeInsets; var isAtEnd: Bool; var pulled: CGFloat }
 
     func body(content: Content) -> some View {
         content
@@ -768,10 +786,13 @@ private struct OuroKeepsScroll: ViewModifier {
             .scrollPosition(position ?? $ownPosition)
             .onScrollGeometryChange(for: Extent.self) {
                 let top = -$0.contentOffset.y - $0.contentInsets.top
+                let first = -$0.contentInsets.top
+                let last = max(first, $0.contentSize.height + $0.contentInsets.bottom - $0.visibleRect.height)
                 return Extent(top: top, end: top + $0.contentSize.height, width: $0.containerSize.width, insets: $0.contentInsets,
-                              isAtEnd: $0.visibleRect.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1)
+                              isAtEnd: $0.visibleRect.maxY >= $0.contentSize.height + $0.contentInsets.bottom - 1,
+                              pulled: $0.contentOffset.y - min(last, max(first, $0.contentOffset.y)))
             } action: { _, now in
-                keeper.pageMoved(top: now.top, end: now.end, insets: now.insets, width: now.width, isAtEnd: now.isAtEnd)
+                keeper.pageMoved(top: now.top, end: now.end, insets: now.insets, width: now.width, isAtEnd: now.isAtEnd, pulled: now.pulled)
             }
             .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { keeper.personScrolls() } }
             .onChange(of: scope + name, initial: true) { _, key in

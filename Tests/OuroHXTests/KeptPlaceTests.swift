@@ -819,6 +819,35 @@ import AppKit
         #expect(abs(frames.rows.minY + row) < 2, "the rows are at \(frames.rows.minY)")
     }
 
+    /// The pane beside the words was left at its top, so only the line says the page is scrolled.
+    @Test func aLineTakenOverIsKeptWhenTheWidthChangesAgain() async throws {
+        let (window, shell, frames) = try await openStep(scrolledTo: 0)
+        try await swap(window, shell, wide: true)
+        try scroll(window, pane: 1, to: frames.words.height * 0.5)
+        try await settle(window)
+        let line = read(frames)
+        #expect(line > 0.2, "the pane did not scroll")
+        try await swap(window, shell, wide: false)
+        #expect(abs(read(frames) - line) < 0.03, "at \(read(frames)), was at \(line)")
+        for width in [450, 300] as [CGFloat] {
+            window.setContentSize(CGSize(width: width, height: 400))
+            try await settle(window, for: 90)
+            #expect(abs(read(frames) - line) < 0.03, "\(width) wide, at \(read(frames)), was at \(line)")
+        }
+    }
+
+    @Test(arguments: [true, false]) func aPullThatSpringsBackIsNotScrolling(springsBack: Bool) async throws {
+        let (keeper, places) = (OuroScrollKeeper(), OuroKeptPlaces())
+        keeper.hold("page", inAPage: false, in: places)
+        keeper.shows(true)
+        for (top, pulled) in [(0, 0), (-20, springsBack ? 20 : 0), (0, 0)] as [(CGFloat, CGFloat)] {
+            keeper.pageMoved(top: top, end: top + 300, insets: EdgeInsets(), width: 300, isAtEnd: true, pulled: pulled)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let place = try #require(places.scrolls["page"])
+        #expect((place.scrolled == nil) == springsBack)
+    }
+
     @Test(arguments: [true, false]) func scrollingBackToTheTopIsKept(whenWide: Bool) async throws {
         let (window, shell, frames) = try await openStep(scrolledTo: 700)
         try await swap(window, shell, wide: true)
@@ -837,6 +866,9 @@ import AppKit
     /// The words and the rows side by side in one scroll view when wide, one above the other when narrow.
     struct Columns: View {
         let frames: Frames
+        var under = Under()
+
+        @Observable final class Under { var height: CGFloat = 0 }
 
         var body: some View {
             GeometryReader { size in
@@ -846,7 +878,11 @@ import AppKit
                         Text(String(repeating: "words that wrap ", count: 600))
                             .ouroKeepsLine("step")
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.words = $0 }
-                        VStack(spacing: 0) { ForEach(0..<6) { Color.clear.frame(height: 40).ouroScrollMark($0) } }
+                        VStack(spacing: 0) {
+                            ForEach(0..<6) { Color.clear.frame(height: 40).ouroScrollMark($0) }
+                            Color.clear.frame(height: 400 + under.height)
+                        }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.rows = $0 }
                     }
                 }
                 .ouroKeepsScroll("page")
@@ -868,6 +904,26 @@ import AppKit
             try await settle(window, for: 90)
             #expect(abs(read(frames) - start) < 0.03, "\(width) wide, at \(read(frames)), was at \(start)")
         }
+    }
+
+    @Test func aRowBesideTheWordsDoesNotBecomeALineInThem() async throws {
+        let (frames, under) = (Frames(), Columns.Under())
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 400), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Columns(frames: frames, under: under))
+        try await settle(window)
+        // The fourth row, under the words.
+        try scroll(window, pane: 0, to: frames.rows.minY + 160)
+        try await settle(window)
+        #expect(abs(frames.rows.minY + 160) < 2, "the rows are at \(frames.rows.minY)")
+        window.setContentSize(CGSize(width: 900, height: 400))
+        try await settle(window, for: 90)
+        #expect(frames.words.minY < 0 && frames.words.maxY > 0, "the row is not beside the words")
+        // The page is laid out again, as when a row is checked off.
+        under.height = 30
+        try await settle(window)
+        window.setContentSize(CGSize(width: 300, height: 400))
+        try await settle(window, for: 90)
+        #expect(abs(frames.rows.minY + 160) < 2, "the rows are at \(frames.rows.minY)")
     }
 
     @Test func withoutItThePlaceIsLost() async throws {

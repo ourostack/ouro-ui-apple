@@ -35,7 +35,7 @@ actor Service {
     }
 
     func load() async throws -> IdeasPage {
-        let page = try answer { page }
+        let page = try answer { self.page }
         if let during = duringLoad {
             duringLoad = nil
             await during()

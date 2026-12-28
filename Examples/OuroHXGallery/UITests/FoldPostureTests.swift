@@ -112,6 +112,13 @@ final class FoldPostureTests: XCTestCase {
             for kind in ["plain", "stuck", "faint"] {
                 let app = launch("colors", ["-foldPages", kind]), feel = OuroFeel(app), name = "\(pose.rawValue), \(kind)"
                 try hinge.shot("pages-\(pose.rawValue)-\(kind)")
+                // What Feel once failed: a row under a button too narrow to run across the window.
+                let rows = app.staticTexts.allElementsBoundByIndex.map { ($0.label, $0.frame) }.filter { $0.0.contains(" row ") }
+                for button in ["Ask about the house", "Restart the Mac"] {
+                    let frame = app.buttons[button].frame
+                    XCTAssertLessThan(frame.width, app.windows.firstMatch.frame.width * FeelClear.across, "\(name): \(button) runs across the window")
+                    XCTAssertTrue(rows.contains { $0.1.intersection(frame).height > 1 }, "\(name): no row is under \(button), \(frame)")
+                }
                 let clear = feel.record(feel.clearOfChrome(), name: "\(name) chrome")
                 let clock = feel.record(feel.clockStaysReadable(swipes: 1), name: "\(name) clock")
                 XCTAssertEqual(clear.passed, kind != "stuck", "\(name): \(clear.text)")

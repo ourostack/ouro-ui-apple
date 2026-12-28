@@ -529,6 +529,7 @@ struct FoldPane: ViewModifier {
     static let swaps = Notification.Name("gallery.swaps")
     let posture: OuroFoldPosture
     @State private var swapped = false
+    @State private var swaps = 0
 
     func body(content: Content) -> some View {
         if UserDefaults.standard.bool(forKey: "swapLayouts") {
@@ -536,17 +537,19 @@ struct FoldPane: ViewModifier {
                 if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
             }
             .ouroKeepsState(layout: swapped)
+            .onChange(of: swapped) { swaps += 1 }
             .task {
                 guard UserDefaults.standard.object(forKey: "swapAfter") != nil else { return }
                 try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAfter")))
                 NotificationCenter.default.post(name: Self.swaps, object: nil)
-                swapped = true
+                // `-swapAnimated 1` fades from one to the other for a second, so the old layout is slow to go.
+                withAnimation(UserDefaults.standard.bool(forKey: "swapAnimated") ? .linear(duration: 1) : nil) { swapped = true }
                 guard UserDefaults.standard.object(forKey: "swapAgain") != nil else { return }
                 try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAgain")))
                 swapped = false
             }
             .overlay(alignment: .topTrailing) {
-                Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap").accessibilityValue(swapped ? "stack" : "tabs")
+                Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap").accessibilityValue("\(swaps)")
             }
         } else if UserDefaults.standard.bool(forKey: "foldLayouts") {
             switch posture {

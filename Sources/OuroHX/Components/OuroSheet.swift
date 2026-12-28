@@ -353,7 +353,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                 if now { focusReturn.remember() }
                 // Not as `shown` changes: a layout swapped for another shows a sheet that was open already.
                 kept?.forget(scope: scope)
-                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
+                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) } else { bookSheet.closes() }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }

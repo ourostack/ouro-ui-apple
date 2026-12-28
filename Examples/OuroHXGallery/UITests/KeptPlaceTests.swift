@@ -65,7 +65,7 @@ final class KeptPlaceTests: XCTestCase {
         XCTAssertTrue(inside.firstMatch.waitForNonExistence(timeout: 10), "\(button) should close the sheet", line: line)
         // The page can be read again, in the new layout.
         XCTAssertTrue(app.buttons["gallery.swap"].waitForExistence(timeout: 10), line: line)
-        XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "stack", "the layout was never swapped", line: line)
+        XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "the layout was never swapped", line: line)
     }
 
     /// The app is told once that a sheet closed, whether it closed before the layout was swapped, as it was, while the
@@ -79,7 +79,7 @@ final class KeptPlaceTests: XCTestCase {
                 let at = "\(kind), swapped at \(swap) s and closed at \(close ?? swap) s"
                 XCTAssertFalse(app.staticTexts["handover.inside"].exists, "\(at): the sheet is still up")
                 closedOnce(app, at)
-                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "stack", "\(at): the layout was never swapped")
+                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(at): the layout was never swapped")
             }
         }
     }
@@ -104,8 +104,19 @@ final class KeptPlaceTests: XCTestCase {
                 app.buttons["Close"].firstMatch.tap()
                 XCTAssertTrue(inside.firstMatch.waitForNonExistence(timeout: 10), "\(at): Close should close it")
                 closedOnce(app, at)
-                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, again == nil ? "stack" : "tabs", "\(at): the wrong layout")
+                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, again == nil ? "1" : "2", "\(at): the layout was not swapped that often")
             }
+        }
+    }
+
+    /// The old layout is still fading out, its view not gone, as the app closes the new one's sheet (#741).
+    func testASheetClosedWhileTheOldLayoutFadesReportsOnce() {
+        continueAfterFailure = true
+        for kind in ["ours", "own"] {
+            let app = handover(kind, swapAfter: "2", ["-swapAnimated", "1", "-handoverClose", "2.5"])
+            sleep(6)
+            closedOnce(app, kind)
+            XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(kind): the layout was never swapped")
         }
     }
 

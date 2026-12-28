@@ -18,12 +18,15 @@ import os
     @ObservationIgnored var gone = false
     /// Whether another layout has the sheet open now.
     @ObservationIgnored var replaced = false
-    /// The same sheet in the layout that has it open now, once that is another.
-    @ObservationIgnored weak var next: OuroBookSheetItem?
+    /// The same sheet in the layout that has it open now, once that is another. Held, so that the way to the last
+    /// layout isn't lost when one between went quickly; the last has none, so it never comes round.
+    @ObservationIgnored var next: OuroBookSheetItem?
     /// Whether the sheet has been open here and nobody has been told that it closed.
     @ObservationIgnored private var owesDismissal = false
-    /// The sheet that was last open in the same scope: this one in the layout before, or another row's.
-    @ObservationIgnored private var previous: OuroBookSheetItem?
+    /// Whether the sheet has not been closed here since it was opened here.
+    @ObservationIgnored private var isOpen = false
+    /// Whether the sheet was already open in the layout before, whose report this one makes.
+    @ObservationIgnored private var inherited = false
     /// Whether the sheet has been on a book's page since it was opened here.
     @ObservationIgnored private var wasOnPage = false
     #if os(iOS)
@@ -52,28 +55,28 @@ import os
     /// nothing, and the layout before that did show it has gone (#741).
     var closedUnshown: Bool {
         #if os(iOS)
-        owesDismissal && !rose && (wasOnPage || previousLayoutOwes)
+        owesDismissal && !rose && (wasOnPage || inherited)
         #else
         false
         #endif
     }
 
-    /// Whether the sheet was open in a layout that has gone, unreported. Another row's sheet, its row still there,
-    /// reports for itself.
-    private var previousLayoutOwes: Bool { previous.map { $0.gone && $0.owesDismissal } ?? false }
-
     /// Whether to report that the sheet closed: true once for each time it was open, in whichever layout it closed.
     func takeDismissal() -> Bool {
-        let owed = owesDismissal
-        owesDismissal = false
-        settlePrevious()
-        return owed
+        defer { owesDismissal = false }
+        return owesDismissal
     }
 
-    /// The report is this sheet's to make now, so one of a layout that has gone makes none.
-    private func settlePrevious() {
-        if previousLayoutOwes { previous?.owesDismissal = false }
-        previous = nil
+    /// The sheet has closed here.
+    func closes() { isOpen = false }
+
+    /// Once the update that opened this sheet is over: if `last` hasn't closed, it is this sheet in the layout before, and
+    /// the report is this one's to make, however long that layout takes to go. Another row's sheet closed as this one
+    /// opened, and reports for itself.
+    func inherit(from last: OuroBookSheetItem) {
+        guard last.isOpen, isOpen, last.takeDismissal() else { return }
+        last.isOpen = false
+        inherited = true
     }
 
     /// The fold reader draws the sheet on a book's page now, so its system sheet, if it had one, goes.
@@ -99,7 +102,9 @@ import os
     /// back until `last` has gone, if it is still on its way up or down. One that is at rest needs no wait: iOS takes it
     /// away with its layout, then shows this one.
     func opens(after last: OuroBookSheetItem?) {
-        if let last { last.settlePrevious(); previous = last }
+        if let last { Task { @MainActor in inherit(from: last) } }
+        isOpen = true
+        inherited = false
         replaced = false
         owesDismissal = true
         wasOnPage = false

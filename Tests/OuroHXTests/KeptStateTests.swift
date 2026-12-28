@@ -200,20 +200,26 @@ import Testing
     }
 
     /// A sheet that closed is reported once, by the layout that has it, and another row's sheet reports for itself (#741).
-    @Test func aSheetIsReportedOnceByTheLayoutThatHasIt() {
+    @Test func aSheetIsReportedOnceByTheLayoutThatHasIt() async {
         let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
         tabs.opens(after: kept.hold("sheet", tabs))
         page.opens(after: kept.hold("sheet", page))
-        #expect(!tabs.ownerWent(open: true))
+        await nextTurn()
+        // The new layout's closes while the old one is still fading out, which then goes with the sheet closed.
+        page.closes()
         #expect(page.takeDismissal())
-        #expect(!tabs.takeDismissal() && !page.takeDismissal())
+        #expect(!tabs.ownerWent(open: false) && !page.takeDismissal())
 
         let (first, second) = (OuroBookSheetItem(), OuroBookSheetItem())
         first.opens(after: kept.hold("row", first))
         second.opens(after: kept.hold("row", second))
+        first.closes()
+        await nextTurn()
         #expect(second.takeDismissal())
         #expect(first.takeDismissal())
     }
+
+    private func nextTurn() async { for _ in 0..<5 { await Task.yield() } }
 
     /// One that closed in the same update as its view went is reported as the view goes (#741).
     @Test func aSheetThatClosedAsItsViewWentIsReported() {

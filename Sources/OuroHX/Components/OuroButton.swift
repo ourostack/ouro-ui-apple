@@ -193,7 +193,7 @@ public enum OuroButtonMetrics {
     /// it a little toward white, so a label made at exactly 5:1 against the page read 4.90:1 on the glass on iPad.
     public static let glassLabelMargin = 0.5
 
-    /// How much of the page tints a glass button on iOS 27, whose glass lifts what is under it toward white.
+    /// How much of the page tints a glass button, so the glass stays near the page its label is made readable on.
     public static func glassPageTint(scheme: ColorScheme) -> Double { scheme == .dark ? 0.6 : 0.35 }
 
     /// How much of its tone a soft fill washes over the page: 14% in light, 26% in dark, where less reads as mud.
@@ -385,12 +385,11 @@ public struct OuroButtonStyle: ButtonStyle {
         func body(content: Content) -> some View {
             if !enabled {
                 content
-            } else if #available(iOS 27, macOS 27, visionOS 27, *) {
-                // iOS 27's glass lifts what is under it toward white, in dark too, so a label made readable on the
-                // page fell to 2.9:1 over a coloured field. Tinted with the page, the glass stays near it.
-                content.glassEffect(.regular.tint(page.opacity(OuroButtonMetrics.glassPageTint(scheme: scheme))).interactive(interactive), in: shape)
             } else if #available(iOS 26, macOS 26, visionOS 26, *) {
-                content.glassEffect(.regular.interactive(interactive), in: shape)
+                // Untinted, the glass drifts from the page the label is made readable on: after a theme switch iOS 26
+                // can keep the last scheme's glass (1.05:1, #647), and iOS 27 lifts what is under it toward white
+                // (2.9:1 over a coloured field). Tinted with the page, it stays near it.
+                content.glassEffect(.regular.tint(page.opacity(OuroButtonMetrics.glassPageTint(scheme: scheme))).interactive(interactive), in: shape)
             } else {
                 content.background(.regularMaterial, in: shape)
             }

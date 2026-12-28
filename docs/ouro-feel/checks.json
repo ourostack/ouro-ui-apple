@@ -67,6 +67,13 @@
           ],
           "good" : "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
           "name" : "a sheet shows a way out"
+        },
+        {
+          "calls" : [
+            "feel.staysOpen(afterPicking:with:for:)"
+          ],
+          "good" : "Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it.",
+          "name" : "a page stays until you close it"
         }
       ],
       "id" : "intent",
@@ -190,6 +197,13 @@
         },
         {
           "calls" : [
+            "feel.noLooseLetters(between:)"
+          ],
+          "good" : "Words that scroll behind a floating bar never show in bits between its pieces.",
+          "name" : "no loose letters in a bar"
+        },
+        {
+          "calls" : [
             "feel.listStaysFilled(_:for:during:)"
           ],
           "good" : "A list opens showing its rows and never rests past the last of them, on opening, after a jump and as the keyboard comes and goes.",
@@ -215,6 +229,13 @@
           ],
           "good" : "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
           "name" : "a sheet sits even"
+        },
+        {
+          "calls" : [
+            "feel.opensOnWholeLines(on:)"
+          ],
+          "good" : "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
+          "name" : "a page opens on whole lines"
         }
       ],
       "id" : "canvas",

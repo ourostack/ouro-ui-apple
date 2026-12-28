@@ -36,6 +36,8 @@ let package = Package(
         .library(name: "OuroReins", targets: ["OuroReins"]),
         // Ouro HX for agent-composed UI: renders Ouro HX's A2UI catalog with the action model's consent.
         .library(name: "OuroA2UI", targets: ["OuroA2UI"]),
+        // "Got an idea?": the idea board any app can put in, over the app's own store.
+        .library(name: "OuroIdeas", targets: ["OuroIdeas"]),
     ],
     targets: [
         // Ouro HX for Apple: tokens (vendored from ouro-ui-core), theme, colour, motion, haptics, fold posture.
@@ -80,7 +82,9 @@ let package = Package(
         // Ouro Feel. The core is pure analysis (no XCTest), so `swift test` proves every rule on a Mac; `OuroFeel` drives
         // XCUITest and links into an app's UI test bundle.
         .target(name: "OuroFeelCore", swiftSettings: strict),
-        .target(name: "OuroFeel", dependencies: ["OuroFeelCore"], swiftSettings: strict),
+        .target(name: "OuroFeel", dependencies: ["OuroFeelCore", "OuroFeelLaunch"], swiftSettings: strict),
+        // Runs when the UI test bundle loads: every launch leaves out Xcode's copy of the app's log (#559).
+        .target(name: "OuroFeelLaunch"),
         .target(name: "OuroFeelRecorder", dependencies: ["OuroFeelCore"], swiftSettings: strict),
         .target(name: "OuroFeelRecorderLoader", dependencies: ["OuroFeelRecorder"]),
         .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], swiftSettings: strict),
@@ -97,6 +101,10 @@ let package = Package(
         // engine, the plain script Resources/ouro-fluid.js, in JavaScriptCore (its cases are in Tests/OuroA2UITests/Fluid).
         .target(name: "OuroA2UI", dependencies: ["OuroHX"], resources: [.copy("Resources/ouro-fluid.js")], swiftSettings: strict),
         .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance"), .copy("Fluid")], swiftSettings: strict),
+
+        // The idea board's screens and model. It keeps nothing and sends nothing: an IdeasStore is the app's functions.
+        .target(name: "OuroIdeas", dependencies: ["OuroHX", "OuroReins"], swiftSettings: strict),
+        .testTarget(name: "OuroIdeasTests", dependencies: ["OuroIdeas", "OuroHX", "OuroReins"], swiftSettings: strict),
 
         // `__Snapshots__/macOS-<major>` holds the component snapshot references, one folder per host macOS major.
         .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),

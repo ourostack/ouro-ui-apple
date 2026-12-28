@@ -434,37 +434,48 @@ jobs:
           if-no-files-found: error
 
   gallery-motion:
-    name: Gallery hitch probe (main, report only)
+    name: Gallery Release build, and its hitch probe (main, probe report only)
     # MotionTests in a Release build, as people run it: a Debug SwiftUI build hitches where the shipped one does not.
     # Reported, not gated, on this hosted VM: it has no GPU, and its frame timing swings run to run. On one commit
     # (a41b0ae vs 8c02d4e's identical components), sheet, toast and stack passed in one run and failed all three tries in
     # the next (#25). The 5 ms/s limit is unchanged and gates on a Mac's simulator and on device; a failure here leaves a
     # warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
     # check does not wait for it.
+    # The build does gate: only it compiles the gallery and Ouro Feel for Release, and #270's first fix compiled in every job but this one.
     needs: paths
     if: needs.paths.outputs.motion == 'true'
     runs-on: macos-26
-    timeout-minutes: 45
-    continue-on-error: true
+    timeout-minutes: 65
     outputs:
       passed: ${{ steps.probe.outputs.passed }}
     steps:
       - uses: actions/checkout@v4
       - name: A simulator, booting while the build runs
+        continue-on-error: true
         run: python3 -I scripts/ci-simulator.py start ouro-hx-motion --no-first-boot-jobs
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
       - name: Build the gallery for Release
         run: |
-          set -o pipefail
+          mkdir -p .build
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
-            -destination "id=$UDID" -derivedDataPath .build/gallery-release CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
-      - name: The simulator finished booting
+            -destination "generic/platform=iOS Simulator" -derivedDataPath .build/gallery-release ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            > .build/gallery-release.log 2>&1 && exit 0
+          grep "error:" .build/gallery-release.log | sort -u | head -40
+          tail -40 .build/gallery-release.log
+          exit 1
+      - id: phone
+        name: The simulator finished booting
         timeout-minutes: 24
+        continue-on-error: true
         run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
       - id: probe
         name: Every transition is smooth (hitch probe, Release build)
+        # Without a phone there is nothing to time, and a probe that hangs stops here, well inside the job's limit.
+        if: steps.phone.outcome == 'success'
+        timeout-minutes: 20
+        continue-on-error: true
         run: |
           set +e
           xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
@@ -596,7 +607,8 @@ jobs:
           # shellcheck disable=SC2086
           sh scripts/ci-quiet-watch.sh 600 ".build/$name.log" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
             -destination "id=$UDID" -resultBundlePath ".build/$name.xcresult" $only || status=$?
-          grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | tail -80
+          # Xcode writes this line at every launch. Left in, it pushes the failed tests' names out of the tail.
+          grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | grep -v IDELaunchParametersSnapshot | tail -80
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
             sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\"" ".build/$name.log"; exit $?

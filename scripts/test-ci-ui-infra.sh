@@ -116,6 +116,8 @@ cat > "$work/phone/xcrun" <<'XCRUN'
 #!/bin/sh
 case "$*" in
   *summary*) cat "$PHONE/summary.json" ;;
+  *"spawn PHONE-1 log show --start @1798301819 "*) cat "$PHONE/own" ;;
+  *simctl*) exit 1 ;;
   *export*) for out; do :; done; [ -e "$PHONE/no-log" ] || mkdir -p "$out/system.logarchive" ;;
   *activities*) case "$*" in *testA*) cat "$PHONE/a.json" ;; *) cat "$PHONE/b.json" ;; esac ;;
 esac
@@ -161,7 +163,22 @@ taps "more touch screens than steps, so which one was the tap is unknown" fail "
 { touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
 went a 0 'Type into \"Name\" TextField'
 taps "typing, which has no finger either" fail "$FA"
-went a 0 'Tap \"Flush\" Button'; touch "$work/phone/no-log"
+went a 0 'Tap \"Flush\" Button'
+# The bundle keeps only the log's last three minutes, which on an iPhone Duo began after the last tap (poopalz runs 51966115880 and 51963283978).
+echo '{"testFailures":[{"testIdentifierString":"G/testA()"}],"devicesAndConfigurations":[{"device":{"deviceId":"PHONE-1"}}]}' > "$work/phone/summary.json"
+touches 02 105F65E000097 cancelled > "$work/phone/own"; : > "$work/phone/touches"
+taps "a lost tap that only the phone's own log still has" retry "$FA"
+touches 02 105F65E000097 healthy > "$work/phone/own"
+taps "a healthy tap in the phone's own log" fail "$FA"
+# An iPhone Duo's own screens, which came again when its hinge moved (run 52169042154).
+hinge="$T"'01.268 '"$B digitizer attached (sender 10EF4F800000D) service:<BKIOHIDService: 0x10ef6a580; senderID: 0x10EF4F800000D; eventSource: builtin; name: CoreDevice touchscreen(158E5B29-4A2B-48CA-A9D8-BBE4A3E795DC); transport: CoreDevice>"
+{ echo "$hinge"; touches 02 105F65E000097 empty; } > "$work/phone/own"
+taps "a tap whose finger never landed, after the hinge moved" retry "$FA"
+echo "$hinge" > "$work/phone/own"
+taps "a hinge that moved, and no touch screen of the test's" fail "$FA"
+rm "$work/phone/own"; touches 02 105F65E000097 cancelled > "$work/phone/touches"
+taps "a phone that is off, and a lost tap in the bundle's log" retry "$FA"
+touch "$work/phone/no-log"
 taps "a phone log that isn't there" fail "$FA"
 mv "$work/phone/no-log" "$work/phone/had-no-log"; printf '#!/bin/sh\nexit 1\n' > "$work/phone/log"
 taps "a phone log that can't be read" fail "$FA"

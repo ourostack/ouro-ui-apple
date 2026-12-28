@@ -14,18 +14,60 @@ extension OuroFeel {
     public func savePages() -> FeelResult {
         Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
-        let tabs = bar.waitForExistence(timeout: timeout) ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
+        // Tabs shrink into one, with Search beside it if there is one, as a page scrolls or while a Search tab is open, and the
+        // others would go unsaved. A tap on it brings them back, and does no harm in an app with two tabs.
+        if bar.waitForExistence(timeout: timeout), bar.buttons.count <= 2 {
+            if let open = selectedTab() { bar.buttons.element(boundBy: open.index).tap() } else { bringBackTheTabs(2) }
+            _ = settled { bar.buttons.allElementsBoundByIndex.map(\.label).joined(separator: "\n") }
+        }
+        let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
         guard !tabs.isEmpty else { return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")]) }
         var findings: [FeelFinding] = []
         // By place: iOS can rename a tab's button after a tap.
         for (place, name) in tabs.enumerated() {
+            bringBackTheTabs(tabs.count)
             let tab = bar.buttons.element(boundBy: place)
             guard tab.waitForExistence(timeout: timeout) else { findings.append(.couldNotCheck("the \(name) tab went away")); continue }
             tab.tap()
-            guard tab.wait(for: \.isSelected, toEqual: true, timeout: timeout) else { findings.append(.couldNotCheck("the \(name) tab did not open")); continue }
+            guard opens(place, of: tabs.count) else { findings.append(.couldNotCheck("the \(name) tab did not open")); continue }
             findings += savePage(name).findings
         }
         return saved(tabs.count, findings)
+    }
+
+    /// Whether the tab at `place` opens after its tap: its button is selected, or it was a Search tab that turned into its
+    /// field, which takes its button off the bar and shrinks the others into one (iOS 26).
+    private func opens(_ place: Int, of count: Int) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        repeat {
+            if app.tabBars.firstMatch.buttons.count < count {
+                if app.searchFields.firstMatch.exists { return true }
+            } else if selectedTab()?.index == place {
+                return true
+            }
+            pause(0.2)
+        } while Date() < end
+        return false
+    }
+
+    /// Brings every tab back after a Search tab turned into its field: puts the keyboard away with the button beside the
+    /// field, then taps the one the others shrank into, which the keyboard covers. Does nothing while all `count` are there.
+    private func bringBackTheTabs(_ count: Int) {
+        let bar = app.tabBars.firstMatch, field = app.searchFields.firstMatch
+        for _ in 0..<3 where bar.buttons.count < count {
+            if app.keyboards.firstMatch.exists, field.exists {
+                // By place, right beside the field, since its name is in the phone's language and it's on the left in some.
+                let row = field.frame
+                app.buttons.allElementsBoundByIndex.first {
+                    let place = $0.frame, gap = max(place.minX - row.maxX, row.minX - place.maxX)
+                    return abs(place.midY - row.midY) < 10 && gap >= 0 && gap < 30 && $0.isHittable
+                }?.tap()
+            } else if bar.buttons.firstMatch.exists {
+                bar.buttons.firstMatch.tap()
+            }
+            let end = Date().addingTimeInterval(3)
+            while bar.buttons.count < count, Date() < end { pause(0.2) }
+        }
     }
 
     /// Saves the page on screen as `name`, from its top to its end, and goes back to its top. See ``savePages()``.
@@ -36,19 +78,39 @@ extension OuroFeel {
             let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
             start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
-        let top = whereItSettles()
-        var place = top, looks = 0, atEnd = false
+        func tabs() -> Int { app.tabBars.firstMatch.buttons.count }
+        let top = whereItSettles(), topTabs = tabs()
+        var place = top, looks = 0, atEnd = false, room = true
         while !atEnd, looks < 40 {
             attach(name, looks)
             looks += 1
-            drag(from: 0.75, to: 0.3)
+            guard let start = lowest(in: window) else { room = false; break }
+            drag(from: start, to: 0.3)
             let now = whereItSettles()
             atEnd = FeelPageScroll.isSame(now, place)
             place = now
         }
-        // No further than the top: one more drag down closes a sheet.
-        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) { drag(from: 0.3, to: 0.85); place = whereItSettles() }
+        // No further than the top: one more drag down closes a sheet. Tabs that shrank are brought back even when the page
+        // never moved, or savePages() would take the ones left for all of them.
+        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) || tabs() < topTabs { drag(from: 0.3, to: 0.85); place = whereItSettles() }
+        guard room else { return saved(1, [.couldNotCheck("the keyboard leaves too little of \(name) to scroll it, so its end was not read")]) }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
+    }
+
+    /// How far down `window` a drag up can start: above the keyboard and a search field standing on it, neither of which
+    /// scrolls the page. Nil when that leaves no room for a drag.
+    private func lowest(in window: XCUIElement) -> CGFloat? {
+        let keyboard = app.keyboards.firstMatch, field = app.searchFields.firstMatch
+        guard keyboard.exists else { return 0.75 }
+        let top = keyboard.frame.minY, height = window.frame.height
+        // The keyboard's glass begins up to 70 points above the frame it reports.
+        var edge = top - 70
+        if field.exists {
+            let row = field.frame
+            if row.minY < top, top - row.maxY < 120 { edge = min(edge, row.minY) }
+        }
+        let start = min(0.75, (edge - 20) / max(height, 1))
+        return start >= 0.4 ? start : nil
     }
 
     /// Where the page is once a drag is over, leaving out what goes on moving by itself.
@@ -58,12 +120,7 @@ extension OuroFeel {
         return FeelPageScroll.place(reads)
     }
 
-    /// Where everything with a name is, without what it says: a time that ticks is not a page that scrolls.
-    private func whereThingsAre() -> String {
-        app.debugDescription.split(separator: "\n").filter { $0.contains(", label: '") }
-            .compactMap { line in line.firstRange(of: "{{").flatMap { open in line.firstRange(of: "}}").map { String(line[open.lowerBound..<$0.lowerBound]) } } }
-            .joined(separator: "\n")
-    }
+    private func whereThingsAre() -> String { FeelPageScroll.things(app.debugDescription) }
 
     private func attach(_ name: String, _ look: Int) {
         let tree = XCTAttachment(string: app.debugDescription), picture = XCTAttachment(screenshot: app.screenshot())

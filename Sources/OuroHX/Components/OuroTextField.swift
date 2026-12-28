@@ -274,11 +274,13 @@ public struct OuroTextField: View {
         .overlay {
             if variant == .outline {
                 shape.strokeBorder(Color(edge), lineWidth: focused || invalid ? OuroTextFieldMetrics.edgeWidth * 2 : OuroTextFieldMetrics.edgeWidth)
+                    .allowsHitTesting(false)
             } else if focused {
                 shape.strokeBorder(Color(palette.focus), lineWidth: OuroTextFieldMetrics.edgeWidth * 2).padding(-4)
+                    .allowsHitTesting(false)
             }
         }
-        .contentShape(shape)
+        .contentShape(Rectangle()) // not the outline (#606)
         .onTapGesture { focused = true }
         .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
     }

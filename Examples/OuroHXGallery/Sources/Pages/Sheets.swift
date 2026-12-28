@@ -110,7 +110,8 @@ private struct NameField: View {
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(colors.border))
             .accessibilityIdentifier("sheet.name")
             .focused($focused)
-            .onAppear { focused = true }
+            // `-sheetFocus 0` leaves the keyboard down, so the sheet is seen at its own height.
+            .onAppear { focused = UserDefaults.standard.object(forKey: "sheetFocus") == nil }
     }
 }
 

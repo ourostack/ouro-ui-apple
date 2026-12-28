@@ -3,7 +3,7 @@
 #
 # <folder> holds one folder for each phone, named feel-pages-<app>--<phone>, as download-artifact leaves them. One phone's
 # pages are enough. They are compared with the last ones an earlier run than this (RUN_ID) saved on this branch or on
-# main (BRANCH, MAIN), never a fork's. It blocks nothing: with no pages, or nothing to compare, it says so and ends well.
+# main (BRANCH, MAIN), never a fork's. What asks more of people than last time goes in the file GREW names, if it's set. It blocks nothing: with no pages, or nothing to compare, it says so and ends well.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 now="$(find "$1" -mindepth 1 -maxdepth 1 -type d -name 'feel-pages-*' 2>/dev/null | sort | head -1)"
@@ -32,7 +32,7 @@ else
 fi
 echo
 if [ -n "$last" ]; then set -- "$before/$last"; else set --; fi
-python3 -I "$here/feel-too-much.py" "$now" "$@"
+python3 -I "$here/feel-too-much.py" "$now" "$@" ${GREW:+--grew "$GREW"}
 cat <<ASK
 
 **Which page do people only tap through?** Three fresh readers can say, from a Mac with \`claude\` signed in and a checkout of ouro-ui-apple:

@@ -232,11 +232,16 @@ public enum FeelClear {
     ///   - lines: the words that scroll (``linesOnScreen(_:window:)``).
     ///   - row: the words that don't scroll.
     ///   - others: everything else that is drawn over the page.
-    ///   - ownLine: this item's single text line from ``linesOnScreen(_:window:)``, kept through any earlier cuts.
-    ///     Without it, a short overlap cannot establish that the row hides the item.
     ///   - colour: red, green and blue, 0 to 255, at a point of the screen; nil outside the picture.
     public static func shown(of item: CGRect, behind control: CGRect, lines: [CGRect], row: [CGRect], others: [CGRect], window: CGRect,
-                             ownLine: CGRect? = nil, colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
+                             colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
+        shown(of: item, behind: control, lines: lines, row: row, others: others, window: window, ownLine: nil, colour: colour)
+    }
+
+    /// The same reading with this item's single text line from ``linesOnScreen(_:window:)``, kept through earlier cuts.
+    /// Without `ownLine`, a short overlap cannot establish that the row hides the item.
+    public static func shown(of item: CGRect, behind control: CGRect, lines: [CGRect], row: [CGRect], others: [CGRect], window: CGRect,
+                             ownLine: CGRect?, colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
         guard covers(control, item) else { return [item] }
         let top = max(item.minY, control.minY), bottom = min(item.maxY, control.maxY)
         guard row.contains(where: { $0.minY < bottom && $0.maxY > top }) else { return [item] }

@@ -212,6 +212,7 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
     /// #507's 2026-12-27 report: a solid Saved copy row still failed at some scroll positions on both phones.
     /// These synthetic positions include less than half a line behind the Close, at either edge of the row.
     @Test func aPinnedRowsShortOverlapIsJudgedFromThePicture() {
+        let frameReading = FeelClear.shown(of:behind:lines:row:others:window:colour:)
         for width: CGFloat in [402, 375] {
             let window = CGRect(x: 0, y: 0, width: width, height: 874)
             for style in ["top", "dark", "bottom"] {
@@ -244,8 +245,7 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
                     #expect(!check(shown(row: []) { _ in paper }).passed, "a lone button is still chrome")
                     #expect(!check(shown { _ in nil }).passed, "an unreadable picture hides nothing")
                     if overlap < line.height / 2 {
-                        let other = FeelClear.shown(of: close, behind: close, lines: lines, row: [saved], others: [],
-                                                   window: window) { _ in paper }
+                        let other = frameReading(close, close, lines, [saved], [], window) { _ in paper }
                         #expect(other == [close], "a short blank overlap cannot exempt a different covered control")
                         let button = FeelElement(key: "button", type: "button", frame: line, scroll: window)
                         #expect(shown(button) { _ in paper } == [line], "an equal frame does not make a control a text line")

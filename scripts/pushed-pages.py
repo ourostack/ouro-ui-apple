@@ -30,10 +30,8 @@ BRACKET = re.compile(r"[](){}[]")
 STRING = re.compile(r'(#*)("""|")')
 RESULT = re.compile(r"\s*(?:async\s*)?(?:throws\s*)?->\s*(?:some\s+View|AnyView)\s*(?:where[^{]*)?(?=\{)")
 TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol|extension)\s+(?:\w+\s*\.\s*)*(\w+)[^{}()]*\{")
-PREVIEW = re.compile(r"#Preview\b")
+PREVIEW = re.compile(r"#Preview\b|\bstruct\s+\w+\s*:[^{]*\bPreviewProvider\b[^{]*(?=\{)")
 CONDITION = re.compile(r"\s*#(if|elseif|else|endif)\b\s*(.*?)\s*$")
-ELSEWHERE = re.compile(r"os\((?:macOS|tvOS|watchOS)\)|!\s*os\(iOS\)")
-IOS = re.compile(r"os\(iOS\)|!\s*os\((?:macOS|tvOS|watchOS)\)")
 HEADER = re.compile(r"\A\s*(?:\[[^\]]*\]\s*)?(?:\([^)]*\)|[\w,\s]+)\s+in\b")
 PUSH = re.compile(r"\.navigationDestination\s*\(|\bNavigationLink\b\s*(?=[({])")
 
@@ -142,6 +140,35 @@ def call(text, at):
     return arguments, closures, at
 
 
+def parts(when, sign):
+    """A condition split at each `sign` that is outside its brackets."""
+    out, depth, start = [], 0, 0
+    for i, c in enumerate(when):
+        depth += (c == "(") - (c == ")")
+        if depth == 0 and when.startswith(sign, i):
+            out.append(when[start:i])
+            start = i + len(sign)
+    return out + [when[start:]]
+
+
+def for_iphone(when):
+    """What an `#if` condition is on an iPhone: true, false, or None when it turns on something else."""
+    when = when.strip()
+    for sign, wins in ("||", True), ("&&", False):
+        each = parts(when, sign)
+        if len(each) > 1:
+            each = [for_iphone(part) for part in each]
+            return wins if wins in each else None if None in each else not wins
+    if when.startswith("!"):
+        inside = for_iphone(when[1:])
+        return None if inside is None else not inside
+    if when.startswith("(") and close(when, 0) == len(when):
+        return for_iphone(when[1:-1])
+    if m := re.fullmatch(r"os\(\s*(\w+)\s*\)", when):
+        return m.group(1) == "iOS"
+    return {"canImport(UIKit)": True, "canImport(AppKit)": False}.get(when)
+
+
 def on_iphone(text):
     """The source without its previews and what only another system builds, places kept."""
     out, off = [], []
@@ -149,11 +176,14 @@ def on_iphone(text):
         if m := CONDITION.fullmatch(row):
             word, when = m.groups()
             if word == "if":
-                off.append((bool(ELSEWHERE.fullmatch(when)), bool(IOS.fullmatch(when))))
+                # Whether this branch is left out, and whether an iPhone has already taken one.
+                off.append((for_iphone(when) is False, for_iphone(when) is True))
             elif off and word == "endif":
                 off.pop()
             elif off:
-                off[-1] = (off[-1][1] or bool(ELSEWHERE.fullmatch(when)), off[-1][1])
+                taken = off[-1][1]
+                here = True if word == "else" else for_iphone(when)
+                off[-1] = (taken or here is False, taken or here is True)
         out.append(" " * len(row) if any(o[0] for o in off) else row)
     text = "\n".join(out)
     while m := PREVIEW.search(text):
@@ -214,8 +244,8 @@ class App:
 
     def made(self, where, inside, name, receiver):
         """The app's functions or properties that `name` can mean, written in the type `inside` or after `receiver` and a dot."""
-        # `case .settings` and `.settings` are values, not a page of that name.
-        if receiver in ("", "case", "let", "var", "return", "in", "else"):
+        # `.settings` is a value, not a page of that name.
+        if receiver in ("", "?", "return", "in", "else"):
             return []
         all_of = self.makers.get(name, [])
         if receiver is None:
@@ -249,9 +279,13 @@ class App:
             elif receiver is None and word in ("if", "switch", "for", "while", "guard"):
                 # Its condition makes no page.
                 i = re.compile(r"[^{]*").match(text, i).end() + 1
+            elif receiver is None and word == "case":
+                # What it matches makes no page.
+                while i < len(text) and text[i] != ":":
+                    i = close(text, i) if text[i] in "([{" else i + 1
             elif receiver is None and word in HOLDERS and called:
                 arguments, closures, end = call(text, i)
-                for held in ([arguments] if word == "AnyView" else []) + [c[1] for c in closures]:
+                for held in ([arguments] if word == "AnyView" else []) + [HEADER.sub("", c[1]) for c in closures]:
                     found += self.pages(where, inside, held, seen)
                 i = self.past(text, end)
             elif makers := self.made(where, inside, word, receiver):
@@ -366,7 +400,9 @@ def selftest():
                 "  func page(for r: Route) -> some View { Page() }")
     for push in ("r in switch r { case .settings: OuroPushedPage { settings } }", "r in switch r { case .a, .settings: Calm() }",
                  "r in switch r { case .settings(let id): Calm(id) }", "r in switch r { case let .settings(id): Calm(id) }", "_ in page(1)",
-                 "_ in List { ForEach(rows) { Page($0) } }"):
+                 "_ in List { ForEach(rows) { Page($0) } }", "r in switch r { case Route.settings: Calm() }",
+                 "r in switch r { case Route.a(id: let id), Route.settings: Calm(id) }", "r in Calm(r); r.a ? .settings : .home",
+                 "_ in GeometryReader { settings in Calm(settings) }"):
         assert told(home(f".navigationDestination(for: Route.self) {{ {push} }}", settings), page, calm) == [], push
     named = home(".navigationDestination(for: Route.self, destination: { settings in Calm(settings) })", settings)
     assert told(named, page, calm) == [], "a closure's own name"
@@ -375,6 +411,13 @@ def selftest():
     push = home(".navigationDestination(isPresented: $on) { Page() }")
     assert told(push, mac) == [], "a page for the Mac"
     assert told(push, mac.replace("macOS", "iOS")) == hit, "a page for the iPhone"
+    empty = "struct Page: View { var body: some View { Text(\"\") } }\n"
+    for when, found in (("os(macOS) || os(tvOS)", 0), ("canImport(AppKit)", 0), ("os(visionOS)", 0), ("!(os(iOS) || os(visionOS))", 0),
+                        ("os(iOS) && !DEBUG", 1), ("os(macOS) || DEBUG", 1), ("DEBUG", 1), ("os(iOS) || os(visionOS)", 1)):
+        assert len(told(push, f"#if {when}\n{page}#endif\n")) == found, when
+    assert told(push, f"#if os(iOS) || os(visionOS)\n{empty}#else\n{page}#endif\n") == [], "the other systems' page"
+    assert told(push, f"#if os(macOS)\n#elseif os(iOS)\n{empty}#else\n{page}#endif\n") == [], "after the iPhone's branch"
+    assert told("struct Home_Previews: PreviewProvider {\n" + push + "}\n", page) == [], "an older preview"
     assert told("#Preview(\"One\") {\n" + push + "}\n", page) == [], "a preview"
     assert told(push, page, "struct Page: View { var body: some View { Text(\"\") } }\n") == [], "two pages of one name"
     kitchen = "enum Kitchen { " + page + "}\nenum Garden { struct Page: View { var body: some View { Text(\"\") } } }\n"

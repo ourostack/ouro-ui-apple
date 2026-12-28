@@ -4,6 +4,8 @@ public import Foundation
 /// so each of these is the app's own, over its own service. Make every one safe to run twice, and throw ``IdeasRefusal``
 /// whenever the service answers with a no, "no such idea" included. Any other error means it may not have been reached.
 ///
+/// An app whose board is on Ouro's own service needs none of this: the `OuroIdeasService` library has the store ready.
+///
 /// ```swift
 /// let store = IdeasStore(
 ///     load: { try await service.page() },

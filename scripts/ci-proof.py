@@ -292,7 +292,7 @@ def selftest():
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
                             "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/",
                             "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py"],
-         ["Sources/OuroA2UI/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
+         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
         ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAXTesting/"]),
         ("feel", ["Sources/OuroHX/", "Sources/OuroFeel/", "Sources/OuroFeelCore/", "Sources/OuroFeelRecorder/", "Examples/OuroFeelFixture/"],
          ["Sources/OuroHXTesting/", "Examples/OuroHXGallery/"]),

@@ -434,7 +434,7 @@ jobs:
           if-no-files-found: error
 
   gallery-motion:
-    name: Gallery hitch probe (main, report only)
+    name: Gallery Release build, and its hitch probe (main, probe report only)
     # MotionTests in a Release build, as people run it: a Debug SwiftUI build hitches where the shipped one does not.
     # Reported, not gated, on this hosted VM: it has no GPU, and its frame timing swings run to run. On one commit
     # (a41b0ae vs 8c02d4e's identical components), sheet, toast and stack passed in one run and failed all three tries in

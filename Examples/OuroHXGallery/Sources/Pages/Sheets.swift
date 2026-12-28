@@ -5,7 +5,49 @@ final class SheetsGalleryPage: GalleryComponentPage {
     override class var page: String { "sheet" }
     override class var title: String { "Sheets" }
     override class var aliases: [String] { ["sheets"] }
-    @MainActor override class var content: AnyView { AnyView(SheetsPage()) }
+    @MainActor override class var content: AnyView {
+        AnyView(Group { if SheetHandover.kind != nil { SheetHandover() } else { SheetsPage() } })
+    }
+}
+
+/// `-handover ours` (`.ouroSheet`) or `own` (`.ouroFoldSheet`): one sheet, open from launch, whose page counts the
+/// times it was told the sheet closed, for KeptPlaceTests. `-handoverClose 0.7` has the app close it that long after the
+/// page first appears. `-handoverLate 0.5` has each layout after the first open it that long after it appears.
+private struct SheetHandover: View {
+    static var kind: String? { UserDefaults.standard.string(forKey: "handover") }
+    private static func seconds(_ key: String) -> Double? {
+        UserDefaults.standard.object(forKey: key) == nil ? nil : UserDefaults.standard.double(forKey: key)
+    }
+    @OuroKeptState private var closes = 0
+    @OuroKeptState private var began: Date? = nil
+    @OuroKeptState private var kept = true
+    @State private var local = false
+
+    private var open: Binding<Bool> { Self.seconds("handoverLate") == nil ? $kept : $local }
+
+    var body: some View {
+        Text("Closed \(closes) times").accessibilityIdentifier("handover.closes")
+            .ouroSheet(isPresented: Self.kind == "ours" ? open : .constant(false), title: "Handover", onDismiss: { closes += 1 }) {
+                Text("In the sheet").accessibilityIdentifier("handover.inside")
+            }
+            .ouroFoldSheet(isPresented: Self.kind == "own" ? open : .constant(false), onDismiss: { closes += 1 }) {
+                VStack {
+                    Text("In the sheet").accessibilityIdentifier("handover.inside")
+                    Button("Close") { open.wrappedValue = false }
+                }
+            }
+            .task {
+                let first = began == nil, start = began ?? .now
+                began = start
+                if let late = Self.seconds("handoverLate") {
+                    if !first { try? await Task.sleep(for: .seconds(late)) }
+                    local = true
+                }
+                guard let close = Self.seconds("handoverClose") else { return }
+                try? await Task.sleep(for: .seconds(max(0, close + start.timeIntervalSinceNow)))
+                if !Task.isCancelled { open.wrappedValue = false }
+            }
+    }
 }
 
 struct SheetsPage: View {

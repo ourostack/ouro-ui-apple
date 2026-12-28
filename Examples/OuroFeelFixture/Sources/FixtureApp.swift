@@ -20,6 +20,7 @@ struct FixtureApp: App {
             case "overlay": OverlayPage()
             case "push": PushPage()
             case "search-tab": SearchTabPage()
+            case "shrinking-tabs": ShrinkingTabsPage()
             case "kitchen": KitchenPage()
             case "transition": TransitionPage()
             case "flicker": FlickerPage()
@@ -63,6 +64,7 @@ struct FixtureApp: App {
             case "stays": StaysPage()
             case "wayout": SheetWayOutPage()
             case "links": LinksPage()
+            case "opens": OpensPage()
             default: NavPage()
             }
         }

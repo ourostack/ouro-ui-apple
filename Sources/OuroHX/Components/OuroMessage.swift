@@ -26,6 +26,8 @@ public struct OuroMessagePalette: Sendable {
     public var retry: Color.Resolved
     public var jumpFill: Color.Resolved
     public var jumpLabel: Color.Resolved
+    /// Around the list while the keyboard focus is at its end.
+    public var ring: Color.Resolved
     public var surface: Color.Resolved
 
     public init(style: OuroHXStyle) {
@@ -45,6 +47,7 @@ public struct OuroMessagePalette: Sendable {
         retry = OuroInk.readable(OuroInk.r(c.primary), on: page, style)
         jumpFill = userFill
         jumpLabel = userLabel
+        ring = OuroColor.push(OuroInk.r(c.ring), against: page, to: graphic)
     }
 }
 
@@ -88,6 +91,8 @@ enum OuroMessageDelivery: Int, Sendable {
 
 /// Metrics every ``OuroMessage`` and ``OuroMessageList`` share, as data.
 public enum OuroMessageMetrics {
+    /// Where the keyboard focus goes when "Jump to latest" had it and goes, for UI tests.
+    public static let endIdentifier = "ouro.message-list.end"
     /// The widest a bubble or reply grows, as a share of the list's width.
     public static let widthFraction: CGFloat = 0.85
     /// The widest a line of a message grows, in points, so a wide window still reads in a comfortable measure.
@@ -500,6 +505,8 @@ extension OuroMessage where Footer == EmptyView {
 /// row under the messages, never over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to
 /// both sides, under the bar's whole blur, keeps its words out of the safe area, and holds the navigation title in place.
 /// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
+/// When "Jump to latest" goes while it has the keyboard focus, the focus moves to the end of the messages, and Tab goes on
+/// from there.
 /// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were.
 /// `announcement` is read to VoiceOver once, politely, when it changes to a new message from someone else (set it when
 /// a streamed reply finishes, never for history). Under Reduce Motion the jump does not animate.
@@ -519,6 +526,12 @@ public struct OuroMessageList<Content: View>: View {
     @State private var top: CGFloat = 0
     @State private var way = OuroWayToEnd()
     @State private var before: CGFloat?
+    private enum Stop { case jump, end }
+    @FocusState private var focus: Stop?
+    /// The end of the messages can take the keyboard focus. Only once "Jump to latest" had it and goes, so it's no Tab stop.
+    @State private var catches = false
+    /// "Jump to latest" stays until the focus has moved on from it.
+    @State private var handing = false
     private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -544,6 +557,18 @@ public struct OuroMessageList<Content: View>: View {
                     .padding(.leading, 16 + sides.leading)
                     .padding(.trailing, 16 + sides.trailing)
                     .padding(.bottom, 16)
+                    .overlay(alignment: .bottom) {
+                        if catches {
+                            Color.clear.frame(height: 16)
+                                .contentShape(Rectangle())
+                                .focusable()
+                                .focusEffectDisabled()
+                                .focused($focus, equals: .end)
+                                // No accessibilityElement() here: it makes an element that never says it has the focus.
+                                .accessibilityLabel(Text(label))
+                                .accessibilityIdentifier(OuroMessageMetrics.endIdentifier)
+                        }
+                    }
             }
             .ignoresSafeArea(.container, edges: .horizontal)
             .defaultScrollAnchor(.bottom)
@@ -551,7 +576,7 @@ public struct OuroMessageList<Content: View>: View {
             .scrollDismissesKeyboard(.immediately)
             .onScrollPhaseChange { _, now in
                 still = now == .idle
-                if arriving, now == .tracking || now == .interacting { arriving = false; atEnd = !short }
+                if arriving, now == .tracking || now == .interacting { arriving = false; reachEnd(!short) }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
@@ -565,7 +590,7 @@ public struct OuroMessageList<Content: View>: View {
                 if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
                     if still { spot.scrollTo(edge: .bottom) }
                 } else {
-                    atEnd = now.atEnd
+                    reachEnd(now.atEnd)
                 }
             }
             // The end moves while a scroll is on its way there: the message box grows as it sends, and the answer comes.
@@ -588,8 +613,13 @@ public struct OuroMessageList<Content: View>: View {
                 guard past, still, (try? await Task.sleep(for: .seconds(0.2))) != nil else { return }
                 spot.scrollTo(edge: .bottom)
             }
+            .overlay {
+                if focus == .end {
+                    Rectangle().strokeBorder(Color(palette.ring), lineWidth: OuroChoiceMetrics.focusRingWidth).allowsHitTesting(false)
+                }
+            }
             // A row of its own: floating, it covered the message being read.
-            if !atEnd {
+            if !atEnd || handing {
                 Button { toEnd() } label: {
                     Label(jumpLabel, systemImage: "arrow.down")
                         .font(.subheadline.weight(.medium))
@@ -599,13 +629,27 @@ public struct OuroMessageList<Content: View>: View {
                         .background(Color(palette.jumpFill), in: Capsule(style: .continuous))
                 }
                 .buttonStyle(.ouroPress)
+                .focused($focus, equals: .jump)
                 .padding(.vertical, 4)
                 .transition(.opacity)
             }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }
         .modifier(OuroTitleStays())
-        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: atEnd)
+        .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: !atEnd || handing)
+        .task(id: handing) {
+            // An app that moves the focus as it sends a message goes first: its move takes a moment to show here.
+            guard handing, (try? await Task.sleep(for: .seconds(0.03))) != nil, focus == .jump else { return }
+            focus = .end
+            // If the focus never moves, let the button go all the same.
+            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+            handing = false
+            if focus != .end { catches = false }
+        }
+        .onChange(of: focus) { _, now in
+            if now != .jump { handing = false }
+            if now == nil { catches = false }
+        }
         .onChange(of: sent) { _, now in if now != nil { toEnd() } }
         .onChange(of: announcement) { _, text in
             if let text { OuroAnnounce.post(text, priority: .default) }
@@ -628,9 +672,15 @@ public struct OuroMessageList<Content: View>: View {
         }
     }
 
+    /// "Jump to latest" goes at the end. If it has the keyboard focus, hand that to the end of the messages first.
+    private func reachEnd(_ reached: Bool) {
+        if reached, !atEnd, focus == .jump { catches = true; handing = true }
+        atEnd = reached
+    }
+
     private func toEnd() {
         arriving = true
-        atEnd = true
+        reachEnd(true)
         way = OuroWayToEnd()
         scrollToEnd()
     }

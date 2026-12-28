@@ -172,7 +172,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
         .frame(minHeight: onPress == nil ? nil : OuroItemMetrics.pressableMinimumHeight)
         .overlay {
             if variant == .outline {
-                shape.strokeBorder(Color(palette.line), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast))
+                shape.strokeBorder(Color(palette.line), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
         }
         .accessibilityElement(children: .contain)
@@ -374,7 +374,7 @@ public struct OuroItemGroup<Content: View>: View {
         }
         .padding(.horizontal, variant == .outline ? OuroItemMetrics.outlineInset : 0)
         .overlay {
-            if variant == .outline { shape.strokeBorder(Color(palette.line), lineWidth: width) }
+            if variant == .outline { shape.strokeBorder(Color(palette.line), lineWidth: width).allowsHitTesting(false) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label ?? ""))

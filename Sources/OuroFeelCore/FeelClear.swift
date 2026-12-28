@@ -330,32 +330,86 @@ public enum FeelClear {
         return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
     }
 
-    /// The items under a bar that runs across their own page and not across the window (one page of an open iPhone Duo), by
-    /// their place in `content`, and how far each must move to come out: up is negative. No frame says how far a page goes,
-    /// or whether it has room at its end, so the page is pulled to see.
-    public static func underPageBars(_ content: [FeelElement], chrome: [FeelChrome], window: CGRect) -> [Int: CGFloat] {
-        let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
-        let room = besideTheClock(pieces, window)
-        var under: [Int: CGFloat] = [:]
-        for (index, item) in content.enumerated() {
-            guard let item = showing(item, window), let scroll = item.scroll else { continue }
-            for piece in pieces {
-                guard let area = covered(item.frame, by: piece, window), !spans(piece, with: pieces, room), !behindBar(area, pieces, room),
-                      isPageBar(piece, over: area, of: item, pieces, room) else { continue }
-                let move = piece.frame.midY > scroll.midY ? piece.frame.minY - item.frame.maxY : piece.frame.maxY - item.frame.minY
-                if abs(move) > abs(under[index] ?? 0) { under[index] = move }
-            }
-        }
-        return under
+    /// What a bar that runs across its own page, and not across the window (one page of an open iPhone Duo), hides of an item.
+    public struct Hidden: Equatable, Sendable {
+        /// The item's place in the content.
+        public let item: Int
+        public let area: CGRect
+        /// How far the page must go to bring it out: up is negative.
+        public let move: CGFloat
     }
 
-    /// Whether an item under a bar of its page is out in the open once the page has moved it by `move`.
-    public static func isClear(_ item: FeelElement, movedBy move: CGFloat, chrome: [FeelChrome], window: CGRect) -> Bool {
-        guard abs(move) > tolerance, var part = showing(item, window) else { return false }
-        part.frame = part.frame.offsetBy(dx: 0, dy: move)
-        guard let now = showing(part, window) else { return false }
-        return !chrome.contains { covered(now.frame, by: $0, window) != nil }
+    /// Everything a page's own bars hide. No frame says how far a page goes, or whether it has room at its end, so the page is
+    /// pulled to see.
+    public static func underPageBars(_ content: [FeelElement], chrome: [FeelChrome], window: CGRect) -> [Hidden] {
+        let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
+        let room = besideTheClock(pieces, window)
+        return content.enumerated().flatMap { index, item -> [Hidden] in
+            guard let item = showing(item, window), let scroll = item.scroll else { return [] }
+            return pieces.compactMap { piece in
+                guard let area = covered(item.frame, by: piece, window), !spans(piece, with: pieces, room), !behindBar(area, pieces, room),
+                      isPageBar(piece, over: area, of: item, pieces, room) else { return nil }
+                return Hidden(item: index, area: area, move: piece.frame.midY > scroll.midY ? piece.frame.minY - area.maxY : piece.frame.maxY - area.minY)
+            }
+        }
     }
+
+    /// Whether what a bar hid is out in the open once it has moved by `move`, against the scroll view and the chrome as they
+    /// are by then: a sheet can grow when it is pulled.
+    public static func isClear(_ area: CGRect, movedBy move: CGFloat, in scroll: CGRect, chrome: [FeelChrome], window: CGRect) -> Bool {
+        let now = area.offsetBy(dx: 0, dy: move)
+        return abs(move) > tolerance && scroll.insetBy(dx: -tolerance, dy: -tolerance).contains(now) && FeelCover.visible(now, in: window)
+            && !chrome.contains { covered(now, by: $0, window) != nil }
+    }
+
+    /// How far a page has gone since `before`, after a pull up or down: what most of the items there is one of, before and
+    /// after, agree on. A header that stays put doesn't count, and neither does one that went the other way: that is one row
+    /// that left and another like it that came. Zero when nothing went; nil when no item can be found again.
+    public static func moved(from before: [FeelElement], to after: [FeelElement], up: Bool) -> CGFloat? {
+        let was = alone(before), now = alone(after)
+        let moves = was.compactMap { key, frame in now[key].map { $0.minY - frame.minY } }
+        guard !moves.isEmpty else { return nil }
+        var agreed: [Int: [CGFloat]] = [:]
+        for move in moves where abs(move) > 1 && (up ? move < overshoot : move > -overshoot) { agreed[Int(move.rounded()), default: []].append(move) }
+        return agreed.max { ($0.value.count, -abs($0.key)) < ($1.value.count, -abs($1.key)) }?.value.first ?? 0
+    }
+
+    /// How far past where it was a page can land when it is put back.
+    static let overshoot: CGFloat = 20
+
+    /// The scroll view in `after` that holds the page `before` was read from: the one still in its place, or, once a sheet has
+    /// grown, the one that shares the most items with it. An item counts only where there is one of it, before and after: a
+    /// list of fifteen rows that each say "Online" is not the page whose one row says it.
+    public static func page(of before: [FeelElement], in after: [FeelElement]) -> CGRect? {
+        let was = Set(alone(before).keys), old = before.first?.scroll
+        var pages: [CGRect: [FeelElement]] = [:]
+        for item in after { if let scroll = item.scroll { pages[scroll, default: []].append(item) } }
+        let shared = pages.mapValues { was.intersection(alone($0).keys).count }.filter { $0.value > 0 }
+        if let old, shared[old] != nil { return old }
+        return shared.max { ($0.value, $0.key.height) < ($1.value, $1.key.height) }?.key
+    }
+
+    private static func alone(_ items: [FeelElement]) -> [String: CGRect] {
+        Dictionary(grouping: items, by: \.key).compactMapValues { $0.count == 1 ? $0[0].frame : nil }
+    }
+
+    /// Where to start a drag of `distance` down the side of a page: off the chrome and off every control when it can, as near
+    /// the middle as it can. On a page that doesn't scroll a control takes a finger lifted on it, or a little outside it, as a
+    /// press, so from a control the drag has to end ``pressReach`` away from it. Nil when there is no such place.
+    public static func dragStart(in scroll: CGRect, x: CGFloat, by distance: CGFloat, controls: [CGRect], chrome: [CGRect]) -> CGFloat? {
+        let page = scroll.insetBy(dx: 0, dy: 24)
+        guard page.height > 0 else { return nil }
+        func from(_ y: CGFloat) -> [CGRect] { controls.filter { $0.contains(CGPoint(x: x, y: y)) } }
+        return stride(from: page.minY, through: page.maxY, by: 8).filter { y in
+            page.contains(CGPoint(x: x, y: y + distance)) && !chrome.contains { $0.contains(CGPoint(x: x, y: y)) }
+                && from(y).allSatisfy { y + distance <= $0.minY - pressReach || y + distance >= $0.maxY + pressReach }
+        }.min {
+            (from($0).isEmpty ? 0 : 1, abs($0 + distance / 2 - page.midY)) < (from($1).isEmpty ? 0 : 1, abs($1 + distance / 2 - page.midY))
+        }
+    }
+
+    /// How far outside a control a finger can be lifted and still press it.
+    public static let pressReach: CGFloat = 80
 
     static func isPageBar(_ piece: FeelChrome, over area: CGRect, of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect) -> Bool {
         guard let page = page(of: item, pieces, room) else { return false }

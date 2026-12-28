@@ -21,13 +21,20 @@ struct FoldPages: View {
 
     private func page(_ name: String, button: String) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            Group {
                 if kind == "short" {
-                    Text("\(name) row 0")
-                    Spacer()
-                    Text("\(name) row 1").frame(minHeight: 24)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(name) row 0")
+                        Spacer()
+                        Text("\(name) row 1").frame(minHeight: 24)
+                    }
                 } else {
-                    ForEach(0..<40, id: \.self) { Text("\(name) row \($0)").frame(minHeight: 24) }
+                    // Rows come and go as it scrolls, and many say the same, as a list of Macs or people does.
+                    LazyVStack(alignment: .leading, spacing: 8) {
+                        ForEach(0..<40, id: \.self) { row in
+                            HStack { Text("\(name) row \(row)"); Text(row % 20 == 0 ? "Offline" : "Online") }.frame(minHeight: 24)
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

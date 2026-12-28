@@ -27,10 +27,10 @@ public struct FeelChrome: Codable, Equatable, Sendable {
         self.frame = frame
     }
 
-    /// Whether it runs across the window (over ``FeelClear/across`` of its width). Content scrolls away under such a
-    /// bar and comes out the other side; beside a column, a rail or a button, a row stays covered at that spot
-    /// wherever the page is scrolled, or needs moving to be read.
-    func spans(_ window: CGRect) -> Bool { frame.width >= window.width * FeelClear.across }
+    /// Whether it runs across the page (over ``FeelClear/across`` of its width): the window, or one page of an open iPhone
+    /// Duo. Content scrolls away under such a bar and comes out the other side; beside a column, a rail or a button, a row
+    /// stays covered at that spot wherever the page is scrolled, or needs moving to be read.
+    func spans(_ page: CGRect) -> Bool { FeelClear.runs(frame, across: page) }
 }
 
 /// The colours down the screen beside a column or a rail, between it and the screen's edge: one sample a point, top down.
@@ -99,8 +99,8 @@ public enum FeelClear {
     /// Text this short is not words anyone can read. Apps put a value for their tests in text 1 pt tall at the top of the
     /// screen; 44 of those in one reader read as content under the clock (anyhoo run 51320886122).
     public static let unreadable: CGFloat = 3
-    /// The share of the width from which chrome is a bar that content may scroll under: the window's width, less the
-    /// clock's column where the clock is at the side.
+    /// The share of the width from which chrome is a bar that content may scroll under: the width of the window or of the
+    /// scroll view beneath, less the clock's column where the clock is at the side.
     public static let across: CGFloat = 0.8
 
     /// - Parameters:
@@ -123,12 +123,14 @@ public enum FeelClear {
         let room = besideTheClock(pieces, window)
         var findings: [FeelFinding] = []
         for piece in pieces {
-            let isAcross = spans(piece, with: pieces, room)
             for item in shown {
                 guard let area = covered(item.frame, by: piece, window) else { continue }
-                // A list may pass under a bar that runs across the window; nothing else may be under one.
+                // A list may pass under a bar that runs across its page; nothing else may be under one.
                 // On a Mac that bar is the toolbar, with the window's controls in its corner.
-                if item.scroll != nil, isAcross || behindBar(area, pieces, room) { continue }
+                // A scroll view less than twice the bar's height has too little room beside the bar for its content to come out.
+                if let scroll = item.scroll,
+                   ([room] + (scroll.height >= 2 * piece.frame.height ? [room.intersection(scroll)] : []))
+                       .contains(where: { spans(piece, with: pieces, $0) || behindBar(area, pieces, $0) }) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
                     + "\(size(area)) pt in \(pose)"))
             }
@@ -301,11 +303,16 @@ public enum FeelClear {
             : CGRect(x: clock.maxX, y: window.minY, width: window.maxX - clock.maxX, height: window.height)
     }
 
-    /// Whether the piece runs across the window, alone or as one of a row of floating controls that together do, such as
+    /// Whether what shows of a frame over the page is nearly as wide as the page.
+    static func runs(_ frame: CGRect, across page: CGRect) -> Bool {
+        page.width > 0 && min(frame.maxX, page.maxX) - max(frame.minX, page.minX) >= page.width * across
+    }
+
+    /// Whether the piece runs across the page, alone or as one of a row of floating controls that together do, such as
     /// a search field with its Close beside it. A lone button, or two at opposite edges, is no bar. A clock and battery in a
     /// row at the top are, however narrow: what scrolls passes under them and comes out, as under an iPhone's.
-    static func spans(_ piece: FeelChrome, with pieces: [FeelChrome], _ window: CGRect) -> Bool {
-        if piece.spans(window) { return true }
+    static func spans(_ piece: FeelChrome, with pieces: [FeelChrome], _ page: CGRect) -> Bool {
+        if piece.spans(page) { return true }
         if piece.kind == .status, piece.key != FeelChrome.windowControls, piece.frame.width > piece.frame.height { return true }
         guard piece.kind == .floating else { return false }
         var row = piece.frame
@@ -313,7 +320,7 @@ public enum FeelClear {
         while let next = others.firstIndex(where: { $0.frame.minX <= row.maxX + gap && $0.frame.maxX >= row.minX - gap }) {
             row = row.union(others.remove(at: next).frame)
         }
-        return row.width >= window.width * across
+        return runs(row, across: page)
     }
 
     /// What of `frame` the piece hides; nil when nothing is. Where the clock is a column at the side, so is the space above
@@ -330,9 +337,9 @@ public enum FeelClear {
         return !overlap.isNull && overlap.width > tolerance && overlap.height > tolerance
     }
 
-    /// Whether a bar that runs across the window lies over all of `area`.
-    static func behindBar(_ area: CGRect, _ pieces: [FeelChrome], _ window: CGRect) -> Bool {
-        pieces.contains { $0.kind == .bar && $0.spans(window) && $0.frame.insetBy(dx: -tolerance, dy: -tolerance).contains(area) }
+    /// Whether a bar that runs across the page lies over all of `area`.
+    static func behindBar(_ area: CGRect, _ pieces: [FeelChrome], _ page: CGRect) -> Bool {
+        pieces.contains { $0.kind == .bar && $0.spans(page) && $0.frame.insetBy(dx: -tolerance, dy: -tolerance).contains(area) }
     }
 
     static func name(_ piece: FeelChrome) -> String {

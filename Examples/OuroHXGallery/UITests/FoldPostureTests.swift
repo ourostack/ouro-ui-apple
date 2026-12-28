@@ -104,6 +104,26 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
     }
 
+    /// Ouro Feel judges each page of an open Duo as a page: its rows may scroll out from under its own button, words that
+    /// never move may not lie under one, and a white clock on the white inner screen is too faint (#486).
+    func testFeelJudgesEachPageOfTheOpenDuo() throws {
+        for pose in [OuroDuoHinge.Posture.open, .partiallyOpen] {
+            try hinge.set(pose)
+            for kind in ["plain", "stuck", "faint"] {
+                let app = launch("colors", ["-foldPages", kind]), feel = OuroFeel(app), name = "\(pose.rawValue), \(kind)"
+                try hinge.shot("pages-\(pose.rawValue)-\(kind)")
+                let clear = feel.record(feel.clearOfChrome(), name: "\(name) chrome")
+                let clock = feel.record(feel.clockStaysReadable(swipes: 1), name: "\(name) clock")
+                XCTAssertEqual(clear.passed, kind != "stuck", "\(name): \(clear.text)")
+                XCTAssertEqual(clear.detections.filter { $0.what.contains("words that never move") }.count, kind == "stuck" ? 2 : 0, "\(name): \(clear.text)")
+                XCTAssertEqual(clock.passed, kind != "faint", "\(name): \(clock.text)")
+                XCTAssertEqual(clock.detections.isEmpty, kind != "faint", "\(name), a clock that wasn't read proves nothing: \(clock.text)")
+                app.terminate()
+            }
+        }
+        try hinge.set(.open)
+    }
+
     // Reads Ouro Feel's internals, which a Release build (the hitch probe's) doesn't open to tests.
     #if DEBUG
     /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, held wide and held tall, and the

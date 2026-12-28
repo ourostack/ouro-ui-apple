@@ -183,6 +183,10 @@ jobs:
         run: python3 -I scripts/two-phones.py --selftest
       - name: A shape no test checks is listed
         run: python3 -I scripts/feel-shapes.py --selftest
+      - name: An app whose notifications no test taps is told
+        run: python3 -I scripts/feel-notifications.py --selftest
+      - name: The helper that sends a test's notifications passes its own test
+        run: python3 -I scripts/simulator-push.py --selftest
       - name: A pushed page that can freeze as it opens is named, and ours can't
         run: python3 -I scripts/pushed-pages.py --selftest && python3 -I scripts/pushed-pages.py Examples && python3 -I scripts/pushed-pages.py Sources
       - name: The simulator script passes its own test, as an iPhone shard and as an iPad shard
@@ -1076,6 +1080,7 @@ jobs:
             only="$(python3 -I scripts/ui-shards.py feel args "$SHARD")"
           fi
           echo "Shard $SHARD runs:"; echo "$only"
+          python3 -I scripts/simulator-push.py > .build/feel-fixture-push.log 2>&1 &
           status=0
           # shellcheck disable=SC2086
           sh scripts/ci-quiet-watch.sh 600 .build/feel-fixture.log xcodebuild test-without-building -xctestrun "$XCTESTRUN" \

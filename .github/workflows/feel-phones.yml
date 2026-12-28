@@ -122,6 +122,11 @@ jobs:
         if: env.BUILD_HERE == '1'
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
+      - &notifications
+        name: Notifications no test taps
+        if: env.BUILD_HERE == '1'
+        continue-on-error: true
+        run: if [ -f tooling/scripts/feel-notifications.py ]; then python3 -I tooling/scripts/feel-notifications.py app >> "$GITHUB_STEP_SUMMARY"; fi
       # For the job that publishes this build's commit (.github/actions/tested-packages), so TestFlight gets these versions.
       - &versions
         name: The package versions tested
@@ -176,6 +181,7 @@ jobs:
       # Before the simulator starts: a build beside a first boot took three to six times as long (#524).
       - *build
       - *shapes
+      - *notifications
       - *versions
       - *packages
       - name: A simulator of this phone, booting while the build downloads
@@ -244,6 +250,8 @@ jobs:
           if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
           set -- -xctestrun "$xctestrun"
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
+          # Sends the notifications a test asks for (`feel.notificationOpens`, #664), which the test can't do from the simulator.
+          if [ -f tooling/scripts/simulator-push.py ]; then python3 -I tooling/scripts/simulator-push.py > "$out/simulator-push.log" 2>&1 & fi
           # At its own limit this step would stop with no fresh runner asked for (#558). So the tests stop 3 minutes before.
           stop="$(($(date +%s) + ${FEEL_SECONDS:-2220}))"
           left() { echo $((stop - $(date +%s))); }

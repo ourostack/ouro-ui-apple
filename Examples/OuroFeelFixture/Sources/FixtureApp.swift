@@ -9,11 +9,12 @@ import UIKit.UIGestureRecognizerSubclass
 struct FixtureApp: App {
     init() {
         OuroFeelRecorder.installIfRequested()
+        Tapped.start()
     }
 
     var body: some Scene {
         WindowGroup {
-            switch UserDefaults.standard.string(forKey: "page") ?? "nav" {
+            switch UserDefaults.standard.string(forKey: "page") ?? (Tapped.isRemembered ? "tapped" : "nav") {
             case "window": WindowPage()
             case "taps": TapsPage()
             case "motion": MotionPage()
@@ -70,6 +71,7 @@ struct FixtureApp: App {
             case "brief-springs": BriefJumpPage(springs: true)
             case "links": LinksPage()
             case "opens": OpensPage()
+            case "tapped": TappedPage()
             default: NavPage()
             }
         }

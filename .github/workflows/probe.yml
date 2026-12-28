@@ -1,0 +1,59 @@
+name: "Probe: glass buttons with and without the tint, and toasts (#647)"
+on:
+  push:
+    branches: [probe/glass-fix-647]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Glass on ${{ matrix.device }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [iPad, iPhone]
+    env:
+      OURO_SIM_FAMILY: ${{ matrix.device }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: python3 -I scripts/ci-simulator.py start glass-probe
+      - run: scripts/install-xcodegen.sh
+      - name: Build with the fix, then without it
+        run: |
+          set -o pipefail
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          build() {
+            xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery \
+              -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
+              -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO 2>&1 | tail -20
+          }
+          build && cp -R .build/gallery/Build/Products .build/fixed
+          git checkout ac356d2b5a6401612eaf6d6a6081edec7c587d85~1 -- Sources/OuroHX/Components/OuroButton.swift
+          build && cp -R .build/gallery/Build/Products .build/today
+      - timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait glass-probe 240 --no-first-boot-jobs
+      - name: The test fails today and passes with the fix
+        run: |
+          run() {
+            local status=0
+            xcodebuild test-without-building -xctestrun .build/$1/*.xctestrun -destination "id=$UDID" -resultBundlePath .build/$1-$2.xcresult \
+              -only-testing:OuroHXGalleryUITests/$2 > .build/$1-$2.log 2>&1 || status=$?
+            echo "== $1 $2 exit $status"
+            grep -E "\[ouro-hx\]|\[toast\]|error:|Test Case" .build/$1-$2.log | cut -c1-400
+            return $status
+          }
+          bad=0
+          run today BusyButtonTests && { echo "::error::The test passes without the fix"; bad=1; }
+          run fixed BusyButtonTests || bad=1
+          run fixed ToastProbeTests || bad=1
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glass-${{ matrix.device }}
+          path: |
+            .build/*.log
+            .build/*.xcresult
+          retention-days: 14

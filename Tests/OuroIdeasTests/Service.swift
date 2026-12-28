@@ -12,7 +12,7 @@ actor Service {
     /// The next idea arrives, and the phone never hears so.
     var losesReply = false
     private(set) var sent: [IdeasDraft] = []
-    private(set) var seen: [String] = []
+    private(set) var seen: [IdeasSeen] = []
     private(set) var calls = 0
 
     init(_ page: IdeasPage) { self.page = page }
@@ -76,7 +76,7 @@ actor Service {
         }
     }
     func report(_ id: String) throws { try answer { page.others.removeAll { $0.id == id } } }
-    func see(_ ids: [String]) throws { try answer { seen += ids } }
+    func see(_ ideas: [IdeasSeen]) throws { try answer { seen += ideas } }
 
     nonisolated var store: IdeasStore {
         IdeasStore(

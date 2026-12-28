@@ -69,6 +69,7 @@ struct FixtureApp: App {
             case "interruption": InterruptionPage()
             case "brief": BriefJumpPage()
             case "brief-springs": BriefJumpPage(springs: true)
+            case "brief-covers": BriefJumpPage(covers: true)
             case "links": LinksPage()
             case "opens": OpensPage()
             case "tapped": TappedPage()

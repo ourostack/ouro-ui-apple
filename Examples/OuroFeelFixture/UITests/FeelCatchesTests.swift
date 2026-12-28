@@ -1316,7 +1316,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
     func testNothingJumpsAndComesBack() {
-        for page in ["brief", "brief-springs"] {
+        for page in ["brief", "brief-springs", "brief-covers"] {
             both(page) { app, feel in
                 let send = app.buttons["brief.send"]
                 XCTAssertTrue(send.waitForExistence(timeout: 30))

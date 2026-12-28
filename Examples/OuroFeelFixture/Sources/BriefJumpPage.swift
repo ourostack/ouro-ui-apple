@@ -5,15 +5,20 @@ import SwiftUI
 ///
 /// `springs` animates it and takes the row away before it has come to rest, so nothing under it is ever seen at its own size
 /// out of place.
+///
+/// `covers` slides a page over it as it goes through, which takes everything under it from VoiceOver at once (Poopalz's loo).
 struct BriefJumpPage: View {
     var springs = false
+    var covers = false
     @State private var sending = false
+    @State private var covered = false
 
     var body: some View {
         VStack(spacing: 24) {
             Text("Pick one").font(.title)
             Button("Send") {
                 withAnimation(springs ? .smooth(duration: 0.5) : nil) { sending = true }
+                if covers { withAnimation(.smooth(duration: 0.5).delay(0.3)) { covered = true } }
                 Task {
                     try? await Task.sleep(for: .seconds(springs ? 0.25 : 0.6))
                     withAnimation(springs ? .smooth(duration: 0.5) : nil) { sending = false }
@@ -27,5 +32,12 @@ struct BriefJumpPage: View {
         }
         .padding()
         .overlay(alignment: .bottom) { if !bug, sending { Text("On its way").padding() } }
+        .overlay {
+            if covered {
+                Text("Dropped").frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
+                    .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+                    .transition(.move(edge: .bottom))
+            }
+        }
     }
 }

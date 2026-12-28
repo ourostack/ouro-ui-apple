@@ -567,11 +567,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-wait-for-build.sh "${{ steps.key.outputs.prefix }}" "Gallery build for testing"
-      - uses: actions/download-artifact@v4
+      - id: download
+        uses: actions/download-artifact@v4
         if: env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: .build
+      - name: Requeue a failed build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The gallery build artifact could not be downloaded"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -579,7 +584,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          sh scripts/ci-unpack-build.sh .build/gallery-products.tar .build/gallery/Build "${{ steps.artifact.outputs.name }}"
+          if ! sh scripts/ci-unpack-build.sh .build/gallery-products.tar .build/gallery/Build "${{ steps.artifact.outputs.name }}"; then
+            sh scripts/ci-broken-runner.sh "The gallery build artifact could not be unpacked after downloading it again"
+            exit $?
+          fi
           set -- .build/gallery/Build/Products/*.xctestrun
           xctestrun="$1"; test -f "$xctestrun"
           echo "XCTESTRUN=$PWD/$xctestrun" >> "$GITHUB_ENV"
@@ -716,7 +724,7 @@ jobs:
     needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
-    # the sheet, item and card in a book and a tabletop (Folding.md). Only xcode-27 has the iPhone Duo (iOS 27.1
+    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu. Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     if: needs.paths.outputs.duo == 'true'
@@ -725,7 +733,7 @@ jobs:
       name: Gallery
       project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
       scheme: OuroHXGallery
-      only-testing: OuroHXGalleryUITests/FoldPostureTests
+      only-testing: OuroHXGalleryUITests/FoldPostureTests OuroHXGalleryUITests/FeelMenuTests
       prepare: |
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.
@@ -1020,11 +1028,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-wait-for-build.sh "${{ steps.key.outputs.prefix }}" "Ouro Feel fixture build for testing"
-      - uses: actions/download-artifact@v4
+      - id: download
+        uses: actions/download-artifact@v4
         if: env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: .build
+      - name: Requeue a failed build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The Ouro Feel build artifact could not be downloaded"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -1032,7 +1045,10 @@ jobs:
         run: |
           set -eu
           mkdir -p .build/feel-reports
-          sh scripts/ci-unpack-build.sh .build/feel-products.tar .build/feel-fixture/Build "${{ steps.artifact.outputs.name }}"
+          if ! sh scripts/ci-unpack-build.sh .build/feel-products.tar .build/feel-fixture/Build "${{ steps.artifact.outputs.name }}"; then
+            sh scripts/ci-broken-runner.sh "The Ouro Feel build artifact could not be unpacked after downloading it again"
+            exit $?
+          fi
           set -- .build/feel-fixture/Build/Products/*.xctestrun
           xctestrun="$1"; test -f "$xctestrun"
           echo "XCTESTRUN=$PWD/$xctestrun" >> "$GITHUB_ENV"

@@ -94,4 +94,14 @@ check("the token goes to the API and never follows a redirect to another host",
       api.has_header("Authorization") and not moved.has_header("Authorization")
       and not cp.request("https://github.com/x").has_header("Authorization"))
 
+for typed in ("Meets core [v1.9.0](https://github.com/x): the tokens", "the tokens from ouro-ui-core v0.14.0 and the pieces",
+              "The tokens are [ouro-ui-core](https://github.com/x) v0.14.0's", 'Text("Dark · ouro-ui-core v0.14.0")',
+              "the script is core v1.15.2's release asset", "Core (v0.14.0) has no high-contrast tokens", "`ouro-ui-core` v1.2.3",
+              "The tokens are core's v1.2.3", "The radius tokens are new in core v1.9.0", "Meets core 1.17.14", "core at v1.17.14",
+              "core tag v1.17.14", "Meets [core](https://github.com/ourostack/ouro-ui-core/releases/tag/v1.17.14)", "/// ported from ouro-ui-core\n/// v0.19.0"):
+    check(f"a typed core version is found: {typed!r}", len(cp.typed_core_versions(typed)) == 1)
+for lasting in ("/// before core v1.9.0 added `controlRadius`", "since\n/// core v1.9.0", "Core has no high-contrast tokens. OuroHX v1.2.3 does",
+                "Meets the ouro-ui-core release that [core-provenance.json](core-provenance.json) names as `coreTag`"):
+    check(f"a sentence that stays true after a bump passes: {lasting!r}", cp.typed_core_versions(lasting) == [])
+
 sys.exit(1 if failures else 0)

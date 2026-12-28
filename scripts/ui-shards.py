@@ -51,7 +51,8 @@ SUITES = {
         "tests_dir": "Examples/OuroHXGallery/UITests",
         "target": "OuroHXGalleryUITests",
         # MotionTests: the main-only hitch probe. FoldPostureTests: needs an iPhone Duo and Device Hub, which Xcode 26 lacks.
-        "skipped_classes": {"MotionTests", "FoldPostureTests"},
+        # FeelMenuTests: needs an iPhone Duo folded shut.
+        "skipped_classes": {"MotionTests", "FoldPostureTests", "FeelMenuTests"},
         # The audit's pages are its page claims, one file each (`override class var page: String { "toasts" }`), filtered
         # by OURO_AUDIT_PAGES; the gallery's own pages in `app_dir` must be the same set.
         "audit": {"test": "ComponentClaimTests/testEveryComponentPagePassesTheAccessibilityAudit",

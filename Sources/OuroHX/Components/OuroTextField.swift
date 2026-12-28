@@ -139,6 +139,8 @@ public struct OuroTextField: View {
     var multiline = false
     /// Offers the keyboard with numbers and a minus sign, for an agent-composed `TextField` whose `type` is `number`.
     var number = false
+    /// Large, spaced digits with the number pad and one-time-code autofill, for ``OuroOtpField``.
+    var code = false
     @State private var revealed = false
     @FocusState private var focused: Bool
     @Environment(\.ouroTheme) private var theme
@@ -299,10 +301,11 @@ public struct OuroTextField: View {
             }
         }
         .textFieldStyle(.plain)
+        .codeDigits(code)
         .foregroundStyle(Color(palette.text))
         .focused($focused)
         .ouroKeepsFocus($focused, "OuroTextField.\(label)")
-        .literalInput(type, number: number)
+        .literalInput(type, number: number, code: code)
         .submitLabel(type == .search ? .search : .done)
         .onSubmit { onSubmit?() }
         .accessibilityLabel(Text(required ? "\(label), required" : label))
@@ -320,21 +323,37 @@ extension OuroTextField {
         field.number = number
         return field
     }
+
+    func oneTimeCode() -> OuroTextField {
+        var field = self
+        field.code = true
+        return field
+    }
 }
 
 private extension View {
+    @ViewBuilder func codeDigits(_ code: Bool) -> some View {
+        if code {
+            font(.system(.title, design: .rounded, weight: .semibold).monospacedDigit())
+                .kerning(6)
+                .multilineTextAlignment(.center)
+        } else {
+            self
+        }
+    }
+
     /// The type's keyboard and autofill, and no capitalisation or autocorrection for what must be typed exactly.
-    @ViewBuilder func literalInput(_ type: OuroTextFieldType, number: Bool) -> some View {
-        let literal = OuroTextFieldMetrics.isLiteral(type)
+    @ViewBuilder func literalInput(_ type: OuroTextFieldType, number: Bool, code: Bool) -> some View {
+        let literal = code || OuroTextFieldMetrics.isLiteral(type)
         #if os(iOS) || os(visionOS)
         self
-            .keyboardType(number ? .numbersAndPunctuation : OuroTextFieldMetrics.keyboard(type))
-            .textContentType(OuroTextFieldMetrics.contentType(type).map(\.uiKit))
+            .keyboardType(code ? .numberPad : number ? .numbersAndPunctuation : OuroTextFieldMetrics.keyboard(type))
+            .textContentType(code ? .oneTimeCode : OuroTextFieldMetrics.contentType(type).map(\.uiKit))
             .textInputAutocapitalization(literal ? .never : nil)
             .autocorrectionDisabled(literal)
         #else
         self
-            .textContentType(OuroTextFieldMetrics.contentType(type).map(\.appKit))
+            .textContentType(code ? .oneTimeCode : OuroTextFieldMetrics.contentType(type).map(\.appKit))
             .autocorrectionDisabled(literal)
         #endif
     }

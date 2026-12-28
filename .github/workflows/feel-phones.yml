@@ -110,6 +110,11 @@ jobs:
         if: env.BUILD_HERE == '1'
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
+      - &notifications
+        name: Notifications no test taps
+        if: env.BUILD_HERE == '1'
+        continue-on-error: true
+        run: if [ -f tooling/scripts/feel-notifications.py ]; then python3 -I tooling/scripts/feel-notifications.py app >> "$GITHUB_STEP_SUMMARY"; fi
       # For the job that publishes this build's commit (.github/actions/tested-packages), so TestFlight gets these versions.
       - &versions
         name: The package versions tested
@@ -163,6 +168,7 @@ jobs:
       # Before the simulator starts: a build beside a first boot took three to six times as long (#524).
       - *build
       - *shapes
+      - *notifications
       - *versions
       - *packages
       - name: A simulator of this phone, booting while the build downloads

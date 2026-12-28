@@ -213,6 +213,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
 | a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
 | a page stays until you close it | Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it. | `feel.staysOpen(afterPicking:with:for:)` |
+| a tapped notification opens what it is about | Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open. | `feel.notificationOpens(in:payload:landing:)` |
 
 ### The way back
 
@@ -474,6 +475,31 @@ An alert or a dialog ends with a choice, and a full-screen cover may be a step n
 them is judged. It reads English names only, and doesn't press the button: `feel.wayBack` does.
 
 From Poopalz's send sheet, 2026-12-25. The fixture's `wayout` page shows neither in its bug build (`testASheetShowsAWayOut`).
+
+### A tapped notification opens what it is about
+
+Proves: the banner of a real notification, tapped with the app closed and again with it in the background, opens the app, which is
+still in front five seconds later with what the notification was about on screen.
+
+```swift
+// First have the test do what makes the app ask to send notifications. The check presses Allow.
+feel.expect(feel.notificationOpens(in: "bot.ouro.housesitter", payload: ["kind": "answer"], landing: app.textFields["Message"]))
+```
+
+`payload:` is what the app reads from its own notifications; the banner's words are the check's. `landing:` names something only on
+the screen it opens. iOS starts a closed app with none of the test's launch arguments, so it must be there without them.
+
+**Run it on iOS 27,** as the iPhone Duo jobs do. A delegate method written as `async` answers UIKit off the main thread, and iOS 27 then
+closes the app ([cause and fix](https://9io.ai/blog/ios-27-notification-tap-crash)). iOS 26 keeps it open, so a pass there says so. Write
+`userNotificationCenter(_:didReceive:withCompletionHandler:)` and call its handler on the main thread. `feel-phones.yml` warns an app that
+handles notifications and never runs this check, and names each `async` method (`scripts/feel-notifications.py`).
+
+It needs a simulator, and sends with `simctl push`, so it says nothing about whether a real push arrives; the
+[two-phone walk](../../README.md) does that. On the Lock Screen and in Notification Center, taps opened no app on an iOS 27.2
+simulator (the same write-up), so only banners are checked.
+
+From Housesitter, 2026-12-27, which closed when a tester tapped its notification. The fixture's `tapped` page loses the message or stops
+in its bug builds (`testATappedNotificationOpensWhatItIsAbout`).
 
 ## Your place is yours
 

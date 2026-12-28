@@ -1220,6 +1220,24 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A tapped notification that loses its message or stops the app, and one that opens it. iOS 27 stops the app by itself
+    /// for a delegate method that is `async`; before it that form opens as it should.
+    func testATappedNotificationOpensWhatItIsAbout() {
+        func tapped(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
+            (feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"]), nil)
+        }
+        var kinds = ["lost", "crash"]
+        if #available(iOS 27, *) { kinds.append("async") }
+        for kind in kinds {
+            // XCTest fails a test whose app crashed, which is what these builds do.
+            let crashes = XCTExpectedFailure.Options()
+            crashes.isStrict = false
+            crashes.issueMatcher = { $0.compactDescription.localizedCaseInsensitiveContains("crash") }
+            XCTExpectFailure("the bug build stops on the tap", options: crashes) { both("tapped", ["-kind", kind], builds: [true], tapped) }
+        }
+        both("tapped", builds: [false], tapped)
+    }
+
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in

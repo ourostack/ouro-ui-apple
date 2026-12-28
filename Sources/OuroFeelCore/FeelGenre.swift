@@ -330,6 +330,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
         principle: .intent, calls: ["feel.sheetShowsAWayOut()"])
 
+    /// A tapped notification opens what it is about. From Housesitter, which iOS 27 closed on the tap (2026-12-27, ouro-ui-apple#664).
+    public static let notificationOpens = FeelCheck(
+        name: "a tapped notification opens what it is about",
+        good: "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
+        principle: .intent, calls: ["feel.notificationOpens(in:payload:landing:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -337,6 +343,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
-        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
+        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines, notificationOpens,
     ]
 }

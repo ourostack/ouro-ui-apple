@@ -1,0 +1,62 @@
+import SwiftUI
+import UserNotifications
+
+/// A tapped notification opens what it is about: here, the message it names. The bugs, by `-kind`: `lost` opens the app
+/// and forgets the message, `crash` stops the app on the tap, and `async` is the form iOS 27 stops by itself
+/// (ouro-ui-apple#664).
+struct TappedPage: View {
+    @ObservedObject private var opened = Opened.shared
+
+    var body: some View {
+        NavigationStack {
+            Text("Messages").accessibilityIdentifier("tapped.list")
+                .navigationDestination(isPresented: Binding { opened.message != nil } set: { if !$0 { opened.message = nil } }) {
+                    Text(opened.message ?? "").accessibilityIdentifier("tapped.message")
+                }
+        }
+        .task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) }
+    }
+}
+
+@MainActor private final class Opened: ObservableObject {
+    static let shared = Opened()
+    @Published var message: String?
+}
+
+/// iOS starts a closed app with none of the test's arguments, so the last `-page tapped` is remembered for the tap.
+@MainActor enum Tapped {
+    private static var delegate: (any UNUserNotificationCenterDelegate)?
+
+    static var isRemembered: Bool { UserDefaults.standard.string(forKey: "page") == nil && UserDefaults.standard.string(forKey: "tapped") != nil }
+
+    static func start() {
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: "page") == "tapped" { defaults.set(bug ? defaults.string(forKey: "kind") ?? "lost" : "", forKey: "tapped") }
+        guard defaults.string(forKey: "page") == "tapped" || isRemembered else { return }
+        let kind = defaults.string(forKey: "tapped") ?? ""
+        delegate = kind == "async" ? AsyncDelegate() : Delegate(kind: kind)
+        UNUserNotificationCenter.current().delegate = delegate
+    }
+
+    private final class Delegate: NSObject, UNUserNotificationCenterDelegate {
+        private let kind: String
+        init(kind: String) { self.kind = kind }
+
+        nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                                withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
+            let message = response.notification.request.content.userInfo["message"] as? String
+            Task { @MainActor in
+                if kind == "crash" { fatalError("the bug: a tapped notification stops the app") }
+                if kind != "lost" { Opened.shared.message = message }
+                completionHandler()
+            }
+        }
+    }
+
+    private final class AsyncDelegate: NSObject, UNUserNotificationCenterDelegate {
+        nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+            let message = response.notification.request.content.userInfo["message"] as? String
+            await MainActor.run { Opened.shared.message = message }
+        }
+    }
+}

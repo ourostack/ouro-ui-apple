@@ -314,8 +314,12 @@ jobs:
       # One line per case, such as "behaviour dialog/tab-stays-inside: pass": web's cross-kit grid reads them from this job's
       # log (ourostack/ouro-ui#6207). Without keyboard navigation (System Settings, Keyboard) a Mac's buttons take no focus.
       # A test process whose outermost run loop is stopped exits 0 with nothing run, so this counts the lines too.
+      # A failure here fails the job in the last step, so the checks below still run.
       - name: Core's behaviour cases, done with real input in a Mac window
+        id: replay
         if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           defaults write -g AppleKeyboardUIMode -int 2
@@ -323,6 +327,13 @@ jobs:
           cases=$(jq -s '[.[] | (.behaviour // []) | length] | add' Tests/OuroHXTests/Specs/*.spec.json)
           lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
+          for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()'; do
+            grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
+          done
+          # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
+          defaults write -g AppleKeyboardUIMode -int 0
+          OURO_REPLAY=1 swift test --skip-build --filter tabStaysInsideWithKeyboardNavigationOff 2>&1 | tee "$RUNNER_TEMP/behaviour-off.txt"
+          grep -q 'tabStaysInsideWithKeyboardNavigationOff() passed' "$RUNNER_TEMP/behaviour-off.txt" || { echo "::error::The dialog's Tab test with keyboard navigation off never ran."; exit 1; }
       # A missing or changed component snapshot fails the job (in the last step, so the builds and DocC below still
       # run); its render goes up as an artifact to record from.
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)
@@ -407,6 +418,11 @@ jobs:
         if: steps.snapshots.outcome == 'failure'
         run: |
           echo "::error::A component snapshot is missing or changed. Record it from the snapshots-actual-macos-26 artifact into Tests/OuroHXTests/__Snapshots__/macOS-26."
+          exit 1
+      - name: Core's behaviour cases passed
+        if: ${{ !cancelled() && steps.replay.outcome == 'failure' }}
+        run: |
+          echo "::error::A behaviour case failed, never ran or hung. The step \"Core's behaviour cases, done with real input in a Mac window\" says which."
           exit 1
 
   gallery-build:
@@ -579,11 +595,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-wait-for-build.sh "${{ steps.key.outputs.prefix }}" "Gallery build for testing"
-      - uses: actions/download-artifact@v4
+      - id: download
+        uses: actions/download-artifact@v4
         if: env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: .build
+      - name: Requeue a failed build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The gallery build artifact could not be downloaded"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -591,7 +612,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          sh scripts/ci-unpack-build.sh .build/gallery-products.tar .build/gallery/Build "${{ steps.artifact.outputs.name }}"
+          if ! sh scripts/ci-unpack-build.sh .build/gallery-products.tar .build/gallery/Build "${{ steps.artifact.outputs.name }}"; then
+            sh scripts/ci-broken-runner.sh "The gallery build artifact could not be unpacked after downloading it again"
+            exit $?
+          fi
           set -- .build/gallery/Build/Products/*.xctestrun
           xctestrun="$1"; test -f "$xctestrun"
           echo "XCTESTRUN=$PWD/$xctestrun" >> "$GITHUB_ENV"
@@ -619,7 +643,8 @@ jobs:
           # shellcheck disable=SC2086
           sh scripts/ci-quiet-watch.sh 600 ".build/$name.log" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
             -destination "id=$UDID" -resultBundlePath ".build/$name.xcresult" $only || status=$?
-          grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | tail -80
+          # Xcode writes this line at every launch. Left in, it pushes the failed tests' names out of the tail.
+          grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | grep -v IDELaunchParametersSnapshot | tail -80
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
             sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\""; exit $?
@@ -726,7 +751,7 @@ jobs:
     needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
-    # the sheet, item and card in a book and a tabletop (Folding.md). Only xcode-27 has the iPhone Duo (iOS 27.1
+    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu. Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     if: needs.paths.outputs.duo == 'true'
@@ -735,7 +760,7 @@ jobs:
       name: Gallery
       project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
       scheme: OuroHXGallery
-      only-testing: OuroHXGalleryUITests/FoldPostureTests
+      only-testing: OuroHXGalleryUITests/FoldPostureTests OuroHXGalleryUITests/FeelMenuTests
       prepare: |
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.
@@ -1030,11 +1055,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-wait-for-build.sh "${{ steps.key.outputs.prefix }}" "Ouro Feel fixture build for testing"
-      - uses: actions/download-artifact@v4
+      - id: download
+        uses: actions/download-artifact@v4
         if: env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: .build
+      - name: Requeue a failed build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The Ouro Feel build artifact could not be downloaded"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -1042,7 +1072,10 @@ jobs:
         run: |
           set -eu
           mkdir -p .build/feel-reports
-          sh scripts/ci-unpack-build.sh .build/feel-products.tar .build/feel-fixture/Build "${{ steps.artifact.outputs.name }}"
+          if ! sh scripts/ci-unpack-build.sh .build/feel-products.tar .build/feel-fixture/Build "${{ steps.artifact.outputs.name }}"; then
+            sh scripts/ci-broken-runner.sh "The Ouro Feel build artifact could not be unpacked after downloading it again"
+            exit $?
+          fi
           set -- .build/feel-fixture/Build/Products/*.xctestrun
           xctestrun="$1"; test -f "$xctestrun"
           echo "XCTESTRUN=$PWD/$xctestrun" >> "$GITHUB_ENV"

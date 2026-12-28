@@ -233,10 +233,8 @@ private struct OuroSelectPress: ViewModifier {
         /// view, so inside one its content is asked, and content that names no control there has nothing over the box.
         private func isOnTop(_ view: NSView, at point: CGPoint, in window: NSWindow) -> Bool {
             let found = window.accessibilityHitTest(point) as? NSObject
-            print("diag found", found.map { "\(type(of: $0))" } ?? "nil")
             guard let around = found as? NSScrollView, view.isDescendant(of: around) else { return isMenu(found) }
             let inside = view.enclosingScrollView?.documentView?.accessibilityHitTest(point) as? NSObject
-            print("diag inside", inside.map { "\(type(of: $0)) \($0.responds(to: NSSelectorFromString("accessibilityRole")) ? String(describing: $0.value(forKey: "accessibilityRole")) : "-")" } ?? "nil")
             return inside == nil || inside is NSView || isMenu(inside)
         }
 

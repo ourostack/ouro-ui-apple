@@ -42,6 +42,12 @@ import Testing
         #"{"id":"a-press-never-hits-a-bar-over-the-page","start":{"case":"under-a-bar"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Course"}},"then":{"fires":[],"announce":[]}}]}"#,
     ]) func selectDoes(_ json: String) async throws { try await expect("select", json) }
 
+    /// Core's button case adds an assistive press of its own, as core's action button does, and no core case has a checkbox.
+    @Test(arguments: [
+        ("button", #"{"id":"a-plain-button-takes-the-press","start":{"case":"plain"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Save"}},"then":{"fires":[{"event":"press"}],"announce":[]}}]}"#),
+        ("checkbox", #"{"id":"a-checkbox-takes-the-press","start":{"case":"milk"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"checkbox","name":"Milk"}},"then":{"state":{"checked":true},"fires":[{"event":"change","value":true}],"announce":[]}}]}"#),
+    ]) func takesAnAssistivePress(_ spec: String, _ json: String) async throws { try await expect(spec, json) }
+
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func tabNeverReachesAFieldBehindTheDialog() async throws {
         try await expect("dialog", #"{"id":"fields-behind","start":{"case":"fields-behind","focus":{"role":"button","name":"Edit"}},"steps":[{"input":{"origin":"keyboard","key":"Enter"},"then":{"state":{"open":true},"fires":[],"focus":{"slot":"content"},"announce":["Edit recipe"]}},{"input":{"origin":"keyboard","key":"Tab"},"then":{"fires":[],"focus":{"slot":"footer"},"announce":[]}},{"input":{"origin":"keyboard","key":"Tab"},"then":{"fires":[],"focus":{"role":"button","name":"Close"},"announce":[]}},{"input":{"origin":"keyboard","key":"Tab"},"then":{"fires":[],"focus":{"slot":"content"},"announce":[]}},{"input":{"origin":"keyboard","key":"Shift+Tab"},"then":{"fires":[],"focus":{"role":"button","name":"Close"},"announce":[]}},{"input":{"origin":"keyboard","key":"Shift+Tab"},"then":{"fires":[],"focus":{"slot":"footer"},"announce":[]}},{"input":{"origin":"keyboard","key":"Shift+Tab"},"then":{"fires":[],"focus":{"slot":"content"},"announce":[]}}]}"#)
     }
@@ -54,7 +60,6 @@ import Testing
     private func expect(_ spec: String, _ json: String) async throws {
         let one = try JSONDecoder().decode(BehaviourReplay.Case.self, from: Data(json.utf8))
         let problems = await ReplayStage.problems(spec: spec, one)
-        print("diag case", one.id, problems)
         #expect(problems == [], "\(one.id)")
     }
 }

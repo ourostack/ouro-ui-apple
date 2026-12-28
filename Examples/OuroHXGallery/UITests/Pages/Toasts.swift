@@ -23,15 +23,19 @@ final class ToastsPageClaims: GalleryPageClaims {
     @MainActor override class func settle(_ app: XCUIApplication) {
         let timeout: TimeInterval = 15
         let region = app.descendants(matching: .any).matching(identifier: OuroToastMetrics.regionIdentifier).firstMatch
-        let deadline = Date().addingTimeInterval(timeout)
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
         var last: [CGRect] = []
+        var readings: [String] = []
         while Date() < deadline {
-            let frames = [region.exists ? region.frame : .zero]
+            let exists = region.exists
+            let frames = [exists ? region.frame : .zero]
+            readings.append("\(String(format: "%.2f", Date().timeIntervalSince(started)))s: \(exists ? "\(frames[0])" : "missing")")
             if frames[0].height >= 44, frames == last { return }
             last = frames
             usleep(500_000)
         }
-        XCTFail("toasts: the stack had not settled after \(Int(timeout)) seconds: \(last)")
+        XCTFail("toasts: the stack had not settled after \(Int(timeout)) seconds; region readings: \(readings)")
     }
 
     @MainActor override class func excuse(_ app: XCUIApplication) -> ((XCUIAccessibilityAuditIssue) -> Bool)? { glassMisreadings(app) }

@@ -74,10 +74,11 @@ import AppKit
     func enter() {
         Task { @MainActor in
             for _ in 0..<20 {
-                guard let first = edges.content, let window = first.window else { return }
-                self.window = window
-                guard !edges.holdControl(besides: opener) else { return }
-                window.makeFirstResponder(first)
+                if let first = edges.content, let window = first.window {
+                    self.window = window
+                    guard !edges.holdControl(besides: opener) else { return }
+                    window.makeFirstResponder(first)
+                }
                 try? await Task.sleep(for: .milliseconds(50))
             }
         }

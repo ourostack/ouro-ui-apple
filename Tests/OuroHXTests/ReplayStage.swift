@@ -32,6 +32,12 @@ import SwiftUI
                 app.fires.append(.init(event: "press", origin: NSApp.currentEvent?.type == .keyDown ? "keyboard" : "pointer"))
             }
             .accessibilityAction { app.fires.append(.init(event: "press", origin: "assistive-technology")) }
+        case ("button", "plain"):
+            page = OuroButton("Save") { app.fires.append(.init(event: "press")) }
+        case ("checkbox", "milk"):
+            page = Bound(app: app) { app in
+                OuroCheckbox("Milk", isOn: Binding(get: { app.checked }, set: { app.checked = $0; app.fires.append(.init(event: "change", value: .bool($0))) }))
+            }
         case ("switch", "backups"), ("switch", "wifi"):
             app.checked = start == "wifi"
             page = Bound(app: app) { app in
@@ -165,7 +171,8 @@ import SwiftUI
                 try await Task.sleep(for: .milliseconds(50))
                 now = observe()
             }
-            try await Task.sleep(for: .milliseconds(400))
+            // A select looks for half a second for its box before it gives an assistive press up.
+            try await Task.sleep(for: .milliseconds(step.input.origin == .assistiveTechnology ? 800 : 400))
             observed.append(observe())
         }
         return BehaviourReplay.problems(replayed.steps, observed)
@@ -224,7 +231,11 @@ import SwiftUI
             // A click needs its control at rest.
             let node = try await atRest(target)
             if input.origin == .assistiveTechnology {
-                ReplayWindow.act { _ = node.perform("accessibilityPerformPress") }
+                var taken: Bool?
+                ReplayWindow.act { taken = node.perform("accessibilityPerformPress") }
+                // A press that opens a menu answers only once the menu closes.
+                for _ in 0..<10 where taken == nil { try await Task.sleep(for: .milliseconds(50)) }
+                if taken == false { throw ReplayError("\(target.words) doesn't take an assistive press") }
             } else {
                 stage.click(at: CGPoint(x: node.frame.midX, y: node.frame.midY))
             }

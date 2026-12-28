@@ -19,7 +19,7 @@ import SwiftUI
 
     /// Whether this process has the Mac's keyboard navigation on, without which SwiftUI's buttons take no focus. CI's job turns
     /// it on for its own runner; never change it on a Mac someone uses.
-    static let keyboardNavigation = CFPreferencesCopyAppValue("AppleKeyboardUIMode" as CFString, kCFPreferencesCurrentApplication) as? Int ?? 0 >= 2
+    nonisolated static let keyboardNavigation = CFPreferencesCopyAppValue("AppleKeyboardUIMode" as CFString, kCFPreferencesCurrentApplication) as? Int ?? 0 >= 2
 
     /// Nobody runs the app's event loop in a test, so this runs one until the process ends. Await it before anything touches
     /// AppKit: starting the app, or posting an event, stops the loop around it, and stopping the outermost ends the whole test
@@ -170,7 +170,7 @@ import SwiftUI
         _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
 
         let yes: @convention(block) (NSApplication) -> ObjCBool = { _ in true }
-        let navigates: @convention(block) (NSApplication) -> ObjCBool = { _ in ObjCBool(MainActor.assumeIsolated { ReplayWindow.keyboardNavigation }) }
+        let navigates: @convention(block) (NSApplication) -> ObjCBool = { _ in ObjCBool(ReplayWindow.keyboardNavigation) }
         replace("isActive", with: yes)
         replace("isFullKeyboardAccessEnabled", with: navigates)
 

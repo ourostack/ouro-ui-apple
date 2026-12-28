@@ -376,6 +376,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     static let out = Set((UserDefaults.standard.string(forKey: "sheetParts") ?? "").split(separator: ",").map(String.init))
     static func off(_ part: String) -> Bool { out.contains(part) }
     static var kept: [CGFloat] = []
+    static var keptRoom: (CGFloat, CGFloat, CGFloat)?
 }
 private struct Unless<M: ViewModifier>: ViewModifier {
     let part: String
@@ -404,7 +405,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @State private var bodyHeight: CGFloat = SheetProbe.off("sizes") && SheetProbe.kept.count == 4 ? SheetProbe.kept[1] : 200
     @State private var footerHeight: CGFloat = SheetProbe.off("sizes") && SheetProbe.kept.count == 4 ? SheetProbe.kept[2] : 0
     /// The whole-sheet scroll's height and the insets on it, as the scroll view reports them.
-    @State private var room = SheetRoom()
+    @State private var room = SheetProbe.off("room") ? SheetProbe.keptRoom.map { SheetRoom(container: $0.0, top: $0.1, bottom: $0.2) } ?? SheetRoom() : SheetRoom()
     /// How much of the sheet the keyboard really covers, measured with UIKit's keyboard layout guide.
     @State private var keyboardCover: CGFloat?
     /// The bottom inset with the keyboard down: the home indicator's safe area.
@@ -497,7 +498,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     /// A probe behind the title or description, through which the keyboard scroll keeps the top edge between lines.
     @ViewBuilder private func lineProbe(_ role: LineRole) -> some View {
         #if os(iOS) || os(visionOS)
-        if !SheetProbe.off("probes") { OuroSheetScrollProbe(host: scrollHost, role: role == .title ? .title : .detail) }
+        if !SheetProbe.off("probes"), !SheetProbe.off("calm") || wholeSheetScrolls { OuroSheetScrollProbe(host: scrollHost, role: role == .title ? .title : .detail) }
         #endif
     }
     private enum LineRole { case title, detail }
@@ -568,7 +569,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     // A sheet without detents fits its content: header, body and actions row, measured as laid out.
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in bodyHeight = h }
                 actionsRow
-                    .background { if !SheetProbe.off("probes") { OuroSheetScrollProbe(host: scrollHost, role: .actions) } }
+                    .background { if !SheetProbe.off("probes"), !SheetProbe.off("calm") || wholeSheetScrolls { OuroSheetScrollProbe(host: scrollHost, role: .actions) } }
                 if keyboardTail > 0 {
                     Color.clear.frame(height: keyboardTail).accessibilityHidden(true)
                         .background { OuroSheetScrollProbe(host: scrollHost, role: .tail) }
@@ -577,7 +578,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             // Below the accessibility sizes, exactly the room the sheet shows, above the keyboard when it is up: the
             // title and actions stay put and the body scrolls between them.
             .frame(height: wholeSheetScrolls || shown == 0 ? nil : shown)
-            .background { if !SheetProbe.off("probes") { OuroSheetScrollProbe(host: scrollHost) } }
+            .background { if !SheetProbe.off("probes"), !SheetProbe.off("calm") || wholeSheetScrolls { OuroSheetScrollProbe(host: scrollHost) } }
         }
         .scrollDisabled(!wholeSheetScrolls)
         .scrollBounceBehavior(.basedOnSize)
@@ -588,12 +589,13 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             SheetRoom(container: g.containerSize.height, top: g.contentInsets.top, bottom: g.contentInsets.bottom)
         } action: { _, now in
             room = now
+            if now.bottom > OuroSheetMetrics.keyboardInset, let cover = scrollHost.keyboardCover { keyboardCover = cover }
             if now.bottom <= OuroSheetMetrics.keyboardInset { restingBottom = now.bottom }
         }
         .background {
             if !SheetProbe.off("edge") { OuroSheetKeyboardEdge { cover in
-                keyboardCover = cover
                 scrollHost.keyboardCover = cover
+                if !SheetProbe.off("calm") || room.bottom > OuroSheetMetrics.keyboardInset { keyboardCover = cover }
                 // The keyboard's real cover can settle after its inset does: place the sheet again by it.
                 if followsKeyboard, wholeSheetScrolls { scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }
             } }
@@ -646,7 +648,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
-        .onDisappear { SheetProbe.kept = [header, bodyHeight, footerHeight, restingBottom] }
+        .onDisappear { SheetProbe.kept = [header, bodyHeight, footerHeight, restingBottom]; SheetProbe.keptRoom = (room.container, room.top, room.bottom) }
     }
 }
 

@@ -150,10 +150,9 @@ final class MotionTests: XCTestCase {
 
     /// Probe #738, never merge: the sheet with each part taken out, beside the system's.
     func testParts() {
-        let all = "sizes,probes,edge,scrolls,toast,rim,system"
-        for round in 1...3 {
-            for name in ["sheet-plain", "sheet-twin", "sheet", "sheet-bare"] { print("PART \(round) \(name): \(demo(name, page: "sheet", repeats: 2)?.summary ?? "none")") }
-            for parts in ["sizes", "probes", "edge", "scrolls", "toast", "rim", "surface", "system", all, all + ",surface"] {
+        for round in 1...5 {
+            for name in ["sheet-twin", "sheet"] { print("PART \(round) \(name): \(demo(name, page: "sheet", repeats: 2)?.summary ?? "none")") }
+            for parts in ["calm", "calm,sizes", "calm,sizes,room", "calm,sizes,room,scrolls", "calm,sizes,room,toast"] {
                 print("PART \(round) sheet less \(parts): \(demo("sheet", page: "sheet", repeats: 2, parts: parts)?.summary ?? "none")")
             }
         }

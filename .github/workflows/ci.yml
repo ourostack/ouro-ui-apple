@@ -607,7 +607,8 @@ jobs:
           # shellcheck disable=SC2086
           sh scripts/ci-quiet-watch.sh 600 ".build/$name.log" xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
             -destination "id=$UDID" -resultBundlePath ".build/$name.xcresult" $only || status=$?
-          grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | tail -80
+          # Xcode writes this line at every launch. Left in, it pushes the failed tests' names out of the tail.
+          grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | grep -v IDELaunchParametersSnapshot | tail -80
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
             sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\""; exit $?

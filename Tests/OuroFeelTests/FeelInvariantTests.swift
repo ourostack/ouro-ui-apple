@@ -99,6 +99,11 @@ private func text(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement(k
         }
         #expect(y([]) == 400)
         #expect(y([card]) == 280)
+        // iOS presses a button for a touch just beside it, so the drag keeps clear of its edge too (poopalz#329).
+        let above = CGRect(x: 20, y: 299, width: 360, height: 100)
+        #expect(y([above]) == 280)
+        // When every line is on or beside a button, beside one beats on one.
+        #expect(y([above, CGRect(x: 0, y: 0, width: 400, height: 290), CGRect(x: 0, y: 410, width: 400, height: 390)]) == 400)
         // Two buttons side by side: the drag ends off the one it started on, which presses neither.
         #expect(y([CGRect(x: 20, y: 350, width: 170, height: 100), CGRect(x: 210, y: 350, width: 170, height: 100)]) == 400)
         // A page that is all one button is still dragged, and a line that isn't clear never is.

@@ -4,7 +4,7 @@
     python3 -I scripts/pushed-pages.py --selftest
 
 It reads the Swift source for what each `navigationDestination` and `NavigationLink` pushes, through the app's own functions and
-properties that make a page. A page that is one of the app's views and has an `@Environment(\\.…)`, an `@OuroKeptState` or
+properties that make a page. A page that is one of the app's views and has an `@Environment`, an `@OuroKeptState` or
 a `@ScaledMetric` of its own is named, with the push. A page made inside another of the app's views, or in `OuroPushedPage`, is
 fine.
 
@@ -22,7 +22,7 @@ import tempfile
 
 SKIP = {".build", ".git", "build", "Build", "DerivedData", "Pods", "Carthage", "SourcePackages", "node_modules"}
 # `@OuroKeptState` and `@ScaledMetric` read the environment inside, and froze a pushed page the same way.
-READ = re.compile(r"@(?:Environment\(\s*(?=\\)|(?=(?:\w+\.)?(?:OuroKeptState|ScaledMetric)\b))(\\\s*(?:EnvironmentValues)?\.\w+|[\w.]+)")
+READ = re.compile(r"@(?:\w+\.)?(?:Environment\s*\(\s*|(?=(?:OuroKeptState|ScaledMetric)\b))(\\\s*(?:EnvironmentValues)?\.\w+|[\w.]+)")
 VIEW = re.compile(r"\bstruct\s+(\w+)\s*(?:<[^{]*?>)?\s*:\s*([^{]*?)\{")
 # What SwiftUI lays its content out in, so what is inside is what is pushed.
 HOLDERS = {"Group", "VStack", "HStack", "ZStack", "ScrollView", "AnyView", "ViewThatFits", "GeometryReader", "ScrollViewReader"}
@@ -168,7 +168,7 @@ def for_iphone(when):
         return for_iphone(when[1:-1])
     if m := re.fullmatch(r"os\(\s*(\w+)\s*\)", when):
         return m.group(1) == "iOS"
-    return {"canImport(UIKit)": True, "canImport(AppKit)": False}.get(when)
+    return {"canImport(UIKit)": True, "canImport(AppKit)": False, "canImport(Cocoa)": False}.get(when)
 
 
 def on_iphone(text):
@@ -280,7 +280,9 @@ class App:
                 i = own_name.end() if own_name else i
             elif receiver is None and word in ("if", "switch", "for", "while", "guard"):
                 # Its condition makes no page.
-                i = re.compile(r"[^{]*").match(text, i).end() + 1
+                while i < len(text) and text[i] != "{":
+                    i = close(text, i) if text[i] in "([" else i + 1
+                i += 1
             elif receiver is None and word == "case":
                 # What it matches makes no page.
                 while i < len(text) and text[i] != ":":
@@ -342,14 +344,14 @@ def report(root):
         named = "; ".join(f"{page.name} ({page.place}) reads {', '.join(page.reads)}" for page in pages)
         print(f"::error file={file},line={at},title=A page pushed here can freeze as it opens::Make it in OuroPushedPage {{ … }}, or before the app has "
               "it, in a small view that holds only a closure, because a pushed page that reads the environment itself can be rebuilt "
-              f"without end on iOS 27. {named}.")
+              f"without end. {named}.")
     print(f"{len(list(app.pushes()))} pushes read, {len(faults)} that can freeze as they open.")
     return faults
 
 
 def selftest():
     page = "struct Page: View {\n  @Environment(\\.dismiss) private var dismiss\n  var body: some View { Text(\"\") }\n}\n"
-    calm = ("struct Calm: View {\n  @Environment(AppModel.self) private var app\n  // @Environment(\\.dismiss) var dismiss\n"
+    calm = ("struct Calm: View {\n  @State private var app = 1\n  // @Environment(\\.dismiss) var dismiss\n"
             "  var body: some View { Inner() }\n  struct Inner: View { @Environment(\\.dismiss) var d; var body: some View { Text(\"\") } }\n}\n")
     box = "struct Box<P: View>: View { let page: () -> P; var body: some View { page() } }\n"
 
@@ -414,9 +416,12 @@ def selftest():
     assert told(push, mac) == [], "a page for the Mac"
     assert told(push, mac.replace("macOS", "iOS")) == hit, "a page for the iPhone"
     for read, said in (("@OuroKeptState private var on = false", "OuroKeptState"), ("@ScaledMetric(relativeTo: .body) var size = 10.0", "ScaledMetric"),
-                       ("@SwiftUI.ScaledMetric var size = 10.0", "SwiftUI.ScaledMetric"), ("@State private var on = false", None),
+                       ("@SwiftUI.ScaledMetric var size = 10.0", "ScaledMetric"), ("@Environment(AppModel.self) private var app", "AppModel.self"),
+                       ("@SwiftUI.Environment(\\.dismiss) var dismiss", "\\.dismiss"), ("@Environment (\\.dismiss) var dismiss", "\\.dismiss"), ("@State private var on = false", None),
                        ("@AppStorage(\"on\") private var on = false", None)):
         assert told(push, page.replace("@Environment(\\.dismiss) private var dismiss", read)) == ([("App/A0.swift:4", "Page", [said])] if said else []), read
+    for when in ("xs.contains(where: { $0.a }), case .a = r", "xs.contains(where: { $0.a }), r.b"):
+        assert len(told(".navigationDestination(for: Int.self) { r in if " + when + " { Page() } }", page)) == 1, when
     empty = "struct Page: View { var body: some View { Text(\"\") } }\n"
     for when, found in (("os(macOS) || os(tvOS)", 0), ("canImport(AppKit)", 0), ("os(visionOS)", 0), ("!(os(iOS) || os(visionOS))", 0),
                         ("os(iOS) && !DEBUG", 1), ("os(macOS) || DEBUG", 1), ("DEBUG", 1), ("os(iOS) || os(visionOS)", 1)):

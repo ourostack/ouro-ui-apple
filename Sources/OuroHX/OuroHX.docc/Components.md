@@ -131,11 +131,11 @@ What the components don't do for you, and how to match them:
   `@main`, but `@Environment(\.ouroToast)` only reaches views inside the toaster: a toast sent from the same view's
   body is dropped, with a fault in the log. Put the content in a child view and send from there. A toaster inside
   another one takes over for the views inside it.
-- **A page you push.** Make it in ``OuroPushedPage``, with its modifiers inside. On iOS 27.2, a page pushed by
-  `navigationDestination` that reads `@Environment(\.ouroToast)` itself could freeze for as long as SwiftUI's own
-  background work was held up. SwiftUI's `\.dismiss` and `\.dynamicTypeSize` did the same, so did
-  ``OuroKeptState`` and `@ScaledMetric`, which read the environment inside, and making the page `Equatable` didn't help. ``OuroPushedPage`` reads nothing from the environment, so the page inside it can read what it
-  likes.
+- **A page you push.** Make it in ``OuroPushedPage``, with its modifiers inside. A page pushed by `navigationDestination`
+  that has an `@Environment` itself could freeze for as long as SwiftUI's own background work was held up: on iOS 27.2
+  with `\.ouroToast`, `\.dismiss` or `\.dynamicTypeSize`, and on iOS 26.5 with the app's model (`AppModel.self`).
+  ``OuroKeptState`` and `@ScaledMetric`, which read the environment inside, did the same, and making the page `Equatable`
+  didn't help. ``OuroPushedPage`` reads nothing from the environment, so the page inside it can read what it likes.
 
   ```swift
   .navigationDestination(isPresented: $inSettings) {

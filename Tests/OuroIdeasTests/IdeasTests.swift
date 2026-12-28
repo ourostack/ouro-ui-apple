@@ -237,8 +237,8 @@ import Testing
         #expect(ideas.others.isEmpty)
         #expect(ideas.drawing(drawing) == nil)
         #expect(ideas.news == "There's an answer")
-        #expect(ideas.words.beforeSend(board: false, readBy: ["Anthropic"]) == "Only we see your idea. Anthropic's AI reads it first.")
-        #expect(ideas.beforeSend == "Everyone can see your idea, without your name. Anthropic's AI reads it first.")
+        #expect(ideas.beforeSend == "Only we see your idea. Anthropic's AI reads it first.")
+        #expect(ideas.words.beforeSend(board: true, readBy: ["Anthropic"]) == "Everyone can see your idea, without your name. Anthropic's AI reads it first.")
     }
 
     @Test func aCrowdedBoardIsCutUntilWritingFindsTheRest() {

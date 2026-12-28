@@ -44,6 +44,8 @@ import Testing
         #expect(page.yours.map(\.state) == [.no, .sent, .in])
         // Told back in the service's own words, or it would take a "kept" that was read for something still unread.
         #expect(page.yours.map(\.stateAsSent) == ["kept", "deciding", "in"])
+        // An app can keep the page and load it again.
+        #expect(try JSONDecoder().decode(IdeasPage.self, from: JSONEncoder().encode(page)).yours.map(\.stateAsSent) == ["kept", "deciding", "in"])
         #expect(page.yours.map { IdeasText.back($0, sent: "Sent.") }
             == ["It has somebody's phone number in it.", "Still thinking about this one.", IdeasText.newer])
         // The service says when other words would help, whatever the answer was.

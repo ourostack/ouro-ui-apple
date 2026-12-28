@@ -93,7 +93,9 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
     public var update: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case id, words, state, answer, line, drawing, spot, unseen, update
+        case id, words, answer, line, drawing, spot, unseen, update
+        // Written back in the service's own word, so a page an app keeps loads as it came.
+        case stateAsSent = "state"
         case mayChange = "canChange"
     }
 
@@ -118,8 +120,8 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
         words = try values.decode(String.self, forKey: .words)
-        state = try values.decode(State.self, forKey: .state)
-        stateAsSent = try values.decode(String.self, forKey: .state)
+        state = try values.decode(State.self, forKey: .stateAsSent)
+        stateAsSent = try values.decode(String.self, forKey: .stateAsSent)
         mayChange = try values.decodeIfPresent(Bool.self, forKey: .mayChange)
         answer = try values.decodeIfPresent(String.self, forKey: .answer)
         line = try values.decodeIfPresent(String.self, forKey: .line)

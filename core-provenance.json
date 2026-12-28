@@ -208,6 +208,10 @@
         "from": "standard/hx/journeys/list.journey.json",
         "sha256": "e42f557a6fefb6629a0e686d5bf9abf47a5daf561e186f29e3164ddc1da0d8cb"
       },
+      "Sources/OuroHXTesting/Resources/Journeys/list.web.json": {
+        "from": "standard/hx/journeys/list.web.json",
+        "sha256": "f989379e901a6cc2431373d41b52e0ab920010806a55e22df243a40ca08bf764"
+      },
       "Tests/OuroHXTests/Specs/same-screen.cases.json": {
         "from": "standard/hx/same-screen.cases.json",
         "sha256": "12b47a68e3180b57525d763c9de9be2a63fa1351e53a77e3560c5019f403fd7b"

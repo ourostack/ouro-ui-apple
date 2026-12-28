@@ -262,7 +262,10 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         // The page is pulled to see: 48 pt up for this row, and what was hidden must come out.
         let up = row("Up", x: 520, y: 200, width: 300, scroll: right), studio = row("Studio", x: 520, y: 604, width: 300, scroll: right)
         let under = FeelClear.underPageBars([up, studio], chrome: both, window: open)
-        #expect(under == [FeelClear.Hidden(item: 1, area: studio.frame, move: 600 - studio.frame.maxY)])
+        let needed = 600 - studio.frame.maxY
+        #expect(under.map(\.item) == [1])
+        #expect(under.map(\.area) == [studio.frame])
+        #expect(under.map(\.move) == [needed])
         #expect(FeelClear.underPageBars([row("fixed", x: 520, y: 604, width: 300, scroll: nil)], chrome: both, window: open).isEmpty)
         func comesOut(_ move: CGFloat) -> Bool { FeelClear.isClear(studio.frame, movedBy: move, in: right, chrome: both, window: open) }
         #expect(comesOut(-90))

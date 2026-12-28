@@ -157,6 +157,17 @@ public enum FeelClear {
                                  findings: findings)
     }
 
+    /// Whether a bar's frame is thin enough to be one: a real bar is thin one way, across or down.
+    public static func isThin(_ bar: CGRect, in window: CGRect) -> Bool {
+        bar.width < window.width * 0.4 || bar.height < window.height * 0.4
+    }
+
+    /// Whether a control covers the whole page beneath it, so it is a layer over that page and no chrome floating on it. A
+    /// scroll view that takes up less than 60% of the window's height is a strip in a page, which a button only hides.
+    public static func isLayer(_ control: CGRect, over scroll: CGRect, in window: CGRect) -> Bool {
+        scroll.height >= window.height * 0.6 && control.insetBy(dx: -tolerance, dy: -tolerance).contains(scroll)
+    }
+
     /// The clock, battery and signal where they are drawn, which is in the upper half of the screen. SpringBoard can report
     /// them half a turn round: on an iPhone Duo open and taller than wide, at the bottom left while they are drawn at the
     /// top right (iOS 27.1, run 52054478938). Parts in the lower half of `bar`, the status bar's own frame, are turned back.

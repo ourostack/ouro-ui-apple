@@ -263,6 +263,19 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(sideways(right), "a shelf in a page moves with the page")
     }
 
+    /// Housesitter's chat leaves an empty toolbar over its page while the keyboard is up, and its screen of a Mac is a
+    /// button as big as the page (#486). Neither is chrome that floats over a row.
+    @Test func whatFillsAPageIsNoBarAndNoButtonOverIt() {
+        let open = CGRect(x: 0, y: 0, width: 951, height: 669), right = CGRect(x: 499.7, y: 0, width: 451.3, height: 669)
+        #expect(!FeelClear.isThin(CGRect(x: 8, y: 8, width: 435.7, height: 389), in: open))
+        #expect(FeelClear.isThin(CGRect(x: 0, y: 586, width: 951, height: 83), in: open), "a tab bar")
+        #expect(FeelClear.isThin(CGRect(x: 867, y: 0, width: 84, height: 669), in: open), "a rail")
+        #expect(FeelClear.isLayer(right, over: right, in: open))
+        #expect(!FeelClear.isLayer(CGRect(x: 523.7, y: 509, width: 319.3, height: 56), over: right, in: open))
+        let strip = CGRect(x: 499.7, y: 500, width: 451.3, height: 60)
+        #expect(!FeelClear.isLayer(strip, over: strip, in: open), "a button hides the strip beneath it for good")
+    }
+
     /// In a narrow Mac sidebar the window's buttons are nearly as wide as the list, and still no bar.
     @Test func theWindowsButtonsAreNoBarOfANarrowSidebar() {
         let controls = FeelChrome(kind: .status, key: FeelChrome.windowControls, frame: CGRect(x: 20, y: 18, width: 54, height: 14))

@@ -137,7 +137,9 @@ extension OuroFeel {
             if isControl || (type == .staticText && !label.isEmpty) {
                 let middle = CGPoint(x: frame.midX, y: frame.midY)
                 // Drawn after a scroll view and over it, but not in it.
-                if isControl, scroll == nil, scrolls.contains(where: { $0.contains(middle) }) {
+                if isControl, scroll == nil, let over = scrolls.first(where: { $0.contains(middle) }) {
+                    // A control over the whole page is a layer (Housesitter's screen of a Mac), so it is neither.
+                    if FeelClear.isLayer(frame, over: over, in: window) { return }
                     chrome.append(FeelChrome(kind: .floating, key: key(node), frame: frame))
                 } else {
                     content.append(FeelElement(key: key(node), type: isControl ? name(type) : "text", frame: frame,
@@ -176,11 +178,11 @@ extension OuroFeel {
     }
 
     /// Where a bar is drawn. The rail of tabs on the iPhone Duo's cover is a toolbar whose frame is the whole screen, and
-    /// SwiftUI can leave an empty one over a pushed page (Spoonjoy's recipe, 2026-12-23), so a bar that claims most of the
-    /// window is measured by the controls in it; nil when it holds none.
+    /// SwiftUI can leave an empty one over a pushed page (Spoonjoy's recipe, 2026-12-23) or over one page of an open Duo
+    /// (Housesitter's chat, #486), so a bar too thick to be one is measured by the controls in it; nil when it holds none.
     static func drawnFrame(_ bar: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
         let frame = bar.frame
-        if frame.width * frame.height < window.width * window.height * 0.4 { return frame.isEmpty ? nil : frame }
+        if FeelClear.isThin(frame, in: window) { return frame.isEmpty ? nil : frame }
         var drawn: CGRect?
         func walk(_ node: any XCUIElementSnapshot) {
             let type = node.elementType, at = node.frame

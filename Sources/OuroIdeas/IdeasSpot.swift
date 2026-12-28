@@ -100,6 +100,8 @@ private struct IdeasFrame: View {
                     .padding(9)
                     .background(Color(.sRGB, red: 0.541, green: 0.353, blue: 0.204))
                     .border(Color(.sRGB, red: 0.373, green: 0.231, blue: 0.122), width: 1)
+                    // One shadow for the whole frame, or the words get one each.
+                    .compositingGroup()
                     .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
             }
             Text(landing.isYours ? "Your idea" : "You wanted this too").font(.headline)

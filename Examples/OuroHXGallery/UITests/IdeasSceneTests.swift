@@ -52,11 +52,12 @@ final class IdeasSceneTests: XCTestCase {
     /// Everything the screen says, for the words that must never come back.
     private func says(_ app: XCUIApplication) throws -> [String] {
         var all: [String] = []
-        func walk(_ element: any XCUIElementSnapshot) {
-            all.append(element.label)
-            element.children.forEach(walk)
+        // XCUITest also lists the texts inside an element VoiceOver reads as one, so a parent that says it counts once.
+        func walk(_ element: any XCUIElementSnapshot, _ said: String) {
+            if !said.contains(element.label) { all.append(element.label) }
+            element.children.forEach { walk($0, element.label.isEmpty ? said : element.label) }
         }
-        walk(try app.snapshot())
+        walk(try app.snapshot(), "")
         return all
     }
 
@@ -85,7 +86,7 @@ final class IdeasSceneTests: XCTestCase {
             ("reads", "one", nil, "halve a recipe"),
             ("reads", "three", nil, "Being built"),
             ("reads", "lots", nil, "Being built"),
-            ("no", "three", "There's an answer", "the heart already does"),
+            ("no", "three", "There's an answer", "The heart already keeps"),
             ("kept", "three", "There's an answer", "This one isn't going on the board"),
             ("wanted-no", "three", "There's news on one you wanted", "Somebody would have to come last"),
             ("taken-back", "three", nil, "The list would sort itself by aisle."),
@@ -243,7 +244,8 @@ final class IdeasSceneTests: XCTestCase {
                 keep(app, "audit-\(name)")
                 ComponentClaimTests.auditing(name) { try app.ouroAccessibilityAudit() }
                 let feel = OuroFeel(app)
-                feel.expect(feel.targetsBigEnough())
+                // At the largest size the new thing fills the page, with no button on screen to measure.
+                if size == nil || side != "arrived" { feel.expect(feel.targetsBigEnough()) }
                 if size == nil { feel.expect(feel.look()) }
             }
         }

@@ -151,7 +151,7 @@ private struct IdeasFlow<Content: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) { content }
+            HStack(spacing: 20) { content }
             VStack(alignment: .leading, spacing: 4) { content }
         }
     }
@@ -213,7 +213,7 @@ private struct IdeasOtherRow: View {
             Button { isOpen.toggle() } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     text
-                    Image(systemName: "ellipsis").ideasQuiet().accessibilityHidden(true)
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).ideasQuiet().accessibilityHidden(true)
                 }
                 .contentShape(.rect)
             }

@@ -57,7 +57,8 @@ actor IdeasSceneService {
         page.others = page.others.map { $0.wanting(false, count: 0) }
     }
 
-    private func see(_ ids: [String]) {
+    private func see(_ seen: [IdeasSeen]) {
+        let ids = Set(seen.map(\.id))
         for index in page.yours.indices where ids.contains(page.yours[index].id) { page.yours[index].unseen = false }
         for index in page.others.indices where ids.contains(page.others[index].id) { page.others[index].unseen = false }
     }

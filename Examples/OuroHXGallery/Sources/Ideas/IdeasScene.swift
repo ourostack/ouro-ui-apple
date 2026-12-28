@@ -53,10 +53,10 @@ struct IdeasScene {
             page.yours = [IdeasMine(id: "mine", words: Self.mine, state: .in, drawing: Self.drawing, spot: "recipe.timer", unseen: true)]
         case .no:
             page.yours = [IdeasMine(id: "mine", words: "let me star recipes out of 5", state: .no,
-                                    answer: "No. A list of threes doesn't help you pick dinner, and the heart already does.", unseen: true)]
+                                    answer: "No. The heart already keeps the ones you like, and three stars wouldn't help you pick dinner.", unseen: true)]
         case .kept:
             page.yours = [IdeasMine(id: "mine", words: "share my shopping with my neighbour at number 12", state: .no,
-                                    answer: "This one isn't going on the board, because it says where somebody lives. Send it without that and we'll look again.", unseen: true)]
+                                    answer: "This one isn't going on the board, because it says where somebody lives. Send it without that and we'll look again.", unseen: true, canChange: true)]
         case .wanted:
             page.others.insert(IdeasOther(id: "timer", words: "can the steps have a timer", place: .in, drawing: Self.drawing, wanted: true,
                                           spot: "recipe.timer", unseen: true), at: 0)

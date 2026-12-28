@@ -36,7 +36,7 @@ import Testing
     @Test func anIdeaKeptOffTheBoardStillSaysWhy() throws {
         let sent = """
         {"readBy": ["Cloudflare", "Anthropic"], "yours": [
-          {"id": "a", "words": "rude", "state": "kept", "answer": "It has somebody's phone number in it."},
+          {"id": "a", "words": "rude", "state": "kept", "answer": "It has somebody's phone number in it.", "canChange": true},
           {"id": "b", "words": "a hat", "state": "deciding", "answer": "Still thinking about this one."},
           {"id": "c", "words": "a brick", "state": "in", "spot": "wheel.brick", "update": true}]}
         """
@@ -46,6 +46,8 @@ import Testing
         #expect(page.yours.map(\.stateAsSent) == ["kept", "deciding", "in"])
         #expect(page.yours.map { IdeasText.back($0, sent: "Sent.") }
             == ["It has somebody's phone number in it.", "Still thinking about this one.", IdeasText.newer])
+        // The service says when other words would help, whatever the answer was.
+        #expect(page.yours.map(\.canChange) == [true, true, false])
         #expect(page.readBy == ["Cloudflare", "Anthropic"])
     }
 

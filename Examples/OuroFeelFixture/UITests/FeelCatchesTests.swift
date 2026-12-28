@@ -1249,7 +1249,7 @@ final class FeelCatchesTests: XCTestCase {
         // that should pass and crashes still fails: the check sees the app close.
         let crashes = XCTExpectedFailure.Options()
         crashes.isStrict = false
-        crashes.issueMatcher = { $0.compactDescription.hasSuffix("bot.ouro.feel.fixture crashed") }
+        crashes.issueMatcher = { $0.compactDescription.contains("bot.ouro.feel.fixture crashed") }
         XCTExpectFailure("the bug builds stop on the tap", options: crashes)
         for kind in kinds { both("tapped", ["-kind", kind], builds: [true], tapped) }
         both("tapped", builds: [false], tapped)

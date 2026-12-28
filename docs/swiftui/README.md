@@ -20,7 +20,7 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
   On iOS 27.2 a pushed page that read an `@Environment(\.…)` value itself, SwiftUI's own (`\.dismiss`, `\.dynamicTypeSize`)
   included, was rebuilt thousands of times while SwiftUI's background layout work was held up, and the app froze; inside
   a view that reads nothing it was built once ([measurements](https://github.com/ourostack/ouro-ui-apple/issues/598)).
-  `feel-phones.yml` fails on a push of a page that reads one itself (`scripts/pushed-pages.py`).
+  `feel-phones.yml` fails on each push it can follow to a page that reads one itself; `scripts/pushed-pages.py` lists what it can't follow.
 - Keep UI state on the main actor; isolate UI-facing model mutations explicitly when the compiler does not infer
   isolation. Do not assume `async` moves CPU work off the main actor. Measure expensive work, move it to an
   appropriate isolated service, and send safe values across isolation boundaries.

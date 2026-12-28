@@ -71,7 +71,7 @@ jobs:
       # Before the build, so a page that can freeze is named in seconds. The app's own release may lack the script.
       - &pushes
         name: Pushed pages that can freeze as they open
-        if: env.BUILD_HERE == '1'
+        if: env.BUILD_HERE == '1' && !inputs.pages-only
         run: if [ -f tooling/scripts/pushed-pages.py ]; then python3 -I tooling/scripts/pushed-pages.py app; fi
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - &xcodegen

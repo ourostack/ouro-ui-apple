@@ -308,7 +308,7 @@ public enum FeelClear {
         guard let scroll = item.scroll, !(item.scrollsHorizontally && scroll.height < window.height * 0.6) else { return nil }
         let page = room.intersection(scroll)
         guard !page.isEmpty else { return nil }
-        let bars = pieces.filter { $0.frame.minX < page.maxX && $0.frame.maxX > page.minX && spans($0, with: pieces, page) }.map(\.frame)
+        let bars = pieces.filter { $0.frame.intersects(page) && spans($0, with: pieces, page) }.map(\.frame)
         var clear: CGFloat = 0, from = page.minY
         for bar in bars.sorted(by: { $0.minY < $1.minY }) {
             clear = max(clear, bar.minY - from)

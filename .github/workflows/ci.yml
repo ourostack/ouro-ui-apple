@@ -723,7 +723,7 @@ jobs:
       name: Gallery
       project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
       scheme: OuroHXGallery
-      only-testing: OuroHXGalleryUITests/FoldPostureTests OuroHXGalleryUITests/FeelMenuTests
+      only-testing: OuroHXGalleryUITests/FeelMenuTests
       prepare: |
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.

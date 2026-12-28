@@ -28,4 +28,25 @@ final class FeelMenuTests: XCTestCase {
         // One of XCTest's waits is 60 seconds, so a slow runner passes and a single wait fails.
         XCTAssertLessThan(took, 60, "opening the More menu and picking from it waited for animations that never end")
     }
+
+    func testZOrdinaryTapsControl() throws {
+        guard ProcessInfo.processInfo.environment["OURO_DUO_POSTURE_DIR"] != nil else {
+            throw XCTSkip("Needs an iPhone Duo and ouro-devicehub serve; CI's Duo job runs it.")
+        }
+        try OuroDuoHinge().set(.closed)
+        let app = XCUIApplication()
+        app.launchArguments = ["-crowdedBar", "1"]
+        app.launch()
+        let more = app.buttons["BottomOverflowBarButtonItem"].firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 30), "no More menu in the bar: \(app.debugDescription)")
+        let start = Date()
+        more.tap()
+        app.buttons["Button 8"].firstMatch.tap()
+        let picked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Pressed: Button 8'"), object: app.staticTexts["bar.pressed"])
+        XCTAssertEqual(XCTWaiter.wait(for: [picked], timeout: 10), .completed, app.debugDescription)
+        let took = Date().timeIntervalSince(start)
+        print("CONTROL opened the More menu and picked from it in \(String(format: "%.1f", took)) s")
+        // One of XCTest's waits is 60 seconds, so a slow runner passes and a single wait fails.
+        XCTAssertLessThan(took, 60, "opening the More menu and picking from it waited for animations that never end")
+    }
 }

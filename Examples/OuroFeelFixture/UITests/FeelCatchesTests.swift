@@ -20,7 +20,7 @@ final class FeelIPadTests: XCTestCase {
                     continue
                 }
                 XCTAssertGreaterThan(app.frame.width, app.frame.height, "\(side): the native iPad window is landscape")
-                XCTAssertGreaterThan(app.frame.height, 600, "\(side): the fixture is not in iPhone compatibility mode")
+                XCTAssertGreaterThan(app.frame.height, 600, "\(side): the window is iPhone-sized, not native iPad")
                 let feel = OuroFeel(app)
                 guard case .at(let status) = feel.clockArea(window: app.frame).area else {
                     XCTFail("\(side): the status area could not be read")

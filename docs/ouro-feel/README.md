@@ -186,6 +186,7 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
   An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
+  A test that lost a tap to the simulator while the app went on answering is named in the run's warning and not on that issue.
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
@@ -640,10 +641,12 @@ Proves: every enabled control's frame lies inside the window frame in portrait, 
 the round trip (`FeelPose.roundTrip`). It compares frames and never asks `isHittable`, because the simulator accepts
 XCUITest taps past the window's edge where no finger can reach. A control scrolled out of view passes when its scroll
 view is inside the window and the control is off only along the way it scrolls. Accessibility does not say which way
-that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off its
-sides, and it is under 60% of the window's height or shorter than the list it's in; any other is a list, which never excuses a control off the side. A
-full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without one, or
-read the finding. When the app stays portrait as the device turns, the report adds a note, marked as inference, and the check still passes.
+that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off
+its sides, and it is under 60% of the window's height, or it's shorter than the list it's in and the control is at
+least half its height, as a book cover is; any other is a list, which never excuses a control off the side. A
+full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without
+one, or read the finding. When the app stays portrait as the device turns, the report adds a note, marked as
+inference, and the check still passes.
 
 ```swift
 feel.expect(feel.insideWindow())                     // portrait, landscape, portrait again
@@ -1294,7 +1297,7 @@ feel.expect(feel.keepsMoving("drawer", whenPressing: "drawer.close") { app.butto
 
 The recorder presses the control itself as soon as the movement is under way, so a slow test runner can't press too late. The check fails when a frame moves the thing further than its speed that way explains (it allows half as far again, over one more frame, and 8 pt), and when it goes on the same way but nearly stops first. A film in which the app froze or nothing could be interrupted is taken again, up to five times, and then says it could not be checked. It follows the layer that draws the element, so it sees SwiftUI's offsets and transitions too.
 
-Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
+Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. So can one frame back where it was when it was interrupted, which a busy simulator draws by itself. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
 
 Prior art: borrowed from [Smooth](https://github.com/fursonek/smooth)'s `interrupting_does_not_jump` test (the rule; no code), and beside Ouro UI for the web's `motionInterruption`, which measures a finger catching a drag as it settles.
 

@@ -234,7 +234,7 @@ public final class Ideas {
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
         // Lost, it only lights the row once more.
-        try? await store.seen(fresh)
+        try? await store.saw(fresh)
     }
 
     var unseen: [IdeasSeen] {

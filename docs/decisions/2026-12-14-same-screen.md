@@ -19,7 +19,7 @@ Web's reading is the reference, recorded in core as `journeys/list.web.json` by 
 
 Apple's reading already shows three differences from core's specs, to write down once web's reading shows them:
 
-- A row is named by its title and its description ("Braised short ribs, 3 hours"). Core's item spec documents this for Apple: "With onPress, one button named by its title and description" (`accessibility.apple` in `Tests/OuroHXTests/Specs/item.spec.json`). Its agent case names the row by its title alone.
+- A row's description is its button's value ("Braised short ribs", value "3 hours"), where web reads it as text of its own. Until 2026-12-28 the description was part of the row's name, so each row's name differed from web's (#314).
 - The item group's label reads twice: as a heading, then as the name of the group that holds the rows.
 - No row or button takes keyboard focus, so the add step adds no row (decision 5).
 

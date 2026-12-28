@@ -106,8 +106,10 @@ final class OuroKeptStates {
         let last = holders[scope]?.sheet
         holders[scope] = Holder(sheet: sheet)
         sheet.replaced = false
+        sheet.next = nil
         guard let last, last !== sheet else { return nil }
         last.replaced = true
+        last.next = sheet
         last.leaveIfReplaced()
         return last
     }

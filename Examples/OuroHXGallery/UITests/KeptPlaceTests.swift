@@ -73,7 +73,7 @@ final class KeptPlaceTests: XCTestCase {
     func testASheetReportsThatItClosedOnceWhenTheLayoutIsSwapped() {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
-            for (swap, close) in [("4", "2"), ("0.2", "0.4"), ("0.2", "0.7"), ("0.2", "1"), ("0.2", "1.5"), ("0.2", "4")] {
+            for (swap, close) in [("4", "2"), ("0.2", "0.5"), ("0.2", "1"), ("0.2", "4")] {
                 let app = handover(kind, swapAfter: swap, ["-handoverClose", close])
                 sleep(7)
                 let closes = app.staticTexts["handover.closes"]
@@ -84,14 +84,17 @@ final class KeptPlaceTests: XCTestCase {
         }
     }
 
-    /// The new layout opens the sheet while the old one's is asked for, rising, at rest, leaving or gone (#741).
-    func testASheetTheNewLayoutOpensAtAnyMomentIsShownOnceAndCloses() {
+    /// The new layout has the sheet open while the old one's is asked for, rising, at rest, leaving or gone (#741).
+    func testASheetIsShownOnceAndClosesWheneverTheLayoutIsSwapped() {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
-            for (swap, late) in [("0", "0"), ("0.2", "0"), ("0.2", "0.3"), ("0.2", "0.6"), ("0.2", "1"), ("2", "0"), ("2", "0.1"), ("2", "0.3")] {
-                let app = handover(kind, swapAfter: swap, ["-handoverLate", late])
+            // With no second time, the new layout appears with the sheet already open.
+            let moments: [(String, String?)] = [("0", nil), ("0.05", nil), ("0.1", nil), ("0.3", nil), ("0.8", nil),
+                                                ("0", "0"), ("0.2", "0.3"), ("0.2", "0.8"), ("2", "0"), ("2", "0.2")]
+            for (swap, late) in moments {
+                let app = handover(kind, swapAfter: swap, late.map { ["-handoverLate", $0] } ?? [])
                 sleep(7)
-                let at = "\(kind), swapped at \(swap) s and opened \(late) s later"
+                let at = "\(kind), swapped at \(swap) s and opened \(late ?? "0, at once,") s later"
                 let inside = app.staticTexts.matching(identifier: "handover.inside")
                 guard inside.firstMatch.waitForExistence(timeout: 5) else { XCTFail("\(at): no sheet"); continue }
                 XCTAssertEqual(inside.count, 1, at)

@@ -18,6 +18,8 @@ import os
     @ObservationIgnored var gone = false
     /// Whether another layout has the sheet open now.
     @ObservationIgnored var replaced = false
+    /// The same sheet in the layout that has it open now, once that is another.
+    @ObservationIgnored weak var next: OuroBookSheetItem?
     /// Whether the sheet is open and nobody has been told that it closed. The next layout's sheet takes this over.
     @ObservationIgnored private var owesDismissal = false
     /// Whether the sheet was already open in the layout before.
@@ -75,6 +77,17 @@ import os
         ahead = moving === self ? nil : moving
         #endif
     }
+
+    #if os(iOS)
+    /// Called as this layout's system sheet starts to rise. If iOS was asked for it before the layout was swapped, and it
+    /// rises only now, the new layout's sheet has already been asked for and refused: hold that back too, so that it is
+    /// asked for again once this one has gone.
+    fileprivate func holdNextBack() {
+        guard replaced, var now = next else { return }
+        while let later = now.next { now = later }
+        if now !== self, !now.up { now.ahead = self }
+    }
+    #endif
 
     /// Takes this layout's system sheet away when the layout has gone and another shows the sheet. iOS sometimes leaves
     /// it up: a Duo passes through a layout or two as it opens, and one that goes while its sheet is on its way up
@@ -210,6 +223,7 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             item.up = true
             item.rose = true
             item.ahead = nil
+            item.holdNextBack()
             item.leaveIfReplaced()
         }
 

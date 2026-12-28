@@ -14,6 +14,14 @@ struct ItemsPage: View {
     @Environment(\.ouroToast) private var toast
 
     var body: some View {
+        if ProcessInfo.processInfo.arguments.contains("-item-press-test") {
+            ItemPressFixture()
+        } else {
+            examples
+        }
+    }
+
+    private var examples: some View {
         VStack(alignment: .leading, spacing: 16) {
             OuroItemGroup("Recipes") {
                 OuroItem("Braised short ribs", description: "3 hours, serves six", systemImage: "flame") {
@@ -36,6 +44,28 @@ struct ItemsPage: View {
                 OuroItem("Add the stock and simmer", size: .sm)
             }
             OuroItemGroup("Cookbooks", empty: "No cookbooks yet.") {}
+        }
+    }
+
+    private struct ItemPressFixture: View {
+        @State private var rows = 0
+        @State private var actions = 0
+
+        var body: some View {
+            VStack(alignment: .leading) {
+                Text("Row presses: \(rows)").accessibilityIdentifier("item.row.count")
+                Text("Action presses: \(actions)").accessibilityIdentifier("item.action.count")
+                OuroItem("Icon row", description: "An icon", systemImage: "flame", onPress: { rows += 1 }) {
+                    Button("Separate action") { actions += 1 }
+                }
+                OuroItem("Picture row", description: "A picture", mediaSize: .md, onPress: { rows += 1 }) {
+                    Color.orange
+                } actions: {
+                    EmptyView()
+                }
+                OuroItem("Disabled row", description: "Disabled", onPress: { rows += 1 })
+                    .disabled(true)
+            }
         }
     }
 }

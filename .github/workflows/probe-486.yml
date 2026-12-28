@@ -9,7 +9,7 @@ jobs:
     with:
       name: Housesitter folds
       app-repo: ourostack/housesitter
-      app-ref: 204dd82437f7657803b4fba8b267050af6ddc785
+      app-ref: 7d4330b91a0e6406995859686b6133fb684a4a52
       project: app/Housesitter.xcodeproj
       scheme: Housesitter
       only-testing: HousesitterUITests/FeelTests/testEveryScreenInEveryFold

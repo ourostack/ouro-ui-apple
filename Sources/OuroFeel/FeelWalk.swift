@@ -623,7 +623,7 @@ extension OuroFeel {
                       around before: [String: (frame: CGRect, type: XCUIElement.ElementType)], behind: [CGRect],
                       reopen: () -> Void) -> FeelOverlayTrial {
         func showing() -> Bool { let now = elements(); return appeared.keys.contains { now[$0] != nil } }
-        // An open menu never stops animating on iOS 27, so these taps wait for its items to hold still instead (#640).
+        // A menu opened from a bar never stops animating on iOS 27, so these taps wait for its items to hold still instead (#640).
         func tapOnceStill(_ p: CGPoint) {
             self.tapOnceStill({ let now = elements(); return appeared.keys.sorted().map { now[$0]?.frame ?? .null } }) { point(p.x, p.y).tap() }
         }

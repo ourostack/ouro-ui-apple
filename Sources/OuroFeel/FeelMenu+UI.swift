@@ -5,10 +5,10 @@ public import XCTest
 extension OuroFeel {
     // MARK: Menus
 
-    /// Taps `element` without XCTest's wait for the app's animations to finish, which on iOS 27 an open menu never lets
-    /// end: XCTest waited out its 60 seconds after the tap that opened a plain SwiftUI `Menu`, and again before the tap that
-    /// picked from it (#640). Use it for both: the button that opens a menu, iOS's own More menu among them, and the item you
-    /// pick.
+    /// Taps `element` without XCTest's wait for the app's animations to finish, which on iOS 27 a menu opened
+    /// from a bar never lets end: XCTest waited out its 60 seconds after the tap that opened one, and again after the
+    /// tap that picked from it (#640). Use it for both: the button that opens a menu, iOS's own More menu among them,
+    /// and the item you pick.
     ///
     /// ```swift
     /// feel.tap(app.buttons["BottomOverflowBarButtonItem"].firstMatch)   // the More menu of an iPhone Duo folded shut

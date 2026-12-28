@@ -802,17 +802,19 @@ its `links` page has the link that did nothing on Poopalz's sign-in screen (`tes
 
 Proves: in each pose, no words and no control sit under the status area, a rail of tabs or a floating control, and no
 bar, row or card ends behind the clock's column or the rail. You name nothing: the check finds the chrome. It reads the
-clock and battery's own frames from SpringBoard, wherever the device draws them; the system's bars, measured by their
-controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
+clock and battery's own frames from SpringBoard, wherever the device draws them, the open iPhone Duo's too; the system's
+bars, measured by their controls when their frame is too thick to be a bar; and every control outside a scroll view that
+sits over one, unless it covers that whole page.
 
-Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width or
-more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out the
-other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's height
-clear. A shelf that scrolls sideways, on its own rather than in a page, may not lie under such a bar. Floating controls side by side (24 pt apart
-or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
-while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
-chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient
-there passes. A status area that is there but can't be placed is "could not check", which fails; hidden, it is a note.
+Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width
+or more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out
+the other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's
+height clear. A shelf that scrolls sideways, on its own rather than in a page, may not lie under such a bar. Floating
+controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
+keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the
+picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
+A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
+hidden, it is a note.
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides

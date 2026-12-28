@@ -263,6 +263,30 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(sideways(right), "a shelf in a page moves with the page")
     }
 
+    /// The clock of an iPhone Duo open and held wide, which SpringBoard gives as if the screen were upright, and the row
+    /// under Housesitter's button beside it (#486). The frames are the simulator's (run 52210824863).
+    @Test func theOpenDuosClockIsTurnedToWhereItIsDrawn() {
+        let open = CGRect(x: 0, y: 0, width: 951, height: 669), bar = CGRect(x: 0, y: 0, width: 669, height: 951)
+        #expect(FeelClear.isOnItsSide(bar, in: open))
+        #expect(!FeelClear.isOnItsSide(bar, in: bar), "held tall, nothing turns")
+        #expect(!FeelClear.isOnItsSide(CGRect(x: 0, y: 0, width: 402, height: 874), in: CGRect(x: 0, y: 0, width: 874, height: 402)), "a phone hides its clock")
+        let given = [CGRect(x: 30.3, y: 29.7, width: 19.3, height: 36.7), CGRect(x: 70.7, y: 38.7, width: 13.3, height: 18.3)]
+        let other = given.map { CGRect(x: 669 - $0.maxX, y: 951 - $0.maxY, width: $0.width, height: $0.height) }
+        for parts in [given, other] {
+            let clock = FeelClear.rightWayUp(FeelClear.turned(parts, into: open), in: open)
+            #expect(abs(clock[0].minX - 884.6) < 0.5 && abs(clock[0].minY - 30.3) < 0.5 && abs(clock[1].minY - 70.7) < 0.5, "\(clock)")
+            let status = FeelChrome(kind: .status, key: "status area", frame: clock[0].union(clock[1]))
+            let restart = FeelChrome(kind: .floating, key: "Restart Garage mini", frame: CGRect(x: 523.7, y: 509, width: 319.3, height: 56))
+            func passes(_ scroll: CGRect?, _ chrome: [FeelChrome]) -> Bool {
+                FeelClear.check(content: [row("Studio", x: 523.7, y: 520, width: 300, scroll: scroll)], chrome: chrome, window: open, pose: "open").passed
+            }
+            let right = CGRect(x: 499.7, y: 0, width: 451.3, height: 669)
+            #expect(passes(right, [status, restart]))
+            #expect(!passes(nil, [status, restart]), "what never moves stays covered")
+            #expect(!passes(right, [restart]), "with no clock beside it, the button leaves room it could have filled")
+        }
+    }
+
     /// Housesitter's chat leaves an empty toolbar over its page while the keyboard is up, and its screen of a Mac is a
     /// button as big as the page (#486). Neither is chrome that floats over a row.
     @Test func whatFillsAPageIsNoBarAndNoButtonOverIt() {

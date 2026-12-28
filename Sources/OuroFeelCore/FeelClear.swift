@@ -176,6 +176,20 @@ public enum FeelClear {
         return parts.map { CGRect(x: bar.minX + bar.maxX - $0.maxX, y: bar.minY + bar.maxY - $0.maxY, width: $0.width, height: $0.height) }
     }
 
+    /// Whether a status bar claims the whole of a screen held wide, but as if it were upright, as SpringBoard gives the open
+    /// iPhone Duo's (669 x 951 pt while the window is 951 x 669, run 52210824863). Only a screen with room for two pages
+    /// counts: a phone's, held wide, hides its clock.
+    public static func isOnItsSide(_ bar: CGRect, in window: CGRect) -> Bool {
+        window.width > window.height && window.height >= 600
+            && abs(bar.width - window.height) <= tolerance && abs(bar.height - window.width) <= tolerance
+    }
+
+    /// The parts of a status bar that ``isOnItsSide(_:in:)``, a quarter turn to where they are drawn. ``rightWayUp(_:in:)``
+    /// puts right a screen held the other way.
+    public static func turned(_ parts: [CGRect], into window: CGRect) -> [CGRect] {
+        parts.map { CGRect(x: window.maxX - $0.maxY, y: window.minY + $0.minX, width: $0.height, height: $0.width) }
+    }
+
     /// Whether an item's frame only reaches under the clock's column, with nothing of the item drawn there: a list's row
     /// ends before the column, but its frame runs on to the screen's edge (Anyhoo on the iPhone Duo's cover, 2026-12-24).
     /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included, and the

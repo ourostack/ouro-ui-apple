@@ -219,7 +219,8 @@ extension OuroFeel {
     enum StatusArea { case at(CGRect), hidden, unread }
 
     /// Where the clock and battery are drawn. SpringBoard holds a status bar for every display, and on the iPhone Duo's
-    /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts.
+    /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts. The open Duo's is given upright while the
+    /// screen is held wide, so it is turned first.
     func clockArea(window: CGRect) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
         var others = false
         for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
@@ -231,9 +232,13 @@ extension OuroFeel {
             }
             find(root)
             for bar in bars {
-                let frame = bar.frame
-                let each = Self.eachPart(bar, window: window)
+                var frame = bar.frame
+                var each = Self.eachPart(bar, window: window)
                 guard !each.isEmpty else { continue }
+                if FeelClear.isOnItsSide(frame, in: window) {
+                    each = zip(each, FeelClear.turned(each.map(\.frame), into: window)).map { ($0.name, $1) }
+                    frame = window
+                }
                 guard abs(frame.minX - window.minX) <= 1, abs(frame.minY - window.minY) <= 1, abs(frame.width - window.width) <= 1
                 else { others = true; continue }
                 if frame.height < window.height * 0.2 { return (.at(frame), each) }

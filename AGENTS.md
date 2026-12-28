@@ -170,7 +170,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights
-    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`);
+    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`), what you're typing survives a new shape
+    (`feel.typingSurvives`, through turns, folds or window sizes);
   - *the content is the canvas:* content keeps clear of the chrome (`feel.clearOfChrome`), words are whole
     (`feel.wordsAreWhole`), inside the window (`feel.insideWindow`, with `also:` for what you read, and
     `feel.uncovered` for chrome over the text or under the status bar), viewport holds still (`feel.viewportHolds`, with

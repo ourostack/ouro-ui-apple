@@ -104,6 +104,29 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
     }
 
+    /// Ouro Feel's check that what you're typing survives a new shape, through real folds, on a sheet whose layout is built
+    /// again at each (#694). Once more if iOS kept the keys (#460); twice in a row fails.
+    func testTypingSurvivesTheFold() throws {
+        let hinge = try XCTUnwrap(self.hinge)
+        defer { try? hinge.set(.open) }
+        for go in 1...2 {
+            try hinge.set(.closed)
+            let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+            let feel = OuroFeel(app)
+            let result = feel.typingSurvives([
+                FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
+                FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+            ], in: "fold.sheet.own.name", appHasKeys: { try? hinge.appHasKeys("bot.ouro.hx.gallery") })
+            app.terminate()
+            if go == 1, result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys") }) {
+                print("iOS kept the keys from the app after a fold: Ouro Feel's typing check (#460)")
+                continue
+            }
+            feel.expect(result)
+            return
+        }
+    }
+
     // Reads Ouro Feel's internals, which a Release build (the hitch probe's) doesn't open to tests.
     #if DEBUG
     /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, held wide and held tall, and the

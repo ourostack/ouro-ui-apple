@@ -942,6 +942,19 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// What you're typing survives a new shape: the bug builds quit, lose the words, lose the caret and put it back at the
+    /// end (#694), and each is named; the fixed page keeps all three.
+    func testWhatYoureTypingSurvivesANewShape() {
+        for (loses, said) in [("app", "made the app quit"), ("words", "lost the words"), ("caret", "lost the caret"), ("place", "moved the caret from")] {
+            both("typing", ["-loses", loses], builds: [true]) { app, feel in
+                let result = feel.typingSurvives(in: "typing.field")
+                XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
+                return (result, nil)
+            }
+        }
+        both("typing", builds: [false]) { _, feel in (feel.typingSurvives(in: "typing.field"), nil) }
+    }
+
     /// A jump lands on its own, on time: the bug's Contents jump waits for the next tap on the page; the fixed one lands.
     func testAJumpLandsOnItsOwn() {
         both("jump") { app, feel in

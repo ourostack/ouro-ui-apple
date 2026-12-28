@@ -457,10 +457,14 @@ jobs:
         run: scripts/install-xcodegen.sh
       - name: Build the gallery for Release
         run: |
-          set -o pipefail
+          mkdir -p .build
           (cd Examples/OuroHXGallery && xcodegen generate)
           xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath .build/gallery-release ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+            -destination "generic/platform=iOS Simulator" -derivedDataPath .build/gallery-release ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+            > .build/gallery-release.log 2>&1 && exit 0
+          grep "error:" .build/gallery-release.log | sort -u | head -40
+          tail -40 .build/gallery-release.log
+          exit 1
       - id: phone
         name: The simulator finished booting
         timeout-minutes: 24

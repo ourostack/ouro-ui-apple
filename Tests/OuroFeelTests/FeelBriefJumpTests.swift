@@ -146,6 +146,12 @@ import Testing
         }
     }
 
+    /// Poopalz's Send on a shut iPhone Duo: the loo covered the wheel, and the tabs at the side were half of all there was.
+    @Test func aPageHalfGoneIsNoPass() {
+        let result = film(seen(page), end: ["Pick one": 100, "Send": 300, "Next page": 200]).nothingJumpsAndComesBack()
+        #expect(result.summary.hasPrefix("could not check"), "\(result.text)")
+    }
+
     /// Five tabs can outnumber what is on a page, and a page that was replaced may have jumped first.
     @Test func fiveTabsAreNotThePage() {
         let names = ["Home", "Feed", "Pals", "Log", "You"]

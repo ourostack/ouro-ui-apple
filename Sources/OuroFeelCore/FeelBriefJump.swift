@@ -37,7 +37,7 @@ extension FeelFilm {
         let apart = Set(tabs + ignoring)
         let page = first.filter { one in !apart.contains(one.key) && !one.value.contains { apart.contains($0.label) } }
         let kept = page.keys.count(where: { last[$0] != nil })
-        guard Self.apart(home.filter { page[$0.key] != nil }.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 >= page.count else {
+        guard Self.apart(home.filter { page[$0.key] != nil }.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 > page.count else {
             return judged([.couldNotCheck("too little of the page was in the same place before and after; "
                 + "call it for a tap that leaves the page open")])
         }

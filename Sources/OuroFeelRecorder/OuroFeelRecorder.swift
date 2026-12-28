@@ -320,6 +320,8 @@ private struct Interruption {
             if let last = one.places.last, FeelFilm.distance(last.frame, place) > 0.1, layer != nil { lastMoved = t }
             watched[id]?.places.append((t, place))
         }
+        // It came to rest with nothing to press, as what the last take left behind does: the one to interrupt is still to come.
+        if layer != nil, pressedAt == nil, t - (lastMoved ?? t) > 0.1 { (layer, watched) = (nil, [:]) }
         guard layer == nil else { return }
         // The largest that moves, and only once it is under way: what slides through the element's place can set off first.
         let moving = watched.values.filter { $0.places.last?.t == t && $0.places.suffix(2).count == 2

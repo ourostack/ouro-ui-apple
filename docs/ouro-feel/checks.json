@@ -74,6 +74,13 @@
           ],
           "good" : "Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it.",
           "name" : "a page stays until you close it"
+        },
+        {
+          "calls" : [
+            "feel.notificationOpens(in:payload:landing:leave:)"
+          ],
+          "good" : "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
+          "name" : "a tapped notification opens what it is about"
         }
       ],
       "id" : "intent",
@@ -236,6 +243,13 @@
           ],
           "good" : "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
           "name" : "a page opens on whole lines"
+        },
+        {
+          "calls" : [
+            "feel.saysOnlyWhatItKnows(when:ignoring:answers:)"
+          ],
+          "good" : "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+          "name" : "an app says only what it knows"
         }
       ],
       "id" : "canvas",

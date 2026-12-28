@@ -59,7 +59,9 @@ struct FoldPages: View {
             .padding(16)
         }
         .overlay(alignment: .top) {
+            #if os(iOS)
             if kind == "layers", name == "House" { EmptyToolbar().frame(height: 380).allowsHitTesting(false) }
+            #endif
             if kind == "layers", name == "Mac" {
                 Button {} label: { Color.clear.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("The whole page").ignoresSafeArea()
                     .allowsHitTesting(false)
@@ -68,6 +70,7 @@ struct FoldPages: View {
     }
 }
 
+#if os(iOS)
 private struct EmptyToolbar: UIViewRepresentable {
     func makeUIView(context: Context) -> UIToolbar {
         let bar = UIToolbar()
@@ -77,3 +80,4 @@ private struct EmptyToolbar: UIViewRepresentable {
     func updateUIView(_ bar: UIToolbar, context: Context) {}
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UIToolbar, context: Context) -> CGSize? { proposal.replacingUnspecifiedDimensions() }
 }
+#endif

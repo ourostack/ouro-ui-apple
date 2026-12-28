@@ -452,7 +452,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: A simulator, booting while the build runs
         continue-on-error: true
-        run: python3 -I scripts/ci-simulator.py start ouro-hx-motion
+        run: python3 -I scripts/ci-simulator.py start ouro-hx-motion --no-first-boot-jobs
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
       - name: Build the gallery for Release
@@ -550,7 +550,7 @@ jobs:
           if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $BREAK " | grep -q " gallery-$SHARD-$OURO_SIM_FAMILY "; then
             sh scripts/ci-broken-runner.sh "A manual run asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-hx-ui || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       - id: key
         if: env.OURO_BROKEN_RUNNER != '1'
@@ -567,11 +567,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-wait-for-build.sh "${{ steps.key.outputs.prefix }}" "Gallery build for testing"
-      - uses: actions/download-artifact@v4
+      - id: download
+        uses: actions/download-artifact@v4
         if: env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: .build
+      - name: Requeue a failed build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The gallery build artifact could not be downloaded"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -579,7 +584,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          sh scripts/ci-unpack-build.sh .build/gallery-products.tar .build/gallery/Build "${{ steps.artifact.outputs.name }}"
+          if ! sh scripts/ci-unpack-build.sh .build/gallery-products.tar .build/gallery/Build "${{ steps.artifact.outputs.name }}"; then
+            sh scripts/ci-broken-runner.sh "The gallery build artifact could not be unpacked after downloading it again"
+            exit $?
+          fi
           set -- .build/gallery/Build/Products/*.xctestrun
           xctestrun="$1"; test -f "$xctestrun"
           echo "XCTESTRUN=$PWD/$xctestrun" >> "$GITHUB_ENV"
@@ -611,7 +619,7 @@ jobs:
           grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | grep -v IDELaunchParametersSnapshot | tail -80
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
-            sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\""; exit $?
+            sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\"" ".build/$name.log"; exit $?
           fi
           if [ "$status" -eq 0 ]; then
             # A shard that ran nothing, or an audit that ran no page, would pass on nothing: what ran must be the plan.
@@ -678,6 +686,7 @@ jobs:
     env:
       OURO_SIM_FAMILY: ${{ matrix.device }}
       OURO_REQUEUED: "1"
+      OURO_STOPPED_ON: ${{ matrix.stopped }}
     steps: *gallery-shard-steps
 
   gallery-ui:
@@ -715,7 +724,7 @@ jobs:
     needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
-    # the sheet, item and card in a book and a tabletop (Folding.md). Only xcode-27 has the iPhone Duo (iOS 27.1
+    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu. Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     if: needs.paths.outputs.duo == 'true'
@@ -724,7 +733,7 @@ jobs:
       name: Gallery
       project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
       scheme: OuroHXGallery
-      only-testing: OuroHXGalleryUITests/FoldPostureTests
+      only-testing: OuroHXGalleryUITests/FoldPostureTests OuroHXGalleryUITests/FeelMenuTests
       prepare: |
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.
@@ -1003,7 +1012,7 @@ jobs:
           if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $BREAK " | grep -q " feel-$SHARD "; then
             sh scripts/ci-broken-runner.sh "A manual run asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-feel-ci || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-feel-ci --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       - id: key
         if: env.OURO_BROKEN_RUNNER != '1'
@@ -1019,11 +1028,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/ci-wait-for-build.sh "${{ steps.key.outputs.prefix }}" "Ouro Feel fixture build for testing"
-      - uses: actions/download-artifact@v4
+      - id: download
+        uses: actions/download-artifact@v4
         if: env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: .build
+      - name: Requeue a failed build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The Ouro Feel build artifact could not be downloaded"
       - name: Unpack the build
         if: env.OURO_BROKEN_RUNNER != '1'
         env:
@@ -1031,7 +1045,10 @@ jobs:
         run: |
           set -eu
           mkdir -p .build/feel-reports
-          sh scripts/ci-unpack-build.sh .build/feel-products.tar .build/feel-fixture/Build "${{ steps.artifact.outputs.name }}"
+          if ! sh scripts/ci-unpack-build.sh .build/feel-products.tar .build/feel-fixture/Build "${{ steps.artifact.outputs.name }}"; then
+            sh scripts/ci-broken-runner.sh "The Ouro Feel build artifact could not be unpacked after downloading it again"
+            exit $?
+          fi
           set -- .build/feel-fixture/Build/Products/*.xctestrun
           xctestrun="$1"; test -f "$xctestrun"
           echo "XCTESTRUN=$PWD/$xctestrun" >> "$GITHUB_ENV"
@@ -1064,7 +1081,7 @@ jobs:
           grep -E "\[ouro-feel\]|error|failed|passed|Executed|TEST" .build/feel-fixture.log || true
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-fixture.log .build/feel-fixture.xcresult)"; then
-            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\""; exit $?
+            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\"" .build/feel-fixture.log; exit $?
           fi
           # A shard that ran nothing would pass on nothing: what ran must be the plan.
           if [ "$status" -eq 0 ] && [ "$SHARD" = ipad ]; then
@@ -1126,6 +1143,7 @@ jobs:
         include: ${{ fromJSON(needs.feel-requeue-plan.outputs.shards) }}
     env:
       OURO_REQUEUED: "1"
+      OURO_STOPPED_ON: ${{ matrix.stopped }}
       OURO_SIM_FAMILY: ${{ matrix.shard == 'ipad' && 'iPad' || 'iPhone' }}
     steps: *feel-shard-steps
 

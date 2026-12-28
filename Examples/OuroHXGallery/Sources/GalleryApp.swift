@@ -18,18 +18,26 @@ struct GalleryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
-                GalleryJourneyScreen(journey: journey)
-                    .ouroTheme(GalleryLook.shared.theme)
-                    .preferredColorScheme(GalleryLook.shared.scheme)
-            } else if FoldPages.kind != nil {
-                FoldPages()
-            } else {
-                GalleryScreen(
-                    look: GalleryLook.shared,
-                    page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
-                )
-            }
+            #if os(iOS)
+            if CrowdedBar.isOn { CrowdedBar() } else { screen }
+            #else
+            screen
+            #endif
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
+        if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
+            GalleryJourneyScreen(journey: journey)
+                .ouroTheme(GalleryLook.shared.theme)
+                .preferredColorScheme(GalleryLook.shared.scheme)
+        } else if FoldPages.kind != nil {
+            FoldPages()
+        } else {
+            GalleryScreen(
+                look: GalleryLook.shared,
+                page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
+            )
         }
     }
 }
@@ -279,7 +287,7 @@ private struct ThemedPage: View {
                     .frame(minHeight: 44)
             }
             .accessibilityIdentifier("gallery.theme")
-            Text("\(scheme == .dark ? "Dark" : "Light")\(contrast == .increased ? ", increased contrast" : "") · ouro-ui-core v0.14.0")
+            Text("\(scheme == .dark ? "Dark" : "Light")\(contrast == .increased ? ", increased contrast" : "") · ouro-ui-core")
                 .font(.subheadline)
                 .foregroundStyle(colors.mutedForeground)
                 // The gallery's chrome, which names the setting: the same-tree test leaves it out.

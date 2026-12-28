@@ -16,11 +16,11 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
 - Give each piece of state one owner. Use private `@State` for view-owned state, `@Binding` for a child's edits to
   its parent's state, and environment values for shared context. Model mutually exclusive states with an enum. Use
   stable model IDs in collections so updates preserve identity, focus and local state.
-- Push a view that reads no `@Environment(\.…)` value itself, SwiftUI's own (`\.dismiss`, `\.dynamicTypeSize`) included:
-  a small view that only makes the page, or a page that leaves the read to the small view using it. On iOS 27.2 a pushed
-  page that read one itself was rebuilt thousands of times while SwiftUI's background layout work was held up, and the
-  app froze; inside such a view it was built once
-  ([measurements](https://github.com/ourostack/ouro-ui-apple/issues/598)).
+- Push a small view that reads nothing from the environment and only makes the page. Count SwiftUI's own values
+  (`\.dismiss`, `\.dynamicTypeSize`) and a model read by its type (`@Environment(AppModel.self)`) too. While SwiftUI's
+  background layout work was held up, a pushed page that read one itself was rebuilt thousands of times and the app
+  froze, on [iOS 27.2](https://github.com/ourostack/ouro-ui-apple/issues/682) and
+  [iOS 26.5](https://github.com/ourostack/poopalz/actions/runs/52250500009); made by such a view, it was built once.
 - Keep UI state on the main actor; isolate UI-facing model mutations explicitly when the compiler does not infer
   isolation. Do not assume `async` moves CPU work off the main actor. Measure expensive work, move it to an
   appropriate isolated service, and send safe values across isolation boundaries.

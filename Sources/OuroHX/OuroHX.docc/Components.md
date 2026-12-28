@@ -51,6 +51,7 @@ struct SettingsScreen: View {
 | `Separator` | ``OuroSeparator`` | A line between groups: horizontal or vertical, a word in its middle (`label: "or"`), an accent `tone`. Silent to VoiceOver; a label is read as text. |
 | `DescriptionList` | ``OuroDescriptionList`` | Pairs of a term and its details. Stacked below 448 points of its own width (`stackBelow: .md` is 512) and at the accessibility sizes; side by side above, terms in a `min(40%, 224)` column. Each pair is heard as one. |
 | `TextField` | ``OuroTextField`` | A labelled field for a line of text. Its label stays above it and names it (`hideLabel` keeps the name and hides the words); a description, an error that says what is wrong, `required`; `type` (`text`, `email`, `password`, `tel`, `url`, `search`) sets the keyboard and autofill, and `password` adds a show button; `clearable`; `outline` or `plain`; `md` (44 points) or `lg` (56). A date or time is SwiftUI's `DatePicker`. |
+| `OtpField` | ``OuroOtpField`` | A one-time code from a text or an email: one field of large, spaced digits (web draws a slot for each), with the number pad and iOS's offer of the code. It keeps digits only, so a pasted "123 456" works; `length` (6); `onValueComplete` when the last digit lands; the label, description, error and `required` of a text field. |
 | `SegmentedControl` | ``OuroSegmentedControl`` | Two to five equal segments with a thumb that slides to the pressed one, for switching how a view shows its content. 44 points to touch; stacks at the accessibility sizes; a selection haptic. |
 | `Checkbox` | ``OuroCheckbox`` | A box and what checking it means, with `description`, `error`, `required` and `indeterminate` (a dash, "Mixed"). The whole row is a 44-point target; the box fills, then the tick draws, or fades under Reduce Motion. ``OuroCheckboxMark`` is the box alone, for a row an app lays out itself. |
 | `Field` | ``OuroField`` | A label above that stays, a description, your control and an error under it, for a control that is not a text field (a stepper, a `DatePicker`). VoiceOver names the control by the label (with required), then reads its error and description as its hint. |
@@ -130,11 +131,14 @@ What the components don't do for you, and how to match them:
   `@main`, but `@Environment(\.ouroToast)` only reaches views inside the toaster: a toast sent from the same view's
   body is dropped, with a fault in the log. Put the content in a child view and send from there. A toaster inside
   another one takes over for the views inside it.
-- **A page you push.** On iOS 27.2, a page pushed by `navigationDestination` that reads `@Environment(\.ouroToast)`
-  itself could freeze for as long as SwiftUI's own background work was held up. SwiftUI's `\.dismiss` and
-  `\.dynamicTypeSize` did the same, and making the page `Equatable` didn't help. Push a small view that reads nothing
-  from the environment and let it make the page; the page can then read what it likes. Or read the value in the small
-  view inside the page that uses it.
+- **A page you push.** Push a small view that reads nothing from the environment and let it make the page; the page can
+  then read what it likes. A page pushed directly by `navigationDestination` that reads the environment itself could
+  freeze for as long as SwiftUI's own background work was held up:
+  - On iOS 26.5, reading only the app's model, `@Environment(AppModel.self)`, froze it in
+    [6 of 6 opens](https://github.com/ourostack/poopalz/actions/runs/52250500009), though the page read
+    `\.ouroToast` only in a small view inside it. Pushed through a small view, it froze in none of 6.
+  - On iOS 27.2, reading `\.ouroToast`, or SwiftUI's `\.dismiss` or `\.dynamicTypeSize`, did it. Making the page
+    `Equatable` didn't help.
 
   ```swift
   .navigationDestination(isPresented: $inSettings) { SettingsScreen() }

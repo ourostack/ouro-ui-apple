@@ -1006,12 +1006,19 @@ jobs:
             -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
             -derivedDataPath .build/feel-fixture CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
           ls .build/feel-fixture/Build/Products/*.xctestrun
+          xcodebuild build-for-testing -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture \
+            -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" TARGETED_DEVICE_FAMILY=1,2 \
+            -derivedDataPath .build/feel-fixture-ipad CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+          ls .build/feel-fixture-ipad/Build/Products/*.xctestrun
           # Uncompressed: the upload compresses it, and a single-threaded gzip here would hold the shards up.
           tar -cf .build/feel-products.tar -C .build/feel-fixture/Build Products
+          tar -cf .build/feel-ipad-products.tar -C .build/feel-fixture-ipad/Build Products
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.key.outputs.artifact }}
-          path: .build/feel-products.tar
+          path: |
+            .build/feel-products.tar
+            .build/feel-ipad-products.tar
           retention-days: 2
           compression-level: 1
           if-no-files-found: error
@@ -1126,11 +1133,28 @@ jobs:
             if [ "$ran" != "2 2" ]; then echo "::error::The iPad lane ran and passed \"$ran\" (tests, passed), not its 2 clock tests"; status=1; fi
           elif [ "$status" -eq 0 ]; then python3 -I scripts/ui-shards.py feel ran "$SHARD" .build/feel-fixture.xcresult || status=1; fi
           exit "$status"
+      - name: Native iPad status bar fixture
+        if: matrix.shard == 'ipad' && env.OURO_BROKEN_RUNNER != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sh scripts/ci-unpack-build.sh .build/feel-ipad-products.tar .build/feel-fixture-ipad/Build "${{ steps.artifact.outputs.name }}"
+          set -- .build/feel-fixture-ipad/Build/Products/*.xctestrun
+          xctestrun="$1"; test -f "$xctestrun"
+          python3 -I scripts/ui-shards.py feel env "$xctestrun" "OURO_FEEL_REPORT_DIR=$PWD/.build/feel-reports"
+          sh scripts/ci-quiet-watch.sh 600 .build/feel-ipad.log xcodebuild test-without-building -xctestrun "$xctestrun" \
+            -destination "id=$UDID" -resultBundlePath .build/feel-ipad.xcresult \
+            -only-testing:OuroFeelFixtureUITests/FeelIPadTests/testButtonUnderStatusBarOnBothSides
+          ran="$(xcrun xcresulttool get test-results summary --path .build/feel-ipad.xcresult | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["totalTestCount"], d["passedTests"])')"
+          if [ "$ran" != "1 1" ]; then echo "::error::The native iPad fixture ran and passed \"$ran\" (tests, passed), not its status bar test"; exit 1; fi
       - if: always()
         name: Pack the reports and result bundle
         run: |
           mkdir -p .build/feel-reports
           test -d .build/feel-fixture.xcresult && tar -czf .build/feel-reports/feel-fixture-xcresult.tgz -C .build feel-fixture.xcresult || true
+          test -d .build/feel-ipad.xcresult && tar -czf .build/feel-reports/feel-ipad-xcresult.tgz -C .build feel-ipad.xcresult || true
+          test -f .build/feel-ipad.log && cp .build/feel-ipad.log .build/feel-reports/ || true
           cp .build/feel-fixture*.log .build/feel-fixture-*.txt .build/feel-reports/ 2>/dev/null || true
       - id: upload6
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).

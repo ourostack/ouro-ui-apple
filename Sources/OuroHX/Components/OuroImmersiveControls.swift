@@ -170,15 +170,19 @@ extension GeometryProxy {
     /// What the system says is covered (a camera or sensor housing, a shut iPhone Duo's clock), in the proxy's points.
     /// The occlusion API comes with the iOS 27.1 SDK (SwiftUICore 8.0.85, as ``OuroFoldReader``); before it, nil: nobody
     /// can say.
-    var ouroOcclusions: [CGRect]? {
+    @MainActor var ouroOcclusions: [CGRect]? {
+        #if os(iOS)
+        ouroOcclusions(iPad: UIDevice.current.userInterfaceIdiom == .pad)
+        #else
+        ouroOcclusions(iPad: false)
+        #endif
+    }
+
+    func ouroOcclusions(iPad: Bool) -> [CGRect]? {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, macOS 27.1, *) {
             let regions = reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
-            #if os(iOS)
-            return OuroOcclusions.corrected(regions, size: size, iPad: UIDevice.current.userInterfaceIdiom == .pad)
-            #else
-            return regions
-            #endif
+            return OuroOcclusions.corrected(regions, size: size, iPad: iPad)
         }
         #endif
         return nil

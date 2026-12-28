@@ -41,6 +41,8 @@ struct FoldPages: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
+            // Room for the last row above the button, which `short` leaves out.
+            .padding(.bottom, kind == "short" ? 0 : 68)
         }
         .overlay(alignment: .bottom) {
             ZStack {

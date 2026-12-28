@@ -97,13 +97,22 @@ extension OuroFeel {
         }
         #endif
         #if os(iOS)
-        let pulled = pullClear(&content, whole: read.content, chrome: chrome, on: panel, window: window, ignoring: ignoring)
+        var pulled = true, unpulled = 0
+        if Self.keyboardTop(root) == nil {
+            pulled = pullClear(&content, whole: read.content, chrome: chrome, on: panel, window: window, ignoring: ignoring)
+        } else {
+            // A pull would press the keys or put the keyboard away, so what a page's own bar hides is said and not judged.
+            let under = Set(FeelClear.underPageBars(content, chrome: chrome, window: window).map(\.item))
+            unpulled = under.count
+            for index in under { content[index].comesClear = true }
+        }
         #endif
         let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
         var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window),
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
         #if os(iOS)
+        if unpulled > 0 { result.findings.append(.note("the keyboard was up in \(pose), so what a page's own bar hides (\(unpulled)) was not judged")) }
         if !pulled { result.findings.append(.couldNotCheck("a page was pulled to see what its bar hides and did not go back in \(pose), so what is checked after this may start elsewhere")) }
         #endif
         result.findings += read.layers.map { .note("\"\($0)\" covers a whole page in \(pose), so what is under it was not judged against it") }
@@ -137,7 +146,8 @@ extension OuroFeel {
                 let read = Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls))
                 // A sheet that isn't at its full height grows when its page is pulled, so its page has another frame.
                 guard let now = FeelClear.page(of: before, in: read.content) else { return }
-                (page, after, bars) = (now, read.content.filter { $0.scroll == now }, read.chrome)
+                // The status area comes from the system, not from this read.
+                (page, after, bars) = (now, read.content.filter { $0.scroll == now }, read.chrome + chrome.filter { $0.kind == .status })
             }
             func drag(by distance: CGFloat, controls: [CGRect]) {
                 // Along the side, where a drag lands on nothing it could turn or slide.

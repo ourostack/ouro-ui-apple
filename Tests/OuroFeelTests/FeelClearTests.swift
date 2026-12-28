@@ -375,6 +375,7 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.isLayer(right, over: right, in: open))
         #expect(!FeelClear.isLayer(CGRect(x: 523.7, y: 509, width: 319.3, height: 56), over: right, in: open))
         #expect(!FeelClear.isLayer(open, over: open, in: open), "a button left over the whole window hides everything")
+        #expect(!FeelClear.isLayer(open, over: right, in: open), "and each page of it")
         let strip = CGRect(x: 499.7, y: 500, width: 451.3, height: 60)
         #expect(!FeelClear.isLayer(strip, over: strip, in: open), "a button hides the strip beneath it for good")
     }

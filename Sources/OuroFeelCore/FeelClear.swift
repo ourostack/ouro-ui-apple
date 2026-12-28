@@ -157,9 +157,10 @@ public enum FeelClear {
 
     /// Whether a control covers the whole page beneath it, so it is a layer over that page and no chrome floating on it. A
     /// scroll view that takes up less than 60% of the window's height is a strip in a page, which a button only hides, and a
-    /// button over the whole window hides everything there is.
+    /// button over the whole window hides everything there is, whichever page it is looked at from.
     public static func isLayer(_ control: CGRect, over scroll: CGRect, in window: CGRect) -> Bool {
-        scroll.height >= window.height * 0.6 && !runs(scroll, across: window) && control.insetBy(dx: -tolerance, dy: -tolerance).contains(scroll)
+        scroll.height >= window.height * 0.6 && !runs(scroll, across: window) && !runs(control, across: window)
+            && control.insetBy(dx: -tolerance, dy: -tolerance).contains(scroll)
     }
 
     /// The clock, battery and signal where they are drawn, which is in the upper half of the screen. SpringBoard can report

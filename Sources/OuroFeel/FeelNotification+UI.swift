@@ -41,7 +41,8 @@ extension OuroFeel {
         if start == .closed { (app.launchArguments, app.launchEnvironment) = ([], [:]) }
         app.launch()
         (app.launchArguments, app.launchEnvironment) = (arguments, variables)
-        if landing.waitForExistence(timeout: 3) {
+        // An app that opens where you left it can take a few seconds to get there; missed, that would pass for the notification's doing.
+        if landing.waitForExistence(timeout: 8) {
             leave()
             guard wait(5, until: { !landing.exists }) else {
                 tap.problem = "\(landing) was on screen before the notification came, so have `leave` take the app off it"

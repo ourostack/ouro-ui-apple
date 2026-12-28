@@ -5,8 +5,8 @@
 
 It reads the Swift source for a `UNUserNotificationCenterDelegate` and for a call to Ouro Feel's `notificationOpens`, and
 writes Markdown for a job's summary, and a warning GitHub shows on the run. It never fails a run. An `async` delegate method that
-isn't on the main actor calls UIKit back off the main thread, which stops the app on iOS 27, so each that isn't marked `@MainActor`
-is named with the form that doesn't.
+isn't on the main actor calls UIKit back off the main thread, which stops the app on iOS 27, so each that isn't marked `@MainActor`,
+itself or by its type, is named with the form that doesn't. Apple doesn't document which thread a marked one answers on.
 """
 import contextlib
 import io
@@ -20,11 +20,26 @@ ASYNC = re.compile(r"\b(didReceive\s+\w+\s*:\s*UNNotificationResponse|willPresen
 MODIFIERS = re.compile(r"(?:(?:@\w+|public|open|internal|package|private|fileprivate|final|override|nonisolated|dynamic)(?:\([^)]*\))?\s+)*\Z")
 
 
-def on_main(text, at):
-    """Whether the method whose parameters hold `at` is marked `@MainActor`, which answers UIKit on the main thread."""
+TYPE = re.compile(r"\b(class|struct|enum|extension)\s+(?!func\b|var\b|let\b)([\w.]+)[^{}]*\Z")
+MARKED = re.compile(r"@MainActor\s+(?:(?:@\w+|public|open|internal|package|private|fileprivate|final)(?:\([^)]*\))?\s+)*class\s+(\w+)")
+
+
+def on_main(text, at, marked):
+    """Whether the method whose parameters hold `at` is `@MainActor`, by itself or by its type. `marked` names the app's
+    classes that are, whose extensions are too."""
     start = text.rfind("func ", 0, at)
     # Only what is written on this method: a property above it can be `@MainActor` by itself.
-    return "@MainActor" in MODIFIERS.search(text[:start]).group()
+    own = MODIFIERS.search(text[:start]).group()
+    if "@MainActor" in own or "nonisolated" in own:
+        return "@MainActor" in own
+    depth = 0
+    for brace in re.finditer(r"[{}]", text[:start][::-1]):
+        depth += 1 if brace.group() == "}" else -1
+        if depth < 0:
+            before = text[:start - brace.end()]
+            kind = TYPE.search(before)
+            return bool(kind) and (kind.group(2).split(".")[-1] in marked or "@MainActor" in MODIFIERS.search(before[:kind.start()]).group())
+    return False
 
 
 def code(text):
@@ -33,7 +48,7 @@ def code(text):
 
 
 def report(root):
-    delegates, waits, tapped = [], [], False
+    delegates, waits, tapped, marked, sources = [], [], False, set(), []
     for folder, folders, files in os.walk(root):
         folders[:] = sorted(f for f in folders if f not in SKIP)
         for name in sorted(files):
@@ -46,10 +61,13 @@ def report(root):
             where = os.path.relpath(path, root)
             if re.search(r"Tests?/", where):
                 continue
-            def line(m):
-                return f"{where}:{text.count(chr(10), 0, m.start()) + 1}"
-            delegates += [line(m) for m in re.finditer(r"\bUNUserNotificationCenterDelegate\b", text)][:1]
-            waits += [(m.group(1).split()[0], line(m)) for m in ASYNC.finditer(text) if not on_main(text, m.start())]
+            marked.update(MARKED.findall(text))
+            sources.append((where, text))
+    for where, text in sources:
+        def line(m):
+            return f"{where}:{text.count(chr(10), 0, m.start()) + 1}"
+        delegates += [line(m) for m in re.finditer(r"\bUNUserNotificationCenterDelegate\b", text)][:1]
+        waits += [(m.group(1).split()[0], line(m)) for m in ASYNC.finditer(text) if not on_main(text, m.start(), marked)]
     lines = []
     if delegates and not tapped:
         lines.append(f"**No test taps a notification.** The app handles them ({delegates[0]}), and a tap that closes the app would pass every "
@@ -90,6 +108,12 @@ def selftest():
     above = broken.replace("  func", "  @MainActor var model: Model?\n  nonisolated func")
     assert told({"App/A.swift": above, "AppUITests/T.swift": call})[1] == 1, "the property is marked, not the method"
     assert told({"App/A.swift": broken.replace("  func", "  @MainActor @objc(a:b:) public func"), "AppUITests/T.swift": call}) == ("", 0)
+    whole = "@MainActor\n" + broken
+    assert told({"App/A.swift": whole, "AppUITests/T.swift": call}) == ("", 0), "the extension is marked"
+    owner = {"App/B.swift": "@MainActor\nfinal class Alerts: NSObject { var shown = [1].map { $0 } }\n", "AppUITests/T.swift": call}
+    assert told({"App/A.swift": broken, **owner}) == ("", 0), "an extension of a marked class"
+    assert told({"App/A.swift": broken.replace("  func", "  nonisolated func"), **owner})[1] == 1, "nonisolated takes a method off it"
+    assert told({"App/A.swift": "@MainActor final class Other { func go() { run { } } }\n" + broken, "AppUITests/T.swift": call})[1] == 1, "another type is marked"
     assert told({"App/A.swift": fixed, "AppUITests/T.swift": call}) == ("", 0)
     said, warnings = told({"App/A.swift": fixed, "AppUITests/T.swift": "// " + call})
     assert warnings == 1, "a call in a comment is no call"

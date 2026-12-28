@@ -179,12 +179,21 @@ others="$(awk '
 if [ -n "$others" ]; then
   [ -d "$bundle" ] || exit 1
   # A lost tap never reaches the app, so it can't crash it. iOS also cancels the finger on a notification's banner as the banner
-  # opens the app, which looks like a lost tap; Ouro Feel says when that tap opened the app (#664).
-  if echo "$others" | grep -v ' : com\.apple\.' | grep -qE ' : [^ ]+ crashed$' || grep -q 'a tapped notification opened the app' "$log"; then exit 1; fi
+  # opens the app, which looks like a lost tap. Ouro Feel says, passing or failing, when that tap opened the app (#664), so a
+  # failed test that says so isn't put down to a lost tap. Another test's words don't count.
+  if echo "$others" | grep -v ' : com\.apple\.' | grep -qE ' : [^ ]+ crashed$'; then exit 1; fi
   taps="$(lost_taps "$bundle")" && [ -n "$taps" ] || exit 1
   # `-[Target.Class test]` in xcodebuild's own words, `-[Class/test()]` in the results'.
-  echo "$others" | sed -E 's/.*: error: -\[([^].]+\.)?([^] ./]+)[ /]([^]()]+)(\(\))?\].*/\2\/\3/' | sort -u |
-    while IFS= read -r test; do echo "$taps" | grep -qxF "$test" || exit 1; done || exit 1
+  short='s/.*-\[([^].]+\.)?([^] ./]+)[ /]([^]()]+)(\(\))?\].*/\2\/\3/'
+  opened="$(awk '
+    match($0, /-\[[^]]+\]/) && (/Test Case .* started/ || /: error: -\[/) { test = substr($0, RSTART, RLENGTH) }
+    /a tapped notification opened / && test { print test }
+    /Test Case .* (passed|failed) \(/ { test = "" }' "$log" | sed -E "$short" | sort -u)"
+  echo "$others" | sed -E 's/(: error: -\[[^]]+\]).*/\1/' | sed -E "$short" | sort -u |
+    while IFS= read -r test; do
+      echo "$taps" | grep -qxF "$test" || exit 1
+      if echo "$opened" | grep -qxF "$test"; then exit 1; fi
+    done || exit 1
   unless_it_froze
   echo "The simulator lost a tap in $(echo "$taps" | tr '\n' ' ' | sed 's/ $//')"
   exit 0

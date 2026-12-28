@@ -1241,7 +1241,10 @@ final class FeelCatchesTests: XCTestCase {
     /// for a delegate method that is `async`; before it that form opens as it should.
     func testATappedNotificationOpensWhatItIsAbout() {
         func tapped(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
-            (feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"]), nil)
+            let result = feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"])
+            // Caught for what it is, not because it could not be checked.
+            if isBugBuild(app) { XCTAssertFalse(result.detections.isEmpty, result.text) }
+            return (result, nil)
         }
         var kinds = ["lost", "crash"]
         if #available(iOS 27, *) { kinds.append("async") }

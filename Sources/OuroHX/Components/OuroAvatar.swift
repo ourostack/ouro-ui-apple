@@ -250,8 +250,7 @@ public struct OuroAvatar: View {
         self.name = name
         self.url = url
         self.image = image
-        // An app that works the initials out itself has none for a name it doesn't know yet.
-        self.initials = initials?.contains { !$0.isWhitespace } == true ? initials : nil
+        self.initials = initials
         self.systemImage = systemImage
         self.alt = alt
         self.shape = shape

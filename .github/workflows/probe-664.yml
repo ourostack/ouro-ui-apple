@@ -32,7 +32,7 @@ jobs:
       name: Housesitter as it was
       tooling-ref: probe/664-taps
       app-repo: ourostack/housesitter
-      app-ref: bd53b7e
+      app-ref: bd53b7e4abd6607d458294bf13ce1689a0e7fa22
       project: app/Housesitter.xcodeproj
       scheme: Housesitter
       only-testing: HousesitterUITests/TapTests
@@ -46,7 +46,7 @@ jobs:
       name: Housesitter fixed
       tooling-ref: probe/664-taps
       app-repo: ourostack/housesitter
-      app-ref: bd53b7e
+      app-ref: bd53b7e4abd6607d458294bf13ce1689a0e7fa22
       project: app/Housesitter.xcodeproj
       scheme: Housesitter
       only-testing: HousesitterUITests/TapTests

@@ -200,10 +200,11 @@ extension View {
         }
     }
 
-    /// Around a system sheet's content.
-    @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
+    /// Around a system sheet's content. `detents` are the kit's own, when it knows them: a change while the sheet is open
+    /// has its margins judged again.
+    @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem, detents: Set<PresentationDetent>? = nil) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item, detents: detents))
         #else
         self
         #endif
@@ -215,6 +216,7 @@ extension View {
 /// wrapped as they are when it is pulled up beside the clock (#648).
 private struct OuroEvenSides: ViewModifier {
     let item: OuroBookSheetItem
+    let detents: Set<PresentationDetent>?
     /// The answer alone, never the measurements: those can change on every frame while a sheet opens or closes, and each
     /// change to state here runs this modifier again.
     @State private var margins: OuroSheetMetrics.SideMargins?
@@ -229,9 +231,7 @@ private struct OuroEvenSides: ViewModifier {
         let even = sides.evens(besideClock: &besideClock, window: item.system?.view.window?.bounds.height)
         let now = sides.margins(even: even, resizes: item.system?.resizes == true)
         guard now != margins else { return }
-        // Only a slide is animated: as wide before as after, so nothing wraps again on the way.
-        let slides = margins != nil && margins?.total == now?.total
-        withAnimation(slides ? OuroMotion.animation(.layout, reduceMotion: reduceMotion) : nil) { margins = now }
+        withAnimation(OuroSheetMetrics.SideMargins.animation(from: margins, to: now, reduceMotion: reduceMotion)) { margins = now }
     }
 
     func body(content: Content) -> some View {
@@ -252,6 +252,8 @@ private struct OuroEvenSides: ViewModifier {
                 }
             }
             .onChange(of: item.seated) { judge() }
+            // On the next turn of the run loop, once SwiftUI has handed the sheet its new detents.
+            .onChange(of: detents) { Task { @MainActor in item.seated += 1 } }
     }
 }
 #endif

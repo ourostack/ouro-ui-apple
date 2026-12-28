@@ -160,7 +160,7 @@ final class FoldPostureTests: XCTestCase {
     /// slide clear of the clock. They wrapped again in one step as it arrived (#648).
     func testAShutDuosSheetKeepsItsWordsAsItIsPulledUp() throws {
         try hinge.set(.closed)
-        for detents in ["both", "custom"] {
+        for detents in ["both", "custom", "grows"] {
             let app = launch("sheet", ["-open", "1", "-sheetDetent", detents, "-sheetRecord", "1"])
             let save = app.buttons["Save"].firstMatch, places = app.descendants(matching: .any).matching(identifier: "sheet.places").firstMatch
             XCTAssertTrue(save.waitForExistence(timeout: 10), "\(detents): the sheet did not open")
@@ -171,6 +171,9 @@ final class FoldPostureTests: XCTestCase {
             func sides() -> (left: CGFloat, right: CGFloat) {
                 (save.frame.minX, app.windows.firstMatch.frame.maxX - save.frame.maxX)
             }
+            // Its second height comes two seconds after it opens, and the sheet narrows then, before anyone pulls it.
+            if detents == "grows" { sleep(3) }
+            let before = detents == "grows" ? max(0, seen().count - 1) : 0
             let low = sides(), words = app.staticTexts["Pick where this recipe lives."].firstMatch, top = words.frame.minY
             try hinge.shot("0-shut-pulled-\(detents)-low")
             XCTAssertEqual(low.left, low.right, accuracy: 1, "\(detents), below the clock: Save has \(low.left) points on its left and \(low.right) on its right")
@@ -178,7 +181,7 @@ final class FoldPostureTests: XCTestCase {
             from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40 - top)), withVelocity: .slow, thenHoldForDuration: 0.2)
             sleep(2)
             try hinge.shot("0-shut-pulled-\(detents)-high")
-            let high = sides(), all = seen()
+            let high = sides(), all = Array(seen().dropFirst(before))
             print("[sheet-pulled] \(detents): description from \(top) to \(words.frame.minY), Save's sides \(low) then \(high), rows drawn at \(all)")
             XCTAssertLessThan(words.frame.minY, top - 100, "\(detents): the sheet was not pulled up")
             XCTAssertGreaterThan(high.right, high.left + 1, "\(detents), at full height: Save should keep clear of the clock's strip")

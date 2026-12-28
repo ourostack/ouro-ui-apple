@@ -130,6 +130,13 @@ public enum OuroSheetMetrics {
     struct SideMargins: Equatable, Sendable {
         var leading: CGFloat, trailing: CGFloat
         var total: CGFloat { leading + trailing }
+
+        /// Only a slide is animated: as wide before as after, so nothing wraps again on the way. None under Reduce Motion,
+        /// where the kit's animation is a fade, which would still draw the move.
+        static func animation(from old: SideMargins?, to new: SideMargins?, reduceMotion: Bool) -> Animation? {
+            guard let old, old.total == new?.total, !reduceMotion else { return nil }
+            return OuroMotion.animation(.layout, reduceMotion: false)
+        }
     }
 
     /// The widest a sheet is on a book's page, in points; a wider page keeps it centred.
@@ -358,7 +365,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
-                    .ouroSystemSheet(bookSheet)
+                    .ouroSystemSheet(bookSheet, detents: detents)
             }
     }
 }

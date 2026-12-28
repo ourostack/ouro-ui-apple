@@ -11,12 +11,14 @@ final class SheetsGalleryPage: GalleryComponentPage {
 struct SheetsPage: View {
     @State private var open = opensAtLaunch
     @State private var filters = false
-    private static var saveDetents: Set<PresentationDetent>? {
+    @State private var grown = false
+    private var saveDetents: Set<PresentationDetent>? {
         switch UserDefaults.standard.string(forKey: "sheetDetent") {
         case "large": [.large]
         case "medium": [.medium]
         case "both": [.medium, .large]
         case "custom": [.height(300), .fraction(0.95)]
+        case "grows": grown ? [.medium, .large] : [.medium]
         default: nil
         }
     }
@@ -43,9 +45,9 @@ struct SheetsPage: View {
         }
         // `-sheetDetent large` shows it at full height, where iOS draws it unscaled, for the audit's clipped-text check;
         // `-sheetDetent medium` at half height, shorter than its content at the largest sizes; `both` and `custom` can be
-        // pulled up. `-sheetRecord 1` keeps every place its rows are drawn in, for FoldPostureTests.
+        // pulled up, and `grows` only from two seconds after it opens. `-sheetRecord 1` keeps every place its rows are drawn in, for FoldPostureTests.
         .ouroSheet(isPresented: $open, title: "Save to cookbook", description: "Pick where this recipe lives.",
-                   detents: Self.saveDetents) {
+                   detents: saveDetents) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(["Weeknights", "Sunday bakes", "Party food"], id: \.self) { name in
                     CookbookRow(name: name, picked: $picked)
@@ -59,6 +61,11 @@ struct SheetsPage: View {
             #if os(iOS)
             .background { if UserDefaults.standard.bool(forKey: "sheetRecord") { DrawnPlaces() } }
             #endif
+            .task {
+                guard UserDefaults.standard.string(forKey: "sheetDetent") == "grows" else { return }
+                try? await Task.sleep(for: .seconds(2))
+                grown = true
+            }
         } footer: {
             OuroButton("Save", fullWidth: true) {
                 open = false

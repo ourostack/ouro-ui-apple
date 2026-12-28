@@ -193,6 +193,10 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(full == .init(leading: 0, trailing: 76), "beside the clock, clear of it")
         #expect(half.total == full.total, "as wide at both, so nothing wraps again")
         #expect(margins(636, [], bottom: 878) == full, "and it leaves as it rested")
+        typealias Margins = OuroSheetMetrics.SideMargins
+        #expect(Margins.animation(from: half, to: full, reduceMotion: false) != nil, "its words slide across")
+        #expect(Margins.animation(from: half, to: full, reduceMotion: true) == nil, "or move at once")
+        #expect(Margins.animation(from: .init(leading: 0, trailing: 0), to: half, reduceMotion: false) == nil, "a change of width is never drawn out")
         beside = nil
         #expect(margins(356, [], resizes: false) == .init(leading: 0, trailing: 0), "one with a single height has the whole width")
         #expect(margins(636, [clock], resizes: false) == nil, "full height alone is iOS's own")

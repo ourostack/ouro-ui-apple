@@ -64,6 +64,7 @@ final class Recorder: NSObject {
     private var link: CADisplayLink?
     private var wanted: Set<String> = []
     private var copies = false
+    private var interruption: Interruption?
     private var id = ""
     private var frames: [FeelFrame] = []
     private var start: CFTimeInterval?
@@ -84,6 +85,7 @@ final class Recorder: NSObject {
         id = request.id
         wanted = Set(request.keys)
         copies = request.copies
+        interruption = request.interruptedBy.flatMap { by in request.keys.first.map { Interruption(key: $0, by: by) } }
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -106,6 +108,7 @@ final class Recorder: NSObject {
         let now = link.timestamp
         let t0 = start ?? now
         start = t0
+        if interruption != nil { return interrupt(at: now - t0, link) }
         let seen = sample()
         if !Self.holdsStill(from: frames.last?.seen, to: seen) { stillSince = now }
         frames.append(FeelFrame(t: now - t0, seen: seen))
@@ -127,13 +130,56 @@ final class Recorder: NSObject {
         return zip(a, b).allSatisfy { $0.key == $1.key && FeelFilm.distance($0.frame, $1.frame) <= 0.5 }
     }
 
+    /// ``tick(_:)`` for a movement the recorder interrupts. The film holds the layer that draws the element, since SwiftUI
+    /// stretches the accessibility frame of what moves and drops it as soon as something starts to leave.
+    private func interrupt(at t: Double, _ link: CADisplayLink) {
+        guard var interruption else { return }
+        opacities = [:]
+        // A frame the main thread reached late shows where the movement is now, not at this frame's time: leave it out.
+        if CACurrentMediaTime() - link.targetTimestamp < 0.01 {
+            if interruption.layer == nil, let element = element(named: interruption.key), let place = drawn(element) {
+                for window in windows { interruption.watch(window.layer, in: place.insetBy(dx: -1, dy: -1), of: window) }
+            }
+            interruption.sample(at: t, shown: { self.opacity(of: $0).map { $0 >= 0.02 } ?? false })
+            if interruption.layer != nil, interruption.pressedAt == nil, press(interruption.by) { interruption.pressedAt = t }
+        }
+        self.interruption = interruption
+        let still = t - (interruption.lastMoved ?? 0) >= restAfterStop
+        let waited = stopAt.map { link.timestamp - $0 } ?? 0
+        guard t >= cap || waited >= tailAfterStop || waited >= restAfterStop && still && interruption.pressedAt != nil else { return }
+        // Never interrupted: press it now, which puts back what a toggle left open, so the test can try again.
+        if interruption.pressedAt == nil { _ = press(interruption.by) }
+        frames = interruption.film
+        finish(stalledAt: t >= cap ? t : nil)
+    }
+
+    /// Presses a control as VoiceOver does. UIKit leaves a plain control to a synthesized touch, so it is sent its action.
+    private func press(_ name: String) -> Bool {
+        guard let control = element(named: name) else { return false }
+        if control.accessibilityActivate() { return true }
+        guard let control = control as? UIControl, control.isEnabled else { return false }
+        control.sendActions(for: .touchUpInside)
+        return true
+    }
+
+    /// The last element with this identifier, as ``sample()`` takes, or else the first with this label.
+    private func element(named name: String) -> NSObject? {
+        var found: NSObject?
+        for window in windows {
+            visit(window, depth: 0) { object, key, label in if key == name || label == name && found == nil { found = object } }
+        }
+        return found
+    }
+
     private func finish(stalledAt: Double? = nil) {
         link?.invalidate()
         link = nil
         // In screen coordinates, as accessibility frames are.
         let window = windows.first.map { $0.convert($0.bounds, to: $0.screen.coordinateSpace) } ?? .zero
-        let film = FeelFilm(window: window, frames: frames, stalledAt: stalledAt,
+        var film = FeelFilm(window: window, frames: frames, stalledAt: stalledAt,
                             timedBy: FeelRecording.timedBy)
+        film.interruptedAt = interruption?.pressedAt
+        interruption = nil
         let url = directory.appendingPathComponent(FeelRecording.filmFile(id))
         try? film.json.write(to: url, options: .atomic)
         frames = []
@@ -144,7 +190,7 @@ final class Recorder: NSObject {
             .flatMap(\.windows).filter { !$0.isHidden }
     }
 
-    /// How opaque each view is drawn this frame, through all its ancestors' presentation layers; nil when hidden.
+    /// How opaque each layer is drawn this frame, through all its ancestors' presentation layers; nil when hidden.
     private var opacities: [ObjectIdentifier: Float?] = [:]
 
     /// One sample per key, unless the request asks for every copy: where a key shows twice (the same title on both pages of a push), the one the walk reaches
@@ -153,14 +199,21 @@ final class Recorder: NSObject {
     private func sample() -> [FeelSeen] {
         opacities = [:]
         var seen: [FeelSeen] = []
-        for window in windows { visit(window, depth: 0, into: &seen) }
+        for window in windows {
+            visit(window, depth: 0) { object, key, label in
+                if wanted.isEmpty || wanted.contains(key) || wanted.contains(label), let frame = drawn(object) {
+                    seen.append(FeelSeen(key: key, label: label, frame: frame))
+                }
+            }
+        }
         if copies { return seen }  // Every copy, for double draws.
         var last: [String: Int] = [:]
         for (i, s) in seen.enumerated() { last[s.key] = i }
         return seen.enumerated().filter { last[$0.element.key] == $0.offset }.map(\.element)
     }
 
-    private func visit(_ object: NSObject, depth: Int, into seen: inout [FeelSeen]) {
+    /// Every accessibility element, with its identifier (or its label without one) and its label.
+    private func visit(_ object: NSObject, depth: Int, _ each: (NSObject, String, String) -> Void) {
         guard depth < 80 else { return }
         // The presentation layer, not the model: a view fading out has its model alpha at 0 while it is still drawn.
         if let view = object as? UIView {
@@ -171,20 +224,18 @@ final class Recorder: NSObject {
         let label = object.accessibilityLabel ?? ""
         if object.isAccessibilityElement || !identifier.isEmpty {
             let key = identifier.isEmpty ? label : identifier
-            if !key.isEmpty, wanted.isEmpty || wanted.contains(key) || wanted.contains(label), let frame = drawn(object) {
-                seen.append(FeelSeen(key: key, label: label, frame: frame))
-            }
+            if !key.isEmpty { each(object, key, label) }
         }
         if let elements = object.accessibilityElements as? [NSObject] {
-            for element in elements { visit(element, depth: depth + 1, into: &seen) }
+            for element in elements { visit(element, depth: depth + 1, each) }
         } else if !(object is UIView) || (object as? UIView)?.subviews.isEmpty == true,
                   case let count = object.accessibilityElementCount(), count > 0, count != NSNotFound {
             // A container that lists its children only by count and index.
             for i in 0..<count {
-                if let element = object.accessibilityElement(at: i) as? NSObject { visit(element, depth: depth + 1, into: &seen) }
+                if let element = object.accessibilityElement(at: i) as? NSObject { visit(element, depth: depth + 1, each) }
             }
         } else if let view = object as? UIView {
-            for sub in view.subviews { visit(sub, depth: depth + 1, into: &seen) }
+            for sub in view.subviews { visit(sub, depth: depth + 1, each) }
         }
     }
 
@@ -203,7 +254,7 @@ final class Recorder: NSObject {
     private func drawn(_ object: NSObject) -> CGRect? {
         let frame = object.accessibilityFrame
         guard frame.width > 0, frame.height > 0, let host = hostView(of: object), let window = host.window else { return nil }
-        guard let opacity = opacity(of: host), opacity >= 0.02 else { return nil }
+        guard let opacity = opacity(of: host.layer), opacity >= 0.02 else { return nil }
         let screen = window.screen.coordinateSpace
         let local = host.convert(window.convert(frame, from: screen), from: window)
         let shown = host.layer.presentation() ?? host.layer
@@ -224,11 +275,11 @@ final class Recorder: NSObject {
         return nil
     }
 
-    private func opacity(of view: UIView) -> Float? {
-        let id = ObjectIdentifier(view)
+    private func opacity(of layer: CALayer) -> Float? {
+        let id = ObjectIdentifier(layer)
         if let cached = opacities[id] { return cached }
         var opacity: Float? = 1
-        var layer: CALayer? = view.layer
+        var layer: CALayer? = layer
         while let model = layer, let so_far = opacity {
             let shown = model.presentation() ?? model
             opacity = shown.isHidden ? nil : so_far * shown.opacity
@@ -236,6 +287,62 @@ final class Recorder: NSObject {
         }
         opacities[id] = opacity
         return opacity
+    }
+}
+
+/// A movement being interrupted: which layer draws it, where it has been, and when the control was pressed.
+@MainActor
+private struct Interruption {
+    let key: String, by: String
+    var pressedAt: Double?
+    /// The largest layer that is on its way, once one is.
+    private(set) var layer: CALayer?
+    private(set) var lastMoved: Double?
+    private var watched: [ObjectIdentifier: (layer: CALayer, window: UIWindow, places: [(t: Double, frame: CGRect)])] = [:]
+
+    init(key: String, by: String) { (self.key, self.by) = (key, by) }
+
+    var film: [FeelFrame] {
+        layer.flatMap { watched[ObjectIdentifier($0)] }?.places.map { FeelFrame(t: $0.t, seen: [FeelSeen(key: key, frame: $0.frame)]) } ?? []
+    }
+
+    /// Watches every layer drawn inside `place`, on screen.
+    mutating func watch(_ layer: CALayer, in place: CGRect, of window: UIWindow) {
+        for sub in layer.sublayers ?? [] {
+            if watched[ObjectIdentifier(sub)] == nil, let drawn = Self.drawn(sub, in: window), place.contains(drawn) { watched[ObjectIdentifier(sub)] = (sub, window, []) }
+            watch(sub, in: place, of: window)
+        }
+    }
+
+    mutating func sample(at t: Double, shown: (CALayer) -> Bool) {
+        for (id, one) in watched where (layer == nil || layer === one.layer) && shown(one.layer) {
+            guard let place = Self.drawn(one.layer, in: one.window) else { continue }
+            if let last = one.places.last, FeelFilm.distance(last.frame, place) > 0.1, layer != nil { lastMoved = t }
+            watched[id]?.places.append((t, place))
+        }
+        guard layer == nil else { return }
+        // The largest that moves, and only once it is under way: what slides through the element's place can set off first.
+        let moving = watched.values.filter { $0.places.last?.t == t && $0.places.suffix(2).count == 2
+            && FeelFilm.distance($0.places.suffix(2).first!.frame, $0.places.last!.frame) > 0.1 }
+        let largest = moving.max { $0.places.last!.frame.width * $0.places.last!.frame.height < $1.places.last!.frame.width * $1.places.last!.frame.height }
+        layer = largest.flatMap { Self.isUnderWay($0.places) ? $0.layer : nil }
+        if layer != nil { lastMoved = t }
+    }
+
+    /// On the move for the last 0.1 s, and by more than a press's own shrink: far enough to have a speed, and short of
+    /// where most movements end.
+    private static func isUnderWay(_ places: [(t: Double, frame: CGRect)]) -> Bool {
+        guard let last = places.last else { return false }
+        let recent = places.drop { last.t - $0.t > 0.1 }
+        return recent.count >= 4 && FeelFilm.distance(recent.first!.frame, last.frame) >= 8
+            && zip(recent, recent.dropFirst()).allSatisfy { FeelFilm.distance($0.frame, $1.frame) > 0.1 }
+    }
+
+    /// Where a layer is drawn, on screen; nil once it has left the window.
+    private static func drawn(_ layer: CALayer, in window: UIWindow) -> CGRect? {
+        guard sequence(first: layer, next: \.superlayer).contains(where: { $0 === window.layer }) else { return nil }
+        let shown = layer.presentation() ?? layer
+        return window.convert(shown.convert(shown.bounds, to: window.layer.presentation() ?? window.layer), to: window.screen.coordinateSpace)
     }
 }
 #endif

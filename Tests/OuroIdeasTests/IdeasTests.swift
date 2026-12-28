@@ -42,6 +42,8 @@ import Testing
         """
         let page = try JSONDecoder().decode(IdeasPage.self, from: Data(sent.utf8))
         #expect(page.yours.map(\.state) == [.no, .sent, .in])
+        // Told back in the service's own words, or it would take a "kept" that was read for something still unread.
+        #expect(page.yours.map(\.stateAsSent) == ["kept", "deciding", "in"])
         #expect(page.yours.map { IdeasText.back($0, sent: "Sent.") }
             == ["It has somebody's phone number in it.", "Still thinking about this one.", IdeasText.newer])
         #expect(page.readBy == ["Cloudflare", "Anthropic"])
@@ -123,7 +125,7 @@ import Testing
         ideas.left("wheel.brick")
         #expect(ideas.landing == nil)
         #expect(ideas.news == nil)
-        #expect(await service.seen == ["brick"])
+        #expect(await service.seen == [IdeasSeen(id: "brick", state: "in")])
         #expect(await ideas.open())
     }
 

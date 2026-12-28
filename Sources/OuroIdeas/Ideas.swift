@@ -228,20 +228,23 @@ public final class Ideas {
 
     /// The person has seen these, so the row stops lighting up for them.
     public func saw(_ ids: [String]) async {
-        let fresh = ids.filter { id in yours.contains { $0.id == id && $0.unseen } || others.contains { $0.id == id && $0.unseen } }
+        let fresh = unseen.filter { ids.contains($0.id) }
         guard !fresh.isEmpty else { return }
-        for index in page!.yours.indices where fresh.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
-        for index in page!.others.indices where fresh.contains(page!.others[index].id) { page!.others[index].unseen = false }
+        for index in page!.yours.indices where ids.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
+        for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
         // Lost, it only lights the row once more.
         try? await store.seen(fresh)
     }
 
-    var unseen: [String] { yours.filter(\.unseen).map(\.id) + others.filter(\.unseen).map(\.id) }
+    var unseen: [IdeasSeen] {
+        yours.filter(\.unseen).map { IdeasSeen(id: $0.id, state: $0.stateAsSent) }
+            + others.filter(\.unseen).map { IdeasSeen(id: $0.id, state: $0.place.rawValue) }
+    }
 
     /// The board is on screen, so everything on it has been seen.
     func sawBoard() async {
-        await saw(unseen)
+        await saw(unseen.map(\.id))
     }
 
     // MARK: Writing

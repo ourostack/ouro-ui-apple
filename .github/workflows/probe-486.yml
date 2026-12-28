@@ -17,7 +17,7 @@ jobs:
       timeout-minutes: 90
       prepare: |
         nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
-        perl -0pi -e 's#(url: https://github.com/ourostack/ouro-ui-apple\n\s+)exactVersion: \S+#$1branch: slugger-mini/duo-right-screen#' app/project.yml
+        perl -0pi -e 's#(url: https://github.com/ourostack/ouro-ui-apple\n\s+)(?:exactVersion|revision): \S+#$1branch: slugger-mini/duo-right-screen#' app/project.yml
         perl -pi -e 's#^(\s+)try shot\(screen\)$#$1try shot(screen); print("TREE486 \\(screen), \\(posture)\\n\\(app.debugDescription)\\nEND486")#' app/UITests/FeelTests.swift
-        grep -A2 OuroUIApple: app/project.yml; grep -n TREE486 app/UITests/FeelTests.swift
+        grep "branch: slugger-mini" app/project.yml; grep -n TREE486 app/UITests/FeelTests.swift
         cd app && xcodegen -q

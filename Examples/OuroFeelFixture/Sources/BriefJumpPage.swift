@@ -7,9 +7,11 @@ import SwiftUI
 /// out of place.
 ///
 /// `covers` slides a page over it as it goes through, which takes everything under it from VoiceOver at once (Poopalz's loo).
+/// `behind` waits for that page to land before anything jumps, so nobody sees it.
 struct BriefJumpPage: View {
     var springs = false
     var covers = false
+    var behind = false
     @State private var sending = false
     @State private var covered = false
 
@@ -17,9 +19,13 @@ struct BriefJumpPage: View {
         VStack(spacing: 24) {
             Text("Pick one").font(.title)
             Button("Send") {
-                withAnimation(springs ? .smooth(duration: 0.5) : nil) { sending = true }
+                if !behind { withAnimation(springs ? .smooth(duration: 0.5) : nil) { sending = true } }
                 if covers { withAnimation(.smooth(duration: 0.5).delay(0.3)) { covered = true } }
                 Task {
+                    if behind {
+                        try? await Task.sleep(for: .seconds(2))
+                        sending = true
+                    }
                     try? await Task.sleep(for: .seconds(springs ? 0.25 : 0.6))
                     withAnimation(springs ? .smooth(duration: 0.5) : nil) { sending = false }
                 }

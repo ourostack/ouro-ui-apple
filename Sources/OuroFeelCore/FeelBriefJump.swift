@@ -47,7 +47,7 @@ extension FeelFilm {
             let out = home.compactMap { key, rest -> (by: Double, edges: [Double], scaled: Bool, seen: FeelSeen)? in
                 // SwiftUI stretches a thing's frame while it animates, from where it's drawn to where it's going: bigger
                 // passes, and how far it has moved is the edge that moved less. One still edge is a thing that only grew.
-                guard let now = look[key]?.first else { return nil }
+                guard let now = look[key]?.first, now.hidden != true else { return nil }
                 let wider = Double(now.frame.width - rest.width), taller = Double(now.frame.height - rest.height)
                 guard wider >= -0.5, taller >= -0.5 else { return nil }
                 let top = Double(now.frame.minY - rest.minY), bottom = Double(now.frame.maxY - rest.maxY)

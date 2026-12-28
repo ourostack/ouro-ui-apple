@@ -66,7 +66,13 @@ final class Recorder: NSObject {
     private var copies = false
     private var interruption: Interruption?
     /// What the first frame showed, by key, with the layer that draws it and where that was; nil when not asked for.
-    private var first: [String: (seen: FeelSeen, layer: CALayer, window: UIWindow, place: CGRect)]?
+    private var first: [String: Drawn]?
+    /// Held weakly, so a window or a page the app lets go of while it's filmed still goes.
+    private struct Drawn {
+        let seen: FeelSeen, place: CGRect
+        weak var layer: CALayer?
+        weak var window: UIWindow?
+    }
     private var id = ""
     private var frames: [FeelFrame] = []
     private var start: CFTimeInterval?
@@ -137,21 +143,40 @@ final class Recorder: NSObject {
     /// What the first frame showed and VoiceOver no longer has, where its layer is still drawn: a page sliding in over it takes
     /// it from VoiceOver at once, while you still see it. A layer that has left the window is gone.
     private func covered(by seen: [FeelSeen]) -> [FeelSeen] {
+        // From the back to the front.
+        func drawnLayers() -> [(layer: CALayer, window: UIWindow, place: CGRect)] {
+            windows.flatMap { window in Interruption.layers(in: window.layer, of: window).map { ($0.layer, window, $0.place) } }
+        }
         if frames.isEmpty {
-            let layers = windows.flatMap { window in Interruption.layers(in: window.layer, of: window).map { (layer: $0.layer, window: window, place: $0.place) } }
+            let layers = drawnLayers()
             for one in seen where first?[one.key] == nil {
                 let own = layers.filter { one.frame.insetBy(dx: -1, dy: -1).contains($0.place) }
                     .max { $0.place.width * $0.place.height < $1.place.width * $1.place.height }
-                if let own { first?[one.key] = (one, own.layer, own.window, own.place) }
+                if let own { first?[one.key] = Drawn(seen: one, place: own.place, layer: own.layer, window: own.window) }
             }
         }
         let keys = Set(seen.map(\.key))
-        return (first ?? [:]).filter { !keys.contains($0.key) }.sorted { $0.key < $1.key }.compactMap { _, one in
-            guard let now = Interruption.drawn(one.layer, in: one.window), let opacity = opacity(of: one.layer), opacity >= 0.02 else { return nil }
+        let lost = (first ?? [:]).filter { !keys.contains($0.key) }.sorted { $0.key < $1.key }
+        guard !lost.isEmpty else { return [] }
+        let layers = drawnLayers()
+        return lost.compactMap { _, one in
+            guard let layer = one.layer, let window = one.window, let now = Interruption.drawn(layer, in: window),
+                  let opacity = opacity(of: layer), opacity >= 0.02 else { return nil }
             let home = one.seen.frame, was = one.place
-            return FeelSeen(key: one.seen.key, label: one.seen.label, frame: CGRect(x: home.minX + now.minX - was.minX, y: home.minY + now.minY - was.minY,
-                                                                                  width: home.width + now.width - was.width, height: home.height + now.height - was.height))
+            var seen = FeelSeen(key: one.seen.key, label: one.seen.label, frame: CGRect(x: home.minX + now.minX - was.minX, y: home.minY + now.minY - was.minY,
+                                                                                      width: home.width + now.width - was.width, height: home.height + now.height - was.height))
+            let front = layers.drop { $0.layer !== layer }.dropFirst()
+            seen.hidden = front.contains { $0.place.contains(now) && isOpaque($0.layer) && !sequence(first: $0.layer, next: \.superlayer).contains { $0 === layer } }
+            return seen
         }
+    }
+
+    /// Whether nothing shows through this layer. A picture counts only when it says it is opaque: confetti fills the screen too.
+    private func isOpaque(_ layer: CALayer) -> Bool {
+        let shown = layer.presentation() ?? layer
+        let filled = max(shown.backgroundColor?.alpha ?? 0, (shown as? CAShapeLayer)?.fillColor?.alpha ?? 0) >= 0.98
+            || shown is CAGradientLayer || shown.contents != nil && shown.isOpaque
+        return filled && opacity(of: layer).map { $0 >= 0.98 } == true
     }
 
     /// ``tick(_:)`` for a movement the recorder interrupts. The film holds the layer that draws the element, since SwiftUI
@@ -204,6 +229,7 @@ final class Recorder: NSObject {
                             timedBy: FeelRecording.timedBy)
         film.interruptedAt = interruption?.pressedAt
         interruption = nil
+        first = nil
         let url = directory.appendingPathComponent(FeelRecording.filmFile(id))
         try? film.json.write(to: url, options: .atomic)
         frames = []

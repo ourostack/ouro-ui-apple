@@ -36,6 +36,15 @@ import Testing
         #expect(result.passed && result.summary == "4 things stayed where they were through 61 frames", "\(result.text)")
     }
 
+    /// The page that slid over it hides what comes back, or all of it.
+    @Test func onlyWhatYouSeeJumpFails() {
+        var covered = film(seen(["Pick one": 100, "Send": 300, "To all": 430, "Edit": 490]))
+        for i in 24..<30 { for n in covered.frames[i].seen.indices { covered.frames[i].seen[n].hidden = true } }
+        #expect(covered.nothingJumpsAndComesBack().detections.count == 1, "\(covered.nothingJumpsAndComesBack().text)")
+        for i in 18..<30 { for n in covered.frames[i].seen.indices { covered.frames[i].seen[n].hidden = true } }
+        #expect(covered.nothingJumpsAndComesBack().passed, "\(covered.nothingJumpsAndComesBack().text)")
+    }
+
     @Test func aRowThatStaysPasses() {
         let grown = ["Pick one": 100.0, "Send": 300, "Sent": 350, "To all": 430, "Edit": 490]
         #expect(film(seen(grown), end: grown).nothingJumpsAndComesBack().passed, "what it pushed down stays there")

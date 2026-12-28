@@ -120,14 +120,14 @@ final class KeptPlaceTests: XCTestCase {
         }
     }
 
-    /// The new layout closes the sheet as it appears (#741).
+    /// The new layout closes the sheet as it appears, and hears nothing more of it as it goes in turn (#741).
     func testASheetTheNewLayoutClosesAsItAppearsReportsOnce() {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
-            let app = handover(kind, swapAfter: "2", ["-handoverCloseOnArrival", "1"])
+            let app = handover(kind, swapAfter: "2", ["-handoverCloseOnArrival", "1", "-swapAgain", "2"])
             sleep(6)
             closedOnce(app, kind)
-            XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(kind): the layout was never swapped")
+            XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "2", "\(kind): the layout was never swapped")
         }
     }
 

@@ -102,6 +102,8 @@ import os
         gone = true
         guard !open, owesDismissal else { leaveIfReplaced(); return false }
         #if os(iOS)
+        // Closed before anyone saw it.
+        guard rose || wasOnPage || inherited else { owesDismissal = false; return false }
         if system?.isLeaving != true { replaced = true; leaveIfReplaced() }
         #endif
         return takeDismissal()
@@ -112,8 +114,8 @@ import os
     /// away with its layout, then shows this one.
     func opens(after last: OuroBookSheetItem?) {
         self.last = last
-        // Once this update is over, when another row's sheet has closed.
-        if let last { Task { @MainActor in if last.isPresented() { inherit() } else { self.last = nil } } }
+        // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
+        if let last { Task { @MainActor in if last.isPresented() || !isPresented() { inherit() } else { self.last = nil } } }
         isOpen = true
         inherited = false
         replaced = false

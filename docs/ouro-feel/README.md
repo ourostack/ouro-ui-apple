@@ -197,6 +197,8 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   the versions can't be the tested ones.
 - [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
+  While it is open, swipe from `app.windows.firstMatch`: `app.swipeUp()` moved nothing in Housesitter's test, and the next
+  tap was lost (#486).
 
 ## Your intent is the unit
 
@@ -609,7 +611,7 @@ the round trip (`FeelPose.roundTrip`). It compares frames and never asks `isHitt
 XCUITest taps past the window's edge where no finger can reach. A control scrolled out of view passes when its scroll
 view is inside the window and the control is off only along the way it scrolls. Accessibility does not say which way
 that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off its
-sides, and it is under 60% of the window's height; any other is a list, which never excuses a control off the side. A
+sides, and it is under 60% of the window's height or shorter than the list it's in; any other is a list, which never excuses a control off the side. A
 full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without one, or
 read the finding. When the app stays portrait as the device turns, the report adds a note, marked as inference, and the check still passes.
 
@@ -814,15 +816,25 @@ its `links` page has the link that did nothing on Poopalz's sign-in screen (`tes
 
 Proves: in each pose, no words and no control sit under the status area, a rail of tabs or a floating control, and no
 bar, row or card ends behind the clock's column or the rail. You name nothing: the check finds the chrome. It reads the
-clock and battery's own frames from SpringBoard, wherever the device draws them; the system's bars, measured by their
-controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
+clock and battery's own frames from SpringBoard, wherever the device draws them, the open iPhone Duo's too; the system's
+bars, measured by their controls when their frame is too thick to be a bar; and every control outside a scroll view that
+sits over one. A control that covers the whole of one page, where the window shows several (an open iPhone Duo, an iPad's
+split view), is a layer over that page: the check notes it and judges nothing against it, the clock included. One over the whole window is judged like any other, so name a
+button you mean to be there in `ignoring:`.
 
-Content in a scroll view may pass under a bar that runs across the window (80% of its width or more), and under nothing
-else, because beside a rail or a button it doesn't come out the other side. Floating controls side by side (24 pt apart
-or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
-while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
-chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient
-there passes. A status area that is there but can't be placed is "could not check", which fails; hidden, it is a note.
+Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width
+or more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out
+the other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's
+height clear and the page can bring out what its bar hides. No frame says how far a page goes, so on iPhone and iPad the
+check pulls the page a little, looks, and puts it back, or fails as "could not check". It pulls nothing while the keyboard
+is up, and notes how much a page's own bar hides. A pass says nothing about the page's end, so leave room under the last row
+for the bar (`safeAreaInset` or `safeAreaBar`). A page that fits, a pager, a shelf that scrolls sideways and a page
+already at its end leave the row where it was, and it fails. Floating
+controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
+keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the
+picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
+A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
+hidden, it is a note.
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides
@@ -1079,6 +1091,7 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | hitches (a measure) | Motion runs at the display's pace with no visible stall. | `FeelHitches.analyze(timestamps:refresh:)`, `film.hitches()`, `feel.measureHitches(in:)` |
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
+| nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:tabs:)` |
 
 ### The clock stays readable
 
@@ -1097,6 +1110,27 @@ scroll edge effect picks the clock's colour from the rows passing behind, not fr
 that paints its own colour there hides the effect with `.scrollEdgeEffectHidden(true, for: .top)`: on a shut Duo
 simulator (iOS 27.2) the clock then never changed, and with the effect left on it went black in every run
 ([probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/51693245331)).
+
+### Nothing jumps and comes back
+
+Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
+together by 4 points or more in between. The app films each frame it draws, because a picture before and after shows
+nothing; one held for over 0.3 s could hide a jump, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it:
+
+```swift
+feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
+```
+
+The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
+injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
+put in for good), one thing moving alone (the button you pressed), a move only sideways, or a name shown in two places at once.
+Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
+under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
+rides the keyboard. Name the buttons of a tab bar you drew yourself there too: they stay put when a page is replaced, and the
+check knows only the system's tab bar.
+
+From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
+([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 

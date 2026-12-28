@@ -336,6 +336,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
         principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"])
 
+    /// Nothing jumps and comes back. From Poopalz (2026-12-27, ouro-ui-apple#631).
+    public static let nothingJumpsAndComesBack = FeelCheck(
+        name: "nothing jumps and comes back",
+        good: "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
+        principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -345,5 +351,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
         movementCarriesOn,
+        nothingJumpsAndComesBack,
     ]
 }

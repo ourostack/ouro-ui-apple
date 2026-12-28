@@ -173,8 +173,6 @@ struct OuroDialogOpenKey: PreferenceKey {
         guard let window = edge.window, window.firstResponder === edge else { return }
         // With no control to land on, as when keyboard navigation is off or the panel is still arriving, focus rests here: a
         // key pressed now must not reach a field behind the dialog. Tab tries again.
-        print("diag pass from", edge === top ? "top" : edge === content ? "content" : "bottom", "backward", backward, "passes", passes)
-        defer { let r = OuroFocusReturn.focused(in: window) as? NSView; print("diag passed to", r.map { "\(type(of: $0)) \($0.convert($0.bounds, to: nil)) \(($0 as? NSTextField)?.placeholderString ?? "") value \(($0 as? NSTextField)?.stringValue ?? "")" } ?? "nil", "panel", panel ?? .null) }
         guard passes < 3 else { return passes = 0 }
         passes += 1
         if backward {

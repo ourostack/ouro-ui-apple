@@ -39,6 +39,7 @@ import Testing
         // An assistive press opens a select that is scrolled out of sight, and never presses what covers one.
         #"{"id":"a-press-reaches-it-off-screen","start":{"case":"scrolled-away"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Course"}},"then":{"state":{"expanded":true},"fires":[],"announce":[]}}]}"#,
         #"{"id":"a-press-never-hits-what-covers-it","start":{"case":"covered"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Course"}},"then":{"fires":[],"announce":[]}}]}"#,
+        #"{"id":"a-press-never-hits-a-bar-over-the-page","start":{"case":"under-a-bar"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Course"}},"then":{"fires":[],"announce":[]}}]}"#,
     ]) func selectDoes(_ json: String) async throws { try await expect("select", json) }
 
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func tabNeverReachesAFieldBehindTheDialog() async throws {
@@ -53,7 +54,7 @@ import Testing
     private func expect(_ spec: String, _ json: String) async throws {
         let one = try JSONDecoder().decode(BehaviourReplay.Case.self, from: Data(json.utf8))
         let problems = await ReplayStage.problems(spec: spec, one)
-        for p in problems { print("diag problem", one.id, p) }
+        print("diag case", one.id, problems)
         #expect(problems == [], "\(one.id)")
     }
 }

@@ -37,6 +37,20 @@ final class KeptPlaceTests: XCTestCase {
         }
     }
 
+    /// The old layout's sheet is still on its way up, and iOS refuses the new layout's until that one has gone (#704).
+    func testASheetOpenAtLaunchStaysOpenWhenTheLayoutIsSwappedAsItOpens() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-theme", "pearl", "-page", "sheet", "-scheme", "light", "-swapLayouts", "1", "-swapAfter", "0.2", "-foldSheet", "1"]
+        app.launch()
+        // Past the first layout's sheet, which can show for a moment.
+        sleep(6)
+        let field = app.textFields.matching(identifier: "fold.sheet.own.name")
+        XCTAssertTrue(field.firstMatch.waitForExistence(timeout: 10), "the sheet went with the first layout")
+        XCTAssertEqual(field.count, 1)
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(field.firstMatch.waitForNonExistence(timeout: 10), "Done should close the sheet")
+    }
+
     func testThePageStaysWhereItWasScrolledWhenTheLayoutIsSwapped() throws {
         let app = launch("items")
         app.swipeUp(velocity: .slow)

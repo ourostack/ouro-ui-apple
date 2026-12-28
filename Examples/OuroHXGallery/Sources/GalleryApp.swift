@@ -517,6 +517,7 @@ struct FoldProbe: View {
 /// tabletop's lower half. Other postures keep the whole screen.
 /// `-foldLayouts 1`: a layout each for shut (tabs), one page and a book (a split view), as an app has.
 /// `-swapLayouts 1`: tabs, and a navigation stack once Swap is pressed, for a device that doesn't fold (KeptPlaceTests).
+/// `-swapAfter 0.2` presses it that many seconds after launch.
 struct FoldPane: ViewModifier {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "foldPane") }
     let posture: OuroFoldPosture
@@ -528,6 +529,11 @@ struct FoldPane: ViewModifier {
                 if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
             }
             .ouroKeepsState(layout: swapped)
+            .task {
+                guard UserDefaults.standard.object(forKey: "swapAfter") != nil else { return }
+                try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAfter")))
+                swapped = true
+            }
             .overlay(alignment: .topTrailing) {
                 Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap")
             }

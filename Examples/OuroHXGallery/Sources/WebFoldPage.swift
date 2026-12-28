@@ -23,7 +23,11 @@ struct WebFoldPage: View {
                 #if os(iOS)
                 if Self.fit == "inset", #available(iOS 26.0, *) {
                     while webView.isLoading { try? await Task.sleep(for: .milliseconds(50)) }
-                    webView.obscuredContentInsets = UIEdgeInsets(top: 100, left: 60, bottom: 0, right: 0)
+                    let insets = UIEdgeInsets(top: 100, left: 60, bottom: 0, right: 0)
+                    // WebKit keeps the page inside the scroll view's insets when the device turns, so both have them.
+                    webView.scrollView.contentInsetAdjustmentBehavior = .never
+                    webView.scrollView.contentInset = insets
+                    webView.obscuredContentInsets = insets
                 }
                 #endif
             }

@@ -167,9 +167,15 @@ extension View {
     /// The page needs `<meta name="viewport" content="width=device-width">`. Without it WebKit lays the page out wider
     /// than the screen and shrinks it, and the fold is told in the wrong place.
     ///
-    /// To keep the page clear of a bar that floats over it, set the web view's `obscuredContentInsets`, not its scroll
-    /// view's `contentInset`. WebKit doesn't start the page at a `contentInset`, so with one the fold can be told in the
-    /// wrong place.
+    /// To keep the page clear of a bar that floats over it, set the web view's `obscuredContentInsets` and give its
+    /// scroll view the same insets. With only the first, turning the device can slide the whole page under the bar, and
+    /// with only the second the page doesn't start there. Either way the fold is told in the wrong place.
+    ///
+    /// ```swift
+    /// webView.scrollView.contentInsetAdjustmentBehavior = .never
+    /// webView.scrollView.contentInset = insets
+    /// webView.obscuredContentInsets = insets
+    /// ```
     ///
     /// Put it on the view that shows the web view, before `.ignoresSafeArea()`, so both measure from the same corner:
     ///

@@ -144,9 +144,16 @@ struct FeelInterruptionTests {
         #expect(pressed.t < 0.6 && pressed.frame.minY < points, "pressed at \(pressed)")
     }
 
-    /// A button that gives under a finger is not on its way anywhere.
-    @Test func aPressIsNoMovement() {
-        let places = (0...30).map { (t: Double($0) / 60, frame: CGRect(x: 0, y: min(3, Double($0) * 0.4), width: 100, height: 60)) }
-        #expect(!places.indices.contains { FeelFilm.isUnderWay(Array(places[...$0])) })
+    /// A button that gives under a finger, one that shrinks, a layer put somewhere else at once, and one only just setting off.
+    @Test(arguments: [60.0, 8]) func whatIsNotOnItsWayIsNotInterrupted(rate: Double) {
+        func at(_ y: Double, width: Double = 350) -> CGRect { CGRect(x: (350 - width) / 2, y: y, width: width, height: 60) }
+        let give = (0...30).map { at(min(7, Double($0) * 0.9)) }
+        let shrink = (0...30).map { at(0, width: 350 * (1 - min(0.03, Double($0) * 0.01))) }
+        let put = (0...30).map { at($0 < 20 ? 0 : 60) }
+        for places in [give, shrink, put] {
+            let film = places.enumerated().map { (t: Double($0.offset) / rate, frame: $0.element) }
+            #expect(!film.indices.contains { FeelFilm.isUnderWay(Array(film[...$0])) })
+        }
+        #expect(!FeelFilm.isUnderWay([0, 10, 20].enumerated().map { (t: Double($0.offset) / 60, frame: at($0.element)) }))
     }
 }

@@ -23,14 +23,18 @@ extension FeelFilm {
         }
     }
 
-    /// Whether it is far enough on its way to interrupt: every frame moved it, for three frames and 0.045 s or more, by more
-    /// than a press's own shrink. It looks back 0.1 s, or three frames where a busy simulator draws them slower than that.
+    /// Whether it is far enough on its way to interrupt: every frame moved it, for three frames and 0.045 s or more, by 8 pt
+    /// or more. A press only shrinks a control about its middle by a few percent, which is 9 pt on a wide one, so that doesn't
+    /// count. It looks back 0.1 s, or three frames where a busy simulator draws them slower than that.
     package static func isUnderWay(_ places: [(t: Double, frame: CGRect)]) -> Bool {
         guard let last = places.last else { return false }
         var start = places.count - 1
         while start > 0, last.t - places[start - 1].t <= 0.1 || places.count - start < 3,
               distance(places[start - 1].frame, places[start].frame) > 0.1 { start -= 1 }
-        return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(places[start].frame, last.frame) >= 8
+        let from = places[start].frame, to = last.frame
+        let pressed = abs(from.midX - to.midX) < 1 && abs(from.midY - to.midY) < 1
+            && min(from.width, to.width) >= 0.94 * max(from.width, to.width)
+        return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(from, to) >= 8 && !pressed
     }
 
     /// Judges a film the app recorded while something interrupted `key` (``interruptedAt``). A frame may move it half as

@@ -162,6 +162,7 @@ import SwiftUI
             }
             try await Task.sleep(for: .milliseconds(400))
             observed.append(observe())
+            if replayed.id == "fields-behind" { let r = OuroFocusReturn.focused(in: stage.window) as? NSView; print("diag step", index + 1, step.input.words, "->", r.map { "\(type(of: $0)) \($0.convert($0.bounds, to: nil))" } ?? "nil") ; if index == 0 { func walk(_ v: NSView, _ d: Int) { if v.acceptsFirstResponder { print("diag view", d, type(of: v), v.convert(v.bounds, to: nil), (v as? NSTextField)?.stringValue ?? "") }; v.subviews.forEach { walk($0, d + 1) } }; walk(stage.window.contentView!, 0) } }
         }
         return BehaviourReplay.problems(replayed.steps, observed)
     }

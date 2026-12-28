@@ -139,7 +139,7 @@ public struct OuroSelect<Value: Hashable>: View {
             Menu {
                 Picker(label, selection: $selection) {
                     ForEach(options) { option in
-                        Text(option.label).tag(Optional(option.value)).disabled(option.disabled)
+                        Text(option.label).tag(Optional(option.value)).selectionDisabled(option.disabled)
                     }
                 }
                 .pickerStyle(.inline)
@@ -212,17 +212,15 @@ private struct OuroSelectPress: ViewModifier {
         }
         func updateNSView(_ view: NSView, context: Context) {}
 
-        func click() {
+        /// Scrolls the box into view and clicks it, once it is what lies at that point: with another control drawn over it, the click
+        /// would press that one, so then nothing happens. It looks for half a second, for a page still scrolling.
+        func click(looks: Int = 10) {
             guard let view = holder.view, let window = view.window else { return }
+            view.scrollToVisible(view.bounds)
             let at = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-            for scroll in [false, true] {
-                if scroll { view.scrollToVisible(view.bounds) }
-                let p = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
-                let hit = window.contentView?.hitTest(p)
-                let ax = window.accessibilityHitTest(window.convertPoint(toScreen: p)) as? NSObject
-                let ax2 = (window.contentView as? NSView)?.accessibilityHitTest(window.convertPoint(toScreen: p)) as? NSObject
-                let name = { (o: NSObject?) -> String in guard let o else { return "nil" }; let l = NSSelectorFromString("accessibilityLabel"), r = NSSelectorFromString("accessibilityRole"); return "\(type(of: o)) \(o.responds(to: l) ? String(describing: o.perform(l)?.takeUnretainedValue()) : "-") \(o.responds(to: r) ? String(describing: o.perform(r)?.takeUnretainedValue()) : "-")" }
-                print("diag click scroll=\(scroll) p=\(p) visible=\(view.visibleRect) bounds=\(view.bounds) scrollview=\(view.enclosingScrollView != nil) hit=\(hit.map { "\(type(of: $0))" } ?? "nil") ax=\(name(ax)) ax2=\(name(ax2))")
+            guard isMenu(window.accessibilityHitTest(window.convertPoint(toScreen: at)), at: window.convertToScreen(view.convert(view.bounds, to: nil))) else {
+                guard looks > 1 else { return }
+                return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { click(looks: looks - 1) }
             }
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
@@ -230,6 +228,14 @@ private struct OuroSelectPress: ViewModifier {
                     context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else { continue }
                 NSApp.postEvent(event, atStart: false)
             }
+        }
+
+        /// Whether `found` is a menu's button centred where the box is. SwiftUI's accessibility nodes answer these without declaring
+        /// the protocol, so they are asked by name.
+        private func isMenu(_ found: Any?, at box: CGRect) -> Bool {
+            guard let found = found as? NSObject, ["accessibilityRole", "accessibilityFrame"].allSatisfy({ found.responds(to: NSSelectorFromString($0)) }),
+                  let role = found.value(forKey: "accessibilityRole") as? String, let frame = (found.value(forKey: "accessibilityFrame") as? NSValue)?.rectValue else { return false }
+            return ["AXMenuButton", "AXPopUpButton"].contains(role) && abs(frame.midX - box.midX) < 4 && abs(frame.midY - box.midY) < 4
         }
     }
 }
@@ -262,7 +268,7 @@ private struct OuroSelectKeys: ViewModifier {
         watch.token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             stop()
             nonisolated(unsafe) let menu = note.object as? NSMenu
-            MainActor.assumeIsolated { print("diag menu", menu?.items.map { "\($0.title) \($0.isEnabled)" } ?? []); if let menu { moveDown(chosen, in: menu, from: window) } }
+            MainActor.assumeIsolated { if let menu { moveDown(chosen, in: menu, from: window) } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { stop() }
     }

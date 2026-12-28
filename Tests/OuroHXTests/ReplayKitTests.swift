@@ -52,7 +52,9 @@ import Testing
 
     private func expect(_ spec: String, _ json: String) async throws {
         let one = try JSONDecoder().decode(BehaviourReplay.Case.self, from: Data(json.utf8))
-        #expect(await ReplayStage.problems(spec: spec, one) == [], "\(one.id)")
+        let problems = await ReplayStage.problems(spec: spec, one)
+        for p in problems { print("diag problem", one.id, p) }
+        #expect(problems == [], "\(one.id)")
     }
 }
 #endif

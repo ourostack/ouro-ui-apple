@@ -15,6 +15,7 @@ jobs:
       phones: '["iPhone 18 Pro|iPhone 17 Pro"]'
       runner: xcode-27
       prepare: cd Examples/OuroFeelFixture && xcodegen -q
+      keep-jobs: com.apple.apsd
   ios26:
     uses: ./.github/workflows/feel-phones.yml
     with:
@@ -26,6 +27,18 @@ jobs:
       phones: '["iPhone 17 Pro"]'
       runner: macos-26
       prepare: cd Examples/OuroFeelFixture && xcodegen -q
+  ios26push:
+    uses: ./.github/workflows/feel-phones.yml
+    with:
+      name: Fixture on iOS 26 with the push daemon
+      tooling-ref: probe/664-taps
+      project: Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj
+      scheme: OuroFeelFixture
+      only-testing: OuroFeelFixtureUITests/FeelCatchesTests/testATappedNotificationOpensWhatItIsAbout
+      phones: '["iPhone 17 Pro"]'
+      runner: macos-26
+      prepare: cd Examples/OuroFeelFixture && xcodegen -q
+      keep-jobs: com.apple.apsd
   broken:
     uses: ./.github/workflows/feel-phones.yml
     with:
@@ -40,6 +53,7 @@ jobs:
       runner: xcode-27
       prepare: sh "$GITHUB_WORKSPACE/tooling/probe664/prepare.sh" broken
       before-tests: nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+      keep-jobs: com.apple.apsd
   fixed:
     uses: ./.github/workflows/feel-phones.yml
     with:
@@ -54,3 +68,4 @@ jobs:
       runner: xcode-27
       prepare: sh "$GITHUB_WORKSPACE/tooling/probe664/prepare.sh" fixed
       before-tests: nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+      keep-jobs: com.apple.apsd

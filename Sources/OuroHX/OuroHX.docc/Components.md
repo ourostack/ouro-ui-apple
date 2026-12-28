@@ -379,6 +379,10 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroSyncStatusPalette``
 - ``OuroSyncStatusMetrics``
 
+### Pushed page
+
+- ``OuroPushedPage``
+
 ### Page header
 
 - ``OuroPageHeader``

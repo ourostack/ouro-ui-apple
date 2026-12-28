@@ -968,7 +968,7 @@ Do it on a first launch and on one with what the last launch remembered, for eve
 It reports, so use `record`, which never fails the test. Whether a line was a guess is for a person or an agent, from the
 pictures it saves before and after. These pass:
 
-- words that start by saying the app is still finding out: loading, connecting, checking;
+- words that start by saying the app is still finding out: loading, connecting, checking; or a sentence, though not a button, that ends in "…";
 - words that carry their time: "Last heard from it 5 minutes ago";
 - anything the page still reads out afterwards. A lazy list (`List`, `LazyVStack`) leaves out rows far out of view, so a row the
   answers pushed that far is reported: the pictures show it.

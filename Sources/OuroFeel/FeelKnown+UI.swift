@@ -16,7 +16,7 @@ extension OuroFeel {
     ///
     /// Run it on a first launch and on one with what the last launch remembered, and use ``record(_:name:film:)``: it reports,
     /// and a person or an agent looks at the pictures to say which are real. Words that say the app is still finding out,
-    /// and words that carry their time ("5 minutes ago"), pass. Both are known in English only.
+    /// and words that carry their time ("5 minutes ago"), pass, both known in English only. So does a sentence that ends in "…".
     ///
     /// - Parameters:
     ///   - when: what the app had to go on, such as "a first launch".

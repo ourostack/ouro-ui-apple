@@ -18,10 +18,11 @@ struct FeelKnownTests {
     }
 
     @Test func waitingAndRememberedWordsPass() {
-        for words in ["Loading…", "Connecting to Studio, which can take a minute", "Still checking your Macs", "Last heard from it 5 minutes ago.", "Awake, 2 hours ago", "Connecting… Last known: awake."] {
+        for words in ["Loading…", "Connecting to Studio, which can take a minute", "Still checking your Macs", "Last heard from it 5 minutes ago.", "Awake, 2 hours ago", "Connecting… Last known: awake.", "The shelf is dusting itself off…"] {
             #expect(said([.init("Studio"), .init(words)], [.init("Studio"), .init("Up")]).passed, "\(words)")
         }
         #expect(!said([.init("Nothing is loading")], [.init("Up")]).passed)
+        #expect(!said([.init("Set up this Mac…", isControl: true)], [.init("Up")]).passed, "on a button, the dots promise another step")
     }
 
     @Test func aRowIsJudgedByItsParts() {

@@ -53,7 +53,7 @@ public enum FeelKnown {
                     // Counted in rows too, so a name that moved into its row is still there.
                     gone = parts.filter { times($0, then) < times($0, first) }
                 }
-                if carriesItsTime(line.words) || !line.isControl && isWaiting(line.words) { continue }
+                if carriesItsTime(line.words) || !line.isControl && (isWaiting(line.words) || trailsOff(line.words)) { continue }
                 if gone.allSatisfy({ isWaiting($0) || ignored.contains($0) }) { continue }
                 let what = line.isControl ? "the button \"\(line.words.prefix(120))\"" : "\"\(line.words.prefix(120))\""
                 let went = said > 1 ? "there \(said) times before any answer came and fewer after" : "on screen before any answer came and gone after it"
@@ -83,6 +83,13 @@ public enum FeelKnown {
     public static func isWaiting(_ words: String) -> Bool {
         words.range(of: #"^\W*(still |now )?(loading|connecting|reconnecting|checking|looking|finding|searching|fetching|getting|opening|starting|updating|refreshing|syncing|waiting|one moment|please wait|hang on)\b"#,
                     options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Whether words trail off, as a loading line in an app's own voice does ("The shelf is dusting itself off…"), in any
+    /// language. Not for a control, where "Open…" says that more is asked next.
+    static func trailsOff(_ words: String) -> Bool {
+        let end = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        return end.hasSuffix("…") || end.hasSuffix("...")
     }
 
     /// Whether words say when they were true, such as "Last heard from it 5 minutes ago". English only.

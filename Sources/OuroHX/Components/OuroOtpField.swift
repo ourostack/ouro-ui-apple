@@ -61,11 +61,11 @@ public struct OuroOtpField: View {
     }
 
     private func take(_ now: String) {
-        let code = Self.digits(in: now, length: length)
+        let before = Self.digits(in: text, length: length)
+        let code = Self.code(typed: now, before: before, length: length)
         if code != now { typed = code }
-        guard code != text else { return }
-        text = code
-        guard code.count == length else { return }
+        if code != text { text = code }
+        guard code != before, code.count == length else { return }
         onValueComplete?(code)
         // An app that clears a wrong code right here can leave `text` as it was before, which `onChange` never sees.
         show(text)
@@ -74,6 +74,13 @@ public struct OuroOtpField: View {
     private func show(_ now: String) {
         let code = Self.digits(in: now, length: length)
         if code != typed { typed = code }
+    }
+
+    /// The code once the box holds `typed`. One digit more than a complete code changes nothing, wherever it was typed: cutting
+    /// the end off would complete a code nobody was sent.
+    static func code(typed: String, before: String, length: Int) -> String {
+        let all = digits(in: typed, length: .max)
+        return before.count == length && all.count == length + 1 ? before : String(all.prefix(length))
     }
 
     /// The first `length` digits in `typed`, as 0 to 9.

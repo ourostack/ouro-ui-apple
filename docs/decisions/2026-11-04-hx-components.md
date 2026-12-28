@@ -584,7 +584,7 @@ Asked for in [#381](https://github.com/ourostack/ouro-ui-apple/issues/381): Poop
 
 - **Its own component, not a type of `OuroTextField`.** Web has `OtpField`, so the name, `length` and `onValueComplete` are web's. A new `OuroTextFieldType` would break every app that switches over the public enum, and would let an email field take a code's length.
 - **One field, not web's slots.** SwiftUI's `TextField` with `.oneTimeCode` gets iOS's offer of the code, paste and the edit menu from the system, and VoiceOver reads the code as one value.
-- **Digits.** Any script's decimal digits are kept and written as 0 to 9, because a number pad types the digits of its language. The box shows its own copy of the text, so a digit past the end disappears from the screen as well as from `text` (`testACodeIsCleanedAsItIsTypedOrPastedAndCompletesOnce`).
+- **Digits.** Any script's decimal digits are kept and written as 0 to 9, because a number pad types the digits of its language. The box shows its own copy of the text, so a digit past the end disappears from the screen as well as from `text` (`testACodeIsCleanedAsItIsTypedOrPastedAndCompletesOnce`). One digit typed into a full code changes nothing, so correcting one without deleting it first doesn't send a different code.
 - **Left out until an app needs them:** web's `validationType`, `groupSize`, `mask`, `autoSubmit` and `readOnly`.
 
 ### Prior art

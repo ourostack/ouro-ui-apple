@@ -8,7 +8,8 @@ final class OtpFieldsGalleryPage: GalleryComponentPage {
     @MainActor override class var content: AnyView { AnyView(OtpFieldsPage()) }
 }
 
-/// A sign-in's code, which says when the last digit lands and can be cleared for a new one, and a short code that was wrong.
+/// A sign-in's code, which says when the last digit lands and can be cleared or filled in by the app, and a short code
+/// that is always wrong, so it clears as it completes.
 struct OtpFieldsPage: View {
     @OuroKeptState private var code = ""
     @OuroKeptState private var pin = "4071"
@@ -24,7 +25,11 @@ struct OtpFieldsPage: View {
                 code = ""
                 entering = true
             }
-            OuroOtpField("Pairing code", text: $pin, length: 4, error: "That code has expired. Ask for a new one.")
+            OuroButton("Fill in the code", variant: .soft) { code = "246 810" }
+            OuroOtpField("Pairing code", text: $pin, length: 4, error: "That code has expired. Ask for a new one.") { _ in
+                checks += 1
+                pin = ""
+            }
         }
     }
 }

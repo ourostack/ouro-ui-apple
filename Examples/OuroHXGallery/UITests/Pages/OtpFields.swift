@@ -27,7 +27,10 @@ final class OtpFieldTests: XCTestCase {
         let field = app.textFields.matching(NSPredicate(format: "label == %@", "Sign-in code")).firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 20))
 
-        field.tap()
+        // Before anything else has the keyboard, so only the app can have given it.
+        app.buttons["Send a new code"].tap()
+        let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true AND label == %@", "Sign-in code")).firstMatch
+        XCTAssertTrue(focused.waitForExistence(timeout: 5), "the app could not give the field the keyboard")
         field.typeText("12a34")
         expect(field, "1234")
         XCTAssertTrue(app.staticTexts["Checked 0 times"].exists)
@@ -40,12 +43,30 @@ final class OtpFieldTests: XCTestCase {
         keep(app, "one-time code, typed")
 
         app.buttons["Send a new code"].tap()
-        let focused = app.textFields.matching(NSPredicate(format: "hasKeyboardFocus == true AND label == %@", "Sign-in code")).firstMatch
-        XCTAssertTrue(focused.waitForExistence(timeout: 5), "the app could not give the field the keyboard")
         XCTAssertFalse((field.value as? String ?? "").contains("1"), "the field kept a code the app cleared")
         XCTAssertTrue(app.staticTexts["Checked once"].exists, "clearing the code completed it")
 
-        UIPasteboard.general.string = "654 321"
+        paste("654 321", into: field, app)
+        expect(field, "654321")
+        XCTAssertTrue(app.staticTexts["Checked 2 times"].waitForExistence(timeout: 5), "a pasted code did not complete once")
+        keep(app, "one-time code, pasted")
+
+        app.buttons["Fill in the code"].tap()
+        expect(field, "246810")
+        XCTAssertTrue(app.staticTexts["Checked 2 times"].exists, "a code the app set completed it")
+
+        // The app clears this one as it completes: typed, then pasted, where the app's text is empty before and after.
+        let pairing = app.textFields.matching(NSPredicate(format: "label == %@", "Pairing code")).firstMatch
+        pairing.tap()
+        pairing.typeText(XCUIKeyboardKey.delete.rawValue + "9")
+        XCTAssertTrue(app.staticTexts["Checked 3 times"].waitForExistence(timeout: 5), "a corrected code did not complete once")
+        paste("5 6 7 8", into: pairing, app)
+        XCTAssertTrue(app.staticTexts["Checked 4 times"].waitForExistence(timeout: 5), "a code pasted after a wrong one did not complete once")
+        XCTAssertFalse((pairing.value as? String ?? "").contains("5"), "the field kept a code the app cleared as it completed")
+    }
+
+    private func paste(_ words: String, into field: XCUIElement, _ app: XCUIApplication) {
+        UIPasteboard.general.string = words
         let paste = app.menuItems["Paste"].firstMatch
         for _ in 0..<3 where !paste.exists {
             field.press(forDuration: 1.2)
@@ -53,9 +74,6 @@ final class OtpFieldTests: XCTestCase {
         }
         XCTAssertTrue(paste.exists, "no Paste in the field's menu")
         paste.tap()
-        expect(field, "654321")
-        XCTAssertTrue(app.staticTexts["Checked 2 times"].waitForExistence(timeout: 5), "a pasted code did not complete once")
-        keep(app, "one-time code, pasted")
     }
 
     private func expect(_ field: XCUIElement, _ code: String, line: UInt = #line) {

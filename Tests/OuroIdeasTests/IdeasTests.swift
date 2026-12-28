@@ -224,6 +224,15 @@ import Testing
         #expect(ideas.others.map(\.id) == ["ours"])
     }
 
+    @Test func aReportThatDoesntGoThroughPutsItBack() async {
+        let service = Service(IdeasPage(others: [Self.gold]))
+        let ideas = await board(service)
+        await service.set(down: true)
+        await ideas.report("gold")
+        #expect(ideas.others == [Self.gold])
+        #expect(ideas.failure == .idea("gold"))
+    }
+
     @Test func takingBackEverythingLeavesNothingOfTheirs() async {
         let ideas = await board(Service(IdeasPage(yours: [Self.brick], others: [Self.gold])))
         await ideas.takeAllBack()

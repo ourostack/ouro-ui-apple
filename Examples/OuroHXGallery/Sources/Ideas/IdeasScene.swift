@@ -45,7 +45,8 @@ struct IdeasScene {
         switch side {
         case .reads, .shut: break
         case .sends: page.yours = [IdeasMine(id: "mine", words: Self.mine)]
-        case .asked: page.yours = [IdeasMine(id: "mine", words: Self.mine, state: .asked, drawing: Self.drawing, unseen: true)]
+        case .asked: page.yours = [IdeasMine(id: "mine", words: Self.mine, state: .asked, line: "Every step with a time gets a timer. Tap it to start.",
+                                    drawing: Self.drawing, unseen: true)]
         case .askedLine:
             page.yours = [IdeasMine(id: "mine", words: "tell me to take the butter out", state: .asked,
                                     line: "You'd get a nudge an hour before you start cooking.", unseen: true)]
@@ -53,7 +54,7 @@ struct IdeasScene {
             page.yours = [IdeasMine(id: "mine", words: Self.mine, state: .in, drawing: Self.drawing, spot: "recipe.timer", unseen: true)]
         case .no:
             page.yours = [IdeasMine(id: "mine", words: "let me star recipes out of 5", state: .no,
-                                    answer: "No. The heart already keeps the ones you like, and three stars wouldn't help you pick dinner.", unseen: true)]
+                                    answer: "No. The heart already keeps the ones you like, and stars wouldn't help you pick dinner.", unseen: true)]
         case .kept:
             page.yours = [IdeasMine(id: "mine", words: "share my shopping with my neighbour at number 12", state: .no,
                                     answer: "This one isn't going on the board, because it says where somebody lives. Send it without that and we'll look again.", unseen: true, canChange: true)]

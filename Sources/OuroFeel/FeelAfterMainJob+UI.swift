@@ -115,10 +115,12 @@ extension OuroFeel {
     }
 
     /// The test that is running. XCTest tells its observers when a test starts, which is before the first page is saved, and
-    /// has no public name for it afterwards; swift-issue-reporting asks the same way.
+    /// has no public name for it afterwards, so this asks the observer XCTest keeps for itself, as xctest-dynamic-overlay
+    /// did. `_XCTCurrentTestCase` answers nil in Xcode 27.3.
     private static var currentTest: XCTestCase? {
-        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_XCTCurrentTestCase") else { return nil }
-        return unsafeBitCast(symbol, to: (@convention(c) () -> AnyObject?).self)() as? XCTestCase
+        let center = XCTestObservationCenter.shared as NSObject, current = NSSelectorFromString("currentTestCase")
+        guard center.responds(to: NSSelectorFromString("observers")), let observers = center.value(forKey: "observers") as? [NSObject] else { return nil }
+        return observers.first { $0.responds(to: current) }?.perform(current)?.takeUnretainedValue() as? XCTestCase
     }
 }
 #endif

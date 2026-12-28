@@ -6,15 +6,21 @@ import SwiftUI
 struct IdeasWriter: View {
     @Bindable var ideas: Ideas
     @FocusState private var isWriting: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 field
-                ViewThatFits(in: .horizontal) {
-                    HStack { picture; Spacer(minLength: 8); send }
-                    VStack(alignment: .leading, spacing: 4) { picture; send }
+                Group {
+                    if typeSize >= .xxLarge {
+                        VStack(alignment: .leading, spacing: 4) { picture; send }
+                    } else {
+                        HStack { picture; Spacer(minLength: 8); send }
+                    }
                 }
+                // The paper is pale in dark mode too, so what's on it is drawn for light.
+                .environment(\.colorScheme, .light)
             }
             .padding(16)
             .ideasPaper()
@@ -103,11 +109,11 @@ private struct IdeasPhotoButton: View {
         VStack(alignment: .leading, spacing: 2) {
             if ideas.photo == nil {
                 PhotosPicker(selection: $chosen, matching: .images) {
-                    Label("Add a picture", systemImage: "photo.badge.plus").frame(minHeight: 44).contentShape(.rect)
+                    HStack(spacing: 10) { Image(systemName: "photo.badge.plus").accessibilityHidden(true); Text("Add a picture") }.frame(minHeight: 44).contentShape(.rect)
                 }
             } else {
                 Button { ideas.photo = nil } label: {
-                    Label("Take the picture off", systemImage: "xmark").frame(minHeight: 44).contentShape(.rect)
+                    HStack(spacing: 10) { Image(systemName: "xmark").accessibilityHidden(true); Text("Take the picture off") }.frame(minHeight: 44).contentShape(.rect)
                 }
                 Text("Added. Only we see it.").font(.footnote)
             }

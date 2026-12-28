@@ -296,6 +296,11 @@ requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 
 phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
 phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
 goes 2 "it runs them again on the same runner"
+says() { if grep -q "after a reboot: \"[^\"]*$1" "$work/said"; then echo "ok: $2"; else echo "FAIL: $2"; cat "$work/said"; failures=$((failures + 1)); fi; }
+phone "two tests stall, and the second go is cut off before a test ends (#558)" fresh 65 "$stalled" 124 "$cut"
+says "still running after 343 s" "it names the cut, not the first go's stall"
+phone "two tests stall, and the second go runs none" fresh 65 "$stalled" 0 "Executed 0 tests, with 0 failures\n"
+says "it ran no test" "it says the second go ran no test"
 # The same stall, with the app's own code on a processor in both looks at it (#477).
 cat > "$work/bin/looks" <<'LOOKS'
 #!/bin/sh

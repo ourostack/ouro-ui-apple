@@ -301,7 +301,9 @@ jobs:
             status=0; feel "$@" || status=$?
             said
             # A second go that ran nothing would hide the lost test behind the first go's passes (#393).
-            if ! ran || { [ "$status" -ne 0 ] && cause="$(infra)"; }; then
+            again="$(if [ "$status" -ne 0 ]; then infra; fi)" || again=""
+            if ! ran || [ -n "$again" ]; then
+              cause="${again:-it ran no test}"
               set_aside 2
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
             fi

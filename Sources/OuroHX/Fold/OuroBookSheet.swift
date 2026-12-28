@@ -20,7 +20,7 @@ import os
     @ObservationIgnored var replaced = false
     #if os(iOS)
     @ObservationIgnored fileprivate weak var system: OuroSystemSheet.Controller?
-    /// Goes up as the system sheet joins its window, when its heights are known.
+    /// Goes up as the system sheet joins its window, when its heights are known, and each time it is given new ones.
     fileprivate var seated = 0
     #endif
 
@@ -143,6 +143,7 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
 
     final class Controller: UIViewController {
         private let item: OuroBookSheetItem
+        private var heights: NSKeyValueObservation?
 
         init(_ item: OuroBookSheetItem) {
             self.item = item
@@ -160,6 +161,10 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         override func viewIsAppearing(_ animated: Bool) {
             super.viewIsAppearing(animated)
             item.seated += 1
+            // On the next turn of the run loop: whoever is setting them is still at work.
+            heights = sheet.sheetPresentationController?.observe(\.detents) { [item] _, _ in
+                Task { @MainActor in item.seated += 1 }
+            }
         }
 
         private var sheet: UIViewController {
@@ -200,11 +205,10 @@ extension View {
         }
     }
 
-    /// Around a system sheet's content. `detents` are the kit's own, when it knows them: a change while the sheet is open
-    /// has its margins judged again.
-    @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem, detents: Set<PresentationDetent>? = nil) -> some View {
+    /// Around a system sheet's content.
+    @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item, detents: detents))
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
         #else
         self
         #endif
@@ -216,7 +220,6 @@ extension View {
 /// wrapped as they are when it is pulled up beside the clock (#648).
 private struct OuroEvenSides: ViewModifier {
     let item: OuroBookSheetItem
-    let detents: Set<PresentationDetent>?
     /// The answer alone, never the measurements: those can change on every frame while a sheet opens or closes, and each
     /// change to state here runs this modifier again.
     @State private var margins: OuroSheetMetrics.SideMargins?
@@ -252,8 +255,6 @@ private struct OuroEvenSides: ViewModifier {
                 }
             }
             .onChange(of: item.seated) { judge() }
-            // On the next turn of the run loop, once SwiftUI has handed the sheet its new detents.
-            .onChange(of: detents) { Task { @MainActor in item.seated += 1 } }
     }
 }
 #endif

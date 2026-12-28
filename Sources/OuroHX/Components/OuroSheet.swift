@@ -81,7 +81,7 @@ public enum OuroSheetMetrics {
         return detents == nil ? min(fitted, room) : room
     }
 
-    /// Whether a sheet `height` points tall lays its content out to both edges. On a shut iPhone Duo iOS keeps a strip
+    /// Whether a sheet `height` points tall gives its content the same margin on both sides. On a shut iPhone Duo iOS keeps a strip
     /// down one side for the clock, all the way down, so a sheet that opens below the clock sits off centre. It does when
     /// the sides differ and nothing in `occlusions` (in the sheet's points) reaches the sheet; not when nobody can say
     /// where the clock is.
@@ -104,7 +104,7 @@ public enum OuroSheetMetrics {
             clock = !even && occlusions != nil && insets.leading != insets.trailing
         }
 
-        /// Whether the sheet lays out to both edges now. iOS tells it about the clock only while the two touch, so a sheet
+        /// Whether the sheet's two sides are the same now. iOS tells it about the clock only while the two touch, so a sheet
         /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched. Sliding
         /// keeps that height and takes the sheet past the bottom of its window. A sheet the keyboard had lifted keeps its
         /// height too, but comes back to rest inside the window, clear of the clock, and is even from then on. `window` is the
@@ -117,7 +117,8 @@ public enum OuroSheetMetrics {
 
         /// The margins the sheet keeps itself, or nil to leave them to iOS. A sheet that can be pulled to another height
         /// (`resizes`) is as wide below the clock as beside it, so its words wrap the same at every height and only slide
-        /// across as the two meet (#648). Any other sheet below the clock lays out to both edges.
+        /// across as the two meet (#648). That holds even when none of its heights reaches the clock: iOS's own heights
+        /// crash when asked how tall they are. Any other sheet below the clock lays out to both edges.
         func margins(even isEven: Bool, resizes: Bool) -> SideMargins? {
             guard even || clock else { return nil }
             guard resizes else { return isEven ? SideMargins(leading: 0, trailing: 0) : nil }
@@ -365,7 +366,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
-                    .ouroSystemSheet(bookSheet, detents: detents)
+                    .ouroSystemSheet(bookSheet)
             }
     }
 }

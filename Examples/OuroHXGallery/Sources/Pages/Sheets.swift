@@ -35,6 +35,12 @@ struct SheetsPage: View {
     @OuroKeptState private var own = UserDefaults.standard.string(forKey: "foldSheet") != nil
     @Environment(\.ouroToast) private var toast
 
+    private func grow() async {
+        guard UserDefaults.standard.string(forKey: "sheetDetent") == "grows" else { return }
+        try? await Task.sleep(for: .seconds(2))
+        grown = true
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             OuroButton("Save to cookbook", systemImage: "book") { open = true }
@@ -61,11 +67,7 @@ struct SheetsPage: View {
             #if os(iOS)
             .background { if UserDefaults.standard.bool(forKey: "sheetRecord") { DrawnPlaces() } }
             #endif
-            .task {
-                guard UserDefaults.standard.string(forKey: "sheetDetent") == "grows" else { return }
-                try? await Task.sleep(for: .seconds(2))
-                grown = true
-            }
+            .task { await grow() }
         } footer: {
             OuroButton("Save", fullWidth: true) {
                 open = false
@@ -74,7 +76,7 @@ struct SheetsPage: View {
         }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
         .ouroFoldSheet(isPresented: $own) {
-            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents([.medium]) }
+            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents(saveDetents ?? [.medium]).task { await grow() } }
         }
         // A sheet with a field that takes focus, the keyboard up: with it, at the largest sizes, the words above scroll
         // and the action keeps its height.
@@ -286,6 +288,9 @@ private struct OwnSheet: View {
                         .accessibilityIdentifier("fold.sheet.own.name")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(iOS)
+                .background { if UserDefaults.standard.bool(forKey: "sheetRecord") { DrawnPlaces() } }
+                #endif
             }
             .accessibilityIdentifier("fold.sheet.own.card")
             OuroButton("Done", fullWidth: true) { close() }

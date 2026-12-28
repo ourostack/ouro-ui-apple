@@ -82,7 +82,7 @@ follow the fold:
 - **A sheet on the shut Duo.** iOS keeps a strip clear down one side for the clock, for the sheet's whole height. A
   sheet that opens below the clock lays its content out with the same margin on both sides; one tall enough to reach
   the clock keeps clear of it, like a page. One with more than one height (`[.medium, .large]`)
-  is as wide at each of them, leaving out the width of the strip, so its words never wrap again as it is pulled up:
+  is as wide at each of them, leaving out the width of the strip even when none of them reaches the clock, so its words never wrap again as it is pulled up:
   they slide across, away from the clock, or move at once under Reduce Motion. This covers `.ouroSheet` and `.ouroFoldSheet`, on iOS 27.1 or later.
 - **A sheet of your own.** `.ouroFoldSheet(isPresented:)` and `.ouroFoldSheet(item:)` take the place of SwiftUI's
   `.sheet` for a sheet with its own header and actions: a system sheet everywhere but in a book, where it rests on

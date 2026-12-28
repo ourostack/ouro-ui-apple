@@ -125,6 +125,7 @@ final class FoldPostureTests: XCTestCase {
             sleep(2)
             let before = reader.label, all = given(), words = box.value as? String
             XCTAssertTrue(before.hasPrefix(name), "\(when): the Duo should read as \(name), not \(before)")
+            XCTAssertTrue(all.hasSuffix(before), "\(when): the box says nothing of the postures it was given")
             bringUp(when)
             try hinge.shot("typing-\(when)")
             XCTAssertEqual(reader.label, before, "\(when): the keyboard coming changed the posture")

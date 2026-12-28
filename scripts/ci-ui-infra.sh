@@ -178,6 +178,9 @@ others="$(awk '
   }' "$log" | grep -vE "$runner|$unanswered|$aftermath")"
 if [ -n "$others" ]; then
   [ -d "$bundle" ] || exit 1
+  # A lost tap never reaches the app, so it can't crash it. iOS also cancels the finger on a notification's banner as the banner
+  # opens the app, which looks like a lost tap; Ouro Feel says when that tap opened the app (#664).
+  if echo "$others" | grep -v ' : com\.apple\.' | grep -qE ' : [^ ]+ crashed$' || grep -q 'a tapped notification opened the app' "$log"; then exit 1; fi
   taps="$(lost_taps "$bundle")" && [ -n "$taps" ] || exit 1
   # `-[Target.Class test]` in xcodebuild's own words, `-[Class/test()]` in the results'.
   echo "$others" | sed -E 's/.*: error: -\[([^].]+\.)?([^] ./]+)[ /]([^]()]+)(\(\))?\].*/\2\/\3/' | sort -u |

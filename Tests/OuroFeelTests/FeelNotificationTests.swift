@@ -10,7 +10,7 @@ import Testing
     @Test func aTapThatClosesTheAppFails() {
         let result = judge([Tap(start: .closed, opened: true, stayed: false, watched: 0.5), good(.background)])
         #expect(!result.passed)
-        #expect(result.detections.map(\.what) == ["with the app closed, a tapped notification opened the app and it closed again within 0.5 s"])
+        #expect(result.detections.map(\.what) == ["with the app closed, a tapped notification opened the app and it closed again within 0.500 s"])
     }
 
     @Test func aTapThatOpensNothingOrTheWrongScreenFails() {

@@ -343,6 +343,7 @@ public final class Ideas {
     /// Sends a new idea. When an earlier try may have arrived, that one is changed or replaced, so nobody's idea is on
     /// the board twice, and nothing the person has since taken off the paper is sent again.
     private func deliver(_ idea: IdeasDraft) async throws -> IdeasMine {
+        let earlier = tried
         if let tried {
             do {
                 if tried.idea.photo != idea.photo {
@@ -363,7 +364,8 @@ public final class Ideas {
         do {
             return try await store.send(idea)
         } catch let refusal as IdeasRefusal {
-            tried = nil
+            // This one isn't there, and an earlier one still may be.
+            tried = earlier
             throw refusal
         }
     }
@@ -372,7 +374,9 @@ public final class Ideas {
     private func reloadOnceRead() {
         reload?.cancel()
         reload = Task { [weak self, readTime] in
-            guard (try? await Task.sleep(for: readTime)) != nil else { return }
+            guard (try? await Task.sleep(for: readTime)) != nil, !Task.isCancelled else { return }
+            // From here another Send mustn't stop it, or it would say the page didn't load.
+            self?.reload = nil
             await self?.refresh()
         }
     }

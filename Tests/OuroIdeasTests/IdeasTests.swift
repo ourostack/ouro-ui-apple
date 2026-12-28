@@ -203,6 +203,8 @@ import Testing
         await service.loseReply()
         await ideas.send()
         await service.split(try #require(await service.sent.first?.id), into: ["a hat", "and a scarf"])
+        await ideas.refresh()
+        #expect(ideas.yours.count == 2)
         ideas.draft = "a red hat"
         await ideas.send()
         #expect(await service.page.yours.map(\.words) == ["a red hat"])
@@ -223,6 +225,21 @@ import Testing
         await ideas.send()
         #expect(await service.page.yours.map(\.words) == ["a hat"])
         #expect(ideas.yours.map(\.words) == ["a hat"])
+    }
+
+    @Test func aRefusedEditAfterALostReplyIsStillOneIdea() async {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await service.loseReply()
+        await ideas.send()
+        ideas.draft = String(repeating: "a very tall hat ", count: 200)
+        await ideas.send()
+        #expect(ideas.problem == "That's too long.")
+        ideas.draft = "a tall hat"
+        await ideas.send()
+        #expect(ideas.yours.map(\.words) == ["a tall hat"])
+        #expect(await service.page.yours.count == 1)
     }
 
     @Test func whatWasTakenOffThePaperIsNeverSentAgain() async {
@@ -400,7 +417,8 @@ import Testing
         ideas.draft = "a hat"
         await ideas.find()
         ideas.draft = "a top hat"
-        // The report starts first, and finishes while the search looks.
+        // The report starts first. Unless the search waits for it, it finishes while the search looks.
+        await service.holdReport()
         let reporting = Task { await ideas.report("hat") }
         while ideas.others.contains(where: { $0.id == "hat" }) { await Task.yield() }
         await service.onFind { await reporting.value }

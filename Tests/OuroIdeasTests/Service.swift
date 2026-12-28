@@ -15,6 +15,7 @@ actor Service {
     private var readsInto: [String]?
     private var gone: Set<String> = []
     private var searchFails = false
+    private var holdsReport = false
     /// Others the page leaves out, which only a search finds.
     private var rest: [IdeasOther] = []
     private(set) var searches: [String] = []
@@ -28,6 +29,8 @@ actor Service {
 
     func onLoad(_ work: @escaping @Sendable () async -> Void) { duringLoad = work }
     func readNext(into parts: [String]) { readsInto = parts }
+    /// The next report gets through only once a search has read the ideas, or after a second without one.
+    func holdReport() { holdsReport = true }
     func failSearches() { searchFails = true }
     func loseReply() { losesReply = true }
     func leaveOut(_ others: [IdeasOther]) { rest = others; page.more = true }
@@ -76,6 +79,7 @@ actor Service {
     }
     func send(_ draft: IdeasDraft) throws -> IdeasMine {
         if gone.contains(draft.id) { throw IdeasRefusal("You took that one back.") }
+        if draft.words.count > 2000 { throw IdeasRefusal("That's too long.") }
         if let already = page.yours.first(where: { $0.id == draft.id || $0.id.hasPrefix(draft.id + "-") }) { return try answer { already } }
         sent.append(draft)
         if losesReply {
@@ -92,6 +96,7 @@ actor Service {
     func yes(_ id: String) throws -> IdeasMine { try mine(id) { $0.state = .yes } }
     func change(_ id: String, _ words: String) throws -> IdeasMine {
         if let refusal { throw refusal }
+        if words.count > 2000 { throw IdeasRefusal("That's too long.") }
         let mine = try mine(id) { $0.words = words; $0.state = .sent }
         page.yours.removeAll { $0.id.hasPrefix(id + "-") && $0.id != mine.id }
         if losesReply {
@@ -117,7 +122,11 @@ actor Service {
             return page.others[index]
         }
     }
-    func report(_ id: String) throws { try answer { rest.removeAll { $0.id == id }; page.others.removeAll { $0.id == id } } }
+    func report(_ id: String) async throws {
+        let before = searches.count
+        for _ in 0..<50 where holdsReport && searches.count == before { try? await Task.sleep(for: .milliseconds(20)) }
+        try answer { rest.removeAll { $0.id == id }; page.others.removeAll { $0.id == id } }
+    }
     func see(_ ideas: [IdeasSeen]) throws { try answer { seen += ideas } }
 
     nonisolated var store: IdeasStore {

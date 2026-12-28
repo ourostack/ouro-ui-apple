@@ -11,6 +11,7 @@ extension OuroFeel {
     /// is left out without anybody knowing. Save a screen that is on no tab with ``savePage(_:)``, and each step
     /// of a first run as "First run 1: …", and each step of the app's main job as "Main job 1: …", from the
     /// screen the app opens on, before any tap, then one after each tap: the report says when there are none.
+    /// A test that ends on the job's last step then goes back to that first screen and saves it again, as "After the main job".
     public func savePages() -> FeelResult {
         Self.screenRead.startCheck()
         let bar = app.tabBars.firstMatch
@@ -72,6 +73,7 @@ extension OuroFeel {
 
     /// Saves the page on screen as `name`, from its top to its end, and goes back to its top. See ``savePages()``.
     public func savePage(_ name: String) -> FeelResult {
+        defer { follow(name) }
         let window = app.windows.firstMatch
         // Along the side, where a drag scrolls the page and lands on nothing it could turn or slide.
         func drag(from: CGFloat, to: CGFloat) {

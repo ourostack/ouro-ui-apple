@@ -37,6 +37,7 @@ struct FixtureApp: App {
             case "cover": CoverPage()
             case "idle": IdlePage()
             case "viewport": ViewportPage()
+            case "main-job": MainJobPage()
             case "float": FloatPage(under: false)
             case "float-under": FloatPage(under: true)
             case "intent": IntentPage()

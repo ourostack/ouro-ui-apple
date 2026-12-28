@@ -71,14 +71,20 @@ a button whose middle is left behind the tab bar where no scrolling brings it ou
 run to the next, what sits 8 points or more higher or lower on a page that is otherwise laid out as it was. It says nothing when
 a scroll, or something put in, taken out or resized, could be why. It sees only pages you save, once they are still:
 save the one after the last tap too, as somebody doing it for the first time, when an app likes to add a card. A jump that comes
-and goes while the tap is handled isn't in them. Then
+and goes while the tap is handled isn't in them.
+
+The report also says whether the screen the app opens on fits a shut iPhone Duo without scrolling, before the main job and
+after it, when it often holds more (#736). A test that ends on the last step of the main job goes back to that screen by itself, by
+the button that says so (Done, Close, Back), and saves it as "After the main job". When it can't get back, the report says nobody saw it: go back in the
+test and save it under that name. When the screen doesn't fit, the report lists what is on it, what got smaller to make
+room, and two things on it about the same thing. A list, or something to read, is meant to scroll and isn't judged. Then
 `python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
 saved page, such as one you reach by a tap inside a tab.
 
 On GitHub nobody has to run that. Give the app a workflow of its own for it, `.github/workflows/pages.yml`, and its run's
 summary holds the report, compared with the last whole run's pages. When a build takes more taps, saves another page or has more to
-press than the last one, or first shows such a button or jump, an issue in the app's repository says so; later builds add to it until it's closed:
+press than the last one, has a main screen that no longer fits a shut Duo, or first shows such a button or jump, an issue in the app's repository says so; later builds add to it until it's closed:
 
 ```yaml
 name: Pages
@@ -97,7 +103,7 @@ jobs:
       scheme: Poopalz
       only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
       prepare: xcodegen generate
-      phones: '["iPhone 17"]'
+      phones: '["iPhone 17"]'                  # a shut iPhone Duo is added by itself
     permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
 

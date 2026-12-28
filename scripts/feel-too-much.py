@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Is the app getting to be too much for somebody new? A report for whoever is building it. It blocks nothing.
 
-    python3 -I scripts/feel-too-much.py now/ [before/] [--read] [--source <the app's folder>] [--grew <file>] > report.md
+    python3 -I scripts/feel-too-much.py now/ [before/] [--read] [--source <the app's folder>] [--grew <file>]
+        [--small <folder> [--small-before <folder>]] > report.md
     python3 -I scripts/feel-too-much.py --selftest
 
 `now/` and `before/` are what `xcrun xcresulttool export attachments --path <run>.xcresult --output-path <folder>` saved
@@ -9,7 +10,8 @@ from a test that ran `feel.savePages()`, on this build and on the last release. 
 asks fresh models, who see only the pictures, what gets in their way, and which pages of the main job (saved as "Main job
 1: …" before any tap, then one after each) people would only tap through; it needs the `claude` command, signed in. `--source`
 lists the pages in the app's code that no saved page shows, by their titles. `--grew` writes only what asks more of people
-than `before/` did, and an empty file when nothing does.
+than `before/` did, and an empty file when nothing does. `--small` is the same pages from a shut iPhone Duo, where the main
+screen has to fit without scrolling (#736).
 
 A number says what changed since the last release, never that a screen is too much: in the trial (docs/ouro-feel/
 taste-rubric.md, "Before the build goes out") calm screens had as many choices as busy ones.
@@ -22,6 +24,7 @@ READS = 3
 ROW = re.compile(r"^( *)(?:→)?(\w[\w ()]*?), 0x[0-9a-f]+(?:, pid: \d+)?(.*)$")
 FRAME = re.compile(r"\{\{(-?[\d.]+), (-?[\d.]+)\}, \{([\d.]+), ([\d.]+)\}\}")
 LABEL = re.compile(r"label: '(.*?)'(?=, (?:identifier|value|placeholderValue|title|Selected|Disabled|Keyboard|Focused)|$)")
+IDENTIFIER = re.compile(r"identifier: '(.*?)'(?:, |$)")
 PRESS = {"Button", "Link", "Switch", "Toggle", "Slider", "TextField", "SecureTextField", "SearchField", "TextView", "Stepper",
          "MenuButton", "PopUpButton", "Segmented Control", "DatePicker", "PickerWheel"}
 SCROLL = {"ScrollView", "Table", "CollectionView", "WebView"}
@@ -59,7 +62,8 @@ def parse(tree):
         while up and up[-1]["depth"] >= depth:
             up.pop()
         frame, label = FRAME.search(rest), LABEL.search(rest)
-        node = {"depth": depth, "kind": kind, "frame": tuple(map(float, frame.groups())) if frame else None,
+        id = IDENTIFIER.search(rest)
+        node = {"depth": depth, "kind": kind, "id": id[1] if id else "", "over": tuple(up), "frame": tuple(map(float, frame.groups())) if frame else None,
                 "name": label[1].replace("\ufe0f", "").strip() if label else "", "off": bool(re.search(r"(?:^|, )Disabled\b", LABEL.sub("", rest))),
                 "up": {a["kind"] for a in up}, "in": [(a["name"], a["frame"]) for a in reversed(up) if a["frame"]]}
         if window is None and kind.startswith("Window") and node["frame"] and node["frame"][2] > 0:
@@ -161,7 +165,7 @@ def count(trees):
                 if e in holder:
                     continue  # the holder's own name already quotes it
                 emoji[e].add((text, "" if re.search(r"[^\W\d_]", text) else holder))
-    return {"tall": round(tall, 1), "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
+    return {"tall": round(tall, 1), "down": down, "choices": choices, "not_yet": not_yet, "words": sum(words.values()), "emoji": emoji}
 
 
 def covered(trees):
@@ -179,6 +183,111 @@ def covered(trees):
         return 4 <= high <= window[3] / 4 and x < left + wide / 2 < x + w and y < top + high / 2 < y + h
     # Drawn before the bar, so under it; what comes after it in the tree is over it.
     return sorted({plain(n["name"]) for n in nodes[:bar] if n["kind"] in PRESS and n["name"] and not PRESS & n["up"] and behind(n)})
+
+
+AFTER = "After the main job"
+
+
+def fit(trees):
+    """Whether a page fits its screen: how many points of it are past the end, whether it was meant to scroll, and what is on it."""
+    kept, tall_words, rows, big, whole = {}, {}, defaultdict(set), False, (0, 0, 1, 1)
+    for tree in trees:
+        nodes, whole = parse(tree)
+        wide, high = whole[2:]
+        for n in nodes:
+            (x, y, w, h), over = n["frame"], n["over"]
+            if n["kind"] in SCROLL - {"ScrollView"} and w * 2 > wide and h * 2 > high:
+                big = True
+            inside = next((i for i, o in enumerate(over) if o["kind"] in SCROLL), None)
+            # A shelf that scrolls sideways is one thing on the page, and what's on it isn't the page's.
+            if inside is None or not n["name"] or h < 4 or CHROME & (n["up"] | {n["kind"]}) or "scroll bar" in n["name"]:
+                continue
+            within = over[inside + 1:]
+            if n["kind"] == "StaticText" and h >= 60 and not PRESS & n["up"]:
+                tall_words[n["name"]] = h
+            if n["kind"] in PRESS | {"Cell", "Other"} and w * 4 >= wide and h >= 30:
+                rows[n["kind"], round(w)].add(n["name"])
+            if any(o["name"] or o["kind"] in PRESS for o in within) or n["kind"] == "Image":
+                continue
+            # The smallest box it shares with others is how the page groups it.
+            groups = {id(o) for o in within if o["frame"] and o["frame"][3] * 2 < high}
+            kept.setdefault((n["kind"], n["id"] or n["name"]), {"name": n["name"], "kind": n["kind"], "frame": n["frame"], "groups": groups, "share": w / wide})
+    return {"past": count(trees)["down"], "things": kept, "scrolls": big or any(len(names) > 2 for names in rows.values()) or sum(tall_words.values()) * 2 > whole[3]}
+
+
+def same_thing(things):
+    """Two things on one page that are about the same thing: they give the same time, or say the same four words in a row."""
+    def about(name):
+        text = " ".join(name.split())
+        said = re.findall(r"[^\W_]+(?:['’][^\W_]+)*", text.lower())
+        return {re.sub(r"\W", "", t).lower(): t for t in re.findall(r"\b\d{1,2}[:.]\d\d(?:\s?[AP]M)?\b", text, re.I)} | {
+            " ".join(said[i:i + 4]): " ".join(said[i:i + 4]) for i in range(len(said) - 3)}
+    said = [(t, about(t["name"])) for t in things.values()]
+    out = []
+    for i, (a, of_a) in enumerate(said):
+        for b, of_b in said[i + 1:]:
+            both = [words for k, words in of_a.items() if k in of_b]
+            if both and not a["groups"] & b["groups"] and a["name"] != b["name"]:
+                out.append((a["name"], b["name"], both[0]))
+    return out
+
+
+def shrunk(things, *others):
+    """[(name, points wide, how it was)] for each big thing that is smaller here than somewhere else. `others` is [(words, things,
+    whether it's the same phone)]; on another phone, a thing is as big as its share of the screen."""
+    out, frames = [], []
+    for key, t in things.items():
+        x, y, w, h = t["frame"]
+        if t["kind"] not in PRESS | {"Other"} or t["share"] < 0.25 or any(a <= x + w / 2 <= a + c and b <= y + h / 2 <= b + d for a, b, c, d in frames):
+            continue
+        for words, them, same in others:
+            was = them.get(key)
+            if was and (was["frame"][2] - w >= 8 and was["frame"][3] >= h if same else was["share"] - t["share"] >= 0.1):
+                out.append((t["name"], round(w), f"{round(was['frame'][2])} {words}" if same else f"{t['share']:.0%} of the screen's width, where it's {was['share']:.0%} {words}"))
+                frames.append(t["frame"])
+                break
+    # The biggest first in the page's order may be drawn inside a later one.
+    boxes = {t["name"]: t["frame"] for t in things.values()}
+    def held(name):
+        x, y, w, h = boxes[name]
+        return any(o != name and boxes[o][2] > w and boxes[o][0] <= x + w / 2 <= boxes[o][0] + boxes[o][2] and boxes[o][1] <= y + h / 2 <= boxes[o][1] + boxes[o][3] for o, *_ in out)
+    return [one for one in out if not held(one[0])]
+
+
+def main_screen(small, before, big=None):
+    """(what to say of the screen the app opens on, which of it is new). `small` and `before` are {page: fit()} from the
+    smallest phone, on this build and the last; `big` is this build's from a bigger one."""
+    job = main_job(small)
+    opening = next(iter(job or [page for page in small if not page.lower().startswith("first run")]), None)
+    if not opening:
+        return [], []
+    name, on = quote(re.sub(r"(?i)^main job \d+\W*", "", opening) or opening), "On a shut iPhone Duo" if big is not None else "On this phone"
+    if small[opening]["scrolls"] or AFTER in small and small[AFTER]["scrolls"]:
+        return [f"{name} looks like a list or something to read, which is meant to scroll, so it isn't judged."], []
+    said, new = [], []
+    for page, when in ((opening, "when the app opens"), (AFTER, "once the main job is done")):
+        if page not in small:
+            if len(job) > 1:
+                said.append(f"- **Nobody saw {name} again once the main job was done**, when it can hold the most: the test didn't go back to it. End it there with `feel.savePage(\"{AFTER}\")`.")
+            continue
+        now, was = small[page], before.get(page) or (before.get(main_job(before)[0]) if page == opening and main_job(before) else None)
+        if now["past"] < 8:
+            said.append(f"- {on}, {name} fits without scrolling {when}.")
+            continue
+        last = ("Nobody looked before this build." if was is None else "It fitted in the last build." if was["past"] < 8
+                else "It was like this in the last build too." if now["past"] < was["past"] + 8 else f"In the last build it was {was['past']:.0f}.")
+        names = [quote(t["name"]) for t in now["things"].values()]
+        lines = [f"- **{on}, {name} doesn't fit without scrolling {when}.** {now['past']:.0f} points of it are off the screen. {last}",
+                 f"  - On it: {', '.join(names[:12])}{f' and {len(names) - 12} more' if len(names) > 12 else ''}."]
+        smaller = shrunk(now["things"], *([("when the app opens", small[opening]["things"], True)] if page == AFTER else []),
+                         *([("in the last build", was["things"], True)] if was else []), *([("on a bigger phone", big[page if page in big else opening]["things"], False)] if big and (page in big or opening in big) else []))
+        if smaller:
+            lines.append("  - Smaller, to make room: " + "; ".join(f"{quote(thing)} is {wide} points wide, {how}" for thing, wide, how in smaller) + ".")
+        lines += [f"  - Two things about the same thing ({quote(words)}): {quote(a)} and {quote(b)}." for a, b, words in same_thing(now["things"])[:3]]
+        said += lines
+        if was is None or now["past"] >= was["past"] + 8:
+            new += lines
+    return said, new
 
 
 def shifted(before, after):
@@ -344,20 +453,22 @@ def grew(now, before):
     if len(was) < 2:  # saved for the first time, so every step would look new
         now = {page: c for page, c in now.items() if page not in job}
     now, before = unnumbered(now), unnumbered(before)
-    added, gone = [p for p in now if p not in before], [p for p in before if p not in now]
+    added, gone = ([p for p in a if p not in b and p != AFTER] for a, b in ((now, before), (before, now)))  # Feel saves AFTER by itself
     if added:
         out.append("- **Not among the last build's pages:** " + ", ".join(map(quote, added)) + ". Each may be new, renamed, or only saved for the first time." + (" No longer there: " + ", ".join(map(quote, gone)) + "." if gone else ""))
     out += [f"- **More to press on {quote(page)}:** " + ", ".join(map(quote, things)) for page, things in more_to_press(now, before)]
     return "\n".join(out)
 
 
-def report(now, before=None, read=None, missed=None, passed=None, wrong=""):
+def report(now, before=None, read=None, missed=None, passed=None, wrong="", fits=()):
     out = ["# Is it getting to be too much?", "", "For whoever is building the app; it blocks nothing. A number says what changed, not that a screen is too much.", ""]
     if not any(page.lower().startswith("first run") for page in now):
         out += ["**First run is missing.** Nothing below covers what somebody new meets before the main screens. Save each step with `feel.savePage(\"First run 1: …\")`. An app with no first run has nothing to add.", ""]
     job = main_job(now)
     if len(job) < 2:
         out += ["**The main job is missing.** Nothing below says how many taps it takes, or whether a page on the way is only tapped through. Save the screen the app opens on with `feel.savePage(\"Main job 1: …\")` before any tap, then do the thing most people open the app for and save one after each tap.", ""]
+    if fits:
+        out += ["## Does the main screen fit?", "", *fits, ""]
     before = before or {}
     def step(page, value):
         new, old = value(now[page]), value(before[page]) if page in before else None
@@ -555,6 +666,32 @@ def selftest():
     hid = "Behind the tab bar, where nobody can press it"
     assert broke({"Main job 2: Sent": [(hid, "Not now"), (hid, "Ask @ada")]}, {}) == f"- **{hid}:** `Not now`, `Ask @ada`, on `Main job: Sent`"
     assert not broke({"Main job 3: Sent": [(hid, "Not now")]}, {"Main job 2: Sent": [(hid, "Not now")]}), "the last build had it, and it was told then"
+    # The main screen on the smallest phone (#736): Poopalz's wheel shrank to fit a question and a card about the same poo, and still didn't.
+    at = lambda kind, y, h, name, id="", x=20.0, w=300.0, depth=8: f"{' ' * depth}{kind}, 0x2, {{{{{x}, {y}}}, {{{w}, {h}}}}}, identifier: '{id}', label: '{name}'"
+    wheel = lambda side, by=0.0: [at("Button", 100.0 - by, 60.0, "Send", "wheel.drop", 100.0, 100.0), at("Other", 60.0 - by, side, "Poo wheel", "wheel", 20.0, side)]
+    asks = lambda by=0.0: [at("StaticText", 400.0 - by, 30.0, "How was the 08:54 one?", "", 20.0, 200.0), at("Other", 500.0 - by, 340.0, "Dropped at 08:54, still warm", "card", 20.0, 250.0)]
+    begun, done = fit([look(*wheel(300.0))]), fit([look(*wheel(244.0), *asks()), look(*wheel(244.0, 140.0), *asks(140.0))])
+    assert (begun["past"], begun["scrolls"], done["past"], done["scrolls"]) == (0, False, 140, False), (begun, done)
+    duo = {"Main job 1: The wheel": begun, "Main job 2: Sent": begun, AFTER: done}
+    said, new = main_screen(duo, {}, {"Main job 1: The wheel": begun})
+    assert new == ["- **On a shut iPhone Duo, `The wheel` doesn't fit without scrolling once the main job is done.** 140 points of it are off the screen. Nobody looked before this build.",
+                   "  - On it: `Send`, `Poo wheel`, `How was the 08:54 one?`, `Dropped at 08:54, still warm`.", "  - Smaller, to make room: `Poo wheel` is 244 points wide, 300 when the app opens.",
+                   "  - Two things about the same thing (`08:54`): `How was the 08:54 one?` and `Dropped at 08:54, still warm`."], new
+    assert said[0] == "- On a shut iPhone Duo, `The wheel` fits without scrolling when the app opens." and said[1:] == new, said
+    # Growing into it is told, and so is more of it. As it was in the last build is only in the report.
+    assert "It fitted in the last build." in main_screen(duo, duo | {AFTER: begun})[1][0] and "In the last build it was 100." in main_screen(duo, duo | {AFTER: done | {"past": 100}})[1][0]
+    again = main_screen(duo, duo)
+    assert not again[1] and "It was like this in the last build too." in again[0][1], again
+    assert "is 60% of" not in str(again) and "30% of the screen's width, where it's 75% on a bigger phone" in str(main_screen(duo | {AFTER: fit([look(*wheel(120.0), *asks()), look(*wheel(120.0, 140.0), *asks(140.0))]), "Main job 1: The wheel": fit([look(*wheel(120.0))])}, {}, {AFTER: begun})[1])
+    listed = [look(*(at("Button", 100.0 + 90 * n - by, 80.0, f"Recipe {'abcdefghij'[n]}") for n in range(10))) for by in (0, 250.0)]
+    said, new = main_screen({"Feed": fit(listed)}, {})
+    assert not new and said == ["`Feed` looks like a list or something to read, which is meant to scroll, so it isn't judged."], said
+    article = fit([look(*(at("StaticText", 100.0 + 220 * n - by, 200.0, f"Part {'abcd'[n]}") for n in range(4))) for by in (0, 250.0)])
+    assert article["scrolls"] and "Nobody saw `The wheel` again" in main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][1]
+    assert main_screen({"First run 1: Hello": done}, {}) == ([], []) and AFTER not in grew({AFTER: c, "Me": c}, {"Me": c})
+    shelf = lambda depth: [at("StaticText", 100.0, 30.0, "Your pals are here now", depth=depth), at("StaticText", 140.0, 30.0, "So your pals are here", depth=depth)]
+    assert same_thing(fit([look(*shelf(8))])["things"]) == [("Your pals are here now", "So your pals are here", "your pals are here")]
+    assert not same_thing(fit([look("        Other, 0x2, {{20.0, 90.0}, {300.0, 100.0}}", *shelf(10))])["things"]), "one box says both"
     named = lambda *screens: lambda *_: {"tapped_through": [{"step": s, "what": "w", "why": "All set.", "instead": "On the wheel."} for s in screens]}
     steps = [(page, ["a.png"]) for page in main_job(walk)]
     passed = tapped_through(steps, named(0, 1, 2, "2", 3, 9, None))
@@ -601,7 +738,7 @@ def main(words):
     if words == ["--selftest"]:
         return selftest()
     named = {}
-    for option in ("--source", "--grew"):
+    for option in ("--source", "--grew", "--small", "--small-before"):
         if option in words[:-1]:
             at = words.index(option)
             named[option], words = words[at + 1], words[:at] + words[at + 2:]
@@ -618,17 +755,23 @@ def main(words):
         ask, job = sibling("feel-say-back").ask, main_job(pages[0])
         # The job's steps are asked about by themselves, in order; among the main screens they would be the same page twice.
         # A lone step has no job to be read in, and with nothing else saved the steps are all a newcomer's reader can see.
-        apart = job if 1 < len(job) < len(pages[0]) else []
+        apart = [*job, AFTER] if 1 < len(job) < len(pages[0]) else [AFTER]
         said = readers([p for page, (_, pictures) in pages[0].items() if page not in apart for p in pictures], ask)
         if len(job) > 1:
             passed = tapped_through([(page, pages[0][page][1]) for page in job], ask)
     missed = unsaved(source, [t.read_text(errors="replace") for trees, _ in pages[0].values() for t in trees]) if source else None
     # A page whose saving stopped early may have stopped with its last button still under the bar.
     wrong = [{} if pathlib.Path(f, "partial").exists() else after_a_tap(one) for f, one in zip(folders, pages)]
+    def fits(folder_pages):
+        return {page: fit([t.read_text(errors="replace") for t in trees]) for page, (trees, _) in folder_pages.items() if trees and (page == AFTER or not page.lower().startswith("first run"))}
+    if "--small" in named:
+        screen = main_screen(fits(load(named["--small"])), fits(load(named["--small-before"])) if "--small-before" in named else {}, fits(pages[0]))
+    else:
+        screen = main_screen(fits(pages[0]), fits(pages[1]) if len(pages) > 1 else {})
     if "--grew" in named:
-        lines = [broke(wrong[0], wrong[1] if len(wrong) > 1 else {}), grew(*counts) if len(counts) > 1 else ""]
+        lines = ["\n".join(screen[1]), broke(wrong[0], wrong[1] if len(wrong) > 1 else {}), grew(*counts) if len(counts) > 1 else ""]
         pathlib.Path(named["--grew"]).write_text("\n".join(filter(None, lines)))
-    print(report(*counts, read=said, missed=missed, passed=passed, wrong=broke(wrong[0], {})))
+    print(report(*counts, read=said, missed=missed, passed=passed, wrong=broke(wrong[0], {}), fits=screen[0]))
 
 
 if __name__ == "__main__":

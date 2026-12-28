@@ -62,6 +62,24 @@ report "$work/now" "half of this run"
 says "half of this run" "**Not every page was saved**"
 says "half of this run" "1, with no earlier main job to compare"
 
+# A shut Duo's pages say whether the main screen fits it, against its own last run, and never stand in for the phone's (#736).
+says "half of this run" "No pages from a shut iPhone Duo"
+rm "$work/now/$name/partial"
+duo="$work/now/feel-pages-Shop--iPhone-Duo"
+pages "$duo" Wheel Sent
+report "$work/now" "a shut Duo"
+says "a shut Duo" "Seen on iPhone-17."
+says "a shut Duo" "On a shut iPhone Duo, \`Wheel\` fits without scrolling when the app opens."
+grep -q "No pages from" "$work/out" && fail "a shut Duo: it says there are none"
+: > "$duo/partial"
+report "$work/now" "half of a Duo's run"
+says "half of a Duo's run" "**Not every page was saved on a shut iPhone Duo**"
+says "half of a Duo's run" "**2 → 1**"
+rm -r "$work/now/$name"
+report "$work/now" "only a Duo"
+says "only a Duo" "Seen on iPhone-Duo."
+pages "$work/now/$name" Wheel Sent
+
 # The pages are kept when the machine stopped the tests' step before it read them, and marked as perhaps not all.
 # shellcheck disable=SC2016
 printf '#!/bin/sh\nwhile [ "$1" != --output-path ]; do shift; done; cp "$WORK"/earlier/* "$2"\n' > "$work/bin/xcrun"; chmod +x "$work/bin/xcrun"

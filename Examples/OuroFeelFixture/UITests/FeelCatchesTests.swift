@@ -1440,6 +1440,21 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["viewport.sheet"].exists, "the sheet is still open")
     }
 
+    /// A test that ends on the last step of the main job goes back to where the job starts and saves it again (#736).
+    func testTheMainScreenIsSeenAgainAfterTheMainJob() {
+        let (app, feel) = launch("main-job", bug: false)
+        // Blocks run last first, so this one looks once Ouro Feel's has gone back.
+        addTeardownBlock { @MainActor in
+            XCTAssertTrue(app.staticTexts["job.after"].isHittable, "it went back to the main screen")
+            XCTAssertFalse(app.staticTexts["job.sent"].exists, "what covered it is gone")
+            XCTAssertEqual(OuroFeel.lastPageSaved, "After the main job")
+        }
+        feel.expect(feel.savePage("Main job 1: The start"))
+        app.buttons["job.send"].tap()
+        XCTAssertTrue(app.staticTexts["job.sent"].waitForExistence(timeout: 5))
+        feel.expect(feel.savePage("Main job 2: Sent"))
+    }
+
     /// Not a pass or fail: one `XCTHitchMetric` reading of the fixed motion page, so the result bundle shows what the
     /// simulator reports (a proxy; gate hitches on a device).
     func testHitchMetricReading() throws {

@@ -133,4 +133,20 @@ struct FeelInterruptionTests {
             #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
         }
     }
+
+    /// When the recorder presses, at 60 frames a second and at a busy simulator's 25 and 8: movements half a second long.
+    @Test(arguments: [60.0, 25, 8], [30.0, 60, 850]) func aMovementIsInterruptedOnItsWay(rate: Double, points: Double) throws {
+        let places = (0...Int(rate)).map { i in
+            let t = Double(i) / rate, p = min(1, max(0, (t - 0.2) / 0.5))
+            return (t: t, frame: CGRect(x: 0, y: points * p * (2 - p), width: 100, height: 60))
+        }
+        let pressed = try #require(places.indices.first { FeelFilm.isUnderWay(Array(places[...$0])) }.map { places[$0] })
+        #expect(pressed.t < 0.6 && pressed.frame.minY < points, "pressed at \(pressed)")
+    }
+
+    /// A button that gives under a finger is not on its way anywhere.
+    @Test func aPressIsNoMovement() {
+        let places = (0...30).map { (t: Double($0) / 60, frame: CGRect(x: 0, y: min(3, Double($0) * 0.4), width: 100, height: 60)) }
+        #expect(!places.indices.contains { FeelFilm.isUnderWay(Array(places[...$0])) })
+    }
 }

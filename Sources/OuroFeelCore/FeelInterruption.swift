@@ -1,4 +1,4 @@
-import CoreGraphics
+package import CoreGraphics
 
 /// A movement carries on when interrupted, under motion and chrome never surprise: told to go somewhere else halfway, it
 /// goes there from where it is drawn, and one that goes on the same way keeps its speed.
@@ -21,6 +21,16 @@ extension FeelFilm {
             func dot(_ a: [Double], _ b: [Double]) -> Double { zip(a, b).map { $0 * $1 }.reduce(0, +) }
             return dot(way(self), way(other)) / dot(way(self), way(self)) * length
         }
+    }
+
+    /// Whether it is far enough on its way to interrupt: every frame moved it, for three frames and 0.045 s or more, by more
+    /// than a press's own shrink. It looks back 0.1 s, or three frames where a busy simulator draws them slower than that.
+    package static func isUnderWay(_ places: [(t: Double, frame: CGRect)]) -> Bool {
+        guard let last = places.last else { return false }
+        var start = places.count - 1
+        while start > 0, last.t - places[start - 1].t <= 0.1 || places.count - start < 3,
+              distance(places[start - 1].frame, places[start].frame) > 0.1 { start -= 1 }
+        return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(places[start].frame, last.frame) >= 8
     }
 
     /// Judges a film the app recorded while something interrupted `key` (``interruptedAt``). A frame may move it half as

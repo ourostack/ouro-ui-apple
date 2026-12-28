@@ -329,17 +329,8 @@ private struct Interruption {
         let moving = watched.values.filter { $0.places.last?.t == t && $0.places.suffix(2).count == 2
             && FeelFilm.distance($0.places.suffix(2).first!.frame, $0.places.last!.frame) > 0.1 }
         let largest = moving.max { $0.places.last!.frame.width * $0.places.last!.frame.height < $1.places.last!.frame.width * $1.places.last!.frame.height }
-        layer = largest.flatMap { Self.isUnderWay($0.places) ? $0.layer : nil }
+        layer = largest.flatMap { FeelFilm.isUnderWay($0.places) ? $0.layer : nil }
         if layer != nil { lastMoved = t }
-    }
-
-    /// On the move for three frames and 0.045 s, and by more than a press's own shrink: far enough to have a speed, and
-    /// short of where most movements end. However long the frames took: a busy simulator can draw one every 100 ms.
-    private static func isUnderWay(_ places: [(t: Double, frame: CGRect)]) -> Bool {
-        guard places.count >= 3, let last = places.last, let start = places.lastIndex(where: { last.t - $0.t > 0.045 }) else { return false }
-        let recent = places[min(start, places.count - 3)...]
-        return FeelFilm.distance(recent.first!.frame, last.frame) >= 8
-            && zip(recent, recent.dropFirst()).allSatisfy { FeelFilm.distance($0.frame, $1.frame) > 0.1 }
     }
 
     /// Where a layer is drawn, on screen; nil once it has left the window.

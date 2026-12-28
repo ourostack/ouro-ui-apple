@@ -11,9 +11,18 @@ private actor SeenCalls {
 }
 
 @Suite struct IdeasStoreCompatibilityTests {
+    private static func store() -> IdeasStore {
+        IdeasStore(
+            load: { IdeasPage() }, send: { _ in IdeasMine(id: "a", words: "a") },
+            yes: { _ in IdeasMine(id: "a", words: "a") },
+            changeWords: { _, _ in IdeasMine(id: "a", words: "a") },
+            takeDown: { _ in }, takeAllBack: {}, want: { _, _ in IdeasOther(id: "a", words: "a") },
+            report: { _ in }, saw: { _ in }, picture: { _ in Data() }
+        )
+    }
+
     @Test func releasedInitializerAndMutableSeenStillReceiveIDs() async throws {
-        let service = Service(IdeasPage())
-        let original = service.store
+        let original = Self.store()
         let first = SeenCalls()
         let second = SeenCalls()
         var store = IdeasStore(
@@ -32,8 +41,7 @@ private actor SeenCalls {
     }
 
     @Test func stateAwareStoresKeepStatesAndRefuseIDOnlyCalls() async throws {
-        let service = Service(IdeasPage())
-        var store = service.store
+        var store = Self.store()
         let calls = SeenCalls()
         store.saw = { await calls.record($0) }
         let seen = [IdeasSeen(id: "one", state: "kept"), IdeasSeen(id: "two", state: "deciding")]
@@ -49,7 +57,7 @@ private actor SeenCalls {
     }
 
     @Test func legacyAdapterPropagatesErrors() async throws {
-        let original = Service(IdeasPage()).store
+        let original = Self.store()
         let store = IdeasStore(
             load: original.load, send: original.send, yes: original.yes, changeWords: original.changeWords,
             takeDown: original.takeDown, takeAllBack: original.takeAllBack, want: original.want, report: original.report,

@@ -75,6 +75,11 @@ jobs:
         uses: actions/checkout@v4
         if: env.BUILD_HERE == '1' || inputs.before-tests != ''
         with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
+      # Before the build, so a page that can freeze is named in seconds. The app's own release may lack the script.
+      - &pushes
+        name: Pushed pages that can freeze as they open
+        if: env.BUILD_HERE == '1' && !inputs.pages-only
+        run: if [ -f tooling/scripts/pushed-pages.py ]; then python3 -I tooling/scripts/pushed-pages.py app; fi
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - &xcodegen
         name: XcodeGen, for a project made from project.yml
@@ -117,6 +122,11 @@ jobs:
         if: env.BUILD_HERE == '1'
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
+      - &notifications
+        name: Notifications no test taps
+        if: env.BUILD_HERE == '1'
+        continue-on-error: true
+        run: if [ -f tooling/scripts/feel-notifications.py ]; then python3 -I tooling/scripts/feel-notifications.py app >> "$GITHUB_STEP_SUMMARY"; fi
       # For the job that publishes this build's commit (.github/actions/tested-packages), so TestFlight gets these versions.
       - &versions
         name: The package versions tested
@@ -165,11 +175,13 @@ jobs:
       - *tooling
       - *xcode
       - *app
+      - *pushes
       - *xcodegen
       - *prepare
       # Before the simulator starts: a build beside a first boot took three to six times as long (#524).
       - *build
       - *shapes
+      - *notifications
       - *versions
       - *packages
       - name: A simulator of this phone, booting while the build downloads
@@ -238,6 +250,8 @@ jobs:
           if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
           set -- -xctestrun "$xctestrun"
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
+          # Sends the notifications a test asks for (`feel.notificationOpens`, #664), which the test can't do from the simulator.
+          if [ -f tooling/scripts/simulator-push.py ]; then python3 -I tooling/scripts/simulator-push.py > "$out/simulator-push.log" 2>&1 & fi
           # At its own limit this step would stop with no fresh runner asked for (#558). So the tests stop 3 minutes before.
           stop="$(($(date +%s) + ${FEEL_SECONDS:-2220}))"
           left() { echo $((stop - $(date +%s))); }
@@ -266,7 +280,7 @@ jobs:
               if [ -e "$each" ]; then mv "$each" "$out/test-attempt-$1$(basename "$each" | sed 's/^test//')" || true; fi
             done
             if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi
-            stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"
+            OURO_STALL_CAUSE="$cause" stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"
           }
           status=0; feel "$@" || status=$?
           said
@@ -295,7 +309,9 @@ jobs:
             status=0; feel "$@" || status=$?
             said
             # A second go that ran nothing would hide the lost test behind the first go's passes (#393).
-            if ! ran || { [ "$status" -ne 0 ] && cause="$(infra)"; }; then
+            again="$(if [ "$status" -ne 0 ]; then infra; fi)" || again=""
+            if ! ran || [ -n "$again" ]; then
+              cause="${again:-it ran no test}"
               set_aside 2
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
             fi

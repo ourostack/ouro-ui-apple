@@ -85,9 +85,10 @@ public enum FeelViewport {
     public static let tolerance: CGFloat = 1
     /// Content that moves more than this along a fixed axis during a drag has panned.
     public static let panTolerance: CGFloat = 2
-    /// iOS gives a button a touch that lands closer beside it than this: 15 pt below one pressed it on an iPhone 17 Pro
-    /// Max and 18 didn't (poopalz#329).
-    static let touchReach: CGFloat = 18
+    /// How far a drag keeps from a button, best first, because iOS gives a button a touch that lands just beside it. A
+    /// drag about 19 pt below a row pressed it on Spoonjoy's Chefs (#702), though 18 pt was clear of a card on Poopalz's
+    /// Me (poopalz#329), so 18 is kept for a page with no line 24 pt clear.
+    static let touchReaches: [CGFloat] = [24, 18, 0]
 
     /// Content past the viewport's edges on its fixed axes, one finding per viewport and side.
     ///
@@ -168,7 +169,7 @@ public enum FeelViewport {
                 !buttons.contains { let near = $0.insetBy(dx: -reach, dy: -reach); return near.contains(a) && near.contains(b) }
             }
         }
-        return misses(touchReach) ?? misses(0) ?? lines.first
+        return touchReaches.lazy.compactMap(misses).first ?? lines.first
     }
 
     /// Whether the drag changed what is on screen (a page turn, a new screen) rather than moving it: most of what it

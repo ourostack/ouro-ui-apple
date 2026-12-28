@@ -186,8 +186,8 @@ import Testing
         #expect(abs(left(scroll)) < 40, "then the answer came: \(left(scroll)) points from the end")
     }
 
-    /// The app can take a message long after the list has come to rest at its end. SwiftUI can put back an old place then too, and
-    /// the answer stayed out of view (#529).
+    /// The app can take a message long after the list has come to rest at its end. The list had stopped watching by then, so a
+    /// scroll lost at that moment would have left the answer out of view (#529).
     @Test(arguments: [0.02, 0.08, 0.3, 0.6])
     func aJumpBackAsALateMessageIsTakenDoesNotLeaveYouThere(after: Double) async throws {
         let chat = Chat(), room = Room()

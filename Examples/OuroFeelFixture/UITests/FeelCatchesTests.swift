@@ -1250,11 +1250,53 @@ final class FeelCatchesTests: XCTestCase {
         for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
+    /// An app says only what it knows: a "no" the answer takes back, and a list called empty before it loaded.
+    func testAnAppSaysOnlyWhatItKnows() {
+        for (kind, builds) in [("no", [true, false]), ("nothing", [true])] {
+            both("known", ["-kind", kind], builds: builds) { app, feel in
+                XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 10))
+                let result = feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
+                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.answers" as CFString), nil, nil, true)
+                    return app.buttons["known.control"].waitForExistence(timeout: 10)
+                }
+                XCTAssertEqual(result.detections.count, isBugBuild(app) ? 1 : 0, result.text)
+                return (result, nil)
+            }
+        }
+    }
+
     /// A page stays until you close it, when an answer is picked on it.
     func testAPageStaysOpen() {
         both("stays") { app, feel in
             app.buttons["stays.open"].tap()
             return (feel.staysOpen(afterPicking: app.buttons["stays.Smooth"], with: app.buttons["stays.done"]), nil)
+        }
+    }
+
+    /// A tapped notification that loses its message or stops the app, and one that opens it. iOS 27 stops the app by itself
+    /// for a delegate method that is `async`; before it that form opens as it should.
+    func testATappedNotificationOpensWhatItIsAbout() {
+        func tapped(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
+            let result = feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"])
+            // Caught for what it is, not because it could not be checked.
+            if isBugBuild(app) { XCTAssertFalse(result.detections.isEmpty, result.text) }
+            return (result, nil)
+        }
+        var kinds = ["lost", "crash"]
+        if #available(iOS 27, *) { kinds.append("async") }
+        // XCTest fails a test whose app crashed, which is what these builds do, and can say so long after the crash. A build
+        // that should pass and crashes still fails: the check sees the app close.
+        let crashes = XCTExpectedFailure.Options()
+        crashes.isStrict = false
+        crashes.issueMatcher = { $0.compactDescription.contains("bot.ouro.feel.fixture crashed") }
+        XCTExpectFailure("the bug builds stop on the tap", options: crashes)
+        for kind in kinds { both("tapped", ["-kind", kind], builds: [true], tapped) }
+        both("tapped", builds: [false], tapped)
+        // An app that opens where you left it is on the message again after the first tap.
+        both("tapped", ["-kind", "remembers"], builds: [false]) { app, feel in
+            (feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"]) {
+                app.navigationBars.buttons.firstMatch.tap()
+            }, nil)
         }
     }
 

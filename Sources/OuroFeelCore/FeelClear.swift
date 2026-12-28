@@ -112,15 +112,9 @@ public enum FeelClear {
     public static func check(content: [FeelElement], chrome: [FeelChrome], strips: [FeelStrip] = [], window: CGRect, statusRead: Bool = true,
                              pose: String) -> FeelResult {
         // What a scroll view shows of an item is only what lies inside it.
-        let shown = content.compactMap { item -> FeelElement? in
-            if item.type == "text", item.frame.height <= unreadable { return nil }
-            if item.key == FeelChrome.sheetGrabber { return nil }
-            var item = item
-            if let scroll = item.scroll { item.frame = item.frame.intersection(scroll) }
-            return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
-        }
+        let shown = content.compactMap { showing($0, window) }
         let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
-        let room = besideTheClock(pieces, window), moving = movingPages(content)
+        let room = besideTheClock(pieces, window)
         var findings: [FeelFinding] = []
         for piece in pieces {
             for item in shown {
@@ -128,8 +122,7 @@ public enum FeelClear {
                 // A list may pass under a bar that runs across its page; nothing else may be under one.
                 // On a Mac that bar is the toolbar, with the window's controls in its corner.
                 if item.scroll != nil, spans(piece, with: pieces, room) || behindBar(area, pieces, room) { continue }
-                if let page = page(of: item, pieces, room, moving),
-                   behindBar(area, pieces, page) || piece.key != FeelChrome.windowControls && spans(piece, with: pieces, page) { continue }
+                if item.comesClear, isPageBar(piece, over: area, of: item, pieces, room) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
                     + "\(size(area)) pt in \(pose)"))
             }
@@ -328,19 +321,51 @@ public enum FeelClear {
             : CGRect(x: clock.maxX, y: window.minY, width: window.maxX - clock.maxX, height: window.height)
     }
 
-    /// The scroll views with something above or below what they show, so what a bar hides there can come out. A carousel's
-    /// words never move up or down, and a page that fits has nowhere to go.
-    static func movingPages(_ content: [FeelElement]) -> [CGRect] {
-        content.compactMap { item in
-            guard let scroll = item.scroll else { return nil }
-            let holds = item.scrollContent?.union(item.frame) ?? item.frame
-            return holds.minY < scroll.minY - tolerance || holds.maxY > scroll.maxY + tolerance ? scroll : nil
-        }
+    /// What a scroll view shows of an item; nil when none of it is on screen, or nobody could read it.
+    static func showing(_ item: FeelElement, _ window: CGRect) -> FeelElement? {
+        if item.type == "text", item.frame.height <= unreadable { return nil }
+        if item.key == FeelChrome.sheetGrabber { return nil }
+        var item = item
+        if let scroll = item.scroll { item.frame = item.frame.intersection(scroll) }
+        return !item.frame.isNull && FeelCover.visible(item.frame, in: window) ? item : nil
     }
 
-    /// What shows of the item's scroll view, as a page with bars of its own. Nil where it can't move up or down, and where bars leave less than half its height clear in one piece, too little for what they hide to come out.
-    static func page(of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect, _ moving: [CGRect]) -> CGRect? {
-        guard let scroll = item.scroll, moving.contains(scroll) else { return nil }
+    /// The items under a bar that runs across their own page and not across the window (one page of an open iPhone Duo), by
+    /// their place in `content`, and how far each must move to come out: up is negative. No frame says how far a page goes,
+    /// or whether it has room at its end, so the page is pulled to see.
+    public static func underPageBars(_ content: [FeelElement], chrome: [FeelChrome], window: CGRect) -> [Int: CGFloat] {
+        let pieces = chrome.filter { $0.key != FeelChrome.sheetGrabber && FeelCover.visible($0.frame, in: window) }
+        let room = besideTheClock(pieces, window)
+        var under: [Int: CGFloat] = [:]
+        for (index, item) in content.enumerated() {
+            guard let item = showing(item, window), let scroll = item.scroll else { continue }
+            for piece in pieces {
+                guard let area = covered(item.frame, by: piece, window), !spans(piece, with: pieces, room), !behindBar(area, pieces, room),
+                      isPageBar(piece, over: area, of: item, pieces, room) else { continue }
+                let move = piece.frame.midY > scroll.midY ? piece.frame.minY - item.frame.maxY : piece.frame.maxY - item.frame.minY
+                if abs(move) > abs(under[index] ?? 0) { under[index] = move }
+            }
+        }
+        return under
+    }
+
+    /// Whether an item under a bar of its page is out in the open once the page has moved it by `move`.
+    public static func isClear(_ item: FeelElement, movedBy move: CGFloat, chrome: [FeelChrome], window: CGRect) -> Bool {
+        guard abs(move) > tolerance, var part = showing(item, window) else { return false }
+        part.frame = part.frame.offsetBy(dx: 0, dy: move)
+        guard let now = showing(part, window) else { return false }
+        return !chrome.contains { covered(now.frame, by: $0, window) != nil }
+    }
+
+    static func isPageBar(_ piece: FeelChrome, over area: CGRect, of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect) -> Bool {
+        guard let page = page(of: item, pieces, room) else { return false }
+        return behindBar(area, pieces, page) || spans(piece, with: pieces, page)
+    }
+
+    /// What shows of the item's scroll view, as a page with bars of its own. Nil where bars leave less than half its height
+    /// clear in one piece, too little for what they hide to come out.
+    static func page(of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect) -> CGRect? {
+        guard let scroll = item.scroll else { return nil }
         let page = room.intersection(scroll)
         guard !page.isEmpty else { return nil }
         let bars = pieces.filter { $0.frame.intersects(page) && spans($0, with: pieces, page) }.map(\.frame)

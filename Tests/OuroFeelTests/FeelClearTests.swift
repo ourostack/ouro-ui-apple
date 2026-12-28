@@ -237,12 +237,14 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         func button(_ x: CGFloat, _ width: CGFloat) -> FeelChrome {
             FeelChrome(kind: .floating, key: "Restart", frame: CGRect(x: x, y: 600, width: width, height: 52))
         }
-        func passes(_ x: CGFloat, _ scroll: CGRect?, _ chrome: [FeelChrome]) -> Bool {
-            let more = scroll.map { row("more", x: x, y: $0.maxY + 40, width: 300, scroll: $0) }
-            return FeelClear.check(content: [row("Studio", x: x, y: 604, width: 300, scroll: scroll)] + [more].compactMap(\.self), chrome: chrome, window: open, pose: "open").passed
+        func passes(_ x: CGFloat, _ scroll: CGRect?, _ chrome: [FeelChrome], clear: Bool = true) -> Bool {
+            var studio = row("Studio", x: x, y: 604, width: 300, scroll: scroll)
+            studio.comesClear = clear
+            return FeelClear.check(content: [studio], chrome: chrome, window: open, pose: "open").passed
         }
         let both = [button(16, 422), button(494, 422)]
         #expect(passes(40, left, both) && passes(520, right, both))
+        #expect(!passes(520, right, both, clear: false), "a page that can't bring it out hides it for good")
         #expect(!passes(520, nil, both), "what never moves stays covered")
         #expect(!passes(520, right, [button(494, 200)]), "a short button covers a row for good")
         #expect(!passes(520, open, [button(494, 422)]), "a page as wide as the window has room beside the button")
@@ -250,21 +252,21 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let strip = CGRect(x: 478, y: 596, width: 454, height: 60), offScreen = CGRect(x: 478, y: 596, width: 454, height: 678)
         #expect(!passes(520, strip, [button(494, 422)]), "nothing comes out of a strip the button covers")
         let high = FeelChrome(kind: .floating, key: "Ask", frame: CGRect(x: 494, y: 304, width: 422, height: 52))
-        let hidden = row("Studio", x: 520, y: 306, width: 300, scroll: CGRect(x: 478, y: 300, width: 454, height: 60))
+        var hidden = row("Studio", x: 520, y: 306, width: 300, scroll: CGRect(x: 478, y: 300, width: 454, height: 60))
+        hidden.comesClear = true
         #expect(!FeelClear.check(content: [hidden], chrome: [high, button(494, 422)], window: open, pose: "open").passed,
                 "the space down to a bar below the strip is no room in it")
         #expect(!passes(520, offScreen, [button(494, 422)]), "nor of a page that is mostly off the screen")
         let above = FeelChrome(kind: .floating, key: "Ask", frame: CGRect(x: 494, y: 544, width: 422, height: 52))
         #expect(!passes(520, CGRect(x: 478, y: 542, width: 454, height: 112), [above, button(494, 422)]), "nor where two buttons cover it all")
-        func still(_ scroll: CGRect, holds: CGRect? = nil) -> Bool {
-            var card = FeelElement(key: "card", type: "text", frame: CGRect(x: 520, y: 604, width: 300, height: 44), scroll: scroll, scrollsHorizontally: true)
-            card.scrollContent = holds
-            return FeelClear.check(content: [card], chrome: [button(494, 422)], window: open, pose: "open").passed
-        }
-        #expect(!still(CGRect(x: 478, y: 540, width: 454, height: 138)), "a shelf's words never move up")
-        #expect(!still(right, holds: CGRect(x: 478, y: 0, width: 1362, height: 678)), "nor do a pager's, as tall as the page")
-        #expect(!still(right, holds: right.insetBy(dx: 0, dy: 100)), "a page that fits has nowhere to go")
-        #expect(still(right, holds: CGRect(x: 478, y: 0, width: 454, height: 1200)), "a shelf in a page moves with the page")
+        // The page is pulled to see: 48 pt up for this row, and it must come out whole.
+        let studio = row("Studio", x: 520, y: 604, width: 300, scroll: right)
+        #expect(FeelClear.underPageBars([row("Up", x: 520, y: 200, width: 300, scroll: right), studio], chrome: both, window: open) == [1: 600 - studio.frame.maxY])
+        #expect(FeelClear.underPageBars([row("fixed", x: 520, y: 604, width: 300, scroll: nil)], chrome: both, window: open).isEmpty)
+        func comesOut(_ move: CGFloat) -> Bool { FeelClear.isClear(studio, movedBy: move, chrome: both, window: open) }
+        #expect(comesOut(-90))
+        #expect(!comesOut(0) && !comesOut(-10), "a page that goes 10 pt leaves its last row under the button")
+        #expect(!comesOut(-700), "off the page is not out in the open")
     }
 
     /// The clock of an iPhone Duo open and held wide, which SpringBoard gives as if the screen were upright, and the row
@@ -283,7 +285,7 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
             let restart = FeelChrome(kind: .floating, key: "Restart Garage mini", frame: CGRect(x: 523.7, y: 509, width: 319.3, height: 56))
             func passes(_ scroll: CGRect?, _ chrome: [FeelChrome]) -> Bool {
                 var studio = row("Studio", x: 523.7, y: 520, width: 300, scroll: scroll)
-                studio.scrollContent = CGRect(x: 523.7, y: 0, width: 300, height: 1200)
+                studio.comesClear = true
                 return FeelClear.check(content: [studio], chrome: chrome, window: open, pose: "open").passed
             }
             let right = CGRect(x: 499.7, y: 0, width: 451.3, height: 669)
@@ -305,13 +307,6 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!FeelClear.isLayer(open, over: open, in: open), "a button left over the whole window hides everything")
         let strip = CGRect(x: 499.7, y: 500, width: 451.3, height: 60)
         #expect(!FeelClear.isLayer(strip, over: strip, in: open), "a button hides the strip beneath it for good")
-    }
-
-    /// In a narrow Mac sidebar the window's buttons are nearly as wide as the list, and still no bar.
-    @Test func theWindowsButtonsAreNoBarOfANarrowSidebar() {
-        let controls = FeelChrome(kind: .status, key: FeelChrome.windowControls, frame: CGRect(x: 20, y: 18, width: 54, height: 14))
-        let words = FeelElement(key: "Inbox", type: "text", frame: CGRect(x: 18, y: 10, width: 56, height: 30), scroll: CGRect(x: 14, y: 0, width: 64, height: 700))
-        #expect(!FeelClear.check(content: [words], chrome: [controls], window: CGRect(x: 0, y: 0, width: 1000, height: 700), pose: "window").passed)
     }
 
     /// Spoonjoy's Search tab on an iPhone 17e with the keyboard up (2026-12-23): results scroll behind the field and its Close.

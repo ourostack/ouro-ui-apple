@@ -96,16 +96,77 @@ extension OuroFeel {
             note = .note("no close, minimize or zoom button was on screen in \(pose)")
         }
         #endif
+        #if os(iOS)
+        let pulled = pullClear(&content, whole: read.content, chrome: chrome, on: panel, window: window, ignoring: ignoring)
+        #endif
         let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
         var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window),
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
+        #if os(iOS)
+        if !pulled { result.findings.append(.note("a page was pulled to see what its bar hides and did not go all the way back in \(pose)")) }
+        #endif
         result.findings += read.layers.map { .note("\"\($0)\" covers a whole page in \(pose), so what is under it was not judged against it") }
         if let panel, !read.found { result.findings.append(.couldNotCheck("\"\(panel)\" was not on screen in \(pose)")) }
         return result
     }
 
     #if os(iOS)
+    /// Marks what comes out from under a page's own bar when the page is pulled, then puts the page back; false when it
+    /// didn't go back. Nothing is pulled unless a bar covers something, and only what the page really moved counts: one that
+    /// fits, a pager, a shelf and a page already at its end leave it where it was.
+    private func pullClear(_ content: inout [FeelElement], whole: [FeelElement], chrome: [FeelChrome], on panel: String?, window: CGRect,
+                           ignoring: Set<String>) -> Bool {
+        let under = FeelClear.underPageBars(content, chrome: chrome, window: window)
+        var isBack = true, pages: [(scroll: CGRect, up: Bool)] = []
+        for (index, move) in under.sorted(by: { $0.key < $1.key }) {
+            guard let scroll = content[index].scroll, !pages.contains(where: { $0.scroll == scroll && $0.up == (move < 0) }) else { continue }
+            pages.append((scroll, move < 0))
+        }
+        for (scroll, up) in pages {
+            let hidden = under.filter { content[$0.key].scroll == scroll && ($0.value < 0) == up }
+            guard let furthest = hidden.values.map(abs).max() else { continue }
+            // Along the side, where a drag lands on nothing it could turn or slide, and off the edge that goes home.
+            func drag(by distance: CGFloat) {
+                let x = scroll.minX + scroll.width * 0.03, y = scroll.midY - distance / 2
+                point(x, y).press(forDuration: 0.05, thenDragTo: point(x, y + distance), withVelocity: .slow, thenHoldForDuration: 0.2)
+            }
+            let before = whole.filter { $0.scroll == scroll }
+            func now() -> [FeelElement] {
+                guard let root = readScreen() else { return [] }
+                return Self.chromeAndContent(root, window: window, on: panel, ignoring: ignoring.union(Self.windowControls)).content.filter { $0.scroll == scroll }
+            }
+            /// How far down one of them went; nil when it can't be told again.
+            func went(_ item: FeelElement, _ after: [FeelElement]) -> CGFloat? {
+                FeelWholeLines.again(item, from: before, in: after).map { $0.frame.minY - item.frame.minY }
+            }
+            let distance = min(furthest + 40, scroll.height * 0.7) * (up ? -1 : 1)
+            var after: [FeelElement] = []
+            // A simulator can lose a drag.
+            for _ in 0..<2 {
+                drag(by: distance)
+                after = now()
+                if before.contains(where: { abs(went($0, after) ?? 0) > 1 }) { break }
+            }
+            for index in hidden.keys {
+                let part = content[index]
+                // What shows beside a button can be a part of the item, so its page's item is what is found again.
+                guard let item = before.first(where: { $0.key == part.key && $0.frame.insetBy(dx: -1, dy: -1).contains(part.frame) }),
+                      let move = went(item, after) else { continue }
+                content[index].comesClear = FeelClear.isClear(part, movedBy: move, chrome: chrome, window: window)
+            }
+            for tries in 0...3 {
+                // A pinned header stays where it is, so the page went as far as what went furthest.
+                guard let away = before.compactMap({ went($0, after) }).max(by: { abs($0) < abs($1) }) else { isBack = false; break }
+                if abs(away) <= 4 { break }
+                if tries == 3 { isBack = false; break }
+                drag(by: -away + (away < 0 ? 10 : -10))
+                after = now()
+            }
+        }
+        return isBack
+    }
+
     /// The screen as it is now: red, green and blue, 0 to 255, at any point of the window.
     private func colours(_ window: CGRect) -> ((CGPoint) -> [UInt8]?)? {
         guard let picture = picture() else { return nil }
@@ -124,7 +185,7 @@ extension OuroFeel {
     static func chromeAndContent(_ root: any XCUIElementSnapshot, window: CGRect, on panel: String? = nil, ignoring: Set<String>)
         -> (chrome: [FeelChrome], content: [FeelElement], layers: [String], found: Bool) {
         var chrome: [FeelChrome] = [], content: [FeelElement] = [], scrolls: [CGRect] = [], layers: [String] = []
-        func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, holds: CGRect?, across: Bool) {
+        func walk(_ node: any XCUIElementSnapshot, scroll: CGRect?, across: Bool) {
             let type = node.elementType, identifier = node.identifier, label = said(node), frame = node.frame
             if type == .keyboard || type == .statusBar || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if barTypes.contains(type) {
@@ -143,53 +204,30 @@ extension OuroFeel {
                     if FeelClear.isLayer(frame, over: over, in: window) { layers.append(key(node)); return }
                     chrome.append(FeelChrome(kind: .floating, key: key(node), frame: frame))
                 } else {
-                    var item = FeelElement(key: key(node), type: isControl ? name(type) : "text", frame: frame,
-                                           scroll: scroll, scrollsHorizontally: across)
-                    item.scrollContent = holds
-                    content.append(item)
+                    content.append(FeelElement(key: key(node), type: isControl ? name(type) : "text", frame: frame,
+                                           scroll: scroll, scrollsHorizontally: across))
                 }
                 return
             }
             // Not `across || (isScroll && sideways(node))`: a closure that captures the snapshot fails a Release build
             // ("sending 'node' risks causing data races"), and `&&` and `||` take their right side as one.
             let goesAcross = isScroll ? sideways(node) : false
-            let holding = scroll == nil && isScroll ? extent(node) : holds
             for child in node.children {
-                walk(child, scroll: scroll ?? (isScroll ? frame : nil), holds: holding, across: across || goesAcross)
+                walk(child, scroll: scroll ?? (isScroll ? frame : nil), across: across || goesAcross)
             }
         }
         // The app's own window only: the keyboard's and other helper windows lie over the whole screen.
         let main = root.children.first { $0.elementType == .window && $0.frame == window } ?? root
         guard let panel else {
-            walk(main, scroll: nil, holds: nil, across: false)
+            walk(main, scroll: nil, across: false)
             return (chrome, content, layers, true)
         }
         guard let on = named(panel, in: main) else { return ([], [], [], false) }
-        walk(main, scroll: nil, holds: nil, across: false)
+        walk(main, scroll: nil, across: false)
         let bars = chrome.filter { $0.kind == .bar }
         (chrome, content, scrolls, layers) = ([], [], [], [])
-        walk(on, scroll: nil, holds: nil, across: false)
+        walk(on, scroll: nil, across: false)
         return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
-    }
-
-    /// Everything inside a scroll view as one frame, on screen or not. A list's rows aren't made until they show, but its
-    /// scroll bar counts them.
-    static func extent(_ scroll: any XCUIElementSnapshot) -> CGRect {
-        var all = CGRect.null
-        for child in scroll.children {
-            let at = child.frame
-            if at.width <= 40, at.height > at.width, let value = child.value as? String,
-               let bar = FeelWholeLines.scrollBar(value: value, label: child.label) {
-                if bar.screens > 1 {
-                    let page = scroll.frame
-                    all = all.union(CGRect(x: page.minX, y: page.minY, width: page.width, height: page.height * CGFloat(bar.screens)))
-                }
-                continue
-            }
-            if !child.frame.isEmpty { all = all.union(child.frame) }
-            all = all.union(extent(child))
-        }
-        return all
     }
 
     /// The first element with this identifier.

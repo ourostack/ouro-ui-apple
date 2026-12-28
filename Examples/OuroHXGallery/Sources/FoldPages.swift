@@ -2,7 +2,7 @@ import SwiftUI
 
 /// `-foldPages plain`: a page on each side of an open iPhone Duo's fold, each with a list that scrolls out from under the
 /// page's own bottom button, as Housesitter shows a house beside a Mac (#486). `stuck` puts words under a button that
-/// never move, `short` a page that fits with its last row under the button, and `faint` a white clock on a white page, for
+/// never move, `short` a page that goes only 10 pt, so its last row stays under the button, and `faint` a white clock on a white page, for
 /// FoldPostureTests to see Ouro Feel fail them. `layers` has an empty toolbar over half of one page and a button as big as
 /// the other, which Housesitter had while nothing was wrong.
 struct FoldPages: View {
@@ -32,7 +32,7 @@ struct FoldPages: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .containerRelativeFrame(.vertical) { height, _ in kind == "short" ? height : nil }
+            .containerRelativeFrame(.vertical) { height, _ in kind == "short" ? height + 10 : nil }
         }
         .overlay(alignment: .bottom) {
             ZStack {
@@ -52,6 +52,7 @@ struct FoldPages: View {
             if kind == "layers", name == "House" { EmptyToolbar().frame(height: 380).allowsHitTesting(false) }
             if kind == "layers", name == "Mac" {
                 Button {} label: { Color.clear.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("The whole page").ignoresSafeArea()
+                    .allowsHitTesting(false)
             }
         }
     }

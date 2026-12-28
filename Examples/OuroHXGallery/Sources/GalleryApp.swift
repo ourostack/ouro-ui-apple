@@ -35,6 +35,8 @@ struct GalleryApp: App {
             IdeasSceneApp(scene: scene)
                 .ouroTheme(GalleryLook.shared.theme)
                 .preferredColorScheme(GalleryLook.shared.scheme)
+        } else if FoldPages.kind != nil {
+            FoldPages()
         } else {
             GalleryScreen(
                 look: GalleryLook.shared,

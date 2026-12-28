@@ -85,6 +85,10 @@ public enum FeelViewport {
     public static let tolerance: CGFloat = 1
     /// Content that moves more than this along a fixed axis during a drag has panned.
     public static let panTolerance: CGFloat = 2
+    /// How far a drag keeps from a button, best first, because iOS gives a button a touch that lands just beside it. A
+    /// drag about 19 pt below a row pressed it on Spoonjoy's Chefs (#702), though 18 pt was clear of a card on Poopalz's
+    /// Me (poopalz#329), so 18 is kept for a page with no line 24 pt clear.
+    static let touchReaches: [CGFloat] = [24, 18, 0]
 
     /// Content past the viewport's edges on its fixed axes, one finding per viewport and side.
     ///
@@ -149,7 +153,9 @@ public enum FeelViewport {
 
     /// Where a drag along `axis` runs in `visible`: the first of five lines whose two ends are `clear`. A drag that
     /// starts and ends on one button presses it, and a sheet that opens can show the same words somewhere else, which
-    /// reads as a pan (Poopalz's Me, 2026-12-25), so a line on one button is taken only when every clear line is.
+    /// reads as a pan (Poopalz's Me, 2026-12-25). So does a drag just beside a button: iOS presses it, and it shrinks
+    /// under the finger (poopalz#329). A line beside one button is taken only when every clear line is, and a line on
+    /// one only when there is nothing else.
     public static func dragLine(across visible: CGRect, axis: FeelAxis, buttons: [CGRect],
                                 clear: (CGPoint) -> Bool) -> (CGPoint, CGPoint)? {
         let lines = [0.5, 0.35, 0.65, 0.25, 0.75].map { (share: CGFloat) -> (CGPoint, CGPoint) in
@@ -158,7 +164,12 @@ public enum FeelViewport {
             }
             return axis == .horizontal ? (at(0.75, share), at(0.3, share)) : (at(share, 0.7), at(share, 0.3))
         }.filter { clear($0.0) && clear($0.1) }
-        return lines.first { a, b in !buttons.contains { $0.contains(a) && $0.contains(b) } } ?? lines.first
+        func misses(_ reach: CGFloat) -> (CGPoint, CGPoint)? {
+            lines.first { a, b in
+                !buttons.contains { let near = $0.insetBy(dx: -reach, dy: -reach); return near.contains(a) && near.contains(b) }
+            }
+        }
+        return touchReaches.lazy.compactMap(misses).first ?? lines.first
     }
 
     /// Whether the drag changed what is on screen (a page turn, a new screen) rather than moving it: most of what it

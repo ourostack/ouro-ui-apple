@@ -10,7 +10,8 @@ extension OuroFeel {
     ///
     /// It finds the chrome itself, on any screen shape: the clock and battery wherever the device puts them (on the
     /// iPhone Duo's cover, a column at the top right), the system's bars, and every control outside a scroll view that
-    /// sits over one. Content in a scroll view may pass under a bar that runs across the window, never under the rest.
+    /// sits over one. Content in a scroll view may pass under a bar that runs across the window or, with half of it clear,
+    /// across that scroll view (one page of an open iPhone Duo), never under the rest.
     ///
     /// On a Mac the system's own part is the window's close, minimize and zoom buttons: nothing of the app's sits under
     /// them, in its toolbar or out of it, and what scrolls passes under them only behind a toolbar.

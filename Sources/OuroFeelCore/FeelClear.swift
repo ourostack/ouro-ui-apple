@@ -127,10 +127,9 @@ public enum FeelClear {
                 guard let area = covered(item.frame, by: piece, window) else { continue }
                 // A list may pass under a bar that runs across its page; nothing else may be under one.
                 // On a Mac that bar is the toolbar, with the window's controls in its corner.
-                // A scroll view less than twice the bar's height has too little room beside the bar for its content to come out.
-                if let scroll = item.scroll,
-                   ([room] + (scroll.height >= 2 * piece.frame.height ? [room.intersection(scroll)] : []))
-                       .contains(where: { spans(piece, with: pieces, $0) || behindBar(area, pieces, $0) }) { continue }
+                if item.scroll != nil, spans(piece, with: pieces, room) || behindBar(area, pieces, room) { continue }
+                if let page = page(of: item, pieces, room, window),
+                   behindBar(area, pieces, page) || piece.key != FeelChrome.windowControls && spans(piece, with: pieces, page) { continue }
                 findings.append(FeelFinding(what: "\(item.type) \"\(item.key)\" is under the \(name(piece)) by "
                     + "\(size(area)) pt in \(pose)"))
             }
@@ -301,6 +300,21 @@ public enum FeelClear {
         return clock.midX > window.midX
             ? CGRect(x: window.minX, y: window.minY, width: clock.minX - window.minX, height: window.height)
             : CGRect(x: clock.maxX, y: window.minY, width: window.maxX - clock.maxX, height: window.height)
+    }
+
+    /// What shows of the item's scroll view, as a page with bars of its own. Nil for a carousel, whose words never move up or
+    /// down, and where bars leave less than half its height clear in one piece, too little for what they hide to come out.
+    static func page(of item: FeelElement, _ pieces: [FeelChrome], _ room: CGRect, _ window: CGRect) -> CGRect? {
+        guard let scroll = item.scroll, !(item.scrollsHorizontally && scroll.height < window.height * 0.6) else { return nil }
+        let page = room.intersection(scroll)
+        guard !page.isEmpty else { return nil }
+        let bars = pieces.filter { $0.frame.minX < page.maxX && $0.frame.maxX > page.minX && spans($0, with: pieces, page) }.map(\.frame)
+        var clear: CGFloat = 0, from = page.minY
+        for bar in bars.sorted(by: { $0.minY < $1.minY }) {
+            clear = max(clear, bar.minY - from)
+            from = max(from, bar.maxY)
+        }
+        return max(clear, page.maxY - from) >= page.height / 2 ? page : nil
     }
 
     /// Whether what shows of a frame over the page is nearly as wide as the page.

@@ -28,10 +28,14 @@ struct FoldPages: View {
         .overlay(alignment: .bottom) {
             ZStack {
                 if kind == "stuck" { Text("\(name) words that never move") }
-                Button(button) {}
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .foregroundStyle(.white)
-                    .background(Color(red: 0.1, green: 0.4, blue: 0.3), in: .capsule)
+                // Laid out inside the label, so the button's own frame is as wide as it looks.
+                Button {} label: {
+                    Text(button)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .foregroundStyle(.white)
+                        .background(Color(red: 0.1, green: 0.4, blue: 0.3), in: .capsule)
+                }
+                .buttonStyle(.plain)
             }
             .padding(16)
         }

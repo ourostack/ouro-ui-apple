@@ -19,6 +19,10 @@ struct WebFoldPage: View {
             .environment(\.layoutDirection, Self.fit == "rtl" ? .rightToLeft : .leftToRight)
             .task {
                 if Self.fit == "zoomed" { webView.pageZoom = 1.5 }
+                if Self.fit == "hook", let page = Bundle.main.url(forResource: "fold-hook", withExtension: "html") {
+                    webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+                    return
+                }
                 webView.loadHTMLString(Self.html, baseURL: nil)
                 #if os(iOS)
                 if Self.fit == "inset", #available(iOS 26.0, *) {

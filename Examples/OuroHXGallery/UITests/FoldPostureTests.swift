@@ -102,6 +102,49 @@ final class FoldPostureTests: XCTestCase {
         }
     }
 
+    /// Ouro HX for web's own `useFoldPosture` and `resolveFoldNavPlacement`, told the fold by `ouroReportsFold(to:)`.
+    func testTheWebHookPlacesItsNavigation() throws {
+        var app = launch("buttons", ["-webFold", "hook"])
+        var places: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Places, ")).firstMatch }
+        func check(_ name: String, _ says: String) throws {
+            let told = NSPredicate(format: "label == %@", "Places, " + says)
+            XCTAssertTrue(places.waitForExistence(timeout: 20), "\(name): the page drew no places")
+            let result = XCTWaiter.wait(for: [expectation(for: told, evaluatedWith: places)], timeout: 20)
+            let nav = places.frame, window = app.windows.firstMatch.frame, held = posture(app)
+            print("[web-hook] \(name): \(places.label) at \(nav), app \(held), window \(window)")
+            XCTAssertEqual(result, .completed, "\(name): expected \(says), the page says \(places.label)")
+            if says.hasPrefix("book") { XCTAssertLessThanOrEqual(nav.maxX, held.from + 1, "\(name): the places cross the fold") }
+            if says.hasPrefix("tabletop") { XCTAssertGreaterThanOrEqual(nav.minY, held.to - 1, "\(name): the places aren't below the fold") }
+            try hinge.shot("web-hook-" + name.replacingOccurrences(of: " ", with: "-"))
+        }
+        try hinge.set(.open)
+        try check("open wide", "book rail first")
+        try hinge.set(.partiallyOpen)
+        try check("bent wide", "book rail first")
+        app.terminate()
+        app = launch("buttons", ["-webFold", "hook"])
+        try check("opened while bent wide", "book rail first")
+        try hinge.set(.open)
+        try hinge.rotateRight()
+        try check("open tall", "single rail")
+        try hinge.set(.partiallyOpen)
+        try check("bent tall", "tabletop rail second")
+        app.terminate()
+        app = launch("buttons", ["-webFold", "hook"])
+        try check("opened while bent tall", "tabletop rail second")
+        try hinge.set(.open)
+        for _ in 0..<3 { try hinge.rotateRight() }
+        try hinge.set(.closed)
+        sleep(3)
+        app.activate()
+        try check("closed", "closed rail")
+        app.terminate()
+        app = launch("buttons", ["-webFold", "hook"])
+        try check("opened while closed", "closed rail")
+        app.terminate()
+        try hinge.set(.open)
+    }
+
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
     /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
     func testAChatOnOnePageKeepsItsLastMessage() throws {

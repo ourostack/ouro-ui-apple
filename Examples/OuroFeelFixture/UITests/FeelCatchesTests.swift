@@ -1236,6 +1236,12 @@ final class FeelCatchesTests: XCTestCase {
             XCTExpectFailure("the bug build stops on the tap", options: crashes) { both("tapped", ["-kind", kind], builds: [true], tapped) }
         }
         both("tapped", builds: [false], tapped)
+        // An app that opens where you left it is on the message again after the first tap.
+        both("tapped", ["-kind", "remembers"], builds: [false]) { app, feel in
+            (feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"]) {
+                app.navigationBars.buttons.firstMatch.tap()
+            }, nil)
+        }
     }
 
     /// A sheet sits even, and one look at a screen with a sheet open checks it.

@@ -36,8 +36,10 @@ import Testing
     }
 
     @Test func thePayloadKeepsTheAppsKeys() throws {
-        let data = try FeelNotification.payload(["kind": "answer", "aps": ["thread-id": "a", "alert": "old"]], title: "Find me")
-        let all = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any]), aps = try #require(all["aps"] as? [String: Any])
+        let data = try FeelNotification.request(["kind": "answer", "aps": ["thread-id": "a", "alert": "old"]], title: "Find me", to: "a.b", on: "phone")
+        let request = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(request["app"] as? String == "a.b" && request["phone"] as? String == "phone")
+        let all = try #require(request["payload"] as? [String: Any]), aps = try #require(all["aps"] as? [String: Any])
         #expect(all["kind"] as? String == "answer")
         #expect(aps["thread-id"] as? String == "a")
         #expect((aps["alert"] as? [String: String])?["title"] == "Find me")

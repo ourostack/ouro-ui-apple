@@ -4,8 +4,9 @@
     python3 -I scripts/feel-notifications.py --selftest
 
 It reads the Swift source for a `UNUserNotificationCenterDelegate` and for a call to Ouro Feel's `notificationOpens`, and
-writes Markdown for a job's summary, and a warning GitHub shows on the run. It never fails a run. An `async` delegate method calls
-UIKit back off the main thread, which stops the app on iOS 27, so each is named with the form that doesn't.
+writes Markdown for a job's summary, and a warning GitHub shows on the run. It never fails a run. An `async` delegate method that
+isn't on the main actor calls UIKit back off the main thread, which stops the app on iOS 27, so each that isn't marked `@MainActor`
+is named with the form that doesn't.
 """
 import contextlib
 import io
@@ -16,6 +17,12 @@ import tempfile
 
 SKIP = {".build", ".git", "build", "Build", "DerivedData", "Pods", "Carthage", "SourcePackages", "node_modules"}
 ASYNC = re.compile(r"\b(didReceive\s+\w+\s*:\s*UNNotificationResponse|willPresent\s+\w+\s*:\s*UNNotification)\s*,?\s*\)\s*async\b")
+
+
+def on_main(text, at):
+    """Whether the method whose parameters hold `at` is marked `@MainActor`, which answers UIKit on the main thread."""
+    start = text.rfind("func ", 0, at)
+    return "@MainActor" in text[max(text.rfind(c, 0, start) for c in "{};") + 1:start]
 
 
 def code(text):
@@ -40,18 +47,18 @@ def report(root):
             def line(m):
                 return f"{where}:{text.count(chr(10), 0, m.start()) + 1}"
             delegates += [line(m) for m in re.finditer(r"\bUNUserNotificationCenterDelegate\b", text)][:1]
-            waits += [(m.group(1).split()[0], line(m)) for m in ASYNC.finditer(text)]
+            waits += [(m.group(1).split()[0], line(m)) for m in ASYNC.finditer(text) if not on_main(text, m.start())]
     lines = []
     if delegates and not tapped:
         lines.append(f"**No test taps a notification.** The app handles them ({delegates[0]}), and a tap that closes the app would pass every "
-                     "check. Add `feel.notificationOpens(in:payload:landing:)` to a Feel test that runs on iOS 27.")
+                     "check. Add `feel.notificationOpens(in:payload:landing:leave:)` to a Feel test that runs on iOS 27.")
         print("::warning title=No test taps a notification::This app handles notifications and no Feel test taps one. "
-              "Call feel.notificationOpens(in:payload:landing:).", file=sys.stderr)
+              "Call feel.notificationOpens(in:payload:landing:leave:).", file=sys.stderr)
     if waits:
-        lines += ["**iOS 27 can close the app when a notification is tapped or arrives.** These methods are `async`, so they answer UIKit off "
-                  "the main thread. Use the `withCompletionHandler` form, and call the handler on the main thread:",
+        lines += ["**iOS 27 can close the app when a notification is tapped or arrives.** These methods are `async` and not marked "
+                  "`@MainActor`, so they may answer UIKit off the main thread. Use the `withCompletionHandler` form, and call the handler on the main thread:",
                   "\n".join(f"- `{name}` ({at})" for name, at in waits)]
-        print(f"::warning title=A notification can close this app on iOS 27::{waits[0][1]} is async. Use the withCompletionHandler form.", file=sys.stderr)
+        print(f"::warning title=A notification can close this app on iOS 27::{waits[0][1]} is async and not marked @MainActor. Use the withCompletionHandler form.", file=sys.stderr)
     return "\n\n".join(lines) + "\n" if lines else ""
 
 
@@ -62,6 +69,7 @@ def selftest():
     fixed = ("class D: NSObject, UNUserNotificationCenterDelegate {\n  // didReceive response: UNNotificationResponse) async\n"
              "  func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive response: UNNotificationResponse,\n"
              "    withCompletionHandler h: @escaping () -> Void) { h() }\n}\n")
+    marked = broken.replace("  func", "  @MainActor\n  func")
     call = "feel.expect(feel.notificationOpens(in: \"a.b\", landing: x))\n"
 
     def told(files):
@@ -75,6 +83,8 @@ def selftest():
     assert "No test taps a notification" in said and "- `willPresent` (App/A.swift:3)\n- `didReceive` (App/A.swift:5)" in said and warnings == 2, said
     said, warnings = told({"App/A.swift": fixed})
     assert "No test taps" in said and "async" not in said and warnings == 1, said
+    assert told({"App/A.swift": marked, "AppUITests/T.swift": call}) == ("", 0)
+    assert told({"App/A.swift": marked.replace("  @MainActor\n", "", 1), "AppUITests/T.swift": call})[1] == 1, "one of the two is marked"
     assert told({"App/A.swift": fixed, "AppUITests/T.swift": call}) == ("", 0)
     said, warnings = told({"App/A.swift": fixed, "AppUITests/T.swift": "// " + call})
     assert warnings == 1, "a call in a comment is no call"

@@ -52,11 +52,12 @@ public enum FeelNotification {
                                  measures: ["taps": Double(taps.filter { $0.problem == nil }.count)], findings: findings)
     }
 
-    /// The notification as `simctl push` takes it: the app's own keys, with words a test can find on the banner.
-    public static func payload(_ own: [String: Any], title: String) throws -> Data {
+    /// What `scripts/simulator-push.py` reads: which simulator, which app, and the app's own keys with words a test can find
+    /// on the banner.
+    public static func request(_ own: [String: Any], title: String, to app: String, on phone: String) throws -> Data {
         var all = own, aps = own["aps"] as? [String: Any] ?? [:]
         aps["alert"] = ["title": title, "body": "Tapped by Ouro Feel"]
         all["aps"] = aps
-        return try JSONSerialization.data(withJSONObject: all, options: .sortedKeys)
+        return try JSONSerialization.data(withJSONObject: ["phone": phone, "app": app, "payload": all], options: .sortedKeys)
     }
 }

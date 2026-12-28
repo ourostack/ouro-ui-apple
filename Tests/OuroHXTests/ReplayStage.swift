@@ -140,7 +140,10 @@ import SwiftUI
         if let focus = start.focus {
             guard ReplayWindow.keyboardNavigation else { throw ReplayError("keyboard navigation is off, so no button takes focus") }
             // By a real Tab, always at least one: SwiftUI drops the first key after focus that code alone moved.
+            stage.window.makeFirstResponder(nil)
             for tab in 0..<12 where tab == 0 || observe().focus != focus {
+                // macOS 26 can leave focus on the page itself, where Tab goes nowhere.
+                if stage.window.firstResponder === stage.window.contentView { stage.window.makeFirstResponder(nil) }
                 let before = stage.window.firstResponder
                 try stage.key("Tab")
                 // Each lands before the next is sent, or a slow one would carry focus past the control.

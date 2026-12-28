@@ -187,8 +187,8 @@ public struct OuroSelect<Value: Hashable>: View {
 }
 
 #if os(macOS)
-/// Opens a select's menu from the keyboard as a Mac's pop-up button does: with Return too, and on the chosen option, or the
-/// first. SwiftUI's `Menu` ignores Return, opens with nothing highlighted, and has no way to do either from code, so this sends
+/// Opens a select's menu from the keyboard as a Mac's pop-up button does: with Return and the arrows too, and on the chosen option, or the
+/// first. SwiftUI's `Menu` ignores Return, and the arrows on macOS 26, opens with nothing highlighted, and has no way to do either from code, so this sends
 /// it the keys that do.
 private struct OuroSelectKeys: ViewModifier {
     /// Where the chosen option is among those that can be chosen, or nil when none can.
@@ -198,7 +198,7 @@ private struct OuroSelectKeys: ViewModifier {
         content.onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .down) { press in
             guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let chosen, let window = NSApp.currentEvent?.window else { return .ignored }
             // The Space comes back through here and opens the menu.
-            if press.key == .return { Self.post(49, " ", to: window); return .handled }
+            if press.key != .space { Self.post(49, " ", to: window); return .handled }
             Self.highlight(chosen, in: window)
             return .ignored
         }

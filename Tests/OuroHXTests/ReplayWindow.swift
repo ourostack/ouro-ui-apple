@@ -31,7 +31,10 @@ import SwiftUI
             looping = true
             let app = NSApplication.shared
             while true {
-                if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) { app.sendEvent(event) }
+                if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
+                    // A key goes to the app's key window, which on macOS 26 is none: only the system names it.
+                    if event.type == .keyDown || event.type == .keyUp { shared.sendEvent(event) } else { app.sendEvent(event) }
+                }
             }
         }
         while !looping { try await Task.sleep(for: .milliseconds(10)) }

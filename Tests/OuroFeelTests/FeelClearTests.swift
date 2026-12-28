@@ -209,6 +209,42 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.linesOnScreen([element(line)], window: phone) == [line])
     }
 
+    /// #507's 2026-12-27 report: a solid Saved copy row still failed at some scroll positions on both phones.
+    /// These synthetic positions include less than half a line behind the Close, at either edge of the row.
+    @Test func aPinnedRowsShortOverlapIsJudgedFromThePicture() {
+        for width: CGFloat in [402, 375] {
+            let window = CGRect(x: 0, y: 0, width: width, height: 874)
+            for style in ["top", "dark", "bottom"] {
+                let y: CGFloat = style == "bottom" ? window.height - 146 : 134
+                let close = CGRect(x: 118, y: y, width: 12, height: 12)
+                let saved = CGRect(x: 28, y: y - 2, width: 81, height: 16)
+                let paper: [UInt8] = style == "dark" ? [28, 28, 28] : [252, 250, 245]
+                let ink: [UInt8] = style == "dark" ? [240, 240, 240] : [38, 34, 28]
+                for overlap: CGFloat in [2, 4, 8, 12] {
+                    let line = CGRect(x: 42, y: style == "bottom" ? close.minY + overlap - 18 : close.maxY - overlap,
+                                      width: 118, height: 18)
+                    let content = FeelElement(key: "recipe line", type: "text", frame: line, scroll: window)
+                    let lines = FeelClear.linesOnScreen([content], window: window)
+                    func shown(row: [CGRect] = [saved], colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
+                        FeelClear.shown(of: line, behind: close, lines: lines, row: row, others: [], window: window, colour: colour)
+                    }
+                    func check(_ frames: [CGRect]) -> FeelResult {
+                        FeelClear.check(content: frames.map {
+                            FeelElement(key: content.key, type: content.type, frame: $0, scroll: window)
+                        }, chrome: [FeelChrome(kind: .floating, key: "xmark.circle", frame: close)], window: window, pose: style)
+                    }
+                    #expect(!check([line]).passed)
+                    #expect(check(shown { _ in paper }).passed, "\(width), \(style), \(overlap) pt behind a solid row")
+                    let visible = shown { line.contains($0) && Int($0.x) % 6 < 3 ? ink : paper }
+                    #expect(visible == [line], "words showing through a row are still covered")
+                    #expect(!check(visible).passed)
+                    #expect(!check(shown(row: []) { _ in paper }).passed, "a lone button is still chrome")
+                    #expect(!check(shown { _ in nil }).passed, "an unreadable picture hides nothing")
+                }
+            }
+        }
+    }
+
     @Test func aListMayPassUnderBarsThatRunAcross() {
         let bars = [FeelChrome(kind: .status, key: "", frame: CGRect(x: 0, y: 0, width: 402, height: 54)),
                     FeelChrome(kind: .bar, key: "Tab Bar", frame: CGRect(x: 21, y: 790, width: 360, height: 62))]

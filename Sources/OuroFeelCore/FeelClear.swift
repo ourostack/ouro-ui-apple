@@ -264,10 +264,11 @@ public enum FeelClear {
         }
     }
 
-    /// Whether one line of words would be seen between two heights: most of its height is there, with a piece as wide as the
-    /// line is tall clear of what is drawn over it. A taller item can be blank anywhere, so it proves nothing.
+    /// Whether one line of words reaches between two heights, beyond rounding, with a piece as wide as the line is tall
+    /// clear of what is drawn over it. Even a short overlap can be hidden by a pinned row; the picture decides whether
+    /// anything shows through. A taller item can be blank anywhere, so it proves nothing.
     static func wouldShow(_ line: CGRect, from top: CGFloat, to bottom: CGFloat, beside drawnOver: [CGRect]) -> Bool {
-        guard line.height <= oneLine, min(line.maxY, bottom) - max(line.minY, top) >= line.height / 2 else { return false }
+        guard line.height <= oneLine, min(line.maxY, bottom) - max(line.minY, top) > tolerance else { return false }
         var from = line.minX, widest: CGFloat = 0
         for piece in drawnOver.sorted(by: { $0.minX < $1.minX }) {
             widest = max(widest, min(piece.minX, line.maxX) - from)

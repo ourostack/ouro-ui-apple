@@ -40,7 +40,7 @@ leaves it.
 
 ### Where the person was
 
-Values are not all a new layout loses: the page is back at its top, and the keyboard goes. Two more keep them.
+Values are not all a new layout loses: the page is back at its top, and the keyboard goes. Three more keep them.
 
 ```swift
 ScrollView { ForEach(steps) { StepCard($0).ouroScrollMark($0.id) } }
@@ -53,13 +53,16 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
   it, not by its offset, so it holds when a wider page wraps to fewer lines. It holds the same place while an iPad
   window is dragged wider. Give the scroll views of two layouts one name to hand a place from one to the other.
   A pane that only one layout shows keeps its place until the ``SwiftUICore/View/ouroKeptPage(_:)`` or Ouro sheet it is in is left.
+- ``SwiftUICore/View/ouroKeepsLine(_:)`` keeps the line in a long text when one page becomes two panes, such as a step
+  above its ingredients on a shut Duo and beside them on an open one. The scroll views need `.ouroKeepsScroll` too. Back
+  on one page, it is where the person last scrolled of the two panes.
 - `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
   ``OuroTextField`` does this itself.
   A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout would leave it
   above the screen or below it, `.ouroKeepsScroll` scrolls just far enough to show it, unless it is in a lazy stack that
   hasn't built it. Give each field on a page its own name.
 
-Both are for a layout taking over from another, which ``OuroFoldReader`` and size class tell. A layout chosen by anything
+All three are for a layout taking over from another, which ``OuroFoldReader`` and size class tell. A layout chosen by anything
 else says so with ``SwiftUICore/View/ouroKeepsState(layout:)``: a page left and opened again starts at its top, with no keyboard.
 
 ## The components

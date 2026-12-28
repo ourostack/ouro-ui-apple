@@ -16,3 +16,39 @@ final class ItemsPageClaims: GalleryPageClaims {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'flame'")).firstMatch.exists, "items: the decorative icon is spoken")
     }
 }
+
+extension ComponentClaimTests {
+    /// A tap anywhere on a pressable row presses it (#721): on the space above and below its words, and on its icon.
+    /// The row's button is only its words, so each tap here lands outside it. A tap on a row's own action does only that,
+    /// and nothing when the action is off.
+    func testATapAnywhereOnAPressableRowPressesIt() {
+        let rows: [(row: String, toast: String, spots: [(name: String, spot: (CGRect) -> CGPoint)])] = [
+            ("Pantry", "Opening the pantry", [("its icon", { CGPoint(x: $0.minX - 36, y: $0.midY) })]),
+            ("Black bean soup", "Opening black bean soup", [
+                ("the space above its words", { CGPoint(x: $0.midX, y: $0.minY - 7) }),
+                ("the space below its words", { CGPoint(x: $0.midX, y: $0.maxY + 7) }),
+            ]),
+        ]
+        for (row, toast, spots) in rows {
+            for (name, spot) in spots {
+                let app = launch("items")
+                let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
+                let point = spot(button.frame)
+                XCTAssertFalse(button.frame.contains(point), "\(name) is inside \(row)'s button, so this tap shows nothing")
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+                XCTAssertTrue(shows(toast, in: app), "a tap on \(name) didn't press the \(row) row")
+            }
+        }
+        var app = launch("items")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(shows("Saved the soup", in: app), "the row's action did nothing")
+        XCTAssertFalse(shows("Opening black bean soup", in: app, within: 2), "the row's action opened the row too")
+        app = launch("items")
+        app.buttons["Restock"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertFalse(shows("Opening the pantry", in: app, within: 4), "an action that is off opened the row")
+    }
+
+    private func shows(_ toast: String, in app: XCUIApplication, within seconds: TimeInterval = 10) -> Bool {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", toast)).firstMatch.waitForExistence(timeout: seconds)
+    }
+}

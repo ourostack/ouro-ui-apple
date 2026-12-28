@@ -24,13 +24,17 @@ struct ItemsPage: View {
                 } actions: {
                     OuroButton("Cook", variant: .outline, size: .sm) { toast("Cooking lemon orzo", tone: .success) }
                 }
-                OuroItem("Black bean soup", description: "40 minutes", onPress: { toast("Opening black bean soup") })
+                OuroItem("Black bean soup", description: "40 minutes", onPress: { toast("Opening black bean soup") }) {
+                    OuroButton("Save", variant: .outline, size: .sm) { toast("Saved the soup", tone: .success) }
+                }
             }
             OuroItemGroup("Shopping list", variant: .outline) {
                 OuroItem("Flour", description: "1 kg", size: .sm)
                 OuroItem("Lemons", description: "4", size: .sm)
             }
-            OuroItem("Pantry", description: "12 items", systemImage: "basket", variant: .outline, onPress: { toast("Opening the pantry") })
+            OuroItem("Pantry", description: "12 items", systemImage: "basket", variant: .outline, onPress: { toast("Opening the pantry") }) {
+                OuroButton("Restock", variant: .outline, size: .sm) { toast("Restocking") }.disabled(true)
+            }
             OuroItemGroup("Steps", ordered: true) {
                 OuroItem("Toast the orzo in butter", size: .sm)
                 OuroItem("Add the stock and simmer", size: .sm)

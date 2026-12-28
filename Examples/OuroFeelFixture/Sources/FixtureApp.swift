@@ -1,4 +1,5 @@
 import OuroFeelRecorder
+import OuroHX
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
@@ -326,7 +327,7 @@ struct NavPage: View {
                 }
                 NavigationLink("Pancakes") { Text("Pancakes recipe").navigationTitle("Pancakes") }
                     .accessibilityIdentifier("nav.recipe")
-                NavigationLink("Chef Ada") { ChefPage() }.accessibilityIdentifier("nav.chef")
+                NavigationLink("Chef Ada") { OuroPushedPage { ChefPage() } }.accessibilityIdentifier("nav.chef")
                 // A row whose only key is its long label, as a recipe card that reads out its whole description: the
                 // walk must find it by a label over XCUITest's 128-character query limit.
                 NavigationLink("Focaccia, from the last of the cold-fermented pizza dough, baked at 450°F for twenty-five minutes in a nine-inch pan, dimpled with olive oil and flaky salt") {

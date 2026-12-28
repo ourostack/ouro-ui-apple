@@ -130,18 +130,15 @@ What the components don't do for you, and how to match them:
   `@main`, but `@Environment(\.ouroToast)` only reaches views inside the toaster: a toast sent from the same view's
   body is dropped, with a fault in the log. Put the content in a child view and send from there. A toaster inside
   another one takes over for the views inside it.
-- **A page you push.** On iOS 27.2, a page pushed by `navigationDestination` that reads `@Environment(\.ouroToast)`
-  itself could freeze for as long as SwiftUI's own background work was held up. SwiftUI's `\.dismiss` and
-  `\.dynamicTypeSize` did the same, and making the page `Equatable` didn't help. Push a small view that reads nothing
-  from the environment and let it make the page; the page can then read what it likes. Or read the value in the small
-  view inside the page that uses it.
+- **A page you push.** Make it in ``OuroPushedPage``, with its modifiers inside. On iOS 27.2, a page pushed by
+  `navigationDestination` that reads `@Environment(\.ouroToast)` itself could freeze for as long as SwiftUI's own
+  background work was held up. SwiftUI's `\.dismiss` and `\.dynamicTypeSize` did the same, and making the page
+  `Equatable` didn't help. ``OuroPushedPage`` reads nothing from the environment, so the page inside it can read what it
+  likes.
 
   ```swift
-  .navigationDestination(isPresented: $inSettings) { SettingsScreen() }
-
-  /// Reads nothing itself, so SwiftUI can't take the pushed page as changed again and again.
-  struct SettingsScreen: View {
-      var body: some View { SettingsPage() }
+  .navigationDestination(isPresented: $inSettings) {
+      OuroPushedPage { SettingsPage().navigationTitle("Settings") }
   }
   ```
 - **A sheet with a field.** At the accessibility sizes the whole sheet scrolls, title and actions too; while the

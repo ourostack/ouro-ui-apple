@@ -10,7 +10,7 @@ description: Write or review SwiftUI for Ouro UI on Apple platforms, including s
    Check core's [motion and craft work](https://github.com/ourostack/ouro-ui-core/pull/154) for its current status.
 2. Choose the existing Ouro component and released tokens where they fit. Make state ownership and stable identity
    explicit; keep UI mutations main-actor isolated and view-lifetime work cancellable. Recheck state after suspension.
-   Push a page through a small view that reads no environment value itself, so it can't freeze as it opens.
+   Make a page you push in `OuroPushedPage`, so it can't freeze as it opens.
 3. Give motion a purpose. Use Ouro motion roles, track gestures directly and test retargeting. Check keyboard
    immediacy and Reduce Motion, including geometry and a setting change during an interaction.
 4. Exercise semantic controls with VoiceOver, keyboard, large text, narrow windows and contrast settings. Measure

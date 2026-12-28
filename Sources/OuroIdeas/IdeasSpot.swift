@@ -46,6 +46,9 @@ public struct IdeasSpotCaption: View {
                 IdeasFrame(ideas: ideas, landing: landing).onDisappear { ideas.left(spot) }
             } else if let new = ideas.page?.new, new.spot == spot {
                 Text("New: \(new.name)").font(.footnote).ideasQuiet()
+                    // Not a view's task: leaving at once would cancel it.
+                    .onAppear { Task { await ideas.met(new) } }
+                    .onDisappear { ideas.left(new) }
             }
         }
     }

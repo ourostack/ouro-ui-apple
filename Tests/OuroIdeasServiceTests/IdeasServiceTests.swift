@@ -42,7 +42,10 @@ import OuroIdeas
     @Test func lookingMakesNoIDAndTheFirstIdeaDoes() async throws {
         let page = Line(#"{"open": true, "yours": [], "others": []}"#)
         _ = try await page.store.load()
+        #expect(page.call == "GET /v1/boards/poopalz?version=2.1")
         _ = try await page.store.find?("timer")
+        #expect(page.call == "POST /v1/boards/poopalz/find?version=2.1")
+        #expect(page.body as? [String: String] == ["find": "timer"])
         #expect(page.id.withLock { $0 } == nil)
         #expect(page.last?.value(forHTTPHeaderField: "Authorization") == nil)
 
@@ -146,5 +149,7 @@ import OuroIdeas
         #expect(try phone.read() == nil)
         try phone.keep("abc")
         #expect(try phone.read() == "abc")
+        // Something's there that can't be read as an id, so it isn't "none yet".
+        #expect(throws: (any Error).self) { try IdeasPhoneID.file(at: folder).read() }
     }
 }

@@ -6,7 +6,7 @@ extension IdeasStore {
     /// A store over Ouro's own small service, which keeps a board for each of our apps:
     ///
     /// ```swift
-    /// let ideas = Ideas(store: .service(board: "poopalz"), words: words)
+    /// let ideas = Ideas(words: words, store: .service(board: "poopalz"))
     /// ```
     ///
     /// Nothing is sent until the app loads the board, and nobody needs an account: the first time the service has
@@ -63,7 +63,8 @@ public struct IdeasPhoneID: Sendable {
         self.keep = keep
     }
 
-    /// A small file with the app's own data. It's in the phone's backup, and it goes when the app is deleted.
+    /// A small file with the app's own data. It's in the phone's backup, and an iPhone or iPad
+    /// deletes it with the app. A Mac doesn't.
     public static func file(for board: String) -> IdeasPhoneID {
         file(at: URL.applicationSupportDirectory.appending(path: "OuroIdeas").appending(path: "\(board).id"))
     }

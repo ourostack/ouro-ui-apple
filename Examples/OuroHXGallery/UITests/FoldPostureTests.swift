@@ -60,21 +60,21 @@ final class FoldPostureTests: XCTestCase {
     }
 
     /// A web page in the app is told where the fold is (`ouroReportsFold(to:)`): the line it draws there lies on the
-    /// app's own fold, held wide and flat and then, in the same page, held tall and bent. It does whether the page runs
-    /// under the safe area or starts below it.
+    /// app's own fold, held wide and flat, then in the same page held tall and bent, then in a page that opens held
+    /// that way. It does whether the page runs under the safe area, starts below it or is zoomed.
     func testAWebPageDrawsItsFoldWhereTheAppsIs() throws {
-        for fit in ["cover", "auto"] {
+        for fit in ["cover", "auto", "zoomed"] {
             try hinge.set(.open)
-            let app = launch("buttons", ["-webFold", fit])
-            let line = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Page's fold")).firstMatch
+            var app = launch("buttons", ["-webFold", fit])
+            var line: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Page's fold")).firstMatch }
             func check(_ name: String, hinge kind: String) {
                 let told = NSPredicate(format: "label == %@", "Page's fold, \(kind)")
                 XCTAssertTrue(line.waitForExistence(timeout: 20), "\(fit), \(name): the page drew no fold")
                 XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: told, evaluatedWith: line)], timeout: 20), .completed, "\(fit), \(name): the page says \(line.label)")
-                let app = posture(app), drawn = name == "book" ? line.frame.midX : line.frame.midY
-                print("[web-fold] \(fit), \(name): page's line \(line.frame), app's fold \(app)")
-                XCTAssertEqual(app.name, name)
-                XCTAssertEqual(drawn, (app.from + app.to) / 2, accuracy: 2, "\(fit), \(name): the page's fold is off the app's")
+                let held = posture(app), drawn = name == "book" ? line.frame.midX : line.frame.midY
+                print("[web-fold] \(fit), \(name): page's line \(line.frame), app's fold \(held)")
+                XCTAssertEqual(held.name, name)
+                XCTAssertEqual(drawn, (held.from + held.to) / 2, accuracy: 2, "\(fit), \(name): the page's fold is off the app's")
             }
             check("book", hinge: "fullyOpen")
             try hinge.shot("web-fold-\(fit)-book")
@@ -82,6 +82,9 @@ final class FoldPostureTests: XCTestCase {
             try hinge.set(.partiallyOpen)
             check("tabletop", hinge: "partiallyOpen")
             try hinge.shot("web-fold-\(fit)-tabletop")
+            app.terminate()
+            app = launch("buttons", ["-webFold", fit])
+            check("tabletop", hinge: "partiallyOpen")
             app.terminate()
             try hinge.set(.open)
             for _ in 0..<3 { try hinge.rotateRight() }

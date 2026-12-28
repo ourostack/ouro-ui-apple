@@ -33,7 +33,9 @@ PageView(webView: webView)
 ```
 
 The page gets the hinge and the regions, in its own coordinates, on `window.ouroFoldInput` and in an `ouro-fold-input`
-event: as each page starts, and again when the phone folds, bends or turns.
+event: as each page opens or comes back, and again when the phone folds, bends or turns or the web view's `pageZoom`
+changes. The page needs `<meta name="viewport" content="width=device-width">`; without it WebKit shrinks the page to
+fit, and the fold is told in the wrong place.
 
 ## State across the fold
 

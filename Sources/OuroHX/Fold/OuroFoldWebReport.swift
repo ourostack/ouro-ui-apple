@@ -17,8 +17,9 @@ struct OuroFoldWebReport: Encodable, Equatable {
     var hinge: Hinge
     var regions: [Region]
 
-    /// `origin` is where the page's top left corner is in the web view, which is where the page counts from.
-    init(hinge: OuroHinge, regions: [OuroFoldRegion], origin: CGPoint = .zero) {
+    /// `origin` is where the page's top left corner is in the web view, which is where the page counts from, and `zoom`
+    /// is how many points one of the page's pixels takes.
+    init(hinge: OuroHinge, regions: [OuroFoldRegion], origin: CGPoint = .zero, zoom: CGFloat = 1) {
         self.hinge = switch hinge {
         case .none: Hinge(kind: "none")
         case .closed: Hinge(kind: "closed")
@@ -26,73 +27,99 @@ struct OuroFoldWebReport: Encodable, Equatable {
         case let .partiallyOpen(angle): Hinge(kind: "partiallyOpen", angleDegrees: angle)
         }
         self.regions = regions.map {
-            Region(frame: .init(x: $0.frame.minX - origin.x, y: $0.frame.minY - origin.y, width: $0.frame.width, height: $0.frame.height),
+            Region(frame: .init(x: ($0.frame.minX - origin.x) / zoom, y: ($0.frame.minY - origin.y) / zoom,
+                                width: $0.frame.width / zoom, height: $0.frame.height / zoom),
                    isActive: $0.isActive)
         }
     }
 
-    /// Leaves the report on `window` for a page that isn't listening yet, then tells one that is. `nil` when a number
-    /// in it is infinite or not a number, which JSON cannot say.
+    /// Leaves the report on `window` for a page that isn't listening yet, then tells one that is. A page that already has
+    /// this report hears nothing. `nil` when a number in it is infinite or not a number, which JSON cannot say.
     var script: String? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         guard let data = try? encoder.encode(self) else { return nil }
-        return "window.ouroFoldInput = \(String(decoding: data, as: UTF8.self)); "
-            + "window.dispatchEvent(new CustomEvent(\"ouro-fold-input\", { detail: window.ouroFoldInput }));"
+        return """
+        (() => {
+            const told = \(String(decoding: data, as: UTF8.self));
+            if (JSON.stringify(window.ouroFoldInput) === JSON.stringify(told)) return;
+            window.ouroFoldInput = told;
+            window.dispatchEvent(new CustomEvent("ouro-fold-input", { detail: told }));
+        })()
+        """
     }
 }
 
-/// Holds each web view's latest fold, and sends it when it changes and again to each page the web view opens.
+/// Holds each web view's latest fold, and sends it when it changes, to each page the web view shows, and when the page
+/// moves or zooms in the web view.
 @MainActor
-final class OuroFoldWebReporter: NSObject, WKScriptMessageHandler {
+final class OuroFoldWebReporter {
     static let shared = OuroFoldWebReporter()
 
-    private struct Fold {
-        var hinge: OuroHinge
-        var regions: [OuroFoldRegion]
+    private final class Watched {
+        var hinge: OuroHinge = .none
+        var regions: [OuroFoldRegion] = []
+        var origin: CGPoint?
+        var observations: [NSKeyValueObservation] = []
     }
 
-    private final class Box {
-        var fold: Fold
-        init(_ fold: Fold) { self.fold = fold }
-    }
-
-    private static let pageStarted = "ouroFoldPageStarted"
-    /// Apart from the page's own scripts, so a page can't see or call the message handler.
-    private static let world = WKContentWorld.world(name: "OuroFold")
-
-    private let folds = NSMapTable<WKWebView, Box>.weakToStrongObjects()
-    private let prepared = NSHashTable<WKUserContentController>.weakObjects()
+    private let watched = NSMapTable<WKWebView, Watched>.weakToStrongObjects()
 
     func report(hinge: OuroHinge, regions: [OuroFoldRegion], to webView: WKWebView) {
-        prepare(webView.configuration.userContentController)
-        folds.setObject(Box(Fold(hinge: hinge, regions: regions)), forKey: webView)
+        let fold = watched.object(forKey: webView) ?? watch(webView)
+        fold.hinge = hinge
+        fold.regions = regions
         send(to: webView)
     }
 
-    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
-        if let webView = message.webView { send(to: webView) }
+    /// Loading is watched from outside the page because no script runs when WebKit brings a page back whole, as Back
+    /// does, and an app may clear the web view's user scripts.
+    private func watch(_ webView: WKWebView) -> Watched {
+        let fold = Watched()
+        fold.observations = [
+            webView.observe(\.estimatedProgress) { webView, _ in
+                MainActor.assumeIsolated { OuroFoldWebReporter.shared.send(to: webView) }
+            },
+            webView.observe(\.isLoading) { webView, _ in
+                MainActor.assumeIsolated { OuroFoldWebReporter.shared.send(to: webView) }
+            },
+            webView.observe(\.pageZoom) { webView, _ in
+                MainActor.assumeIsolated { OuroFoldWebReporter.shared.send(to: webView) }
+            },
+        ]
+        #if os(iOS)
+        // The inset settles after the page says its `viewport-fit`, and moves the page as it does.
+        fold.observations.append(webView.scrollView.observe(\.contentOffset) { [weak webView] _, _ in
+            MainActor.assumeIsolated {
+                if let webView { OuroFoldWebReporter.shared.pageMoved(in: webView) }
+            }
+        })
+        #endif
+        watched.setObject(fold, forKey: webView)
+        return fold
     }
 
-    /// Once for each controller, which web views may share: adding a handler's name twice raises an exception.
-    private func prepare(_ controller: WKUserContentController) {
-        guard !prepared.contains(controller) else { return }
-        prepared.add(controller)
-        controller.add(self, contentWorld: Self.world, name: Self.pageStarted)
-        controller.addUserScript(WKUserScript(source: "window.webkit.messageHandlers.\(Self.pageStarted).postMessage(null)",
-                                              injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.world))
+    /// Scrolling moves the content, not the page's corner, so it sends nothing.
+    private func pageMoved(in webView: WKWebView) {
+        if watched.object(forKey: webView)?.origin != Self.origin(of: webView) { send(to: webView) }
+    }
+
+    /// WebKit starts the page below the safe area unless the page says `viewport-fit=cover`.
+    private static func origin(of webView: WKWebView) -> CGPoint {
+        #if os(iOS)
+        let inset = webView.scrollView.adjustedContentInset
+        return CGPoint(x: inset.left, y: inset.top)
+        #else
+        return .zero
+        #endif
     }
 
     private func send(to webView: WKWebView) {
-        guard let fold = folds.object(forKey: webView)?.fold else { return }
-        // WebKit starts the page below the safe area unless the page says `viewport-fit=cover`.
-        #if os(iOS)
-        let inset = webView.scrollView.adjustedContentInset
-        let origin = CGPoint(x: inset.left, y: inset.top)
-        #else
-        let origin = CGPoint.zero
-        #endif
-        guard let script = OuroFoldWebReport(hinge: fold.hinge, regions: fold.regions, origin: origin).script else { return }
+        guard let fold = watched.object(forKey: webView) else { return }
+        let origin = Self.origin(of: webView)
+        fold.origin = origin
+        let report = OuroFoldWebReport(hinge: fold.hinge, regions: fold.regions, origin: origin, zoom: webView.pageZoom)
+        guard let script = report.script else { return }
         webView.evaluateJavaScript(script, in: nil, in: .page)
     }
 }
@@ -105,6 +132,7 @@ private struct OuroFoldWebReporting: ViewModifier {
         var hinge: OuroHinge
         var regions: [OuroFoldRegion]
         var size: CGSize
+        var safeArea: EdgeInsets
         var webView: ObjectIdentifier
     }
 
@@ -113,7 +141,8 @@ private struct OuroFoldWebReporting: ViewModifier {
             .background {
                 GeometryReader { proxy in
                     let regions = OuroFoldReader<EmptyView>.divisions(in: proxy)
-                    let reading = Reading(hinge: hinge, regions: regions, size: proxy.size, webView: ObjectIdentifier(webView))
+                    let reading = Reading(hinge: hinge, regions: regions, size: proxy.size, safeArea: proxy.safeAreaInsets,
+                                          webView: ObjectIdentifier(webView))
                     Color.clear.onChange(of: reading, initial: true) { _, new in
                         OuroFoldWebReporter.shared.report(hinge: new.hinge, regions: new.regions, to: webView)
                     }
@@ -125,8 +154,11 @@ private struct OuroFoldWebReporting: ViewModifier {
 
 extension View {
     /// Tells the page in `webView` about the fold and the hinge, so Ouro HX for web's `useFoldPosture` answers there as
-    /// ``OuroFoldReader`` does here. It is told again whenever either changes, and each page the web view opens is told
-    /// as it starts.
+    /// ``OuroFoldReader`` does here. It is told again whenever either changes, and so is each page the web view opens or
+    /// goes back to.
+    ///
+    /// The page needs `<meta name="viewport" content="width=device-width">`. Without it WebKit lays the page out wider
+    /// than the screen and shrinks it, and the fold is told in the wrong place.
     ///
     /// Put it on the view that shows the web view, before `.ignoresSafeArea()`, so both measure from the same corner:
     ///

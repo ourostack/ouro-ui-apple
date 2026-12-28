@@ -2,9 +2,9 @@ import OuroHX
 import SwiftUI
 import WebKit
 
-/// `-webFold cover` or `-webFold auto`: a web page in place of the gallery's, told the fold by `ouroReportsFold(to:)`.
+/// `-webFold cover`, `auto` or `zoomed`: a web page in place of the gallery's, told the fold by `ouroReportsFold(to:)`.
 /// The page draws a line where it was told the fold is, for FoldPostureTests to find on the screen. With `cover` the
-/// page runs under the safe area (`viewport-fit=cover`); with `auto` WebKit starts it below.
+/// page runs under the safe area (`viewport-fit=cover`); with `auto` WebKit starts it below; `zoomed` is `cover` at one and a half times the size.
 struct WebFoldPage: View {
     static var fit: String? { UserDefaults.standard.string(forKey: "webFold") }
     @State private var webView = WKWebView()
@@ -13,14 +13,17 @@ struct WebFoldPage: View {
         WebPageView(webView: webView)
             .ouroReportsFold(to: webView)
             .ignoresSafeArea()
-            .task { webView.loadHTMLString(Self.html, baseURL: nil) }
+            .task {
+                if Self.fit == "zoomed" { webView.pageZoom = 1.5 }
+                webView.loadHTMLString(Self.html, baseURL: nil)
+            }
     }
 
     private static var html: String {
         """
         <!doctype html>
         <html lang="en">
-        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=\(fit ?? "auto")">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=\(fit == "auto" ? "auto" : "cover")">
         <title>Fold</title>
         <style>#fold { position: fixed; background: #c2410c; }</style>
         <div id="fold" role="img"></div>

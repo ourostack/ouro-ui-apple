@@ -210,7 +210,8 @@ public enum OuroAvatarMetrics {
 ///
 /// VoiceOver reads it as an image named by `name` (or `alt`), then the presence's words. Pass `presenceLabel`, in the
 /// reader's language, with every `presence`: without it VoiceOver reads the presence's English name, and the avatar
-/// logs a fault with the fix. Pass `alt: ""` when the name is written beside it, so it isn't read twice. A `nil` name shimmers in the avatar's shape while it loads.
+/// logs a fault with the fix. Pass `alt: ""` when the name is written beside it, so it isn't read twice. Pass a `nil` name while it
+/// loads: the avatar shows its picture, symbol or initials if it has any, else an empty tile in its shape.
 public struct OuroAvatar: View {
     let name: String?
     let url: URL?
@@ -294,7 +295,7 @@ public struct OuroAvatar: View {
     }
 
     @ViewBuilder private func face(_ palette: OuroAvatarPalette) -> some View {
-        if name == nil, image == nil, url == nil {
+        if name == nil, image == nil, url == nil, systemImage == nil, initials == nil {
             Rectangle().fill(Color(palette.fill)).opacity(0.6)
         } else if let image {
             image.resizable().scaledToFill()

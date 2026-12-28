@@ -1188,7 +1188,7 @@ simulator (iOS 27.2) the clock then never changed, and with the effect left on i
 
 Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
 together by 4 points or more in between. The app films each frame it draws, because a picture before and after shows
-nothing; one held for over 0.3 s could hide a jump, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it:
+nothing; one held for over 0.3 s could hide a jump, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it, or one that another page slides over, as what is still drawn behind that counts too:
 
 ```swift
 feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })

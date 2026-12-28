@@ -65,6 +65,8 @@ final class Recorder: NSObject {
     private var wanted: Set<String> = []
     private var copies = false
     private var interruption: Interruption?
+    /// What the first frame showed, by key, with the layer that draws it and where that was; nil when not asked for.
+    private var first: [String: (seen: FeelSeen, layer: CALayer, window: UIWindow, place: CGRect)]?
     private var id = ""
     private var frames: [FeelFrame] = []
     private var start: CFTimeInterval?
@@ -85,6 +87,7 @@ final class Recorder: NSObject {
         id = request.id
         wanted = Set(request.keys)
         copies = request.copies
+        first = request.covered ? [:] : nil
         interruption = request.interruptedBy.flatMap { by in request.keys.first.map { Interruption(key: $0, by: by) } }
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
@@ -109,7 +112,8 @@ final class Recorder: NSObject {
         let t0 = start ?? now
         start = t0
         if interruption != nil { return interrupt(at: now - t0, link) }
-        let seen = sample()
+        var seen = sample()
+        if first != nil { seen += covered(by: seen) }
         if !Self.holdsStill(from: frames.last?.seen, to: seen) { stillSince = now }
         frames.append(FeelFrame(t: now - t0, seen: seen))
         if now - t0 >= cap {
@@ -128,6 +132,26 @@ final class Recorder: NSObject {
     static func holdsStill(from a: [FeelSeen]?, to b: [FeelSeen]) -> Bool {
         guard let a, a.count == b.count else { return false }
         return zip(a, b).allSatisfy { $0.key == $1.key && FeelFilm.distance($0.frame, $1.frame) <= 0.5 }
+    }
+
+    /// What the first frame showed and VoiceOver no longer has, where its layer is still drawn: a page sliding in over it takes
+    /// it from VoiceOver at once, while you still see it. A layer that has left the window is gone.
+    private func covered(by seen: [FeelSeen]) -> [FeelSeen] {
+        if frames.isEmpty {
+            let layers = windows.flatMap { window in Interruption.layers(in: window.layer, of: window).map { (layer: $0.layer, window: window, place: $0.place) } }
+            for one in seen where first?[one.key] == nil {
+                let own = layers.filter { one.frame.insetBy(dx: -1, dy: -1).contains($0.place) }
+                    .max { $0.place.width * $0.place.height < $1.place.width * $1.place.height }
+                if let own { first?[one.key] = (one, own.layer, own.window, own.place) }
+            }
+        }
+        let keys = Set(seen.map(\.key))
+        return (first ?? [:]).filter { !keys.contains($0.key) }.sorted { $0.key < $1.key }.compactMap { _, one in
+            guard let now = Interruption.drawn(one.layer, in: one.window), let opacity = opacity(of: one.layer), opacity >= 0.02 else { return nil }
+            let home = one.seen.frame, was = one.place
+            return FeelSeen(key: one.seen.key, label: one.seen.label, frame: CGRect(x: home.minX + now.minX - was.minX, y: home.minY + now.minY - was.minY,
+                                                                                  width: home.width + now.width - was.width, height: home.height + now.height - was.height))
+        }
     }
 
     /// ``tick(_:)`` for a movement the recorder interrupts. The film holds the layer that draws the element, since SwiftUI
@@ -310,10 +334,14 @@ private struct Interruption {
 
     /// Watches every layer drawn inside `place`, on screen.
     mutating func watch(_ layer: CALayer, in place: CGRect, of window: UIWindow) {
-        for sub in layer.sublayers ?? [] {
-            if watched[ObjectIdentifier(sub)] == nil, let drawn = Self.drawn(sub, in: window), place.contains(drawn) { watched[ObjectIdentifier(sub)] = (sub, window, []) }
-            watch(sub, in: place, of: window)
+        for one in Self.layers(in: layer, of: window) where watched[ObjectIdentifier(one.layer)] == nil && place.contains(one.place) {
+            watched[ObjectIdentifier(one.layer)] = (one.layer, window, [])
         }
+    }
+
+    /// Every layer under this one, and where each is drawn.
+    static func layers(in layer: CALayer, of window: UIWindow) -> [(layer: CALayer, place: CGRect)] {
+        (layer.sublayers ?? []).flatMap { sub in (drawn(sub, in: window).map { [(layer: sub, place: $0)] } ?? []) + layers(in: sub, of: window) }
     }
 
     mutating func sample(at t: Double, shown: (CALayer) -> Bool) {
@@ -334,7 +362,7 @@ private struct Interruption {
     }
 
     /// Where a layer is drawn, on screen; nil once it has left the window.
-    private static func drawn(_ layer: CALayer, in window: UIWindow) -> CGRect? {
+    static func drawn(_ layer: CALayer, in window: UIWindow) -> CGRect? {
         guard sequence(first: layer, next: \.superlayer).contains(where: { $0 === window.layer }) else { return nil }
         let shown = layer.presentation() ?? layer
         return window.convert(shown.convert(shown.bounds, to: window.layer.presentation() ?? window.layer), to: window.screen.coordinateSpace)

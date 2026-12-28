@@ -118,10 +118,12 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let _ = bookSheet.onPage = onBookPage
+        // Read here, so the view is drawn again once the last layout's sheet has gone.
+        let waits = bookSheet.waits
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { bookSheet.gone = false; if isPresented { kept?.hold(scope, bookSheet) }; placeBookSheet() }
+            .onAppear { bookSheet.gone = false; if isPresented { bookSheet.wait(for: kept?.hold(scope, bookSheet)) }; placeBookSheet() }
             .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
@@ -132,7 +134,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
             // with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false } }),
+            .sheet(isPresented: Binding(get: { isPresented && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false } }),
                    onDismiss: { if !isPresented { onDismiss?() } }) {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: bookSheet))

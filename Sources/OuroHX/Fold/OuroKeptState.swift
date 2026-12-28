@@ -100,13 +100,15 @@ final class OuroKeptStates {
     private var holders: [String: Holder] = [:]
 
     /// `sheet`'s view has it open now. The layout that had it before takes its own system sheet away once it has gone.
-    @MainActor func hold(_ scope: String, _ sheet: OuroBookSheetItem) {
+    /// Returns that layout's sheet.
+    @discardableResult @MainActor func hold(_ scope: String, _ sheet: OuroBookSheetItem) -> OuroBookSheetItem? {
         let last = holders[scope]?.sheet
         holders[scope] = Holder(sheet: sheet)
         sheet.replaced = false
-        guard let last, last !== sheet else { return }
+        guard let last, last !== sheet else { return nil }
         last.replaced = true
         last.leaveIfReplaced()
+        return last
     }
 
     func box<Value>(_ key: String, initial: Value) -> OuroKeptBox<Value> {

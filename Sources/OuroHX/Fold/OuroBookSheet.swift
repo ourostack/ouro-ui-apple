@@ -20,9 +20,35 @@ import os
     @ObservationIgnored var replaced = false
     #if os(iOS)
     @ObservationIgnored fileprivate weak var system: OuroSystemSheet.Controller?
+    /// Whether the system sheet is up, from when it starts to rise until it has gone.
+    fileprivate var up = false
+    /// The sheet of the layout before, which was still rising when this one was due.
+    fileprivate var ahead: OuroBookSheetItem?
     /// Goes up as the system sheet joins its window, when its heights are known, and each time it is given new ones.
     fileprivate var seated = 0
     #endif
+
+    /// Whether to hold this layout's system sheet back: iOS refuses to present it while the last layout's is up, and
+    /// nothing asks again (#704).
+    var waits: Bool {
+        #if os(iOS)
+        ahead?.up ?? false
+        #else
+        false
+        #endif
+    }
+
+    /// Holds this sheet back until `last`, the same sheet in the layout before, has gone, if it is still on its way up.
+    /// One that has finished rising needs no wait: iOS takes it away with its layout, then shows this one.
+    func wait(for last: OuroBookSheetItem?) {
+        #if os(iOS)
+        guard let last else { return }
+        // A layout that came and went while waiting never showed its own.
+        let rising = last.waits ? last.ahead : last.system?.isRising == true ? last : nil
+        // The layout that came back is this one, with its sheet still up: nothing to wait for.
+        ahead = rising === self ? nil : rising
+        #endif
+    }
 
     /// Takes this layout's system sheet away when the layout has gone and another shows the sheet. iOS sometimes leaves
     /// it up: a Duo passes through a layout or two as it opens, and one that goes while its sheet is on its way up
@@ -155,6 +181,8 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             item.system = self
+            item.up = true
+            item.ahead = nil
             item.leaveIfReplaced()
         }
 
@@ -182,6 +210,14 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             super.viewDidAppear(animated)
             Task { @MainActor [item] in item.leaveIfReplaced() }
         }
+
+        /// On the next turn of the run loop: UIKit hasn't finished with the dismissal here.
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            Task { @MainActor [item] in item.up = false }
+        }
+
+        fileprivate var isRising: Bool { sheet.isBeingPresented }
 
         /// Hidden at once, so there are never two to see; dismissed as soon as UIKit allows it.
         fileprivate func leave() {

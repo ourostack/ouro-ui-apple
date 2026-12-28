@@ -25,6 +25,10 @@ import os
     @ObservationIgnored private var owesDismissal = false
     /// Whether the sheet has not been closed here since it was opened here.
     @ObservationIgnored private var isOpen = false
+    /// What the sheet's owner says now, even once it is on its way out and hears of no change.
+    @ObservationIgnored var isPresented: @MainActor () -> Bool = { true }
+    /// The sheet last open in the same scope, until the update that opened this one is over.
+    @ObservationIgnored private var last: OuroBookSheetItem?
     /// Whether the sheet was already open in the layout before, whose report this one makes.
     @ObservationIgnored private var inherited = false
     /// Whether the sheet has been on a book's page since it was opened here.
@@ -68,13 +72,18 @@ import os
     }
 
     /// The sheet has closed here.
-    func closes() { isOpen = false }
+    func closes() {
+        // Closed as soon as it opened, which closes it for the layout before too.
+        inherit()
+        isOpen = false
+    }
 
-    /// Once the update that opened this sheet is over: if `last` hasn't closed, it is this sheet in the layout before, and
-    /// the report is this one's to make, however long that layout takes to go. Another row's sheet closed as this one
-    /// opened, and reports for itself.
-    func inherit(from last: OuroBookSheetItem) {
-        guard last.isOpen, isOpen, last.takeDismissal() else { return }
+    /// If `last` hasn't closed, it is this sheet in the layout before, and the report is this one's to make, however long
+    /// that layout takes to go. Another row's sheet closed as this one opened, and reports for itself.
+    private func inherit() {
+        guard let last else { return }
+        self.last = nil
+        guard last.isOpen, last.takeDismissal() else { return }
         last.isOpen = false
         inherited = true
     }
@@ -102,7 +111,9 @@ import os
     /// back until `last` has gone, if it is still on its way up or down. One that is at rest needs no wait: iOS takes it
     /// away with its layout, then shows this one.
     func opens(after last: OuroBookSheetItem?) {
-        if let last { Task { @MainActor in inherit(from: last) } }
+        self.last = last
+        // Once this update is over, when another row's sheet has closed.
+        if let last { Task { @MainActor in if last.isPresented() { inherit() } else { self.last = nil } } }
         isOpen = true
         inherited = false
         replaced = false

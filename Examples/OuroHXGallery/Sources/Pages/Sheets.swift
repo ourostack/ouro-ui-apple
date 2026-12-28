@@ -36,6 +36,8 @@ private struct SheetHandover: View {
                     Button("Close") { open.wrappedValue = false }
                 }
             }
+            // `-handoverCloseOnArrival 1`: the layout after the first closes it as it appears.
+            .onAppear { if began != nil, UserDefaults.standard.bool(forKey: "handoverCloseOnArrival") { open.wrappedValue = false } }
             .onReceive(NotificationCenter.default.publisher(for: FoldPane.swaps)) { _ in
                 if UserDefaults.standard.bool(forKey: "handoverCloseWithSwap") { open.wrappedValue = false }
             }

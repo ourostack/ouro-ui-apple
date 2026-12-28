@@ -119,6 +119,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let _ = bookSheet.onPage = onBookPage
+        let _ = bookSheet.isPresented = { [presented = $isPresented] in presented.wrappedValue }
         // Read here, so the view is drawn again once the last layout's sheet has gone.
         let waits = bookSheet.waits
         content

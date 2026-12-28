@@ -120,6 +120,32 @@ final class KeptPlaceTests: XCTestCase {
         }
     }
 
+    /// The new layout closes the sheet as it appears (#741).
+    func testASheetTheNewLayoutClosesAsItAppearsReportsOnce() {
+        continueAfterFailure = true
+        for kind in ["ours", "own"] {
+            let app = handover(kind, swapAfter: "2", ["-handoverCloseOnArrival", "1"])
+            sleep(6)
+            closedOnce(app, kind)
+            XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(kind): the layout was never swapped")
+        }
+    }
+
+    /// The sheet is at rest, and stays, as the old layout fades out behind it (#741).
+    func testASheetStaysOpenWhileTheOldLayoutFades() {
+        continueAfterFailure = true
+        for kind in ["ours", "own"] {
+            let app = handover(kind, swapAfter: "2", ["-swapAnimated", "1"])
+            sleep(6)
+            let inside = app.staticTexts.matching(identifier: "handover.inside")
+            guard inside.firstMatch.waitForExistence(timeout: 5) else { XCTFail("\(kind): no sheet"); continue }
+            XCTAssertEqual(inside.count, 1, kind)
+            app.buttons["Close"].firstMatch.tap()
+            closedOnce(app, kind)
+            XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(kind): the layout was never swapped")
+        }
+    }
+
     /// Rows with a sheet of the same type each hear of their own (#741).
     func testRowsWithTheSameSheetEachReportTheirOwn() {
         let app = handover("rows", swapAfter: "60", [])

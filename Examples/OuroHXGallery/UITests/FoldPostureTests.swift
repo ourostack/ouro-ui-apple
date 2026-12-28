@@ -18,6 +18,7 @@ import XCTest
 ///   a book it rests on one page, never across the fold.
 /// - **Item and card.** No posture of their own: placed in one pane, they lay out in its width. In a book's leading
 ///   page every control stays left of the fold, and the page passes the accessibility audit and VoiceOver's checks.
+/// - **Keyboard.** It changes no posture: not coming, not going, and not across a turn made while it is up.
 ///
 /// One test, in order, because the hinge is the simulator's state: open flat (a book), turned a quarter (one tall
 /// page) and bent (a tabletop). Device Hub shots of each posture are kept in the request directory's `shots/`.
@@ -87,6 +88,75 @@ final class FoldPostureTests: XCTestCase {
             check("keyboard down")
             app.terminate()
         }
+    }
+
+    /// The keyboard never changes the posture: not as it comes, not as it goes, not when the Duo is turned with it up.
+    /// What it leaves of an open Duo held tall is wider than it is tall, which gave another posture, another layout and
+    /// no box (#740).
+    func testTheKeyboardNeverChangesThePosture() throws {
+        try hinge.set(.open)
+        let app = launch("colors", ["-foldTyping", "1"])
+        let box = app.textFields["fold.typing.box"].firstMatch, reader = app.staticTexts["fold.typing.posture"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "no box to type in")
+        var turns = 0
+        func turn() throws {
+            try hinge.rotateRight()
+            turns += 1
+            sleep(2)
+        }
+        defer {
+            try? hinge.set(.open)
+            for _ in 0..<((4 - turns % 4) % 4) { try? hinge.rotateRight() }
+        }
+        func given() -> String { reader.value as? String ?? "" }
+        func bringUp(_ when: String) {
+            box.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): no keyboard")
+            sleep(2)
+        }
+        func putAway(_ when: String) {
+            app.typeText("\n")
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 10), "\(when): the keyboard is still up")
+            sleep(2)
+        }
+        /// Brings the keyboard up, types and puts it away. The reader gives no other posture on the way.
+        func types(_ letter: String, _ name: String, _ when: String) throws {
+            sleep(2)
+            let before = reader.label, all = given(), words = box.value as? String
+            XCTAssertTrue(before.hasPrefix(name), "\(when): the Duo should read as \(name), not \(before)")
+            bringUp(when)
+            try hinge.shot("typing-\(when)")
+            XCTAssertEqual(reader.label, before, "\(when): the keyboard coming changed the posture")
+            XCTAssertTrue(box.exists && keyboard.exists, "\(when): the box or the keyboard went away by itself")
+            box.typeText(letter)
+            XCTAssertNotEqual(box.value as? String, words, "\(when): nothing was typed")
+            XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
+            putAway(when)
+            XCTAssertEqual(reader.label, before, "\(when): the keyboard going changed the posture")
+            XCTAssertEqual(given(), all, "\(when): the reader gave another posture while the keyboard came and went")
+        }
+        /// Turns the Duo with the keyboard up. What the reader gives then is what it gives once the keyboard is gone.
+        func turnsWhileTyping(to name: String, _ when: String) throws {
+            bringUp(when)
+            try turn()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): the keyboard should stay up through the turn")
+            try hinge.shot("typing-\(when)")
+            let up = reader.label
+            XCTAssertTrue(up.hasPrefix(name), "\(when): the Duo should read as \(name), not \(up)")
+            putAway(when)
+            XCTAssertEqual(reader.label, up, "\(when): the posture under the keyboard was not the Duo's")
+        }
+
+        try types("a", "book", "open-wide")
+        try turn()
+        try types("b", "tabletop", "open-tall")
+        try turnsWhileTyping(to: "book", "turned-wide")
+        try turnsWhileTyping(to: "tabletop", "turned-tall")
+        try hinge.set(.partiallyOpen)
+        try types("c", "tabletop", "on-a-table")
+        try hinge.set(.closed)
+        try types("d", "closed", "shut")
     }
 
     /// Ouro Feel's stray tap reaches the app on the open Duo. Aimed at the app it went nowhere, so a check that a stray

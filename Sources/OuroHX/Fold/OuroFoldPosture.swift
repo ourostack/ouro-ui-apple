@@ -62,6 +62,14 @@ public struct OuroFoldSplit: Equatable, Sendable {
     }
 }
 
+extension OuroFoldSplit {
+    /// The panes as far as `size` reaches, for what has to stay above a keyboard.
+    func clipped(to size: CGSize) -> OuroFoldSplit {
+        let bounds = CGRect(origin: .zero, size: size)
+        return .init(first: first.intersection(bounds), fold: fold.intersection(bounds), second: second.intersection(bounds), source: source)
+    }
+}
+
 /// How a container should lay out for the way a foldable is held. Generalized from Spoonjoy's `TabletopLayout` and
 /// `FoldRegionChoice` and Gatefold's `ReaderLayoutResolver`; pure, so every posture is unit tested.
 public enum OuroFoldPosture: Equatable, Sendable {
@@ -122,6 +130,30 @@ public enum OuroFoldPosture: Equatable, Sendable {
             }
         }
         return .single
+    }
+
+    /// The size a posture is taken from: a container's as it is with no keyboard up. A keyboard leaves less of an open
+    /// Duo held tall than it is wide, which read as one page, which could take the field and its keyboard away, and so
+    /// on without end (#740). `measured` is the size under the keyboard, `visible` what is above it and `below` the
+    /// bottom safe area inset. A turn reaches `visible` before `measured`, so a keyboard's inset is added back to it.
+    /// With nothing measured yet, as in the reader's first frame, it is `visible`.
+    static func wholeSize(measured: CGSize?, visible: CGSize, below: CGFloat) -> CGSize {
+        guard let measured else { return visible }
+        if measured.width == visible.width {
+            return CGSize(width: visible.width, height: max(measured.height, visible.height))
+        }
+        return CGSize(width: visible.width, height: visible.height + (below > OuroSheetMetrics.keyboardInset ? below : 0))
+    }
+
+    /// A book's fold that reaches the bottom of what is visible goes on to the bottom of the whole, so a keyboard
+    /// that cuts it short while a turn is being measured doesn't hide it.
+    static func wholeRegions(_ regions: [OuroFoldRegion], visible: CGSize, whole: CGSize) -> [OuroFoldRegion] {
+        regions.map { region in
+            guard region.isVertical, region.frame.maxY >= visible.height - 0.5 else { return region }
+            var region = region
+            region.frame.size.height += max(0, whole.height - visible.height)
+            return region
+        }
     }
 
     enum Axis { case horizontal, vertical }

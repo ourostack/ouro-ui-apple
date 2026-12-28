@@ -21,6 +21,17 @@ Lay out around the iPhone Duo's fold: tabletop, book, closed or one page.
 ``OuroFoldReader`` reads the regions and the hinge with iOS 27.1's `reservedRegions(kind:options:)` and `onHingeChange`,
 behind `#available`; on earlier systems it always gives `.single`. ``OuroHinge/bend`` gives a spine shadow's depth.
 
+## The keyboard
+
+The keyboard coming or going leaves ``OuroFoldReader``'s posture as it is, also when the Duo is turned with the keyboard
+up. The reader measures its space under the keyboard, so give it the bottom of the screen: with a view of the app's own
+below it, iOS can't say what the keyboard took, and the posture follows what is left.
+
+The panes are where the fold is, and the content is still given the space above the keyboard. So a field in a tabletop's
+lower half is under the keyboard: move it above the fold while it is typed in. A sheet on a book's page stays above the
+keyboard by itself. An app that calls ``OuroFoldPosture/resolve(size:hinge:regions:rules:)`` with a size of its own has
+to leave the keyboard out of that size itself.
+
 ## State across the fold
 
 An app that draws a different layout in each posture builds its pages again at the fold, and SwiftUI drops their
@@ -99,7 +110,8 @@ follow the fold:
 The gallery's `FoldPostureTests` checks both on an iPhone Duo simulator whose hinge Device Hub really moves: a sheet
 rests on one page of a book, where one asking for full height reaches the top half, and rests below the fold as a tabletop, and the items and
 cards pages, placed in a book's leading page, keep every control left of the fold and pass the accessibility audit.
-It also checks that in a book VoiceOver reads each sheet's Close last, and that a sheet open as the Duo shuts and
+It types in a box laid out anew for each posture and checks that the keyboard coming, going and staying up through a turn
+never changes the posture. It also checks that in a book VoiceOver reads each sheet's Close last, and that a sheet open as the Duo shuts and
 opens keeps what was typed and is never on screen twice. The Duo simulator ignores Escape, so that is untested there.
 It needs Xcode 27.1 or later, an iPhone Duo and `ouro-devicehub serve`; elsewhere it skips.
 

@@ -7,7 +7,19 @@ public typealias A2UIImageLoader = @MainActor @Sendable (URL) -> Image?
 
 extension EnvironmentValues {
     /// The image loader ``A2UISurface`` uses; nil uses `AsyncImage`.
-    @Entry public var a2uiImageLoader: A2UIImageLoader? = nil
+    public var a2uiImageLoader: A2UIImageLoader? {
+        get { a2uiStoredImageLoader.load }
+        set { a2uiStoredImageLoader = A2UIStoredImageLoader(load: newValue) }
+    }
+    @Entry var a2uiStoredImageLoader = A2UIStoredImageLoader(load: nil)
+}
+
+/// A closure kept as an environment value by itself is wrapped anew each time SwiftUI reads it, so it always looked
+/// changed, and every view that reads it was built again whatever changed around it (#598). In a struct, which the kit's
+/// own views read, it is kept as it is. Setting it again still makes a new closure: when the view that sets it is built
+/// again, and on macOS 26 when something above that view changes.
+struct A2UIStoredImageLoader: Sendable {
+    let load: A2UIImageLoader?
 }
 
 /// A resolved A2UI surface drawn with Ouro HX: web's `a2ui-surface`. It is the A2UI entry point to
@@ -254,7 +266,7 @@ struct A2UIImageView: View {
     let url: String
     let description: String
     let aspect: String
-    @Environment(\.a2uiImageLoader) private var loader
+    @Environment(\.a2uiStoredImageLoader) private var loader
     @Environment(\.ouroColors) private var colors
     @Environment(\.ouroTheme) private var theme
 
@@ -271,8 +283,8 @@ struct A2UIImageView: View {
 
     @ViewBuilder private var picture: some View {
         if let u = URL(string: url) {
-            if let loader {
-                if let image = loader(u) { image.resizable().scaledToFill() }
+            if let load = loader.load {
+                if let image = load(u) { image.resizable().scaledToFill() }
             } else {
                 AsyncImage(url: u) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
             }

@@ -6,7 +6,7 @@ import UIKit
 
 /// Launch arguments pick what to show, so screenshots and UI tests need no taps: `-theme abyss -page pairs`,
 /// `-page sheet -open 1` (opens the sheet, or sends the sample toasts), `-scheme dark`, `-banner 1` (``GalleryBanner``),
-/// `-settings 1` (switch theme, scheme, contrast and text size without a relaunch, ``GalleryLook``).
+/// `-ideas asked -crowd lots -signal lost` (a pretend app with an idea board, ``IdeasScene``), `-settings 1` (switch theme, scheme, contrast and text size without a relaunch, ``GalleryLook``).
 @main
 struct GalleryApp: App {
     init() {
@@ -29,6 +29,10 @@ struct GalleryApp: App {
     @ViewBuilder private var screen: some View {
         if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
             GalleryJourneyScreen(journey: journey)
+                .ouroTheme(GalleryLook.shared.theme)
+                .preferredColorScheme(GalleryLook.shared.scheme)
+        } else if let scene = IdeasSceneApp.named(.standard) {
+            IdeasSceneApp(scene: scene)
                 .ouroTheme(GalleryLook.shared.theme)
                 .preferredColorScheme(GalleryLook.shared.scheme)
         } else if FoldPages.kind != nil {
@@ -200,8 +204,14 @@ struct GalleryScreen: View {
         // As an app would: the fold reader around the pages, so a sheet held as a tabletop rests below the fold
         // (FoldPostureTests, on an iPhone Duo).
         OuroFoldReader { posture, _ in
-            ThemedPage(theme: look.theme, page: $page, pickTheme: { look.theme = $0 })
-                .modifier(FoldPane(posture: posture))
+            Group {
+                if WebFoldPage.fit != nil {
+                    WebFoldPage()
+                } else {
+                    ThemedPage(theme: look.theme, page: $page, pickTheme: { look.theme = $0 })
+                        .modifier(FoldPane(posture: posture))
+                }
+            }
                 .overlay { if FoldProbe.isOn { GeometryReader { FoldProbe(posture: posture, origin: $0.frame(in: .global).origin) } } }
         }
             .safeAreaInset(edge: .bottom, spacing: 0) {

@@ -35,6 +35,30 @@ laid out by the pane's height, is under it too. A sheet on a book's page stays a
 keyboard by itself. An app that calls ``OuroFoldPosture/resolve(size:hinge:regions:rules:)`` with a size of its own has
 to leave the keyboard out of that size itself.
 
+## A web page in the app
+
+A web page can't see the Duo's fold by itself. An app that shows one in a `WKWebView` passes the fold on, and Ouro HX
+for web's `useFoldPosture` works out the page's posture from it:
+
+```swift
+PageView(webView: webView)
+    .ouroReportsFold(to: webView)
+    .ignoresSafeArea()
+```
+
+The page gets the hinge and the regions, in its own coordinates, on `window.ouroFoldInput` and in an `ouro-fold-input`
+event: as each page opens or comes back, and again when the phone folds, bends or turns or the web view's `pageZoom`
+changes. The page needs `<meta name="viewport" content="width=device-width, initial-scale=1">`; at any other scale the
+fold is told in the wrong place. Pinch zoom isn't followed.
+
+The posture can differ from the app's, because the page measures its panes in its own pixels: zoomed in, a page can be
+too narrow for the two panes the app has room for.
+
+To keep the page clear of a bar that floats over it, give the web view's `obscuredContentInsets` and its scroll view's
+`contentInset` the same insets, with the scroll view's `contentInsetAdjustmentBehavior` at `.never`. With only the first,
+turning the device can slide the whole page under the bar; with only the second, the page doesn't start there. Either way
+the fold is told in the wrong place.
+
 ## State across the fold
 
 An app that draws a different layout in each posture builds its pages again at the fold, and SwiftUI drops their

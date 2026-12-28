@@ -230,6 +230,26 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!FeelClear.check(content: [row("Studio", x: 56, y: 600, width: 270)], chrome: [clock, short], window: cover, pose: "closed").passed)
     }
 
+    /// Housesitter on an open iPhone Duo (#486): a house on one page and a Mac on the other, each with its own bottom button.
+    @Test func eachPageOfAnOpenDuoHasItsOwnBar() {
+        let open = CGRect(x: 0, y: 0, width: 932, height: 678)
+        let left = CGRect(x: 0, y: 0, width: 454, height: 678), right = CGRect(x: 478, y: 0, width: 454, height: 678)
+        func button(_ x: CGFloat, _ width: CGFloat) -> FeelChrome {
+            FeelChrome(kind: .floating, key: "Restart", frame: CGRect(x: x, y: 600, width: width, height: 52))
+        }
+        func passes(_ x: CGFloat, _ scroll: CGRect?, _ chrome: [FeelChrome]) -> Bool {
+            FeelClear.check(content: [row("Studio", x: x, y: 604, width: 300, scroll: scroll)], chrome: chrome, window: open, pose: "open").passed
+        }
+        let both = [button(16, 422), button(494, 422)]
+        #expect(passes(40, left, both) && passes(520, right, both))
+        #expect(!passes(520, nil, both), "what never moves stays covered")
+        #expect(!passes(520, right, [button(494, 200)]), "a short button covers a row for good")
+        #expect(!passes(520, open, [button(494, 422)]), "a page as wide as the window has room beside the button")
+        #expect(!passes(300, right, [button(100, 422)]), "a button over the other page is no bar of this one")
+        let strip = CGRect(x: 478, y: 596, width: 454, height: 60)
+        #expect(!passes(520, strip, [button(494, 422)]), "nothing comes out of a strip the button covers")
+    }
+
     /// Spoonjoy's Search tab on an iPhone 17e with the keyboard up (2026-12-23): results scroll behind the field and its Close.
     @Test func aSearchFieldAndItsCloseAreOneBar() {
         let window = CGRect(x: 0, y: 0, width: 390, height: 844)

@@ -805,8 +805,9 @@ bar, row or card ends behind the clock's column or the rail. You name nothing: t
 clock and battery's own frames from SpringBoard, wherever the device draws them; the system's bars, measured by their
 controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
 
-Content in a scroll view may pass under a bar that runs across the window (80% of its width or more), and under nothing
-else, because beside a rail or a button it doesn't come out the other side. Floating controls side by side (24 pt apart
+Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width or
+more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out the
+other side. So each page of an open iPhone Duo can have its own bar (#486). Floating controls side by side (24 pt apart
 or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
 while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
 chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient

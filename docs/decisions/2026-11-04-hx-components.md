@@ -39,7 +39,8 @@ Status: accepted (W8 of the HX and AX native program).
    id replaces in place), and any view sends with `toast("Saved")`. Without the root modifier, sending logs the fix.
 10. **Snapshots are kept per host macOS major** (`Tests/OuroHXTests/__Snapshots__/macOS-26`, `macOS-27`): text
     renders differently on each. Pull-request CI sets `OURO_SNAPSHOT_RECORD=never` and uploads `.actual.png` files,
-    which are the source for the macOS 26 references. `ImageRenderer` draws no Liquid Glass, no `ScrollView`
+    which are the source for the macOS 26 references. A change to a look deletes its macOS 27 references: `main`'s
+    Xcode 27 job draws them, warns that nothing checked them and uploads them to record from (#732). `ImageRenderer` draws no Liquid Glass, no `ScrollView`
     content and nothing inside `accessibilityFocused` (the toast's snapshot turns its focus tracking off), and macOS
     has no Dynamic Type, so those are proven on iOS by the gallery tests and captures.
 

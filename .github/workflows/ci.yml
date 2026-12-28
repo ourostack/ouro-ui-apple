@@ -213,6 +213,15 @@ jobs:
         run: swift build --build-tests -Xswiftc -DOURO_REQUIRE_HINGE
       - name: swift test
         run: swift test -Xswiftc -DOURO_REQUIRE_HINGE
+      # Only this job draws on macOS 27 and it runs only on main, so a change to a component's look deletes its macOS-27
+      # references; the tests draw them here, and this puts them in the artifact below to record from (#732).
+      - name: Name each macOS 27 snapshot that had no reference
+        if: always()
+        run: |
+          git ls-files --others --exclude-standard -- Tests/OuroHXTests/__Snapshots__ | while IFS= read -r drawn; do
+            cp "$drawn" "${drawn%.png}.actual.png"
+            echo "::warning::$drawn has no reference, so nothing checked it. Record it from the snapshots-actual-xcode-27 artifact."
+          done
       - id: upload1
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true

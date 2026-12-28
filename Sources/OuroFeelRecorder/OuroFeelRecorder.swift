@@ -333,12 +333,12 @@ private struct Interruption {
         if layer != nil { lastMoved = t }
     }
 
-    /// On the move for the last 0.1 s, and by more than a press's own shrink: far enough to have a speed, and short of
-    /// where most movements end. Counted in time, as a busy simulator draws a frame every 40 ms.
+    /// On the move for three frames and 0.045 s, and by more than a press's own shrink: far enough to have a speed, and
+    /// short of where most movements end. However long the frames took: a busy simulator can draw one every 100 ms.
     private static func isUnderWay(_ places: [(t: Double, frame: CGRect)]) -> Bool {
-        guard let last = places.last else { return false }
-        let recent = places.drop { last.t - $0.t > 0.1 }
-        return recent.count >= 3 && last.t - recent.first!.t > 0.045 && FeelFilm.distance(recent.first!.frame, last.frame) >= 8
+        guard places.count >= 3, let last = places.last, let start = places.lastIndex(where: { last.t - $0.t > 0.045 }) else { return false }
+        let recent = places[min(start, places.count - 3)...]
+        return FeelFilm.distance(recent.first!.frame, last.frame) >= 8
             && zip(recent, recent.dropFirst()).allSatisfy { FeelFilm.distance($0.frame, $1.frame) > 0.1 }
     }
 

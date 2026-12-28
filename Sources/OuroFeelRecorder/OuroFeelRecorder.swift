@@ -72,6 +72,8 @@ final class Recorder: NSObject {
         let seen: FeelSeen, place: CGRect
         weak var layer: CALayer?
         weak var window: UIWindow?
+        /// What was drawn over all of it while it showed, its own artwork among it, so that hides nothing.
+        let over = NSHashTable<CALayer>.weakObjects()
     }
     private var id = ""
     private var frames: [FeelFrame] = []
@@ -152,7 +154,10 @@ final class Recorder: NSObject {
             for one in seen where first?[one.key] == nil {
                 let own = layers.filter { one.frame.insetBy(dx: -1, dy: -1).contains($0.place) }
                     .max { $0.place.width * $0.place.height < $1.place.width * $1.place.height }
-                if let own { first?[one.key] = Drawn(seen: one, place: own.place, layer: own.layer, window: own.window) }
+                guard let own else { continue }
+                let shown = Drawn(seen: one, place: own.place, layer: own.layer, window: own.window)
+                for layer in layers where layer.place.contains(own.place) { shown.over.add(layer.layer) }
+                first?[one.key] = shown
             }
         }
         let keys = Set(seen.map(\.key))
@@ -165,18 +170,20 @@ final class Recorder: NSObject {
             let home = one.seen.frame, was = one.place
             var seen = FeelSeen(key: one.seen.key, label: one.seen.label, frame: CGRect(x: home.minX + now.minX - was.minX, y: home.minY + now.minY - was.minY,
                                                                                       width: home.width + now.width - was.width, height: home.height + now.height - was.height))
-            let front = layers.drop { $0.layer !== layer }.dropFirst()
-            seen.hidden = front.contains { $0.place.contains(now) && isOpaque($0.layer) && !sequence(first: $0.layer, next: \.superlayer).contains { $0 === layer } }
+            let onScreen = now.intersection(window.convert(window.bounds, to: window.screen.coordinateSpace))
+            seen.hidden = onScreen.isEmpty || layers.drop { $0.layer !== layer }.contains { $0.place.contains(onScreen) && !one.over.contains($0.layer) && isOpaque($0.layer) }
             return seen
         }
     }
 
-    /// Whether nothing shows through this layer. A picture counts only when it says it is opaque: confetti fills the screen too.
+    /// Whether nothing shows through this layer. When in doubt something does: confetti fills the screen too.
     private func isOpaque(_ layer: CALayer) -> Bool {
         let shown = layer.presentation() ?? layer
-        let filled = max(shown.backgroundColor?.alpha ?? 0, (shown as? CAShapeLayer)?.fillColor?.alpha ?? 0) >= 0.98
-            || shown is CAGradientLayer || shown.contents != nil && shown.isOpaque
-        return filled && opacity(of: layer).map { $0 >= 0.98 } == true
+        var fills = [shown.backgroundColor?.alpha ?? 0]
+        if let colors = (shown as? CAGradientLayer)?.colors as? [CGColor] { fills.append(colors.map(\.alpha).min() ?? 0) }
+        if let shape = shown as? CAShapeLayer, let path = shape.path, path.isRect(nil), path.boundingBoxOfPath.contains(shape.bounds) { fills.append(shape.fillColor?.alpha ?? 0) }
+        return (fills.contains { $0 >= 0.98 } || shown.contents != nil && shown.isOpaque) && opacity(of: layer).map { $0 >= 0.98 } == true
+            && sequence(first: layer, next: \.superlayer).allSatisfy { $0.mask == nil }
     }
 
     /// ``tick(_:)`` for a movement the recorder interrupts. The film holds the layer that draws the element, since SwiftUI

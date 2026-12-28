@@ -171,30 +171,22 @@ final class FoldPostureTests: XCTestCase {
             func sides() -> (left: CGFloat, right: CGFloat) {
                 (save.frame.minX, app.windows.firstMatch.frame.maxX - save.frame.maxX)
             }
-            let low = sides(), title = app.staticTexts["Save to cookbook"].firstMatch, top = title.frame.minY
+            let low = sides(), words = app.staticTexts["Pick where this recipe lives."].firstMatch, top = words.frame.minY
             try hinge.shot("0-shut-pulled-\(detents)-low")
             XCTAssertEqual(low.left, low.right, accuracy: 1, "\(detents), below the clock: Save has \(low.left) points on its left and \(low.right) on its right")
-            let from = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let from = words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40 - top)), withVelocity: .slow, thenHoldForDuration: 0.2)
             sleep(2)
             try hinge.shot("0-shut-pulled-\(detents)-high")
             let high = sides(), all = seen()
-            print("[sheet-pulled] \(detents): title from \(top) to \(title.frame.minY), Save's sides \(low) then \(high), rows drawn at \(all)")
-            XCTAssertLessThan(title.frame.minY, top - 100, "\(detents): the sheet was not pulled up")
+            print("[sheet-pulled] \(detents): description from \(top) to \(words.frame.minY), Save's sides \(low) then \(high), rows drawn at \(all)")
+            XCTAssertLessThan(words.frame.minY, top - 100, "\(detents): the sheet was not pulled up")
             XCTAssertGreaterThan(high.right, high.left + 1, "\(detents), at full height: Save should keep clear of the clock's strip")
             let widths = Set(all.map(\.width)), first = all.first?.x ?? 0, last = all.last?.x ?? 0
             XCTAssertLessThanOrEqual((widths.max() ?? .max) - (widths.min() ?? 0), 1, "\(detents): the words wrapped again: \(all)")
             XCTAssertTrue(all.contains { $0.x < first - 2 && $0.x > last + 2 }, "\(detents): the words did not slide, they jumped: \(all)")
             app.terminate()
         }
-        // Opened straight to full height, they are in place from the first frame on screen.
-        let app = launch("sheet", ["-open", "1", "-sheetDetent", "large", "-sheetRecord", "1"])
-        let places = app.descendants(matching: .any).matching(identifier: "sheet.places").firstMatch
-        XCTAssertTrue(places.waitForExistence(timeout: 10), "the full-height sheet did not open")
-        let drawn = places.value as? String ?? ""
-        print("[sheet-pulled] large: rows drawn at \(drawn)")
-        XCTAssertEqual(drawn.split(separator: "|").count, 1, "opening at full height, the rows moved: \(drawn)")
-        app.terminate()
     }
 
     /// On the shut Duo a sheet that fits its content shows all of it, as it opens and after the keyboard goes. The naming

@@ -1,4 +1,5 @@
 import OuroFeelRecorder
+import OuroHX
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
@@ -61,10 +62,13 @@ struct FixtureApp: App {
             case "clock": ClockPage()
             case "clock-sheet": ClockSheetPage()
             case "unasked": UnaskedPage()
+            case "known": KnownPage()
             case "sides": SheetSidesPage()
             case "stays": StaysPage()
             case "wayout": SheetWayOutPage()
             case "interruption": InterruptionPage()
+            case "brief": BriefJumpPage()
+            case "brief-springs": BriefJumpPage(springs: true)
             case "links": LinksPage()
             case "opens": OpensPage()
             case "tapped": TappedPage()
@@ -83,7 +87,7 @@ struct WindowPage: View {
     var body: some View {
         ZStack {
             // A shelf with a "Reading Now" row, as Gatefold's: a horizontal ScrollView of covers inside a vertical
-            // one. Covers past the side are a carousel's, in both builds (#67).
+            // one, the covers its size. Covers past the side are a carousel's, in both builds (#67).
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Color.clear.frame(height: 340)
@@ -93,7 +97,7 @@ struct WindowPage: View {
                             ForEach(1...6, id: \.self) { i in
                                 Button { } label: {
                                     RoundedRectangle(cornerRadius: 8).fill(.orange.opacity(0.4))
-                                        .frame(width: 150, height: 220)
+                                        .frame(width: 150, height: 272)
                                         .overlay(Text("Book \(i)"))
                                 }
                                 .accessibilityIdentifier("window.cover.\(i)")
@@ -328,7 +332,7 @@ struct NavPage: View {
                 }
                 NavigationLink("Pancakes") { Text("Pancakes recipe").navigationTitle("Pancakes") }
                     .accessibilityIdentifier("nav.recipe")
-                NavigationLink("Chef Ada") { ChefPage() }.accessibilityIdentifier("nav.chef")
+                NavigationLink("Chef Ada") { OuroPushedPage { ChefPage() } }.accessibilityIdentifier("nav.chef")
                 // A row whose only key is its long label, as a recipe card that reads out its whole description: the
                 // walk must find it by a label over XCUITest's 128-character query limit.
                 NavigationLink("Focaccia, from the last of the cold-fermented pizza dough, baked at 450°F for twenty-five minutes in a nine-inch pan, dimpled with olive oil and flaky salt") {

@@ -256,6 +256,13 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
         principle: .canvas, calls: ["feel.opensOnWholeLines(on:)"])
 
+    /// An app says only what it knows. From Housesitter, 2026-12-27 (ouro-ui-apple#666): until a Mac answered, its owner read
+    /// that only its owner could see its screen.
+    public static let saysOnlyWhatItKnows = FeelCheck(
+        name: "an app says only what it knows",
+        good: "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+        principle: .canvas, calls: ["feel.saysOnlyWhatItKnows(when:ignoring:answers:)"])
+
     /// Rows keep one rhythm. From a recipe of Spoonjoy's, 2026-10-11: an ingredient that wrapped sat closer to its
     /// neighbours than the rest.
     public static let rowsKeepRhythm = FeelCheck(
@@ -342,6 +349,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
         principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"])
 
+    /// Nothing jumps and comes back. From Poopalz (2026-12-27, ouro-ui-apple#631).
+    public static let nothingJumpsAndComesBack = FeelCheck(
+        name: "nothing jumps and comes back",
+        good: "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
+        principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -350,6 +363,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
-        movementCarriesOn, notificationOpens,
+        movementCarriesOn,
+        nothingJumpsAndComesBack, saysOnlyWhatItKnows, notificationOpens,
     ]
 }

@@ -1229,6 +1229,21 @@ final class FeelCatchesTests: XCTestCase {
         for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
+    /// An app says only what it knows: a "no" the answer takes back, and a list called empty before it loaded.
+    func testAnAppSaysOnlyWhatItKnows() {
+        for (kind, builds) in [("no", [true, false]), ("nothing", [true])] {
+            both("known", ["-kind", kind], builds: builds) { app, feel in
+                XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 10))
+                let result = feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
+                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.answers" as CFString), nil, nil, true)
+                    return app.buttons["known.control"].waitForExistence(timeout: 10)
+                }
+                XCTAssertEqual(result.detections.count, isBugBuild(app) ? 1 : 0, result.text)
+                return (result, nil)
+            }
+        }
+    }
+
     /// A page stays until you close it, when an answer is picked on it.
     func testAPageStaysOpen() {
         both("stays") { app, feel in
@@ -1294,6 +1309,19 @@ final class FeelCatchesTests: XCTestCase {
         let (app, feel) = launch("wayout", bug: false, ["-way", "cover"])
         opened(app)
         XCTAssertEqual(feel.look().count, 5, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
+    }
+
+    /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
+    func testNothingJumpsAndComesBack() {
+        for page in ["brief", "brief-springs"] {
+            both(page) { app, feel in
+                let send = app.buttons["brief.send"]
+                XCTAssertTrue(send.waitForExistence(timeout: 30))
+                let result = feel.nothingJumpsAndComesBack { send.tap() }
+                XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
+                return (result, nil)
+            }
+        }
     }
 
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.

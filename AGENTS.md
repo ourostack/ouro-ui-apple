@@ -179,7 +179,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     sides (`feel.wordsKeepMargin`), words are for people (`feel.wordsAreForPeople`), curves meet smoothly
     (`FeelOutline.check`, a unit test for each shape the app draws), a sheet sits even (`feel.sheetSitsEven`, which
     `feel.look()` runs whenever a sheet is open), a page that all but fits opens on whole lines
-    (`feel.opensOnWholeLines`, which `feel.look()` runs);
+    (`feel.opensOnWholeLines`, which `feel.look()` runs), an app says only what it knows (`feel.saysOnlyWhatItKnows`, with
+    `feel.record`: it reports, and you judge from its pictures);
   - *posture changes re-lay out in place:* content clears the fold (`feel.clearsTheFold`, on a fold the app declares
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and

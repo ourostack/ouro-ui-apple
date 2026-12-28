@@ -1229,6 +1229,21 @@ final class FeelCatchesTests: XCTestCase {
         for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
+    /// An app says only what it knows: a "no" the answer takes back, and a list called empty before it loaded.
+    func testAnAppSaysOnlyWhatItKnows() {
+        for (kind, builds) in [("no", [true, false]), ("nothing", [true])] {
+            both("known", ["-kind", kind], builds: builds) { app, feel in
+                XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 10))
+                let result = feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
+                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.answers" as CFString), nil, nil, true)
+                    return app.buttons["known.control"].waitForExistence(timeout: 10)
+                }
+                XCTAssertEqual(result.detections.count, isBugBuild(app) ? 1 : 0, result.text)
+                return (result, nil)
+            }
+        }
+    }
+
     /// A page stays until you close it, when an answer is picked on it.
     func testAPageStaysOpen() {
         both("stays") { app, feel in

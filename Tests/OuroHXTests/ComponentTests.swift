@@ -1101,6 +1101,23 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         }
     }
 
+    /// A button or a badge with no fill of its own, beside a pressable row's words, reads on the row's fills too (#732).
+    @Test func aRowsActionsReadOnItsFills() {
+        for (name, style) in styles {
+            let p = OuroItemPalette(style: style)
+            for (state, fill) in [("hover", p.hoverFill), ("pressed", p.pressedFill)] {
+                for tone in OuroTone.allCases {
+                    for variant in [OuroButtonVariant.outline, .plain] {
+                        let label = OuroButtonPalette(tone: tone, variant: variant, style: style).on(row: fill, style).label
+                        #expect(ratio(label, fill) >= target(style), "\(name) \(state) \(tone) \(variant) button")
+                    }
+                    let badge = OuroBadgePalette(tone: tone, variant: .outline, style: style).on(row: fill, style).label
+                    #expect(ratio(badge, fill) >= target(style), "\(name) \(state) \(tone) badge")
+                }
+            }
+        }
+    }
+
     /// `outline` is the theme's card colour with an edge; `plain` is the page, with neither.
     @Test func anOutlineCardIsTheThemesCardAndAPlainOneIsThePage() {
         let style = OuroHXStyle(theme: OuroTokens.pearl, scheme: .dark)

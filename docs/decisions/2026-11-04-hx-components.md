@@ -361,7 +361,7 @@ Third in the 1.0 order: rows are the job our apps hand-roll most (17 views, Spoo
   beside it. The media and an `OuroBadge` let the tap through, so a pressable row's media can't hold a control.
 - **A pressable row fills under a pointer and while it is held** (#732): core's `hover` token, `accent`, and for a
   press the same fill 8% nearer the words' colour, the step Ouro HX for Windows takes. Its words are raised to 5:1 (7:1)
-  on each fill. A plain row's fill has the theme's `lg` corner and its content starts 12 points in, web's `px-3`; an
+  on each fill, and so are its `OuroButton`s and `OuroBadge`s that have no fill of their own. A plain row's fill has the theme's `lg` corner and its content starts 12 points in, web's `px-3`; an
   `outline` row keeps its 16 and fills its box. In a group with a pressable row the label and the other rows move in by
   the same 12, as on Android and Windows, and the lines between rows keep the full width. A row that is off never fills.
 - **At the accessibility sizes the actions go under the words and a picture goes above them**, as web's

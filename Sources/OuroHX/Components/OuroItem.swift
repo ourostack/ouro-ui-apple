@@ -181,6 +181,9 @@ public struct OuroItem<Media: View, Actions: View>: View {
     private var hasActions: Bool { Actions.self != EmptyView.self }
     private var inset: CGFloat { OuroItemMetrics.horizontalInset(variant, pressable: onPress != nil) }
 
+    /// Only the row's own fill and words fade: a caller's media and actions keep their own motion.
+    private var fade: Animation? { OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation }
+
     private var state: OuroItemState {
         guard onPress != nil, isEnabled else { return .rest }
         return heldState ?? (wordsHeld || areaHeld ? .pressed : hovering ? .hover : .rest)
@@ -226,11 +229,11 @@ public struct OuroItem<Media: View, Actions: View>: View {
                 RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.fillRadius(variant)), style: .continuous)
                     .fill(Color(state == .pressed ? palette.pressedFill : palette.hoverFill))
                     .opacity(state == .rest ? 0 : 1)
+                    .animation(fade, value: state)
                     .allowsHitTesting(false)
                 OuroItemPressArea(isHeld: $areaHeld, onPress: onPress)
             }
         }
-        .animation(OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation, value: state)
         .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
         .containerValue(\.ouroItemIsPressable, variant == .plain ? onPress != nil : nil)
@@ -251,6 +254,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .animation(fade, value: state)
         .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -266,11 +270,12 @@ public struct OuroItem<Media: View, Actions: View>: View {
                     .contentShape(Rectangle())
             }
                 .buttonStyle(OuroItemPressStyle(isHeld: $wordsHeld))
-                .padding(EdgeInsets(top: 0, leading: -reach.leading, bottom: 0, trailing: -reach.trailing))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(title)
                 .accessibilityValue(description ?? "")
                 .accessibilityAddTraits(.isButton)
+                // After the element, so its frame is the button's, out to the row's edge.
+                .padding(EdgeInsets(top: 0, leading: -reach.leading, bottom: 0, trailing: -reach.trailing))
         } else {
             words.accessibilityElement(children: .combine)
         }
@@ -298,9 +303,20 @@ public struct OuroItem<Media: View, Actions: View>: View {
         }
     }
 
+    /// The fill behind the actions, or nil at rest, where they are on the page.
+    private var rowFill: Color.Resolved? {
+        let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        return switch state {
+        case .rest: nil
+        case .hover: palette.hoverFill
+        case .pressed: palette.pressedFill
+        }
+    }
+
     private var actionsView: some View {
         HStack(spacing: 8) { actions }
             .environment(\.ouroBadgeLetsTapsThrough, onPress != nil)
+            .environment(\.ouroRowFill, rowFill)
     }
 }
 
@@ -310,6 +326,8 @@ enum OuroItemState: Sendable { case rest, hover, pressed }
 extension EnvironmentValues {
     /// Draws every pressable row here in one state whatever the pointer does, so a test can see its fill.
     @Entry var ouroItemHeldState: OuroItemState?
+    /// The fill a pressable row draws behind its actions, so a button or a badge with no fill of its own reads on it.
+    @Entry var ouroRowFill: Color.Resolved?
 }
 
 extension ContainerValues {
@@ -326,6 +344,8 @@ private struct OuroItemPressStyle: ButtonStyle {
         configuration.label
             .opacity(isEnabled ? 1 : 0.5)
             .onChange(of: configuration.isPressed) { _, held in isHeld = held }
+            // A press can take its own button away (an `onPress` that becomes nil), and then nothing says it let go.
+            .onDisappear { isHeld = false }
     }
 }
 

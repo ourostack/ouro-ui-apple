@@ -14,7 +14,7 @@ enforced=0; if [ "$major" -ge 1 ] || [ "$minor" -ge 9 ]; then enforced=1; fi
 echo "Comparing the public API with $base (breaks $( [ $enforced = 1 ] && echo fail || echo 'are reported only, before 0.9.0'))."
 out=$(swift package diagnose-api-breaking-changes "$base" 2>&1); status=$?
 echo "$out"
-if [ "$status" -ne 0 ] && printf '%s\n' "$out" | grep -q 'error: invalid absolute path '; then
+if [ "$status" -ne 0 ] && [[ "$out" == *"error: invalid absolute path "* ]]; then
   echo "The comparison itself failed (exit $status), not a break. On Xcode 27, try Xcode 26 by setting DEVELOPER_DIR to its Contents/Developer directory and running scripts/api-break.sh again."
   exit "$status"
 fi

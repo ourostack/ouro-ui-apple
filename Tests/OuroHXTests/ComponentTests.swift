@@ -485,6 +485,19 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         text.wrappedValue = ""
         #expect(completed == ["1234", "1234"])
     }
+
+    @Test func typingTheLastDigitCompletesOnce() {
+        var value = ""
+        var completed: [String] = []
+        let text = Binding(get: { value }, set: { value = $0 })
+        let code = OuroOneTimeCode.binding(text, length: 3) { completed.append($0) }
+        code.wrappedValue = "1"
+        code.wrappedValue = "12"
+        #expect(completed.isEmpty)
+        code.wrappedValue = "123"
+        code.wrappedValue = "123x"
+        #expect(completed == ["123"])
+    }
 }
 
 @Suite struct ChoiceMetricsTests {

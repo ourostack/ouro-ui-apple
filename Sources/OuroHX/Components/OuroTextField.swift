@@ -278,7 +278,7 @@ public struct OuroTextField: View {
                 .accessibilityValue(Text(revealed ? "Shown" : "Hidden"))
             }
         }
-        .font(type == .oneTimeCode ? .system(.title, design: .rounded, weight: .semibold).monospacedDigit() : OuroTextFieldMetrics.font(size))
+        .font(OuroTextFieldMetrics.font(size))
         .padding(.horizontal, variant == .outline ? OuroTextFieldMetrics.horizontalPadding : 0)
         .frame(minHeight: OuroTextFieldMetrics.minimumHeight(size))
         .background {
@@ -312,8 +312,7 @@ public struct OuroTextField: View {
             }
         }
         .textFieldStyle(.plain)
-        .kerning(type == .oneTimeCode ? 6 : 0)
-        .multilineTextAlignment(type == .oneTimeCode ? .center : .leading)
+        .codeAppearance(type)
         .foregroundStyle(Color(palette.text))
         .focused($focused)
         .ouroKeepsFocus($focused, "OuroTextField.\(label)")
@@ -352,6 +351,17 @@ extension OuroTextField {
 }
 
 private extension View {
+    @ViewBuilder func codeAppearance(_ type: OuroTextFieldType) -> some View {
+        if type == .oneTimeCode {
+            self
+                .font(.system(.title, design: .rounded, weight: .semibold).monospacedDigit())
+                .kerning(6)
+                .multilineTextAlignment(.center)
+        } else {
+            self
+        }
+    }
+
     /// The type's keyboard and autofill, and no capitalisation or autocorrection for what must be typed exactly.
     @ViewBuilder func literalInput(_ type: OuroTextFieldType, number: Bool) -> some View {
         let literal = OuroTextFieldMetrics.isLiteral(type)

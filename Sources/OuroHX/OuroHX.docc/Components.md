@@ -50,7 +50,7 @@ struct SettingsScreen: View {
 | `Avatar` | ``OuroAvatar`` | A person's or a thing's picture (`url` or `image`), or their initials on a colour that is theirs: the same hue web picks for the same name (`colorful`), or `brand` or `neutral`. Sizes `xs` to `xxxl` (24 to 112 points; web's `2xl` and `3xl` are `xxl` and `xxxl`); `circle`, `square` or `agent`; a presence dot with its own glyph. VoiceOver reads the name, then the presence; `alt: ""` when the name is beside it. |
 | `Separator` | ``OuroSeparator`` | A line between groups: horizontal or vertical, a word in its middle (`label: "or"`), an accent `tone`. Silent to VoiceOver; a label is read as text. |
 | `DescriptionList` | ``OuroDescriptionList`` | Pairs of a term and its details. Stacked below 448 points of its own width (`stackBelow: .md` is 512) and at the accessibility sizes; side by side above, terms in a `min(40%, 224)` column. Each pair is heard as one. |
-| `TextField` | ``OuroTextField`` | A labelled field for a line of text. Its label stays above it and names it (`hideLabel` keeps the name and hides the words); a description, an error that says what is wrong, `required`; `type` (`text`, `email`, `password`, `tel`, `url`, `search`) sets the keyboard and autofill, and `password` adds a show button; `clearable`; `outline` or `plain`; `md` (44 points) or `lg` (56). A date or time is SwiftUI's `DatePicker`. |
+| `TextField` | ``OuroTextField`` | A labelled field for a line of text. Its label stays above it and names it (`hideLabel` keeps the name and hides the words); a description, an error that says what is wrong, `required`; `type` (`text`, `email`, `password`, `tel`, `url`, `search`, `oneTimeCode`) sets the keyboard and autofill, and `password` adds a show button; `clearable`; `outline` or `plain`; `md` (44 points) or `lg` (56). A date or time is SwiftUI's `DatePicker`. |
 | `SegmentedControl` | ``OuroSegmentedControl`` | Two to five equal segments with a thumb that slides to the pressed one, for switching how a view shows its content. 44 points to touch; stacks at the accessibility sizes; a selection haptic. |
 | `Checkbox` | ``OuroCheckbox`` | A box and what checking it means, with `description`, `error`, `required` and `indeterminate` (a dash, "Mixed"). The whole row is a 44-point target; the box fills, then the tick draws, or fades under Reduce Motion. ``OuroCheckboxMark`` is the box alone, for a row an app lays out itself. |
 | `Field` | ``OuroField`` | A label above that stays, a description, your control and an error under it, for a control that is not a text field (a stepper, a `DatePicker`). VoiceOver names the control by the label (with required), then reads its error and description as its hint. |
@@ -79,6 +79,19 @@ struct SettingsScreen: View {
 | `ImmersiveControls` | `.ouroImmersiveControls(isPresented:top:bottom:)` | A top and a bottom bar of controls over a page, photo, video or map that fills the screen, standing in the bands the status bar and the home indicator already take, beside any camera housing. The content never moves, scales or reflows for them. Apple only for now. |
 
 `OuroEmpty` and `OuroAlert` are not types: they are unavailable names whose compiler error names the Apple one.
+
+For a sign-in code, use `OuroTextField("Sign-in code", text: $code, type: .oneTimeCode, onComplete: { verify($0) })`.
+It offers one-time-code autofill and, on iOS, the number pad. Edits keep only ASCII digits, up to `codeLength`
+(six by default; it must be positive). The field calls `onComplete` once when a user edit produces a changed,
+complete code, including a paste; deleting and retyping the last digit calls it again. Programmatic changes to
+the binding do not call it or get filtered. `onSubmit` remains the Return-key action, not the completion callback.
+The number pad has no Return key, so the surrounding screen should offer a way to dismiss it. On a wrong code, the
+app can set `error` and clear the binding or let the person edit it. The field uses the same label, description,
+error, frame and size options as other text fields; the code itself uses large, spaced, monospaced digits.
+
+The new `.oneTimeCode` cases in `OuroTextFieldType` and `OuroTextContentType` require a new case in an app's
+exhaustive switches over those enums. The code field borrows its styling from
+[Poopalz's CodeField](https://github.com/ourostack/poopalz/pull/90).
 
 ### What every component promises
 

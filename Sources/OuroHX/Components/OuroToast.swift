@@ -658,7 +658,7 @@ struct OuroToastView: View {
         .frame(maxWidth: large ? .infinity : nil)
         .modifier(ToastSurface(shape: shape, palette: p, solid: solid, casts: OuroToastMetrics.castsShadow(tucked: tucked != nil), tucked: tucked != nil, shade: shade, edge: OuroToastMetrics.edgeOpacity(scheme: scheme), rendersGlass: rendersGlass))
         .offset(y: drag)
-        .opacity(reduceMotion ? 1 - min(0.7, abs(drag) / 90) : 1)
+        .opacity(reduceMotion ? 1 - min(0.7, Double(abs(drag)) / 90) : 1)
         .gesture(
             DragGesture(minimumDistance: 8)
                 .updating($dragging) { _, state, _ in state = true }

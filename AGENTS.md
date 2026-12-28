@@ -47,6 +47,10 @@ Meerkat mode: look around first. Before you design or build something new (a com
   vendored as `Sources/OuroHXTesting/Resources/components.claims.json`. A new claim starts in core. Every claim needs
   a named Swift test, listed in `Tests/OuroHXTests/ClaimCoverageTests.swift`, which fails on a claim with none. A test
   for a claim core has merged but not yet released goes in its `ahead` list until the claim set that holds it is vendored.
+- A spec's `behaviour` cases run on the kit's own components in a Mac window with real keys, clicks and assistive presses
+  (`Tests/OuroHXTests/ReplayStage.swift`), and CI prints one line per case for core's cross-kit grid. A new case needs its
+  page there. Run them with `OURO_REPLAY=1 swift test --filter ReplayKitTests`, in CI only: they need keyboard navigation on,
+  and their menus show on screen. Decision: `docs/decisions/2026-12-27-mac-behaviour-replay.md`.
 - A component checks every name it speaks for a control, a picture or an option where it is built, with `OuroAccessibleName.check(_:visible:as:)` (core's `name.well-formed`), so a debug build stops on a bad one. A control that can show no words takes its name as a required parameter, never an optional one (`OuroButton(name:…)`). A new component does the same, and `Tests/OuroHXTests/ComponentNameTests.swift` builds it with a bad name. Decision: `docs/decisions/2026-12-14-accessible-names.md`.
 - A theme, the colour scheme and Increase Contrast change only how a component looks: never pick a view, its words,
   role, states, actions or focus order by them (core's `theme.same-tree`). The gallery's
@@ -171,7 +175,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights
-    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`);
+    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`), what you're typing survives a new shape
+    (`feel.typingSurvives`, through turns, folds or window sizes);
   - *the content is the canvas:* content keeps clear of the chrome (`feel.clearOfChrome`), words are whole
     (`feel.wordsAreWhole`), inside the window (`feel.insideWindow`, with `also:` for what you read, and
     `feel.uncovered` for chrome over the text or under the status bar), viewport holds still (`feel.viewportHolds`, with

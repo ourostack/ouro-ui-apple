@@ -326,6 +326,29 @@ jobs:
         run: |
           { echo "### Core's conformance cases, per case"; echo; echo "| Case | Result |"; echo "| --- | --- |"
             sort "$RUNNER_TEMP/cases.tsv" | awk -F'\t' '{print "| " $1 " | " $2 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
+      # One line per case, such as "behaviour dialog/tab-stays-inside: pass": web's cross-kit grid reads them from this job's
+      # log (ourostack/ouro-ui#6207). Without keyboard navigation (System Settings, Keyboard) a Mac's buttons take no focus.
+      # A test process whose outermost run loop is stopped exits 0 with nothing run, so this counts the lines too.
+      # A failure here fails the job in the last step, so the checks below still run.
+      - name: Core's behaviour cases, done with real input in a Mac window
+        id: replay
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          defaults write -g AppleKeyboardUIMode -int 2
+          OURO_REPLAY=1 swift test --skip-build --filter ReplayKitTests 2>&1 | tee "$RUNNER_TEMP/behaviour.txt"
+          cases=$(jq -s '[.[] | (.behaviour // []) | length] | add' Tests/OuroHXTests/Specs/*.spec.json)
+          lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
+          [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
+          for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()'; do
+            grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
+          done
+          # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
+          defaults write -g AppleKeyboardUIMode -int 0
+          OURO_REPLAY=1 swift test --skip-build --filter tabStaysInsideWithKeyboardNavigationOff 2>&1 | tee "$RUNNER_TEMP/behaviour-off.txt"
+          grep -q 'tabStaysInsideWithKeyboardNavigationOff() passed' "$RUNNER_TEMP/behaviour-off.txt" || { echo "::error::The dialog's Tab test with keyboard navigation off never ran."; exit 1; }
       # A missing or changed component snapshot fails the job (in the last step, so the builds and DocC below still
       # run); its render goes up as an artifact to record from.
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)
@@ -410,6 +433,11 @@ jobs:
         if: steps.snapshots.outcome == 'failure'
         run: |
           echo "::error::A component snapshot is missing or changed. Record it from the snapshots-actual-macos-26 artifact into Tests/OuroHXTests/__Snapshots__/macOS-26."
+          exit 1
+      - name: Core's behaviour cases passed
+        if: ${{ !cancelled() && steps.replay.outcome != 'success' && steps.replay.outcome != 'skipped' }}
+        run: |
+          echo "::error::A behaviour case failed, never ran or hung. The step \"Core's behaviour cases, done with real input in a Mac window\" says which."
           exit 1
 
   gallery-build:

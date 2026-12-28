@@ -65,14 +65,17 @@ import Testing
             "Tests/OuroHXTests/ChatSurfaceTests.swift: arrowsStopAtTheEndsAndHomeAndEndJump",
             "Tests/OuroHXTests/ChatSurfaceTests.swift: returnSendsAndShiftReturnStartsALine",
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testEscapeClosesTheSheetTheDialogsAndTheSelect",
+            "Tests/OuroHXTests/ReplayKitTests.swift: doesWhatTheSpecSays",
             "Examples/OuroHXGallery/UITests/JumpFocusTests.swift: testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation",
         ],
         "focus.order": [
+            "Tests/OuroHXTests/ReplayKitTests.swift: doesWhatTheSpecSays",
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testTheSheetAndTheDialogsReadTheirSpecsFocusOrder",
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testTabAndShiftTabWalkTheFieldsInReadingOrder",
         ],
         "focus.returns": [
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testFocusReturnsToWhatOpenedIt",
+            "Tests/OuroHXTests/ReplayKitTests.swift: doesWhatTheSpecSays",
         ],
     ]
 

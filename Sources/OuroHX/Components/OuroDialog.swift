@@ -318,7 +318,8 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
                     #if os(macOS)
                     .onAppear {
                         focusReturn.enter()
-                        for words in announcements { OuroAnnounce.post(words, priority: .default) }
+                        // High, so focus arriving in the panel doesn't cut the title off. The description waits for it.
+                        for (index, words) in announcements.enumerated() { OuroAnnounce.post(words, priority: .high, queued: index > 0) }
                     }
                     #endif
                     // However it closed, focus goes back to what opened it, once it has gone.

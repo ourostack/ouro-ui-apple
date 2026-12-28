@@ -17,7 +17,7 @@ An iPhone simulator can't do them all. Its Tab moves only between text fields un
 5. **What the cases found is fixed in the kit, on a Mac only:**
    - Tab left an open dialog for the controls behind it. Three unseen stops (`OuroFocusEdges`) now send it round inside the panel, and focus starts on the content.
    - Focus didn't go back once a dialog closed. `OuroFocusReturn` now returns the keyboard's focus to what had it when the dialog opened. That is the button that opened it when a key pressed it; a click on a Mac's button doesn't focus it.
-   - A dialog wasn't announced, and had no name an agent could read. Now it has both.
+   - A dialog wasn't announced, and had no name an agent could read. Now it has both. Its description waits for its title to be said.
    - The app couldn't hear how a dialog closed, or hide its title. `onClose` and `hideTitle` do that, on every platform.
    - Return didn't press a focused button. A Mac's own buttons take only Space; `OuroButton` and the dialog's and sheet's Close take both, as the cases say. The kit's other buttons still take only Space.
    - A select's menu ignored Return and opened with nothing highlighted, and its symbol was a second menu button to VoiceOver. Return now opens it, it opens on the chosen option, and the symbol is drawn over the menu.
@@ -25,7 +25,7 @@ An iPhone simulator can't do them all. Its Tab moves only between text fields un
    - An assistive press on a switch did nothing, nor on a checkbox, which is built the same way.
    - On macOS 26 an option that can't be chosen could be, from the keyboard. Now the menu passes it by.
    - A dialog with no description opened with focus on Close. It now starts on the content.
-6. **What this kit must do that no core case says has its own tests beside the cases:** a closed option, a select scrolled away or covered, Tab with text fields behind a dialog, and Tab with keyboard navigation off, as a Mac comes. They print no line, so the grid counts only core's cases.
+6. **What this kit must do that no core case says has its own tests beside the cases:** a closed option, a select scrolled away or covered, an assistive press on a plain button and on a checkbox, Tab with text fields behind a dialog, and Tab with keyboard navigation off, as a Mac comes. They print no line, so the grid counts only core's cases, and CI fails when one of them never ran.
 
 ## Prior art
 

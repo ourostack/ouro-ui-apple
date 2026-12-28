@@ -1,0 +1,61 @@
+import OuroHX
+import SwiftUI
+import WebKit
+
+/// `-webFold cover` or `-webFold auto`: a web page in place of the gallery's, told the fold by `ouroReportsFold(to:)`.
+/// The page draws a line where it was told the fold is, for FoldPostureTests to find on the screen. With `cover` the
+/// page runs under the safe area (`viewport-fit=cover`); with `auto` WebKit starts it below.
+struct WebFoldPage: View {
+    static var fit: String? { UserDefaults.standard.string(forKey: "webFold") }
+    @State private var webView = WKWebView()
+
+    var body: some View {
+        WebPageView(webView: webView)
+            .ouroReportsFold(to: webView)
+            .ignoresSafeArea()
+            .task { webView.loadHTMLString(Self.html, baseURL: nil) }
+    }
+
+    private static var html: String {
+        """
+        <!doctype html>
+        <html lang="en">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=\(fit ?? "auto")">
+        <title>Fold</title>
+        <style>#fold { position: fixed; background: #c2410c; }</style>
+        <div id="fold" role="img"></div>
+        <script>
+        function draw() {
+            const told = window.ouroFoldInput;
+            const fold = document.getElementById("fold");
+            const frame = told?.regions[0]?.frame;
+            fold.hidden = !frame;
+            if (!frame) return;
+            const width = Math.max(4, frame.width), height = Math.max(4, frame.height);
+            fold.style.left = frame.x + frame.width / 2 - width / 2 + "px";
+            fold.style.top = frame.y + frame.height / 2 - height / 2 + "px";
+            fold.style.width = width + "px";
+            fold.style.height = height + "px";
+            fold.setAttribute("aria-label", "Page's fold, " + told.hinge.kind);
+        }
+        window.addEventListener("ouro-fold-input", draw);
+        draw();
+        </script>
+        </html>
+        """
+    }
+}
+
+#if os(iOS)
+private struct WebPageView: UIViewRepresentable {
+    let webView: WKWebView
+    func makeUIView(context: Context) -> WKWebView { webView }
+    func updateUIView(_: WKWebView, context: Context) {}
+}
+#else
+private struct WebPageView: NSViewRepresentable {
+    let webView: WKWebView
+    func makeNSView(context: Context) -> WKWebView { webView }
+    func updateNSView(_: WKWebView, context: Context) {}
+}
+#endif

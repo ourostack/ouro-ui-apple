@@ -188,8 +188,14 @@ struct GalleryScreen: View {
         // As an app would: the fold reader around the pages, so a sheet held as a tabletop rests below the fold
         // (FoldPostureTests, on an iPhone Duo).
         OuroFoldReader { posture, _ in
-            ThemedPage(theme: look.theme, page: $page, pickTheme: { look.theme = $0 })
-                .modifier(FoldPane(posture: posture))
+            Group {
+                if WebFoldPage.fit != nil {
+                    WebFoldPage()
+                } else {
+                    ThemedPage(theme: look.theme, page: $page, pickTheme: { look.theme = $0 })
+                        .modifier(FoldPane(posture: posture))
+                }
+            }
                 .overlay { if FoldProbe.isOn { GeometryReader { FoldProbe(posture: posture, origin: $0.frame(in: .global).origin) } } }
         }
             .safeAreaInset(edge: .bottom, spacing: 0) {

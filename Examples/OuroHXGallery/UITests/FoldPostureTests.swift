@@ -59,6 +59,35 @@ final class FoldPostureTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
     }
 
+    /// A web page in the app is told where the fold is (`ouroReportsFold(to:)`): the line it draws there lies on the
+    /// app's own fold, held wide and flat and then, in the same page, held tall and bent. It does whether the page runs
+    /// under the safe area or starts below it.
+    func testAWebPageDrawsItsFoldWhereTheAppsIs() throws {
+        for fit in ["cover", "auto"] {
+            try hinge.set(.open)
+            let app = launch("buttons", ["-webFold", fit])
+            let line = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Page's fold")).firstMatch
+            func check(_ name: String, hinge kind: String) {
+                let told = NSPredicate(format: "label == %@", "Page's fold, \(kind)")
+                XCTAssertTrue(line.waitForExistence(timeout: 20), "\(fit), \(name): the page drew no fold")
+                XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: told, evaluatedWith: line)], timeout: 20), .completed, "\(fit), \(name): the page says \(line.label)")
+                let app = posture(app), drawn = name == "book" ? line.frame.midX : line.frame.midY
+                print("[web-fold] \(fit), \(name): page's line \(line.frame), app's fold \(app)")
+                XCTAssertEqual(app.name, name)
+                XCTAssertEqual(drawn, (app.from + app.to) / 2, accuracy: 2, "\(fit), \(name): the page's fold is off the app's")
+            }
+            check("book", hinge: "fullyOpen")
+            try hinge.shot("web-fold-\(fit)-book")
+            try hinge.rotateRight()
+            try hinge.set(.partiallyOpen)
+            check("tabletop", hinge: "partiallyOpen")
+            try hinge.shot("web-fold-\(fit)-tabletop")
+            app.terminate()
+            try hinge.set(.open)
+            for _ in 0..<3 { try hinge.rotateRight() }
+        }
+    }
+
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
     /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
     func testAChatOnOnePageKeepsItsLastMessage() throws {

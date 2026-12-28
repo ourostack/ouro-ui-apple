@@ -238,8 +238,22 @@ def after_a_tap(pages):
     return {page: found for page, found in wrong.items() if found}
 
 
-# What the time of day or the week puts on a page. It isn't counted as words, or the same page would grow by itself.
-WHEN = re.compile(r"\b(?:\d{1,2}(?::\d\d){1,2}(?:\s?[AP]M)?|\d{1,2}\s?[AP]M|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Yesterday)\b", re.I)
+# What the time of day, the week or the year puts on a page. It isn't counted as words, or the same page would grow by itself.
+CLOCK = r"\d{1,2}(?::\d\d){1,2}(?:\s?[AP]\.?M\.?)?|\d{1,2}\s?[AP]\.?M\.?"
+# "Sat", "Sun" and "Wed" are words too, so by themselves they're a day only as the whole label, after "since", or before a date or a time.
+DAY = (r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?-i:Mon|Tues?|Thu(?:rs?)?|Fri)|(?-i:Wed|Sat|Sun)(?=,?\s+\d|\s+at\s+\d)"
+       r"|(?<=since )(?-i:Wed|Sat|Sun)|\A(?-i:Wed|Sat|Sun)(?=\s*\Z)")
+MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Apr(?:il)?|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+# "You may 5 times" and "14 may join" are words, so "May" and "March" need their capital, and "May 5 pals join" is words too.
+MARCH = r"(?-i:Mar(?:ch)?|MAR(?:CH)?|May|MAY)"
+DATE = (rf"\d{{1,2}}(?:st|nd|rd|th)?\s(?:{MONTH}|{MARCH})\b\.?(?:,?\s\d{{4}}\b)?"
+        rf"|(?:{MONTH}\b\.?\s\d{{1,2}}(?:st|nd|rd|th)?\b|{MARCH}\b\.?\s\d{{1,2}}(?:st|nd|rd|th)?\b(?!\s(?!(?:at|and|by|for|from|in|on|to|with)\s)(?-i:[a-z])))(?:,?\s\d{{4}}\b)?"
+        r"|\d{4}-\d\d-\d\d|\d{1,2}/\d{1,2}/\d{2,4}|\d{1,2}\.\d{1,2}\.\d{4}")
+SPAN = r"(?:\d+|an?)\s?(?:seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|hr|h|days?|d|weeks?|wks?|w|months?|mos?|mo|years?|yrs?|y)\b\.?"
+AGO = rf"{SPAN}(?:(?:,|\sand|,\sand)?\s{SPAN})*\sago|in\s{SPAN}(?!\sof\b)|just\snow|(?:last|next)\s(?:week|month|year)|today|yesterday|tomorrow"
+ONE = rf"(?:{CLOCK}|{DATE}|{AGO}|{DAY})(?!\w)"
+# A day and its time are one thing, with whatever joins them: "Tuesday 14 April, 2027 at 6:30 PM".
+WHEN = re.compile(rf"\b(?:(?:at|on)\s)?{ONE}(?:(?:\s?[,·•–-]\s?|\s)(?:(?:at|on)\s)?{ONE})*", re.I)
 
 
 def plain(text):
@@ -469,6 +483,16 @@ def selftest():
     # The same page, saved later in the day and the week, says as much. Buttons are still told apart by their day.
     when = lambda kind, *names: count([tree(page, *(row(kind, 100.0 + 50 * n, name) for n, name in enumerate(names)))])
     assert when("StaticText", "Frozen since 9:05\u202fam", "Yesterday", "Tuesday")["words"] == when("StaticText", "Frozen since 14:05:10", "Today", "Today")["words"] == 2
+    # Whatever a time turns into later, the count holds (#724), by itself and in a line.
+    for later in ("Yesterday", "Today at 18:30", "18:30", "9:05 a.m.", "Tue", "Sun", "Sat, 9:05 AM", "Tuesday 14 April", "Tue, Apr 14", "2 hours ago", "an hour ago", "5m ago", "1 hour, 5 minutes ago",
+                  "in 2 hours", "just now", "last week", "April 14, 2027", "Apr 14", "May 5", "5 May 2027", "March 14 at 6:30\u202fPM", "14 April at 6:30 PM", "Tuesday, April 14, 2027 at 6:30 PM", "4/14/27", "2027-04-14"):
+        for line in ("%s", "Frozen since %s", "Sent %s by Josh"):
+            if later == "Sun" and line.startswith("Sent"):
+                continue  # in the middle of a line it can be the sun
+            assert when("StaticText", line % later)["words"] == when("StaticText", line % "9:05 AM")["words"], line % later
+    # Words that only look like a time still count.
+    for said in ("May I", "2 hours of sun", "in 2 hours of sun", "You may 5 times", "May 5 pals join", "Only 14 may join", "Sun and Sat", "Sat down by Josh", "March on", "7 days in a row", "Money", "Second to none", "Augusta 14", "a day", "Now"):
+        assert when("StaticText", said)["words"] == len(said.split()), said
     assert when("Button", "Save", "Monday", "Friday")["choices"] == {"Save", "Monday", "Friday"}
     book = count([tree(page, row("StaticText", 100.0, "Your Page"), row("StaticText", 0.0, "turn wait", h=1.3), row("Button", 0.0, "probe", h=1.3),
                        "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 200.0, "a whole chapter"), row("Link", 300.0, "Notes"))])

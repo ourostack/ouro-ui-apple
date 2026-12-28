@@ -140,6 +140,23 @@ final class FoldPostureTests: XCTestCase {
     }
     #endif
 
+    /// A sheet opened at launch stays open as the shut Duo's layout changes to tabs.
+    func testAShutDuoOpensItsSheetWhileChoosingALayout() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+        defer { app.terminate() }
+        let field = app.textFields["fold.sheet.own.name"].firstMatch
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "shut, the app's own sheet did not open")
+        sleep(8)
+        XCTAssertTrue(field.isHittable, "shut, the app's own sheet did not stay open")
+        XCTAssertEqual(app.textFields.matching(identifier: "fold.sheet.own.name").count, 1)
+        guard done.waitForExistence(timeout: 5) else { XCTFail("the sheet has no Done button"); return }
+        done.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Done should close the sheet")
+        XCTAssertEqual(posture(app).name, "closed")
+    }
+
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
     /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).
     func testAShutDuosSheetHasEvenSides() throws {

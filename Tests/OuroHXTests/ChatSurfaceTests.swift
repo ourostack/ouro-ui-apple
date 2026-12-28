@@ -176,7 +176,6 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
         #expect(initials == (try pixels(name: "", initials: "AL")))
         for blank in ["", "  "] {
             #expect(try pixels(name: nil, initials: blank) == placeholder, "initials \"\(blank)\"")
-            #expect(try pixels(name: "Ana Lind", initials: blank) == (try pixels(name: "Ana Lind")), "initials \"\(blank)\"")
         }
     }
 

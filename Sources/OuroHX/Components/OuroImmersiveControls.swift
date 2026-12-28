@@ -1,4 +1,7 @@
 public import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Where controls shown over immersive content stand: a top bar and a bottom bar, each in the band the hardware already
 /// takes, never on the content's own layout.
@@ -152,6 +155,17 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     }
 }
 
+enum OuroOcclusions {
+    static func corrected(_ regions: [CGRect], size: CGSize, iPad: Bool) -> [CGRect] {
+        guard iPad, size.width > size.height else { return regions }
+        return regions.map { region in
+            guard region.height >= size.height, region.width > 0, region.width < region.height,
+                  region.width <= 60, region.minX <= 0 || region.maxX >= size.width else { return region }
+            return CGRect(x: 0, y: 0, width: size.width, height: region.width)
+        }
+    }
+}
+
 extension GeometryProxy {
     /// What the system says is covered (a camera or sensor housing, a shut iPhone Duo's clock), in the proxy's points.
     /// The occlusion API comes with the iOS 27.1 SDK (SwiftUICore 8.0.85, as ``OuroFoldReader``); before it, nil: nobody
@@ -159,7 +173,12 @@ extension GeometryProxy {
     var ouroOcclusions: [CGRect]? {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, macOS 27.1, *) {
-            return reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
+            let regions = reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
+            #if os(iOS)
+            return OuroOcclusions.corrected(regions, size: size, iPad: UIDevice.current.userInterfaceIdiom == .pad)
+            #else
+            return regions
+            #endif
         }
         #endif
         return nil

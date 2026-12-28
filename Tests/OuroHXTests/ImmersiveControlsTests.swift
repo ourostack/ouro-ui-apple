@@ -11,6 +11,31 @@ import Testing
     let column = CGRect(x: 382, y: 0, width: 84, height: 82)
     let camera = CGRect(x: 399.7, y: 29.3, width: 37, height: 37)
 
+    @Test("an iPad's full-height side strip is its status bar along the top")
+    func iPadStatusBar() {
+        let wide = CGSize(width: 1376, height: 1032)
+        let band = CGRect(x: 0, y: 0, width: 1376, height: 32)
+        let left = CGRect(x: 0, y: 0, width: 32, height: 1032)
+        let right = CGRect(x: 1344, y: 0, width: 32, height: 1032)
+        for strip in [left, right] {
+            #expect(OuroOcclusions.corrected([strip], size: wide, iPad: true) == [band])
+            #expect(OuroOcclusions.corrected([strip], size: wide, iPad: false) == [strip])
+            let placement = Placement.resolve(size: wide, safeArea: EdgeInsets(), occlusions: OuroOcclusions.corrected([strip], size: wide, iPad: true),
+                                              topHeight: 44, bottomHeight: 44)
+            #expect(placement.top.minY >= band.maxY)
+            #expect(placement.top.minX == 16 && placement.top.maxX == wide.width - 16)
+        }
+        let other = [
+            band, CGRect(x: 0, y: 0, width: 61, height: 1032),
+            CGRect(x: 0, y: 400, width: 32, height: 120),
+            CGRect(x: 100, y: 0, width: 32, height: 1032),
+        ]
+        #expect(OuroOcclusions.corrected(other, size: wide, iPad: true) == other)
+        let upright = CGSize(width: 1032, height: 1376)
+        let portraitBand = CGRect(x: 0, y: 0, width: 1032, height: 32)
+        #expect(OuroOcclusions.corrected([portraitBand], size: upright, iPad: true) == [portraitBand])
+    }
+
     @Test("the top bar stands beside the camera's housing, at the top of the screen")
     func topBarBesideTheHousing() {
         let p = Placement.resolve(size: cover, safeArea: EdgeInsets(), occlusions: [column, camera], topHeight: 44, bottomHeight: 44)

@@ -37,7 +37,7 @@ Checked 2026-12-27.
 | Android's replay ([ourostack/ouro-ui-android#125](https://github.com/ourostack/ouro-ui-android/pull/125)) | adopt | One printed line per case, a failure for a step that can't be sent |
 | The gallery's Mac press test (`.github/workflows/gallery-mac-presses.yml`) | borrow | Keyboard navigation turned on for a throwaway runner. It drives a whole app through XCUITest; the cases need none |
 | Base UI's [Dialog](https://base-ui.com/react/components/dialog), which web uses | borrow | Unseen focusable stops at a panel's edges that send Tab round |
-| AppKit's [`NSWindow.selectKeyView(following:)`](https://developer.apple.com/documentation/appkit/nswindow/selectkeyview(following:)) | adopt | The Mac's own order of controls, so a dialog needs no list of its own |
+| AppKit's [`NSWindow.selectNextKeyView(_:)`](https://developer.apple.com/documentation/appkit/nswindow/selectnextkeyview(_:)) | adopt | The Mac's own order of controls, so a dialog needs no list of its own. `selectKeyView(following:)` does the same on macOS 26, but on macOS 15 it passes SwiftUI's buttons by ([run 52274238493](https://github.com/ourostack/ouro-ui-apple/actions/runs/52274238493)) |
 
 ## Consequences
 

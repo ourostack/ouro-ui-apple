@@ -163,6 +163,8 @@ struct OuroDialogOpenKey: PreferenceKey {
     weak var bottom: Edge?
     /// How many edges in a row have passed focus on without it reaching a control.
     private var passes = 0
+    /// Which way focus was going when one edge handed it to another, for the edge that takes it.
+    fileprivate var handedBackward: Bool?
 
     /// Where the panel is in its window.
     var panel: CGRect? {
@@ -175,12 +177,14 @@ struct OuroDialogOpenKey: PreferenceKey {
         // With no control to land on, as when keyboard navigation is off or the panel is still arriving, focus rests here: a
         // key pressed now must not reach a field behind the dialog. Tab tries again.
         guard passes < 3 else { return passes = 0 }
-        passes += 1
-        if backward {
-            window.selectKeyView(preceding: edge === top ? bottom ?? edge : edge)
-        } else {
-            window.selectKeyView(following: edge === bottom ? top ?? edge : edge)
+        if let far = backward ? bottom : top, edge === (backward ? top : bottom) {
+            handedBackward = backward
+            window.makeFirstResponder(far)
+            return
         }
+        passes += 1
+        // From the edge that has focus: macOS 15 finds no SwiftUI button from a view without it, as `selectKeyView(following:)` asks.
+        if backward { window.selectPreviousKeyView(nil) } else { window.selectNextKeyView(nil) }
         if !(window.firstResponder is Edge) { passes = 0 }
     }
 
@@ -198,7 +202,8 @@ struct OuroDialogOpenKey: PreferenceKey {
         override func isAccessibilityElement() -> Bool { false }
 
         override func becomeFirstResponder() -> Bool {
-            let backward = window?.keyViewSelectionDirection == .selectingPrevious
+            let backward = edges?.handedBackward ?? (window?.keyViewSelectionDirection == .selectingPrevious)
+            edges?.handedBackward = nil
             // AppKit is still moving focus here, so pass it on once it has.
             DispatchQueue.main.async { [self] in edges?.pass(from: self, backward: backward) }
             return true

@@ -17,12 +17,14 @@ extension OuroFeel {
     ///   - bundleID: the app's, such as `bot.ouro.housesitter`.
     ///   - payload: the keys the app reads from its notifications, such as `["kind": "answer"]`. The words are the check's own.
     ///   - landing: something only on the screen the notification is about.
-    public func notificationOpens(in bundleID: String, payload: [String: Any] = [:], landing: XCUIElement) -> FeelResult {
+    ///   - leave: takes the app off that screen, for an app that opens where you left it. It is called only while `landing`
+    ///     is on screen before a notification is sent.
+    public func notificationOpens(in bundleID: String, payload: [String: Any] = [:], landing: XCUIElement, leave: () -> Void = {}) -> FeelResult {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.alerts.buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         let taps = [FeelNotification.Start.closed, .background].map { start in
-            tapNotification(start, in: bundleID, payload: payload, landing: landing, springboard: springboard)
+            tapNotification(start, in: bundleID, payload: payload, landing: landing, leave: leave, springboard: springboard)
         }
         let name = taps.contains(where: \.landed) && landing.exists && !landing.label.isEmpty ? landing.label : "\(landing)"
         var result = FeelNotification.check(taps, landing: name, ios: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
@@ -31,15 +33,25 @@ extension OuroFeel {
     }
 
     private func tapNotification(_ start: FeelNotification.Start, in bundleID: String, payload: [String: Any], landing: XCUIElement,
-                                 springboard: XCUIApplication) -> FeelNotification.Tap {
+                                 leave: () -> Void, springboard: XCUIApplication) -> FeelNotification.Tap {
         var tap = FeelNotification.Tap(start: start)
+        // Started as iOS will start it: a closed app gets none of the test's arguments, and can open somewhere else for it.
+        let (arguments, variables) = (app.launchArguments, app.launchEnvironment)
+        if start == .closed { (app.launchArguments, app.launchEnvironment) = ([], [:]) }
+        app.launch()
+        (app.launchArguments, app.launchEnvironment) = (arguments, variables)
+        if landing.waitForExistence(timeout: 3) {
+            leave()
+            guard wait(5, until: { !landing.exists }) else {
+                tap.problem = "\(landing) was on screen before the notification came, so have `leave` take the app off it"
+                return tap
+            }
+        }
         switch start {
         case .closed:
             app.terminate()
             guard app.wait(for: .notRunning, timeout: 20) else { tap.problem = "the app could not be closed"; return tap }
         case .background:
-            app.launch()
-            if landing.waitForExistence(timeout: 3) { tap.problem = "\(landing) was on screen before the notification came"; return tap }
             XCUIDevice.shared.press(.home)
             guard wait(30, until: { app.state == .runningBackground || app.state == .runningBackgroundSuspended }) else {
                 tap.problem = "iOS didn't put the app away"

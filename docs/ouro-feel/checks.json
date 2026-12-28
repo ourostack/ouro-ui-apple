@@ -77,7 +77,7 @@
         },
         {
           "calls" : [
-            "feel.notificationOpens(in:payload:landing:)"
+            "feel.notificationOpens(in:payload:landing:leave:)"
           ],
           "good" : "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
           "name" : "a tapped notification opens what it is about"

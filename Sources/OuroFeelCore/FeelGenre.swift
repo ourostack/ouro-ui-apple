@@ -334,7 +334,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let notificationOpens = FeelCheck(
         name: "a tapped notification opens what it is about",
         good: "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
-        principle: .intent, calls: ["feel.notificationOpens(in:payload:landing:)"])
+        principle: .intent, calls: ["feel.notificationOpens(in:payload:landing:leave:)"])
 
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [

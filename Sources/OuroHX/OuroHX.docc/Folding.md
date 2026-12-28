@@ -21,6 +21,20 @@ Lay out around the iPhone Duo's fold: tabletop, book, closed or one page.
 ``OuroFoldReader`` reads the regions and the hinge with iOS 27.1's `reservedRegions(kind:options:)` and `onHingeChange`,
 behind `#available`; on earlier systems it always gives `.single`. ``OuroHinge/bend`` gives a spine shadow's depth.
 
+## A web page in the app
+
+A web page can't see the Duo's fold by itself. An app that shows one in a `WKWebView` passes the fold on, and Ouro HX
+for web's `useFoldPosture` then answers in the page as ``OuroFoldReader`` does in the app:
+
+```swift
+PageView(webView: webView)
+    .ouroReportsFold(to: webView)
+    .ignoresSafeArea()
+```
+
+The page gets the hinge and the regions, in its own coordinates, on `window.ouroFoldInput` and in an `ouro-fold-input`
+event: as each page starts, and again when the phone folds, bends or turns.
+
 ## State across the fold
 
 An app that draws a different layout in each posture builds its pages again at the fold, and SwiftUI drops their

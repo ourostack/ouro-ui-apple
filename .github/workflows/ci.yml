@@ -723,7 +723,7 @@ jobs:
     needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
-    # the sheet, item and card in a book and a tabletop (Folding.md). Only xcode-27 has the iPhone Duo (iOS 27.1
+    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu. Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     if: needs.paths.outputs.duo == 'true'
@@ -732,7 +732,7 @@ jobs:
       name: Gallery
       project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
       scheme: OuroHXGallery
-      only-testing: OuroHXGalleryUITests/FoldPostureTests
+      only-testing: OuroHXGalleryUITests/FoldPostureTests OuroHXGalleryUITests/FeelMenuTests
       prepare: |
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.

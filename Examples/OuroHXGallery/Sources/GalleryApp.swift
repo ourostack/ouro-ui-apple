@@ -18,16 +18,24 @@ struct GalleryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
-                GalleryJourneyScreen(journey: journey)
-                    .ouroTheme(GalleryLook.shared.theme)
-                    .preferredColorScheme(GalleryLook.shared.scheme)
-            } else {
-                GalleryScreen(
-                    look: GalleryLook.shared,
-                    page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
-                )
-            }
+            #if os(iOS)
+            if CrowdedBar.isOn { CrowdedBar() } else { screen }
+            #else
+            screen
+            #endif
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
+        if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
+            GalleryJourneyScreen(journey: journey)
+                .ouroTheme(GalleryLook.shared.theme)
+                .preferredColorScheme(GalleryLook.shared.scheme)
+        } else {
+            GalleryScreen(
+                look: GalleryLook.shared,
+                page: GalleryPage(named: UserDefaults.standard.string(forKey: "page") ?? "") ?? .colors
+            )
         }
     }
 }

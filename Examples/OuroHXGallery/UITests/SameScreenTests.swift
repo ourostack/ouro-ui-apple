@@ -53,6 +53,7 @@ extension ComponentClaimTests {
         let reading = OuroSameScreen.Reading(journey: journey.name, version: journey.version, platform: "apple",
                                              screen: .init(width: screen.width, height: screen.height), steps: steps)
         try write(reading)
+        for line in reading.json.text(indent: 2).split(separator: "\n") { print("SS314|\(line)") }
 
         XCTAssertEqual(OuroSameScreen.readingProblems(journey, reading.json), [], "Apple's reading of the \(journey.name) journey")
         for id in steps.ids {

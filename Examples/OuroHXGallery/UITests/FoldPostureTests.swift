@@ -104,6 +104,21 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
     }
 
+    private func printBars(_ app: XCUIApplication, _ pose: String) {
+        for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
+            guard let root = try? owner.snapshot() else { print("BARS486 \(pose) no snapshot"); continue }
+            print("BARS486 \(pose) root \(root.label) \(root.frame) app window \(app.windows.firstMatch.frame)")
+            func walk(_ node: any XCUIElementSnapshot, _ depth: Int, _ inBar: Bool) {
+                let isBar = node.elementType == .statusBar || inBar
+                if isBar || depth < 3 || node.label.contains(":") {
+                    print("BARS486 \(pose) \(String(repeating: "  ", count: depth))\(node.elementType.rawValue) \(node.identifier)|\(node.label)|\(String(describing: node.value)) \(node.frame)")
+                }
+                for child in node.children { walk(child, depth + 1, isBar) }
+            }
+            walk(root, 0, false)
+        }
+    }
+
     /// Ouro Feel judges each page of an open Duo as a page: its rows may scroll out from under its own button, words that
     /// never move may not lie under one, and a white clock on the white inner screen is too faint (#486).
     func testFeelJudgesEachPageOfTheOpenDuo() throws {
@@ -112,6 +127,7 @@ final class FoldPostureTests: XCTestCase {
             for kind in ["plain", "stuck", "faint"] {
                 let app = launch("colors", ["-foldPages", kind]), feel = OuroFeel(app), name = "\(pose.rawValue), \(kind)"
                 try hinge.shot("pages-\(pose.rawValue)-\(kind)")
+                if kind == "plain" { printBars(app, pose.rawValue) }
                 // What Feel once failed: a row under a button too narrow to run across the window.
                 let rows = app.staticTexts.allElementsBoundByIndex.map { ($0.label, $0.frame) }.filter { $0.0.contains(" row ") }
                 for button in ["Ask about the house", "Restart the Mac"] {

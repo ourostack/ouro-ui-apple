@@ -133,6 +133,7 @@ private struct OuroBookSheetPage: View {
 
 #if os(iOS)
 import UIKit
+@MainActor public var ouroProbe648 = ""
 
 /// Behind a system sheet's content: finds the sheet, for ``OuroBookSheetItem/leaveIfReplaced()``.
 struct OuroSystemSheet: UIViewControllerRepresentable {
@@ -183,6 +184,24 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             return OuroSheetMetrics.ClockRoom(window: height, clock: clock, heights: heights)
             #else
             return nil
+            #endif
+        }
+
+        fileprivate func probe() -> String {
+            #if canImport(SwiftUICore, _version: 8.0.85)
+            guard #available(iOS 27.1, *) else { return "old" }
+            func say(_ name: String, _ view: UIView?) -> String {
+                guard let view else { return "\(name)=nil" }
+                let all = view.reservedRegions(kind: .occlusion, options: .includeInactive).map { "\($0.frame) \($0.isActive)" }
+                return "\(name)[\(type(of: view)) \(view.bounds) \(view.safeAreaInsets)]=\(all)"
+            }
+            let window = view.window, up = sheet.presentingViewController
+            return [say("self", view), say("sheet", sheet.view), say("window", window), say("root", window?.rootViewController?.view),
+                    say("presenter", up?.view), say("container", sheet.presentationController?.containerView),
+                    "sheet=\(type(of: sheet)) spc=\(sheet.sheetPresentationController != nil) detents=\(sheet.sheetPresentationController?.detents.count ?? -1)",
+                    "room=\(String(describing: clockRoom))"].joined(separator: "; ")
+            #else
+            return "sdk"
             #endif
         }
 
@@ -253,6 +272,7 @@ private struct OuroEvenSides: ViewModifier {
         let around = sides.leading == sides.trailing ? nil : item.system?.clockRoom
         let even = sides.evens(besideClock: &besideClock, window: item.system?.view.window?.bounds.height, around: around)
         let now = sides.margins(even: even, around: around)
+        ouroProbe648 += "\n# \(sides) even=\(even) now=\(String(describing: now)) system=\(item.system != nil) \(item.system?.probe() ?? "")"
         guard now != margins else { return }
         // Only a slide is animated: as wide before as after, so nothing wraps again on the way.
         let slides = margins != nil && margins?.total == now?.total

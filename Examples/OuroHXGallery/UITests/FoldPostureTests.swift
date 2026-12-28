@@ -179,6 +179,7 @@ final class FoldPostureTests: XCTestCase {
             sleep(2)
             try hinge.shot("0-shut-pulled-\(detents)-high")
             let high = sides(), all = seen()
+            print("[probe648] \(detents): \(places.label)")
             print("[sheet-pulled] \(detents): description from \(top) to \(words.frame.minY), Save's sides \(low) then \(high), rows drawn at \(all)")
             XCTAssertLessThan(words.frame.minY, top - 100, "\(detents): the sheet was not pulled up")
             XCTAssertGreaterThan(high.right, high.left + 1, "\(detents), at full height: Save should keep clear of the clock's strip")

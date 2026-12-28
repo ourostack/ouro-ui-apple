@@ -123,6 +123,7 @@ private struct DrawnPlaces: UIViewRepresentable {
 
         @objc private func look() {
             guard let window else { return }
+            accessibilityLabel = ouroProbe648
             let shown = layer.presentation() ?? layer, frame = shown.convert(shown.bounds, to: window.layer.presentation() ?? window.layer)
             guard shown.bounds.width > 0, frame.minY < window.bounds.height else { return }
             let place = "\(Int(frame.minX.rounded())) \(Int(shown.bounds.width.rounded()))"

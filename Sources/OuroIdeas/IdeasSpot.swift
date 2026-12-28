@@ -102,7 +102,7 @@ private struct IdeasFrame: View {
                     .border(Color(.sRGB, red: 0.373, green: 0.231, blue: 0.122), width: 1)
                     .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
             }
-            Text(landing.isYours ? "Your idea" : "You wanted this, and it's in").font(.headline)
+            Text(landing.isYours ? "Your idea" : "You wanted this too").font(.headline)
         }
         .accessibilityElement(children: .combine)
     }

@@ -560,7 +560,7 @@ enum IdeasText {
     static func status(_ other: IdeasOther) -> String? {
         switch other.place {
         case .idea, .building: wanted(other)
-        case .in: other.update ? newer : other.wanted ? "You wanted this" : nil
+        case .in: other.update ? newer : other.wanted ? "You wanted this too" : nil
         case .no: other.answer
         }
     }

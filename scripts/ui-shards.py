@@ -72,7 +72,21 @@ SUITES = {
                           # on a Mac under a load average near 60, 458 s of it waiting for SpringBoard before the first key.
                           "ComponentClaimTests/testTheListJourneyIsReadAfterEveryStep": 29.2,
                           # Skips before iOS 27 (190 to 203 s with VoiceOver on an iOS 27.2 simulator).
-                          "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0},
+                          "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0,
+                          # The idea board from every side. Not measured on CI yet.
+                          "IdeasSceneTests/testNothingOpensByItself": 30.0,
+                          "IdeasSceneTests/testEverySideReadsAsItShould": 30.0,
+                          "IdeasSceneTests/testANewThingGetsOneLineUnderItAndNothingOverIt": 30.0,
+                          "IdeasSceneTests/testAnIdeaIsSentAndStaysAtTheTop": 30.0,
+                          "IdeasSceneTests/testWithNoSignalNothingWrittenIsLost": 30.0,
+                          "IdeasSceneTests/testWantingShowsTheCountOnTheSameRowAndUndoes": 30.0,
+                          "IdeasSceneTests/testALostSignalPutsAWantBack": 30.0,
+                          "IdeasSceneTests/testAReportedIdeaGoesAtOnceAndOursHasNoReport": 30.0,
+                          "IdeasSceneTests/testTheQuestionIsAnsweredInOnePress": 30.0,
+                          "IdeasSceneTests/testChangingYourWordsHandsThemBack": 30.0,
+                          "IdeasSceneTests/testYourIdeaIsFramedOnce": 30.0,
+                          "IdeasSceneTests/testTakingEverythingBackAsksOnceMoreAndEmptiesIt": 30.0,
+                          "IdeasSceneTests/testEveryPagePassesTheAccessibilityAudit": 30.0},
                 "pages": {}},
             # Shards 2 to 4 rebalanced on main's run 49307608163 (iPhone): shard 2 ran its tests in 440 s, shard 3 in
             # 1118 s and the catch-all in 1712 s, 1045 s of them auditing 19 pages. That run's catch-all lost its first

@@ -1,0 +1,17 @@
+name: replay diag
+on: { push: { branches: [arimendelow/replay-diag] } }
+jobs:
+  diag:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build --build-tests > b.txt 2>&1 || { grep -A6 'error' b.txt | head -60; exit 1; }
+      - run: |
+          for mode in 2 0; do
+            defaults write -g AppleKeyboardUIMode -int $mode
+            echo "== mode $mode"
+            f=ReplayKitTests; [ $mode = 0 ] && f=tabStaysInside
+            OURO_REPLAY=1 perl -e 'alarm 400; exec @ARGV' swift test --skip-build --filter $f > o.txt 2>&1 || true
+            grep -E 'diag|behaviour |Test run|recorded an issue' o.txt | cut -c1-900
+          done

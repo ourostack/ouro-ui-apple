@@ -215,6 +215,15 @@ private struct OuroSelectPress: ViewModifier {
         func click() {
             guard let view = holder.view, let window = view.window else { return }
             let at = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            for scroll in [false, true] {
+                if scroll { view.scrollToVisible(view.bounds) }
+                let p = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+                let hit = window.contentView?.hitTest(p)
+                let ax = window.accessibilityHitTest(window.convertPoint(toScreen: p)) as? NSObject
+                let ax2 = (window.contentView as? NSView)?.accessibilityHitTest(window.convertPoint(toScreen: p)) as? NSObject
+                let name = { (o: NSObject?) -> String in guard let o else { return "nil" }; let l = NSSelectorFromString("accessibilityLabel"), r = NSSelectorFromString("accessibilityRole"); return "\(type(of: o)) \(o.responds(to: l) ? String(describing: o.perform(l)?.takeUnretainedValue()) : "-") \(o.responds(to: r) ? String(describing: o.perform(r)?.takeUnretainedValue()) : "-")" }
+                print("diag click scroll=\(scroll) p=\(p) visible=\(view.visibleRect) bounds=\(view.bounds) scrollview=\(view.enclosingScrollView != nil) hit=\(hit.map { "\(type(of: $0))" } ?? "nil") ax=\(name(ax)) ax2=\(name(ax2))")
+            }
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -253,7 +262,7 @@ private struct OuroSelectKeys: ViewModifier {
         watch.token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             stop()
             nonisolated(unsafe) let menu = note.object as? NSMenu
-            MainActor.assumeIsolated { if let menu { moveDown(chosen, in: menu, from: window) } }
+            MainActor.assumeIsolated { print("diag menu", menu?.items.map { "\($0.title) \($0.isEnabled)" } ?? []); if let menu { moveDown(chosen, in: menu, from: window) } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { stop() }
     }

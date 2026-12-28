@@ -170,8 +170,9 @@ import SwiftUI
         _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
 
         let yes: @convention(block) (NSApplication) -> ObjCBool = { _ in true }
+        let navigates: @convention(block) (NSApplication) -> ObjCBool = { _ in ObjCBool(MainActor.assumeIsolated { ReplayWindow.keyboardNavigation }) }
         replace("isActive", with: yes)
-        replace("isFullKeyboardAccessEnabled", with: yes)
+        replace("isFullKeyboardAccessEnabled", with: navigates)
 
         // AppKit finds what an action with no target is for through the app's key window, which this one isn't.
         let find = #selector(NSApplication.target(forAction:to:from:)), send = #selector(NSApplication.sendAction(_:to:from:))

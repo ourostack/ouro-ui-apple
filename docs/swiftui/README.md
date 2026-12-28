@@ -21,7 +21,7 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
   was held up, and the app froze: on iOS 27.2 with SwiftUI's own values (`\.dismiss`, `\.dynamicTypeSize`), and on iOS 26.5
   with the app's model (`AppModel.self`). So was one with an `@OuroKeptState` or a `@ScaledMetric`. Inside a view that reads
   nothing it was built once or twice (measurements: [27.2](https://github.com/ourostack/ouro-ui-apple/issues/598),
-  [26.5](https://github.com/ourostack/poopalz/actions/runs/52250500009),
+  [26.5](https://github.com/ourostack/ouro-ui-apple/issues/598#issuecomment-8145369252),
   [the two wrappers](https://github.com/ourostack/ouro-ui-apple/actions/runs/52250551334)).
   `feel-phones.yml` fails on each push it can follow to such a page; `scripts/pushed-pages.py` lists what it can't follow.
 - Keep UI state on the main actor; isolate UI-facing model mutations explicitly when the compiler does not infer

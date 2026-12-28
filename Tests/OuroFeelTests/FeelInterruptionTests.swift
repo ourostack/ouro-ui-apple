@@ -45,6 +45,19 @@ struct FeelInterruptionTests {
         #expect(result.detections.first?.what.contains("jumped") == true, "\(result.text)")
     }
 
+    /// Read off CI's iOS 26.5: a drawer on its way back, drawn for one frame exactly where it had turned.
+    @Test func anOldFrameShownOnceMoreIsNotAJump() {
+        let out = [174.07, 185.06, 193.11, 202.27, 212.03, 219.22, 219.22, 224.4, 239.93, 239.93, 239.93]
+        let result = film(out + [233.96, 223.59, 239.93, 213.44, 199.39, 181.6, 166.72, 155.07, 141.06, 125.31, 113.17]).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+        // Staying there, or carrying on from somewhere else, is a jump.
+        #expect(!film(out + [233.96, 223.59, 239.93, 239.93, 213.44, 199.39, 181.6]).keepsMoving("card").detections.isEmpty)
+        #expect(!film(out + [233.96, 223.59, 239.93, 140, 125, 113, 104]).keepsMoving("card").detections.isEmpty)
+        // So is one frame back at the start, as Drift's trackpad did, on a machine quick enough to have just left it.
+        #expect(!film([634.7, 607.8, 582.3, 558.0, 535.1, 634.7, 567.4, 551.3, 540.7, 532.9, 528.3, 527.3], interruptedAt: 4)
+            .keepsMoving("card").detections.isEmpty)
+    }
+
     /// The first movement's completion puts it in place once the second has arrived.
     @Test func aLateJumpIsCaught() {
         let back = ease(from: 83, to: 40, frames: 20)

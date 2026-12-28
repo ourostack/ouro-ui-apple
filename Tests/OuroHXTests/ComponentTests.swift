@@ -303,6 +303,11 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(OuroItemMetrics.mediaRadius(.lg) == .lg)
         #expect(OuroItemMetrics.outlineInset == 16)
         #expect(OuroItemMetrics.radius == .xl)
+        #expect(OuroItemMetrics.horizontalInset(.plain, pressable: true) == 12)
+        #expect(OuroItemMetrics.horizontalInset(.plain, pressable: false) == 0)
+        #expect(OuroItemMetrics.horizontalInset(.outline, pressable: true) == 16)
+        #expect(OuroItemMetrics.fillRadius(.plain) == .lg)
+        #expect(OuroItemMetrics.fillRadius(.outline) == .xl)
     }
 
     /// Core claim `target.size`: a row someone presses is at least 44 points tall.
@@ -1085,6 +1090,12 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
             #expect(ratio(p.title, p.surface) >= target(style), "\(name) title")
             #expect(ratio(p.description, p.surface) >= target(style), "\(name) description")
             #expect(ratio(p.icon, p.iconFill) >= target(style), "\(name) icon")
+            #expect(ratio(p.hoverTitle, p.hoverFill) >= target(style), "\(name) hover title")
+            #expect(ratio(p.hoverDescription, p.hoverFill) >= target(style), "\(name) hover description")
+            #expect(ratio(p.pressedTitle, p.pressedFill) >= target(style), "\(name) pressed title")
+            #expect(ratio(p.pressedDescription, p.pressedFill) >= target(style), "\(name) pressed description")
+            #expect(ratio(p.hoverFill, p.surface) > 1.1, "\(name) hover fill on the page")
+            #expect(ratio(p.pressedFill, p.surface) > ratio(p.hoverFill, p.surface), "\(name) a press is a step stronger than a hover")
             #expect(ratio(p.line, p.surface) > 1, "\(name) line")
             if style.contrast == .increased { #expect(ratio(p.line, p.surface) >= OuroColor.increasedLineContrast - 0.01, "\(name) line") }
         }

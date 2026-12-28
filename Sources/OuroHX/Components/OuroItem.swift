@@ -27,6 +27,14 @@ public struct OuroItemPalette: Sendable {
     public var line: Color.Resolved
     /// What the words sit on: the page.
     public var surface: Color.Resolved
+    /// A pressable row's fill under a pointer, core's `hover` token (`accent`), and held down, a step nearer the words.
+    public var hoverFill: Color.Resolved
+    public var pressedFill: Color.Resolved
+    /// The words on each fill, as readable there as on the page.
+    public var hoverTitle: Color.Resolved
+    public var hoverDescription: Color.Resolved
+    public var pressedTitle: Color.Resolved
+    public var pressedDescription: Color.Resolved
 
     public init(style: OuroHXStyle) {
         let c = style.colors
@@ -38,6 +46,12 @@ public struct OuroItemPalette: Sendable {
         iconFill = tile
         icon = OuroInk.readable(OuroInk.r(c.mutedForeground), on: tile, style)
         line = OuroColor.push(OuroInk.r(c.border), against: page, to: style.contrast == .increased ? OuroColor.increasedLineContrast : 1)
+        hoverFill = OuroInk.r(c.accent)
+        pressedFill = OuroColor.mix(hoverFill, OuroInk.r(c.foreground), OuroItemMetrics.pressedStep)
+        hoverTitle = OuroInk.readable(OuroInk.r(c.foreground), on: hoverFill, style)
+        hoverDescription = OuroInk.readable(OuroInk.r(c.mutedForeground), on: hoverFill, style)
+        pressedTitle = OuroInk.readable(OuroInk.r(c.foreground), on: pressedFill, style)
+        pressedDescription = OuroInk.readable(OuroInk.r(c.mutedForeground), on: pressedFill, style)
     }
 }
 
@@ -59,6 +73,18 @@ public enum OuroItemMetrics {
     public static let radius = OuroRadius.xl
     /// Web's `px-4` inside an `outline` row or group.
     public static let outlineInset: CGFloat = 16
+    /// The room at each side of a plain row someone can press, web's `px-3`: its words stay clear of the edge of its fill.
+    public static let pressableInset: CGFloat = 12
+    /// How far a held row's fill goes from the hover fill toward the words' colour: core's "a step stronger", the step
+    /// Ouro HX for Windows takes.
+    public static let pressedStep = 0.08
+    /// Web's `rounded-ouro-lg` for a plain pressable row's fill; an `outline` row's fills its box.
+    public static func fillRadius(_ variant: OuroItemVariant) -> OuroRadius { variant == .outline ? radius : .lg }
+    /// The room at each side of a row's content.
+    public static func horizontalInset(_ variant: OuroItemVariant, pressable: Bool) -> CGFloat {
+        variant == .outline ? outlineInset : pressable ? pressableInset : 0
+    }
+
     /// Web's `gap-x-4` between the media, the words and the actions.
     public static let spacing: CGFloat = 16
 
@@ -107,6 +133,8 @@ public enum OuroItemMetrics {
 /// least 44 points tall; its actions stay their own controls beside it. The media is decorative when it is an icon.
 /// A tap on the media or on an ``OuroBadge`` in the actions presses the row too, so a pressable row's media can't hold a
 /// control. Give other words or pictures in the actions `.allowsHitTesting(false)`, or they keep the tap from the row.
+/// It fills under a pointer and, a step stronger, while it is held down, and its content starts 12 points in, so the
+/// words stay clear of the fill's edge.
 public struct OuroItem<Media: View, Actions: View>: View {
     let title: String
     let description: String?
@@ -120,6 +148,13 @@ public struct OuroItem<Media: View, Actions: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ouroItemHeldState) private var heldState
+    @State private var hovering = false
+    /// The words' button, and the press area behind the rest of the row, each say when they are held.
+    @State private var wordsHeld = false
+    @State private var areaHeld = false
 
     public init(
         _ title: String,
@@ -144,6 +179,12 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     private var hasMedia: Bool { Media.self != EmptyView.self }
     private var hasActions: Bool { Actions.self != EmptyView.self }
+    private var inset: CGFloat { OuroItemMetrics.horizontalInset(variant, pressable: onPress != nil) }
+
+    private var state: OuroItemState {
+        guard onPress != nil, isEnabled else { return .rest }
+        return heldState ?? (wordsHeld || areaHeld ? .pressed : hovering ? .hover : .rest)
+    }
 
     public var body: some View {
         let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
@@ -151,18 +192,21 @@ public struct OuroItem<Media: View, Actions: View>: View {
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.radius), style: .continuous)
         let lifted = hasMedia && OuroItemMetrics.liftsMedia(mediaSize, at: typeSize)
         let stacked = hasActions && OuroItemMetrics.stacksActions(at: typeSize)
+        let state = self.state
+        // The words' button reaches the row's edges where nothing else is beside it, so VoiceOver outlines the row.
+        let reach = EdgeInsets(top: 0, leading: hasMedia && !lifted ? 0 : inset, bottom: 0, trailing: hasActions && !stacked ? 0 : inset)
         VStack(alignment: .leading, spacing: 8) {
             if lifted { mediaView(palette, lifted: true).allowsHitTesting(onPress == nil) }
             HStack(alignment: description == nil ? .center : .top, spacing: OuroItemMetrics.spacing) {
                 if hasMedia && !lifted { mediaView(palette, lifted: false).allowsHitTesting(onPress == nil) }
                 if hasActions && !stacked {
                     OuroItemWordsAndActions(alignTop: description != nil) {
-                        pressable(words(palette))
+                        pressable(words(palette, state), reach: reach)
                         actionsView
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        pressable(words(palette))
+                        pressable(words(palette, state), reach: reach)
                         if stacked { actionsView }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -170,7 +214,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
             }
         }
         .padding(.vertical, OuroItemMetrics.verticalPadding(size))
-        .padding(.horizontal, variant == .outline ? OuroItemMetrics.outlineInset : 0)
+        .padding(.horizontal, inset)
         .frame(minHeight: onPress == nil ? nil : OuroItemMetrics.pressableMinimumHeight)
         .overlay {
             if variant == .outline {
@@ -178,22 +222,31 @@ public struct OuroItem<Media: View, Actions: View>: View {
             }
         }
         .background {
-            if let onPress { OuroItemPressArea(onPress: onPress) }
+            if let onPress {
+                RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.fillRadius(variant)), style: .continuous)
+                    .fill(Color(state == .pressed ? palette.pressedFill : palette.hoverFill))
+                    .opacity(state == .rest ? 0 : 1)
+                    .allowsHitTesting(false)
+                OuroItemPressArea(isHeld: $areaHeld, onPress: onPress)
+            }
         }
+        .animation(OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation, value: state)
+        .onHover { hovering = $0 }
         .accessibilityElement(children: .contain)
+        .containerValue(\.ouroItemIsPressable, variant == .plain ? onPress != nil : nil)
     }
 
-    private func words(_ palette: OuroItemPalette) -> some View {
+    private func words(_ palette: OuroItemPalette, _ state: OuroItemState) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(.body.weight(.medium))
-                .foregroundStyle(Color(palette.title))
+                .foregroundStyle(Color(state == .rest ? palette.title : state == .hover ? palette.hoverTitle : palette.pressedTitle))
                 .lineLimit(OuroItemMetrics.titleLineLimit)
                 .fixedSize(horizontal: false, vertical: true)
             if let description {
                 Text(description)
                     .font(.subheadline)
-                    .foregroundStyle(Color(palette.description))
+                    .foregroundStyle(Color(state == .rest ? palette.description : state == .hover ? palette.hoverDescription : palette.pressedDescription))
                     .lineLimit(OuroItemMetrics.descriptionLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -204,14 +257,16 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     /// The words are the row's one button when it has an `onPress`, as web's stretched link: its name is the title, as on
     /// web, and VoiceOver reads the description after it, as its value. The actions stay their own controls.
-    @ViewBuilder private func pressable(_ words: some View) -> some View {
+    @ViewBuilder private func pressable(_ words: some View, reach: EdgeInsets) -> some View {
         if let onPress {
             Button(action: onPress) {
                 words
                     .frame(minHeight: OuroItemMetrics.pressableMinimumHeight)
+                    .padding(reach)
                     .contentShape(Rectangle())
             }
-                .buttonStyle(.plain)
+                .buttonStyle(OuroItemPressStyle(isHeld: $wordsHeld))
+                .padding(EdgeInsets(top: 0, leading: -reach.leading, bottom: 0, trailing: -reach.trailing))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(title)
                 .accessibilityValue(description ?? "")
@@ -249,18 +304,46 @@ public struct OuroItem<Media: View, Actions: View>: View {
     }
 }
 
-/// Takes a tap on the part of a pressable row its button doesn't cover: the space around the words, the media, a badge.
-/// It lies behind the row's content, so a control in the actions keeps its own tap (a gesture around the row would also
-/// fire on a `Menu`); the media and a badge let the tap through to it. It is hidden from VoiceOver, which presses the
-/// row's one button.
-private struct OuroItemPressArea: View {
-    let onPress: () -> Void
+/// How a pressable row is drawn: at rest, under a pointer or held down (core's item states).
+enum OuroItemState: Sendable { case rest, hover, pressed }
+
+extension EnvironmentValues {
+    /// Draws every pressable row here in one state whatever the pointer does, so a test can see its fill.
+    @Entry var ouroItemHeldState: OuroItemState?
+}
+
+extension ContainerValues {
+    /// Whether a plain row can be pressed, for the group it is in; nil for an `outline` row and for anything else.
+    @Entry var ouroItemIsPressable: Bool?
+}
+
+/// Says when its button is held, and leaves the drawing to the row, whose fill is behind all of it.
+private struct OuroItemPressStyle: ButtonStyle {
+    @Binding var isHeld: Bool
     @Environment(\.isEnabled) private var isEnabled
 
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(isEnabled ? 1 : 0.5)
+            .onChange(of: configuration.isPressed) { _, held in isHeld = held }
+    }
+}
+
+/// Takes a tap on the part of a pressable row its button doesn't cover: the space around the words, the media, a badge.
+/// It lies behind the row's content, so a control in the actions keeps its own tap (a gesture around the row would also
+/// fire on a `Menu`); the media and a badge let the tap through to it. It is a button, so a drag that starts on it
+/// scrolls the page and a finger that slides off lets go. It is hidden from VoiceOver and takes no keyboard focus,
+/// since both have the row's one button.
+private struct OuroItemPressArea: View {
+    @Binding var isHeld: Bool
+    let onPress: () -> Void
+
     var body: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(TapGesture().onEnded { onPress() }, including: isEnabled ? .all : .none)
+        Button(action: onPress) {
+            Color.clear.contentShape(Rectangle())
+        }
+            .buttonStyle(OuroItemPressStyle(isHeld: $isHeld))
+            .focusable(false)
             .accessibilityHidden(true)
     }
 }
@@ -366,28 +449,32 @@ public struct OuroItemGroup<Content: View>: View {
         let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let width = OuroButtonMetrics.outlineWidth(contrast: contrast)
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.radius), style: .continuous)
-        VStack(alignment: .leading, spacing: 8) {
-            if let label {
-                Text(label)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color(palette.description))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            Group(subviews: content) { rows in
+        Group(subviews: content) { rows in
+            // One pressable row starts its words 12 points in, so the label and the other plain rows start there too.
+            let inset = rows.contains { $0.containerValues.ouroItemIsPressable == true } ? OuroItemMetrics.pressableInset : 0
+            VStack(alignment: .leading, spacing: 8) {
+                if let label {
+                    Text(label)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Color(palette.description))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.horizontal, variant == .outline ? 0 : inset)
+                }
                 if rows.isEmpty {
                     if let empty { empty }
                 } else {
-                    list(rows, palette: palette, width: width, shape: shape)
+                    list(rows, inset: inset, palette: palette, width: width, shape: shape)
                 }
             }
         }
     }
 
-    private func list(_ rows: SubviewsCollection, palette: OuroItemPalette, width: CGFloat, shape: RoundedRectangle) -> some View {
+    private func list(_ rows: SubviewsCollection, inset: CGFloat, palette: OuroItemPalette, width: CGFloat, shape: RoundedRectangle) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 row.modifier(OuroItemPosition(words: ordered ? OuroItemMetrics.position(index, of: rows.count) : nil))
+                    .padding(.horizontal, row.containerValues.ouroItemIsPressable == false ? inset : 0)
                 if variant != .plain, index < rows.count - 1 {
                     Rectangle()
                         .fill(Color(palette.line))

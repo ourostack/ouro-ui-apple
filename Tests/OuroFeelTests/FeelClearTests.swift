@@ -289,6 +289,11 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.moved(from: before, to: before, up: true) == 0)
         #expect(FeelClear.moved(from: before, to: [row("Online", 9, list)], up: true) == nil)
         #expect(FeelClear.page(of: before, in: [row("All", 10, chips), row("Ada", 112, grown), row("Birch", 156, grown)]) == grown)
+        // The Duo's other page: fifteen rows that each say what one row says here.
+        let left = CGRect(x: 0, y: 0, width: 454, height: 678)
+        let house = [row("Door", 60, left), row("Online", 200, left)], macs = (0..<15).map { row("Online", CGFloat($0) * 44, list) }
+        #expect(FeelClear.page(of: house, in: macs + [row("Door", -28, left), row("Online", 112, left)]) == left)
+        #expect(FeelClear.page(of: house, in: macs + [row("Door", -28, grown.offsetBy(dx: -478, dy: 0))]) == grown.offsetBy(dx: -478, dy: 0))
     }
 
     /// A page that doesn't scroll would take a drag that starts and ends on one button as a press.

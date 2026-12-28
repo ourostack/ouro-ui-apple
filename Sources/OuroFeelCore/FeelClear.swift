@@ -377,12 +377,15 @@ public enum FeelClear {
     /// How far past where it was a page can land when it is put back.
     static let overshoot: CGFloat = 20
 
-    /// The scroll view in `after` that holds the page `before` was read from: the one that shares the most items with it, so a
-    /// sheet's page is found again once the sheet has grown.
+    /// The scroll view in `after` that holds the page `before` was read from: the one still in its place, or, once a sheet has
+    /// grown, the one that shares the most items with it. An item counts only where there is one of it, before and after: a
+    /// list of fifteen rows that each say "Online" is not the page whose one row says it.
     public static func page(of before: [FeelElement], in after: [FeelElement]) -> CGRect? {
-        let was = Set(alone(before).keys)
-        var shared: [CGRect: Int] = [:]
-        for item in after { if let scroll = item.scroll, was.contains(item.key) { shared[scroll, default: 0] += 1 } }
+        let was = Set(alone(before).keys), old = before.first?.scroll
+        var pages: [CGRect: [FeelElement]] = [:]
+        for item in after { if let scroll = item.scroll { pages[scroll, default: []].append(item) } }
+        let shared = pages.mapValues { was.intersection(alone($0).keys).count }.filter { $0.value > 0 }
+        if let old, shared[old] != nil { return old }
         return shared.max { ($0.value, $0.key.height) < ($1.value, $1.key.height) }?.key
     }
 

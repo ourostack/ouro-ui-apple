@@ -125,10 +125,12 @@ extension OuroFeel {
                 (pages[index].percent, pages[index].screens) = (bar.percent, bar.screens)
                 return
             }
-            let shows = isControl || type == .image || (type == .staticText && !said(node).isEmpty)
+            // Read before the `&&` and `||` below: they capture `node` in a closure, which a Release build refuses.
+            let said = type == .staticText ? Self.said(node) : "", isLeaf = node.children.isEmpty
+            let shows = isControl || type == .image || !said.isEmpty
             if let page {
                 // A map or a chart is no text, control or picture, and is still something left to see.
-                if !frame.isEmpty, shows || node.children.isEmpty { pages[page].everything.append(frame) }
+                if !frame.isEmpty, shows || isLeaf { pages[page].everything.append(frame) }
                 if !frame.isEmpty, type == .staticText, shows, !inControl {
                     pages[page].words.append(FeelElement(key: key(node), type: "text", frame: frame, scroll: pages[page].scroll))
                 }

@@ -61,7 +61,12 @@ actor Service {
         return try mine(id) { $0.words = words; $0.state = .sent }
     }
     func takeDown(_ id: String) throws { try answer { page.yours.removeAll { $0.id == id } } }
-    func takeAllBack() throws { try answer { page.yours = [] } }
+    func takeAllBack() throws {
+        try answer {
+            page.yours = []
+            page.others = page.others.map { $0.wanting(false) }
+        }
+    }
     func want(_ id: String, _ wanted: Bool) throws -> IdeasOther {
         guard let index = page.others.firstIndex(where: { $0.id == id }) else { throw Down() }
         return try answer {

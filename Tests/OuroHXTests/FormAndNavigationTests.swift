@@ -107,6 +107,14 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
         #expect(OuroSelectMetrics.value(nil, options: options) == "No selection")
     }
 
+    @Test func aKeyOpensItsMenuOnTheChoiceCountingOnlyWhatCanBeChosen() {
+        let options = [OuroSelectOption("Starter", value: 1, disabled: true), OuroSelectOption("Main", value: 2), OuroSelectOption("Dessert", value: 3)]
+        #expect(OuroSelectMetrics.highlighted(3, options: options) == 1)
+        #expect(OuroSelectMetrics.highlighted(nil, options: options) == 0)
+        #expect(OuroSelectMetrics.highlighted(1, options: options) == 0)
+        #expect(OuroSelectMetrics.highlighted(1, options: [options[0]]) == nil)
+    }
+
     @Test func itsBoxIsATextFieldsAtTheTouchTarget() {
         #expect(OuroSelectMetrics.minimumHeight == OuroTextFieldMetrics.minimumHeight(.md))
         #expect(OuroSelectMetrics.minimumHeight >= 44)

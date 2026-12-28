@@ -106,7 +106,9 @@ public enum OuroItemMetrics {
 /// A row with an `onPress` closure is one button for VoiceOver, named by its title with its description as its value, and at
 /// least 44 points tall; its actions stay their own controls beside it. The media is decorative when it is an icon.
 /// A tap on the media or on an ``OuroBadge`` in the actions presses the row too, so a pressable row's media can't hold a
-/// control. Give other words or pictures in the actions `.allowsHitTesting(false)`, or they keep the tap from the row.
+/// control. That holds for a badge inside a control of yours too, such as a `Button` with a badge as its label: use an
+/// ``OuroButton`` at size `.sm` there. Give other words or pictures in the actions `.allowsHitTesting(false)`, or they
+/// keep the tap from the row.
 public struct OuroItem<Media: View, Actions: View>: View {
     let title: String
     let description: String?
@@ -250,8 +252,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
 }
 
 /// Takes a tap on the part of a pressable row its button doesn't cover: the space around the words, the media, a badge.
-/// It lies behind the row's content, so a control in the actions keeps its own tap (a gesture around the row would also
-/// fire on a `Menu`); the media and a badge let the tap through to it. It is hidden from VoiceOver, which presses the
+/// It lies behind the row's content, so an Ouro button or a menu in the actions keeps its own tap (a gesture around the row would also
+/// fire on a `Menu`); the media and a badge let the tap through to it, even a badge that is a button's label. It is hidden from VoiceOver, which presses the
 /// row's one button.
 private struct OuroItemPressArea: View {
     let onPress: () -> Void

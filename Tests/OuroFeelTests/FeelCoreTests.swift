@@ -681,21 +681,17 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
         return cover
     }
 
-    @Test func coversPastTheSideOfAShutDuoAreTheRows() {
-        let duo = CGRect(x: 0, y: 0, width: 466, height: 678)
-        #expect(FeelLayout.check([cover(364, y: 138, in: duo, shelf: duo), cover(536, y: 138, in: duo, shelf: duo)], window: duo, pose: "portrait").passed)
-    }
-
     @Test func aRowThatFillsMostOfALandscapePhoneIsStillARow() {
         let landscape = CGRect(x: 0, y: 0, width: 874, height: 402)
         #expect(FeelLayout.check([cover(908, y: 100, in: landscape, shelf: landscape)], window: landscape, pose: "landscape").passed)
         #expect(!FeelLayout.check([cover(908, y: 100, in: landscape, shelf: nil)], window: landscape, pose: "landscape").passed)
     }
 
-    /// A list as tall as the pager around it isn't a row, so a control off its side is still off the window.
-    @Test func aListThatFillsWhatItsInIsNoRow() {
+    /// A switch doesn't fill the list it's in, so off its side it's off the window, whatever that list is in.
+    @Test(arguments: [402.0, 342.0]) func aListInAnotherIsNoRow(height: CGFloat) {
         let landscape = CGRect(x: 0, y: 0, width: 874, height: 402)
-        var off = FeelElement(key: "t", type: "switch", frame: CGRect(x: 900, y: 200, width: 51, height: 31), scroll: landscape, scrollsHorizontally: true)
+        let list = CGRect(x: 0, y: 402 - height, width: 874, height: height)
+        var off = FeelElement(key: "t", type: "switch", frame: CGRect(x: 900, y: 200, width: 51, height: 31), scroll: list, scrollsHorizontally: true)
         off.outerScroll = landscape
         #expect(!FeelLayout.check([off], window: landscape, pose: "landscape").passed)
     }

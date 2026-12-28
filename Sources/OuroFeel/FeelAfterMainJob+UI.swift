@@ -11,6 +11,8 @@ extension OuroFeel {
         /// No other page was saved since its last step, so the app is still where the job left it.
         var isLatest = false
         var isWatched = false
+        /// How often the test had failed at its last step.
+        var failures = 0
     }
     static var mainJob = MainJob()
     static var lastPageSaved = ""
@@ -28,6 +30,7 @@ extension OuroFeel {
         guard step > 1 else { return Self.mainJob.isLatest = false }
         guard !Self.mainJob.opening.isEmpty else { return gaveUp("no button was seen on the job's first screen to know it by") }
         Self.mainJob.isLatest = true
+        Self.mainJob.failures = Self.currentTest?.testRun?.totalFailureCount ?? 0
         guard !Self.mainJob.isWatched else { return }
         guard let test = Self.currentTest else { return gaveUp("XCTest didn't say which test is running") }
         Self.mainJob.isWatched = true
@@ -41,6 +44,7 @@ extension OuroFeel {
     private func saveAfterTheMainJob() {
         defer { Self.mainJob = MainJob() }
         guard Self.mainJob.isLatest else { return gaveUp("another page was saved since the job's last step") }
+        guard Self.currentTest?.testRun?.totalFailureCount ?? 0 <= Self.mainJob.failures else { return gaveUp("the test failed after the job's last saved step") }
         guard app.state == .runningForeground else { return gaveUp("the app wasn't open when the test ended") }
         XCTContext.runActivity(named: "Ouro Feel: back where the main job starts") { _ in
             // Not getting there is no fault of the app's: the review says the screen wasn't seen again.
@@ -66,43 +70,45 @@ extension OuroFeel {
         }
     }
 
-    /// One step back, the way a person would: the system's Back, a button that says no more than that it closes what is open,
+    /// One step back, the way a person would: the system's Back, a button in a bar or over the first screen that closes what is open,
     /// the tab they're on, or a swipe that puts a sheet away. Never one that could change what the app holds, such as
     /// Cancel on an order or Done beside a task.
     private func goBack(_ turn: Int) {
-        // While the first screen is still behind what's open, a last part of "done" or "close" closes that, whatever its
-        // words: Poopalz's says "Flush".
-        let isCovered = Self.mainJob.opening.contains { app.buttons[$0].firstMatch.exists }
-        for button in openButtons(240) where button.id == "BackButton" || ["back", "close", "done", "dismiss"].contains(button.label.lowercased())
+        // While something covers the first screen, an identifier that ends in "done" or "close" closes that, whatever its words:
+        // Poopalz's says "Flush".
+        let window = windowFrame
+        let isCovered = Self.mainJob.opening.map { app.buttons[$0].firstMatch }.contains { $0.exists && window.contains($0.frame) && !$0.isHittable }
+        for button in openButtons(240) where button.id == "BackButton"
+            || (button.isInBar || isCovered) && ["back", "close", "done", "dismiss"].contains(button.label.lowercased())
             || isCovered && ["close", "done", "dismiss"].contains(button.id.lowercased().split { !$0.isLetter && !$0.isNumber }.last.map(String.init) ?? "") {
             let found = app.buttons[button.name].firstMatch
             if found.exists, found.isHittable { return found.tap() }
         }
         let bar = app.tabBars.firstMatch
         if turn.isMultiple(of: 2), bar.exists, bar.isHittable, let open = selectedTab() { return bar.buttons.element(boundBy: open.index).tap() }
-        let window = app.windows.firstMatch
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
+        point(window.midX, window.minY + window.height * 0.12)
+            .press(forDuration: 0.05, thenDragTo: point(window.midX, window.minY + window.height * 0.9))
     }
 
     /// The first buttons on screen that aren't tabs. A shut Duo's tabs are in a toolbar down its side.
-    private func openButtons(_ most: Int = 6) -> [(name: String, id: String, label: String)] {
-        var found: [(name: String, id: String, label: String)] = []
+    private func openButtons(_ most: Int = 6) -> [(name: String, id: String, label: String, isInBar: Bool)] {
+        var found: [(name: String, id: String, label: String, isInBar: Bool)] = []
         guard let screen = readScreen() else { return [] }
         let window = Self.mainWindow(screen)
         func hasTheOpenTab(_ node: any XCUIElementSnapshot) -> Bool {
             node.elementType == .button && node.isSelected || node.children.contains(where: hasTheOpenTab)
         }
-        func look(_ node: any XCUIElementSnapshot) {
+        func look(_ node: any XCUIElementSnapshot, isInBar: Bool) {
+            let isInBar = isInBar || node.elementType == .navigationBar
             if [.tabBar, .keyboard].contains(node.elementType) || node.elementType == .toolbar && hasTheOpenTab(node) { return }
             // A query by a name of over 128 characters stops the test.
             let name = node.identifier.isEmpty ? node.label : node.identifier
             if node.elementType == .button, window.contains(node.frame), !name.isEmpty, name.count < 128, !found.contains(where: { $0.name == name }) {
-                found.append((name, node.identifier, node.label))
+                found.append((name, node.identifier, node.label, isInBar))
             }
-            node.children.forEach(look)
+            for child in node.children { look(child, isInBar: isInBar) }
         }
-        look(screen)
+        look(screen, isInBar: false)
         return Array(found.prefix(most))
     }
 

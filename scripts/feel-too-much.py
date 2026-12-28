@@ -194,7 +194,7 @@ def fit(trees):
     for tree in trees:
         nodes, whole = parse(tree)
         wide, high = whole[2:]
-        rows = defaultdict(dict)
+        rows, here = defaultdict(dict), {}
         for n in nodes:
             (x, y, w, h), over = n["frame"], n["over"]
             if n["kind"] in SCROLL - {"ScrollView"} and w * 2 > wide and h * 2 > high:
@@ -210,11 +210,14 @@ def fit(trees):
                 rows[n["kind"], round(x), round(w)][round(y)] = n["name"]
             if any(o["name"] or o["kind"] in PRESS for o in within) or n["kind"] == "Image":
                 continue
-            if 0 <= x and x + w <= wide:
+            if 0 <= x and x + w <= wide and w < wide:
                 edges += [x, x + w]
             # The smallest box it shares with others is how the page groups it.
             groups = {id(o) for o in within if o["frame"] and o["frame"][3] * 2 < high}
-            kept.setdefault((n["kind"], n["id"], plain(n["name"])), {"name": n["name"], "kind": n["kind"], "id": n["id"], "frame": n["frame"], "groups": groups})
+            key = n["kind"], n["id"], plain(n["name"])
+            if here.setdefault(key, n["name"]) != n["name"]:
+                key += (n["name"],)  # "Room 1" and "Room 2" are two things
+            kept.setdefault(key, {"name": n["name"], "kind": n["kind"], "id": n["id"], "frame": n["frame"], "groups": groups})
         listed = listed or any(len(set(names.values())) > 3 for names in rows.values())
     # iOS keeps a strip of a shut Duo's screen for the clock and the tabs, so how wide the page is shows in where its things end.
     page = min(edges) + max(edges) if edges else whole[2]
@@ -224,7 +227,9 @@ def fit(trees):
 
 
 JUST_NOW = re.compile(r"\b(?:just now|(?:[1-5]|a|one) min(?:ute)?s? ago)\b", re.I)
-CLOCK = re.compile(r"\b(\d{1,2})[:.](\d\d)(?:\s?([AP])\.?M\b)?", re.I)
+# With a dot it could be a price, unless it says am or pm.
+CLOCK = re.compile(r"\b(\d{1,2})(?::(\d\d)(?:\s?([AP])\.?M\b)?|\.(\d\d)\s?([AP])\.?M\b)", re.I)
+COMMON = set("about after been before from have into just more some than that then there they this what when will with your".split())
 
 
 def same_thing(things, before=None):
@@ -232,11 +237,14 @@ def same_thing(things, before=None):
     a word, or say the same four words in a row. Of what wasn't there `before` the main job, a time and a "just now" are
     both about what was just done."""
     all_of = list(things.values())
-    fresh = [before is not None and key not in before for key in things]
+    said_before = {t["name"] for t in (before or {}).values()}
+    fresh = [before is not None and t["name"] not in said_before for t in all_of]
+    # "3 minutes ago" that now says 4 was there before.
+    came = [before is not None and key not in before for key in things]
     def clock(name):
         return {"".join(filter(None, m.groups())).lower(): m[0] for m in CLOCK.finditer(name)}
     def words(name):
-        return {w for w in re.findall(r"[^\W\d_]+", name.lower()) if len(w) > 3}
+        return {w for w in re.findall(r"[^\W\d_]+", name.lower()) if len(w) > 3} - COMMON
     def runs(name):
         parts = [re.findall(r"[^\W_]+(?:['’][^\W_]+)*", part) for part in re.split(r"[,;:.!?·•—\n]+", name.lower())]
         return {tuple(part[i:i + 4]) for part in parts for i in range(len(part) - 3)}
@@ -250,7 +258,7 @@ def same_thing(things, before=None):
             both = [said for time, said in at.items() if time in too]
             if both and (words(a["name"]) & words(b["name"]) or fresh[i] and fresh[j]):
                 out.append((both[0], a["name"], b["name"]))
-            elif fresh[i] and fresh[j] and (at and JUST_NOW.search(b["name"]) or too and JUST_NOW.search(a["name"])):
+            elif fresh[i] and fresh[j] and (at and came[j] and JUST_NOW.search(b["name"]) or too and came[i] and JUST_NOW.search(a["name"])):
                 out.append(("what was just done", a["name"], b["name"]))
             elif runs(a["name"]) & runs(b["name"]):
                 out.append(("the same thing", a["name"], b["name"]))
@@ -304,25 +312,29 @@ def main_screen(small, before, big=None):
     for page in (opening, AFTER):
         if page not in small:
             if len(main_job(small)) > 1:
-                said.append(f"- **{name} wasn't checked after its main job**, when it can hold the most. Update Ouro UI, or end the test there with `feel.savePage(\"{AFTER}\")`.")
+                said.append(f"- **{name} wasn't checked after its main job.** If its tests failed there, start with that. If not, update Ouro UI, or end the test there with `feel.savePage(\"{AFTER}\")`.")
             continue
         now, was = small[page], before.get(page) or (before.get(first(before)) if page == opening else None)
         if now["past"] < 8:
             fits.append(page)
             continue
-        # A page half a screen too long was built to be: Spoonjoy's Kitchen is three quarters, and Poopalz's crowded wheel
-        # a fifth. One that fitted in the last build wasn't.
-        if now["scrolls"] or now["past"] * 2 > now["high"] and not (was and was["past"] < 8):
-            said.append(f"- {name} {'is made to scroll' if now['scrolls'] else 'runs more than half a screen past the end, as a page made to scroll does'}{'' if page == opening else ' after its main job'}, so it wasn't checked{'' if page == opening else ' then'}.")
+        names = [quote(t["name"]) for t in now["things"].values()]
+        holds = f"  - On it: {', '.join(names[:12])}{f' and {len(names) - 12} more' if len(names) > 12 else ''}."
+        other = big and (big.get(page) or big.get(opening))
+        # More than half a screen too long may be how it was built, as Spoonjoy's Kitchen is, unless something shows it was
+        # meant to fit: it does on a bigger phone, it did when the app opened, or it nearly did in the last build.
+        meant = other and other["past"] < 8 or page == AFTER and small[opening]["past"] < 8 or was and was["past"] * 2 <= was["high"]
+        if not now["scrolls"] and now["past"] * 2 > now["high"] and not meant:
+            said += [f"- {name} runs more than half a screen past the end {when(page)}. That may be how it was built, so it wasn't judged.", holds]
+            continue
+        if now["scrolls"]:
+            said.append(f"- {name} is made to scroll{'' if page == opening else ' after its main job'}, so it wasn't checked{'' if page == opening else ' then'}.")
             if page == opening and small.get(AFTER, now)["past"] >= 8:
                 return said, []
             continue
         last = ("" if was is None else " It fitted in the last build." if was["past"] < 8
                 else " It was like this in the last build too." if now["past"] < was["past"] + 8 else " It's worse than in the last build.")
-        names = [quote(t["name"]) for t in now["things"].values()]
-        lines = [f"- **{name} doesn't fit {phone} {when(page)}.** {cut_off(now['past'], now['high'])} cut off.{last}",
-                 f"  - On it: {', '.join(names[:12])}{f' and {len(names) - 12} more' if len(names) > 12 else ''}."]
-        other = big and (big.get(page) or big.get(opening))
+        lines = [f"- **{name} doesn't fit {phone} {when(page)}.** {cut_off(now['past'], now['high'])} cut off.{last}", holds]
         lines += [f"  - Smaller than {words}: {', '.join(map(quote, smaller))}." for words, smaller in shrunk(
             now["things"], *([("when the app opens", small[opening]["things"], True)] if page == AFTER else []),
             *([("in the last build", was["things"], True)] if was else []), *([("on a bigger phone", other["things"], False)] if other else []))]
@@ -738,7 +750,13 @@ def selftest():
     article = lambda words: fit([look(*(at("StaticText", 100.0 + 220 * n - by, 200.0, " ".join([f"Part {'abcd'[n]}"] * (words // 2))) for n in range(4))) for by in (0, 250.0)])
     assert article(60)["scrolls"] and not article(2)["scrolls"], "one tall letter is no article"
     home = begun | {"past": begun["high"] * 0.6}
-    assert "more than half a screen" in main_screen({"Kitchen": home}, {})[0][0] and "It fitted in the last build." in main_screen({"Kitchen": home}, {"Kitchen": begun})[1][0]
+    said, new = main_screen({"Kitchen": home}, {})
+    assert not new and "more than half a screen past the end when the app opens" in said[0] and "On it" in said[1], said
+    # Something shows each of these was meant to fit, so being much too long is no excuse.
+    nearly = begun | {"past": 100}
+    for was, big in (({"Kitchen": begun}, None), ({"Kitchen": nearly}, None), ({}, {"Kitchen": begun})):
+        assert "doesn't fit" in str(main_screen({"Kitchen": home}, was, big)[1]), (was, big)
+    assert "doesn't fit" in str(main_screen({"Main job 1: The wheel": begun, AFTER: home}, {})[1])
     assert "wasn't checked after its main job" in main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][0] + main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][1]
     assert main_screen({"First run 1: Hello": done}, {}) == ([], []) and AFTER not in grew({AFTER: c, "Me": c}, {"Me": c})
     pair = lambda a, b, depth=8, w=300.0: same_thing(fit([look(*(["        Other, 0x2, {{20.0, 90.0}, {300.0, 100.0}}"] if depth > 8 else []), at("StaticText", 100.0, 30.0, a, depth=depth), at("StaticText", 140.0, 30.0, b, w=w, depth=depth))])["things"])
@@ -747,7 +765,11 @@ def selftest():
     assert not pair("Your pals are here now", "So your pals are here"), "two rows of one list"
     assert not pair("Bread, milk, eggs, tea", "Buy bread, milk, eggs, tea", w=200.0), "a list of things is no sentence"
     assert pair("Standup is at 9:30", "Your standup, 9:30 AM", w=200.0) == [] and pair("Standup is at 9:30", "Your standup, 9:30", w=200.0) == [("9:30", "Standup is at 9:30", "Your standup, 9:30")]
-    assert not pair("Standup is at 9:30", "Ada wrote, 9:30", w=200.0), "a time alone is shared by chance"
+    for a, b in (("Standup is at 9:30", "Ada wrote, 9:30"), ("Lunch with Sam at 12:00", "Call with Ana at 12:00"), ("Latte from Bean, 3.50", "Mocha by Bean, 3.50")):
+        assert not pair(a, b, w=200.0), "a time, a small word or a price is shared by chance"
+    earlier = fit([look(at("Button", 400.0, 30.0, "How was the 07:10 one?", "wheel.howWasIt", 120.0, 200.0))])["things"]
+    assert same_thing(done["things"], earlier)[0][0] == "what was just done", "the question was there, about another"
+    assert len(fit([look(at("Button", 100.0, 40.0, "Room 1", "room"), at("Button", 200.0, 40.0, "Room 2", "room"))])["things"]) == 2
     named = lambda *screens: lambda *_: {"tapped_through": [{"step": s, "what": "w", "why": "All set.", "instead": "On the wheel."} for s in screens]}
     steps = [(page, ["a.png"]) for page in main_job(walk)]
     passed = tapped_through(steps, named(0, 1, 2, "2", 3, 9, None))

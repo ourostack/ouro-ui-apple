@@ -43,7 +43,6 @@ fi
 echo
 if [ -n "$last" ]; then set -- "$before/$artifact/$last"; else set --; fi
 if [ -n "$small" ]; then
-  if [ -e "$small/partial" ]; then echo "**Not every page was saved on a shut iPhone Duo**, so its main screen may not have been seen again after the main job."; echo; fi
   last_whole "$(basename "$small")"
   set -- "$@" --small "$small"
   if [ -n "$last" ]; then set -- "$@" --small-before "$before/$(basename "$small")/$last"; fi

@@ -38,6 +38,7 @@ import Testing
             _ = OuroField("Name\n(full)") { EmptyView() }
             _ = OuroSwitch("…", isOn: .constant(true))
             _ = OuroTextField("Order 3f2504e0-4f89-11d3-9a0c-0305e82c3301", text: .constant(""))
+            _ = OuroOtpField("······", text: .constant(""))
             _ = OuroSelectOption("—", value: 1)
             _ = OuroSelect("", selection: .constant(1), options: [OuroSelectOption("Fan", value: 1)])
             _ = OuroTab("•", value: 1)
@@ -69,7 +70,7 @@ import Testing
             #"ouroSheet's closeLabel "×""#, #"OuroToastAction's label "↩""#, #"ouroToaster's closeLabel "×""#,
             #"OuroSegment's label "·""#, #"OuroSegmentedControl's label """#, #"OuroCheckbox's label "✓""#,
             #"OuroField's label "Name\n(full)""#, #"OuroSwitch's label "…""#,
-            #"OuroTextField's label "Order 3f2504e0-4f89-11d3-9a0c-0305e82c3301""#, #"OuroSelectOption's label "—""#,
+            #"OuroTextField's label "Order 3f2504e0-4f89-11d3-9a0c-0305e82c3301""#, #"OuroOtpField's label "······""#, #"OuroSelectOption's label "—""#,
             #"OuroSelect's label """#, #"OuroTab's label "•""#, #"OuroTabs' label """#, #"OuroSidebarItem's label "→""#,
             #"OuroSidebarSection's label """#, #"OuroSidebar's label """#, #"OuroItem's title "…""#, #"OuroItemGroup's label """#,
             #"OuroConversation's title "🎉""#, #"OuroConversationSection's title """#, #"OuroConversationList's label """#,

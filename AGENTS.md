@@ -28,7 +28,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
 - **A token bump** is its own PR:
   1. Download `OuroTokens.swift` from the new core release (`gh release download vX.Y.Z -R ourostack/ouro-ui-core -p OuroTokens.swift`).
   2. Copy it over the vendored file, set `coreTag` and the file's hash (from the release's `dist-manifest.json`) in `core-provenance.json`.
-  3. Run `swift test` and the gallery captures; name the core tag in the PR title and in the README's "Meets core" line.
+  3. Run `swift test` and the gallery captures; name the core tag in the PR title. Don't type it in anything that describes the package today, where the next bump makes it wrong: point to `core-provenance.json`. `check-provenance.py` fails on "core v1.9.0" in the README, or in a `.md` or `.swift` file under `Sources` or `Examples`. "Before core v1.9.0" and "since core v1.9.0" pass, because they stay true. A dated decision record may name the version it was written against.
 - A token change starts in core (and, while web still owns its CSS, in web first). A missing token is a core PR, never a Swift constant here.
 
 ## Names match web
@@ -39,7 +39,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
 ## Components
 
 - For SwiftUI authoring, follow [the guide](docs/swiftui/README.md) and [agent skill](docs/swiftui/SKILL.md).
-- `Sources/OuroHX/Components/` holds `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet`, the toast and `.ouroImmersiveControls` (which draws no colour of its own: its bars hold the app's glass controls). Each
+- `Sources/OuroHX/Components/` holds `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet`, the toast and `.ouroImmersiveControls` (which draws no colour of its own: its bars hold the app's glass controls). Each
   resolves its colours as a palette value (`OuroButtonPalette` and friends) that raises every label to 5:1, a margin over 4.5 (7:1
   under Increase Contrast) on what is behind it; a new component does the same, and `ContrastTests` covers it in
   every theme.
@@ -188,7 +188,7 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and
     settle time (`feel.film` then `jumps`, `chrome`, `snaps`, `settles`), flicker (`flickers`, and
-    `feel.stillWhileIdle`), the screen shows only the before, the after or a veil (`feel.screenFilm(cover: true)` then
+    `feel.stillWhileIdle`), a movement carries on when interrupted (`feel.keepsMoving`), the screen shows only the before, the after or a veil (`feel.screenFilm(cover: true)` then
     `feel.beforeAfterOrVeil(film)`), and hitches as a measure (`FeelHitches`, `measureHitches`).
 - **Copy-paste:** `let feel = OuroFeel(app); feel.expect(feel.wayBack(from: [.launch]))`. `expect` fails the test;
   `record` reports without failing.

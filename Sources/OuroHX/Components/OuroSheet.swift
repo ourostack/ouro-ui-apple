@@ -81,7 +81,7 @@ public enum OuroSheetMetrics {
         return detents == nil ? min(fitted, room) : room
     }
 
-    /// Whether a sheet `height` points tall lays its content out to both edges. On a shut iPhone Duo iOS keeps a strip
+    /// Whether a sheet `height` points tall gives its content the same margin on both sides. On a shut iPhone Duo iOS keeps a strip
     /// down one side for the clock, all the way down, so a sheet that opens below the clock sits off centre. It does when
     /// the sides differ and nothing in `occlusions` (in the sheet's points) reaches the sheet; not when nobody can say
     /// where the clock is.
@@ -93,15 +93,18 @@ public enum OuroSheetMetrics {
     /// What a sheet's sides are judged from: its height, where its bottom is in the window, whether the clock reaches it, and ``evensSides(_:height:occlusions:)``.
     struct Sides: Equatable, Sendable {
         var height: CGFloat, bottom: CGFloat, clock: Bool, even: Bool
+        var leading: CGFloat, trailing: CGFloat
 
         init(_ insets: EdgeInsets, height: CGFloat, bottom: CGFloat, occlusions: [CGRect]?) {
             self.height = height.rounded()
             self.bottom = bottom.rounded()
+            leading = insets.leading
+            trailing = insets.trailing
             even = OuroSheetMetrics.evensSides(insets, height: height, occlusions: occlusions)
             clock = !even && occlusions != nil && insets.leading != insets.trailing
         }
 
-        /// Whether the sheet lays out to both edges now. iOS tells it about the clock only while the two touch, so a sheet
+        /// Whether the sheet's two sides are the same now. iOS tells it about the clock only while the two touch, so a sheet
         /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched. Sliding
         /// keeps that height and takes the sheet past the bottom of its window. A sheet the keyboard had lifted keeps its
         /// height too, but comes back to rest inside the window, clear of the clock, and is even from then on. `window` is the
@@ -110,6 +113,30 @@ public enum OuroSheetMetrics {
             let leaving = window.map { bottom > $0 + 1 } ?? true
             if clock { besideClock = height } else if !leaving { besideClock = nil }
             return even && besideClock != height
+        }
+
+        /// The margins the sheet keeps itself, or nil to leave them to iOS. A sheet that can be pulled to another height
+        /// (`resizes`) is as wide below the clock as beside it, so its words wrap the same at every height and only slide
+        /// across as the two meet (#648). That holds even when none of its heights reaches the clock: iOS's own heights
+        /// crash when asked how tall they are. Any other sheet below the clock lays out to both edges.
+        func margins(even isEven: Bool, resizes: Bool) -> SideMargins? {
+            guard even || clock else { return nil }
+            guard resizes else { return isEven ? SideMargins(leading: 0, trailing: 0) : nil }
+            let half = (leading + trailing) / 2
+            return isEven ? SideMargins(leading: half, trailing: half) : SideMargins(leading: leading, trailing: trailing)
+        }
+    }
+
+    /// What a sheet keeps clear at its sides, in points.
+    struct SideMargins: Equatable, Sendable {
+        var leading: CGFloat, trailing: CGFloat
+        var total: CGFloat { leading + trailing }
+
+        /// Only a slide is animated: as wide before as after, so nothing wraps again on the way. None under Reduce Motion,
+        /// where the kit's animation is a fade, which would still draw the move.
+        static func animation(from old: SideMargins?, to new: SideMargins?, reduceMotion: Bool) -> Animation? {
+            guard let old, old.total == new?.total, !reduceMotion else { return nil }
+            return OuroMotion.animation(.layout, reduceMotion: false)
         }
     }
 

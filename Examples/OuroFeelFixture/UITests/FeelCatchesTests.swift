@@ -73,6 +73,8 @@ final class FeelCatchesTests: XCTestCase {
         feel.expect(feel.keepsMoving("interruption.panel", whenPressing: "Panel") { app.buttons["Panel"].tap() })
         // Nothing to press is never a pass.
         XCTAssertFalse(feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }.passed)
+        // On its way out there's nothing to press, so it's the way back that is followed and pressed.
+        feel.expect(feel.keepsMoving("interruption.drawer", whenPressing: "Shut") { for _ in 0..<2 { app.buttons["Drawer"].tap() } })
     }
 
     /// A push filmed in the app, frame by frame: the fixed build's page slides in and settles; the bug build's page

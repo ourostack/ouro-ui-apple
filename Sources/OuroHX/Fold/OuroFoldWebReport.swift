@@ -94,6 +94,11 @@ final class OuroFoldWebReporter {
                 if let webView { OuroFoldWebReporter.shared.pageMoved(in: webView) }
             }
         })
+        if #available(iOS 26.0, *) {
+            fold.observations.append(webView.observe(\.obscuredContentInsets) { webView, _ in
+                MainActor.assumeIsolated { OuroFoldWebReporter.shared.send(to: webView) }
+            })
+        }
         #endif
         watched.setObject(fold, forKey: webView)
         return fold
@@ -104,10 +109,12 @@ final class OuroFoldWebReporter {
         if watched.object(forKey: webView)?.origin != Self.origin(of: webView) { send(to: webView) }
     }
 
-    /// WebKit starts the page below the safe area unless the page says `viewport-fit=cover`.
+    /// WebKit starts the page below the safe area unless the page says `viewport-fit=cover`, or, once the app sets
+    /// `obscuredContentInsets`, at those and nowhere else.
     private static func origin(of webView: WKWebView) -> CGPoint {
         #if os(iOS)
-        let inset = webView.scrollView.adjustedContentInset
+        var inset = webView.scrollView.adjustedContentInset
+        if #available(iOS 26.0, *), webView.obscuredContentInsets != .zero { inset = webView.obscuredContentInsets }
         return CGPoint(x: inset.left, y: inset.top)
         #else
         return .zero
@@ -159,6 +166,10 @@ extension View {
     ///
     /// The page needs `<meta name="viewport" content="width=device-width">`. Without it WebKit lays the page out wider
     /// than the screen and shrinks it, and the fold is told in the wrong place.
+    ///
+    /// To keep the page clear of a bar that floats over it, set the web view's `obscuredContentInsets`, not its scroll
+    /// view's `contentInset`. WebKit doesn't start the page at a `contentInset`, so with one the fold can be told in the
+    /// wrong place.
     ///
     /// Put it on the view that shows the web view, before `.ignoresSafeArea()`, so both measure from the same corner:
     ///

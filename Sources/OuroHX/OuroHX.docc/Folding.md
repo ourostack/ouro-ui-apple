@@ -35,7 +35,9 @@ PageView(webView: webView)
 The page gets the hinge and the regions, in its own coordinates, on `window.ouroFoldInput` and in an `ouro-fold-input`
 event: as each page opens or comes back, and again when the phone folds, bends or turns or the web view's `pageZoom`
 changes. The page needs `<meta name="viewport" content="width=device-width">`; without it WebKit shrinks the page to
-fit, and the fold is told in the wrong place.
+fit, and the fold is told in the wrong place. To keep the page clear of a bar that floats over it, set the web view's
+`obscuredContentInsets`, not its scroll view's `contentInset`: WebKit doesn't start the page at a `contentInset`, so with
+one the fold can be told in the wrong place.
 
 ## State across the fold
 

@@ -9,7 +9,8 @@ extension OuroFeel {
     ///
     /// The app records the film itself, so it needs the recorder, as ``recordedFilm(_:copies:timeout:during:)`` does; without
     /// it, or on a device, the result says it could not check. Give `seconds` enough for what the tap starts to finish; a film
-    /// ends at 20 s. Name in `ignoring:` what is meant to bounce.
+    /// ends at 20 s. Name in `ignoring:` what is meant to bounce, and the buttons of a tab bar
+    /// you drew yourself.
     public func nothingJumpsAndComesBack(for seconds: TimeInterval = 3, ignoring: [String] = [], during action: () -> Void) -> FeelResult {
         let bar = app.tabBars.firstMatch
         let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []

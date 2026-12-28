@@ -1071,7 +1071,8 @@ injected; without it, or on a device, the result says "could not check". It says
 put in for good), one thing moving alone (the button you pressed), a move only sideways, or a name shown in two places at once.
 Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
 under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
-rides the keyboard.
+rides the keyboard. Name the buttons of a tab bar you drew yourself there too: they stay put when a page is replaced, and the
+check knows only the system's tab bar.
 
 From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
 ([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).

@@ -8,9 +8,9 @@ import CoreGraphics
 extension FeelFilm {
     /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
     /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
-    /// more higher or lower in between. Fewer than two could be the thing you pressed; at different distances, or narrower
-    /// or wider, something swelled, as a card does under a finger. `tabs` are the names in the tab bar, which stay put when
-    /// a tap opens another page, so they don't show that the page is still there.
+    /// more higher or lower in between. Fewer than two could be the thing you pressed; at different distances, or all
+    /// scaled, something swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
+    /// stay put when a tap opens another page, so neither they nor what `ignoring` names show that the page is still there.
     public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = [], tabs: [String] = []) -> FeelResult {
         let check = FeelCheck.nothingJumpsAndComesBack.name
         func judged(_ findings: [FeelFinding], still: Int = 0) -> FeelResult {
@@ -34,7 +34,8 @@ extension FeelFilm {
             home[one.key] = start.frame
         }
         // Most of the page has to be there still, whatever its tabs do.
-        let page = first.filter { one in !tabs.contains(one.key) && !one.value.contains { tabs.contains($0.label) } }
+        let apart = Set(tabs + ignoring)
+        let page = first.filter { one in !apart.contains(one.key) && !one.value.contains { apart.contains($0.label) } }
         let kept = page.keys.count(where: { last[$0] != nil })
         guard Self.apart(home.filter { page[$0.key] != nil }.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 >= page.count else {
             return judged([.couldNotCheck("too little of the page was in the same place before and after; "
@@ -43,18 +44,25 @@ extension FeelFilm {
 
         /// The biggest group of separate things that is out of place by the same distance in this frame.
         func moved(_ look: [String: [FeelSeen]]) -> (by: Double, names: [String]) {
-            let out = home.compactMap { key, rest -> (by: Double, top: Double, bottom: Double, across: Double, seen: FeelSeen)? in
-                // SwiftUI stretches a thing's frame while it animates, from where it's drawn to where it's going: taller
+            let out = home.compactMap { key, rest -> (by: Double, edges: [Double], scaled: Bool, seen: FeelSeen)? in
+                // SwiftUI stretches a thing's frame while it animates, from where it's drawn to where it's going: bigger
                 // passes, and how far it has moved is the edge that moved less. One still edge is a thing that only grew.
-                guard let now = look[key]?.first, abs(now.frame.width - rest.width) <= 0.5, now.frame.height - rest.height >= -0.5 else { return nil }
+                guard let now = look[key]?.first else { return nil }
+                let wider = Double(now.frame.width - rest.width), taller = Double(now.frame.height - rest.height)
+                guard wider >= -0.5, taller >= -0.5 else { return nil }
                 let top = Double(now.frame.minY - rest.minY), bottom = Double(now.frame.maxY - rest.maxY)
                 let by = abs(top) < abs(bottom) ? top : bottom
-                return top * bottom > 0 && abs(by) >= limit ? (by, top, bottom, Double(now.frame.midX - rest.midX), now) : nil
+                guard top * bottom > 0, abs(by) >= limit else { return nil }
+                // A press scales a card and what's on it: width and height by the same ratio.
+                let width = Double(rest.width), height = Double(rest.height)
+                let scaled = abs(wider) > 0.1 && abs(wider * height - taller * width) <= 0.1 * max(width, height)
+                return (by, [top, bottom, Double(now.frame.minX - rest.minX), Double(now.frame.maxX - rest.maxX)], scaled, now)
             }.sorted { ($0.by, $0.seen.key) < ($1.by, $1.seen.key) }
-            // A row wider than the rest can push things sideways too, all by the same distance.
+            // A push moves everything by the same distance, sideways too when the row is wider than the rest, to the half point a
+            // pixel is at most. What's on a card that scales moves by more the farther it is from the middle.
             // The button you pressed can be out of place too, beside its own words, so a group of one thing never hides another.
-            let groups = out.map { one in out.filter { $0.by >= one.by && abs($0.top - one.top) <= 1 && abs($0.bottom - one.bottom) <= 1 && abs($0.across - one.across) <= 1 } }
-                .filter { group in Self.apart(group.map { FeelSeen(key: $0.seen.key, frame: home[$0.seen.key] ?? .zero) }) }
+            let groups = out.map { one in out.filter { $0.by >= one.by && zip($0.edges, one.edges).allSatisfy { abs($0 - $1) <= 0.51 } } }
+                .filter { group in !group.allSatisfy(\.scaled) && Self.apart(group.map { FeelSeen(key: $0.seen.key, frame: home[$0.seen.key] ?? .zero) }) }
             guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
             return (most[0].by, Self.names(most.map(\.seen)))
         }

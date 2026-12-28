@@ -92,6 +92,34 @@ import Testing
         #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 12 pt") == true, "\(result.text)")
     }
 
+    /// The same, 30 points down and 30 left: the frame is stretched both ways.
+    @Test func aSidewaysJumpThatNeverComesToRestFails() {
+        let stretched = [("To all", 412.0), ("Edit", 472)].map { FeelSeen(key: $0, label: $0, frame: CGRect(x: 20, y: $1, width: 318, height: 58)) }
+        let result = film(seen(["Pick one": 100, "Send": 300]) + stretched).nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 12 pt") == true, "\(result.text)")
+    }
+
+    /// Small neighbours on a pressed card move almost alike. On the way there each frame also reaches from where it's drawn to
+    /// where it's going.
+    @Test(arguments: [0.96, 0.97, 1.03, 1.05]) func smallThingsOnACardThatScalesPass(scale: Double) {
+        let card = CGPoint(x: 200, y: 350)
+        let things = [("Like", CGRect(x: 52, y: 492, width: 16, height: 16)), ("Comment", CGRect(x: 82, y: 492, width: 16, height: 16)),
+                      ("12 likes", CGRect(x: 170, y: 513, width: 60, height: 14)), ("Today", CGRect(x: 175, y: 533, width: 50, height: 14))]
+        func on(_ scale: Double) -> [CGRect] {
+            things.map { CGRect(x: card.x + ($0.1.minX - card.x) * scale, y: card.y + ($0.1.minY - card.y) * scale,
+                                width: $0.1.width * scale, height: $0.1.height * scale) }
+        }
+        for step in 1...50 {
+            let drawn = zip(on(1 + (scale - 1) * Double(step) / 50), on(scale)).map { $0.union($1) }
+            var pressed = film(seen(page))
+            for i in pressed.frames.indices {
+                pressed.frames[i].seen += zip(things, (18..<30).contains(i) ? drawn : on(1)).map { FeelSeen(key: $0.0, label: $0.0, frame: $1) }
+            }
+            let result = pressed.nothingJumpsAndComesBack()
+            #expect(result.passed, "\(step * 2)% of the way: \(result.text)")
+        }
+    }
+
     @Test func thingsThatOnlyGrowPass() {
         #expect(film(seen(["Pick one": 100, "Send": 300]) + seen(["To all": 400, "Edit": 460], height: 58)).nothingJumpsAndComesBack().passed)
     }

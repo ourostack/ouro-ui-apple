@@ -2,9 +2,9 @@ import OuroFeel
 import OuroHXTesting
 import XCTest
 
-/// `feel.tap` on the More menu iOS puts in a crowded bar, on an iPhone Duo folded shut (CI's Duo job). While a bar's menu is
-/// open on iOS 27, XCTest waits 60 seconds for animations that never end, after the tap that opens it and again after the
-/// one that picks from it (#640).
+/// `feel.tap` on the More menu iOS puts in a crowded bar, on an iPhone Duo folded shut (CI's Duo job). On iOS 27, on
+/// a screen with tabs, XCTest waits 60 seconds for animations that never end, after the tap that opens such a menu and again
+/// after the one that picks from it (#640).
 @MainActor
 final class FeelMenuTests: XCTestCase {
     func testTheMoreMenuOpensAndPicksWithoutTheLongWait() throws {

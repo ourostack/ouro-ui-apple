@@ -812,7 +812,7 @@ Content in a scroll view may pass under a bar that runs across the window or acr
 or more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out
 the other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's
 height clear and the page can bring out what its bar hides. No frame says how far a page goes, so on iPhone and iPad the
-check pulls the page a little, looks, and puts it back. A page that fits, a pager, a shelf that scrolls sideways and a page
+check pulls the page a little, looks, and puts it back, or fails as "could not check". A page that fits, a pager, a shelf that scrolls sideways and a page
 already at its end leave the row where it was, and it fails. Floating
 controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
 keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the

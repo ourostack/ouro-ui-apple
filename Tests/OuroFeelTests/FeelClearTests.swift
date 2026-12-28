@@ -262,7 +262,7 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         // The page is pulled to see: 48 pt up for this row, and what was hidden must come out.
         let up = row("Up", x: 520, y: 200, width: 300, scroll: right), studio = row("Studio", x: 520, y: 604, width: 300, scroll: right)
         let under = FeelClear.underPageBars([up, studio], chrome: both, window: open)
-        #expect(under.count == 1 && under[1]?.area == studio.frame && under[1]?.move == 600 - studio.frame.maxY)
+        #expect(under == [FeelClear.Hidden(item: 1, area: studio.frame, move: 600 - studio.frame.maxY)])
         #expect(FeelClear.underPageBars([row("fixed", x: 520, y: 604, width: 300, scroll: nil)], chrome: both, window: open).isEmpty)
         func comesOut(_ move: CGFloat) -> Bool { FeelClear.isClear(studio.frame, movedBy: move, in: right, chrome: both, window: open) }
         #expect(comesOut(-90))
@@ -271,7 +271,24 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         // A paragraph taller than the room between two bars comes out line by line, so only its hidden end is judged.
         let title = FeelChrome(kind: .floating, key: "Title", frame: CGRect(x: 494, y: 0, width: 422, height: 52))
         let long = FeelElement(key: "long", type: "text", frame: CGRect(x: 520, y: 80, width: 300, height: 560), scroll: right)
-        #expect(FeelClear.underPageBars([long], chrome: both + [title], window: open)[0]?.area == CGRect(x: 520, y: 600, width: 300, height: 40))
+        #expect(FeelClear.underPageBars([long], chrome: both + [title], window: open).map(\.area) == [CGRect(x: 520, y: 600, width: 300, height: 40)])
+        // Under both bars, each hides its own part, and one coming out says nothing for the other.
+        let both20 = FeelElement(key: "longer", type: "text", frame: CGRect(x: 520, y: 20, width: 300, height: 620), scroll: right)
+        #expect(Set(FeelClear.underPageBars([both20], chrome: both + [title], window: open).map(\.move)) == [-40, 32])
+    }
+
+    /// How far a page went is what most rows agree on, however many rows look alike.
+    @Test func aPageIsFoundAgainByTheRowsThereIsOneOf() {
+        let list = CGRect(x: 478, y: 0, width: 454, height: 678), grown = CGRect(x: 478, y: 0, width: 454, height: 900)
+        let chips = CGRect(x: 478, y: 0, width: 454, height: 44)
+        func row(_ key: String, _ y: CGFloat, _ scroll: CGRect) -> FeelElement { FeelElement(key: key, type: "text", frame: CGRect(x: 490, y: y, width: 200, height: 20), scroll: scroll) }
+        let before = [row("header", 0, list), row("Offline", 60, list), row("Ada", 200, list), row("Online", 200, list), row("Birch", 244, list), row("Online", 244, list)]
+        // 88 pt up: the first "Offline" left at the top and another came at the bottom.
+        let after = [row("header", 0, list), row("Ada", 112, list), row("Online", 112, list), row("Birch", 156, list), row("Online", 156, list), row("Offline", 560, list)]
+        #expect(FeelClear.moved(from: before, to: after, up: true) == -88)
+        #expect(FeelClear.moved(from: before, to: before, up: true) == 0)
+        #expect(FeelClear.moved(from: before, to: [row("Online", 9, list)], up: true) == nil)
+        #expect(FeelClear.page(of: before, in: [row("All", 10, chips), row("Ada", 112, grown), row("Birch", 156, grown)]) == grown)
     }
 
     /// A page that doesn't scroll would take a drag that starts and ends on one button as a press.
@@ -279,8 +296,12 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let page = CGRect(x: 478, y: 0, width: 454, height: 678), card = CGRect(x: 478, y: 230, width: 454, height: 200)
         let bar = CGRect(x: 478, y: 600, width: 454, height: 78)
         let start = FeelClear.dragStart(in: page, x: 490, by: -88, controls: [card], chrome: [bar])
-        #expect(start.map { !(card.contains(CGPoint(x: 490, y: $0)) && card.contains(CGPoint(x: 490, y: $0 - 88))) && $0 < 600 } == true)
+        #expect(start.map { !card.contains(CGPoint(x: 490, y: $0)) && $0 < 600 } == true)
         #expect(FeelClear.dragStart(in: page, x: 490, by: -88, controls: [page], chrome: []) == nil)
+        // Rows with no gap between them: it ends well past the one it starts on.
+        let rows = (0..<15).map { CGRect(x: 478, y: CGFloat($0) * 44, width: 454, height: 44) }
+        let onARow = FeelClear.dragStart(in: page, x: 490, by: -90, controls: rows, chrome: [])
+        #expect(onARow.map { y in rows.allSatisfy { !$0.contains(CGPoint(x: 490, y: y)) || y - 90 <= $0.minY - FeelClear.pressReach } } == true)
     }
 
     /// The clock of an iPhone Duo open and held wide, which SpringBoard gives as if the screen were upright, and the row

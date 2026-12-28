@@ -15,7 +15,7 @@
 #   only when the app did answer and a slow Mac took over a minute to finish it. An app that hangs for 30 s fails with
 #   "process main thread busy" instead, which always exits 1 (#393). Ouro Feel says the same of a screen it couldn't read,
 #   when it found no fault of the app's (`FeelScreenRead`, #549).
-# - a tap the simulator lost (#532), read from the phone's log in the bundle by `lost_taps` below. Every test that
+# - a tap the simulator lost (#532), read from the phone's log by `lost_taps` below. Every test that
 #   failed for anything else must have lost one of its own taps.
 # None of these earns another go for a test in which the app's own code kept its main thread busy through two looks at it
 # (`froze` in scripts/ci-stalls.py, #477): the same freeze can pass on a second go, only slower. That is said on stderr. One look, a
@@ -32,22 +32,37 @@ aftermath=': error: -\[[^]]+\] : Invalid usage accessing unfinished future resul
 # - cancelled: a finger went down and never came up, and its touch screen was taken away with it still touching;
 # - never landed: a touch screen came and went with no finger on it. Typing looks the same, so the test's steps are matched to
 #   the touch screens in order, and only when there are as many of one as of the other: the two clocks can be 0.2 s apart.
-# A bundle with no readable phone log names no test, so the failure stays the app's.
+# The log is read from the phone itself while it's on: the bundle keeps only its last three minutes, and on an iPhone Duo they began
+# after the test's last tap. With the phone off, the bundle's is read. No readable log names no test, so the failure stays the app's.
 lost_taps() {
   python3 -I - "$1" <<'PY'
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 TOUCHES = ("Tap", "Double", "Two", "Press", "Swipe", "Drag", "Long")
 
 
-def tool(*args):
-    return subprocess.run(args, capture_output=True, text=True, timeout=900, check=True).stdout
+TOUCH_LINES = ("--style", "compact", "--predicate", 'process == "backboardd" AND category == "TouchEvents"')
+
+
+# A caller whose step is about to end says how long is left for this.
+ENDS = time.monotonic() + min(150, float(os.environ.get("OURO_TAPS_SECONDS") or 150))
+
+
+def tool(*args, limit=150):
+    left = max(1, min(limit, ENDS - time.monotonic()))
+    return subprocess.run(args, capture_output=True, text=True, timeout=left, check=True).stdout
+
+
+def unread(whose, why):
+    print(f"ci-ui-infra: {whose} can't be read: {(getattr(why, 'stderr', None) or type(why).__name__).strip()[-300:]}", file=sys.stderr)
 
 
 def results(bundle, *what):
@@ -74,20 +89,26 @@ def times(activities):
 
 
 def fingers(log):
-    """Every pretend touch screen in the phone's log: when it came, and whether its finger landed and was cancelled."""
-    screens = {}
+    """Every pretend touch screen in the phone's log: when it came, and whether its finger landed and was cancelled.
+
+    An iPhone Duo's own screens come again each time its hinge moves, with no finger. iOS 26 calls a test's touch screens
+    "builtin" too, so the phone's own are known by their name.
+    """
+    screens, own = {}, set()
     for line in log.splitlines():
         when = re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+", line)
         sender = re.search(r"sender(?:ID:)? ?(?:0x)?([0-9A-Fa-f]{8,})", line)
         if sender and when:
             began = datetime.datetime.strptime(when[0], "%Y-%m-%d %H:%M:%S.%f").replace(tzinfo=datetime.timezone.utc)
             screen = screens.setdefault(sender[1].upper(), {"at": began.timestamp(), "landed": False, "cancelled": False})
+            if "name: CoreDevice touchscreen" in line:
+                own.add(sender[1].upper())
             if "did disappear" in line and re.search(r"contacts: \[pathIndex.*touching", line):
                 screen["cancelled"] = True
         elif screens and "presence: touching" in line:
             # The line names no touch screen. A test has one finger down at a time, so it's the newest one's.
             screens[next(reversed(screens))]["landed"] = True
-    return list(screens.values())
+    return [screen for sender, screen in screens.items() if sender not in own]
 
 
 def lost(began, ended, steps, screens):
@@ -97,20 +118,47 @@ def lost(began, ended, steps, screens):
     return len(steps) == len(mine) and any(step.startswith(TOUCHES) and not screen["landed"] for step, screen in zip(steps, mine))
 
 
-def main(bundle):
-    failed = {f["testIdentifierString"] for f in results(bundle, "summary").get("testFailures", [])}
+def on_phones(udids, began):
+    """The touch screens in the log of each phone itself, which goes back to `began`; none from a phone that is off."""
+    screens = []
+    for udid in udids:
+        try:
+            screens += fingers(tool("env", "SIMCTL_CHILD_TZ=UTC", "xcrun", "simctl", "spawn", udid, "log", "show", "--start", f"@{int(began)}",
+                                    *TOUCH_LINES, limit=60))
+        except (OSError, subprocess.SubprocessError) as why:
+            unread(f"the log of {udid}", why)
+    return screens
+
+
+def in_bundle(bundle):
+    """The touch screens in the last three minutes of the phone's log, which is all Xcode keeps in a result."""
+    screens = []
     with tempfile.TemporaryDirectory() as folder:
         tool("xcrun", "xcresulttool", "export", "diagnostics", "--path", bundle, "--output-path", folder)
-        screens = []
         for archive in Path(folder).rglob("*.logarchive"):
-            screens += fingers(tool("env", "TZ=UTC", "log", "show", "--archive", str(archive), "--style", "compact", "--predicate",
-                                    'process == "backboardd" AND category == "TouchEvents"'))
-    for test in sorted(failed):
-        if any(lost(*go, screens) for go in times(results(bundle, "activities", "--test-id", test))):
+            screens += fingers(tool("env", "TZ=UTC", "log", "show", "--archive", str(archive), *TOUCH_LINES))
+    return screens
+
+
+def main(bundle):
+    summary = results(bundle, "summary")
+    failed = {f["testIdentifierString"] for f in summary.get("testFailures", [])}
+    goes = {test: list(times(results(bundle, "activities", "--test-id", test))) for test in sorted(failed)}
+    began = min((go[0] for each in goes.values() for go in each), default=None)
+    if began is None:
+        return
+    udids = {d.get("device", {}).get("deviceId") for d in summary.get("devicesAndConfigurations", [])} - {None}
+    screens = on_phones(sorted(udids), began) or in_bundle(bundle)
+    for test, each in goes.items():
+        if any(lost(*go, screens) for go in each):
             print(test.removesuffix("()"))
 
 
-main(sys.argv[1])
+try:
+    main(sys.argv[1])
+except (OSError, subprocess.SubprocessError) as why:
+    unread("the result bundle", why)
+    sys.exit(1)
 PY
 }
 # Ends with 1, saying why, when a test failed because the app froze itself.
@@ -130,7 +178,7 @@ others="$(awk '
   }' "$log" | grep -vE "$runner|$unanswered|$aftermath")"
 if [ -n "$others" ]; then
   [ -d "$bundle" ] || exit 1
-  taps="$(lost_taps "$bundle" 2>/dev/null)" && [ -n "$taps" ] || exit 1
+  taps="$(lost_taps "$bundle")" && [ -n "$taps" ] || exit 1
   # `-[Target.Class test]` in xcodebuild's own words, `-[Class/test()]` in the results'.
   echo "$others" | sed -E 's/.*: error: -\[([^].]+\.)?([^] ./]+)[ /]([^]()]+)(\(\))?\].*/\2\/\3/' | sort -u |
     while IFS= read -r test; do echo "$taps" | grep -qxF "$test" || exit 1; done || exit 1

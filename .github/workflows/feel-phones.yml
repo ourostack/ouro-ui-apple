@@ -241,7 +241,11 @@ jobs:
           # A failed check's measurements are on the lines after its error, each starting "  - " (#542).
           said() { grep -E "error:|^  - |Test Case .* (passed|failed|skipped)|Executed [0-9]+ tests" "$out/test.log" | tail -200 || true; }
           ran() { grep -qE "Executed [1-9][0-9]* tests?" "$out/test.log"; }
-          infra() { sh tooling/scripts/ci-ui-infra.sh "$out/test.log" "$out/feel.xcresult"; }
+          # The step ends 180 s after `left` runs out, and the look for a freeze may take 90 of them, so finding a lost tap gets what is before that.
+          infra() {
+            local taps="$(($(left) + 60))"
+            OURO_TAPS_SECONDS="$((taps > 10 ? taps : 10))" sh tooling/scripts/ci-ui-infra.sh "$out/test.log" "$out/feel.xcresult"
+          }
           # What stalled goes on the app's issue even when a later go passes (#558): the `stalls` job below.
           stalled() {
             mkdir -p "$RUNNER_TEMP/stalls"

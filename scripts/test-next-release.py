@@ -91,6 +91,13 @@ class Release(unittest.TestCase):
         self.commit("b", "Sources/b.swift", hours_ago=2)
         self.assertEqual(self.decide()["overdue"], 0)
 
+    def test_waiting_work_is_told_apart_from_nothing_to_release(self):
+        self.commit("a", "Tests/a.swift")
+        self.assertEqual(self.decide()["waiting"], "")
+        failed = self.commit("b", "Sources/b.swift")
+        self.assertIn("no commit with it has passed CI", self.decide()["waiting"])
+        self.assertIn("the claims failed", tool.decide("v1.21.1", "main", {failed}, time.time(), [], lambda sha: 2)["waiting"])
+
     def test_the_version_follows_what_changed(self):
         fixed = "-    let a = 1\n+    let a = 2\n+    /// A public thing to know\n+public import SwiftUI"
         self.assertEqual(tool.next_version("v1.21.1", ["Fix a"], fixed), "1.21.2")

@@ -44,7 +44,7 @@ on:
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
       app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose ouro-devicehub and simulator script run.", type: string, default: "main" }
-      xcode: { description: "Xcode version (major.minor). The iPhone Duo and the hinge APIs come with 27.1.", type: string, default: "27.1" }
+      xcode: { description: "Xcode version (major.minor). The iPhone Duo and the hinge APIs come with 27.1. If the runner image has no Duo simulator as new as this Xcode, put `xcodebuild -downloadPlatform iOS | tail -2` first in prepare, which downloads the iOS that matches it (this gave an iOS 27.3 Duo with Xcode 27.3).", type: string, default: "27.1" }
       timeout-minutes: { description: "The whole job's limit.", type: number, default: 60 }
       report-only: { description: "True for a probe: a failure is reported in the job and its summary, and the run still ends green.", type: boolean, default: false }
 

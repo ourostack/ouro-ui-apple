@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.22.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.23.0")
 ```
 
 ```swift
@@ -46,6 +46,10 @@ screen, in every device posture the app supports (on an iPhone Duo: closed, open
 an iPad: portrait and landscape), with every check below that fits the screen. On each screen the walk stops on, one
 call runs every check that needs only a look at it: `feel.expect(feel.look())`. A reader also runs its place checks in
 each reading mode (paged and scrolling).
+
+Linking `OuroFeel` also makes every `app.launch()` leave out Xcode's copy of the app's log, which can hold up the app's
+main thread on a busy Mac. An app first started by `activate()` or `open(_:)` still has it. The app's `print` lines and
+crash reports are untouched. A test that wants the copy sets `OS_ACTIVITY_DT_MODE` itself.
 
 When a person reports jank, the first job is the missing check: write the Feel check (or the step) that would have
 caught it, see it fail on the bug, then fix the app and see it pass. If no check here covers it, add one (below, Add a
@@ -208,6 +212,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | the keyboard has a way down | Once the keyboard is up, a button you can see or a drag down what you are reading puts it away. | `feel.keyboardHasAWayDown(in:)` |
 | nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
 | a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
+| a page stays until you close it | Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it. | `feel.staysOpen(afterPicking:with:for:)` |
 
 ### The way back
 
@@ -442,6 +447,24 @@ yet." The rule for every platform is core's
 [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
 `unasked` page opens each kind by itself (`testNothingOpensUnasked`).
 
+### A page stays until you close it
+
+Proves: three seconds after you pick an answer, the rest of that page is still there.
+
+```swift
+app.buttons["How was it?"].tap()
+feel.expect(feel.staysOpen(afterPicking: app.buttons["Smooth"], with: app.buttons["Done"]))
+```
+
+`with:` names something else on the page that the answer doesn't scroll away or replace. Use it on every page that asks more
+than one thing. A menu with one choice and nothing else may close once the choice is made, so don't use it there. It can't
+see a page that waits longer than `for:` before it closes.
+
+From Poopalz, 2026-12-26 (Ari): "clicked my thing on the scale and whole thing got dismissed!" The page closed itself 0.7 s
+after one answer, with the other questions still on it. The rule for every platform is `OA-05` in core's
+[things open and close when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The
+fixture's `stays` page closes itself in its bug build (`testAPageStaysOpen`).
+
 ### A sheet shows a way out
 
 Proves: with a sheet open, its grabber or a button that says Close, Cancel, Done or the like is on screen. A pull down that
@@ -558,6 +581,7 @@ covered or crowded out by chrome.
 | words are for people | No screen shows what the program calls something: an error reads as what went wrong and what to do, never CancellationError or Error Domain. | `feel.wordsAreForPeople(on:ignoring:)` |
 | content keeps clear of the chrome | No words and no control sit under the clock, a Mac window's close button, a rail of tabs or a floating button, on any screen shape; the check finds the chrome itself. | `feel.clearOfChrome(on:ignoring:poses:)` |
 | words are whole | No text on screen is cut short with an ellipsis its own words don't have. | `feel.wordsAreWhole(on:ignoring:poses:)` |
+| a page opens on whole lines | A page that all but fits above a button that stays put never opens with its last line sliced through its letters. | `feel.opensOnWholeLines(on:)` |
 | rows keep one rhythm | From one row's words to the next is the same distance all the way down a list, whether they wrap or not. | `feel.rowsKeepRhythm(prefix:)` |
 | what you send shows | Words you just sent or saved are drawn on screen within a second, top to bottom, not only given room. | `feel.sentWordsShow(_:within:)` |
 | no loose letters in a bar | Words that scroll behind a floating bar never show in bits between its pieces. | `feel.noLooseLetters(between:)` |
@@ -760,16 +784,19 @@ build (`testWordsKeepAMarginFromTheSides`).
 ### Words are for people
 
 Proves: no text on screen is a value the program meant for itself: an error by its own name (`CancellationError`,
-`TypeError: …`), a bridged error's domain and code, an optional printed whole, or an object's address. A sentence that
-names an error passes. Run it where the app can fail, such as with the network off or on a canceled load, and name in
-`ignoring:` text people wrote themselves.
+`TypeError: …`), a bridged error's domain and code, an optional printed whole, an object's address, or a placeholder
+nothing filled in (`%@`, unless a digit comes right before it). A sentence that names an error passes. A link in a line
+of text is read for its address too: `Text("[Privacy](\(url))")` never fills the address in, so a tap does nothing. Feel
+doesn't tap the link, so one that is dead for another reason still passes. Run it where the app can fail, such as with
+the network off or on a canceled load, and name in `ignoring:` text people wrote themselves.
 
 ```swift
 feel.expect(feel.wordsAreForPeople())
 ```
 
 A miss Ari spotted by eye: a screen that said `CancellationError`. Ouro check's `leaked-value` holds web pages to the
-same. The fixture's `words` page shows the error's name in its bug build (`testWordsAreForPeople`).
+same. The fixture's `words` page shows the error's name in its bug build (`testWordsAreForPeople`), and
+its `links` page has the link that did nothing on Poopalz's sign-in screen (`testALinkThatGoesNowhereIsNamed`, #525).
 
 ### Content keeps clear of the chrome
 
@@ -821,6 +848,8 @@ feel.expect(feel.wordsAreWhole())
 ```
 
 From the same report. The fixture's `whole` page holds a long name to one line in its bug build (`testWordsAreWhole`).
+When three or more pieces of text are on screen and none can be read off the picture, the check says "could not check": the
+app may never have been drawn ([#530](https://github.com/ourostack/ouro-ui-apple/issues/530)).
 
 ### Rows keep one rhythm
 
@@ -886,6 +915,35 @@ of it and is not judged, nor is one with no control that runs from side to side,
 
 From Poopalz, 2026-12-25 ([#498](https://github.com/ourostack/ouro-ui-apple/issues/498)). The fixture's `sides` page keeps
 the strip empty in its bug build (`testASheetSitsEven`).
+
+### A page opens on whole lines
+
+Proves: when a page is a line too long for the room above a button that stays put, that last line is not cut through its
+letters as the page opens. `feel.look()` runs it on iOS, so a walk that looks at each page before scrolling has it already.
+
+```swift
+app.buttons["Send"].tap()
+feel.expect(feel.look())
+```
+
+Text cut by an edge is normal while somebody scrolls, and something half seen can say there is more. So it fails a page
+only when all of these hold, and passes everything else:
+
+- nobody has scrolled the page (its scroll bar says 0%), and the keyboard is down;
+- something that stays put, such as a button, sits below the page's end;
+- at most 44 points of the page are left below that edge, too little to be worth a scroll;
+- what is cut is text on its own, not a row's or a button's, and no other text shares its line;
+- the picture shows letters, not just the tails of g and y, running into the edge and stopping there;
+- pulled up, the page shows the whole line and nothing more. Only a page about to fail is pulled. It is put back, or the
+  check says it could not be.
+
+It can't judge a page that runs on under a solid bar (`safeAreaInset`), one that hides its scroll bar, one inside another
+scroll view, a web page, or a sheet that isn't at its full height. It also passes a last line so large that more than 44
+points of it are left. To fix a finding, move the line out of what scrolls, or make room for it.
+
+From Poopalz, 2026-12-27 ([#562](https://github.com/ourostack/ouro-ui-apple/issues/562);
+[decision](../decisions/2026-12-27-a-page-opens-on-whole-lines.md)). The fixture's `opens` page slices its last line in its
+bug build (`testAPageOpensOnWholeLines`).
 
 ### Curves meet smoothly
 

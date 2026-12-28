@@ -1,4 +1,4 @@
-import OuroFeel
+@testable import OuroFeel
 import OuroFeelCore
 import XCTest
 
@@ -268,7 +268,17 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertTrue(app.textFields["keyboard.field"].waitForExistence(timeout: 30))
         // A simulator with a hardware keyboard attached shows no software keyboard, and then there is nothing to skip.
         try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no software keyboard on this simulator")
-        let result = feel.record(feel.wayBack(follow: FeelFollow(types: [.button]), depth: 1), name: "keyboard")
+        let buttons = FeelFollow(types: [.button])
+        // The page is its bar and its one link; the keyboard's suggestions, Emoji, Dictate and first-use tip are
+        // neither (#270). Read again after the walk, since the tip can come up either time.
+        func readsOnlyThePage(_ when: String) {
+            XCTAssertEqual(feel.followable(buttons), ["keyboard.recipe"], when)
+            XCTAssertEqual(feel.signature(buttons).split(separator: "|").count, 2, "\(when): \(feel.signature(buttons))")
+            XCTAssertEqual(feel.targets(ignoring: []).targets.filter { $0.key == "Continue" }.count, 0, when)
+        }
+        readsOnlyThePage("before the walk")
+        let result = feel.record(feel.wayBack(follow: buttons, depth: 1), name: "keyboard")
+        readsOnlyThePage("after the walk")
         for key in ["Emoji", "Dictate", "Next keyboard"] {
             XCTAssertFalse(result.text.contains(key), "the keyboard's \(key) key was walked:\n\(result.text)")
         }
@@ -986,6 +996,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A link that goes nowhere is named without a tap: the bug's address is a placeholder nothing filled in (#525).
+    func testALinkThatGoesNowhereIsNamed() {
+        both("links") { app, feel in
+            _ = app.staticTexts["links.title"].waitForExistence(timeout: 10)
+            let result = feel.wordsAreForPeople()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("the link \"How we handle your data\" goes nowhere") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// Words keep a margin from the sides: the bug's article has no side padding; a row of tags scrolls off in both.
     func testWordsKeepAMarginFromTheSides() {
         both("margins") { app, feel in
@@ -1006,7 +1028,7 @@ final class FeelCatchesTests: XCTestCase {
             both(page) { app, feel in
                 _ = app.staticTexts[sign].waitForExistence(timeout: 10)
                 let results = feel.look()
-                XCTAssertEqual(results.count, 4)
+                XCTAssertEqual(results.count, 5)
                 return (results.first { $0.check == check.name } ?? results[0], nil)
             }
         }
@@ -1174,10 +1196,34 @@ final class FeelCatchesTests: XCTestCase {
         both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
     }
 
+    /// A page opens on whole lines, and one look at it checks that. A row half seen, and a line cut on a page with plenty
+    /// more below, say there is more, so they pass. So does a page on a sheet that
+    /// isn't at its full height, which moves before its page does.
+    func testAPageOpensOnWholeLines() {
+        func judged(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
+            XCTAssertTrue(app.buttons["opens.send"].waitForExistence(timeout: 10))
+            let title = app.staticTexts["opens.title"], place = title.frame.minY
+            let result = feel.look().first { $0.check == FeelCheck.opensOnWholeLines.name }
+            XCTAssertEqual(title.frame.minY, place, accuracy: 1, "a page it pulled up is put back")
+            XCTAssertEqual(result?.measures["pages"], 1, "the page was not judged: \(result?.text ?? "look() didn't check it")")
+            return (result ?? feel.opensOnWholeLines(), nil)
+        }
+        both("opens") { judged($0, $1) }
+        for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
+    }
+
+    /// A page stays until you close it, when an answer is picked on it.
+    func testAPageStaysOpen() {
+        both("stays") { app, feel in
+            app.buttons["stays.open"].tap()
+            return (feel.staysOpen(afterPicking: app.buttons["stays.Smooth"], with: app.buttons["stays.done"]), nil)
+        }
+    }
+
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in
-            XCTAssertEqual(feel.look().count, 4, "with nothing open there is no sheet to judge")
+            XCTAssertEqual(feel.look().count, 5, "with nothing open there is no sheet to judge")
             app.buttons["sides.open"].tap()
             XCTAssertTrue(app.buttons["sides.save"].waitForExistence(timeout: 10))
             let result = feel.look().last ?? feel.sheetSitsEven()
@@ -1203,7 +1249,7 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("wayout", bug: false, ["-way", "cover"])
         opened(app)
-        XCTAssertEqual(feel.look().count, 4, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
+        XCTAssertEqual(feel.look().count, 5, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
     }
 
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
@@ -1214,6 +1260,19 @@ final class FeelCatchesTests: XCTestCase {
             let result = feel.clockStaysReadable(swipes: 6)
             feel.record(result, name: "clock-\(bug ? "bug" : "fixed")")
             if bug { XCTAssertFalse(result.detections.isEmpty, result.text) } else { XCTAssertTrue(result.passed, result.text) }
+        }
+    }
+
+    /// An app that never comes to rest makes XCUITest's 60 s waits before and after the drag run out. A readable clock
+    /// still passes, and one that can't be read only while the finger drags is still found (#568).
+    func testTheClockIsReadInAnAppThatNeverComesToRest() {
+        for bug in [false, true] {
+            let (app, feel) = launch("clock", bug: bug, ["-restless", "1"])
+            _ = app.staticTexts["Row 0"].waitForExistence(timeout: 10)
+            let began = Date(), result = feel.clockStaysReadable(swipes: 0)
+            feel.record(result, name: "clock-restless-\(bug ? "bug" : "fixed")")
+            XCTAssertGreaterThan(Date().timeIntervalSince(began), 55, "no wait ran out, so this proves nothing")
+            if bug { XCTAssertTrue(result.detections.contains { $0.what.contains("while scrolling,") }, result.text) } else { XCTAssertTrue(result.passed, result.text) }
         }
     }
 
@@ -1282,6 +1341,22 @@ final class FeelCatchesTests: XCTestCase {
         XCTAssertEqual(result.measures["pages"], 3)
         XCTAssertTrue(app.searchFields.firstMatch.exists, "it ended on the Search tab")
         XCTAssertTrue(app.staticTexts["Found 1, read to the end"].exists, "it read Search to its end")
+    }
+
+    /// Each drag on a page at its end shrank the tabs or brought them back, so Spoonjoy's pages never ended (#578). A page
+    /// saved on its own leaves every tab there, for savePages() to count.
+    func testSavingPagesEndsUnderATabBarThatShrinks() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("a tab bar shrinks from iOS 26") }
+        let (app, feel) = launch("shrinking-tabs", bug: false)
+        feel.expect(feel.savePage("Short on its own"))
+        XCTAssertEqual(app.tabBars.buttons.count, 3, "it left the tabs shrunk")
+        XCTAssertEqual(feel.expect(feel.savePages()).measures["pages"], 3)
+        app.tabBars.buttons["Long"].tap()
+        XCTAssertTrue(app.staticTexts["Long 1, read to the end"].waitForExistence(timeout: 5), "it read the long page to its end")
+        app.swipeUp()
+        expectation(for: NSPredicate(format: "count == 1"), evaluatedWith: app.tabBars.buttons)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(feel.expect(feel.savePages()).measures["pages"], 3, "it counted the tabs while they were shrunk")
     }
 
     /// Going back to the top of a sheet that was there already dragged Poopalz's send sheet shut (2026-12-25).

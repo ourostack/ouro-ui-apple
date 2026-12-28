@@ -138,7 +138,9 @@ jobs:
       # to 310 s against 46 to 64 s alone (drift-remote#44).
       - name: An iPhone Duo starts booting
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour
+        env:
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
+        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour --no-first-boot-jobs || python3 -I scripts/ci-simulator.py start ouro-duo-tour
       - name: The iPhone Duo finished booting
         timeout-minutes: 24
         working-directory: tooling

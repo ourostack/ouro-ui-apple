@@ -456,7 +456,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: A simulator, booting while the build runs
         continue-on-error: true
-        run: python3 -I scripts/ci-simulator.py start ouro-hx-motion
+        run: python3 -I scripts/ci-simulator.py start ouro-hx-motion --no-first-boot-jobs
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
       - name: Build the gallery for Release
@@ -554,7 +554,7 @@ jobs:
           if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $BREAK " | grep -q " gallery-$SHARD-$OURO_SIM_FAMILY "; then
             sh scripts/ci-broken-runner.sh "A manual run asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-hx-ui || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       - id: key
         if: env.OURO_BROKEN_RUNNER != '1'
@@ -623,7 +623,7 @@ jobs:
           grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | grep -v IDELaunchParametersSnapshot | tail -80
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
-            sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\""; exit $?
+            sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\"" ".build/$name.log"; exit $?
           fi
           if [ "$status" -eq 0 ]; then
             # A shard that ran nothing, or an audit that ran no page, would pass on nothing: what ran must be the plan.
@@ -690,6 +690,7 @@ jobs:
     env:
       OURO_SIM_FAMILY: ${{ matrix.device }}
       OURO_REQUEUED: "1"
+      OURO_STOPPED_ON: ${{ matrix.stopped }}
     steps: *gallery-shard-steps
 
   gallery-ui:
@@ -1015,7 +1016,7 @@ jobs:
           if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $BREAK " | grep -q " feel-$SHARD "; then
             sh scripts/ci-broken-runner.sh "A manual run asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-feel-ci || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-feel-ci --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       - id: key
         if: env.OURO_BROKEN_RUNNER != '1'
@@ -1085,7 +1086,7 @@ jobs:
           grep -E "\[ouro-feel\]|error|failed|passed|Executed|TEST" .build/feel-fixture.log || true
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-fixture.log .build/feel-fixture.xcresult)"; then
-            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\""; exit $?
+            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\"" .build/feel-fixture.log; exit $?
           fi
           # A shard that ran nothing would pass on nothing: what ran must be the plan.
           if [ "$status" -eq 0 ] && [ "$SHARD" = ipad ]; then
@@ -1147,6 +1148,7 @@ jobs:
         include: ${{ fromJSON(needs.feel-requeue-plan.outputs.shards) }}
     env:
       OURO_REQUEUED: "1"
+      OURO_STOPPED_ON: ${{ matrix.stopped }}
       OURO_SIM_FAMILY: ${{ matrix.shard == 'ipad' && 'iPad' || 'iPhone' }}
     steps: *feel-shard-steps
 

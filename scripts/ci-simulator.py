@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CI only: an iPhone simulator (an iPad with OURO_SIM_FAMILY=iPad, an iPhone Duo with Duo) that boots while the build runs.
 
-    python3 -I scripts/ci-simulator.py start <name>      # create one, start booting it, write UDID to $GITHUB_ENV
+    python3 -I scripts/ci-simulator.py start <name> [--no-first-boot-jobs]   # create one, start booting it, write UDID to $GITHUB_ENV
     python3 -I scripts/ci-simulator.py wait <name> [s] [--no-first-boot-jobs]   # wait for $UDID to finish booting (default 300 s)
     python3 -I scripts/ci-simulator.py quiet <udid> [--no-first-boot-jobs]   # for a simulator another script booted: its jobs go, as after `wait`
     python3 -I scripts/ci-simulator.py --selftest
@@ -32,6 +32,9 @@ lose them too, except those it names in OURO_KEEP_JOBS (the workflows' keep-jobs
 the push daemon gone, the whole Mac froze 2 to 7 times in each of six gallery Duo jobs, for up to 71 s; without the rest it
 didn't freeze (runs 52056107560 and 52056142695). Poopalz's Feel tests on a Duo read the screen in 28 and 53 s at the
 slowest with them, 1.3 and 2.0 s without (run 52054770835, #560).
+With --no-first-boot-jobs on `start` too, those jobs never start: `start` writes them, before the first boot, into the file
+where launchd keeps what `launchctl disable` turned off. An iPhone 17 on iOS 26.5 then listed 0 of the 59 and an iPhone Duo on
+iOS 27.2 none of the 57 in its file, and both booted (run 52133623187, #560). `wait` still looks, and removes any that is there.
 Worst case for `wait <name> 240`: boot 240 + cleanup 60 + list 120 + create 270 + boot 240 = 930 s, and an
 iPad has a fourth device type to try, so 1020 s. Removing the jobs has taken 360 s at most (scripts/two-phones.py
 uses it too), so the step limit is 24 minutes.
@@ -72,12 +75,14 @@ LIST_LIMIT = 120
 PUSH_DAEMON = "com.apple.apsd"
 # What a new iPhone does on its first day: index, analyse, sync and draw widgets. No walk or shard here looks at any of it. Never put a job
 # here that a test needs. gamed is Game Center's: without it XCTest waits 10 s at every app launch (run 51868749067).
-NEEDED = {"com.apple." + job for job in "SpringBoard usernotificationsd testmanagerd backboardd mobile.installd gamed".split()}
+# assistantd is Siri's, and the system keyboard asks for it: turned off before the first boot, a page with the keyboard up stops
+# answering (run 52203566659, two Macs).
+NEEDED = {"com.apple." + job for job in "SpringBoard usernotificationsd testmanagerd backboardd mobile.installd gamed assistantd".split()}
 FIRST_BOOT_JOBS = ["com.apple." + job for job in """PosterBoard chronod knowledgeconstructiond amsengagementd mediaanalysisd
     mediaanalysisd.service photoanalysisd searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd
     suggestd siriactionsd siriknowledged contacts.postersyncd assetsd.nebulad cloudphotod managedassetsd homed weatherd triald
     icloudmailagent ScreenTimeAgent intelligenceplatformd modelmanagerd newsd familycircled findmy.findmylocated remindd
-    assistantd fitcore ap.adprivacyd financed SafariBookmarksSyncAgent FamilyControlsAgent email.maild navd intelligencetasksd parsecd
+    fitcore ap.adprivacyd financed SafariBookmarksSyncAgent FamilyControlsAgent email.maild navd intelligencetasksd parsecd
     ClipServices.clipserviced GameController.gamecontrollerd jetpackassetd nanotimekitcompaniond videosubscriptionsd siriinferenced
     Safari.passwordbreachd ap.promotedcontentd modelcatalogd wcd sirittsd imautomatichistorydeletionagent avatarsd fileindexerd
     Safari.SafeBrowsing.Service geoanalyticsd generativeexperiencesd voicebankingd""".split()]
@@ -178,34 +183,55 @@ def job_files(udid):
     return files
 
 
-def quiet(label, udid, wanted, ask=ask, files=job_files, clock=time.monotonic):
+def off_file(udid):
+    """Where a simulator's launchd keeps the jobs `launchctl disable` turned off. It reads it at every boot."""
+    return Path(f"/private/var/tmp/com.apple.CoreSimulator.SimDevice.{udid}/disabled.plist")
+
+
+def never_start(udid, jobs, file=off_file):
+    """Before its first boot, on a hosted runner only: these jobs never start on this simulator. A simulator that ignores the
+    file starts them as before, and `quiet` removes them."""
+    if jobs and alone_on_this_mac():
+        file(udid).parent.mkdir(parents=True, exist_ok=True)
+        file(udid).write_bytes(plistlib.dumps({job: True for job in jobs}))
+
+
+def unwanted(first_boot_jobs_too):
+    keep = os.environ.get("OURO_KEEP_JOBS", "").split()
+    return [job for job in [PUSH_DAEMON, *(FIRST_BOOT_JOBS if first_boot_jobs_too else [])] if job not in keep]
+
+
+def quiet(label, udid, wanted, ask=ask, files=job_files, clock=time.monotonic, off=off_file):
     """Removes background jobs from a new simulator. For a hosted runner only: nobody else uses that Mac, and it is thrown away.
     `simctl boot --disabledJob` is accepted and does nothing. One bootout takes every job with a file at once, where removing
     them one by one takes seconds each. Its exit code says nothing (113 with every job gone), so launchd's own list decides.
     A job that stays costs time, not the run."""
-    start, known = clock(), files(udid)
+    start = clock()
+    never = set(plistlib.loads(off(udid).read_bytes())) if off(udid).exists() else set()
 
     def running():
         listed = ask(udid, "launchctl", "list")
         return None if listed is None else {line.split("\t")[-1] for line in listed.splitlines()} & set(wanted)
 
-    before = running()
-    paths = [known[job] for job in wanted if job in known]
+    before = left = running()
+    there = [job for job in wanted if (job not in never if before is None else job in before)]
+    known = files(udid) if there else {}
+    paths = [known[job] for job in there if job in known]
     if paths:
         ask(udid, "launchctl", "bootout", "system", *paths)
-    left = running()
-    for job in sorted(left if left is not None else [job for job in wanted if job not in known]):
+        left = running()
+    for job in sorted(left if left is not None else [job for job in there if job not in known]):
         if clock() - start > 300:
             break  # a machine this slow keeps the rest
         ask(udid, "launchctl", "remove", job, limit=30)
-    left = running() if left is None or left else left
+    left = running() if there and (left is None or left) else left
     said = "launchd gave no list, so nobody knows which jobs run" if left is None else f"still running: {', '.join(sorted(left)) or 'none'}"
     if PUSH_DAEMON not in wanted:
         daemon = "kept"
     elif left is None or before is None:
         daemon = "unknown, since launchd gave no list"
     else:
-        daemon = "still running" if PUSH_DAEMON in left else "removed" if PUSH_DAEMON in before else "not found, so not removed"
+        daemon = "still running" if PUSH_DAEMON in left else "removed" if PUSH_DAEMON in before else "never started" if PUSH_DAEMON in never else "not found, so not removed"
     print(f"{label}: removed background jobs in {clock() - start:.0f} s; {said}; push daemon: {daemon}", flush=True)
 
 
@@ -275,8 +301,7 @@ def describe(code, limit):
 def booted(udid, first_boot_jobs_too):
     print(f"{udid} booted", flush=True)
     if alone_on_this_mac():
-        keep = os.environ.get("OURO_KEEP_JOBS", "").split()
-        quiet(udid, udid, [job for job in [PUSH_DAEMON, *(FIRST_BOOT_JOBS if first_boot_jobs_too else [])] if job not in keep])
+        quiet(udid, udid, unwanted(first_boot_jobs_too))
     return 0
 
 
@@ -286,6 +311,8 @@ def main(argv):
     if len(argv) >= 2 and argv[0] == "start":
         udid = create(argv[1])
         export(udid)
+        if argv[-1] == "--no-first-boot-jobs":
+            never_start(udid, unwanted(True))
         boot(udid)
         return 0
     if len(argv) >= 2 and argv[0] == "wait":
@@ -302,6 +329,8 @@ def main(argv):
         end(udid)
         udid = create(name)
         export(udid)
+        if all_jobs:
+            never_start(udid, unwanted(True))
         boot(udid)
         code = wait_boot(udid, limit)
         if code == 0:
@@ -329,10 +358,12 @@ def check_quiet():
         up.difference_update(gone - set(stuck))
         return None  # as the real bootout: an error, with the jobs gone
 
+    off = Path(tempfile.mkdtemp()) / "phone" / "disabled.plist"
+
     def said(keep=(), **more):
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
-            quiet("A", "a", [job for job in [PUSH_DAEMON, *FIRST_BOOT_JOBS] if job not in keep], files=lambda udid: files, **more)
+            quiet("A", "a", [job for job in [PUSH_DAEMON, *FIRST_BOOT_JOBS] if job not in keep], files=lambda udid: files, off=lambda udid: off, **more)
         return text.getvalue()
 
     assert "still running: none; push daemon: removed" in said(ask=phone, keep=["com.apple.chronod"]) and up == {"com.apple.SpringBoard", "com.apple.chronod"}, up
@@ -347,6 +378,24 @@ def check_quiet():
     assert "push daemon: not found" in said(ask=phone), "an iOS that renamed it must not read as removed"
     up.add(PUSH_DAEMON)
     assert "push daemon: still running" in said(ask=lambda *a, **k: phone(*a, stuck=[PUSH_DAEMON], **k))
+    # One whose jobs never started is only looked at, and one that ignored the file loses them as before.
+    hosted, globals()["alone_on_this_mac"] = alone_on_this_mac, lambda: False
+    try:
+        never_start("a", [PUSH_DAEMON], lambda udid: off)
+        assert not off.exists(), "someone's own Mac keeps its simulators whole"
+        globals()["alone_on_this_mac"] = lambda: True
+        never_start("a", [PUSH_DAEMON, *FIRST_BOOT_JOBS], lambda udid: off)
+    finally:
+        globals()["alone_on_this_mac"] = hosted
+    up.discard(PUSH_DAEMON), up.discard("com.apple.homed"), asked.clear()
+    up.discard("com.apple.chronod")
+    assert "still running: none; push daemon: never started" in said(ask=phone) and [what[1] for what in asked] == ["list"], asked
+    asked.clear()
+    assert "nobody knows" in said(ask=lambda *a, **k: asked.append(a[2])) and asked == ["list"], "a phone too slow to list them isn't asked 59 times more"
+    up.update([PUSH_DAEMON, "com.apple.homed"])
+    assert "still running: none; push daemon: removed" in said(ask=phone) and up == {"com.apple.SpringBoard"}, up
+    off.unlink()
+    up.add(PUSH_DAEMON)
     files.clear()
     assert "push daemon: removed" in said(ask=phone) and PUSH_DAEMON not in up, "without its file it goes by name"
 

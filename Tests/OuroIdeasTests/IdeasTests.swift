@@ -356,6 +356,11 @@ import Testing
         #expect(!ideas.hasSomethingToTakeBack)
     }
 
+    @Test func onlyIdeasYouSentAreYoursToTakeBack() async {
+        let ideas = await board(Service(IdeasPage(others: [IdeasOther(id: "gold", words: "a gold one", wanted: true)])))
+        #expect(!ideas.hasSomethingToTakeBack)
+    }
+
     @Test func partsAnAppLeavesOutDontShow() async {
         let drawing = IdeasDrawing(screen: "s", says: "a hat")
         let ideas = await board(Service(IdeasPage(yours: [IdeasMine(id: "q", words: "a hat", state: .asked, drawing: drawing)], others: [Self.gold])), parts: [])

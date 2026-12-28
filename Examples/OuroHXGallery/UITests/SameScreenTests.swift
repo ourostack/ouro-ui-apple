@@ -66,7 +66,11 @@ extension ComponentClaimTests {
             "heading Recipes", "button New recipe", "heading This week", "group This week",
             "button Braised short ribs", "button Lemon orzo", "button Miso soup",
         ], "the open screen doesn't read as the gallery draws core's list journey")
-        XCTAssertEqual(steps["open"]?.suffix(3).map(\.value), ["3 hours", "25 minutes", "15 minutes"], "a recipe's row doesn't read its description")
+        for step in steps.ids {
+            for (row, words) in [("Braised short ribs", "3 hours"), ("Lemon orzo", "25 minutes"), ("Miso soup", "15 minutes")] {
+                XCTAssertEqual(steps[step]?.first { $0.role == "button" && $0.name == row }?.value, words, "\(row)'s row doesn't read its description at \(step)")
+            }
+        }
 
         if let web = try OuroSameScreen.webReadingFile(named: journey.name) {
             XCTAssertEqual(OuroSameScreen.readingProblems(journey, web), [], "web's reading of the \(journey.name) journey, as vendored")

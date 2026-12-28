@@ -358,7 +358,7 @@ Third in the 1.0 order: rows are the job our apps hand-roll most (17 views, Spoo
 - **A pressable row is one button**, named by its title, as on web, with its description as its value, at least
   44 points tall (`target.size`), and
   a tap anywhere else on the row presses it too (#721), as web's stretched link; its actions stay their own buttons
-  beside it.
+  beside it. The media and an `OuroBadge` let the tap through, so a pressable row's media can't hold a control.
 - **At the accessibility sizes the actions go under the words and a picture goes above them**, as web's
   `stackBelow` and `mediaAbove` do below a breakpoint; an icon tile stays beside the words (`text.reflows`,
   `ItemMetricsTests`). On Apple the trigger is the text size, not the width.

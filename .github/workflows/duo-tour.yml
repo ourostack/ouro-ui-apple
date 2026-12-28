@@ -71,6 +71,8 @@ jobs:
       DUO_VARIABLE: ${{ inputs.variable }}
       JOB_MINUTES: ${{ inputs.timeout-minutes }}
     steps:
+      - name: Start the job's clock
+        run: echo "JOB_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           repository: ourostack/ouro-ui-apple
@@ -91,7 +93,6 @@ jobs:
           if [ -n "$PROJECT" ]; then echo "CONTAINER=-project" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$PROJECT" >> "$GITHUB_ENV"; fi
           if [ -n "$WORKSPACE" ]; then echo "CONTAINER=-workspace" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$WORKSPACE" >> "$GITHUB_ENV"; fi
           if [ -z "$(printf '%s' "$ONLY_TESTING" | tr -d '[:space:]')" ]; then echo "::error::only-testing is empty: name the UI tests that fold the Duo, such as MyAppUITests/DuoJourneys."; exit 1; fi
-          echo "JOB_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
           echo "DUO_DIR=$RUNNER_TEMP/duo" >> "$GITHUB_ENV"
           echo "DERIVED=$RUNNER_TEMP/duo-build" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/duo" "$RUNNER_TEMP/duo-out"
@@ -138,7 +139,9 @@ jobs:
       # to 310 s against 46 to 64 s alone (drift-remote#44).
       - name: An iPhone Duo starts booting
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour
+        env:
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
+        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour --no-first-boot-jobs || python3 -I scripts/ci-simulator.py start ouro-duo-tour
       - name: The iPhone Duo finished booting
         timeout-minutes: 24
         working-directory: tooling
@@ -220,8 +223,21 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
-      - name: After the tests
+      - name: Leave time to upload the result
+        id: after-time
         if: always() && inputs.after != '' && steps.tests.conclusion != 'skipped'
+        run: |
+          # The clock starts just after the runner's setup, so this reserve is an approximation.
+          left=$(( (JOB_MINUTES * 60 - $(date +%s) + JOB_BEGAN - 300) / 60 ))
+          if [ "$left" -lt 1 ]; then
+            echo "::error::Not enough time left to run after-tests and upload the result."
+            exit 1
+          fi
+          [ "$left" -le 15 ] || left=15
+          echo "minutes=$left" >> "$GITHUB_OUTPUT"
+      - name: After the tests
+        if: always() && inputs.after != '' && steps.tests.conclusion != 'skipped' && steps.after-time.outcome == 'success'
+        timeout-minutes: ${{ fromJSON(steps.after-time.outputs.minutes) }}
         working-directory: app
         env:
           AFTER: ${{ inputs.after }}

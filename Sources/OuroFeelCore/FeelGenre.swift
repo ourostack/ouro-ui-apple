@@ -336,6 +336,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
         principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"])
 
+    /// Nothing jumps and comes back. From Poopalz (2026-12-27, ouro-ui-apple#631).
+    public static let nothingJumpsAndComesBack = FeelCheck(
+        name: "nothing jumps and comes back",
+        good: "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
+        principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"])
+
     /// What you're typing survives a new shape. From Spoonjoy, 2026-12-28 (ouro-ui-apple#694): opening an iPhone Duo with the
     /// caret in Search quit the app.
     public static let typingSurvives = FeelCheck(
@@ -351,6 +357,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
-        movementCarriesOn, typingSurvives,
+        movementCarriesOn,
+        nothingJumpsAndComesBack, typingSurvives,
     ]
 }

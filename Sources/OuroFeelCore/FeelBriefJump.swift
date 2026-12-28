@@ -1,0 +1,93 @@
+import CoreGraphics
+
+/// Nothing jumps and comes back, under motion and chrome never surprise: what you didn't touch stays where it is while
+/// the app handles your tap.
+///
+/// From Poopalz (2026-12-27, ouro-ui-apple#631): as a poo was sent, a row appeared for a moment and everything under it
+/// jumped down and back. No picture taken before or after shows it.
+extension FeelFilm {
+    /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
+    /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
+    /// more higher or lower in between. Fewer than two could be the thing you pressed; at different distances, or all
+    /// scaled, something swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
+    /// stay put when a tap opens another page, so neither they nor what `ignoring` names show that the page is still there.
+    public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = [], tabs: [String] = []) -> FeelResult {
+        let check = FeelCheck.nothingJumpsAndComesBack.name
+        func judged(_ findings: [FeelFinding], still: Int = 0) -> FeelResult {
+            timed(.judged(check: check, passing: "\(still) things stayed where they were through \(frames.count) frames",
+                          failing: { _ in "the page jumped and came back" }, findings: findings))
+        }
+        if frames.isEmpty {
+            return judged([.couldNotCheck("the app recorded nothing: link OuroFeelRecorder into it, call installIfRequested() at launch, "
+                + "and launch it with OuroFeel.recorderEnvironment")])
+        }
+        if let finding = stall() ?? tooSparse(0.15) { return judged([finding]) }
+
+        // Where each thing is in each frame. A name shown in two places at once can't be followed; a button and its own words are one.
+        let looks = frames.map { frame in Dictionary(grouping: frame.seen.filter(visible), by: \.key) }
+        let twice = Set(looks.flatMap { $0.filter { Self.apart($0.value) }.keys })
+        let first = looks[0], last = looks[looks.count - 1]
+        let home: [String: CGRect] = first.reduce(into: [:]) { home, one in
+            guard !twice.contains(one.key), let start = one.value.first, let end = last[one.key]?.first,
+                  !ignoring.contains(one.key), !ignoring.contains(start.label),
+                  Self.distance(start.frame, end.frame) <= 1 else { return }
+            home[one.key] = start.frame
+        }
+        // Most of the page has to be there still, whatever its tabs do.
+        let apart = Set(tabs + ignoring)
+        let page = first.filter { one in !apart.contains(one.key) && !one.value.contains { apart.contains($0.label) } }
+        let kept = page.keys.count(where: { last[$0] != nil })
+        guard Self.apart(home.filter { page[$0.key] != nil }.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 >= page.count else {
+            return judged([.couldNotCheck("too little of the page was in the same place before and after; "
+                + "call it for a tap that leaves the page open")])
+        }
+
+        /// The biggest group of separate things that is out of place by the same distance in this frame.
+        func moved(_ look: [String: [FeelSeen]]) -> (by: Double, names: [String]) {
+            let out = home.compactMap { key, rest -> (by: Double, edges: [Double], scaled: Bool, seen: FeelSeen)? in
+                // SwiftUI stretches a thing's frame while it animates, from where it's drawn to where it's going: bigger
+                // passes, and how far it has moved is the edge that moved less. One still edge is a thing that only grew.
+                guard let now = look[key]?.first else { return nil }
+                let wider = Double(now.frame.width - rest.width), taller = Double(now.frame.height - rest.height)
+                guard wider >= -0.5, taller >= -0.5 else { return nil }
+                let top = Double(now.frame.minY - rest.minY), bottom = Double(now.frame.maxY - rest.maxY)
+                let by = abs(top) < abs(bottom) ? top : bottom
+                guard top * bottom > 0, abs(by) >= limit else { return nil }
+                // A press scales a card and what's on it: width and height by the same ratio.
+                let width = Double(rest.width), height = Double(rest.height)
+                let scaled = abs(wider) > 0.1 && abs(wider * height - taller * width) <= 0.1 * max(width, height)
+                return (by, [top, bottom, Double(now.frame.minX - rest.minX), Double(now.frame.maxX - rest.maxX)], scaled, now)
+            }.sorted { ($0.by, $0.seen.key) < ($1.by, $1.seen.key) }
+            // A push moves everything by the same distance, sideways too when the row is wider than the rest, to the half point a
+            // pixel is at most. What's on a card that scales moves by more the farther it is from the middle.
+            // The button you pressed can be out of place too, beside its own words, so a group of one thing never hides another.
+            let groups = out.map { one in out.filter { $0.by >= one.by && zip($0.edges, one.edges).allSatisfy { abs($0 - $1) <= 0.51 } } }
+                .filter { group in !group.allSatisfy(\.scaled) && Self.apart(group.map { FeelSeen(key: $0.seen.key, frame: home[$0.seen.key] ?? .zero) }) }
+            guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
+            return (most[0].by, Self.names(most.map(\.seen)))
+        }
+        let moves = looks.map(moved)
+        guard let start = moves.firstIndex(where: { !$0.names.isEmpty }) else {
+            guard let (at, gap) = widestGap, gap > 0.3 else { return judged([], still: home.count) }
+            return judged([.couldNotCheck("nothing was seen to jump, but the app was held for \(FeelResult.number(round3(gap))) s "
+                + "(from \(FeelResult.number(round3(at))) s), long enough to miss one; rerun on a less busy machine")])
+        }
+        let back = moves[start...].firstIndex { $0.names.isEmpty } ?? moves.count - 1
+        let worst = (start..<back).max { abs(moves[$0].by) < abs(moves[$1].by) } ?? start
+        let (by, names) = moves[worst]
+        // What was there only while it was out of place is most likely why.
+        let guests = Self.names(looks[worst].values.compactMap(\.first).filter { first[$0.key] == nil && last[$0.key] == nil })
+        func quoted(_ names: [String]) -> String {
+            names.prefix(4).map { "\"\($0)\"" }.joined(separator: ", ") + (names.count > 4 ? " and \(names.count - 4) more" : "")
+        }
+        return judged([FeelFinding(what: "\(quoted(names)) jumped \(by > 0 ? "down" : "up") \(FeelResult.number(round3(abs(by)))) pt at "
+            + "\(FeelResult.number(round3(frames[start].t))) s and came back \(FeelResult.number(round3(frames[back].t - frames[start].t))) s later"
+            + (guests.isEmpty ? "" : ", while \(quoted(guests)) came and went"))])
+    }
+
+    /// What people read on each, from the top down, once.
+    private static func names(_ seen: [FeelSeen]) -> [String] {
+        seen.sorted { ($0.frame.minY, $0.key) < ($1.frame.minY, $1.key) }.map { $0.label.isEmpty ? $0.key : $0.label }
+            .reduce(into: []) { names, name in if !names.contains(name) { names.append(name) } }
+    }
+}

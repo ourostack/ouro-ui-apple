@@ -130,6 +130,34 @@ final class FoldPostureTests: XCTestCase {
         XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
     }
 
+    /// Ouro Feel judges each page of an open Duo as a page: its rows may scroll out from under its own button, words that
+    /// never move may not lie under one, and a white clock on the white inner screen is too faint (#486).
+    func testFeelJudgesEachPageOfTheOpenDuo() throws {
+        for pose in [OuroDuoHinge.Posture.open, .partiallyOpen] {
+            try hinge.set(pose)
+            for kind in ["plain", "layers", "stuck", "short", "faint"] {
+                let app = launch("colors", ["-foldPages", kind]), feel = OuroFeel(app), name = "\(pose.rawValue), \(kind)"
+                try hinge.shot("pages-\(pose.rawValue)-\(kind)")
+                // What Feel once failed: a row under a button too narrow to run across the window.
+                let rows = app.staticTexts.allElementsBoundByIndex.map { ($0.label, $0.frame) }.filter { $0.0.contains(" row ") }
+                for button in ["Ask about the house", "Restart the Mac"] {
+                    let frame = app.buttons[button].frame
+                    XCTAssertLessThan(frame.width, app.windows.firstMatch.frame.width * FeelClear.across, "\(name): \(button) runs across the window")
+                    XCTAssertTrue(rows.contains { $0.1.intersection(frame).height > 1 }, "\(name): no row is under \(button), \(frame)")
+                }
+                let clear = feel.record(feel.clearOfChrome(), name: "\(name) chrome")
+                let clock = feel.record(feel.clockStaysReadable(swipes: 1), name: "\(name) clock")
+                XCTAssertEqual(clear.passed, kind != "stuck" && kind != "short", "\(name): \(clear.text)")
+                XCTAssertEqual(clear.detections.filter { $0.what.contains("words that never move") }.count, kind == "stuck" ? 2 : 0, "\(name): \(clear.text)")
+                XCTAssertEqual(clear.findings.contains { $0.note && $0.what.contains("The whole page") }, kind == "layers", "\(name): \(clear.text)")
+                XCTAssertEqual(clock.passed, kind != "faint", "\(name): \(clock.text)")
+                XCTAssertEqual(clock.detections.isEmpty, kind != "faint", "\(name), a clock that wasn't read proves nothing: \(clock.text)")
+                app.terminate()
+            }
+        }
+        try hinge.set(.open)
+    }
+
     // Reads Ouro Feel's internals, which a Release build (the hitch probe's) doesn't open to tests.
     #if DEBUG
     /// Ouro Feel's films and its colours beside a bar see the open Duo's inner screen, held wide and held tall, and the
@@ -187,6 +215,43 @@ final class FoldPostureTests: XCTestCase {
             app.terminate()
         }
         XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
+    }
+
+    /// On the shut Duo, a sheet pulled up from below the clock to beside it keeps its words wrapped as they were, and they
+    /// slide clear of the clock. They wrapped again in one step as it arrived (#648).
+    func testAShutDuosSheetKeepsItsWordsAsItIsPulledUp() throws {
+        try hinge.set(.closed)
+        for (detents, kind) in [("both", "kit"), ("custom", "kit"), ("grows", "kit"), ("both", "own"), ("grows", "own")] {
+            let own = kind == "own", button = own ? "Done" : "Save", name = "\(kind)-\(detents)"
+            let app = launch("sheet", [own ? "-foldSheet" : "-open", "1", "-sheetDetent", detents, "-sheetRecord", "1"])
+            let save = app.buttons[button].firstMatch, places = app.descendants(matching: .any).matching(identifier: "sheet.places").firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 10), "\(name): the sheet did not open")
+            func seen() -> [(x: Int, width: Int)] {
+                (places.value as? String ?? "").split(separator: "|").map { $0.split(separator: " ").compactMap { Int($0) } }
+                    .filter { $0.count == 2 }.map { ($0[0], $0[1]) }
+            }
+            func sides() -> (left: CGFloat, right: CGFloat) {
+                (save.frame.minX, app.windows.firstMatch.frame.maxX - save.frame.maxX)
+            }
+            // Its second height comes two seconds after it opens, and the sheet narrows then, before anyone pulls it.
+            if detents == "grows" { sleep(3) }
+            let before = detents == "grows" ? max(0, seen().count - 1) : 0
+            let low = sides(), words = app.staticTexts[own ? "Its header and actions are the app's. In a book it rests on one page." : "Pick where this recipe lives."].firstMatch, top = words.frame.minY
+            try hinge.shot("0-shut-pulled-\(name)-low")
+            XCTAssertEqual(low.left, low.right, accuracy: 1, "\(name), below the clock: \(button) has \(low.left) points on its left and \(low.right) on its right")
+            let from = words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40 - top)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            sleep(2)
+            try hinge.shot("0-shut-pulled-\(name)-high")
+            let high = sides(), all = Array(seen().dropFirst(before))
+            print("[sheet-pulled] \(name): description from \(top) to \(words.frame.minY), \(button)'s sides \(low) then \(high), rows drawn at \(all)")
+            XCTAssertLessThan(words.frame.minY, top - 100, "\(name): the sheet was not pulled up")
+            XCTAssertGreaterThan(high.right, high.left + 1, "\(name), at full height: \(button) should keep clear of the clock's strip")
+            let widths = Set(all.map(\.width)), first = all.first?.x ?? 0, last = all.last?.x ?? 0
+            XCTAssertLessThanOrEqual((widths.max() ?? .max) - (widths.min() ?? 0), 1, "\(name): the words wrapped again: \(all)")
+            XCTAssertTrue(all.contains { $0.x < first - 2 && $0.x > last + 2 }, "\(name): the words did not slide, they jumped: \(all)")
+            app.terminate()
+        }
     }
 
     /// On the shut Duo a sheet that fits its content shows all of it, as it opens and after the keyboard goes. The naming

@@ -45,3 +45,4 @@ Checked 2026-12-27.
 - A component that loses one of these behaviours turns `main` red, and the grid shows which case.
 - A new behaviour case in core fails here until `ReplayStage` has its page.
 - The confirm dialog and a dialog inside a dialog have no case, so nothing checks Tab in them.
+- CI runs the cases on macOS 26 only. On macOS 15.8 the three dialog cases that press Tab can't start: Tab there sticks on the page's first button, before any dialog is open ([run 52283342765](https://github.com/ourostack/ouro-ui-apple/actions/runs/52283342765)). In that run the other 12 passed, and Tab never reached a field behind the dialog.

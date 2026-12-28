@@ -349,9 +349,21 @@ public enum FeelClear {
             return pieces.compactMap { piece in
                 guard let area = covered(item.frame, by: piece, window), !spans(piece, with: pieces, room), !behindBar(area, pieces, room),
                       isPageBar(piece, over: area, of: item, pieces, room) else { return nil }
-                return Hidden(item: index, area: area, move: piece.frame.midY > scroll.midY ? piece.frame.minY - area.maxY : piece.frame.maxY - area.minY)
+                return Hidden(item: index, area: area, move: wayOut(of: area, from: piece, pieces, up: piece.frame.midY > scroll.midY))
             }
         }
+    }
+
+    /// How far `area` must go to come out from under the piece and every other piece stacked on it: out from under one button
+    /// can be in under the next.
+    static func wayOut(of area: CGRect, from piece: FeelChrome, _ pieces: [FeelChrome], up: Bool) -> CGFloat {
+        let room = max(gap, area.height)
+        var edge = up ? piece.frame.minY : piece.frame.maxY
+        while let next = pieces.first(where: {
+            covers($0.frame, CGRect(x: area.minX, y: up ? edge - room : edge, width: area.width, height: room))
+                && (up ? $0.frame.minY < edge : $0.frame.maxY > edge)
+        }) { edge = up ? next.frame.minY : next.frame.maxY }
+        return edge - (up ? area.maxY : area.minY)
     }
 
     /// Whether what a bar hid is out in the open once it has moved by `move`, against the scroll view and the chrome as they
@@ -360,6 +372,12 @@ public enum FeelClear {
         let now = area.offsetBy(dx: 0, dy: move)
         return abs(move) > tolerance && scroll.insetBy(dx: -tolerance, dy: -tolerance).contains(now) && FeelCover.visible(now, in: window)
             && !chrome.contains { covered(now, by: $0, window) != nil }
+    }
+
+    /// Whether what a bar hid was out in the open anywhere on the way as its page went by `move`: a page can rest at any of
+    /// those places, and a pull that goes on past one can end with the row under the next button.
+    public static func comesClear(_ area: CGRect, movedBy move: CGFloat, in scroll: CGRect, chrome: [FeelChrome], window: CGRect) -> Bool {
+        (stride(from: 0, to: move, by: move < 0 ? -1 : 1) + [move]).contains { isClear(area, movedBy: $0, in: scroll, chrome: chrome, window: window) }
     }
 
     /// How far a page has gone since `before`, after a pull up or down: what most of the items there is one of, before and

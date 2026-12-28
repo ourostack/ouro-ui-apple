@@ -28,6 +28,8 @@ struct FoldPages: View {
                         Spacer()
                         Text("\(name) row 1").frame(minHeight: 24)
                     }
+                    // With the padding below, 10 pt taller than the page.
+                    .containerRelativeFrame(.vertical) { height, _ in height + 10 - 2 * 16 }
                 } else {
                     // Rows come and go as it scrolls, and many say the same, as a list of Macs or people does.
                     LazyVStack(alignment: .leading, spacing: 8) {
@@ -39,7 +41,6 @@ struct FoldPages: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .containerRelativeFrame(.vertical) { height, _ in kind == "short" ? height + 10 : nil }
         }
         .overlay(alignment: .bottom) {
             ZStack {

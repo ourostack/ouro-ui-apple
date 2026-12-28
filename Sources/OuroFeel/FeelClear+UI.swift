@@ -161,7 +161,7 @@ extension OuroFeel {
                 // only where the page's own movement puts it: what is pinned stays hidden.
                 let item = before.first { $0.key == shown.key && $0.frame.insetBy(dx: -1, dy: -1).contains(shown.frame) }
                 let scrolled = item.map { item in after.contains { $0.key == item.key && abs($0.frame.minY - item.frame.minY - move) <= 2 } } ?? false
-                if !scrolled || !FeelClear.isClear(part.area, movedBy: move, in: page, chrome: bars, window: window) { stuck.insert(part.item) }
+                if !scrolled || !FeelClear.comesClear(part.area, movedBy: move, in: page, chrome: bars, window: window) { stuck.insert(part.item) }
             }
             for tries in 0...3 {
                 // The sheet comes down first, and its page after it.

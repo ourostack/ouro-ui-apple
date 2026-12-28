@@ -25,7 +25,8 @@ behind `#available`; on earlier systems it always gives `.single`. ``OuroHinge/b
 
 The keyboard coming or going leaves ``OuroFoldReader``'s posture as it is, also when the Duo is turned with the keyboard
 up. The reader measures its space under the keyboard, so give it the bottom of the screen: with a view of the app's own
-below it, iOS can't say what the keyboard took, and the posture follows what is left.
+below it, iOS can't say what the keyboard took, and the posture follows what is left. A reader that first appears while
+the keyboard is up can take one frame's posture from the space above it.
 
 The panes are where the fold is, and the content is still given the space above the keyboard. So a field in a tabletop's
 lower half is under the keyboard: move it above the fold while it is typed in. A field at the foot of a book's page,

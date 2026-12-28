@@ -27,7 +27,17 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(OuroFoldPosture.wholeSize(measured: nil, visible: duo, below: 150) == duo, "an app's own tall bar, before anything is measured")
         #expect(OuroFoldPosture.wholeSize(measured: turned, visible: CGSize(width: 669, height: 600), below: 351) == duo, "turned with the keyboard up")
         #expect(OuroFoldPosture.wholeSize(measured: duo, visible: CGSize(width: 951, height: 300), below: 369) == turned, "turned with the keyboard up")
-        #expect(OuroFoldPosture.wholeSize(measured: duo, visible: turned, below: 369) == turned, "a reader that is under the keyboard already, as Drift's is")
+        #expect(OuroFoldPosture.wholeSize(measured: duo, visible: turned, below: 369, under: true) == turned, "a reader that is under the keyboard already, as Drift's is")
+        #expect(OuroFoldPosture.wholeSize(measured: CGSize(width: 700, height: 669), visible: CGSize(width: 669, height: 600), below: 351) == duo,
+                "an app with sidebars only when it is wide")
+    }
+
+    @Test func aReaderIsUnderTheKeyboardWhenItTookNoHeight() {
+        let duo = CGSize(width: 669, height: 951)
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: duo, below: 351) == true)
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: CGSize(width: 669, height: 600), below: 351) == false)
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: duo, below: 34) == nil, "no keyboard is up")
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: CGSize(width: 951, height: 669), below: 369) == nil, "a turn, not measured yet")
     }
 
     @Test func aMeasureThatIsBehindNeverShrinksATallerSpace() {

@@ -135,16 +135,22 @@ public enum OuroFoldPosture: Equatable, Sendable {
     /// The size a posture is taken from: a container's as it is with no keyboard up. A keyboard leaves less of an open
     /// Duo held tall than it is wide, which read as one page, which could take the field and its keyboard away, and so
     /// on without end (#740). `measured` is the size under the keyboard, `visible` what is above it and `below` the
-    /// bottom safe area inset. A turn reaches `visible` before `measured`, so a keyboard's inset is added back to it, no
-    /// further than the side that was across: a reader already under the keyboard has that height, and the inset too.
-    /// With nothing measured yet, as in the reader's first frame, it is `visible`.
-    static func wholeSize(measured: CGSize?, visible: CGSize, below: CGFloat) -> CGSize {
+    /// bottom safe area inset. A turn reaches `visible` before `measured`, so a keyboard's inset is added back to it,
+    /// unless the reader is `under` the keyboard and has that height already. With nothing measured yet, as in the reader's first frame, it is `visible`.
+    static func wholeSize(measured: CGSize?, visible: CGSize, below: CGFloat, under: Bool = false) -> CGSize {
         guard let measured else { return visible }
         if measured.width == visible.width {
             return CGSize(width: visible.width, height: max(measured.height, visible.height))
         }
-        let keyboard = below > OuroSheetMetrics.keyboardInset ? below : 0
-        return CGSize(width: visible.width, height: max(visible.height, min(visible.height + keyboard, measured.width)))
+        let keyboard = below > OuroSheetMetrics.keyboardInset && !under ? below : 0
+        return CGSize(width: visible.width, height: visible.height + keyboard)
+    }
+
+    /// Whether the reader runs on under the keyboard, as in an app that ignores the keyboard around it (Drift): the
+    /// keyboard is up and took no height. Nil when that can't be told: no keyboard, or a turn not measured yet.
+    static func isUnderKeyboard(measured: CGSize?, visible: CGSize, below: CGFloat) -> Bool? {
+        guard let measured, measured.width == visible.width, below > OuroSheetMetrics.keyboardInset else { return nil }
+        return visible.height >= measured.height
     }
 
     /// A book's fold that reaches the bottom of what is visible goes on to the bottom of the whole, so a keyboard

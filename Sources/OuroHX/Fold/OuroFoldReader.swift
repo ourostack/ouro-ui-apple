@@ -22,6 +22,8 @@ public struct OuroFoldReader<Content: View>: View {
     @State private var hinge: OuroHinge = .none
     /// What the reader has with no keyboard up. Nil until measured.
     @State private var whole: OuroFoldSpace?
+    /// Whether the app put the reader under the keyboard, from the last time one was up.
+    @State private var underKeyboard = false
     /// The sheets open in a book, which this reader draws on the page that opened each.
     @State private var bookSheets = OuroBookSheetHost()
 
@@ -32,7 +34,7 @@ public struct OuroFoldReader<Content: View>: View {
 
     public var body: some View {
         GeometryReader { proxy in
-            let size = OuroFoldPosture.wholeSize(measured: whole?.size, visible: proxy.size, below: proxy.safeAreaInsets.bottom)
+            let size = OuroFoldPosture.wholeSize(measured: whole?.size, visible: proxy.size, below: proxy.safeAreaInsets.bottom, under: underKeyboard)
             // The measured regions while a keyboard has some of the reader; its own otherwise, which are the newest.
             let measured = whole.flatMap { $0.size.width == proxy.size.width && $0.size.height > proxy.size.height ? $0.regions : nil }
             let regions = measured ?? OuroFoldPosture.wholeRegions(Self.divisions(in: proxy), visible: proxy.size, whole: size)
@@ -48,6 +50,9 @@ public struct OuroFoldReader<Content: View>: View {
                     OuroBookSheetLayer(split: split.clipped(to: proxy.size), host: bookSheets)
                         .frame(width: proxy.size.width, height: proxy.size.height)
                 }
+            }
+            .onChange(of: OuroFoldPosture.isUnderKeyboard(measured: whole?.size, visible: proxy.size, below: proxy.safeAreaInsets.bottom), initial: true) {
+                if let under = $1 { underKeyboard = under }
             }
         }
         // Behind the reader and under the keyboard: the same space, whether or not a keyboard is up.

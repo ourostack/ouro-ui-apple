@@ -101,7 +101,14 @@ private func text(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement(k
         #expect(y([card]) == 280)
         // iOS presses a button for a touch just beside it, so the drag keeps clear of its edge too (poopalz#329).
         let above = CGRect(x: 20, y: 299, width: 360, height: 100)
-        #expect(y([above]) == 280)
+        #expect(y([above]) == 520)
+        // Spoonjoy's Chefs: a drag at the middle of an 874 pt page pressed the row that ended about 19 pt above it (#702).
+        let chefs = FeelViewport.dragLine(across: CGRect(x: 0, y: 0, width: 402, height: 874), axis: .horizontal,
+                                          buttons: [CGRect(x: 0, y: 341, width: 402, height: 77)]) { _ in true }
+        #expect(try #require(chefs).0.y < 341 - 24)
+        // With no line 24 pt clear, one 19 pt clear beats one 5 pt clear.
+        #expect(y([CGRect(x: 0, y: 0, width: 400, height: 261), CGRect(x: 0, y: 299, width: 400, height: 96),
+                   CGRect(x: 0, y: 405, width: 400, height: 395)]) == 280)
         // When every line is on or beside a button, beside one beats on one.
         #expect(y([CGRect(x: 0, y: 0, width: 400, height: 279), CGRect(x: 0, y: 290, width: 400, height: 510)]) == 280)
         // Two buttons side by side: the drag ends off the one it started on, which presses neither.

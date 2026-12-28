@@ -355,7 +355,8 @@ Third in the 1.0 order: rows are the job our apps hand-roll most (17 views, Spoo
 - **Web's API.** A title, a description, leading media and trailing actions; `plain` (default) or `outline`; `md`
   (12 points above and below) or `sm` (8); media at `icon` (a 40-point muted tile, decorative), `sm` (40), `md` (64)
   or `lg` (112) (`OuroItemMetrics`). `systemImage:` is the short way to an icon tile. Web's `href` is `onPress` here.
-- **A pressable row is one button**, named by its title and description, at least 44 points tall (`target.size`), and
+- **A pressable row is one button**, named by its title, as on web, with its description as its value, at least
+  44 points tall (`target.size`), and
   a tap anywhere else on the row presses it too (#721), as web's stretched link; its actions stay their own buttons
   beside it.
 - **At the accessibility sizes the actions go under the words and a picture goes above them**, as web's

@@ -103,8 +103,8 @@ public enum OuroItemMetrics {
 /// }
 /// ```
 ///
-/// A row with an `onPress` closure is one button for VoiceOver, named by its title, and at least 44 points tall; its
-/// actions stay their own controls beside it. The media is decorative when it is an icon.
+/// A row with an `onPress` closure is one button for VoiceOver, named by its title with its description as its value, and at
+/// least 44 points tall; its actions stay their own controls beside it. The media is decorative when it is an icon.
 public struct OuroItem<Media: View, Actions: View>: View {
     let title: String
     let description: String?
@@ -200,8 +200,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The words are the row's one button when it has an `onPress`, as web's stretched link: VoiceOver reads the
-    /// title and the description and presses the row, while the actions stay their own controls.
+    /// The words are the row's one button when it has an `onPress`, as web's stretched link: its name is the title, as on
+    /// web, and VoiceOver reads the description after it, as its value. The actions stay their own controls.
     @ViewBuilder private func pressable(_ words: some View) -> some View {
         if let onPress {
             Button(action: onPress) {
@@ -211,6 +211,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
             }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
+                .accessibilityLabel(title)
+                .accessibilityValue(description ?? "")
                 .accessibilityAddTraits(.isButton)
         } else {
             words.accessibilityElement(children: .combine)

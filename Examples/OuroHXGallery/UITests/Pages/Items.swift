@@ -6,11 +6,11 @@ final class ItemsPageClaims: GalleryPageClaims {
     override class var page: String { "items" }
 
     @MainActor override class func voiceOver(_ app: XCUIApplication) {
-        // A pressable row is one button named by its title and description; its actions stay their own buttons, and
+        // A pressable row is one button named by its title, with its description as its value; its actions stay their own buttons, and
         // its icon tile is not spoken.
-        let soup = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Black bean soup'")).firstMatch
+        let soup = app.buttons["Black bean soup"]
         XCTAssertTrue(soup.exists, "items: the pressable row is not a button")
-        XCTAssertTrue(soup.label.contains("40 minutes"), "items: the row says \"\(soup.label)\"")
+        XCTAssertTrue((soup.value as? String)?.contains("40 minutes") == true, "items: the row's value is \(String(describing: soup.value))")
         XCTAssertTrue(app.buttons["Cook"].exists, "items: the row's action is not its own button")
         XCTAssertTrue(app.staticTexts["Braised short ribs"].exists || app.descendants(matching: .any)["Braised short ribs, 3 hours, serves six"].exists, "items: no title")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'flame'")).firstMatch.exists, "items: the decorative icon is spoken")
@@ -34,7 +34,7 @@ extension ComponentClaimTests {
         for (row, toast, spots) in rows {
             for (name, spot) in spots {
                 let app = launch("items")
-                let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", row)).firstMatch
+                let button = app.buttons[row]
                 let point = spot(button.frame)
                 XCTAssertFalse(button.frame.contains(point), "\(name) is inside \(row)'s button, so this tap shows nothing")
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()

@@ -61,11 +61,12 @@ extension ComponentClaimTests {
             }
         }
         // The journey's page header, its button, and its item group with each recipe, each row one button: Apple reads
-        // a group's label as a heading before the group, and names a row by its title and its description.
+        // a group's label as a heading before the group, and a row's description as its button's value.
         XCTAssertEqual(steps["open"]?.map { "\($0.role) \($0.name)" }, [
             "heading Recipes", "button New recipe", "heading This week", "group This week",
-            "button Braised short ribs, 3 hours", "button Lemon orzo, 25 minutes", "button Miso soup, 15 minutes",
+            "button Braised short ribs", "button Lemon orzo", "button Miso soup",
         ], "the open screen doesn't read as the gallery draws core's list journey")
+        XCTAssertEqual(steps["open"]?.suffix(3).map(\.value), ["3 hours", "25 minutes", "15 minutes"], "a recipe's row doesn't read its description")
 
         if let web = try OuroSameScreen.webReadingFile(named: journey.name) {
             XCTAssertEqual(OuroSameScreen.readingProblems(journey, web), [], "web's reading of the \(journey.name) journey, as vendored")

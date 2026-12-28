@@ -240,6 +240,11 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
                     #expect(!check(visible).passed)
                     #expect(!check(shown(row: []) { _ in paper }).passed, "a lone button is still chrome")
                     #expect(!check(shown { _ in nil }).passed, "an unreadable picture hides nothing")
+                    if overlap < line.height / 2 {
+                        let other = FeelClear.shown(of: close, behind: close, lines: lines, row: [saved], others: [],
+                                                   window: window) { _ in paper }
+                        #expect(other == [close], "a short blank overlap cannot exempt a different covered control")
+                    }
                 }
             }
         }

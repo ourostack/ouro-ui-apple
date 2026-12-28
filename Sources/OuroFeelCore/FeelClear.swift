@@ -239,7 +239,7 @@ public enum FeelClear {
         let top = max(item.minY, control.minY), bottom = min(item.maxY, control.maxY)
         guard row.contains(where: { $0.minY < bottom && $0.maxY > top }) else { return [item] }
         let drawnOver = ([control] + row + others).map { $0.insetBy(dx: -4, dy: -4) }.filter { $0.minY < bottom && $0.maxY > top }
-        guard lines.contains(where: { wouldShow($0, from: top, to: bottom, beside: drawnOver) }) else { return [item] }
+        guard lines.contains(where: { wouldShow($0, from: top, to: bottom, beside: drawnOver, item: item) }) else { return [item] }
         var first: [UInt8]?
         for y in stride(from: top + 0.5, to: bottom, by: 1) {
             for x in stride(from: window.minX + 0.5, to: window.maxX, by: 1) {
@@ -264,11 +264,12 @@ public enum FeelClear {
         }
     }
 
-    /// Whether one line of words reaches between two heights, beyond rounding, with a piece as wide as the line is tall
-    /// clear of what is drawn over it. Even a short overlap can be hidden by a pinned row; the picture decides whether
-    /// anything shows through. A taller item can be blank anywhere, so it proves nothing.
-    static func wouldShow(_ line: CGRect, from top: CGFloat, to bottom: CGFloat, beside drawnOver: [CGRect]) -> Bool {
-        guard line.height <= oneLine, min(line.maxY, bottom) - max(line.minY, top) > tolerance else { return false }
+    /// Whether one line of words reaches between two heights, with a piece as wide as the line is tall clear of what is
+    /// drawn over it. A short overlap can establish what shows of that line, but needs half its height to say anything
+    /// about another item: a blank sliver is no proof that the row hides other content.
+    static func wouldShow(_ line: CGRect, from top: CGFloat, to bottom: CGFloat, beside drawnOver: [CGRect], item: CGRect) -> Bool {
+        let overlap = min(line.maxY, bottom) - max(line.minY, top)
+        guard line.height <= oneLine, overlap > tolerance, line == item || overlap >= line.height / 2 else { return false }
         var from = line.minX, widest: CGFloat = 0
         for piece in drawnOver.sorted(by: { $0.minX < $1.minX }) {
             widest = max(widest, min(piece.minX, line.maxX) - from)

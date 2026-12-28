@@ -111,12 +111,13 @@ final class FoldPostureTests: XCTestCase {
         let hinge = try XCTUnwrap(self.hinge)
         defer { try? hinge.set(.open) }
         for go in 1...3 {
-            try hinge.set(.closed)
+            // Open first: launched shut with these layouts, the page is built twice at once and its sheet is gone.
+            try hinge.set(.open)
             let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "24|68"])
             let feel = OuroFeel(app)
             let result = feel.typingSurvives([
-                FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
                 FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+                FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
             ], in: "fold.sheet.own.name", appHasKeys: { try? hinge.appHasKeys("bot.ouro.hx.gallery") })
             app.terminate()
             guard result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys") }) else {

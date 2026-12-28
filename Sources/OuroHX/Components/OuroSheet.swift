@@ -93,13 +93,10 @@ public enum OuroSheetMetrics {
     /// What a sheet's sides are judged from: its height, where its bottom is in the window, whether the clock reaches it, and ``evensSides(_:height:occlusions:)``.
     struct Sides: Equatable, Sendable {
         var height: CGFloat, bottom: CGFloat, clock: Bool, even: Bool
-        var leading: CGFloat, trailing: CGFloat
 
         init(_ insets: EdgeInsets, height: CGFloat, bottom: CGFloat, occlusions: [CGRect]?) {
             self.height = height.rounded()
             self.bottom = bottom.rounded()
-            leading = insets.leading
-            trailing = insets.trailing
             even = OuroSheetMetrics.evensSides(insets, height: height, occlusions: occlusions)
             clock = !even && occlusions != nil && insets.leading != insets.trailing
         }
@@ -114,22 +111,6 @@ public enum OuroSheetMetrics {
             if clock { besideClock = height } else if !leaving { besideClock = nil }
             return even && besideClock != height
         }
-
-        /// The margins the sheet keeps itself, or nil to leave them to iOS. A sheet that can be pulled to another height
-        /// (`resizes`) is as wide below the clock as beside it, so its words wrap the same at every height and only slide
-        /// across as the two meet (#648). Any other sheet below the clock lays out to both edges.
-        func margins(even isEven: Bool, resizes: Bool) -> SideMargins? {
-            guard even || clock else { return nil }
-            guard resizes else { return isEven ? SideMargins(leading: 0, trailing: 0) : nil }
-            let half = (leading + trailing) / 2
-            return isEven ? SideMargins(leading: half, trailing: half) : SideMargins(leading: leading, trailing: trailing)
-        }
-    }
-
-    /// What a sheet keeps clear at its sides, in points.
-    struct SideMargins: Equatable, Sendable {
-        var leading: CGFloat, trailing: CGFloat
-        var total: CGFloat { leading + trailing }
     }
 
     /// The widest a sheet is on a book's page, in points; a wider page keeps it centred.

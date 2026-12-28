@@ -552,7 +552,7 @@ struct OuroScrollPlace: Equatable {
         self.lease = lease
         place = lease.replaces ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
-        returnsUntil = nil
+        (returnsUntil, isRestored) = (nil, false)
         if place != nil { goBack() }
         (self.places, self.inAPage) = (places, inAPage)
         // A scroll view that goes on to show something else is a new visit to its texts too.

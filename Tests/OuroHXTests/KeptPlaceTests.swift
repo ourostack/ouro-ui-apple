@@ -848,6 +848,29 @@ import AppKit
         #expect((place.scrolled == nil) == springsBack)
     }
 
+    /// The view goes on to show the next step, which starts at its top a moment after its text has come.
+    @Test func theNextStepIsNotGivenALineFromTheLast() async throws {
+        let (keeper, places) = (OuroScrollKeeper(), OuroKeptPlaces())
+        func lay(_ text: String, top: CGFloat, length: CGFloat) async throws {
+            keeper.pageMoved(top: top, end: top + length, insets: EdgeInsets(), width: 300, isAtEnd: false)
+            keeper.textMoved(text, to: top...(top + length), width: 300)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        keeper.hold("one", inAPage: false, in: places)
+        keeper.shows(true)
+        try await lay("line/one", top: 0, length: 1000)
+        try await lay("line/one", top: -500, length: 1000)
+        // A new width: back at the line, and settled there for its second.
+        keeper.pageMoved(top: -500, end: 500, insets: EdgeInsets(), width: 200, isAtEnd: false)
+        try await Task.sleep(for: .milliseconds(1200))
+        keeper.textGone("line/one")
+        keeper.hold("two", inAPage: false, in: places)
+        try await lay("line/two", top: -500, length: 1000)
+        try await lay("line/two", top: 0, length: 1400)
+        let place = try #require(places.scrolls["two"])
+        #expect(place.line == nil && place.overall == 0, "at \(place)")
+    }
+
     @Test(arguments: [true, false]) func scrollingBackToTheTopIsKept(whenWide: Bool) async throws {
         let (window, shell, frames) = try await openStep(scrolledTo: 700)
         try await swap(window, shell, wide: true)

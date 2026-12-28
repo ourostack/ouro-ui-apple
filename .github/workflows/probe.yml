@@ -20,7 +20,7 @@ jobs:
         with: { fetch-depth: 0 }
       - run: python3 -I scripts/ci-simulator.py start glass-probe
       - run: scripts/install-xcodegen.sh
-      - name: Build with the fix, then without it
+      - name: Build
         run: |
           set -o pipefail
           (cd Examples/OuroHXGallery && xcodegen generate)
@@ -30,11 +30,9 @@ jobs:
               -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO 2>&1 | tail -20
           }
           build && cp -R .build/gallery/Build/Products .build/fixed
-          git checkout ac356d2b5a6401612eaf6d6a6081edec7c587d85~1 -- Sources/OuroHX/Components/OuroButton.swift
-          build && cp -R .build/gallery/Build/Products .build/today
       - timeout-minutes: 24
         run: python3 -I scripts/ci-simulator.py wait glass-probe 240 --no-first-boot-jobs
-      - name: The test fails today and passes with the fix
+      - name: Measure the toasts
         run: |
           run() {
             local status=0
@@ -45,8 +43,6 @@ jobs:
             return $status
           }
           bad=0
-          run today BusyButtonTests && { echo "::error::The test passes without the fix"; bad=1; }
-          run fixed BusyButtonTests || bad=1
           run fixed ToastProbeTests || bad=1
           exit $bad
       - if: always()

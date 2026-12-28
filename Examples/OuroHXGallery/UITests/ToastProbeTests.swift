@@ -8,7 +8,7 @@ final class ToastProbeTests: XCTestCase {
     func testAToastsWordsAfterEachSwitch() {
         continueAfterFailure = true
         let app = XCUIApplication()
-        app.launchArguments = ["-page", "toasts", "-settings", "1"]
+        app.launchArguments = ["-page", "toasts", "-open", "1", "-settings", "1"]
         app.launch()
         defer { app.terminate() }
         let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Couldn\u{2019}t save")).firstMatch

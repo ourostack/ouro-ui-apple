@@ -483,6 +483,7 @@ jobs:
           TITLE: "Ouro Feel's check of ${{ inputs.name }} stalls"
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
           APP_REF: ${{ inputs.app-ref || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -eu
           body="$RUNNER_TEMP/body.md"
@@ -490,6 +491,7 @@ jobs:
           if [ -z "$found" ]; then echo "Nothing stalled."; exit 0; fi
           { printf 'Stalled in [this run](%s), at %s:\n\n' "$RUN" "$APP_REF"; echo "$found" | while IFS= read -r each; do cat "$each"; echo; done; } > "$body"
           cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          case "$BRANCH" in probe/*) echo "A probe's stalls stay in this run's summary: whoever started it reads them there."; exit 0;; esac
           write() {
             issue="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title | jq -r --arg title "$TITLE" 'map(select(.title == $title))[0].number // empty')"
             if [ -n "$issue" ]; then gh issue comment "$issue" --body-file "$body"; return; fi

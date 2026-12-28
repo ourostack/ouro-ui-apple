@@ -5,40 +5,42 @@ import SwiftUI
 import Testing
 
 @Suite(.serialized) @MainActor struct TabProbe {
-    func walk(_ name: String, _ page: some View) async throws {
+    @Test func edges() async throws {
         try await ReplayWindow.runEvents()
+        let page = VStack { OuroTextField("Above", text: .constant("")); OuroButton("Edit") {}; OuroTextField("Below", text: .constant("")) }
+            .ouroDialog("D", isPresented: .constant(true)) { OuroTextField("N", text: .constant("")) } actions: { OuroButton("Save") {} }
         let w = ReplayWindow(page.padding(20).frame(width: 640, height: 560).ouroTheme(.pearl), size: CGSize(width: 640, height: 560))
-        try await Task.sleep(for: .milliseconds(800))
-        func say() -> String {
-            guard let r = w.window.firstResponder else { return "nil" }
-            let v = r as? NSView
-            return "\(String(describing: type(of: r)).prefix(60)) \(v.map { NSStringFromRect($0.convert($0.bounds, to: nil)) } ?? "") next=\(v?.nextValidKeyView.map { String(describing: type(of: $0)).prefix(40) + NSStringFromRect($0.convert($0.bounds, to: nil)) } ?? "nil")"
+        try await Task.sleep(for: .milliseconds(2000))
+        func rect(_ v: NSView) -> String { NSStringFromRect(v.convert(v.bounds, to: nil)) }
+        func say() -> String { let r = w.window.firstResponder; return "\(r.map { String(describing: type(of: $0)).prefix(40).description } ?? "nil") \((r as? NSView).map(rect) ?? "")" }
+        print("diag edges opened \(say())")
+        func all(_ v: NSView) -> [NSView] { [v] + v.subviews.flatMap(all) }
+        for v in all(w.window.contentView!) where v.canBecomeKeyView { print("diag view \(type(of: v)) \(rect(v)) next=\(v.nextKeyView.map { "\(type(of: $0))" + rect($0) } ?? "nil") valid=\(v.nextValidKeyView.map { "\(type(of: $0))" + rect($0) } ?? "nil")") }
+        for n in w.nodes where ["AXButton", "AXTextField"].contains(n.role) { print("diag node \(n.role) \(n.name) \(NSStringFromRect(w.window.convertFromScreen(n.frame)))") }
+        let edges = all(w.window.contentView!).compactMap { $0 as? OuroFocusEdges.Edge }
+        let guards = edges.first?.edges
+        for e in edges { e.edges = nil }
+        for e in edges {
+            for forward in [true, false] {
+                for way in ["selectFrom", "responderThenSelect", "recalc", "tabKey"] {
+                    w.window.makeFirstResponder(nil)
+                    switch way {
+                    case "selectFrom": if forward { w.window.selectKeyView(following: e) } else { w.window.selectKeyView(preceding: e) }
+                    case "responderThenSelect":
+                        w.window.makeFirstResponder(e); try await Task.sleep(for: .milliseconds(100))
+                        if forward { w.window.selectNextKeyView(nil) } else { w.window.selectPreviousKeyView(nil) }
+                    case "recalc": w.window.recalculateKeyViewLoop(); if forward { w.window.selectKeyView(following: e) } else { w.window.selectKeyView(preceding: e) }
+                    default: 
+                        w.window.makeFirstResponder(e); try await Task.sleep(for: .milliseconds(100))
+                        w.window.contentView?.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: forward ? [] : .shift, timestamp: 0, windowNumber: w.window.windowNumber, context: nil, characters: forward ? "\t" : "\u{19}", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)!)
+                    }
+                    try await Task.sleep(for: .milliseconds(250))
+                    print("diag edge \(rect(e)) \(forward ? "fwd" : "back") \(way) -> \(say())")
+                }
+            }
         }
-        w.window.makeFirstResponder(nil)
-        print("diag \(name) start \(say())")
-        for i in 1...5 {
-            if w.window.firstResponder === w.window.contentView { w.window.makeFirstResponder(nil) }
-            try w.key("Tab")
-            try await Task.sleep(for: .milliseconds(700))
-            print("diag \(name) tab\(i) \(say())")
-        }
-        w.window.selectNextKeyView(nil)
-        try await Task.sleep(for: .milliseconds(500))
-        print("diag \(name) selectNext \(say())")
+        for e in edges { e.edges = guards }
         await w.close()
-    }
-
-    @Test func walks() async throws {
-        try await walk("plain", VStack { ForEach(0..<3) { Button("P\($0)") {} } })
-        try await walk("plainstyle", VStack { ForEach(0..<3) { Button("P\($0)") {}.buttonStyle(.plain) } })
-        try await walk("plainkey", VStack { ForEach(0..<3) { Button("P\($0)") {}.onKeyPress(.return) { .handled } } })
-        try await walk("ourostyle", VStack { ForEach(0..<3) { Button("P\($0)") {}.buttonStyle(.ouro()) } })
-        try await walk("ouro", VStack { ForEach(0..<3) { OuroButton("P\($0)") {} } })
-        try await walk("toggles", VStack { ForEach(0..<3) { OuroSwitch("P\($0)", isOn: .constant(false)) } })
-        try await walk("mixed", VStack { OuroButton("Before") {}; OuroTextField("T", text: .constant("")); OuroButton("Edit") {}; OuroSwitch("A", isOn: .constant(false)); OuroButton("Last") {} })
-        try await walk("ouro-dialogmod", VStack { ForEach(0..<3) { OuroButton("P\($0)") {} } }.ouroDialog("D", isPresented: .constant(false)) { EmptyView() } actions: { EmptyView() })
-        try await walk("section", VStack { ForEach(0..<3) { OuroButton("P\($0)") {} } }.focusSection())
-        try await walk("open-dialog", VStack { OuroTextField("B", text: .constant("")) }.ouroDialog("D", isPresented: .constant(true)) { OuroTextField("N", text: .constant("")) } actions: { OuroButton("Save") {} })
     }
 }
 #endif

@@ -68,6 +68,7 @@ public struct OuroBadge: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.ouroBadgeLetsTapsThrough) private var letsTapsThrough
 
     public init(_ text: String, systemImage: String? = nil, tone: OuroTone = OuroBadgeMetrics.defaultTone, variant: OuroBadgeVariant = OuroBadgeMetrics.defaultVariant) {
         self.text = text
@@ -103,5 +104,11 @@ public struct OuroBadge: View {
             if let border = palette.border { shape.strokeBorder(Color(border), lineWidth: width) }
         }
         .accessibilityElement(children: .combine)
+        .allowsHitTesting(!letsTapsThrough)
     }
+}
+
+extension EnvironmentValues {
+    /// Whether a badge lets a tap through to what is behind it: in a pressable ``OuroItem``, whose press area is there.
+    @Entry var ouroBadgeLetsTapsThrough = false
 }

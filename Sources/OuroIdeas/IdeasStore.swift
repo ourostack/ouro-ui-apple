@@ -1,0 +1,120 @@
+public import Foundation
+
+/// Where an app keeps its ideas: the functions the screens call. The screens keep nothing and send nothing themselves,
+/// so each of these is the app's own, over its own service. Make every one safe to run twice.
+///
+/// ```swift
+/// let store = IdeasStore(
+///     load: { try await service.page() },
+///     send: { try await service.send($0) },
+///     …
+/// )
+/// ```
+public struct IdeasStore: Sendable {
+    /// The whole page. Tell the service the app's version here, so it knows whose copy has what's been built.
+    public var load: @Sendable () async throws -> IdeasPage
+    public var send: @Sendable (IdeasDraft) async throws -> IdeasMine
+    /// "Yes, that!"
+    public var yes: @Sendable (_ id: String) async throws -> IdeasMine
+    /// New words, which replace what was sent.
+    public var changeWords: @Sendable (_ id: String, _ words: String) async throws -> IdeasMine
+    public var takeDown: @Sendable (_ id: String) async throws -> Void
+    /// Deletes everything this person sent and wanted.
+    public var takeAllBack: @Sendable () async throws -> Void
+    public var want: @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther
+    public var report: @Sendable (_ id: String) async throws -> Void
+    public var seen: @Sendable (_ ids: [String]) async throws -> Void
+    /// A drawing's picture, by the name in ``IdeasDrawing``.
+    public var picture: @Sendable (_ name: String) async throws -> Data
+
+    public init(
+        load: @escaping @Sendable () async throws -> IdeasPage,
+        send: @escaping @Sendable (IdeasDraft) async throws -> IdeasMine,
+        yes: @escaping @Sendable (_ id: String) async throws -> IdeasMine,
+        changeWords: @escaping @Sendable (_ id: String, _ words: String) async throws -> IdeasMine,
+        takeDown: @escaping @Sendable (_ id: String) async throws -> Void,
+        takeAllBack: @escaping @Sendable () async throws -> Void,
+        want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
+        report: @escaping @Sendable (_ id: String) async throws -> Void,
+        seen: @escaping @Sendable (_ ids: [String]) async throws -> Void,
+        picture: @escaping @Sendable (_ name: String) async throws -> Data
+    ) {
+        self.load = load
+        self.send = send
+        self.yes = yes
+        self.changeWords = changeWords
+        self.takeDown = takeDown
+        self.takeAllBack = takeAllBack
+        self.want = want
+        self.report = report
+        self.seen = seen
+        self.picture = picture
+    }
+}
+
+/// Thrown by an ``IdeasStore`` function when the service said no, so the person reads why instead of being told to check
+/// their connection. The page loads again after one.
+public struct IdeasRefusal: Error, Sendable, Equatable {
+    /// One plain sentence for the person, such as "There's an answer already, so send that as a new idea."
+    public var says: String
+    public init(_ says: String) { self.says = says }
+}
+
+/// The app's own words for its board.
+public struct IdeasWords: Sendable, Equatable {
+    /// The app's name, as in "New in Poopalz".
+    public var app: String
+    /// Real questions that get somebody going, such as "is there a poo missing from the wheel?".
+    public var questions: [String]
+    /// The companies whose AI reads an idea, such as "Anthropic". Empty only when no outside company's does. The service
+    /// can say for itself, in ``IdeasPage/readBy``.
+    public var readBy: [String]
+    /// Who sees an idea. Nil says "Everyone can see your idea, without your name.", or with no board, "Only we see your idea."
+    public var whoSees: String?
+    /// What it says under an idea that was just sent.
+    public var sent: String
+
+    public init(app: String, questions: [String], readBy: [String], whoSees: String? = nil,
+                sent: String = "Sent. You'll usually get an answer in a few minutes.") {
+        self.app = app
+        self.questions = questions
+        self.readBy = readBy
+        self.whoSees = whoSees
+        self.sent = sent
+    }
+
+    /// The line under the paper before Send.
+    func beforeSend(board: Bool, readBy: [String]) -> String {
+        let who = whoSees ?? (board ? "Everyone can see your idea, without your name." : "Only we see your idea.")
+        guard !readBy.isEmpty else { return who }
+        let owners = readBy.map { "\($0)'s" }.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+        return "\(who) \(owners) AI \(readBy.count == 1 ? "reads" : "read") it first."
+    }
+}
+
+/// The parts of the idea board an app can leave out. The box itself always works.
+public struct IdeasParts: OptionSet, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+
+    /// Other people's ideas.
+    public static let board = IdeasParts(rawValue: 1 << 0)
+    /// Pencil drawings. Without them, the one line stands in.
+    public static let drawings = IdeasParts(rawValue: 1 << 1)
+    /// The person's words in a frame under the finished thing.
+    public static let frame = IdeasParts(rawValue: 1 << 2)
+    public static let all: IdeasParts = [.board, .drawings, .frame]
+}
+
+/// The app's own notifications, for "Tell me on my phone". The iPhone's question comes only from a tap on it.
+public struct IdeasPhone: Sendable {
+    /// Whether the app could still ask: its notifications are off, and the iPhone would show its question.
+    public var canAsk: @Sendable () async -> Bool
+    /// Asks. True when the app can now tell the person.
+    public var ask: @Sendable () async -> Bool
+
+    public init(canAsk: @escaping @Sendable () async -> Bool, ask: @escaping @Sendable () async -> Bool) {
+        self.canAsk = canAsk
+        self.ask = ask
+    }
+}

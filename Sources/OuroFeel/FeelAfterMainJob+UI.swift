@@ -25,19 +25,34 @@ extension OuroFeel {
             return
         }
         if step == 1 { Self.mainJob.opening = openButtons().map(\.name) }
-        Self.mainJob.isLatest = step > 1 && !Self.mainJob.opening.isEmpty
-        guard Self.mainJob.isLatest, !Self.mainJob.isWatched, let test = Self.currentTest else { return }
+        guard step > 1 else { return Self.mainJob.isLatest = false }
+        guard !Self.mainJob.opening.isEmpty else { return gaveUp("no button was seen on the job's first screen to know it by") }
+        Self.mainJob.isLatest = true
+        guard !Self.mainJob.isWatched else { return }
+        guard let test = Self.currentTest else { return gaveUp("XCTest didn't say which test is running") }
         Self.mainJob.isWatched = true
         test.addTeardownBlock { MainActor.assumeIsolated { saveAfterTheMainJob() } }
     }
 
+    private func gaveUp(_ why: String) {
+        print("Ouro Feel: the main screen wasn't saved after the main job, because \(why).")
+    }
+
     private func saveAfterTheMainJob() {
         defer { Self.mainJob = MainJob() }
-        guard Self.mainJob.isLatest, app.state == .runningForeground else { return }
+        guard Self.mainJob.isLatest else { return gaveUp("another page was saved since the job's last step") }
+        guard app.state == .runningForeground else { return gaveUp("the app wasn't open when the test ended") }
         XCTContext.runActivity(named: "Ouro Feel: back where the main job starts") { _ in
-            for turn in 0..<6 where !isBackAtTheStart(within: turn == 0 ? 0 : timeout) { goBack(turn) }
             // Not getting there is no fault of the app's: the review says the screen wasn't seen again.
-            if isBackAtTheStart(within: timeout) { _ = savePage(Self.afterMainJob) }
+            let lenient = XCTExpectedFailure.Options()
+            lenient.isStrict = false
+            XCTExpectFailure("Ouro Feel couldn't go back to the main screen", options: lenient) {
+                for turn in 0..<6 where !isBackAtTheStart(within: turn == 0 ? 0 : timeout) { goBack(turn) }
+                guard isBackAtTheStart(within: timeout) else {
+                    return gaveUp("it couldn't get back to the screen with \(Self.mainJob.opening.joined(separator: ", "))")
+                }
+                _ = savePage(Self.afterMainJob)
+            }
         }
     }
 
@@ -51,14 +66,17 @@ extension OuroFeel {
         }
     }
 
-    /// One step back, the way a person would: the button that says so, the tab they're on, or a swipe that puts a sheet away.
+    /// One step back, the way a person would: the system's Back, a button that says no more than that it closes what is open,
+    /// the tab they're on, or a swipe that puts a sheet away. Never one that could change what the app holds, such as
+    /// Cancel on an order or Done beside a task.
     private func goBack(_ turn: Int) {
-        let buttons = openButtons(240)
-        for word in ["backbutton", "back", "close", "xmark", "dismiss", "done", "finish", "ok", "cancel"] {
-            for button in buttons where button.words.contains(word) {
-                let found = app.buttons[button.name].firstMatch
-                if found.exists, found.isHittable { return found.tap() }
-            }
+        // While the first screen is still behind what's open, a last part of "done" or "close" closes that, whatever its
+        // words: Poopalz's says "Flush".
+        let isCovered = Self.mainJob.opening.contains { app.buttons[$0].firstMatch.exists }
+        for button in openButtons(240) where button.id == "BackButton" || ["back", "close", "done", "dismiss"].contains(button.label.lowercased())
+            || isCovered && ["close", "done", "dismiss"].contains(button.id.lowercased().split { !$0.isLetter && !$0.isNumber }.last.map(String.init) ?? "") {
+            let found = app.buttons[button.name].firstMatch
+            if found.exists, found.isHittable { return found.tap() }
         }
         let bar = app.tabBars.firstMatch
         if turn.isMultiple(of: 2), bar.exists, bar.isHittable, let open = selectedTab() { return bar.buttons.element(boundBy: open.index).tap() }
@@ -67,16 +85,20 @@ extension OuroFeel {
             .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)))
     }
 
-    /// The first buttons on screen that aren't tabs, with the words each goes by: all it says, and each part of its identifier.
-    private func openButtons(_ most: Int = 6) -> [(name: String, words: Set<String>)] {
-        var found: [(name: String, words: Set<String>)] = []
+    /// The first buttons on screen that aren't tabs. A shut Duo's tabs are in a toolbar down its side.
+    private func openButtons(_ most: Int = 6) -> [(name: String, id: String, label: String)] {
+        var found: [(name: String, id: String, label: String)] = []
         guard let screen = readScreen() else { return [] }
+        let window = Self.mainWindow(screen)
+        func hasTheOpenTab(_ node: any XCUIElementSnapshot) -> Bool {
+            node.elementType == .button && node.isSelected || node.children.contains(where: hasTheOpenTab)
+        }
         func look(_ node: any XCUIElementSnapshot) {
-            if node.elementType == .tabBar || node.elementType == .keyboard { return }
+            if [.tabBar, .keyboard].contains(node.elementType) || node.elementType == .toolbar && hasTheOpenTab(node) { return }
             // A query by a name of over 128 characters stops the test.
             let name = node.identifier.isEmpty ? node.label : node.identifier
-            if node.elementType == .button, screen.frame.contains(node.frame), !name.isEmpty, name.count < 128, !found.contains(where: { $0.name == name }) {
-                found.append((name, Set(node.identifier.lowercased().split { !$0.isLetter }.map(String.init) + [node.label.lowercased()])))
+            if node.elementType == .button, window.contains(node.frame), !name.isEmpty, name.count < 128, !found.contains(where: { $0.name == name }) {
+                found.append((name, node.identifier, node.label))
             }
             node.children.forEach(look)
         }

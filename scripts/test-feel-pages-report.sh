@@ -69,7 +69,7 @@ duo="$work/now/feel-pages-Shop--iPhone-Duo"
 pages "$duo" Wheel Sent
 report "$work/now" "a shut Duo"
 says "a shut Duo" "Seen on iPhone-17."
-says "a shut Duo" "On a shut iPhone Duo, \`Wheel\` fits without scrolling when the app opens."
+says "a shut Duo" "\`Wheel\` fits a shut iPhone Duo when the app opens."
 grep -q "No pages from" "$work/out" && fail "a shut Duo: it says there are none"
 : > "$duo/partial"
 report "$work/now" "half of a Duo's run"

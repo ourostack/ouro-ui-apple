@@ -22,7 +22,12 @@ extension OuroFeel {
             _ = settled { bar.buttons.allElementsBoundByIndex.map(\.label).joined(separator: "\n") }
         }
         let tabs = bar.exists ? bar.buttons.allElementsBoundByIndex.map(\.label) : []
-        guard !tabs.isEmpty else { return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")]) }
+        guard !tabs.isEmpty else {
+            // A shut iPhone Duo has its tabs in a toolbar down its side. The page that's open is the one that has to fit it (#736).
+            let open = app.toolbars.buttons.matching(NSPredicate(format: "selected == true")).firstMatch
+            if open.exists, !open.label.isEmpty { return savePage(open.label) }
+            return saved(0, [.couldNotCheck("there is no tab bar to go through: open each page and call savePage(_:)")])
+        }
         var findings: [FeelFinding] = []
         // By place: iOS can rename a tab's button after a tap.
         for (place, name) in tabs.enumerated() {

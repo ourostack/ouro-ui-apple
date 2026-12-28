@@ -189,104 +189,150 @@ AFTER = "After the main job"
 
 
 def fit(trees):
-    """Whether a page fits its screen: how many points of it are past the end, whether it was meant to scroll, and what is on it."""
-    kept, tall_words, rows, big, whole = {}, {}, defaultdict(set), False, (0, 0, 1, 1)
+    """Whether a page fits its screen: how much of it is past the end, whether it was made to scroll, and what is on it."""
+    kept, read, listed, edges, whole = {}, {}, False, [], (0, 0, 1, 1)
     for tree in trees:
         nodes, whole = parse(tree)
         wide, high = whole[2:]
+        rows = defaultdict(dict)
         for n in nodes:
             (x, y, w, h), over = n["frame"], n["over"]
             if n["kind"] in SCROLL - {"ScrollView"} and w * 2 > wide and h * 2 > high:
-                big = True
+                listed = True
             inside = next((i for i, o in enumerate(over) if o["kind"] in SCROLL), None)
             # A shelf that scrolls sideways is one thing on the page, and what's on it isn't the page's.
             if inside is None or not n["name"] or h < 4 or CHROME & (n["up"] | {n["kind"]}) or "scroll bar" in n["name"]:
                 continue
             within = over[inside + 1:]
-            if n["kind"] == "StaticText" and h >= 60 and not PRESS & n["up"]:
-                tall_words[n["name"]] = h
+            if n["kind"] == "StaticText" and not PRESS & n["up"]:
+                read[plain(n["name"])] = len(n["name"].split())
             if n["kind"] in PRESS | {"Cell", "Other"} and w * 4 >= wide and h >= 30:
-                rows[n["kind"], round(w)].add(n["name"])
+                rows[n["kind"], round(x), round(w)][round(y)] = n["name"]
             if any(o["name"] or o["kind"] in PRESS for o in within) or n["kind"] == "Image":
                 continue
+            if 0 <= x and x + w <= wide:
+                edges += [x, x + w]
             # The smallest box it shares with others is how the page groups it.
             groups = {id(o) for o in within if o["frame"] and o["frame"][3] * 2 < high}
-            kept.setdefault((n["kind"], n["id"] or n["name"]), {"name": n["name"], "kind": n["kind"], "frame": n["frame"], "groups": groups, "share": w / wide})
-    return {"past": count(trees)["down"], "things": kept, "scrolls": big or any(len(names) > 2 for names in rows.values()) or sum(tall_words.values()) * 2 > whole[3]}
+            kept.setdefault((n["kind"], n["id"], plain(n["name"])), {"name": n["name"], "kind": n["kind"], "id": n["id"], "frame": n["frame"], "groups": groups})
+        listed = listed or any(len(set(names.values())) > 3 for names in rows.values())
+    # iOS keeps a strip of a shut Duo's screen for the clock and the tabs, so how wide the page is shows in where its things end.
+    page = min(edges) + max(edges) if edges else whole[2]
+    for t in kept.values():
+        t["share"] = t["frame"][2] / page
+    return {"past": count(trees)["down"], "high": whole[3], "things": kept, "scrolls": listed or sum(read.values()) > 150}
 
 
-def same_thing(things):
-    """Two things on one page that are about the same thing: they give the same time, or say the same four words in a row."""
-    def about(name):
-        text = " ".join(name.split())
-        said = re.findall(r"[^\W_]+(?:['’][^\W_]+)*", text.lower())
-        return {re.sub(r"\W", "", t).lower(): t for t in re.findall(r"\b\d{1,2}[:.]\d\d(?:\s?[AP]M)?\b", text, re.I)} | {
-            " ".join(said[i:i + 4]): " ".join(said[i:i + 4]) for i in range(len(said) - 3)}
-    said = [(t, about(t["name"])) for t in things.values()]
+JUST_NOW = re.compile(r"\b(?:just now|(?:[1-5]|a|one) min(?:ute)?s? ago)\b", re.I)
+CLOCK = re.compile(r"\b(\d{1,2})[:.](\d\d)(?:\s?([AP])\.?M\b)?", re.I)
+
+
+def same_thing(things, before=None):
+    """[(what it is about, one, another)] for two things on one page about the same thing: they give the same time and share
+    a word, or say the same four words in a row. Of what wasn't there `before` the main job, a time and a "just now" are
+    both about what was just done."""
+    all_of = list(things.values())
+    fresh = [before is not None and key not in before for key in things]
+    def clock(name):
+        return {"".join(filter(None, m.groups())).lower(): m[0] for m in CLOCK.finditer(name)}
+    def words(name):
+        return {w for w in re.findall(r"[^\W\d_]+", name.lower()) if len(w) > 3}
+    def runs(name):
+        parts = [re.findall(r"[^\W_]+(?:['’][^\W_]+)*", part) for part in re.split(r"[,;:.!?·•—\n]+", name.lower())]
+        return {tuple(part[i:i + 4]) for part in parts for i in range(len(part) - 3)}
     out = []
-    for i, (a, of_a) in enumerate(said):
-        for b, of_b in said[i + 1:]:
-            both = [words for k, words in of_a.items() if k in of_b]
-            if both and not a["groups"] & b["groups"] and a["name"] != b["name"]:
-                out.append((a["name"], b["name"], both[0]))
+    for i, a in enumerate(all_of):
+        for j, b in enumerate(all_of[i + 1:], i + 1):
+            alike = a["kind"] == b["kind"] and all(abs(p - q) < 1 for p, q in zip(a["frame"][2:], b["frame"][2:]))
+            if alike or a["groups"] & b["groups"] or a["name"] == b["name"]:
+                continue
+            at, too = clock(a["name"]), clock(b["name"])
+            both = [said for time, said in at.items() if time in too]
+            if both and (words(a["name"]) & words(b["name"]) or fresh[i] and fresh[j]):
+                out.append((both[0], a["name"], b["name"]))
+            elif fresh[i] and fresh[j] and (at and JUST_NOW.search(b["name"]) or too and JUST_NOW.search(a["name"])):
+                out.append(("what was just done", a["name"], b["name"]))
+            elif runs(a["name"]) & runs(b["name"]):
+                out.append(("the same thing", a["name"], b["name"]))
     return out
 
 
 def shrunk(things, *others):
-    """[(name, points wide, how it was)] for each big thing that is smaller here than somewhere else. `others` is [(words, things,
-    whether it's the same phone)]; on another phone, a thing is as big as its share of the screen."""
-    out, frames = [], []
-    for key, t in things.items():
+    """[(than what, [names])] for each big thing that is smaller here than somewhere else. `others` is [(words, things, whether
+    it's the same phone)]; on another phone, a thing is as big as its share of the page's width."""
+    out, frames = defaultdict(list), []
+    # The widest first: what is drawn inside one that got smaller says nothing more.
+    for key, t in sorted(things.items(), key=lambda kt: -kt[1]["frame"][2]):
         x, y, w, h = t["frame"]
         if t["kind"] not in PRESS | {"Other"} or t["share"] < 0.25 or any(a <= x + w / 2 <= a + c and b <= y + h / 2 <= b + d for a, b, c, d in frames):
             continue
         for words, them, same in others:
             was = them.get(key)
             if was and (was["frame"][2] - w >= 8 and was["frame"][3] >= h if same else was["share"] - t["share"] >= 0.1):
-                out.append((t["name"], round(w), f"{round(was['frame'][2])} {words}" if same else f"{t['share']:.0%} of the screen's width, where it's {was['share']:.0%} {words}"))
+                out[words].append(t["name"])
                 frames.append(t["frame"])
                 break
-    # The biggest first in the page's order may be drawn inside a later one.
-    boxes = {t["name"]: t["frame"] for t in things.values()}
-    def held(name):
-        x, y, w, h = boxes[name]
-        return any(o != name and boxes[o][2] > w and boxes[o][0] <= x + w / 2 <= boxes[o][0] + boxes[o][2] and boxes[o][1] <= y + h / 2 <= boxes[o][1] + boxes[o][3] for o, *_ in out)
-    return [one for one in out if not held(one[0])]
+    return list(out.items())
+
+
+def cut_off(past, high):
+    """How much of a page is past the end of the screen, for somebody who doesn't count in points."""
+    if past > high:
+        return "More than a screen of it is"
+    if past * 100 < high * 8:
+        return "A little of it is"
+    sizes = ((0.1, "A tenth"), (0.2, "A fifth"), (0.25, "A quarter"), (0.33, "A third"), (0.5, "Half"), (0.67, "Two thirds"), (0.8, "Four fifths"), (1, "All"))
+    said = min(sizes, key=lambda size: abs(size[0] - past / high))[1]
+    return "About a screen is" if said == "All" else f"About {said[0].lower()}{said[1:]} of a screen is"
 
 
 def main_screen(small, before, big=None):
     """(what to say of the screen the app opens on, which of it is new). `small` and `before` are {page: fit()} from the
     smallest phone, on this build and the last; `big` is this build's from a bigger one."""
-    job = main_job(small)
-    opening = next(iter(job or [page for page in small if not page.lower().startswith("first run")]), None)
+    def first(pages):
+        return next(iter(main_job(pages) or [page for page in pages if page != AFTER and not page.lower().startswith("first run")]), None)
+    # The bigger phone's pages say which screen it is: when the smallest one lost it, the next it saved is another screen.
+    opening = first(big) if big and main_job(big) else first(small)
     if not opening:
         return [], []
-    name, on = quote(re.sub(r"(?i)^main job \d+\W*", "", opening) or opening), "On a shut iPhone Duo" if big is not None else "On this phone"
-    if small[opening]["scrolls"] or AFTER in small and small[AFTER]["scrolls"]:
-        return [f"{name} looks like a list or something to read, which is meant to scroll, so it isn't judged."], []
-    said, new = [], []
-    for page, when in ((opening, "when the app opens"), (AFTER, "once the main job is done")):
+    name, phone = quote(re.sub(r"(?i)^main job \d+\W*", "", opening) or opening), "a shut iPhone Duo" if big is not None else "this phone"
+    if opening not in small:
+        return [f"- {name} wasn't saved on {phone}, so nothing here says whether it fits."], []
+    def when(page):
+        return "when the app opens" if page == opening else "after its main job"
+    said, new, fits = [], [], []
+    for page in (opening, AFTER):
         if page not in small:
-            if len(job) > 1:
-                said.append(f"- **Nobody saw {name} again once the main job was done**, when it can hold the most: the test didn't go back to it. End it there with `feel.savePage(\"{AFTER}\")`.")
+            if len(main_job(small)) > 1:
+                said.append(f"- **{name} wasn't checked after its main job**, when it can hold the most. Update Ouro UI, or end the test there with `feel.savePage(\"{AFTER}\")`.")
             continue
-        now, was = small[page], before.get(page) or (before.get(main_job(before)[0]) if page == opening and main_job(before) else None)
+        now, was = small[page], before.get(page) or (before.get(first(before)) if page == opening else None)
         if now["past"] < 8:
-            said.append(f"- {on}, {name} fits without scrolling {when}.")
+            fits.append(page)
             continue
-        last = ("Nobody looked before this build." if was is None else "It fitted in the last build." if was["past"] < 8
-                else "It was like this in the last build too." if now["past"] < was["past"] + 8 else f"In the last build it was {was['past']:.0f}.")
+        # A page half a screen too long was built to be: Spoonjoy's Kitchen is three quarters, and Poopalz's crowded wheel
+        # a fifth. One that fitted in the last build wasn't.
+        if now["scrolls"] or now["past"] * 2 > now["high"] and not (was and was["past"] < 8):
+            said.append(f"- {name} {'is made to scroll' if now['scrolls'] else 'runs more than half a screen past the end, as a page made to scroll does'}{'' if page == opening else ' after its main job'}, so it wasn't checked{'' if page == opening else ' then'}.")
+            if page == opening and small.get(AFTER, now)["past"] >= 8:
+                return said, []
+            continue
+        last = ("" if was is None else " It fitted in the last build." if was["past"] < 8
+                else " It was like this in the last build too." if now["past"] < was["past"] + 8 else " It's worse than in the last build.")
         names = [quote(t["name"]) for t in now["things"].values()]
-        lines = [f"- **{on}, {name} doesn't fit without scrolling {when}.** {now['past']:.0f} points of it are off the screen. {last}",
+        lines = [f"- **{name} doesn't fit {phone} {when(page)}.** {cut_off(now['past'], now['high'])} cut off.{last}",
                  f"  - On it: {', '.join(names[:12])}{f' and {len(names) - 12} more' if len(names) > 12 else ''}."]
-        smaller = shrunk(now["things"], *([("when the app opens", small[opening]["things"], True)] if page == AFTER else []),
-                         *([("in the last build", was["things"], True)] if was else []), *([("on a bigger phone", big[page if page in big else opening]["things"], False)] if big and (page in big or opening in big) else []))
-        if smaller:
-            lines.append("  - Smaller, to make room: " + "; ".join(f"{quote(thing)} is {wide} points wide, {how}" for thing, wide, how in smaller) + ".")
-        lines += [f"  - Two things about the same thing ({quote(words)}): {quote(a)} and {quote(b)}." for a, b, words in same_thing(now["things"])[:3]]
+        other = big and (big.get(page) or big.get(opening))
+        lines += [f"  - Smaller than {words}: {', '.join(map(quote, smaller))}." for words, smaller in shrunk(
+            now["things"], *([("when the app opens", small[opening]["things"], True)] if page == AFTER else []),
+            *([("in the last build", was["things"], True)] if was else []), *([("on a bigger phone", other["things"], False)] if other else []))]
+        lines += [f"  - Both about {quote(about) if CLOCK.fullmatch(about) else about}: {quote(a)} and {quote(b)}."
+                  for about, a, b in same_thing(now["things"], small[opening]["things"] if page == AFTER else None)[:3]]
         said += lines
         if was is None or now["past"] >= was["past"] + 8:
             new += lines
+    if fits:
+        said.insert(0, f"- {name} fits {phone}{', before and after its main job' if len(fits) > 1 else ' ' + when(fits[0])}.")
     return said, new
 
 
@@ -669,29 +715,39 @@ def selftest():
     # The main screen on the smallest phone (#736): Poopalz's wheel shrank to fit a question and a card about the same poo, and still didn't.
     at = lambda kind, y, h, name, id="", x=20.0, w=300.0, depth=8: f"{' ' * depth}{kind}, 0x2, {{{{{x}, {y}}}, {{{w}, {h}}}}}, identifier: '{id}', label: '{name}'"
     wheel = lambda side, by=0.0: [at("Button", 100.0 - by, 60.0, "Send", "wheel.drop", 100.0, 100.0), at("Other", 60.0 - by, side, "Poo wheel", "wheel", 20.0, side)]
-    asks = lambda by=0.0: [at("StaticText", 400.0 - by, 30.0, "How was the 08:54 one?", "", 20.0, 200.0), at("Other", 500.0 - by, 340.0, "Dropped at 08:54, still warm", "card", 20.0, 250.0)]
+    # Its own words: the card says "just now" where the question gives the time.
+    asks = lambda by=0.0: [at("Button", 400.0 - by, 30.0, "How was the 08:54 one?", "wheel.howWasIt", 120.0, 200.0), at("Button", 500.0 - by, 340.0, "You, dropped a splash · just now", "cover.newest", 20.0, 250.0)]
     begun, done = fit([look(*wheel(300.0))]), fit([look(*wheel(244.0), *asks()), look(*wheel(244.0, 140.0), *asks(140.0))])
     assert (begun["past"], begun["scrolls"], done["past"], done["scrolls"]) == (0, False, 140, False), (begun, done)
     duo = {"Main job 1: The wheel": begun, "Main job 2: Sent": begun, AFTER: done}
     said, new = main_screen(duo, {}, {"Main job 1: The wheel": begun})
-    assert new == ["- **On a shut iPhone Duo, `The wheel` doesn't fit without scrolling once the main job is done.** 140 points of it are off the screen. Nobody looked before this build.",
-                   "  - On it: `Send`, `Poo wheel`, `How was the 08:54 one?`, `Dropped at 08:54, still warm`.", "  - Smaller, to make room: `Poo wheel` is 244 points wide, 300 when the app opens.",
-                   "  - Two things about the same thing (`08:54`): `How was the 08:54 one?` and `Dropped at 08:54, still warm`."], new
-    assert said[0] == "- On a shut iPhone Duo, `The wheel` fits without scrolling when the app opens." and said[1:] == new, said
+    assert new == ["- **`The wheel` doesn't fit a shut iPhone Duo after its main job.** About a fifth of a screen is cut off.",
+                   "  - On it: `Send`, `Poo wheel`, `How was the 08:54 one?`, `You, dropped a splash · just now`.", "  - Smaller than when the app opens: `Poo wheel`.",
+                   "  - Both about what was just done: `How was the 08:54 one?` and `You, dropped a splash · just now`."], new
+    assert said == ["- `The wheel` fits a shut iPhone Duo when the app opens.", *new], said
+    assert main_screen(duo | {AFTER: begun}, {})[0] == ["- `The wheel` fits this phone, before and after its main job."]
     # Growing into it is told, and so is more of it. As it was in the last build is only in the report.
-    assert "It fitted in the last build." in main_screen(duo, duo | {AFTER: begun})[1][0] and "In the last build it was 100." in main_screen(duo, duo | {AFTER: done | {"past": 100}})[1][0]
+    assert "It fitted in the last build." in main_screen(duo, duo | {AFTER: begun})[1][0] and "It's worse than in the last build." in main_screen(duo, duo | {AFTER: done | {"past": 100}})[1][0]
     again = main_screen(duo, duo)
     assert not again[1] and "It was like this in the last build too." in again[0][1], again
-    assert "is 60% of" not in str(again) and "30% of the screen's width, where it's 75% on a bigger phone" in str(main_screen(duo | {AFTER: fit([look(*wheel(120.0), *asks()), look(*wheel(120.0, 140.0), *asks(140.0))]), "Main job 1: The wheel": fit([look(*wheel(120.0))])}, {}, {AFTER: begun})[1])
+    assert "Smaller than on a bigger phone: `Poo wheel`" in str(main_screen({"Main job 1: The wheel": fit([look(*wheel(120.0), *asks()), look(*wheel(120.0, 140.0), *asks(140.0))])}, {}, duo)[1])
+    assert "wasn't saved on a shut iPhone Duo" in main_screen({"Settings": done}, {}, duo)[0][0], "the next screen isn't judged in its place"
     listed = [look(*(at("Button", 100.0 + 90 * n - by, 80.0, f"Recipe {'abcdefghij'[n]}") for n in range(10))) for by in (0, 250.0)]
     said, new = main_screen({"Feed": fit(listed)}, {})
-    assert not new and said == ["`Feed` looks like a list or something to read, which is meant to scroll, so it isn't judged."], said
-    article = fit([look(*(at("StaticText", 100.0 + 220 * n - by, 200.0, f"Part {'abcd'[n]}") for n in range(4))) for by in (0, 250.0)])
-    assert article["scrolls"] and "Nobody saw `The wheel` again" in main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][1]
+    assert not new and said == ["- `Feed` is made to scroll, so it wasn't checked."], said
+    article = lambda words: fit([look(*(at("StaticText", 100.0 + 220 * n - by, 200.0, " ".join([f"Part {'abcd'[n]}"] * (words // 2))) for n in range(4))) for by in (0, 250.0)])
+    assert article(60)["scrolls"] and not article(2)["scrolls"], "one tall letter is no article"
+    home = begun | {"past": begun["high"] * 0.6}
+    assert "more than half a screen" in main_screen({"Kitchen": home}, {})[0][0] and "It fitted in the last build." in main_screen({"Kitchen": home}, {"Kitchen": begun})[1][0]
+    assert "wasn't checked after its main job" in main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][0] + main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][1]
     assert main_screen({"First run 1: Hello": done}, {}) == ([], []) and AFTER not in grew({AFTER: c, "Me": c}, {"Me": c})
-    shelf = lambda depth: [at("StaticText", 100.0, 30.0, "Your pals are here now", depth=depth), at("StaticText", 140.0, 30.0, "So your pals are here", depth=depth)]
-    assert same_thing(fit([look(*shelf(8))])["things"]) == [("Your pals are here now", "So your pals are here", "your pals are here")]
-    assert not same_thing(fit([look("        Other, 0x2, {{20.0, 90.0}, {300.0, 100.0}}", *shelf(10))])["things"]), "one box says both"
+    pair = lambda a, b, depth=8, w=300.0: same_thing(fit([look(*(["        Other, 0x2, {{20.0, 90.0}, {300.0, 100.0}}"] if depth > 8 else []), at("StaticText", 100.0, 30.0, a, depth=depth), at("StaticText", 140.0, 30.0, b, w=w, depth=depth))])["things"])
+    assert pair("Your pals are here now", "So your pals are here", w=200.0) == [("the same thing", "Your pals are here now", "So your pals are here")]
+    assert not pair("Your pals are here now", "So your pals are here", 10, 200.0), "one box says both"
+    assert not pair("Your pals are here now", "So your pals are here"), "two rows of one list"
+    assert not pair("Bread, milk, eggs, tea", "Buy bread, milk, eggs, tea", w=200.0), "a list of things is no sentence"
+    assert pair("Standup is at 9:30", "Your standup, 9:30 AM", w=200.0) == [] and pair("Standup is at 9:30", "Your standup, 9:30", w=200.0) == [("9:30", "Standup is at 9:30", "Your standup, 9:30")]
+    assert not pair("Standup is at 9:30", "Ada wrote, 9:30", w=200.0), "a time alone is shared by chance"
     named = lambda *screens: lambda *_: {"tapped_through": [{"step": s, "what": "w", "why": "All set.", "instead": "On the wheel."} for s in screens]}
     steps = [(page, ["a.png"]) for page in main_job(walk)]
     passed = tapped_through(steps, named(0, 1, 2, "2", 3, 9, None))

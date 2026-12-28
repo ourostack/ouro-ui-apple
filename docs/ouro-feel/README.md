@@ -609,7 +609,7 @@ the round trip (`FeelPose.roundTrip`). It compares frames and never asks `isHitt
 XCUITest taps past the window's edge where no finger can reach. A control scrolled out of view passes when its scroll
 view is inside the window and the control is off only along the way it scrolls. Accessibility does not say which way
 that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off its
-sides, and it is under 60% of the window's height; any other is a list, which never excuses a control off the side. A
+sides, and it is under 60% of the window's height or shorter than the list it's in; any other is a list, which never excuses a control off the side. A
 full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without one, or
 read the finding. When the app stays portrait as the device turns, the report adds a note, marked as inference, and the check still passes.
 

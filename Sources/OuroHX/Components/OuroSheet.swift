@@ -366,9 +366,21 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
-                    .ouroSystemSheet(bookSheet)
+                    .modifier(Unless(part: "system", m: SystemSheetProbe(item: bookSheet)))
             }
     }
+}
+
+/// Probe #738, never merge: parts taken out of the sheet, named by `-sheetParts a,b`.
+@MainActor enum SheetProbe {
+    static let out = Set((UserDefaults.standard.string(forKey: "sheetParts") ?? "").split(separator: ",").map(String.init))
+    static func off(_ part: String) -> Bool { out.contains(part) }
+    static var kept: [CGFloat] = []
+}
+private struct Unless<M: ViewModifier>: ViewModifier {
+    let part: String
+    let m: M
+    @ViewBuilder func body(content: Content) -> some View { if SheetProbe.off(part) { content } else { content.modifier(m) } }
 }
 
 struct OuroSheetBody<Content: View, Footer: View>: View {
@@ -388,15 +400,15 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroFoldPosture) private var posture
-    @State private var header: CGFloat = 60
-    @State private var bodyHeight: CGFloat = 200
-    @State private var footerHeight: CGFloat = 0
+    @State private var header: CGFloat = SheetProbe.off("sizes") && SheetProbe.kept.count == 4 ? SheetProbe.kept[0] : 60
+    @State private var bodyHeight: CGFloat = SheetProbe.off("sizes") && SheetProbe.kept.count == 4 ? SheetProbe.kept[1] : 200
+    @State private var footerHeight: CGFloat = SheetProbe.off("sizes") && SheetProbe.kept.count == 4 ? SheetProbe.kept[2] : 0
     /// The whole-sheet scroll's height and the insets on it, as the scroll view reports them.
     @State private var room = SheetRoom()
     /// How much of the sheet the keyboard really covers, measured with UIKit's keyboard layout guide.
     @State private var keyboardCover: CGFloat?
     /// The bottom inset with the keyboard down: the home indicator's safe area.
-    @State private var restingBottom: CGFloat = 0
+    @State private var restingBottom: CGFloat = SheetProbe.off("sizes") && SheetProbe.kept.count == 4 ? SheetProbe.kept[3] : 0
     /// The room the sheet shows: its height less what the keyboard and safe areas inset. With the keyboard up, iOS 27
     /// lifts a fitted sheet clear of it yet still insets the scroll by the keyboard's whole height (333 points over a
     /// 379-point sheet, which squeezed the body to nothing), so the keyboard's inset is capped at what it covers.
@@ -485,7 +497,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     /// A probe behind the title or description, through which the keyboard scroll keeps the top edge between lines.
     @ViewBuilder private func lineProbe(_ role: LineRole) -> some View {
         #if os(iOS) || os(visionOS)
-        OuroSheetScrollProbe(host: scrollHost, role: role == .title ? .title : .detail)
+        if !SheetProbe.off("probes") { OuroSheetScrollProbe(host: scrollHost, role: role == .title ? .title : .detail) }
         #endif
     }
     private enum LineRole { case title, detail }
@@ -521,6 +533,20 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             actionsRow
         }
         #else
+        if SheetProbe.off("scrolls") {
+            VStack(alignment: .leading, spacing: 0) {
+                headerRow
+                bodyContent.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+                Spacer(minLength: 0)
+                actionsRow
+            }
+        } else {
+            scrolls
+        }
+        #endif
+    }
+    @ViewBuilder private var scrolls: some View {
+        #if !os(macOS)
         // At the accessibility sizes the whole sheet scrolls, title and actions too, so with the keyboard up nothing is
         // squeezed or pushed past the top of the screen; as the keyboard arrives, the field being typed in comes into
         // view, and the actions under it too when they fit, never cut by the keyboard's edge (VoiceOver still reads the words above first). Below those sizes the
@@ -542,7 +568,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     // A sheet without detents fits its content: header, body and actions row, measured as laid out.
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in bodyHeight = h }
                 actionsRow
-                    .background { OuroSheetScrollProbe(host: scrollHost, role: .actions) }
+                    .background { if !SheetProbe.off("probes") { OuroSheetScrollProbe(host: scrollHost, role: .actions) } }
                 if keyboardTail > 0 {
                     Color.clear.frame(height: keyboardTail).accessibilityHidden(true)
                         .background { OuroSheetScrollProbe(host: scrollHost, role: .tail) }
@@ -551,7 +577,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             // Below the accessibility sizes, exactly the room the sheet shows, above the keyboard when it is up: the
             // title and actions stay put and the body scrolls between them.
             .frame(height: wholeSheetScrolls || shown == 0 ? nil : shown)
-            .background { OuroSheetScrollProbe(host: scrollHost) }
+            .background { if !SheetProbe.off("probes") { OuroSheetScrollProbe(host: scrollHost) } }
         }
         .scrollDisabled(!wholeSheetScrolls)
         .scrollBounceBehavior(.basedOnSize)
@@ -565,12 +591,12 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             if now.bottom <= OuroSheetMetrics.keyboardInset { restingBottom = now.bottom }
         }
         .background {
-            OuroSheetKeyboardEdge { cover in
+            if !SheetProbe.off("edge") { OuroSheetKeyboardEdge { cover in
                 keyboardCover = cover
                 scrollHost.keyboardCover = cover
                 // The keyboard's real cover can settle after its inset does: place the sheet again by it.
                 if followsKeyboard, wholeSheetScrolls { scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }
-            }
+            } }
         }
         // At the accessibility sizes, as the keyboard arrives, the whole sheet scrolls as far toward its actions as
         // keeps the field being typed in wholly in view (`OuroSheetMetrics.keyboardOffset`), and keeps doing so as the
@@ -614,13 +640,19 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         .frame(minWidth: 360, minHeight: min(fittedHeight, 640))
         #endif
         // Toasts sent while the sheet is open show above it, not behind it.
-        .modifier(OuroToastHost())
+        .modifier(Unless(part: "toast", m: OuroToastHost()))
         .modifier(SheetPlacement(bookHeight: bookPage.map { OuroSheetMetrics.bookHeight(detents, fitted: fittedHeight, page: $0) },
                                  detents: restingDetents, surface: Color(p.surface),
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
+        .onDisappear { SheetProbe.kept = [header, bodyHeight, footerHeight, restingBottom] }
     }
+}
+
+private struct SystemSheetProbe: ViewModifier {
+    let item: OuroBookSheetItem
+    func body(content: Content) -> some View { content.ouroSystemSheet(item) }
 }
 
 /// Where a sheet's scrolling body is cut: at its own top and sides, and `below` its bottom.
@@ -696,7 +728,11 @@ private struct SheetBackground: ViewModifier {
     let surface: Color
     let rim: Color
     func body(content: Content) -> some View {
-        if #available(iOS 26, macOS 26, *) {
+        if SheetProbe.off("surface") {
+            content
+        } else if SheetProbe.off("rim") {
+            content.presentationBackground(surface)
+        } else if #available(iOS 26, macOS 26, *) {
             // The sheet's own corners, from its container, so the rim follows the shape iOS draws; stroked double and clipped,
                 // so the half inside shows.
             content.presentationBackground {

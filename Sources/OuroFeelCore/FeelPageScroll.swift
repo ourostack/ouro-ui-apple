@@ -39,6 +39,6 @@ public enum FeelPageScroll {
     public static func isSame(_ one: String, _ other: String) -> Bool {
         let one = one.split(separator: "\n", omittingEmptySubsequences: false).filter { $0 != tabBar }
         let other = other.split(separator: "\n", omittingEmptySubsequences: false).filter { $0 != tabBar }
-        return one.count == other.count && zip(one, other).allSatisfy { $0 == $1 || $0 == "moving" || $1 == "moving" }
+        return one.count == other.count && zip(one, other).allSatisfy { (a: Substring, b: Substring) -> Bool in a == b || a == "moving" || b == "moving" }
     }
 }

@@ -53,6 +53,11 @@ struct FeelInterruptionTests {
         // Staying there, or carrying on from somewhere else, is a jump.
         #expect(!film(out + [233.96, 223.59, 239.93, 239.93, 213.44, 199.39, 181.6]).keepsMoving("card").detections.isEmpty)
         #expect(!film(out + [233.96, 223.59, 239.93, 140, 125, 113, 104]).keepsMoving("card").detections.isEmpty)
+        // So is flickering back there all the way, or being held there.
+        let flicker = [233.96, 223.59, 213.44, 199.39, 181.6, 166.72, 155.07].flatMap { [$0, 239.93] }
+        #expect(!film(out + flicker + [141.06, 125.31]).keepsMoving("card").detections.isEmpty)
+        let held = out + [233.96, 223.59, 239.93, 213.44, 199.39, 181.6]
+        #expect(!film(held, times: held.indices.map { Double($0) / 60 + ($0 > 13 ? 0.2 : 0) }).keepsMoving("card").detections.isEmpty)
         // So is one frame back at the start, as Drift's trackpad did, on a machine quick enough to have just left it.
         #expect(!film([634.7, 607.8, 582.3, 558.0, 535.1, 634.7, 567.4, 551.3, 540.7, 532.9, 528.3, 527.3], interruptedAt: 4)
             .keepsMoving("card").detections.isEmpty)

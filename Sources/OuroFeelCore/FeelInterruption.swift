@@ -52,14 +52,14 @@ extension FeelFilm {
         if track.isEmpty { return result([.couldNotCheck("nothing that draws \"\(key)\" was seen moving")]) }
         guard let cut = interruptedAt else { return result([.couldNotCheck("\"\(key)\" was never interrupted while it moved")]) }
 
-        // A busy simulator can show an old frame once more, exactly where it was up to 0.1 s before, and then carry on. Only
-        // a place drawn since the interruption is excused: one frame back where the movement set off from is a jump.
-        let drawn = track
-        track = drawn.indices.filter { i in
-            guard i > 1, i + 1 < drawn.count, Self.distance(drawn[i - 1].frame, drawn[i].frame) > 0.1,
-                  Self.distance(drawn[i].frame, drawn[i + 1].frame) > 0.1 else { return true }
-            return !drawn[..<(i - 1)].contains { $0.t >= cut && drawn[i].t - $0.t <= 0.1 && Self.distance($0.frame, drawn[i].frame) < 0.1 }
-        }.map { drawn[$0] }
+        // A busy simulator can show an old frame once more, exactly where it was when it was interrupted, and then carry on.
+        // Once only, for one frame: any more is a flicker, and one back where the movement set off from is a jump.
+        if let turned = track.last(where: { $0.t <= cut })?.frame,
+           let old = track.indices.dropFirst(2).dropLast().first(where: { i in
+               track[i].t > cut && Self.distance(track[i].frame, turned) < 0.1 && Self.distance(track[i - 1].frame, turned) > 0.1
+                   && Self.distance(track[i + 1].frame, turned) > 0.1 && track[i + 1].t - track[i].t < 0.05
+                   && track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
+           }) { track.remove(at: old) }
 
         // From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so
         // a step lasts from when its place was first drawn.

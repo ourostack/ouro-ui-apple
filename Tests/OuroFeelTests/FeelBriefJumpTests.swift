@@ -1,0 +1,174 @@
+import CoreGraphics
+import Testing
+@testable import OuroFeelCore
+
+@Suite struct FeelBriefJumpTests {
+    private let page = ["Pick one": 100.0, "Send": 300, "To all": 400, "Edit": 460]
+
+    private func seen(_ places: [String: Double], height: Double = 40) -> [FeelSeen] {
+        places.map { FeelSeen(key: $0.key, label: $0.key, frame: CGRect(x: 50, y: $0.value, width: 300, height: height)) }
+    }
+
+    /// A second at 60 frames a second, with `between` drawn from 0.3 s to 0.5 s.
+    private func film(_ between: [FeelSeen], end: [String: Double]? = nil, stalledAt: Double? = nil) -> FeelFilm {
+        FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800), frames: (0...60).map { i in
+            let t = Double(i) / 60
+            return FeelFrame(t: t, seen: (18..<30).contains(i) ? between : seen(i < 18 ? page : end ?? page))
+        }, stalledAt: stalledAt)
+    }
+
+    /// Poopalz at 481261bb: a row came for a moment as the send went through.
+    @Test func aRowThatComesAndGoesFails() {
+        let result = film(seen(["Pick one": 100, "Send": 300, "How was it?": 350, "To all": 430, "Edit": 490])).nothingJumpsAndComesBack()
+        #expect(result.detections.map(\.what)
+                == ["\"To all\", \"Edit\" jumped down 30 pt at 0.300 s and came back 0.200 s later, while \"How was it?\" came and went"], "\(result.text)")
+    }
+
+    /// A row wider than the rest widens a stack that hugs its content, so what's in it moves left as it goes down.
+    @Test func aJumpThatAlsoShiftsSidewaysFails() {
+        let moved = seen(["Pick one": 100, "Send": 300]) + seen(["To all": 430, "Edit": 490]).map { FeelSeen(key: $0.key, label: $0.label, frame: $0.frame.offsetBy(dx: -30, dy: 0)) }
+        let result = film(moved).nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 30 pt") == true, "\(result.text)")
+    }
+
+    @Test func aPageThatHoldsStillPasses() {
+        let result = film(seen(page)).nothingJumpsAndComesBack()
+        #expect(result.passed && result.summary == "4 things stayed where they were through 61 frames", "\(result.text)")
+    }
+
+    @Test func aRowThatStaysPasses() {
+        let grown = ["Pick one": 100.0, "Send": 300, "Sent": 350, "To all": 430, "Edit": 490]
+        #expect(film(seen(grown), end: grown).nothingJumpsAndComesBack().passed, "what it pushed down stays there")
+    }
+
+    @Test func aRowThatComesAndGoesBelowPasses() {
+        #expect(film(seen(page.merging(["Sent": 600]) { $1 })).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func oneThingThatBouncesPasses() {
+        #expect(film(seen(page.merging(["Send": 290]) { $1 })).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func aCardThatShrinksUnderAFingerPasses() {
+        #expect(film(seen(["Pick one": 108, "Send": 302, "To all": 396, "Edit": 453], height: 38)).nothingJumpsAndComesBack().passed)
+        #expect(film(seen(["Pick one": 108, "Send": 302, "To all": 396, "Edit": 453])).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func aMoveTooSmallToSeePasses() {
+        #expect(film(seen(["Pick one": 100, "Send": 300, "To all": 403, "Edit": 463])).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func whatIsMeantToBounceIsIgnored() {
+        #expect(film(seen(page.merging(["To all": 430, "Edit": 490]) { $1 })).nothingJumpsAndComesBack(ignoring: ["Edit"]).passed)
+    }
+
+    @Test func aNameShownTwiceIsNotFollowed() {
+        let rows = seen(page.merging(["To all": 430, "Edit": 490]) { $1 }) + [FeelSeen(key: "To all", label: "To all", frame: CGRect(x: 50, y: 600, width: 300, height: 40))]
+        #expect(film(rows).nothingJumpsAndComesBack().passed)
+    }
+
+    /// A button with an identifier is filmed beside its own words.
+    @Test func aButtonAndItsWordsAreOneThing() {
+        let named = { (y: Double) in FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: y, width: 320, height: 44)) }
+        var bounced = film(seen(page.merging(["Send": 290]) { $1 }))
+        for i in bounced.frames.indices { bounced.frames[i].seen.append(named((18..<30).contains(i) ? 288 : 298)) }
+        #expect(bounced.nothingJumpsAndComesBack().passed, "\(bounced.nothingJumpsAndComesBack().text)")
+    }
+
+    /// Everything above a row that comes goes up as everything under it goes down, the button and its words among it.
+    @Test func aPressedButtonDoesNotHideAJump() {
+        var jumped = film(seen(page.merging(["Send": 285, "To all": 415, "Edit": 475]) { $1 }))
+        for i in jumped.frames.indices {
+            jumped.frames[i].seen.append(FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: (18..<30).contains(i) ? 283 : 298, width: 320, height: 44)))
+        }
+        let result = jumped.nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 15 pt") == true, "\(result.text)")
+    }
+
+    /// SwiftUI stretches a moving thing's frame from where it's drawn to where it's going, 12 points of the way to 30 here.
+    @Test func aJumpThatNeverComesToRestFails() {
+        let stretched = seen(["Pick one": 100, "Send": 300]) + seen(["To all": 412, "Edit": 472], height: 58)
+        let result = film(stretched).nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 12 pt") == true, "\(result.text)")
+    }
+
+    /// The same, 30 points down and 30 left: the frame is stretched both ways.
+    @Test func aSidewaysJumpThatNeverComesToRestFails() {
+        let stretched = [("To all", 412.0), ("Edit", 472)].map { FeelSeen(key: $0, label: $0, frame: CGRect(x: 20, y: $1, width: 318, height: 58)) }
+        let result = film(seen(["Pick one": 100, "Send": 300]) + stretched).nothingJumpsAndComesBack()
+        #expect(result.detections.first?.what.hasPrefix("\"To all\", \"Edit\" jumped down 12 pt") == true, "\(result.text)")
+    }
+
+    /// Small neighbours on a pressed card move almost alike. On the way there each frame also reaches from where it's drawn to
+    /// where it's going.
+    @Test(arguments: [0.96, 0.97, 1.03, 1.05]) func smallThingsOnACardThatScalesPass(scale: Double) {
+        let card = CGPoint(x: 200, y: 350)
+        let things = [("Like", CGRect(x: 52, y: 492, width: 16, height: 16)), ("Comment", CGRect(x: 82, y: 492, width: 16, height: 16)),
+                      ("12 likes", CGRect(x: 170, y: 513, width: 60, height: 14)), ("Today", CGRect(x: 175, y: 533, width: 50, height: 14))]
+        func on(_ scale: Double) -> [CGRect] {
+            things.map { CGRect(x: card.x + ($0.1.minX - card.x) * scale, y: card.y + ($0.1.minY - card.y) * scale,
+                                width: $0.1.width * scale, height: $0.1.height * scale) }
+        }
+        for step in 1...50 {
+            let drawn = zip(on(1 + (scale - 1) * Double(step) / 50), on(scale)).map { $0.union($1) }
+            var pressed = film(seen(page))
+            for i in pressed.frames.indices {
+                pressed.frames[i].seen += zip(things, (18..<30).contains(i) ? drawn : on(1)).map { FeelSeen(key: $0.0, label: $0.0, frame: $1) }
+            }
+            let result = pressed.nothingJumpsAndComesBack()
+            #expect(result.passed, "\(step * 2)% of the way: \(result.text)")
+        }
+    }
+
+    @Test func thingsThatOnlyGrowPass() {
+        #expect(film(seen(["Pick one": 100, "Send": 300]) + seen(["To all": 400, "Edit": 460], height: 58)).nothingJumpsAndComesBack().passed)
+    }
+
+    @Test func smallWordsOnACardThatShrinksPass() {
+        func words(_ scale: Double) -> [FeelSeen] {
+            [("12", 20.0, 130.0), ("Day", 24, 150)].map { name, width, below in
+                FeelSeen(key: name, label: name, frame: CGRect(x: 200 - width * scale / 2, y: 400 + (below - 7) * scale, width: width * scale, height: 14 * scale))
+            }
+        }
+        var pressed = film(seen(page))
+        for i in pressed.frames.indices { pressed.frames[i].seen += words((18..<30).contains(i) ? 0.96 : 1) }
+        #expect(pressed.nothingJumpsAndComesBack().passed, "\(pressed.nothingJumpsAndComesBack().text)")
+    }
+
+    /// Two tabs stay put when a tap opens another page, and so does a button beside its own words.
+    @Test func aPageThatWentAwayIsNoPass() {
+        let button = [FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: 298, width: 320, height: 44))] + seen(["Send": 300])
+        for left in [seen(["Home": 740]) + [FeelSeen(key: "You", label: "You", frame: CGRect(x: 360, y: 740, width: 40, height: 40))], button] {
+            var opened = film([])
+            for i in opened.frames.indices { opened.frames[i].seen = left + (i < 18 ? seen(["Pick one": 100, "To all": 400, "Edit": 460]) : seen(["Next page": 100])) }
+            let result = opened.nothingJumpsAndComesBack()
+            #expect(result.summary.hasPrefix("could not check"), "\(result.text)")
+        }
+    }
+
+    /// Five tabs can outnumber what is on a page, and a page that was replaced may have jumped first.
+    @Test func fiveTabsAreNotThePage() {
+        let names = ["Home", "Feed", "Pals", "Log", "You"]
+        let tabs = names.enumerated().map { i, name in FeelSeen(key: name, label: name, frame: CGRect(x: Double(i) * 80, y: 740, width: 60, height: 40)) }
+        var opened = film(seen(page.merging(["To all": 430, "Edit": 490]) { $1 }))
+        for i in opened.frames.indices { opened.frames[i].seen = tabs + (i < 48 ? opened.frames[i].seen : seen(["Next page": 100])) }
+        #expect(opened.nothingJumpsAndComesBack(tabs: names).summary.hasPrefix("could not check"))
+        var stayed = film(seen(page))
+        for i in stayed.frames.indices { stayed.frames[i].seen += tabs }
+        #expect(stayed.nothingJumpsAndComesBack(tabs: names).passed)
+    }
+
+    @Test func aJumpTheAppWasHeldThroughIsNoPass() {
+        var held = film(seen(page))
+        held.frames.removeAll { $0.t > 0.2 && $0.t < 0.6 }
+        let result = held.nothingJumpsAndComesBack()
+        #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
+    }
+
+    @Test func whatItCannotSeeIsNoPass() {
+        for unseen in [FeelFilm(window: .zero, frames: [], stalledAt: 0), film(seen(page), stalledAt: 1), film(seen(page), end: ["Next page": 100])] {
+            let result = unseen.nothingJumpsAndComesBack()
+            #expect(!result.passed && result.detections.isEmpty && result.summary.hasPrefix("could not check"), "\(result.text)")
+        }
+    }
+}

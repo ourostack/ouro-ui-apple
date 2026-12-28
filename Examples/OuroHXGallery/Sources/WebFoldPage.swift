@@ -39,8 +39,9 @@ struct WebFoldPage: View {
         <html lang="en">
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=\(fit == "auto" ? "auto" : "cover")">
         <title>Fold</title>
-        <style>#fold { position: fixed; background: #c2410c; }</style>
+        <style>#fold { position: fixed; background: #c2410c; } #corner { position: fixed; left: 0; top: 0; width: 8px; height: 8px; background: #1d4ed8; }</style>
         <div id="fold" role="img"></div>
+        <div id="corner" role="img" aria-label="Page's corner"></div>
         <script>
         function draw() {
             const told = window.ouroFoldInput;

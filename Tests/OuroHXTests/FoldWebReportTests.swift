@@ -81,7 +81,7 @@ import WebKit
         webView.loadHTMLString(html("once"), baseURL: nil)
         try await waitUntil("document.readyState === 'complete'", in: webView, page: "once")
         _ = try await webView.callAsyncJavaScript(
-            "window.heard = []; addEventListener('ouro-fold-input', (event) => heard.push(event.detail.hinge.kind))",
+            "window.heard = []; addEventListener('ouro-fold-input', (event) => heard.push(event.detail === window.ouroFoldInput ? event.detail.hinge.kind : 'something else'))",
             in: nil, contentWorld: .page)
         OuroFoldWebReporter.shared.report(hinge: .fullyOpen, regions: [fold], to: webView)
         OuroFoldWebReporter.shared.report(hinge: .fullyOpen, regions: [fold], to: webView)

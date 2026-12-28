@@ -160,12 +160,12 @@ private struct OuroFoldWebReporting: ViewModifier {
 }
 
 extension View {
-    /// Tells the page in `webView` about the fold and the hinge, so Ouro HX for web's `useFoldPosture` answers there as
-    /// ``OuroFoldReader`` does here. It is told again whenever either changes, and so is each page the web view opens or
-    /// goes back to.
+    /// Tells the page in `webView` about the fold and the hinge, for Ouro HX for web's `useFoldPosture` to work out its
+    /// posture from. It is told again whenever either changes, and so is each page the web view opens or goes back to,
+    /// for as long as the web view lives.
     ///
-    /// The page needs `<meta name="viewport" content="width=device-width">`. Without it WebKit lays the page out wider
-    /// than the screen and shrinks it, and the fold is told in the wrong place.
+    /// The page needs `<meta name="viewport" content="width=device-width, initial-scale=1">`. At any other scale the fold
+    /// is told in the wrong place. Pinch zoom isn't followed.
     ///
     /// To keep the page clear of a bar that floats over it, set the web view's `obscuredContentInsets` and give its
     /// scroll view the same insets. With only the first, turning the device can slide the whole page under the bar, and

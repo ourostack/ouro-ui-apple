@@ -80,6 +80,12 @@ final class FoldPostureTests: XCTestCase {
                 print("[web-fold] \(fit), \(name): page's line \(line.frame), app's fold \(held)")
                 XCTAssertEqual(held.name, name)
                 XCTAssertEqual(drawn, (held.from + held.to) / 2, accuracy: 2, "\(fit), \(name): the page's fold is off the app's")
+                guard fit == "inset" else { return }
+                // Without its insets the page would pass as `cover` does.
+                let corner = app.descendants(matching: .any)["Page's corner"].firstMatch.frame, window = app.windows.firstMatch.frame
+                print("[web-fold] \(fit), \(name): page's corner \(corner), window \(window)")
+                XCTAssertEqual(corner.minX - window.minX, 60, accuracy: 2, "\(name): the insets didn't move the page across")
+                XCTAssertEqual(corner.minY - window.minY, 100, accuracy: 2, "\(name): the insets didn't move the page down")
             }
             check("book", hinge: "fullyOpen")
             try hinge.shot("web-fold-\(fit)-book")

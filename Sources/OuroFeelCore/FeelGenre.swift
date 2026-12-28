@@ -250,6 +250,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "No text on screen is cut short with an ellipsis its own words don't have.",
         principle: .canvas, calls: ["feel.wordsAreWhole(on:ignoring:poses:)"])
 
+    /// A page opens on whole lines. From Poopalz's send page on a shut iPhone Duo (2026-12-27, ouro-ui-apple#562).
+    public static let opensOnWholeLines = FeelCheck(
+        name: "a page opens on whole lines",
+        good: "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
+        principle: .canvas, calls: ["feel.opensOnWholeLines(on:)"])
+
     /// Rows keep one rhythm. From a recipe of Spoonjoy's, 2026-10-11: an ingredient that wrapped sat closer to its
     /// neighbours than the rest.
     public static let rowsKeepRhythm = FeelCheck(
@@ -306,6 +312,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
         principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"])
 
+    /// A page stays until you close it. From Poopalz's "How was it?", which closed itself after one answer (Ari, 2026-12-26).
+    public static let pageStaysOpen = FeelCheck(
+        name: "a page stays until you close it",
+        good: "Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it.",
+        principle: .intent, calls: ["feel.staysOpen(afterPicking:with:for:)"])
+
     /// A sheet sits even. From Poopalz's news sheet on a shut iPhone Duo (2026-12-25, ouro-ui-apple#498).
     public static let sheetSitsEven = FeelCheck(
         name: "a sheet sits even",
@@ -325,6 +337,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
-        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut,
+        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
     ]
 }

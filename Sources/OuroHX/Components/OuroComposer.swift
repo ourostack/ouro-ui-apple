@@ -200,9 +200,13 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
         .padding(.vertical, OuroComposerMetrics.verticalPadding)
         .background(Color(palette.surface), in: shape)
         .overlay {
+            // At some sizes on macOS 15 and 26, a rounded outline is wrong about a click at its exact middle height: a border
+            // takes it, and a content shape says it is outside. Either way the field never gets the focus. So borders over
+            // controls take no clicks, and what takes clicks is a rectangle, never the outline (#606).
             shape.strokeBorder(Color(focused ? palette.ring : palette.frame), lineWidth: focused ? 2 : 1)
+                .allowsHitTesting(false)
         }
-        .contentShape(shape)
+        .contentShape(Rectangle())
         .onTapGesture { focused = true }
         .ouroHaptic(.turned, trigger: sent)
         .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)

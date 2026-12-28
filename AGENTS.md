@@ -113,6 +113,14 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - A component joins only when core's catalog has it and web renders it too.
 - A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
 
+## The idea board
+
+`Sources/OuroIdeas` is "Got an idea?" for every app. Decision: `docs/decisions/2026-12-28-ouro-ideas.md`.
+
+- It never saves or sends anything: a new need is a function on `IdeasStore`, which the app writes. No web address goes in here.
+- Never add a sender, a ranking, or a count before the person wants the idea. Never open, present or navigate from loading the page, only from a press. `Tests/OuroIdeasTests` fails on a sender, an early count and a screen that moves by itself.
+- Anything a button does is a method on `Ideas`, and an action in `IdeasReins.swift` too, except adding a picture and the iPhone's notification question. An agent never changes what's on the person's paper.
+
 ## Ouro Feel
 
 `OuroFeel` and `OuroFeelCore` check how an app feels, deterministically, from a UI test: a few principles
@@ -158,7 +166,7 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
   - *your intent is the unit:* the way back (`feel.wayBack`), overlay dismissal (`feel.overlays`), tap landing
     (`feel.tapLanding`, `feel.osBaseline`), one action finishes the intent (`feel.finishesIntent`), a jump lands on
     its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`), nothing opens unasked
-    (`feel.nothingOpensUnasked`, straight after each launch), a sheet shows a way out
+    (`feel.nothingOpensUnasked`, straight after each launch), a page stays until you close it (`feel.staysOpen`), a sheet shows a way out
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights
@@ -170,7 +178,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     view (`feel.landsInClearView`), a notice gets out of the way (`feel.noticeGivesWay`), words keep a margin from the
     sides (`feel.wordsKeepMargin`), words are for people (`feel.wordsAreForPeople`), curves meet smoothly
     (`FeelOutline.check`, a unit test for each shape the app draws), a sheet sits even (`feel.sheetSitsEven`, which
-    `feel.look()` runs whenever a sheet is open);
+    `feel.look()` runs whenever a sheet is open), a page that all but fits opens on whole lines
+    (`feel.opensOnWholeLines`, which `feel.look()` runs);
   - *posture changes re-lay out in place:* content clears the fold (`feel.clearsTheFold`, on a fold the app declares
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and

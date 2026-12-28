@@ -264,7 +264,7 @@ extension OuroFeel {
     /// The colours down the screen between each piece and the screen's nearer side, from one picture.
     func strips(beside pieces: [FeelChrome], window: CGRect) -> [FeelStrip] {
         #if os(iOS)
-        guard !pieces.isEmpty, window.width > 0, let picture = app.screenshot().image.cgImage else { return [] }
+        guard !pieces.isEmpty, window.width > 0, let picture = picture() else { return [] }
         let scale = CGFloat(picture.width) / window.width
         return pieces.compactMap { piece in
             let right = window.maxX - piece.frame.maxX, left = piece.frame.minX - window.minX

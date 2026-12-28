@@ -27,6 +27,9 @@ check "a comparison that failed" 3 3 "error: no such module"
 diagnostic="error: invalid absolute path 'OuroHX.OuroBadge.init'"
 check "an invalid symbol path is a tool failure even beside a new token" 1 1 "$token
 $diagnostic"
+unread="error: failed to read API digester output for OuroHX"
+check "a module left unread is a tool failure even beside a new token" 1 1 "$token
+$unread"
 output=$(FAKE_OUT="$diagnostic" FAKE_STATUS=1 PATH="$work/bin:$PATH" GITHUB_STEP_SUMMARY=/dev/null bash "$script" || true)
 case "$output" in
   *"Xcode 26"*"DEVELOPER_DIR"*) ;;
@@ -36,4 +39,6 @@ commit "Breaking: drop gone() (#2)"; commit "Fix a button (#3)"
 check "a break an earlier merge since the release meant" 0 1 "$broke"
 check "a tool failure cannot be approved by a Breaking commit" 1 1 "$broke
 $diagnostic"
-[ "$failures" = 0 ] && echo "api-break.sh: 12 cases pass"
+check "nor can a module left unread" 1 1 "$broke
+$unread"
+[ "$failures" = 0 ] && echo "api-break.sh: 14 cases pass"

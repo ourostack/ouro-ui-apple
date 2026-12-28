@@ -37,9 +37,52 @@ final class FrameProbe: NSObject, ObservableObject {
     private var link: CADisplayLink?
     #endif
 
-    func start() {
-        frames = 0; hitches = 0; hitchTime = 0; worst = 0; worstFrames = 0; last = nil; hitchLog = []
+    /// `-probeTouch 1`: times from the moment a finger lands, not from `start()`. XCUITest keeps the app busy for up to
+    /// 250 ms before it puts a touch down, and on CI's hosted Mac that dropped frames before any press, on a plain system
+    /// button too (#25). Frames are counted from the first one after the touch, so the touch's own work counts.
+    static var startsAtTouch: Bool { UserDefaults.standard.bool(forKey: "probeTouch") }
+    private(set) var touched = false
+
+    #if canImport(UIKit)
+    /// Sees each touch as it lands and takes none: it fails at once, so the button's own gesture carries on.
+    private final class TouchWatch: UIGestureRecognizer {
+        var landed: () -> Void = {}
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            landed()
+            state = .failed
+        }
+    }
+
+    /// Restarts the count when the next finger lands, and waits for it, up to `timeout` seconds. False when none did.
+    func waitForTouch(timeout: Double = 20) async -> Bool {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        touched = false
+        let watches = windows.map { window in
+            let watch = TouchWatch(target: nil, action: nil)
+            watch.cancelsTouchesInView = false
+            watch.landed = { [weak self] in
+                guard let self, !self.touched else { return }
+                self.touched = true
+                self.reset()
+            }
+            window.addGestureRecognizer(watch)
+            return (window, watch)
+        }
+        let end = CACurrentMediaTime() + timeout
+        while !touched, CACurrentMediaTime() < end { try? await Task.sleep(for: .milliseconds(20)) }
+        for (window, watch) in watches { window.removeGestureRecognizer(watch) }
+        return touched
+    }
+    #endif
+
+    private func reset() {
+        frames = 0; hitches = 0; hitchTime = 0; worst = 0; worstFrames = 0; hitchLog = []
         began = CACurrentMediaTime()
+    }
+
+    func start() {
+        last = nil
+        reset()
         measuring = true
         summary = "measuring"
         let id = OSSignpostID(log: Self.log)
@@ -53,6 +96,12 @@ final class FrameProbe: NSObject, ObservableObject {
             self.link = link
         }
         #endif
+    }
+
+    /// Ends a window no finger landed in: `summary` never becomes a result, so the test says the probe gave none.
+    func giveUp() {
+        stop()
+        summary = "no touch"
     }
 
     func stop() {

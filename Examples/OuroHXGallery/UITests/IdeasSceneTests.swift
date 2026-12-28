@@ -69,6 +69,7 @@ final class IdeasSceneTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Garlic noodles"].exists, "\(side): the app isn't where it opened")
             XCTAssertFalse(app.buttons["Send"].exists, "\(side): the board opened by itself")
             XCTAssertFalse(app.staticTexts["Your idea"].exists, "\(side): a frame showed with nobody having asked")
+            XCTAssertFalse(reading(app, "You wanted this too").exists, "\(side): a line showed with nobody having asked")
         }
     }
 
@@ -117,7 +118,7 @@ final class IdeasSceneTests: XCTestCase {
             }
             // An idea is on the page once.
             let mine = all.filter { $0.contains("a timer on each step") }
-            XCTAssertLessThanOrEqual(Set(mine).count, 1, "\(name): the idea reads more than once, \(mine)")
+            XCTAssertLessThanOrEqual(mine.count, 1, "\(name): the idea reads more than once, \(mine)")
         }
     }
 
@@ -130,14 +131,17 @@ final class IdeasSceneTests: XCTestCase {
     }
 
     func testAnIdeaIsSentAndStaysAtTheTop() {
-        let app = launch("reads")
+        let app = launch("sends")
         row(app).tap()
         write(app, "sort my list by aisle")
         XCTAssertTrue(app.staticTexts["Everyone can see your idea, without your name. Cloudflare's AI reads it first."].waitForExistence(timeout: 5))
         keep(app, "writing")
         app.buttons["Send"].tap()
         XCTAssertTrue(reading(app, "You'll usually get an answer in a few minutes.").waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Yours"].exists)
+        let new = reading(app, "sort my list by aisle"), old = reading(app, "a timer on each step")
+        XCTAssertTrue(new.exists && old.exists, "one of their ideas isn't there")
+        XCTAssertLessThan(new.frame.minY, old.frame.minY, "the new one isn't first")
+        XCTAssertLessThan(app.staticTexts["Yours"].frame.minY, new.frame.minY, "it isn't under Yours")
         sleep(1)
         keep(app, "sent")
     }
@@ -206,6 +210,7 @@ final class IdeasSceneTests: XCTestCase {
         row(app).tap()
         press(app, "Change my words")
         XCTAssertTrue(app.staticTexts["This replaces what you sent."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Your idea' AND value == 'a timer on each step so i stop burning the garlic'")).firstMatch.exists, "their words aren't on the paper")
         keep(app, "rewording")
         app.buttons["Leave it as it was"].tap()
         XCTAssertTrue(app.staticTexts["Yours"].waitForExistence(timeout: 10))

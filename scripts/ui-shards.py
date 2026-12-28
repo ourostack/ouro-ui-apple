@@ -57,7 +57,7 @@ SUITES = {
         "audit": {"test": "ComponentClaimTests/testEveryComponentPagePassesTheAccessibilityAudit",
                   "pages_in": PAGE, "app_dir": "Examples/OuroHXGallery/Sources"},
         # Seconds from #61's run 42432765989. The keyboard-sheet test (272 s) is the floor, so shard 1 holds it and
-        # little else, and runs no audit pages.
+        # the idea board's scenes, and runs no audit pages.
         "shards": {
             1: {"tests": {"ComponentClaimTests/testASheetWithTheKeyboardUpKeepsItsFieldAndActionInSight": 272.5,
                           "ComponentClaimTests/testAnEmptyStatesSymbolSitsAboveItsTitle": 24.8,

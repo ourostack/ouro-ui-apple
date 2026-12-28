@@ -154,6 +154,10 @@ went a 0 'Tap \"Flush\" Button'; went b 20 'Tap \"Send\" Button'
 taps "a tap cancelled with the finger down (poopalz runs 51906739089 and 51970032227)" retry "$FA"
 taps "the same, in the results' own words" retry "UITests: error: -[G/testA()] : XCTAssertTrue failed"
 taps "the same beside an unanswered read" retry "$FA" "<unknown>:0: error: -[U.G testC] : Failed to get matching snapshots: Timed out while evaluating UI query."
+taps "a cancelled tap in an app that then crashed (run 52233678162)" fail "$FA" "<unknown>:0: error: -[U.G testA] : bot.ouro.housesitter crashed"
+NOTIFIED="/x/T.swift:21: error: -[U.G testA] : failed - FAIL a tapped notification opens what it is about: 1 of 2 tapped notifications didn't open what they were about"
+taps "a cancelled tap on a banner that opened the app" fail "$NOTIFIED" '  - with the app closed, a tapped notification opened the app, but "Dinner?" never showed'
+taps "a cancelled tap on a banner that never opened the app" retry "$NOTIFIED" "  - with the app closed, a tapped notification didn't open the app"
 taps "a healthy tap, then a failed assertion" fail "$FB"
 taps "a lost tap in one test and a real failure in another (#393)" fail "$FA" "$FB"
 { touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"

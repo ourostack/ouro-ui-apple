@@ -636,11 +636,14 @@ public struct OuroFeel {
     /// ``FeelFilm/doubleDraws(of:maxGap:)`` counts them frame by frame rather than on wall-clock snapshots.
     public func recordedFilm(_ keys: [String], copies: Bool = false, timeout: TimeInterval = 30,
                              during action: () -> Void) -> FeelFilm {
+        recordedFilm(FeelRecording.Request(keys: keys, copies: copies), timeout: timeout, during: action)
+    }
+
+    func recordedFilm(_ request: FeelRecording.Request, timeout: TimeInterval = 30, during action: () -> Void) -> FeelFilm {
         let timedBy = FeelRecording.timedBy
         let files = FileManager.default
         let dir = Self.recordDirectory
         try? files.createDirectory(at: dir, withIntermediateDirectories: true)
-        let request = FeelRecording.Request(keys: keys, copies: copies)
         let recording = dir.appendingPathComponent(FeelRecording.recordingFile(request.id))
         let filmURL = dir.appendingPathComponent(FeelRecording.filmFile(request.id))
         try? JSONEncoder().encode(request).write(to: dir.appendingPathComponent(FeelRecording.requestFile), options: .atomic)

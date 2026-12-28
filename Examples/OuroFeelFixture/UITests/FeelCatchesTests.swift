@@ -58,6 +58,23 @@ final class FeelCatchesTests: XCTestCase {
         return app.launchArguments[i + 1] == "1"
     }
 
+    /// A movement interrupted halfway, by SwiftUI and by UIKit. A panel on its way out is off the accessibility tree at
+    /// once, so it has no bug build: it shows a leaving view is still followed.
+    func testAMovementCarriesOnWhenInterrupted() {
+        for (name, button, bug) in [("drawer", "Drawer", "jumped"), ("card", "Card", "jumped"), ("stepper", "Step", "lost its speed")] {
+            both("interruption") { app, feel in
+                let result = feel.keepsMoving("interruption.\(name)", whenPressing: button) { app.buttons[button].tap() }
+                // Caught for what it is, not because it could not be checked.
+                if isBugBuild(app) { XCTAssertTrue(result.detections.contains { $0.what.contains(bug) }, result.text) }
+                return (result, nil)
+            }
+        }
+        let (app, feel) = launch("interruption", bug: false)
+        feel.expect(feel.keepsMoving("interruption.panel", whenPressing: "Panel") { app.buttons["Panel"].tap() })
+        // Nothing to press is never a pass.
+        XCTAssertFalse(feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }.passed)
+    }
+
     /// A push filmed in the app, frame by frame: the fixed build's page slides in and settles; the bug build's page
     /// appears in one frame, a snap. XCUITest's idle wait cannot hide the push, since the app records it.
     func testAPushFilmedInTheApp() {
@@ -1228,13 +1245,13 @@ final class FeelCatchesTests: XCTestCase {
         }
         var kinds = ["lost", "crash"]
         if #available(iOS 27, *) { kinds.append("async") }
-        for kind in kinds {
-            // XCTest fails a test whose app crashed, which is what these builds do.
-            let crashes = XCTExpectedFailure.Options()
-            crashes.isStrict = false
-            crashes.issueMatcher = { $0.compactDescription.localizedCaseInsensitiveContains("crash") }
-            XCTExpectFailure("the bug build stops on the tap", options: crashes) { both("tapped", ["-kind", kind], builds: [true], tapped) }
-        }
+        // XCTest fails a test whose app crashed, which is what these builds do, and can say so long after the crash. A build
+        // that should pass and crashes still fails: the check sees the app close.
+        let crashes = XCTExpectedFailure.Options()
+        crashes.isStrict = false
+        crashes.issueMatcher = { $0.compactDescription.hasSuffix("bot.ouro.feel.fixture crashed") }
+        XCTExpectFailure("the bug builds stop on the tap", options: crashes)
+        for kind in kinds { both("tapped", ["-kind", kind], builds: [true], tapped) }
         both("tapped", builds: [false], tapped)
         // An app that opens where you left it is on the message again after the first tap.
         both("tapped", ["-kind", "remembers"], builds: [false]) { app, feel in

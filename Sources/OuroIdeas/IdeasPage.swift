@@ -70,7 +70,9 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
 
     public var id: String
     public var words: String
-    public var state: State
+    public var state: State { didSet { stateAsSent = state.rawValue } }
+    /// The state in the service's own word, which can say more than ``state`` does.
+    private(set) var stateAsSent: String
     /// What the app says back, such as the reason for a no.
     public var answer: String?
     /// What would happen, in one line, for something there is nothing to draw of.
@@ -83,11 +85,16 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
     /// It's in a newer version than the one on this phone.
     public var update: Bool
 
+    private enum CodingKeys: String, CodingKey {
+        case id, words, state, answer, line, drawing, spot, unseen, update
+    }
+
     public init(id: String, words: String, state: State = .sent, answer: String? = nil, line: String? = nil,
                 drawing: IdeasDrawing? = nil, spot: String? = nil, unseen: Bool = false, update: Bool = false) {
         self.id = id
         self.words = words
         self.state = state
+        stateAsSent = state.rawValue
         self.answer = answer
         self.line = line
         self.drawing = drawing
@@ -101,6 +108,7 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
         id = try values.decode(String.self, forKey: .id)
         words = try values.decode(String.self, forKey: .words)
         state = try values.decode(State.self, forKey: .state)
+        stateAsSent = try values.decode(String.self, forKey: .state)
         answer = try values.decodeIfPresent(String.self, forKey: .answer)
         line = try values.decodeIfPresent(String.self, forKey: .line)
         drawing = try? values.decodeIfPresent(IdeasDrawing.self, forKey: .drawing)

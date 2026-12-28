@@ -42,6 +42,8 @@ public struct FeelFilm: Codable, Equatable, Sendable {
     /// What timed the film when it was not the test runner's wall clock, in words for the report ("the app's own
     /// clock …"). Every motion check on the film says it was timed by this; nil leaves the runner's clock to the report.
     public var timedBy: String?
+    /// When the app's recorder pressed the control that interrupted a movement (``keepsMoving(_:limit:)``); nil in any other film.
+    public var interruptedAt: Double?
 
     public init(window: CGRect, frames: [FeelFrame], stalledAt: Double? = nil, timedBy: String? = nil) {
         self.window = window

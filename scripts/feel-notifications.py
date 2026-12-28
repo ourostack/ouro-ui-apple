@@ -17,12 +17,14 @@ import tempfile
 
 SKIP = {".build", ".git", "build", "Build", "DerivedData", "Pods", "Carthage", "SourcePackages", "node_modules"}
 ASYNC = re.compile(r"\b(didReceive\s+\w+\s*:\s*UNNotificationResponse|willPresent\s+\w+\s*:\s*UNNotification)\s*,?\s*\)\s*async\b")
+MODIFIERS = re.compile(r"(?:(?:@\w+|public|open|internal|package|private|fileprivate|final|override|nonisolated|dynamic)(?:\([^)]*\))?\s+)*\Z")
 
 
 def on_main(text, at):
     """Whether the method whose parameters hold `at` is marked `@MainActor`, which answers UIKit on the main thread."""
     start = text.rfind("func ", 0, at)
-    return "@MainActor" in text[max(text.rfind(c, 0, start) for c in "{};") + 1:start]
+    # Only what is written on this method: a property above it can be `@MainActor` by itself.
+    return "@MainActor" in MODIFIERS.search(text[:start]).group()
 
 
 def code(text):
@@ -85,6 +87,9 @@ def selftest():
     assert "No test taps" in said and "async" not in said and warnings == 1, said
     assert told({"App/A.swift": marked, "AppUITests/T.swift": call}) == ("", 0)
     assert told({"App/A.swift": marked.replace("  @MainActor\n", "", 1), "AppUITests/T.swift": call})[1] == 1, "one of the two is marked"
+    above = broken.replace("  func", "  @MainActor var model: Model?\n  nonisolated func")
+    assert told({"App/A.swift": above, "AppUITests/T.swift": call})[1] == 1, "the property is marked, not the method"
+    assert told({"App/A.swift": broken.replace("  func", "  @MainActor @objc(a:b:) public func"), "AppUITests/T.swift": call}) == ("", 0)
     assert told({"App/A.swift": fixed, "AppUITests/T.swift": call}) == ("", 0)
     said, warnings = told({"App/A.swift": fixed, "AppUITests/T.swift": "// " + call})
     assert warnings == 1, "a call in a comment is no call"

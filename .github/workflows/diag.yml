@@ -15,7 +15,7 @@ jobs:
             defaults write -g AppleKeyboardUIMode -int $mode
             echo "== mode $mode"
             swiftc -swift-version 5 -o real diag/real.swift 2>&1 | grep error: || true; perl -e 'alarm 60; exec @ARGV' ./real || true
-            f=TabProbe
-            OURO_REPLAY=1 perl -e 'alarm 300; exec @ARGV' swift test --skip-build --filter $f > o.txt 2>&1 || true
+            f=ReplayKitTests
+            OURO_REPLAY=1 perl -e 'alarm 600; exec @ARGV' swift test --skip-build --filter $f > o.txt 2>&1 || true
             grep -E 'diag|behaviour |Test run|Test [a-zA-Z]+\(.*(passed|failed)|recorded an issue' o.txt | cut -c1-500
           done

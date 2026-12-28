@@ -1,0 +1,46 @@
+name: Probe, Poopalz's Settings on v1.24.0 with SwiftUI's layout worker held up (#598)
+on:
+  push:
+    branches: [probe/toast-reader-v1240]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: xcode-27
+    timeout-minutes: 110
+    env:
+      OURO_SIM_DEVICE: iPhone Duo
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: tooling, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: shipped/app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: outer/app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: direct/app, persist-credentials: false }
+      - run: sh tooling/scripts/select-xcode.sh 26.0
+      - working-directory: tooling
+        run: scripts/install-xcodegen.sh
+      - name: Build all three
+        run: |
+          for arm in shipped outer direct; do
+            cp tooling/probe/Hold.swift "$arm/app/Poopalz/App/"
+            python3 -I tooling/probe/patch.py "$arm"
+            (cd "$arm/app" && xcodegen generate)
+            xcodebuild build -project "$arm/app/Poopalz.xcodeproj" -scheme Poopalz -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath "$RUNNER_TEMP/build-$arm" CODE_SIGNING_ALLOWED=NO ARCHS=arm64 > "$RUNNER_TEMP/build-$arm.log" 2>&1 \
+              || { grep -E "error:" "$RUNNER_TEMP/build-$arm.log" | sort -u | head -30; tail -40 "$RUNNER_TEMP/build-$arm.log"; exit 1; }
+            grep -E 'ouro-ui-apple.* @ ' "$RUNNER_TEMP/build-$arm.log" | sort -u
+          done
+      - working-directory: tooling
+        run: python3 -I scripts/ci-simulator.py start ouro-toast-probe
+      - working-directory: tooling
+        timeout-minutes: 40
+        run: python3 -I scripts/ci-simulator.py wait ouro-toast-probe 240
+      - name: Open Settings, over and over
+        timeout-minutes: 50
+        run: bash tooling/probe/run.sh "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: probe, path: "${{ runner.temp }}/out", retention-days: 14 }

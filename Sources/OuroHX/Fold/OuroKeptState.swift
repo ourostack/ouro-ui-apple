@@ -95,7 +95,11 @@ private struct OuroKeepsState: ViewModifier {
 final class OuroKeptStates {
     /// The scroll places and the focused field.
     let places = OuroKeptPlaces()
-    private struct Holder { weak var sheet: OuroBookSheetItem? }
+    private struct Holder {
+        weak var sheet: OuroBookSheetItem?
+        /// The same one while it is open: a layout can come and go before its sheet is shown, and the next needs it.
+        var open: OuroBookSheetItem?
+    }
     private var boxes: [String: AnyObject] = [:]
     /// The view that last had each sheet open, by the sheet's scope.
     private var holders: [String: Holder] = [:]
@@ -104,7 +108,7 @@ final class OuroKeptStates {
     /// Returns that layout's sheet.
     @MainActor func hold(_ scope: String, _ sheet: OuroBookSheetItem) -> OuroBookSheetItem? {
         let last = holders[scope]?.sheet
-        holders[scope] = Holder(sheet: sheet)
+        holders[scope] = Holder(sheet: sheet, open: sheet)
         sheet.replaced = false
         sheet.next = nil
         guard let last, last !== sheet else { return nil }
@@ -124,6 +128,7 @@ final class OuroKeptStates {
     func forget(scope: String) {
         boxes = boxes.filter { !$0.key.hasPrefix(scope) }
         places.forget(scope: scope)
+        holders[scope]?.open = nil
     }
 
     /// The scope of a sheet, by its content's type: the same sheet in either layout. Rows that each have the sheet share

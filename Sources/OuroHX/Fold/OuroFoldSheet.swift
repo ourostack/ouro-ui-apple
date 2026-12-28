@@ -106,7 +106,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     private func placeBookSheet() {
         if isPresented { OuroBookSheetFault.report(modifier: ".ouroFoldSheet", posture: posture, insideReader: bookSheets != nil) }
         let was = bookSheets?.holds(bookSheet) ?? false
-        if isPresented, onBookPage { bookSheets?.show(bookSheet) } else { bookSheets?.hide(bookSheet) }
+        if isPresented, onBookPage { bookSheets?.show(bookSheet); bookSheet.movesToPage() } else { bookSheets?.hide(bookSheet) }
         if !isPresented, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 
@@ -125,7 +125,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear { bookSheet.gone = false; if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }; placeBookSheet() }
-            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
+            .onDisappear { bookSheets?.hide(bookSheet); if bookSheet.ownerWent(open: isPresented) { onDismiss?() } }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }

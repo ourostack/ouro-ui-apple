@@ -63,23 +63,23 @@ final class KeptPlaceTests: XCTestCase {
         XCTAssertEqual(inside.count, 1, line: line)
         app.buttons[button].firstMatch.tap()
         XCTAssertTrue(inside.firstMatch.waitForNonExistence(timeout: 10), "\(button) should close the sheet", line: line)
-        // The page can be read again, and the first layout's tabs are gone.
+        // The page can be read again, in the new layout.
         XCTAssertTrue(app.buttons["gallery.swap"].waitForExistence(timeout: 10), line: line)
-        XCTAssertFalse(app.tabBars.firstMatch.exists, "the layout was never swapped", line: line)
+        XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "stack", "the layout was never swapped", line: line)
     }
 
-    /// The app is told once that a sheet closed, whether it closed before the layout was swapped, while the new
-    /// layout's was held back, or after (#741).
+    /// The app is told once that a sheet closed, whether it closed before the layout was swapped, as it was, while the
+    /// new layout's was held back, or after (#741).
     func testASheetReportsThatItClosedOnceWhenTheLayoutIsSwapped() {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
-            for (swap, close) in [("4", "2"), ("0.2", "0.5"), ("0.2", "1"), ("0.2", "4")] {
-                let app = handover(kind, swapAfter: swap, ["-handoverClose", close])
-                sleep(7)
-                let closes = app.staticTexts["handover.closes"]
-                XCTAssertTrue(closes.waitForExistence(timeout: 10), "\(kind), closed at \(close) s: the sheet is still up")
-                XCTAssertEqual(closes.label, "Closed 1 times", "\(kind), swapped at \(swap) s and closed at \(close) s")
-                XCTAssertFalse(app.staticTexts["handover.inside"].exists, "\(kind), closed at \(close) s")
+            for (swap, close) in [("4", "2"), ("2.1", "2"), ("2", nil), ("0.3", nil), ("0.2", "0.5"), ("0.2", "1"), ("0.2", "4")] as [(String, String?)] {
+                let app = handover(kind, swapAfter: swap, close.map { ["-handoverClose", $0] } ?? ["-handoverCloseWithSwap", "1"])
+                sleep(6)
+                let at = "\(kind), swapped at \(swap) s and closed at \(close ?? swap) s"
+                XCTAssertFalse(app.staticTexts["handover.inside"].exists, "\(at): the sheet is still up")
+                closedOnce(app, at)
+                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "stack", "\(at): the layout was never swapped")
             }
         }
     }
@@ -88,23 +88,48 @@ final class KeptPlaceTests: XCTestCase {
     func testASheetIsShownOnceAndClosesWheneverTheLayoutIsSwapped() {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
-            // With no second time, the new layout appears with the sheet already open.
-            let moments: [(String, String?)] = [("0", nil), ("0.05", nil), ("0.1", nil), ("0.3", nil), ("0.8", nil),
-                                                ("0", "0"), ("0.2", "0.3"), ("0.2", "0.8"), ("2", "0"), ("2", "0.2")]
-            for (swap, late) in moments {
-                let app = handover(kind, swapAfter: swap, late.map { ["-handoverLate", $0] } ?? [])
-                sleep(7)
-                let at = "\(kind), swapped at \(swap) s and opened \(late ?? "0, at once,") s later"
+            // `late`: the new layout opens it that long after it appears. `again`: a third layout, that long after.
+            let moments: [(swap: String, late: String?, again: String?)] = [
+                ("0", nil, nil), ("0.05", nil, nil), ("0.1", nil, nil), ("0.3", nil, nil), ("0.8", nil, nil),
+                ("0", "0", nil), ("0.2", "0.3", nil), ("0.2", "0.8", nil), ("2", "0", nil), ("2", "0.2", nil),
+                ("0", nil, "0.03"), ("0.2", nil, "0.1"),
+            ]
+            for (swap, late, again) in moments {
+                let app = handover(kind, swapAfter: swap, (late.map { ["-handoverLate", $0] } ?? []) + (again.map { ["-swapAgain", $0] } ?? []))
+                sleep(6)
+                let at = "\(kind), swapped at \(swap) s, opened late: \(late ?? "no"), swapped again: \(again ?? "no")"
                 let inside = app.staticTexts.matching(identifier: "handover.inside")
                 guard inside.firstMatch.waitForExistence(timeout: 5) else { XCTFail("\(at): no sheet"); continue }
                 XCTAssertEqual(inside.count, 1, at)
                 app.buttons["Close"].firstMatch.tap()
                 XCTAssertTrue(inside.firstMatch.waitForNonExistence(timeout: 10), "\(at): Close should close it")
-                let closes = app.staticTexts["handover.closes"]
-                XCTAssertTrue(closes.waitForExistence(timeout: 10), at)
-                XCTAssertEqual(closes.label, "Closed 1 times", at)
+                closedOnce(app, at)
+                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, again == nil ? "stack" : "tabs", "\(at): the wrong layout")
             }
         }
+    }
+
+    /// Rows with a sheet of the same type each hear of their own (#741).
+    func testRowsWithTheSameSheetEachReportTheirOwn() {
+        let app = handover("rows", swapAfter: "60", [])
+        XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 20))
+        app.buttons["Next"].tap()
+        XCTAssertTrue(app.staticTexts["Second"].waitForExistence(timeout: 10), "the second row's sheet did not open")
+        app.buttons["Close"].firstMatch.tap()
+        for row in ["First", "Second"] {
+            let closes = app.staticTexts["handover.\(row)"]
+            XCTAssertTrue(closes.waitForExistence(timeout: 10))
+            sleep(1)
+            XCTAssertEqual(closes.label, "\(row) closed 1 times")
+        }
+    }
+
+    /// Read a moment after the page can be, so that a second report would be in.
+    private func closedOnce(_ app: XCUIApplication, _ at: String) {
+        let closes = app.staticTexts["handover.closes"]
+        XCTAssertTrue(closes.waitForExistence(timeout: 10), at)
+        sleep(1)
+        XCTAssertEqual(closes.label, "Closed 1 times", at)
     }
 
     private func handover(_ kind: String, swapAfter: String, _ arguments: [String]) -> XCUIApplication {

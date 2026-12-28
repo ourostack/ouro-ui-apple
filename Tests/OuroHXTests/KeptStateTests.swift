@@ -199,6 +199,30 @@ import Testing
         #expect([tabs, page, other].map(\.replaced) == [false, true, false])
     }
 
+    /// A sheet that closed is reported once, by the layout that has it, and another row's sheet reports for itself (#741).
+    @Test func aSheetIsReportedOnceByTheLayoutThatHasIt() {
+        let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        tabs.opens(after: kept.hold("sheet", tabs))
+        page.opens(after: kept.hold("sheet", page))
+        #expect(!tabs.ownerWent(open: true))
+        #expect(page.takeDismissal())
+        #expect(!tabs.takeDismissal() && !page.takeDismissal())
+
+        let (first, second) = (OuroBookSheetItem(), OuroBookSheetItem())
+        first.opens(after: kept.hold("row", first))
+        second.opens(after: kept.hold("row", second))
+        #expect(second.takeDismissal())
+        #expect(first.takeDismissal())
+    }
+
+    /// One that closed in the same update as its view went is reported as the view goes (#741).
+    @Test func aSheetThatClosedAsItsViewWentIsReported() {
+        let sheet = OuroBookSheetItem()
+        sheet.opens(after: nil)
+        #expect(sheet.ownerWent(open: false))
+        #expect(!sheet.ownerWent(open: false) && !sheet.takeDismissal())
+    }
+
     /// Each row has the same sheet. One row's text is never in another's, even when the first row went with its sheet open.
     @Test(arguments: [false, true]) func aRowsSheetStartsEmpty(firstRowGoes: Bool) async throws {
         let (rows, seen) = (Rows(), Seen())

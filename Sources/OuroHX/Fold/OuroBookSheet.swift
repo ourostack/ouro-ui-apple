@@ -20,10 +20,12 @@ import os
     @ObservationIgnored var replaced = false
     /// The same sheet in the layout that has it open now, once that is another.
     @ObservationIgnored weak var next: OuroBookSheetItem?
-    /// Whether the sheet is open and nobody has been told that it closed. The next layout's sheet takes this over.
+    /// Whether the sheet has been open here and nobody has been told that it closed.
     @ObservationIgnored private var owesDismissal = false
-    /// Whether the sheet was already open in the layout before.
-    @ObservationIgnored private var inherited = false
+    /// The sheet that was last open in the same scope: this one in the layout before, or another row's.
+    @ObservationIgnored private var previous: OuroBookSheetItem?
+    /// Whether the sheet has been on a book's page since it was opened here.
+    @ObservationIgnored private var wasOnPage = false
     #if os(iOS)
     /// Whether this layout's own system sheet has started to rise since the sheet was opened here.
     @ObservationIgnored fileprivate var rose = false
@@ -50,26 +52,61 @@ import os
     /// nothing, and the layout before that did show it has gone (#741).
     var closedUnshown: Bool {
         #if os(iOS)
-        inherited && !rose && owesDismissal
+        owesDismissal && !rose && (wasOnPage || previousLayoutOwes)
         #else
         false
         #endif
     }
 
+    /// Whether the sheet was open in a layout that has gone, unreported. Another row's sheet, its row still there,
+    /// reports for itself.
+    private var previousLayoutOwes: Bool { previous.map { $0.gone && $0.owesDismissal } ?? false }
+
     /// Whether to report that the sheet closed: true once for each time it was open, in whichever layout it closed.
     func takeDismissal() -> Bool {
-        defer { owesDismissal = false }
-        return owesDismissal
+        let owed = owesDismissal
+        owesDismissal = false
+        settlePrevious()
+        return owed
+    }
+
+    /// The report is this sheet's to make now, so one of a layout that has gone makes none.
+    private func settlePrevious() {
+        if previousLayoutOwes { previous?.owesDismissal = false }
+        previous = nil
+    }
+
+    /// The fold reader draws the sheet on a book's page now, so its system sheet, if it had one, goes.
+    func movesToPage() {
+        wasOnPage = true
+        #if os(iOS)
+        rose = false
+        #endif
+    }
+
+    /// The view that owns the sheet has gone. If the sheet closed in the same update, or was still closing, the view
+    /// never sees its system sheet go: take away one that iOS would leave up, and report it here.
+    func ownerWent(open: Bool) -> Bool {
+        gone = true
+        guard !open, owesDismissal else { leaveIfReplaced(); return false }
+        #if os(iOS)
+        if system?.isLeaving != true { replaced = true; leaveIfReplaced() }
+        #endif
+        return takeDismissal()
     }
 
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. Holds this one
     /// back until `last` has gone, if it is still on its way up or down. One that is at rest needs no wait: iOS takes it
     /// away with its layout, then shows this one.
     func opens(after last: OuroBookSheetItem?) {
-        inherited = last?.takeDismissal() ?? false
+        if let last { last.settlePrevious(); previous = last }
+        replaced = false
         owesDismissal = true
+        wasOnPage = false
         #if os(iOS)
         rose = false
+        // This layout came back before its sheet, hidden for the next layout's, had finished rising.
+        system?.show()
         guard let last else { return }
         // A layout that came and went while waiting never showed its own.
         let moving = last.waits ? last.ahead : last.system?.isMoving == true ? last : nil
@@ -258,7 +295,10 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             Task { @MainActor [item] in item.up = false }
         }
 
-        fileprivate var isMoving: Bool { sheet.isBeingPresented || sheet.isBeingDismissed }
+        fileprivate var isLeaving: Bool { sheet.isBeingDismissed }
+        fileprivate var isMoving: Bool { sheet.isBeingPresented || isLeaving }
+
+        fileprivate func show() { sheet.presentationController?.containerView?.isHidden = false }
 
         /// Hidden at once, so there are never two to see; dismissed as soon as UIKit allows it.
         fileprivate func leave() {

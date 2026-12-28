@@ -85,8 +85,9 @@ public enum FeelViewport {
     public static let tolerance: CGFloat = 1
     /// Content that moves more than this along a fixed axis during a drag has panned.
     public static let panTolerance: CGFloat = 2
-    /// iOS gives a button a touch that lands this close beside it.
-    static let touchReach: CGFloat = 16
+    /// iOS gives a button a touch that lands closer beside it than this: 15 pt below one pressed it on an iPhone 17 Pro
+    /// Max and 18 didn't (poopalz#329).
+    static let touchReach: CGFloat = 18
 
     /// Content past the viewport's edges on its fixed axes, one finding per viewport and side.
     ///

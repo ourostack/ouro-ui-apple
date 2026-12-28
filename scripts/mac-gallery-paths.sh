@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+if [ -z "$1" ] || [ -z "$2" ]; then exit 2; fi
+
 if git diff --quiet --no-renames "$1...$2" -- \
     Examples/OuroHXGallery Sources/OuroHX Sources/OuroFeel Sources/OuroFeelCore Sources/OuroFeelLaunch \
     Package.swift Package.resolved scripts/install-xcodegen.sh scripts/mac-gallery-paths.sh \

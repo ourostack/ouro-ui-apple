@@ -30,6 +30,8 @@ git commit -qm deletion
 test "$(sh "$script" HEAD^ HEAD)" = changed=true
 
 if sh "$script" invalid HEAD >/dev/null 2>&1; then exit 1; fi
+if sh "$script" "" HEAD >/dev/null 2>&1; then exit 1; fi
+if sh "$script" "$base" "" >/dev/null 2>&1; then exit 1; fi
 
 gate="$(sed -n '/^  gate:$/,$p' "$workflow" | sed -n '/^      - run: |$/,$p' | tail -n +2 | sed 's/^          //')"
 test -n "$gate"

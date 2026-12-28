@@ -164,7 +164,7 @@ public struct OuroFeel {
 
     /// Accessibility does not say which way a scroll view scrolls; one wider than it is tall, whose content runs off its
     /// sides, is marked sideways (a row of book covers is about 0.7 as tall as an iPhone is wide). FeelLayout counts it
-    /// as a carousel only while it is under 60% of the window's height, or shorter than the list it's in.
+    /// as a carousel only while it is under 60% of the window's height, or for something that fills a row in a taller list.
     static func sideways(_ node: any XCUIElementSnapshot) -> Bool {
         let f = node.frame
         guard f.width > f.height else { return false }

@@ -589,8 +589,12 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
     }
 
     @Test func aLateJumpMakesSettlingSlow() {
-        let frames = [0, 0.1, 0.2, 1.4, 1.5].enumerated().map { i, t in FeelFrame(t: t, seen: [card(i == 0 ? 200 : (i < 3 ? 500 : 540))]) }
-        #expect(!FeelFilm(window: phone, frames: frames).settles("card", within: 1).passed)
+        let frames = (0...18).map { i in
+            FeelFrame(t: Double(i) * 0.1, seen: [card(i == 0 ? 200 : (i < 14 ? 500 : 540))])
+        }
+        let result = FeelFilm(window: phone, frames: frames).settles("card", within: 1)
+        #expect(!result.passed)
+        #expect(!result.detections.isEmpty)
     }
 
     @Test func aGapDuringAnOverLimitMotionCannotProveSlowSettling() {

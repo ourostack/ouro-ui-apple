@@ -16,6 +16,7 @@ poopalz)
   grep -n ouro-hold $f
   xcodegen -q ;;
 anyhoo)
+  xcodebuild -downloadComponent MetalToolchain
   pin project.yml
   cp "$here/KnownTests-anyhoo.swift" GatefoldUITests/KnownTests.swift
   f=Gatefold/Sync/FakeSyncService.swift

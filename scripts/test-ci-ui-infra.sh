@@ -217,6 +217,41 @@ if ls "$work"/pair-look-* 2>/dev/null; then echo "FAIL: with two apps on the pho
 else echo "ok: with two apps on the phone, neither is looked at"; fi
 sed -i.old '$d' "$work/processes"
 
+# The Duo's after-tests step aims to leave five minutes for its artifact, and lets a longer photo tour finish (#518).
+awk '/^      - name: Leave time to upload the result$/ { found=1; next }
+     found && /^        run: \|$/ { on=1; next }
+     on && /^          / { print substr($0, 11); next }
+     on { exit }' "$here/../.github/workflows/duo-tour.yml" > "$work/after-time.sh"
+printf '#!/bin/sh\necho "$NOW"\n' > "$work/bin-date"
+mkdir -p "$work/clock"; cp "$work/bin-date" "$work/clock/date"; chmod +x "$work/clock/date"
+after_time() {
+  NOW="$1" JOB_MINUTES=60 JOB_BEGAN=1000 GITHUB_OUTPUT="$work/after-output" PATH="$work/clock:$PATH" \
+    bash "$work/after-time.sh" > "$work/after-said" 2>&1
+}
+: > "$work/after-output"
+if [ -s "$work/after-time.sh" ] && after_time 2000 && grep -qx 'minutes=15' "$work/after-output"; then
+  echo "ok: a long after-tests tour has at most 15 minutes"
+else echo "FAIL: the after-tests cap"; failures=$((failures + 1)); fi
+: > "$work/after-output"
+if after_time 4000 && grep -qx 'minutes=5' "$work/after-output"; then
+  echo "ok: after-tests leaves five minutes to upload"
+else echo "FAIL: the after-tests upload reserve"; failures=$((failures + 1)); fi
+: > "$work/after-output"
+if ! after_time 4241 && [ ! -s "$work/after-output" ] && grep -q 'Not enough time' "$work/after-said"; then
+  echo "ok: after-tests fails instead of using the upload reserve"
+else echo "FAIL: the after-tests deadline"; failures=$((failures + 1)); fi
+if ruby -e '
+  require "yaml"
+  steps = YAML.load_file(ARGV[0]).fetch("jobs").fetch("duo-tour").fetch("steps")
+  budget = steps.find { |s| s["id"] == "after-time" }
+  after = steps.find { |s| s["name"] == "After the tests" }
+  upload = steps.find { |s| s["id"] == "upload-duo" }
+  abort unless budget["if"].include?("always()") && after["if"].include?("steps.after-time.outcome == \047success\047") &&
+    after["timeout-minutes"] == "${{ fromJSON(steps.after-time.outputs.minutes) }}" && upload["if"] == "always()"
+' "$here/../.github/workflows/duo-tour.yml"; then
+  echo "ok: the budget gates after-tests and the upload still runs"
+else echo "FAIL: the after-tests workflow wiring"; failures=$((failures + 1)); fi
+
 # A run that goes quiet leaves what was stuck beside its log, even when one process never answers (#518).
 printf '#!/bin/sh\necho 21; echo 22\n' > "$work/stuck/pgrep"; printf '#!/bin/sh\necho picture > "$2"\n' > "$work/stuck/screencapture"
 printf '#!/bin/sh\n[ "$1" = 22 ] && exec sleep 90\necho "sampled $1"\n' > "$work/stuck/sample"; chmod +x "$work"/stuck/*
@@ -261,6 +296,11 @@ requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 
 phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
 phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
 goes 2 "it runs them again on the same runner"
+says() { if grep -q "after a reboot: \"[^\"]*$1" "$work/said"; then echo "ok: $2"; else echo "FAIL: $2"; cat "$work/said"; failures=$((failures + 1)); fi; }
+phone "two tests stall, and the second go is cut off before a test ends (#558)" fresh 65 "$stalled" 124 "$cut"
+says "still running after 343 s" "it names the cut, not the first go's stall"
+phone "two tests stall, and the second go runs none" fresh 65 "$stalled" 0 "Executed 0 tests, with 0 failures\n"
+says "it ran no test" "it says the second go ran no test"
 # The same stall, with the app's own code on a processor in both looks at it (#477).
 cat > "$work/bin/looks" <<'LOOKS'
 #!/bin/sh

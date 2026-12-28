@@ -12,7 +12,7 @@ jobs:
       app-ref: e40b1217bfdb93382b191dc3f3456b055db4493d
       project: app/Housesitter.xcodeproj
       scheme: Housesitter
-      only-testing: HousesitterUITests/FeelTests/testEveryScreenInEveryFold
+      only-testing: HousesitterUITests/FeelTests/testPullsThenTheWork
       report-only: true
       timeout-minutes: 90
       prepare: |
@@ -20,4 +20,6 @@ jobs:
         perl -0pi -e 's#(url: https://github.com/ourostack/ouro-ui-apple\n\s+)(?:exactVersion|revision): \S+#$1branch: slugger-mini/duo-right-screen#' app/project.yml
         perl -pi -e 's#^(\s+)try shot\(screen\)$#$1try shot(screen); print("TREE486 \\(screen), \\(posture)\\n\\(app.debugDescription)\\nEND486")#' app/UITests/FeelTests.swift
         grep "branch: slugger-mini" app/project.yml; grep -n TREE486 app/UITests/FeelTests.swift
+        curl -fsSL https://raw.githubusercontent.com/ourostack/ouro-ui-apple/probe/486-open-duo/pulls.swift >> app/UITests/FeelTests.swift
+        perl -pi -e 's#private (let|func) (sample|app|see|start|hours)#$1 $2#' app/UITests/FeelTests.swift
         cd app && xcodegen -q

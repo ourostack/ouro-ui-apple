@@ -14,6 +14,10 @@ enforced=0; if [ "$major" -ge 1 ] || [ "$minor" -ge 9 ]; then enforced=1; fi
 echo "Comparing the public API with $base (breaks $( [ $enforced = 1 ] && echo fail || echo 'are reported only, before 0.9.0'))."
 out=$(swift package diagnose-api-breaking-changes "$base" 2>&1); status=$?
 echo "$out"
+if [ "$status" -ne 0 ] && printf '%s\n' "$out" | grep -q 'error: invalid absolute path '; then
+  echo "The comparison itself failed (exit $status), not a break. On Xcode 27, try Xcode 26 by setting DEVELOPER_DIR to its Contents/Developer directory and running scripts/api-break.sh again."
+  exit "$status"
+fi
 found=$(printf '%s\n' "$out" | grep -E 'API breakage:' || true)
 breaks=$(printf '%s\n' "$found" | grep -vE 'enumelement OuroExtra[A-Za-z]+\.[A-Za-z0-9]+ has been added as a new enum case( \[#[a-z-]+\])?$' || true)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}

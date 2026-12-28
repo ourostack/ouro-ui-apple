@@ -72,7 +72,7 @@ final class Recorder: NSObject {
         let seen: FeelSeen, place: CGRect
         weak var layer: CALayer?
         weak var window: UIWindow?
-        /// What was drawn over all of it while it showed, its own artwork among it, so that hides nothing.
+        /// What was already drawn over any of it while it showed, such as artwork beside it, so that hides nothing.
         let over = NSHashTable<CALayer>.weakObjects()
     }
     private var id = ""
@@ -156,7 +156,8 @@ final class Recorder: NSObject {
                     .max { $0.place.width * $0.place.height < $1.place.width * $1.place.height }
                 guard let own else { continue }
                 let shown = Drawn(seen: one, place: own.place, layer: own.layer, window: own.window)
-                for layer in layers where layer.place.contains(own.place) { shown.over.add(layer.layer) }
+                // A page kept in place at no opacity isn't over it yet.
+                for layer in layers where layer.place.intersects(own.place) && (opacity(of: layer.layer) ?? 0) >= 0.02 { shown.over.add(layer.layer) }
                 first?[one.key] = shown
             }
         }
@@ -171,7 +172,13 @@ final class Recorder: NSObject {
             var seen = FeelSeen(key: one.seen.key, label: one.seen.label, frame: CGRect(x: home.minX + now.minX - was.minX, y: home.minY + now.minY - was.minY,
                                                                                       width: home.width + now.width - was.width, height: home.height + now.height - was.height))
             let onScreen = now.intersection(window.convert(window.bounds, to: window.screen.coordinateSpace))
-            seen.hidden = onScreen.isEmpty || layers.drop { $0.layer !== layer }.contains { $0.place.contains(onScreen) && !one.over.contains($0.layer) && isOpaque($0.layer) }
+            seen.hidden = onScreen.isEmpty || layers.drop { $0.layer !== layer }.contains { over in
+                over.place.contains(onScreen) && !one.over.contains(over.layer) && isOpaque(over.layer)
+                    && sequence(first: over.layer, next: \.superlayer).allSatisfy { above in
+                        // Its own artwork, or a page still being unrolled, whose clip covers less than it does.
+                        above !== layer && (above === over.layer || !above.masksToBounds || Interruption.drawn(above, in: over.window)?.contains(onScreen) == true)
+                    }
+            }
             return seen
         }
     }

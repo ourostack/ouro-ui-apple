@@ -71,6 +71,7 @@ struct FixtureApp: App {
             case "brief-springs": BriefJumpPage(springs: true)
             case "brief-covers": BriefJumpPage(covers: true)
             case "brief-behind": BriefJumpPage(covers: true, behind: true)
+            case "brief-behind-kept": BriefJumpPage(covers: true, behind: true, kept: true)
             case "links": LinksPage()
             case "opens": OpensPage()
             case "tapped": TappedPage()

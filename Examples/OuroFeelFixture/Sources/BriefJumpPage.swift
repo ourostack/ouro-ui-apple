@@ -7,11 +7,13 @@ import SwiftUI
 /// out of place.
 ///
 /// `covers` slides a page over it as it goes through, which takes everything under it from VoiceOver at once (Poopalz's loo).
-/// `behind` waits for that page to land before anything jumps, so nobody sees it.
+/// `behind` waits for that page to land before anything jumps, so nobody sees it. `kept` has the page there all along, at no
+/// opacity, and fades it in.
 struct BriefJumpPage: View {
     var springs = false
     var covers = false
     var behind = false
+    var kept = false
     @State private var sending = false
     @State private var covered = false
 
@@ -39,9 +41,10 @@ struct BriefJumpPage: View {
         .padding()
         .overlay(alignment: .bottom) { if !bug, sending { Text("On its way").padding() } }
         .overlay {
-            if covered {
+            if covered || kept {
                 Text("Dropped").frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
                     .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
+                    .opacity(covered ? 1 : 0).allowsHitTesting(covered)
                     .transition(.move(edge: .bottom))
             }
         }

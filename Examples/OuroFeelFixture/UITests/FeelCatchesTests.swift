@@ -1325,10 +1325,12 @@ final class FeelCatchesTests: XCTestCase {
                 return (result, nil)
             }
         }
-        let (app, feel) = launch("brief-behind", bug: true)
-        XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
-        let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
-        XCTAssertTrue(result.passed, "nobody sees what jumps behind a page that has landed:\n\(result.text)")
+        for page in ["brief-behind", "brief-behind-kept"] {
+            let (app, feel) = launch(page, bug: true)
+            XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+            let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+            XCTAssertTrue(result.passed, "\(page): nobody sees what jumps behind a page that has landed:\n\(result.text)")
+        }
     }
 
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.

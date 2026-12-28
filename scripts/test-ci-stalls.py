@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Checks scripts/ci-stalls.py, offline: python3 -I scripts/test-ci-stalls.py"""
 import importlib.util
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("stalls", Path(__file__).parent / "ci-stalls.py")
 stalls = importlib.util.module_from_spec(spec)
@@ -156,6 +158,35 @@ class Stalls(unittest.TestCase):
 
     def test_without_a_look_it_says_so(self):
         self.assertIn("Nobody looked", stalls.report("iPhone 17, go 2", self.run_with(LOG, "")))
+
+    def test_a_lost_tap_is_no_stall_while_the_app_answers(self):
+        # Poopalz run 52313937926: Settings never opened, and the app answered about once a second (ourostack/poopalz#358).
+        def missed(test="testA", said="XCTAssertTrue failed - Settings didn't open", quiet=3):
+            steps = "".join(f"    t = {at:8.2f}s Checking existence of `Settings`\n" for at in [*range(0, 60, 3), *range(60 + quiet, 200, 3)])
+            return (f"Test Case '-[U.Feel {test}]' started.\n    t =     0.00s Start Test at 2026-12-27 09:56:00.751\n    t =     0.00s Synthesize event\n"
+                    f"{steps}F.swift:30: error: -[U.Feel {test}] : {said}\nTest Case '-[U.Feel {test}]' failed (201.000 seconds).\n")
+
+        def told(log, *dumps, cause="The simulator lost a tap in Feel/testA Feel/testC"):
+            with mock.patch.dict(os.environ, OURO_STALL_CAUSE=cause):
+                return stalls.report("iPhone 17, go 1", self.run_with(log, *dumps))
+
+        self.assertEqual("", told(missed()))
+        both = told(missed() + missed("testB"))
+        self.assertNotIn("Feel/testA", both)
+        self.assertIn("Feel/testB", both)
+        # One test can lose a tap and then find a real freeze.
+        for why, text in {
+            "another test's name": told(missed(), cause="The simulator lost a tap in Feel/testAB"),
+            "another cause": told(missed(), cause="Timed out while evaluating UI query"),
+            "the app hung": told(missed(said=stalls.HUNG)),
+            "a read timed out": told(missed(said="Timed out while evaluating UI query.")),
+            "the test says it froze": told(missed(said='XCTAssertLessThan failed: ("16.3") is not less than ("15.0") - Settings froze as it opened')),
+            "a long silence": told(missed(quiet=16)),
+            "one busy look": told(missed(), spindump("09:58:39", 2.3)),
+            "a test that never ended": told(missed().rsplit("Test Case", 1)[0]),
+        }.items():
+            with self.subTest(why):
+                self.assertIn("Feel/testA", text)
 
     def test_hung_names_only_what_the_app_did(self):
         dumps = spindump("09:58:39", 2.3), spindump("10:00:06", 2.3)

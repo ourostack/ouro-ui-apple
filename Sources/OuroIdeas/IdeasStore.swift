@@ -29,8 +29,33 @@ public struct IdeasStore: Sendable {
     public var takeAllBack: @Sendable () async throws -> Void
     public var want: @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther
     public var report: @Sendable (_ id: String) async throws -> Void
+    private enum Acknowledgement: Sendable {
+        case ids(@Sendable ([String]) async throws -> Void)
+        case states(@Sendable ([IdeasSeen]) async throws -> Void)
+    }
+    private var acknowledgement: Acknowledgement
+
+    /// What the person has looked at. A state-aware store cannot acknowledge IDs without their states.
+    @available(*, deprecated, message: "Use saw to include the state the person saw.")
+    public var seen: @Sendable (_ ids: [String]) async throws -> Void {
+        get {
+            switch acknowledgement {
+            case .ids(let seen): return seen
+            case .states: return { _ in throw IdeasRefusal("Use saw to include the state the person saw.") }
+            }
+        }
+        set { acknowledgement = .ids(newValue) }
+    }
     /// What the person has looked at, each with the state it was in on their screen.
-    public var seen: @Sendable (_ ideas: [IdeasSeen]) async throws -> Void
+    public var saw: @Sendable (_ ideas: [IdeasSeen]) async throws -> Void {
+        get {
+            switch acknowledgement {
+            case .ids(let seen): return { try await seen($0.map(\.id)) }
+            case .states(let saw): return saw
+            }
+        }
+        set { acknowledgement = .states(newValue) }
+    }
     /// A drawing's picture, by the name in ``IdeasDrawing``.
     public var picture: @Sendable (_ name: String) async throws -> Data
     /// Searches the whole board for what the person is writing, and gives back a page with only what it finds. It's
@@ -46,7 +71,7 @@ public struct IdeasStore: Sendable {
         takeAllBack: @escaping @Sendable () async throws -> Void,
         want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
         report: @escaping @Sendable (_ id: String) async throws -> Void,
-        seen: @escaping @Sendable (_ ideas: [IdeasSeen]) async throws -> Void,
+        saw: @escaping @Sendable (_ ideas: [IdeasSeen]) async throws -> Void,
         picture: @escaping @Sendable (_ name: String) async throws -> Data,
         find: (@Sendable (_ words: String) async throws -> IdeasPage)? = nil
     ) {
@@ -58,9 +83,28 @@ public struct IdeasStore: Sendable {
         self.takeAllBack = takeAllBack
         self.want = want
         self.report = report
-        self.seen = seen
+        self.acknowledgement = .states(saw)
         self.picture = picture
         self.find = find
+    }
+
+    @available(*, deprecated, message: "Use init with saw to include the state the person saw.")
+    public init(
+        load: @escaping @Sendable () async throws -> IdeasPage,
+        send: @escaping @Sendable (IdeasDraft) async throws -> IdeasMine,
+        yes: @escaping @Sendable (_ id: String) async throws -> IdeasMine,
+        changeWords: @escaping @Sendable (_ id: String, _ words: String) async throws -> IdeasMine,
+        takeDown: @escaping @Sendable (_ id: String) async throws -> Void,
+        takeAllBack: @escaping @Sendable () async throws -> Void,
+        want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
+        report: @escaping @Sendable (_ id: String) async throws -> Void,
+        seen: @escaping @Sendable (_ ids: [String]) async throws -> Void,
+        picture: @escaping @Sendable (_ name: String) async throws -> Data
+    ) {
+        self.init(load: load, send: send, yes: yes, changeWords: changeWords, takeDown: takeDown,
+                  takeAllBack: takeAllBack, want: want, report: report, saw: { try await seen($0.map(\.id)) },
+                  picture: picture)
+        self.acknowledgement = .ids(seen)
     }
 }
 

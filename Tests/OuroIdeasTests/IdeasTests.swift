@@ -133,6 +133,20 @@ import Testing
         #expect(await ideas.open())
     }
 
+    @Test func acknowledgementKeepsTheStatesTheServiceSent() async throws {
+        let page = try JSONDecoder().decode(IdeasPage.self, from: Data("""
+        {"yours":[{"id":"a","words":"a","state":"kept","unseen":true},
+                  {"id":"b","words":"b","state":"deciding","unseen":true}],
+         "others":[{"id":"c","words":"c","place":"building","unseen":true}]}
+        """.utf8))
+        let service = Service(page)
+        let ideas = await board(service)
+        await ideas.saw(["a", "b", "c"])
+        #expect(await service.seen == [IdeasSeen(id: "a", state: "kept"),
+                                       IdeasSeen(id: "b", state: "deciding"),
+                                       IdeasSeen(id: "c", state: "building")])
+    }
+
     @Test func somebodyWhoNeverAskedGetsNoFrame() async {
         let ideas = await board(Service(IdeasPage(others: [IdeasOther(id: "o", words: "a hat", place: .in, spot: "hat")]))) { _ in }
         await ideas.show("o")

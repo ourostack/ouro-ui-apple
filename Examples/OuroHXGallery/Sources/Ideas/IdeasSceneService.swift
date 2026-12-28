@@ -73,7 +73,7 @@ actor IdeasSceneService {
             takeAllBack: { try await self.takeAllBack() },
             want: { try await self.want($0, $1) },
             report: { try await self.remove($0) },
-            seen: { await self.see($0) },
+            saw: { await self.see($0) },
             picture: { try await IdeasSceneDrawing.png($0) }
         )
     }

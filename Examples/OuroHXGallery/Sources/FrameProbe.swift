@@ -21,6 +21,12 @@ final class FrameProbe: NSObject, ObservableObject {
     static let log = OSLog(subsystem: "bot.ouro.hx.gallery", category: "motion")
 
     @Published private(set) var summary = "idle"
+    static weak var current: FrameProbe?
+    /// Probe #25: names a moment in the log, beside the late frames.
+    static func mark(_ name: String) {
+        guard let p = current, p.measuring else { return }
+        p.hitchLog.append(String(format: "%.0f=%@", (CACurrentMediaTime() - p.began) * 1000, name))
+    }
     /// When each hitch came, in milliseconds from the start, and how late it was.
     private(set) var hitchLog: [String] = []
     private var measuring = false
@@ -41,6 +47,7 @@ final class FrameProbe: NSObject, ObservableObject {
         frames = 0; hitches = 0; hitchTime = 0; worst = 0; worstFrames = 0; last = nil; hitchLog = []
         began = CACurrentMediaTime()
         measuring = true
+        Self.current = self
         summary = "measuring"
         let id = OSSignpostID(log: Self.log)
         signpost = id

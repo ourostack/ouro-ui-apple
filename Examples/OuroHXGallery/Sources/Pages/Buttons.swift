@@ -12,6 +12,8 @@ final class ButtonsGalleryPage: GalleryComponentPage {
 struct ButtonsPage: View {
     @State private var saving = false
     @State private var presses = 0
+    @State private var buzz = 0
+    private var part: String? { UserDefaults.standard.string(forKey: "part") }
     /// `-demo press`: the primary button held pressed, then let go, on the gallery's clock.
     @State private var held: Bool?
 
@@ -26,9 +28,21 @@ struct ButtonsPage: View {
             if demo == "icons" { iconOnly }
             // `-demo busy`: every tone in every variant, busy, for BusyButtonTests to measure their spinners.
             if demo == "busy" { busy }
-            OuroButton("Save recipe", systemImage: "checkmark", fullWidth: true, haptic: .finished) { presses += 1 }
-                .accessibilityIdentifier("button.primary")
-                .environment(\.ouroHeldPress, held)
+            if part == "system" {
+                Button("Save recipe") { FrameProbe.mark("act") }.buttonStyle(.borderedProminent)
+            } else {
+                OuroButton("Save recipe", systemImage: "checkmark", fullWidth: true, haptic: part == "nohaptic" ? nil : .finished) { FrameProbe.mark("act"); presses += 1 }
+                    .accessibilityIdentifier("button.primary")
+                    .environment(\.ouroHeldPress, held)
+            }
+            Color.clear.frame(height: 0)
+                .sensoryFeedback(trigger: buzz) { _, _ in .success }
+                .task { await play("buzz", hold: 3, forth: { FrameProbe.mark("buzz"); buzz += 1 }, back: { FrameProbe.mark("buzz"); buzz += 1 }) }
+                .task { await play("idle", hold: 3, forth: {}, back: {}) }
+                .task {
+                    if demo == "hold" { held = false }
+                    await play("hold", hold: 0.6, forth: { FrameProbe.mark("down"); held = true }, back: { FrameProbe.mark("up"); held = false })
+                }
             // Glass first, over a field of colour as it would float over a photo; glass over a white page shows nothing.
             ForEach([OuroButtonVariant.glass] + OuroButtonVariant.allCases.filter { $0 != .glass }, id: \.self) { variant in
                 VStack(alignment: .leading, spacing: 8) {

@@ -148,6 +148,28 @@ final class MotionTests: XCTestCase {
         }
     }
 
+    /// Probe #25: each part of the press and the sheet by itself, three rounds, in turn.
+    func testParts() {
+        func press(_ part: String) -> Result? {
+            let app = XCUIApplication()
+            app.launchArguments = ["-theme", "pearl", "-page", "buttons", "-open", "0", "-probe", "1", "-probeDelay", "5", "-probeSeconds", "8", "-part", part]
+            app.launch()
+            defer { app.terminate() }
+            let button = app.buttons["Save recipe"]
+            guard button.waitForExistence(timeout: 10) else { return nil }
+            let target = point(app, button)
+            target.press(forDuration: 0.6)
+            Thread.sleep(forTimeInterval: 5.4)
+            target.press(forDuration: 0.6)
+            return read(app, after: 8)
+        }
+        for round in 1...3 {
+            for part in ["ouro", "nohaptic", "system"] { print("PART \(round) press-\(part): \(press(part)?.summary ?? "none")") }
+            for name in ["idle", "hold", "buzz"] { print("PART \(round) \(name): \(demo(name, page: "buttons")?.summary ?? "none")") }
+            for name in ["sheet", "sheet-plain", "sheet-bare"] { print("PART \(round) \(name): \(demo(name, page: "sheet")?.summary ?? "none")") }
+        }
+    }
+
     /// Report only: on a device, a demo's window as `XCTOSSignpostMetric` hitch metrics, beside the probe's numbers.
     /// It has no baseline, so it cannot fail; the probe tests above are the gate.
     func testTransitionsOnDevice() throws {

@@ -601,7 +601,8 @@ feel.expect(feel.typingSurvives([
 ```
 
 After a fold, iOS now and then keeps the keys for itself (#460). `appHasKeys` tells that from an app that lost the caret, and
-the check then says "could not check". An iPad window's new size goes in the same way, as a step of your own.
+the check then says "could not check". Any other change goes in the same way, as a step of your own; nothing here has tried an
+iPad window's new size yet. When the app quits, XCTest adds a failure of its own that the app crashed.
 
 It types digits, which iOS never corrects, and leaves them in the field, so choose one that sends nothing as you type. Arrow
 keys put the caret mid-word. They do nothing on an iPhone Duo's simulator, so there the caret is at the end, and a note says

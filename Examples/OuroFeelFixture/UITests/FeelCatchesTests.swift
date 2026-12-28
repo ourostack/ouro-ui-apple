@@ -946,11 +946,19 @@ final class FeelCatchesTests: XCTestCase {
     /// end (#694), and each is named; the fixed page keeps all three.
     func testWhatYoureTypingSurvivesANewShape() {
         for (loses, said) in [("app", "made the app quit"), ("words", "lost the words"), ("caret", "lost the caret"), ("place", "moved the caret from")] {
-            both("typing", ["-loses", loses], builds: [true]) { app, feel in
-                let result = feel.typingSurvives(in: "typing.field")
-                XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
-                return (result, nil)
+            func check() {
+                both("typing", ["-loses", loses], builds: [true]) { app, feel in
+                    let result = feel.typingSurvives(in: "typing.field")
+                    XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
+                    return (result, nil)
+                }
             }
+            guard loses == "app" else { check(); continue }
+            // XCTest fails a test whose app crashed, beside what the check says.
+            let crash = XCTExpectedFailure.Options()
+            crash.isStrict = false
+            crash.issueMatcher = { $0.compactDescription.contains("crashed") }
+            XCTExpectFailure("the app quits on purpose", options: crash) { check() }
         }
         both("typing", builds: [false]) { _, feel in (feel.typingSurvives(in: "typing.field"), nil) }
     }

@@ -9,6 +9,11 @@ public struct FeelTypingField: Equatable, Sendable {
     }
 }
 
+/// Who iOS sent the keys to after a change of shape: the app, or iOS itself (ouro-ui-apple#460).
+public enum FeelTypingKeys: Sendable {
+    case notAsked, app, iOS, unknown
+}
+
 /// What ``FeelTyping`` read around one change of the window's shape.
 public struct FeelTypingRead: Sendable {
     /// What changed the shape, as a phrase that starts a sentence: "opening the Duo".
@@ -20,23 +25,26 @@ public struct FeelTypingRead: Sendable {
     public var shapeChanged: Bool
     /// The fields after: the one named, or every one on screen.
     public var fields: [FeelTypingField]
-    /// The character typed after the change, and the words in the field with the caret then.
+    /// Whether the caret is in another field than before.
+    public var inAnotherField: Bool
+    /// The character typed after the change, and the words in the field with the caret then, nil when none has it.
     public var typed: Character?
     public var after: String?
-    /// Whether iOS sent the keys to the app; nil when nobody asked.
-    public var appHasKeys: Bool?
+    public var keys: FeelTypingKeys
 
     public init(change: String, before: String, caret: Int? = nil, quit: Bool = false, shapeChanged: Bool = true,
-                fields: [FeelTypingField] = [], typed: Character? = nil, after: String? = nil, appHasKeys: Bool? = nil) {
+                fields: [FeelTypingField] = [], inAnotherField: Bool = false, typed: Character? = nil, after: String? = nil,
+                keys: FeelTypingKeys = .notAsked) {
         self.change = change
         self.before = before
         self.caret = caret
         self.quit = quit
         self.shapeChanged = shapeChanged
         self.fields = fields
+        self.inAnotherField = inAnotherField
         self.typed = typed
         self.after = after
-        self.appHasKeys = appHasKeys
+        self.keys = keys
     }
 }
 
@@ -56,13 +64,14 @@ public enum FeelTyping {
         return now.indices.first { now[$0] == typed && Array(now[..<$0]) + Array(now[($0 + 1)...]) == was }
     }
 
-    /// `problems` are what kept a change from being tried; `notes` don't decide it.
-    public static func judge(_ reads: [FeelTypingRead], problems: [String] = [], notes: [String] = []) -> FeelResult {
+    /// `problems` are what kept a change from being tried.
+    public static func judge(_ reads: [FeelTypingRead], problems: [String] = []) -> FeelResult {
         var findings = reads.flatMap(judge) + problems.map { FeelFinding.couldNotCheck($0) }
         if reads.isEmpty && problems.isEmpty { findings.append(.couldNotCheck("nothing changed the window's shape")) }
-        findings += notes.map { FeelFinding.note($0) }
+        let atTheEnd = reads.contains { !$0.before.isEmpty && $0.caret == $0.before.count }
+        if atTheEnd { findings.append(.note("the caret was at the end of the words, so one put back at the end would not show")) }
         return .judged(check: FeelCheck.typingSurvives.name,
-                       passing: "the app kept running, with the words and the caret, through \(reads.count) new \(reads.count == 1 ? "shape" : "shapes")",
+                       passing: "the app kept running, with the words and the caret\(atTheEnd ? " at their end" : ""), through \(reads.count) new \(reads.count == 1 ? "shape" : "shapes")",
                        failing: { "\($0 == 1 ? "one thing" : "\($0) things") lost in the middle of typing" },
                        measures: ["shapes": Double(reads.count)], findings: findings)
     }
@@ -71,7 +80,15 @@ public enum FeelTyping {
         let place = read.before.isEmpty ? "an empty field" : "a field with words in it"
         func found(_ what: String) -> FeelFinding { FeelFinding(what: "\(read.change) with the caret in \(place) \(what)") }
         func unknown(_ why: String) -> FeelFinding { .couldNotCheck("\(read.change) with the caret in \(place): \(why)") }
-        let iOSKeptTheKeys = "iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)"
+        // A caret or a letter that went missing is the app's doing only when iOS sent the app the keys.
+        func missing(_ what: String) -> FeelFinding {
+            switch read.keys {
+            case .app: found(what)
+            case .iOS: unknown("iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)")
+            case .unknown: unknown("it \(what), and whether iOS kept the keys for itself couldn't be read (ouro-ui-apple#460)")
+            case .notAsked: found(what + "; if this was a fold, pass appHasKeys: to tell the app's doing from iOS's (ouro-ui-apple#460)")
+            }
+        }
 
         if read.quit { return [found("made the app quit")] }
         guard read.shapeChanged else { return [unknown("the window kept its shape")] }
@@ -85,14 +102,14 @@ public enum FeelTyping {
         guard let holder = read.fields.first(where: \.hasCaret) else {
             // With no field there is nowhere for a caret, and that is said already.
             if read.fields.isEmpty { return findings }
-            return findings + [read.appHasKeys == false ? unknown(iOSKeptTheKeys) : found("lost the caret: no field has it")]
+            return findings + [missing("lost the caret")]
         }
+        if read.inAnotherField { return findings + [found("moved the caret to another field")] }
         guard holder.words == read.before else { return kept ? findings + [found("moved the caret to another field")] : findings }
-        guard let caret = read.caret, let typed = read.typed, let after = read.after else { return findings }
+        guard let caret = read.caret, let typed = read.typed else { return findings }
+        guard let after = read.after else { return findings + [missing("lost the caret as typing went on")] }
         if after == read.before {
-            findings.append(read.appHasKeys == false ? unknown(iOSKeptTheKeys)
-                : read.appHasKeys == true ? found("left a caret that takes no typing")
-                : unknown("what was typed next never reached the field; pass appHasKeys: to tell the app's doing from iOS's (ouro-ui-apple#460)"))
+            findings.append(missing("left a caret that takes no typing"))
         } else if let now = Self.caret(before: read.before, after: after, typed: typed) {
             if now != caret { findings.append(found("moved the caret from \(caret) characters in to \(now), of \(read.before.count)")) }
         } else {

@@ -105,26 +105,28 @@ final class FoldPostureTests: XCTestCase {
     }
 
     /// Ouro Feel's check that what you're typing survives a new shape, through real folds, on a sheet whose layout is built
-    /// again at each (#694). Once more if iOS kept the keys (#460); twice in a row fails.
+    /// again at each (#694). `-caretIn` puts the caret mid-word, which no key does on a Duo. Another go when iOS kept the keys
+    /// (#460); scripts/ci-ui-infra.sh reads the third's words to rerun the job on a fresh Mac: change both together.
     func testTypingSurvivesTheFold() throws {
         let hinge = try XCTUnwrap(self.hinge)
         defer { try? hinge.set(.open) }
-        for go in 1...2 {
+        for go in 1...3 {
             try hinge.set(.closed)
-            let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+            let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "24|68"])
             let feel = OuroFeel(app)
             let result = feel.typingSurvives([
                 FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
                 FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
             ], in: "fold.sheet.own.name", appHasKeys: { try? hinge.appHasKeys("bot.ouro.hx.gallery") })
             app.terminate()
-            if go == 1, result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys") }) {
-                print("iOS kept the keys from the app after a fold: Ouro Feel's typing check (#460)")
-                continue
+            guard result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys") }) else {
+                feel.expect(result)
+                XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
+                return
             }
-            feel.expect(result)
-            return
+            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)")
         }
+        XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
     }
 
     // Reads Ouro Feel's internals, which a Release build (the hitch probe's) doesn't open to tests.

@@ -65,9 +65,10 @@ final class FoldPostureTests: XCTestCase {
 
     /// A web page in the app is told where the fold is (`ouroReportsFold(to:)`): the line it draws there lies on the
     /// app's own fold, held wide and flat, then in the same page held tall and bent, then in a page that opens held
-    /// that way. It does whether the page runs under the safe area, starts below it or is zoomed.
+    /// that way. It does whether the page runs under the safe area, starts below it, is zoomed, or sits to one
+    /// side in a right-to-left app.
     func testAWebPageDrawsItsFoldWhereTheAppsIs() throws {
-        for fit in ["cover", "auto", "zoomed"] {
+        for fit in ["cover", "auto", "zoomed", "rtl"] {
             try hinge.set(.open)
             var app = launch("buttons", ["-webFold", fit])
             var line: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Page's fold")).firstMatch }

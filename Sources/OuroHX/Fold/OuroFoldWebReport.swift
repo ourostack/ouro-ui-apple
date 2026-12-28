@@ -140,7 +140,7 @@ private struct OuroFoldWebReporting: ViewModifier {
         content
             .background {
                 GeometryReader { proxy in
-                    let regions = OuroFoldReader<EmptyView>.divisions(in: proxy)
+                    let regions = OuroFoldReader<EmptyView>.divisions(in: proxy, mirrored: false)
                     let reading = Reading(hinge: hinge, regions: regions, size: proxy.size, safeArea: proxy.safeAreaInsets,
                                           webView: ObjectIdentifier(webView))
                     Color.clear.onChange(of: reading, initial: true) { _, new in

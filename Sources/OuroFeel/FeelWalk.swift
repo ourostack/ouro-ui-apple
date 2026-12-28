@@ -927,6 +927,7 @@ extension OuroFeel {
                 let backNow = backAffordance()
                 let backText = backNow.map { "\($0.label.isEmpty ? $0.identifier : $0.label) hittable=\($0.isHittable)" } ?? "none"
                 steps.append("\(label) \(at()) onTarget=\(signature(follow) == there) onHere=\(signature(follow) == here) bar=\(bar.exists ? "\(bar.frame)" : "none") back=\(backText)")
+                print("[probe] \(label) wanted {\(here)} now {\(signature(follow))}")
             }
             let sinceTap = Date().timeIntervalSince(lastTap)
             steps.append(String(format: "tapped %.2fs before landed()", sinceTap))

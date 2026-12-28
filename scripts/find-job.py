@@ -5,6 +5,7 @@ sim = importlib.util.module_from_spec(spec); spec.loader.exec_module(sim)
 ALL = [sim.PUSH_DAEMON, *sim.FIRST_BOOT_JOBS]
 CLASS = "OuroFeelFixtureUITests/FeelCatchesTests/"
 CHAT, WALK = "testAChatReadsWellWithTheKeyboardUp", "testTheKeyboardIsNotWalked"
+A, GOES = "com.apple.assistantd", 3
 BEGAN, LIMIT = time.monotonic(), 285 * 60
 runs, seen = 0, {}
 
@@ -14,7 +15,8 @@ def say(text):
 
 def short(jobs): return " ".join(j.removeprefix("com.apple.") for j in jobs) or "none"
 
-def works(keep, tests=(CHAT,)):
+def works(keep, tests=(WALK,)):
+    keep = [A, *keep]
     """Whether every test passes on a new simulator that keeps these jobs. None when no simulator booted."""
     global runs
     key = (frozenset(keep), tests)
@@ -32,14 +34,15 @@ def works(keep, tests=(CHAT,)):
     log, t = f".build/find/{runs}.log", time.monotonic()
     with open(log, "w") as f:
         try:
-            subprocess.run(["xcodebuild", "test-without-building", "-xctestrun", os.environ["XCTESTRUN"], "-destination", f"id={udid}",
-                            *[f"-only-testing:{CLASS}{x}" for x in tests]], stdout=f, stderr=subprocess.STDOUT, timeout=420 * len(tests))
+            subprocess.run(["xcodebuild", "test-without-building", "-test-iterations", str(GOES), "-xctestrun", os.environ["XCTESTRUN"], "-destination", f"id={udid}",
+                            *[f"-only-testing:{CLASS}{x}" for x in tests]], stdout=f, stderr=subprocess.STDOUT, timeout=300 * GOES * len(tests))
             end = ""
         except subprocess.TimeoutExpired: end = " (stopped: too long)"
     text = open(log).read()
-    ok = all(f"{x}]' passed" in text for x in tests)
+    good = [text.count(f"{x}]' passed") for x in tests]
+    ok = all(g >= GOES for g in good)
     why = "" if ok else " | ".join(sorted({l.split(" : ")[-1][:120] for l in text.splitlines() if ": error: -[" in l}))
-    say(f"run {runs}: {len(keep)} jobs kept [{short(keep)}], {len(tests)} test(s): {'PASSED' if ok else 'FAILED'} in {time.monotonic() - t:.0f} s{end} {why}")
+    say(f"run {runs}: {len(keep)} jobs kept [{short(keep)}], {len(tests)} test(s): {'PASSED' if ok else 'FAILED'} {good} of {GOES} in {time.monotonic() - t:.0f} s{end} {why}")
     sim.end(udid)
     seen[key] = ok
     return ok
@@ -60,11 +63,10 @@ def smallest(jobs):
     return jobs
 
 os.makedirs(".build/find", exist_ok=True)
-order = ALL if sys.argv[1] == "forward" else ALL[::-1]
-if works([]): raise SystemExit("It passes with every job off, so this can't tell them apart on this Mac")
-first = [j for j in order if j in ("com.apple.siriinferenced", "com.apple.assistantd")]
-if works(first): found = smallest(first)
-elif works(order): found = smallest([j for j in order])
-else: raise SystemExit("It fails with every job kept too, so the jobs aren't the cause")
-say(f"FOUND: {short(found)}")
-for _ in range(2): works.__globals__["seen"].clear(); works(found, (CHAT, WALK))
+rest = [j for j in ALL if j != A]
+order = rest if sys.argv[1] == "forward" else rest[::-1]
+if works([]) and (seen.clear() or works([])): raise SystemExit("It passes six times with assistantd alone")
+if not works(order): raise SystemExit("It fails with every job kept too, so the jobs aren't the cause")
+found = smallest(order)
+say(f"FOUND, besides assistantd: {short(found)}")
+seen.clear(); works(found, (CHAT, WALK))

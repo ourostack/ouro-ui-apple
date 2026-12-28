@@ -66,10 +66,21 @@ extension ComponentClaimTests {
             "heading Recipes", "button New recipe", "heading This week", "group This week",
             "button Braised short ribs", "button Lemon orzo", "button Miso soup",
         ], "the open screen doesn't read as the gallery draws core's list journey")
+        // The journey's allowances let a row's box, value and focused state differ from web's, so what each must be on
+        // Apple is held here: the row's description, the full width inside the 16-point margins, 44 points tall, and on.
         for step in steps.ids {
             for (row, words) in [("Braised short ribs", "3 hours"), ("Lemon orzo", "25 minutes"), ("Miso soup", "15 minutes")] {
-                XCTAssertEqual(steps[step]?.first { $0.role == "button" && $0.name == row }?.value, words, "\(row)'s row doesn't read its description at \(step)")
+                guard let node = steps[step]?.first(where: { $0.role == "button" && $0.name == row }) else {
+                    XCTFail("\(step) has no \(row) row")
+                    continue
+                }
+                XCTAssertEqual(node.value, words, "\(row)'s row doesn't read its description at \(step)")
+                XCTAssertEqual((node.states ?? []).filter { $0 != "focused" }, [], "\(row)'s row at \(step)")
+                XCTAssertEqual(node.box.x, 16, accuracy: OuroSameScreen.boxTolerance, "\(row)'s left edge at \(step)")
+                XCTAssertEqual(node.box.width, journey.screen.width - 32, accuracy: OuroSameScreen.boxTolerance, "\(row)'s width at \(step)")
+                XCTAssertEqual(node.box.height, 44, accuracy: OuroSameScreen.boxTolerance, "\(row)'s height at \(step)")
             }
+            XCTAssertEqual(steps[step]?.filter { $0.name == "This week" }.map(\.role), ["heading", "group"], "the list's label at \(step)")
         }
 
         if let web = try OuroSameScreen.webReadingFile(named: journey.name) {

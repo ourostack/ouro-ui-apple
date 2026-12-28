@@ -46,6 +46,10 @@ public struct FeelScreenRead: Sendable {
         unread = before
     }
 
+    /// The same `before`, when reading the whole screen did give a frame: a good read for the picture doesn't give the
+    /// check the words its own read lost.
+    public mutating func foundFrame(unread before: Bool) { unread = before }
+
     /// What to say of a frame that was empty after `seconds`, and again when asked once more. `ci-ui-infra.sh` knows the
     /// words for a read that hung, which is the Mac's fault; a quick empty one is the app's.
     public static func cameBackEmpty(after seconds: Double) -> String {

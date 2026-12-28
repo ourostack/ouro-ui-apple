@@ -134,6 +134,23 @@ import Testing
         }
     }
 
+    /// The check's own read was lost, and a good read for the picture doesn't make the missing words the app's fault.
+    @Test func aGoodReadForThePictureDoesntHideTheChecksLostRead() {
+        for (worked, blamesTheMac) in [(false, true), (true, false)] {
+            var screen = FeelScreenRead()
+            let _: Int? = screen(isEmpty: { _ in false }, again: {}) { guard worked else { throw Lost() }; return 1 }
+            let before = screen.unread
+            let _: Int? = screen(isEmpty: { _ in false }, again: {}) { 1 } // for the picture
+            screen.foundFrame(unread: before)
+            var result = judged([.success([button])]).result
+            result.passed = false
+            result.summary = "could not check: no words were on screen"
+            result.findings = [.couldNotCheck("no words were on screen")]
+            let summary = screen.explain(result).summary
+            #expect((summary == "could not check: reading the screen failed: Timed out while evaluating UI query.") == blamesTheMac, "\(summary)")
+        }
+    }
+
     /// The app's own hang outranks a lost read, or `ci-ui-infra.sh` would run the phone again for it.
     @Test func aPictureLostToAnAppThatHungBlamesTheApp() {
         var screen = FeelScreenRead()

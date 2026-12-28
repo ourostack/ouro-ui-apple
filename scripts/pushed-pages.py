@@ -8,8 +8,10 @@ properties that make a page. A page that is one of the app's views and has an `@
 push. A page made inside another of the app's views, or in `OuroPushedPage`, is fine.
 
 It passes what it can't follow: a page that arrives as a closure or a stored value, one that another package makes, one made by a
-function of a name that several types share when it is called on a value (`route.view`), one an operator or a macro makes, and a
-`UINavigationController`.
+function whose result is a type's own name (`-> Page`) or of a name that several types share when it is called on a value
+(`route.view`), one an operator or a macro makes, one that is a `View` only by an extension, and a `UINavigationController`. When
+two views or two functions of one name could be meant and only one can freeze, it passes too. It leaves out rows in a list, code
+for another system than iOS, and previews.
 """
 import collections
 import os
@@ -21,14 +23,18 @@ SKIP = {".build", ".git", "build", "Build", "DerivedData", "Pods", "Carthage", "
 READ = re.compile(r"@Environment\(\s*(\\\s*(?:EnvironmentValues)?\.\w+)")
 VIEW = re.compile(r"\bstruct\s+(\w+)\s*(?:<[^{]*?>)?\s*:\s*([^{]*?)\{")
 # What SwiftUI lays its content out in, so what is inside is what is pushed.
-HOLDERS = {"Group", "VStack", "HStack", "ZStack", "LazyVStack", "LazyHStack", "ScrollView", "AnyView", "ViewThatFits", "List", "Form", "Section",
-           "GeometryReader", "ScrollViewReader", "ForEach"}
+HOLDERS = {"Group", "VStack", "HStack", "ZStack", "ScrollView", "AnyView", "ViewThatFits", "GeometryReader", "ScrollViewReader"}
 MAKER = re.compile(r"\b(?:func\s+(\w+)\s*(?:<[^({]*>)?\s*\(|var\s+(\w+)\s*:\s*(?:some\s+View|AnyView)\s*\{)")
 MARK = re.compile(r'//|/\*|#*"')
 BRACKET = re.compile(r"[](){}[]")
 STRING = re.compile(r'(#*)("""|")')
 RESULT = re.compile(r"\s*(?:async\s*)?(?:throws\s*)?->\s*(?:some\s+View|AnyView)\s*(?:where[^{]*)?(?=\{)")
 TYPE = re.compile(r"\b(?:struct|class|enum|actor|protocol|extension)\s+(?:\w+\s*\.\s*)*(\w+)[^{}()]*\{")
+PREVIEW = re.compile(r"#Preview\b")
+CONDITION = re.compile(r"\s*#(if|elseif|else|endif)\b\s*(.*?)\s*$")
+ELSEWHERE = re.compile(r"os\((?:macOS|tvOS|watchOS)\)|!\s*os\(iOS\)")
+IOS = re.compile(r"os\(iOS\)|!\s*os\((?:macOS|tvOS|watchOS)\)")
+HEADER = re.compile(r"\A\s*(?:\[[^\]]*\]\s*)?(?:\([^)]*\)|[\w,\s]+)\s+in\b")
 PUSH = re.compile(r"\.navigationDestination\s*\(|\bNavigationLink\b\s*(?=[({])")
 
 
@@ -136,7 +142,27 @@ def call(text, at):
     return arguments, closures, at
 
 
-View = collections.namedtuple("View", "name where place private reads")
+def on_iphone(text):
+    """The source without its previews and what only another system builds, places kept."""
+    out, off = [], []
+    for row in text.split("\n"):
+        if m := CONDITION.fullmatch(row):
+            word, when = m.groups()
+            if word == "if":
+                off.append((bool(ELSEWHERE.fullmatch(when)), bool(IOS.fullmatch(when))))
+            elif off and word == "endif":
+                off.pop()
+            elif off:
+                off[-1] = (off[-1][1] or bool(ELSEWHERE.fullmatch(when)), off[-1][1])
+        out.append(" " * len(row) if any(o[0] for o in off) else row)
+    text = "\n".join(out)
+    while m := PREVIEW.search(text):
+        end = max(call(text, m.end())[2], m.end())
+        text = text[:m.start()] + re.sub(r"[^\n]", " ", text[m.start():end]) + text[end:]
+    return text
+
+
+View = collections.namedtuple("View", "name where place private inside reads")
 Maker = collections.namedtuple("Maker", "where type text")
 
 
@@ -153,7 +179,7 @@ class App:
                 where = os.path.relpath(os.path.join(folder, name), root)
                 if name.endswith(".swift") and not re.search(r"Tests?/", where):
                     with open(os.path.join(folder, name), encoding="utf-8", errors="replace") as f:
-                        self.files[where] = code(f.read())
+                        self.files[where] = on_iphone(code(f.read()))
         for where, text in self.files.items():
             self.types[where] = [(m.start(), close(text, m.end() - 1), m.group(1)) for m in TYPE.finditer(text)]
             for m in VIEW.finditer(text):
@@ -161,7 +187,8 @@ class App:
                     continue
                 private = re.search(r"\b(?:file)?private\s*$", text[max(0, m.start() - 20):m.start()]) is not None
                 found = READ.findall(own(text, m.end(), close(text, m.end() - 1) - 1))
-                self.views.setdefault(m.group(1), []).append(View(m.group(1), where, f"{where}:{line(text, m.start())}", private, found))
+                place = f"{where}:{line(text, m.start())}"
+                self.views.setdefault(m.group(1), []).append(View(m.group(1), where, place, private, self.type(where, m.start()), found))
             for m in MAKER.finditer(text):
                 at = m.end() - 1
                 if m.group(1):
@@ -178,13 +205,18 @@ class App:
         inside = [span for span in self.types[where] if span[0] < at < span[1]]
         return max(inside)[2] if inside else None
 
-    def view(self, where, name):
-        """The app's view of that name, as `where` sees it."""
-        seen = [v for v in self.views.get(name, []) if v.where == where] or [v for v in self.views.get(name, []) if not v.private]
-        return next((v for v in seen if v.reads), seen[0]) if seen else None
+    def view(self, where, inside, name, receiver):
+        """The app's view of that name, as the type `inside` sees it, or after `receiver` and a dot."""
+        seen = [v for v in self.views.get(name, []) if v.where == where or not v.private]
+        for near in (lambda v: v.inside == (receiver or inside), lambda v: v.inside is None, lambda v: v.where == where):
+            seen = [v for v in seen if near(v)] or seen
+        return next((v for v in seen if not v.reads), seen[0]) if seen else None
 
     def made(self, where, inside, name, receiver):
         """The app's functions or properties that `name` can mean, written in the type `inside` or after `receiver` and a dot."""
+        # `case .settings` and `.settings` are values, not a page of that name.
+        if receiver in ("", "case", "let", "var", "return", "in", "else"):
+            return []
         all_of = self.makers.get(name, [])
         if receiver is None:
             return ([m for m in all_of if m.type == inside] or [m for m in all_of if m.type is None and m.where == where]
@@ -205,7 +237,7 @@ class App:
             receiver = before.group(1) if before else None
             after = space(text, i)
             called = after < len(text) and text[after] in "({"
-            view = self.view(where, word) if called or re.compile(r"\s*\.\s*init\b").match(text, i) else None
+            view = self.view(where, inside, word, receiver) if called or re.compile(r"\s*\.\s*init\b").match(text, i) else None
             if view and (receiver is None or receiver[:1].isupper()):
                 found.append(view)
                 i = self.past(text, call(text, i)[2])
@@ -223,9 +255,9 @@ class App:
                     found += self.pages(where, inside, held, seen)
                 i = self.past(text, end)
             elif makers := self.made(where, inside, word, receiver):
-                for maker in makers:
-                    if maker not in seen:
-                        found += self.pages(maker.where, maker.type, maker.text, seen | {maker})
+                each = [self.pages(maker.where, maker.type, maker.text, seen | {maker}) for maker in makers if maker not in seen]
+                if all(any(page.reads for page in pages) for pages in each):
+                    found += sum(each, [])
                 i = self.past(text, call(text, i)[2] if called else i)
             elif called and word not in ("else", "do", "in", "return", "case", "default"):
                 i = self.past(text, call(text, i)[2])
@@ -252,11 +284,11 @@ class App:
                 labels = [c[0] for c in closures]
                 if given:
                     rest = arguments[given.end():]
-                    yield place, where, inside, rest[1:close(rest, 0) - 1] if rest.startswith("{") else re.sub(r",\s*\w+\s*:.*", "", rest, flags=re.S)
+                    yield place, where, inside, HEADER.sub("", rest[1:close(rest, 0) - 1]) if rest.startswith("{") else re.sub(r",\s*\w+\s*:.*", "", rest, flags=re.S)
                 elif "destination" in labels:
-                    yield place, where, inside, closures[labels.index("destination")][1]
+                    yield place, where, inside, HEADER.sub("", closures[labels.index("destination")][1])
                 elif closures and not re.search(r"\bvalue\s*:", arguments):
-                    yield place, where, inside, re.sub(r"\A\s*(?:\[[^\]]*\]\s*)?(?:\([^)]*\)|[\w,\s]+)\s+in\b", "", closures[0][1])
+                    yield place, where, inside, HEADER.sub("", closures[0][1])
 
     def faults(self):
         """Each push of a page that reads the environment itself, with those pages."""
@@ -329,6 +361,25 @@ def selftest():
     assert told("/* /* */ " + home(".navigationDestination(isPresented: $on) { Page() }").replace("\n", " ") + "*/", page) == []
     assert told(home(".navigationDestination(for: Route.self) { _ in loop() }", "  func loop() -> some View { loop() }"), page) == []
     assert told(home(".navigationDestination(isPresented: $on) { Page() }"), page, name="AppUITests/A.swift") == []
+    # A name that could be the page, and isn't.
+    settings = ("  private var settings: some View { Page() }\n  func page(_ n: Int) -> some View { Calm() }\n"
+                "  func page(for r: Route) -> some View { Page() }")
+    for push in ("r in switch r { case .settings: OuroPushedPage { settings } }", "r in switch r { case .a, .settings: Calm() }",
+                 "r in switch r { case .settings(let id): Calm(id) }", "r in switch r { case let .settings(id): Calm(id) }", "_ in page(1)",
+                 "_ in List { ForEach(rows) { Page($0) } }"):
+        assert told(home(f".navigationDestination(for: Route.self) {{ {push} }}", settings), page, calm) == [], push
+    named = home(".navigationDestination(for: Route.self, destination: { settings in Calm(settings) })", settings)
+    assert told(named, page, calm) == [], "a closure's own name"
+    assert told(home("NavigationLink { settings } label: { Text(\"\") }", settings), page, calm) == hit
+    mac = "#if os(macOS)\n" + page + "#else\nstruct Page: View { var body: some View { Text(\"\") } }\n#endif\n"
+    push = home(".navigationDestination(isPresented: $on) { Page() }")
+    assert told(push, mac) == [], "a page for the Mac"
+    assert told(push, mac.replace("macOS", "iOS")) == hit, "a page for the iPhone"
+    assert told("#Preview(\"One\") {\n" + push + "}\n", page) == [], "a preview"
+    assert told(push, page, "struct Page: View { var body: some View { Text(\"\") } }\n") == [], "two pages of one name"
+    kitchen = "enum Kitchen { " + page + "}\nenum Garden { struct Page: View { var body: some View { Text(\"\") } } }\n"
+    for name, found in ("Kitchen", 1), ("Garden", 0):
+        assert len(told(home(f".navigationDestination(isPresented: $on) {{ {name}.Page() }}"), kitchen)) == found, name
     print("pushed-pages selftest: ok")
 
 

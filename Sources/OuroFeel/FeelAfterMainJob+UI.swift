@@ -78,7 +78,9 @@ extension OuroFeel {
         // Poopalz's says "Flush".
         let window = windowFrame
         let isCovered = Self.mainJob.opening.map { app.buttons[$0].firstMatch }.contains { $0.exists && window.contains($0.frame) && !$0.isHittable }
-        for button in openButtons(240) where button.id == "BackButton"
+        // A bar's button comes first: Done lower in a sheet may be a task's.
+        let open = openButtons(240)
+        for button in open.filter(\.isInBar) + open.filter({ !$0.isInBar }) where button.id == "BackButton"
             || (button.isInBar || isCovered) && ["back", "close", "done", "dismiss"].contains(button.label.lowercased())
             || isCovered && ["close", "done", "dismiss"].contains(button.id.lowercased().split { !$0.isLetter && !$0.isNumber }.last.map(String.init) ?? "") {
             let found = app.buttons[button.name].firstMatch

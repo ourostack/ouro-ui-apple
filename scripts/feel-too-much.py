@@ -311,7 +311,7 @@ def main_screen(small, before, big=None):
     said, new, fits = [], [], []
     for page in (opening, AFTER):
         if page not in small:
-            if len(main_job(small)) > 1:
+            if max(len(main_job(small)), len(main_job(big or {}))) > 1:
                 said.append(f"- **{name} wasn't checked after its main job.** If its tests failed there, start with that. If not, update Ouro UI, or end the test there with `feel.savePage(\"{AFTER}\")`.")
             continue
         now, was = small[page], before.get(page) or (before.get(first(before)) if page == opening else None)
@@ -329,7 +329,7 @@ def main_screen(small, before, big=None):
             continue
         if now["scrolls"]:
             said.append(f"- {name} is made to scroll{'' if page == opening else ' after its main job'}, so it wasn't checked{'' if page == opening else ' then'}.")
-            if page == opening and small.get(AFTER, now)["past"] >= 8:
+            if page == opening and small.get(AFTER, now)["scrolls"]:
                 return said, []
             continue
         last = ("" if was is None else " It fitted in the last build." if was["past"] < 8
@@ -758,6 +758,9 @@ def selftest():
         assert "doesn't fit" in str(main_screen({"Kitchen": home}, was, big)[1]), (was, big)
     assert "doesn't fit" in str(main_screen({"Main job 1: The wheel": begun, AFTER: home}, {})[1])
     assert "wasn't checked after its main job" in main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][0] + main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][1]
+    steps = {"Main job 1: The wheel": begun, "Main job 2: Sent": begun}
+    assert "wasn't checked after its main job" in "".join(main_screen({"Main job 1: The wheel": begun}, {}, steps)[0]), "the Duo's run stopped at step 1"
+    assert "doesn't fit" in str(main_screen(steps | {"Main job 1: The wheel": begun | {"scrolls": True, "past": 100}, AFTER: done}, {})[1]), "a list at first, too much after"
     assert main_screen({"First run 1: Hello": done}, {}) == ([], []) and AFTER not in grew({AFTER: c, "Me": c}, {"Me": c})
     pair = lambda a, b, depth=8, w=300.0: same_thing(fit([look(*(["        Other, 0x2, {{20.0, 90.0}, {300.0, 100.0}}"] if depth > 8 else []), at("StaticText", 100.0, 30.0, a, depth=depth), at("StaticText", 140.0, 30.0, b, w=w, depth=depth))])["things"])
     assert pair("Your pals are here now", "So your pals are here", w=200.0) == [("the same thing", "Your pals are here now", "So your pals are here")]

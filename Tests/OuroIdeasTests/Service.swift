@@ -134,7 +134,7 @@ actor Service {
             load: { try await self.load() }, send: { try await self.send($0) }, yes: { try await self.yes($0) },
             changeWords: { try await self.change($0, $1) }, takeDown: { try await self.takeDown($0) },
             takeAllBack: { try await self.takeAllBack() }, want: { try await self.want($0, $1) },
-            report: { try await self.report($0) }, seen: { try await self.see($0) }, picture: { _ in throw Down() },
+            report: { try await self.report($0) }, saw: { try await self.see($0) }, picture: { _ in throw Down() },
             find: { try await self.find($0) }
         )
     }

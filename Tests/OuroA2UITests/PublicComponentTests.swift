@@ -1,14 +1,13 @@
 import Foundation
 @testable import OuroA2UI
 @testable import OuroHX
-import OuroHXTesting
 import SwiftUI
 import Testing
 
 /// `A2UISurface` draws every catalog component that has an Ouro HX component with that public component, so an agent's
 /// card and an app's card can't drift apart (docs/decisions/2026-11-14-apple-1-0.md, "Claims"). Each check draws the
 /// node through the surface and the public component on its own, with the same arguments, and the two images must match
-/// pixel for pixel. A private view standing in for the component draws differently and fails.
+/// (`DrawnPicture`). A private view standing in for the component draws differently and fails.
 ///
 /// A new catalog component fails `everyCatalogComponentIsAccountedFor` until it's added to one of the two lists below;
 /// a new public component whose name matches a catalog component fails `aPublicComponentOfTheSameNameIsTheOneDrawn`
@@ -77,12 +76,9 @@ import Testing
         A2UINode(id: component.lowercased(), component: component, props: props, children: children)
     }
 
-    func image(_ view: some View) throws -> Data {
-        let framed = view.padding(16).frame(width: 390, alignment: .top).ouroTheme(.pearl)
-        return try #require(OuroSnapshot.render(framed, size: nil).flatMap(OuroSnapshot.png))
-    }
+    func image(_ view: some View) throws -> DrawnPicture { try DrawnPicture(view) }
 
-    func surface(_ node: A2UINode, data: A2UIJSON = .object(A2UIObject())) throws -> Data {
+    func surface(_ node: A2UINode, data: A2UIJSON = .object(A2UIObject())) throws -> DrawnPicture {
         try image(ComposedSurface(node, data: data, onPress: { _ in }, onHandoff: { _, _ in }))
     }
 

@@ -229,6 +229,13 @@
           ],
           "good" : "A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too.",
           "name" : "a sheet sits even"
+        },
+        {
+          "calls" : [
+            "feel.opensOnWholeLines(on:)"
+          ],
+          "good" : "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
+          "name" : "a page opens on whole lines"
         }
       ],
       "id" : "canvas",
@@ -328,6 +335,13 @@
           ],
           "good" : "The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls.",
           "name" : "the clock stays readable"
+        },
+        {
+          "calls" : [
+            "feel.keepsMoving(_:whenPressing:_:)"
+          ],
+          "good" : "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
+          "name" : "a movement carries on when interrupted"
         }
       ],
       "id" : "motion",

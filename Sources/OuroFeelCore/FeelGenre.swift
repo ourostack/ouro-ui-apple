@@ -250,6 +250,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "No text on screen is cut short with an ellipsis its own words don't have.",
         principle: .canvas, calls: ["feel.wordsAreWhole(on:ignoring:poses:)"])
 
+    /// A page opens on whole lines. From Poopalz's send page on a shut iPhone Duo (2026-12-27, ouro-ui-apple#562).
+    public static let opensOnWholeLines = FeelCheck(
+        name: "a page opens on whole lines",
+        good: "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
+        principle: .canvas, calls: ["feel.opensOnWholeLines(on:)"])
+
     /// Rows keep one rhythm. From a recipe of Spoonjoy's, 2026-10-11: an ingredient that wrapped sat closer to its
     /// neighbours than the rest.
     public static let rowsKeepRhythm = FeelCheck(
@@ -324,6 +330,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
         principle: .intent, calls: ["feel.sheetShowsAWayOut()"])
 
+    /// A movement carries on when interrupted. From Ari, 2026-12-27, about Smooth's motion tests.
+    public static let movementCarriesOn = FeelCheck(
+        name: "a movement carries on when interrupted",
+        good: "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
+        principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -331,6 +343,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         beforeAfterOrVeil, wordsKeepMargin, wordsAreForPeople, clearOfChrome, wordsAreWhole,
         rowsKeepRhythm, sentWordsShow, noLooseLetters,
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
-        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen,
+        curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
+        movementCarriesOn,
     ]
 }

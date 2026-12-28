@@ -1,7 +1,7 @@
-name: Probe, Poopalz's Settings on v1.24.0 with SwiftUI's layout worker held up (#598)
+name: Probe, pushed pages with SwiftUI's layout worker held up (#682)
 on:
   push:
-    branches: [probe/toast-reader-v1240]
+    branches: [probe/682-pushed-page]
 permissions:
   contents: read
 jobs:
@@ -14,17 +14,21 @@ jobs:
       - uses: actions/checkout@v4
         with: { path: tooling, persist-credentials: false }
       - uses: actions/checkout@v4
-        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: shipped/app, persist-credentials: false }
-      - uses: actions/checkout@v4
-        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: outer/app, persist-credentials: false }
+        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: kit/app, persist-credentials: false }
       - uses: actions/checkout@v4
         with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: direct/app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: kept/app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: scaled/app, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/poopalz, ref: 7522b16752963454505069295ce1464100091945, path: boxed/app, persist-credentials: false }
       - run: sh tooling/scripts/select-xcode.sh 26.0
       - working-directory: tooling
         run: scripts/install-xcodegen.sh
-      - name: Build all three
+      - name: Build all five
         run: |
-          for arm in shipped outer direct; do
+          for arm in kit direct kept scaled boxed; do
             cp tooling/probe/Hold.swift "$arm/app/Poopalz/App/"
             python3 -I tooling/probe/patch.py "$arm"
             (cd "$arm/app" && xcodegen generate)

@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.23.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.24.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -130,6 +130,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | `OuroFeelCore`, `OuroFeelRecorder`, `OuroFeelRecorderInjectable` | Ouro Feel's internals | the measurements, the in-app recorder, and the same recorder as a library a UI test loads into a simulator app so the app never links it |
 | `OuroReins` | your app's UI-free core, its tests and agents | every screen as state and actions, driven with `ls` and `do` headless or over a debug-only socket; journeys; a network guard that fails any request ([docs/ouro-reins/README.md](docs/ouro-reins/README.md)) |
 | `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)); `OuroFluid`, core's Ouro Fluid engine in JavaScriptCore ([Ouro Fluid](#ouro-fluid)) |
+| `OuroIdeas` | your app | "Got an idea?": `IdeasRow` for your help or settings page, `IdeasBoard` to send an idea and want other people's, and `IdeasSpot`, which shows somebody their own words under what they asked for. You give it an `IdeasStore`, functions over your own service, and your words; it keeps and sends nothing itself ([decision](docs/decisions/2026-12-28-ouro-ideas.md)) |
 | `ouro-devicehub` | a Mac CI job | presses Device Hub's buttons: `dump`, `press "Partially Open"`, `serve <dir>` |
 
 ```swift
@@ -380,7 +381,7 @@ Ouro UI for Apple follows [semantic versioning](https://semver.org), on
 [swift-argument-parser's model](https://github.com/apple/swift-argument-parser#project-status). The public API is
 every public declaration, not starting with an underscore, in the library products (`OuroHX`, `OuroHXTesting`,
 `OuroAX`, `OuroAXTesting`, `OuroAXTestingProbe`, `OuroFeel`, `OuroFeelCore`, `OuroFeelRecorder`, `OuroReins`,
-`OuroA2UI`). From 1.0.0, a change that breaks a caller's source waits for 2.0; a minor release may add API, deprecate
+`OuroA2UI`, `OuroIdeas`). From 1.0.0, a change that breaks a caller's source waits for 2.0; a minor release may add API, deprecate
 it, or raise the toolchain it needs. The `OuroExtra…` enums list every theme's own tokens, and a minor release may add to
 them, so give a `switch` over one a `default`. Not covered: the executables' output, the gallery, snapshots and what the
 components look like, which follow the design and may change in any release.

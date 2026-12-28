@@ -434,9 +434,13 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(OuroTextFieldMetrics.contentType(.password) == .password)
         #expect(OuroTextFieldMetrics.contentType(.tel) == .telephoneNumber)
         #expect(OuroTextFieldMetrics.contentType(.url) == .url)
+        #expect(OuroTextFieldMetrics.contentType(.oneTimeCode) == .oneTimeCode)
         #expect(OuroTextFieldMetrics.contentType(.text) == nil)
-        for type in [OuroTextFieldType.email, .url, .password, .tel] { #expect(OuroTextFieldMetrics.isLiteral(type)) }
+        for type in [OuroTextFieldType.email, .url, .password, .tel, .oneTimeCode] { #expect(OuroTextFieldMetrics.isLiteral(type)) }
         for type in [OuroTextFieldType.text, .search] { #expect(!OuroTextFieldMetrics.isLiteral(type)) }
+        #if os(iOS) || os(visionOS)
+        #expect(OuroTextFieldMetrics.keyboard(.oneTimeCode) == .numberPad)
+        #endif
     }
 
     /// Core claim `name.spoken`: VoiceOver hears the error first, then the description, after the field's name.
@@ -445,6 +449,41 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(OuroTextFieldMetrics.hint(description: "We send your recipes here.", error: "Use an email address.") == "Error: Use an email address. We send your recipes here.")
         #expect(OuroTextFieldMetrics.hint(description: nil, error: "") == nil)
         #expect(OuroTextFieldMetrics.hint(description: nil, error: "Required") == "Error: Required.")
+    }
+}
+
+@Suite @MainActor struct OneTimeCodeTests {
+    @Test func pasteCleansDigitsAndCompletesOnce() {
+        var value = ""
+        var completed: [String] = []
+        let text = Binding(get: { value }, set: { value = $0 })
+        let code = OuroOneTimeCode.binding(text, length: 6) { completed.append($0) }
+
+        code.wrappedValue = "123 456"
+        #expect(value == "123456")
+        #expect(completed == ["123456"])
+        code.wrappedValue = "123-456!"
+        #expect(value == "123456")
+        #expect(completed == ["123456"])
+    }
+
+    @Test func editsAcceptOnlyASCIIDigitsAndCompleteAgainAfterDeletion() {
+        var value = ""
+        var completed: [String] = []
+        let text = Binding(get: { value }, set: { value = $0 })
+        let code = OuroOneTimeCode.binding(text, length: 4) { completed.append($0) }
+
+        code.wrappedValue = "a1٢2🙂"
+        #expect(value == "12")
+        #expect(completed.isEmpty)
+        code.wrappedValue = "1234 567"
+        #expect(value == "1234")
+        #expect(completed == ["1234"])
+        code.wrappedValue = "123"
+        code.wrappedValue = "1234"
+        #expect(completed == ["1234", "1234"])
+        text.wrappedValue = ""
+        #expect(completed == ["1234", "1234"])
     }
 }
 

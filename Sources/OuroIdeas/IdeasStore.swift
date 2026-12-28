@@ -1,7 +1,8 @@
 public import Foundation
 
 /// Where an app keeps its ideas: the functions the screens call. The screens keep nothing and send nothing themselves,
-/// so each of these is the app's own, over its own service. Make every one safe to run twice.
+/// so each of these is the app's own, over its own service. Make every one safe to run twice, and throw ``IdeasRefusal``
+/// whenever the service answers with a no, "no such idea" included. Any other error means it may not have been reached.
 ///
 /// ```swift
 /// let store = IdeasStore(
@@ -20,6 +21,7 @@ public struct IdeasStore: Sendable {
     public var yes: @Sendable (_ id: String) async throws -> IdeasMine
     /// New words, which replace what was sent.
     public var changeWords: @Sendable (_ id: String, _ words: String) async throws -> IdeasMine
+    /// Deletes an idea. It may never have arrived, which isn't an error, and one that arrives later stays deleted.
     public var takeDown: @Sendable (_ id: String) async throws -> Void
     /// Deletes everything this person sent and wanted.
     public var takeAllBack: @Sendable () async throws -> Void

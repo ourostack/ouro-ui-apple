@@ -11,6 +11,10 @@ actor Service {
     var duringLoad: (@Sendable () async -> Void)?
     /// The next idea arrives, and the phone never hears so.
     var losesReply = false
+    /// The parts it makes of the newest idea, once it's asked for the page again.
+    private var readsInto: [String]?
+    private var gone: Set<String> = []
+    private var searchFails = false
     /// Others the page leaves out, which only a search finds.
     private var rest: [IdeasOther] = []
     private(set) var searches: [String] = []
@@ -23,6 +27,8 @@ actor Service {
     init(_ page: IdeasPage) { self.page = page }
 
     func onLoad(_ work: @escaping @Sendable () async -> Void) { duringLoad = work }
+    func readNext(into parts: [String]) { readsInto = parts }
+    func failSearches() { searchFails = true }
     func loseReply() { losesReply = true }
     func leaveOut(_ others: [IdeasOther]) { rest = others; page.more = true }
     func onFind(_ work: @escaping @Sendable () async -> Void) { duringFind = work }
@@ -33,6 +39,7 @@ actor Service {
     }
     func find(_ words: String) async throws -> IdeasPage {
         searches.append(words)
+        if searchFails { throw Down() }
         let others = (page.others + rest).filter { $0.words?.contains("hat") == true || $0.line?.contains("hat") == true }
         if let during = duringFind {
             duringFind = nil
@@ -51,11 +58,15 @@ actor Service {
     }
 
     private func mine(_ id: String, _ change: (inout IdeasMine) -> Void) throws -> IdeasMine {
-        guard let index = page.yours.firstIndex(where: { $0.id == id || $0.id.hasPrefix(id + "-") }) else { throw Down() }
+        guard let index = page.yours.firstIndex(where: { $0.id == id || $0.id.hasPrefix(id + "-") }) else { throw IdeasRefusal("That one's gone.") }
         return try answer { change(&page.yours[index]); return page.yours[index] }
     }
 
     func load() async throws -> IdeasPage {
+        if let parts = readsInto, let newest = page.yours.first {
+            readsInto = nil
+            split(newest.id, into: parts)
+        }
         let page = try answer { self.page }
         if let during = duringLoad {
             duringLoad = nil
@@ -64,6 +75,7 @@ actor Service {
         return page
     }
     func send(_ draft: IdeasDraft) throws -> IdeasMine {
+        if gone.contains(draft.id) { throw IdeasRefusal("You took that one back.") }
         if let already = page.yours.first(where: { $0.id == draft.id || $0.id.hasPrefix(draft.id + "-") }) { return try answer { already } }
         sent.append(draft)
         if losesReply {
@@ -82,11 +94,16 @@ actor Service {
         if let refusal { throw refusal }
         let mine = try mine(id) { $0.words = words; $0.state = .sent }
         page.yours.removeAll { $0.id.hasPrefix(id + "-") && $0.id != mine.id }
+        if losesReply {
+            losesReply = false
+            throw Down()
+        }
         return mine
     }
-    func takeDown(_ id: String) throws { try answer { page.yours.removeAll { $0.id == id || $0.id.hasPrefix(id + "-") } } }
+    func takeDown(_ id: String) throws { try answer { gone.insert(id); page.yours.removeAll { $0.id == id || $0.id.hasPrefix(id + "-") } } }
     func takeAllBack() throws {
         try answer {
+            gone.formUnion(page.yours.map(\.id))
             page.yours = []
             page.others = page.others.map { $0.wanting(false) }
         }

@@ -14,13 +14,14 @@ public enum FeelKnown {
 
         public init(_ words: String, isControl: Bool = false) { (self.words, self.isControl) = (words, isControl) }
 
-        /// VoiceOver reads a row as one button, "Studio, Up", so a button is judged by its parts.
+        /// VoiceOver reads a row as one button, "Studio, Up", so a row is judged by its parts.
         var parts: [String] { words.components(separatedBy: CharacterSet(charactersIn: ",\n")).map(FeelKnown.plain).filter { !$0.isEmpty } }
     }
 
     /// - Parameters:
     ///   - before: what was on screen with the answers held back; nil when it couldn't be read.
-    ///   - after: everything on the page once they were in, scrolled out of view included; nil when it couldn't be read.
+    ///   - after: everything the page still reads out once they were in; nil when it couldn't be read. A lazy list leaves out
+    ///     rows far out of view, so a row the answers pushed that far reads as gone.
     ///   - answered: whether the answers came.
     ///   - when: what the app had to go on, as a finding says it.
     public static func check(before: [Line]?, after: [Line]?, answered: Bool, when: String, ignoring: [String] = []) -> FeelResult {
@@ -34,16 +35,28 @@ public enum FeelKnown {
         }
         var judged = 0
         if answered, !first.isEmpty, !then.isEmpty {
-            let still = Set(then.flatMap { [plain($0.words)] + $0.parts }), ignored = Set(ignoring.map(plain))
+            let ignored = Set(ignoring.map(plain)), was = Set(first.map { plain($0.words) })
+            // A row said just as it was is that row still, so it is no match for another that changed.
+            let rows = then.map(\.parts).filter { $0.count > 1 }, changed = then.filter { !was.contains(plain($0.words)) }.map(\.parts).filter { $0.count > 1 }
             var told: Set<String> = []
             for line in first where told.insert(plain(line.words)).inserted && !ignored.contains(plain(line.words)) {
                 judged += 1
-                let gone = still.contains(plain(line.words)) ? [] : line.parts.filter { !still.contains($0) && !ignored.contains($0) }
-                if gone.isEmpty || carriesItsTime(line.words) { continue }
-                let guesses = line.isControl ? gone.filter { !isWaiting($0) } : isWaiting(line.words) ? [] : gone
-                if guesses.isEmpty { continue }
+                let words = plain(line.words), parts = line.parts
+                let said = first.filter { plain($0.words) == words }.count, still = then.filter { plain($0.words) == words }.count
+                let gone: [String]
+                if still >= said {
+                    gone = []
+                } else if parts.count > 1, let row = sameRow(as: parts, in: changed) {
+                    gone = parts.filter { !row.contains($0) }
+                } else {
+                    // Said on its own: once more in a row counts, so a name that moved into its row is still there.
+                    gone = parts.filter { part in then.filter { plain($0.words) == part }.count + rows.filter { $0.contains(part) }.count < (parts.count > 1 ? 1 : said) }
+                }
+                if carriesItsTime(line.words) || !line.isControl && isWaiting(line.words) { continue }
+                if gone.allSatisfy({ isWaiting($0) || ignored.contains($0) }) { continue }
                 let what = line.isControl ? "the button \"\(line.words.prefix(120))\"" : "\"\(line.words.prefix(120))\""
-                findings.append(FeelFinding(what: "\(what) was on screen before any answer came and gone after it, on \(when)"))
+                let went = said > 1 ? "there \(said) times before any answer came and fewer after" : "on screen before any answer came and gone after it"
+                findings.append(FeelFinding(what: "\(what) was \(went), on \(when)"))
             }
             if Set(first.map { plain($0.words) }) == Set(then.map { plain($0.words) }) {
                 findings.append(.note("the answers changed nothing on screen, so make sure they were held back, on \(when)"))
@@ -53,6 +66,12 @@ public enum FeelKnown {
                                  passing: "all \(judged) things it said before the answers still held after them, on \(when)",
                                  failing: { "\($0) \($0 == 1 ? "thing" : "things") it said before it could know \($0 == 1 ? "was" : "were") gone once the answers came" },
                                  measures: ["said": Double(judged)], findings: findings)
+    }
+
+    /// The row that shares the most with this one, its name first of all.
+    private static func sameRow(as parts: [String], in rows: [[String]]) -> [String]? {
+        func shared(_ row: [String]) -> Int { parts.filter(row.contains).count * 2 + (row.first == parts.first ? 1 : 0) }
+        return rows.filter { shared($0) > 0 }.max { shared($0) < shared($1) }
     }
 
     static func plain(_ words: String) -> String {

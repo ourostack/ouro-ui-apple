@@ -56,7 +56,8 @@ extension OuroFeel {
             if [.keyboard, .statusBar, .textField, .secureTextField, .searchField, .textView].contains(type) { return }
             // A cell and a tab bar hold their own words and buttons.
             let isControl = Self.controlTypes.contains(type) && type != .cell
-            if isControl || type == .staticText {
+            // A row whose words are read as one, with no button in it, can be any element.
+            if isControl || type == .staticText || type == .other && node.children.isEmpty {
                 if !words.isEmpty, !onScreen || FeelCover.visible(frame.intersection(within), in: window) {
                     found.append(FeelKnown.Line(words, isControl: isControl))
                 }

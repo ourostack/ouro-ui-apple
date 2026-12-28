@@ -22,9 +22,8 @@ The [agent skill](SKILL.md) turns this guide into a working checklist.
   app froze; inside such a view it was built once
   ([measurements](https://github.com/ourostack/ouro-ui-apple/issues/598)).
 - Give "not known yet" its own state. Until something from outside has answered, show what was last known and when, or
-  that it is loading, never the "no", "none" or "not allowed" version. Where words nearly say it, replace them; don't add
-  a sentence. `feel.saysOnlyWhatItKnows` finds what an answer takes back
-  ([Ouro Feel](../ouro-feel/README.md#an-app-says-only-what-it-knows)).
+  that it is loading, never the "no", "none" or "not allowed" version. `feel.saysOnlyWhatItKnows`
+  finds what an answer takes back ([Ouro Feel](../ouro-feel/README.md#an-app-says-only-what-it-knows)).
 - Keep UI state on the main actor; isolate UI-facing model mutations explicitly when the compiler does not infer
   isolation. Do not assume `async` moves CPU work off the main actor. Measure expensive work, move it to an
   appropriate isolated service, and send safe values across isolation boundaries.

@@ -970,11 +970,13 @@ pictures it saves before and after. These pass:
 
 - words that start by saying the app is still finding out: loading, connecting, checking;
 - words that carry their time: "Last heard from it 5 minutes ago";
-- anything still on the page afterwards, scrolled out of view too.
+- anything the page still reads out afterwards. A lazy list (`List`, `LazyVStack`) leaves out rows far out of view, so a row the
+  answers pushed that far is reported: the pictures show it.
 
 It knows the first two in English only. A row is judged by the parts VoiceOver reads, so "Studio, Connecting…" becoming
-"Studio, Up" passes. A count that went up is reported too: name words like that in `ignoring:`. If the answers changed
-nothing, a note says to make sure they were held back.
+"Studio, Up" passes, and "Studio, Offline" becoming "Studio, Up" is reported while another Mac is still offline. A count that
+went up is reported too: name words like that in `ignoring:`. If the answers changed nothing, a note says to make sure they were
+held back.
 
 To fix a finding, treat "not known yet" as its own state. Say what was last
 known and when, or that it is loading.

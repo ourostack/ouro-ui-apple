@@ -30,6 +30,19 @@ struct FeelKnownTests {
         #expect(said([.init("Studio, Frozen, 5 minutes ago", isControl: true)], [up]).passed)
         #expect(!said([.init("Studio, Frozen", isControl: true)], [up]).passed)
         #expect(said([.init("Studio")], [up]).passed, "its name moved into its row")
+        #expect(said([.init("Studio, Connecting…")], [.init("Studio, Up")]).passed, "a row with no button in it")
+        #expect(!said([.init("Studio, Offline")], [.init("Studio, Up")]).passed)
+    }
+
+    @Test func anotherRowSayingTheSameHidesNoGuess() {
+        let kitchen = FeelKnown.Line("Kitchen, Offline", isControl: true)
+        let result = said([.init("Studio, Offline", isControl: true), kitchen], [.init("Studio, Up", isControl: true), kitchen])
+        #expect(result.findings.map(\.what) == ["the button \"Studio, Offline\" was on screen before any answer came and gone after it, on a remembered Mac"])
+        #expect(said([.init("Studio, Offline", isControl: true), .init("Kitchen, Up", isControl: true)],
+                     [.init("Studio, Up", isControl: true), kitchen]).findings.count == 2, "two rows that swapped")
+        let words = said([.init("Studio"), .init("Offline"), .init("Kitchen"), .init("Offline")], [.init("Studio"), .init("Up"), .init("Kitchen"), .init("Offline")])
+        #expect(words.findings.map(\.what) == ["\"Offline\" was there 2 times before any answer came and fewer after, on a remembered Mac"])
+        #expect(said([.init("Studio, Connecting…", isControl: true), kitchen], [.init("Studio, Offline", isControl: true), kitchen]).passed)
     }
 
     @Test func nothingToJudgeIsNoPass() {

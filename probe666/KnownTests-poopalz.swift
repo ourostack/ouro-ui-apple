@@ -31,8 +31,12 @@ import XCTest
             let app = XCUIApplication()
             let place = ["-PoopalzFakeAPI", "YES", "-PoopalzSkipOnboarding", "YES", "-PoopalzSeedPals", "YES", "-PoopalzSeedInvites", "YES",
                          "-PoopalzSeedLog", "YES", "-PoopalzNow", "2026-12-28T12:00:00Z", "-PoopalzTab", tab]
-            look(app, place + ["-PoopalzReset", "YES"], at: sign, when: "a first launch on \(tab)")
-            look(app, place, at: sign, when: "a second launch on \(tab)")
+            // Signs up. The skipped sign-up needs the service, so holding its answers here would show the welcome page to nobody real.
+            app.launchArguments = place + ["-PoopalzReset", "YES"]
+            app.launch()
+            XCTAssertTrue(app.descendants(matching: .any)[sign].firstMatch.waitForExistence(timeout: 60), "signed up, on \(tab)")
+            app.terminate()
+            look(app, place, at: sign, when: "a later launch on \(tab)")
         }
     }
 }

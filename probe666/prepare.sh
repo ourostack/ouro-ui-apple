@@ -14,6 +14,10 @@ poopalz)
   f=Packages/PoopalzCore/Sources/PoopalzCore/FakePoopalzService.swift
   perl -pi -e 's#^(    private func check\(signedIn: Bool = true\) throws \{)$#$1\n        while FileManager.default.fileExists(atPath: "/tmp/ouro-hold") { Thread.sleep(forTimeInterval: 0.1) }#' $f
   grep -n ouro-hold $f
+  # The fake keeps its account only in memory, so a second launch would be signed out by its first answer.
+  m=Poopalz/App/AppModel.swift
+  perl -pi -e 's#FakePoopalzService\(seed: seed\)#FakePoopalzService(seed: seed, account: defaults.data(forKey: Keys.account).flatMap { try? JSONDecoder.poopalz.decode(Account.self, from: \$0) })#' $m
+  grep -n 'FakePoopalzService(seed: seed, account' $m
   xcodegen -q ;;
 anyhoo)
   xcodebuild -downloadComponent MetalToolchain

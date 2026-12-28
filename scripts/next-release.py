@@ -80,7 +80,7 @@ def unpublished(newest, tags):
 
 def decide(newest, main, green, now, tags=(), failures=lambda sha: 0):
     """`green` is the commits whose CI run on main passed, `failures` how often the claims failed on one. `release` has a commit
-    to release; `none` has not, and once work has waited too long `why` says what it waits for."""
+    to release; `none` has not. `waiting` says what merged work waits for, and `why` repeats it once that has taken too long."""
     waiting = commits(newest, main)
     ready = next((sha for sha in git("rev-list", "--first-parent", f"{newest}..{main}").split() if sha in green), None)
     tag = unpublished(newest, tags)
@@ -93,9 +93,10 @@ def decide(newest, main, green, now, tags=(), failures=lambda sha: 0):
         why = f"the claims failed {TRIES} times on {ready}, the newest commit that passed CI. Fix the claim on main. If the Mac or the network failed, `gh workflow run release.yml` tries that commit again"
     else:
         return {"action": "release", "newest": newest, "sha": ready, "overdue": 0, "why": ""}
-    hours = (now - int(git("show", "-s", "--format=%ct", waiting[-1]))) / 3600 if waiting and shipped(newest, main) else 0
+    waits = bool(waiting and shipped(newest, main))
+    hours = (now - int(git("show", "-s", "--format=%ct", waiting[-1]))) / 3600 if waits else 0
     late = hours >= OVERDUE_HOURS
-    return {"action": "none", "newest": newest, "sha": "", "overdue": int(hours) if late else 0, "why": why if late else ""}
+    return {"action": "none", "newest": newest, "sha": "", "overdue": int(hours) if late else 0, "why": why if late else "", "waiting": why if waits else ""}
 
 
 def notes(newest, sha):

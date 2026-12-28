@@ -177,11 +177,11 @@ held_up() {
     /^Test Case .* started\./ || /Start Test at / { step = ""; hung = 0; next }
     match($0, /^ *t = +[0-9.]+s /) {
       now = substr($0, RSTART, RLENGTH); gsub(/[^0-9.]/, "", now); now += 0
-      if (step ~ /Find the Target Application/ && now - then >= 20) hung = now
+      if (step ~ /Find the (Target Application|Window)/ && now - then >= 20) hung = now
       step = $0; then = now
       next
     }
-    / : Element Target Application .* cannot request screenshot data because it has an empty frame/ && hung > 0 && then - hung <= 10 { print NR }
+    / : Element (Target Application|Window) .*cannot request screenshot data because it has an empty frame/ && hung > 0 && then - hung <= 10 { print NR }
   ' "$log"
 }
 held="$(held_up | tr '\n' ' ')"

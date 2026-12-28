@@ -39,10 +39,15 @@ public struct FeelScreenRead: Sendable {
     }
 
     /// Says that the app's frame came back empty after `seconds`, and that reading the whole screen gave none either.
-    /// `ci-ui-infra.sh` knows the words for a read that hung, which is the Mac's fault; a quick empty one is the app's.
     public mutating func loseFrame(after seconds: Double) {
         if unread, let why { return losePicture(why) }
-        losePicture(seconds >= 20 ? "a read of the app hung for \(Int(seconds)) s and came back empty" : "the app came back with an empty frame, twice")
+        losePicture(Self.cameBackEmpty(after: seconds))
+    }
+
+    /// What to say of a frame that was empty after `seconds`, and again when asked once more. `ci-ui-infra.sh` knows the
+    /// words for a read that hung, which is the Mac's fault; a quick empty one is the app's.
+    public static func cameBackEmpty(after seconds: Double) -> String {
+        seconds >= 20 ? "a read of the app hung for \(Int(seconds)) s and came back empty" : "the app came back with an empty frame, twice"
     }
 
     /// For the start of a check that can fail before it reads the screen itself: a read lost earlier, such as the test's own
@@ -64,8 +69,10 @@ public struct FeelScreenRead: Sendable {
         let reason = "reading the screen failed: \(why)"
         result.findings.append(.couldNotCheck(reason))
         // First in the log, where ci-ui-infra.sh looks for the machine's failures, unless the check found something itself,
-        // or a later read worked and something else may be why it couldn't check.
-        if lost, result.detections.isEmpty, !result.findings.contains(where: \.neverReady) { result.summary = "could not check: " + reason }
+        // or a later read worked and something else may be why it couldn't check. A lost picture isn't why a control is
+        // missing: that was seen in a read that worked, and may be the app's fault.
+        let missing = busy == nil && !unread && result.findings.contains { $0.unchecked && $0.what.contains("on screen") }
+        if lost, !missing, result.detections.isEmpty, !result.findings.contains(where: \.neverReady) { result.summary = "could not check: " + reason }
         return result
     }
 }

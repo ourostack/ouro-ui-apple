@@ -89,9 +89,16 @@ extension OuroFeel {
         // when the app has no window, where `frame` would fail the test.
         let front = Self.front
         guard XCUIScreen.screens.count > 1, min(front.width, front.height) < 600 else { return false }
-        let inner = try app.windows.firstMatch.snapshot().frame.size
+        let window = app.windows.firstMatch, start = Date()
+        var inner = try window.snapshot().frame.size
+        let seconds = Date().timeIntervalSince(start)
+        // No size at all isn't the inner screen's, and a picture of that window would fail the test (#676).
+        if inner.width * inner.height == 0 { inner = try window.snapshot().frame.size }
+        guard inner.width * inner.height > 0 else { throw EmptyWindow(description: FeelScreenRead.cameBackEmpty(after: seconds)) }
         return abs(min(inner.width, inner.height) - min(front.width, front.height)) >= 2 || abs(max(inner.width, inner.height) - max(front.width, front.height)) >= 2
     }
+
+    struct EmptyWindow: Error, CustomStringConvertible { let description: String }
 
     /// The main screen's size, which no fold changes.
     @MainActor static let front = XCUIScreen.main.screenshot().image.size

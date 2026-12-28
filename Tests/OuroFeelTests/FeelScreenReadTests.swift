@@ -117,6 +117,18 @@ import Testing
         }
     }
 
+    /// A control missing from a read that worked may be the app's fault, so the picture lost beside it isn't said first.
+    @Test func aPictureLostBesideAMissingControlDoesntExcuseIt() {
+        let gap = FeelBarGap(left: "a", right: "b", frame: CGRect(x: 0, y: 0, width: 8, height: 20), edges: nil)
+        for (found, excused) in [(1, false), (2, true)] {
+            var screen = FeelScreenRead()
+            screen.loseFrame(after: 30.2)
+            let result = FeelBar.check([gap], found: found, named: 2), explained = screen.explain(result)
+            #expect(!explained.passed && explained.text.contains("a read of the app hung for 30 s"))
+            #expect((explained.summary != result.summary) == excused, "\(explained.summary)")
+        }
+    }
+
     /// The app's own hang outranks a lost read, or `ci-ui-infra.sh` would run the phone again for it.
     @Test func aPictureLostToAnAppThatHungBlamesTheApp() {
         var screen = FeelScreenRead()

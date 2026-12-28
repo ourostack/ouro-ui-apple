@@ -182,7 +182,7 @@ import SwiftUI
                 guard let window = NSApp.windows.first(where: { $0 !== stage.window && $0.isVisible && $0.frame.contains(at) }) else {
                     throw ReplayError("the menu isn't on screen: \(item.frame), \(NSApp.windows.map { "\(type(of: $0)) \($0.frame)" })")
                 }
-                stage.click(at: at, in: window)
+                try await stage.clickMenu(at: at, in: window)
             }
         case .target(let target):
             // A click needs its control at rest.

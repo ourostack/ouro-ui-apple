@@ -12,14 +12,16 @@ An iPhone simulator can't do them all. Its Tab moves only between text fields un
 
 1. **The cases run in a Mac window, inside the unit tests.** `ReplayWindow` holds the component in a window nobody sees that acts as the key window of the active app, and sends it AppKit's own key and mouse events and accessibility presses. `ReplayStage` has a page for each case and reads what came of each step. `ReplayKitTests` prints one line per case, which the grid reads from the log of the job `Build, test, DocC and gallery …`.
 2. **They run alone, and only when asked** (`OURO_REPLAY=1`), because the window changes how the whole process sees focus and its menus show on screen. CI's step first turns keyboard navigation on for its own runner. Never do that on a Mac someone uses.
-3. **A step that can't be sent is a failure,** printed on the case's line, never a skip.
-4. **What the cases found is fixed in the kit, on a Mac only:**
+3. **A click in an open menu is sent only on CI's runner before macOS 27.** There a menu takes only the system's own mouse events, and those move the Mac's real pointer. Anywhere else before macOS 27 that case fails and says why.
+4. **A step that can't be sent is a failure,** printed on the case's line, never a skip.
+5. **What the cases found is fixed in the kit, on a Mac only:**
    - Tab left an open dialog for the controls behind it. Three unseen stops (`OuroFocusEdges`) now send it round inside the panel, and focus starts on the content.
    - Focus didn't go back once a dialog closed. `OuroFocusReturn` now returns the keyboard's focus to what had it when the dialog opened. That is the button that opened it when a key pressed it; a click on a Mac's button doesn't focus it.
    - A dialog wasn't announced, and had no name an agent could read. Now it has both.
    - The app couldn't hear how a dialog closed, or hide its title. `onClose` and `hideTitle` do that, on every platform.
    - Return didn't press a focused button. A Mac's own buttons take only Space; `OuroButton` and the dialog's and sheet's Close take both, as the cases say. The kit's other buttons still take only Space.
    - A select's menu ignored Return and opened with nothing highlighted, and its symbol was a second menu button to VoiceOver. Return now opens it, it opens on the chosen option, and the symbol is drawn over the menu.
+   - On macOS 26 a select's menu ignored the arrows and an assistive press, and dropped a highlight set before the menu had finished drawing. The arrows now open it, a press clicks its box, and the kit looks again until the highlight stays.
    - An assistive press on a switch did nothing, nor on a checkbox, which is built the same way.
 
 ## Prior art

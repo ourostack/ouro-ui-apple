@@ -169,6 +169,7 @@ public struct OuroSelect<Value: Hashable>: View {
             .buttonStyle(.plain)
             #if os(macOS)
             .modifier(OuroSelectKeys(chosen: OuroSelectMetrics.highlighted(selection, options: options)))
+            .modifier(OuroSelectPress())
             #endif
             .ouroHaptic(.selected, trigger: selection)
             .accessibilityLabel(Text(OuroFieldMetrics.name(label, required: required)))
@@ -187,6 +188,43 @@ public struct OuroSelect<Value: Hashable>: View {
 }
 
 #if os(macOS)
+/// Opens a select's menu when assistive technology presses it on a Mac before macOS 27, where a plain-styled `Menu` ignores the
+/// press and has no way to open from code: a click on its box does.
+private struct OuroSelectPress: ViewModifier {
+    @State private var place = Place()
+
+    func body(content: Content) -> some View {
+        if #available(macOS 27, *) {
+            content
+        } else {
+            content.background(place).accessibilityAction { place.click() }
+        }
+    }
+
+    private struct Place: NSViewRepresentable {
+        private final class Holder { weak var view: NSView? }
+        private let holder = Holder()
+
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            holder.view = view
+            return view
+        }
+        func updateNSView(_ view: NSView, context: Context) {}
+
+        func click() {
+            guard let view = holder.view, let window = view.window else { return }
+            let at = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else { continue }
+                NSApp.postEvent(event, atStart: false)
+            }
+        }
+    }
+}
+
 /// Opens a select's menu from the keyboard as a Mac's pop-up button does: with Return and the arrows too, and on the chosen option, or the
 /// first. SwiftUI's `Menu` ignores Return, and the arrows on macOS 26, opens with nothing highlighted, and has no way to do either from code, so this sends
 /// it the keys that do.
@@ -212,12 +250,45 @@ private struct OuroSelectKeys: ViewModifier {
             if let token = watch.token { NotificationCenter.default.removeObserver(token) }
             watch.token = nil
         }
-        watch.token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { _ in
+        watch.token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             stop()
-            MainActor.assumeIsolated { for _ in 0...chosen { post(125, "\u{F701}", to: window, first: true) } }
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            MainActor.assumeIsolated { if let menu { moveDown(chosen, in: menu, from: window) } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { stop() }
     }
+
+    /// Sends Down until the menu highlights its first option, then on to the chosen one. macOS 26 drops a key that comes before
+    /// the menu is drawn, and can clear the first highlight as it finishes drawing, so this looks again every 30 milliseconds
+    /// until a highlight has stayed for half a second, or the menu closes. It counts looks and not time, for a Mac slow to draw.
+    private static func moveDown(_ chosen: Int, in menu: NSMenu, from window: NSWindow) {
+        nonisolated(unsafe) let menu = menu
+        var looks = 0, kept = 0
+        mover?.invalidate()
+        let timer = Timer(timeInterval: 0.03, repeats: true) { timer in
+            nonisolated(unsafe) let timer = timer
+            MainActor.assumeIsolated {
+                looks += 1
+                guard kept < 16, looks < 50 else { return timer.invalidate() }
+                if menu.highlightedItem != nil {
+                    if kept == 0 { for _ in 0..<chosen { post(125, "\u{F701}", to: window, first: true) } }
+                    kept += 1
+                } else if NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false) == nil {
+                    kept = 0
+                    post(125, "\u{F701}", to: window, first: true)
+                }
+            }
+        }
+        mover = timer
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        nonisolated(unsafe) var token: (any NSObjectProtocol)?
+        token = NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: menu, queue: nil) { _ in
+            if let token { NotificationCenter.default.removeObserver(token) }
+            MainActor.assumeIsolated { mover?.invalidate() }
+        }
+    }
+
+    private static var mover: Timer?
 
     private static func post(_ code: UInt16, _ characters: String, to window: NSWindow, first: Bool = false) {
         let types: [NSEvent.EventType] = [.keyDown, .keyUp]

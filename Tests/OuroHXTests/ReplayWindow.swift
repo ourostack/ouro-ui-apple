@@ -104,6 +104,21 @@ import SwiftUI
         }
     }
 
+    /// Clicks an open menu's item. Before macOS 27 a menu takes only the system's own events, which move the Mac's real pointer, so
+    /// there it runs on GitHub's machines alone.
+    func clickMenu(at screen: CGPoint, in menu: NSWindow) async throws {
+        if #available(macOS 27, *) { return click(at: screen, in: menu) }
+        guard ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" else {
+            throw ReplayError("a click in a menu moves the real pointer before macOS 27, so only CI sends one")
+        }
+        // Core Graphics counts down from the top of the first screen.
+        let at = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.maxY ?? 0) - screen.y)
+        for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
     // MARK: Reading
 
     /// SwiftUI's accessibility nodes answer NSAccessibility's methods without declaring the protocol, so ask by selector.

@@ -372,8 +372,11 @@ public final class Ideas {
             try await store.takeAllBack()
             failure = nil
             changes += 1
-            page?.yours = []
-            page?.others = page?.others.map { $0.wanting(false) } ?? []
+            if var left = page {
+                left.yours = []
+                left.others = left.others.map { $0.wanting(false) }
+                page = left
+            }
         } catch {
             failed(.takeAllBack, error)
         }
@@ -406,7 +409,10 @@ public final class Ideas {
             do {
                 try await self.store.report(id)
             } catch {
-                self.page?.others.insert(reported, at: min(index, self.page?.others.count ?? 0))
+                if var back = self.page {
+                    back.others.insert(reported, at: min(index, back.others.count))
+                    self.page = back
+                }
                 throw error
             }
         }

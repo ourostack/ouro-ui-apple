@@ -102,9 +102,9 @@ import os
         gone = true
         guard !open, owesDismissal else { leaveIfReplaced(); return false }
         #if os(iOS)
+        if system?.isLeaving != true { replaced = true; leaveIfReplaced() }
         // Closed before anyone saw it.
         guard rose || wasOnPage || inherited else { owesDismissal = false; return false }
-        if system?.isLeaving != true { replaced = true; leaveIfReplaced() }
         #endif
         return takeDismissal()
     }

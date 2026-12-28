@@ -84,6 +84,21 @@ final class KeptPlaceTests: XCTestCase {
         }
     }
 
+    /// Closed in the update that swaps the layout, before or as the sheet rises: none is left on screen (#741). Whether it
+    /// was seen, and so reported, depends on the moment.
+    func testASheetClosedWithTheLayoutBeforeItRisesIsNotLeftUp() {
+        continueAfterFailure = true
+        for (kind, swap) in [("ours", "0"), ("ours", "0.05"), ("own", "0"), ("own", "0.05")] {
+            let app = handover(kind, swapAfter: swap, ["-handoverCloseWithSwap", "1"])
+            sleep(5)
+            XCTAssertFalse(app.staticTexts["handover.inside"].exists, "\(kind), at \(swap) s: the sheet is still up")
+            let closes = app.staticTexts["handover.closes"]
+            XCTAssertTrue(closes.waitForExistence(timeout: 10))
+            XCTAssertNotEqual(closes.label, "Closed 2 times", "\(kind), at \(swap) s")
+            XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(kind), at \(swap) s: the layout was never swapped")
+        }
+    }
+
     /// The new layout has the sheet open while the old one's is asked for, rising, at rest, leaving or gone (#741).
     func testASheetIsShownOnceAndClosesWheneverTheLayoutIsSwapped() {
         continueAfterFailure = true

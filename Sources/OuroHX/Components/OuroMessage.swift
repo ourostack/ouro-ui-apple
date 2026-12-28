@@ -507,8 +507,7 @@ extension OuroMessage where Footer == EmptyView {
 /// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
 /// When "Jump to latest" goes while it has the keyboard focus, the focus moves to the end of the messages, and Tab goes on
 /// from there.
-/// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were. Make it nil once the
-/// message is taken, however late, and a list still at its end stays there; one they have scrolled up stays put.
+/// Give `sent` the ID of the person's latest message, and sending one shows it wherever they were.
 /// `announcement` is read to VoiceOver once, politely, when it changes to a new message from someone else (set it when
 /// a streamed reply finishes, never for history). Under Reduce Motion the jump does not animate.
 public struct OuroMessageList<Content: View>: View {
@@ -651,9 +650,7 @@ public struct OuroMessageList<Content: View>: View {
             if now != .jump { handing = false }
             if now == nil { catches = false }
         }
-        .onChange(of: sent) { _, now in
-            if now != nil { toEnd() } else if atEnd, arriving || still { watchTheEnd() }
-        }
+        .onChange(of: sent) { _, now in if now != nil { toEnd() } }
         .onChange(of: announcement) { _, text in
             if let text { OuroAnnounce.post(text, priority: .default) }
         }
@@ -682,14 +679,10 @@ public struct OuroMessageList<Content: View>: View {
     }
 
     private func toEnd() {
-        watchTheEnd()
-        reachEnd(true)
-        scrollToEnd()
-    }
-
-    private func watchTheEnd() {
         arriving = true
+        reachEnd(true)
         way = OuroWayToEnd()
+        scrollToEnd()
     }
 
     private func scrollToEnd() {

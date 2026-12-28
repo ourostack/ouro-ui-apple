@@ -175,9 +175,6 @@ public struct OuroItem<Media: View, Actions: View>: View {
                 shape.strokeBorder(Color(palette.line), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
         }
-        .background {
-            if let onPress { OuroItemPressArea(onPress: onPress) }
-        }
         .accessibilityElement(children: .contain)
     }
 
@@ -243,21 +240,6 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     private var actionsView: some View {
         HStack(spacing: 8) { actions }
-    }
-}
-
-/// Takes a tap on the part of a pressable row its button doesn't cover: the space around the words, the media, a badge.
-/// It lies behind the row's content, so a control in the media or the actions keeps its own tap (a gesture around the row
-/// would also fire on a `Menu`), and it is hidden from VoiceOver, which presses the row's one button.
-private struct OuroItemPressArea: View {
-    let onPress: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .gesture(TapGesture().onEnded { onPress() }, including: isEnabled ? .all : .none)
-            .accessibilityHidden(true)
     }
 }
 

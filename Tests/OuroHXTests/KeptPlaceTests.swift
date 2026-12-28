@@ -34,8 +34,21 @@ import Testing
         #expect(OuroScrollPlace(at: 600, on: page).y(on: .init(top: 0, end: 900, marks: ["flour": 200])) == 0, "a pane without the text was not reached")
         #expect(OuroScrollPlace(at: 1200, on: page).line == nil, "past the text it is between marks")
         #expect(OuroScrollPlace(at: 100, on: page).line == nil, "at the text's top, none of it is read")
-        let beside = OuroScrollPlace.Page(top: 0, end: 1500, marks: ["flour": 300], texts: ["step": 100...1100])
-        #expect(OuroScrollPlace(at: 600, on: beside).line == nil, "a row beside the text is nearer than the text's top")
+        // Beside a row, it is on that row in a pane of rows, and at the line where the text is.
+        let beside = OuroScrollPlace(at: 600, on: .init(top: 0, end: 1500, marks: ["flour": 300, "salt": 600], texts: ["step": 100...1100]))
+        #expect(beside.y(on: .init(top: 0, end: 900, marks: ["flour": 200, "salt": 400])) == 400)
+        #expect(beside.y(on: page) == 600)
+    }
+
+    @Test func aTextNotReachedOrReadToItsEndSaysSo() {
+        let page = OuroScrollPlace.Page(top: 0, end: 1500, texts: ["step": 100...1100])
+        #expect([50, 100, 600, 1100, 1300].map { page.line(of: "step", at: $0)?.read } == [0, 0, 0.5, 1, 1])
+        #expect(page.line(of: "other", at: 600) == nil)
+        var place = OuroScrollPlace(at: 600, on: page)
+        place.line?.read = 0
+        #expect(place.y(on: page) == 0, "what is above the text shows again")
+        place.line?.read = 1
+        #expect(place.y(on: page) == 1100)
     }
 
     // MARK: Who takes over
@@ -784,14 +797,77 @@ import AppKit
         #expect(abs(read(frames) - start) < 0.03, "at \(read(frames)), was at \(start)")
     }
 
-    @Test func theOnePageIsWhereThePersonLastScrolled() async throws {
+    @Test func theRowsAndTheLineAreBothKept() async throws {
         let (window, shell, frames) = try await openStep(scrolledTo: 700)
         try await swap(window, shell, wide: true)
-        // The twelfth row, in the pane beside the words.
-        try scroll(window, pane: 0, to: 80 + 40 * 12)
+        // The twelfth row, in the pane beside the words: the one page is where the person last scrolled.
+        let row = CGFloat(80 + 40 * 12)
+        try scroll(window, pane: 0, to: row)
         try await settle(window)
         try await swap(window, shell, wide: false)
-        #expect(abs(frames.rows.minY + 80 + 40 * 12) < 2, "the rows are at \(frames.rows.minY)")
+        #expect(abs(frames.rows.minY + row) < 2, "the rows are at \(frames.rows.minY)")
+        // Read on after the rows, and the one page is at the line. The rows' pane still has its row.
+        try await swap(window, shell, wide: true)
+        #expect(abs(frames.rows.minY + row) < 2, "the rows are at \(frames.rows.minY)")
+        try scroll(window, pane: 1, to: frames.words.height * 0.5)
+        try await settle(window)
+        let line = read(frames)
+        try await swap(window, shell, wide: false)
+        #expect(abs(read(frames) - line) < 0.03, "at \(read(frames)), was at \(line)")
+        try await swap(window, shell, wide: true)
+        #expect(abs(read(frames) - line) < 0.03, "at \(read(frames)), was at \(line)")
+        #expect(abs(frames.rows.minY + row) < 2, "the rows are at \(frames.rows.minY)")
+    }
+
+    @Test(arguments: [true, false]) func scrollingBackToTheTopIsKept(whenWide: Bool) async throws {
+        let (window, shell, frames) = try await openStep(scrolledTo: 700)
+        try await swap(window, shell, wide: true)
+        if !whenWide {
+            try scroll(window, pane: 1, to: frames.words.height * 0.6)
+            try await settle(window)
+            try await swap(window, shell, wide: false)
+        }
+        #expect(read(frames) > 0.2, "nothing to go back from")
+        try scroll(window, pane: whenWide ? 1 : 0, to: 0)
+        try await settle(window)
+        try await swap(window, shell, wide: !whenWide)
+        #expect(read(frames) == 0, "at \(read(frames))")
+    }
+
+    /// The words and the rows side by side in one scroll view when wide, one above the other when narrow.
+    struct Columns: View {
+        let frames: Frames
+
+        var body: some View {
+            GeometryReader { size in
+                let layout = size.size.width > 600 ? AnyLayout(HStackLayout(alignment: .top)) : AnyLayout(VStackLayout())
+                ScrollView {
+                    layout {
+                        Text(String(repeating: "words that wrap ", count: 600))
+                            .ouroKeepsLine("step")
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.words = $0 }
+                        VStack(spacing: 0) { ForEach(0..<6) { Color.clear.frame(height: 40).ouroScrollMark($0) } }
+                    }
+                }
+                .ouroKeepsScroll("page")
+            }
+        }
+    }
+
+    @Test func aLineIsKeptWhenItsRowsComeBesideItAndGoUnderIt() async throws {
+        let frames = Frames()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 400), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Columns(frames: frames))
+        try await settle(window)
+        try scroll(window, pane: 0, to: frames.words.height * 0.4)
+        try await settle(window)
+        let start = read(frames)
+        #expect(start > 0.2, "the page did not scroll")
+        for width in [900, 300, 900, 300] as [CGFloat] {
+            window.setContentSize(CGSize(width: width, height: 400))
+            try await settle(window, for: 90)
+            #expect(abs(read(frames) - start) < 0.03, "\(width) wide, at \(read(frames)), was at \(start)")
+        }
     }
 
     @Test func withoutItThePlaceIsLost() async throws {

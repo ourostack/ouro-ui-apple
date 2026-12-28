@@ -53,7 +53,7 @@ extension View {
     /// place goes to the pane that has its name (``SwiftUICore/View/ouroKeepsScroll(_:position:file:line:column:)``), and
     /// the line to the pane that has the text. Back on one page, it is where the person last scrolled of the two.
     ///
-    /// The text must be inside a scroll view with `.ouroKeepsScroll`.
+    /// The text must be inside a scroll view with `.ouroKeepsScroll`, and not in a lazy stack, which may not have built it.
     public func ouroKeepsLine(_ name: String) -> some View { modifier(OuroKeepsLine(name: name)) }
 
     /// Keeps the focused field focused when the layout is swapped, and on iPhone and iPad its caret where it was. Put it
@@ -423,7 +423,8 @@ struct OuroScrollPlace: Equatable {
     var overall: CGFloat
     /// The field being typed in, when all of it was on screen: it stays in view.
     var field: String?
-    /// The text being read (``SwiftUICore/View/ouroKeepsLine(_:)``), and how much of it is above the place, 0 to 1.
+    /// The text being read (``SwiftUICore/View/ouroKeepsLine(_:)``), and how much of it is above the place: 0 before its
+    /// first line, 1 past its last. A page that has the text goes by it, and a pane that hasn't by the mark.
     var line: Line?
     /// When the person last scrolled; a layout that takes the place over takes this too.
     var scrolled: ContinuousClock.Instant?
@@ -431,6 +432,7 @@ struct OuroScrollPlace: Equatable {
     struct Line: Equatable {
         var text: String
         var read: CGFloat
+        var isInside: Bool { read > 0 && read < 1 }
     }
 
     /// Where a page's top, end, marks and texts are, in one coordinate space.
@@ -440,10 +442,11 @@ struct OuroScrollPlace: Equatable {
         var marks: [AnyHashable: CGFloat] = [:]
         var texts: [String: ClosedRange<CGFloat>] = [:]
 
-        /// How much of a text is above `y`; nil when `y` isn't in it.
-        func read(_ text: String, at y: CGFloat) -> CGFloat? {
-            guard let text = texts[text], text.lowerBound < y - 0.5, text.upperBound > y else { return nil }
-            return (y - text.lowerBound) / (text.upperBound - text.lowerBound)
+        func line(of name: String, at y: CGFloat) -> Line? {
+            guard let text = texts[name] else { return nil }
+            if text.lowerBound >= y - 0.5 { return Line(text: name, read: 0) }
+            if text.upperBound <= y { return Line(text: name, read: 1) }
+            return Line(text: name, read: (y - text.lowerBound) / (text.upperBound - text.lowerBound))
         }
 
         fileprivate func next(after y: CGFloat) -> CGFloat { marks.values.filter { $0 > y }.min() ?? max(end, y) }
@@ -463,17 +466,15 @@ struct OuroScrollPlace: Equatable {
         let next = page.next(after: max(start, line))
         func part(_ from: CGFloat, _ to: CGFloat) -> CGFloat { to > from ? min(1, max(0, (line - from) / (to - from))) : 0 }
         self.init(mark: above?.key, toNext: part(start, next), overall: part(page.top, page.end))
-        // A mark inside the text, or beside it in another column, is nearer than the text's own top.
-        self.line = page.texts.keys.sorted().lazy
-            .filter { name in above.map { $0.value <= page.texts[name]!.lowerBound } ?? true }
-            .compactMap { name in page.read(name, at: line).map { Line(text: name, read: $0) } }
-            .first
+        self.line = page.texts.keys.sorted().lazy.compactMap { page.line(of: $0, at: line) }.first(where: \.isInside)
     }
 
     /// Where this place is on `page`.
     func y(on page: Page) -> CGFloat {
         if let line {
-            if let text = page.texts[line.text] { return text.lowerBound + line.read * (text.upperBound - text.lowerBound) }
+            if let text = page.texts[line.text] {
+                return line.read > 0 ? text.lowerBound + line.read * (text.upperBound - text.lowerBound) : page.top
+            }
             // Another pane has the text, and nothing here was reached.
             if mark == nil { return page.top }
         }
@@ -645,11 +646,22 @@ struct OuroScrollPlace: Equatable {
                 places.scrolls[name] = nil
                 continue
             }
-            guard scrolled == nil, let read = places.scrolls[name], let when = read.scrolled, place?.scrolled.map({ $0 < when }) ?? true else { continue }
-            place = read
+            guard scrolled == nil, let read = places.scrolls[name], reads(read, before: place) else { continue }
+            // The mark stays, for the pane that shows the rows when there are two again.
+            var next = place ?? read
+            (next.line, next.scrolled) = (read.line, read.scrolled)
+            place = next
             returnsUntil = .responsive + Self.patience
             (back, mayGoBack) = (nil, true)
         }
+    }
+
+    /// Whether a text's place goes before the page's own: the person scrolled there since. Of several texts left by one
+    /// scroll, the one they were in does.
+    private func reads(_ text: OuroScrollPlace, before place: OuroScrollPlace?) -> Bool {
+        guard let when = text.scrolled else { return false }
+        guard let own = place?.scrolled else { return true }
+        return own < when || own == when && text.line?.isInside == true && place?.line?.isInside == false
     }
 
     /// Whether the page has moved under the screen while it stayed as it was, which only scrolling does.
@@ -716,19 +728,21 @@ struct OuroScrollPlace: Equatable {
             noteScrolling(page)
             var now = OuroScrollPlace(at: 0, on: page)
             now.scrolled = scrolled ?? place?.scrolled
-            // The line is another pane's to keep, and this one's place until the person scrolls it.
-            if scrolled == nil, let place, let line = place.line, page.texts[line.text] == nil { now = place }
+            // Until the person scrolls here, the place is still the one taken over: this pane may show only the line or
+            // only the mark, or be too short to scroll to it.
+            if scrolled == nil, let place, place.line != nil {
+                now = place
+                now.field = nil
+            }
             if let field = named(typedIn.flatMap { fields[$0.field]?.name }), field.shows { now.field = field.name }
             place = now
             save(now)
             // A pane that shows the whole text can't scroll to the line, and leaves it as it was.
             guard scrolled != nil else { return }
             for (name, lease) in textLeases where lease.isShown && page.texts[name] != nil {
-                places?.scrolls[name] = page.read(name, at: 0).map {
-                    var place = now
-                    (place.mark, place.line) = (nil, .init(text: name, read: $0))
-                    return place
-                }
+                var read = now
+                (read.mark, read.toNext, read.line) = (nil, 0, page.line(of: name, at: 0))
+                places?.scrolls[name] = read
             }
         }
     }

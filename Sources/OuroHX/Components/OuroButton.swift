@@ -589,6 +589,8 @@ public struct OuroButton<Label: View>: View {
         }
         .buttonStyle(style)
         .ouroReturnPresses {
+            // Focus can still be here for a moment after the button turns busy: a second Return mustn't act twice.
+            guard !loading, outerEnabled else { return }
             presses += 1
             action()
         }

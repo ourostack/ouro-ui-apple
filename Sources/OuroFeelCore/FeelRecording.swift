@@ -37,6 +37,8 @@ public enum FeelRecording {
         public var keys: [String]
         /// Every copy of each key on screen, not only the frontmost: for counting double draws frame by frame.
         public var copies: Bool
+        /// The control to press once what draws the first key is on its way, and film what it does then.
+        public var interruptedBy: String?
         public init(id: String = UUID().uuidString, keys: [String], copies: Bool = false) {
             self.id = id
             self.keys = keys
@@ -48,6 +50,7 @@ public enum FeelRecording {
             keys = try c.decode([String].self, forKey: .keys)
             // A request from before copies existed asks for one copy per key.
             copies = try c.decodeIfPresent(Bool.self, forKey: .copies) ?? false
+            interruptedBy = try c.decodeIfPresent(String.self, forKey: .interruptedBy)
         }
     }
 }

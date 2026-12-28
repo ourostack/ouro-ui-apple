@@ -224,6 +224,10 @@ It compiled and used every component as documented. What it found, and what chan
   (`OuroButtonMetrics.glassPageTint`: 0.6 dark, 0.35 light; 0.5 in light read as solid white pills) and toasts tint
   theirs with their surface (`OuroToastMetrics.glassSurfaceTint`, 0.6). The 5:1 claim stands, measured from the
   screen's pixels.
+  Glass buttons on iOS 26 take the same tint since 2026-12-28 (#647). Untinted, they could keep the last scheme's glass
+  after a theme switch: [a probe on iOS 26.5](https://github.com/ourostack/ouro-ui-apple/actions/runs/52194206059) took
+  88 readings each on an iPad and an iPhone, and 84 of the 176 fell short, the lowest at 1.04:1. With the tint none did,
+  and the lowest was 5.38:1.
 - **Toast words.** iOS 27's vibrant secondary style read faint on a toast, so there the description takes the theme's
   colour, made readable on the surface, on glass too. Xcode 27's audit still reads the dark error toast's description
   and the expanded stack's messages as failing contrast though the screen shows them at 5.7:1 and 15:1; the gallery

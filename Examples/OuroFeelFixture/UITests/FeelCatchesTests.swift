@@ -1252,6 +1252,33 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A tapped notification that loses its message or stops the app, and one that opens it. iOS 27 stops the app by itself
+    /// for a delegate method that is `async`; before it that form opens as it should.
+    func testATappedNotificationOpensWhatItIsAbout() {
+        func tapped(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
+            let result = feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"])
+            // Caught for what it is, not because it could not be checked.
+            if isBugBuild(app) { XCTAssertFalse(result.detections.isEmpty, result.text) }
+            return (result, nil)
+        }
+        var kinds = ["lost", "crash"]
+        if #available(iOS 27, *) { kinds.append("async") }
+        // XCTest fails a test whose app crashed, which is what these builds do, and can say so long after the crash. A build
+        // that should pass and crashes still fails: the check sees the app close.
+        let crashes = XCTExpectedFailure.Options()
+        crashes.isStrict = false
+        crashes.issueMatcher = { $0.compactDescription.contains("bot.ouro.feel.fixture crashed") }
+        XCTExpectFailure("the bug builds stop on the tap", options: crashes)
+        for kind in kinds { both("tapped", ["-kind", kind], builds: [true], tapped) }
+        both("tapped", builds: [false], tapped)
+        // An app that opens where you left it is on the message again after the first tap.
+        both("tapped", ["-kind", "remembers"], builds: [false]) { app, feel in
+            (feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"]) {
+                app.navigationBars.buttons.firstMatch.tap()
+            }, nil)
+        }
+    }
+
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in

@@ -42,6 +42,7 @@ final class OtpFieldTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Checked once"].exists, "a seventh digit completed the code again")
         keep(app, "one-time code, typed")
 
+        closePad(app)
         app.buttons["Send a new code"].tap()
         XCTAssertFalse((field.value as? String ?? "").contains("1"), "the field kept a code the app cleared")
         XCTAssertTrue(app.staticTexts["Checked once"].exists, "clearing the code completed it")
@@ -51,12 +52,14 @@ final class OtpFieldTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Checked 2 times"].waitForExistence(timeout: 5), "a pasted code did not complete once")
         keep(app, "one-time code, pasted")
 
+        closePad(app)
         app.buttons["Fill in the code"].tap()
         expect(field, "246810")
         XCTAssertTrue(app.staticTexts["Checked 2 times"].exists, "a code the app set completed it")
 
         // The app clears this one as it completes: typed, then pasted, where the app's text is empty before and after.
         let pairing = app.textFields.matching(NSPredicate(format: "label == %@", "Pairing code")).firstMatch
+        closePad(app)
         pairing.tap()
         pairing.typeText(XCUIKeyboardKey.delete.rawValue + "9")
         XCTAssertTrue(app.staticTexts["Checked 3 times"].waitForExistence(timeout: 5), "a corrected code did not complete once")
@@ -65,10 +68,19 @@ final class OtpFieldTests: XCTestCase {
         XCTAssertFalse((pairing.value as? String ?? "").contains("5"), "the field kept a code the app cleared as it completed")
     }
 
+    /// An iPad's number pad is a popover, so the first tap beside it only closes it, in any app.
+    private func closePad(_ app: XCUIApplication) {
+        let pad = app.popovers.firstMatch
+        guard pad.exists else { return }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        XCTAssertTrue(pad.waitForNonExistence(timeout: 5), "a tap beside the number pad did not close it")
+    }
+
     private func paste(_ words: String, into field: XCUIElement, _ app: XCUIApplication) {
         UIPasteboard.general.string = words
         let paste = app.menuItems["Paste"].firstMatch
         for _ in 0..<3 where !paste.exists {
+            closePad(app)
             field.press(forDuration: 1.2)
             _ = paste.waitForExistence(timeout: 5)
         }

@@ -74,6 +74,13 @@
           ],
           "good" : "Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it.",
           "name" : "a page stays until you close it"
+        },
+        {
+          "calls" : [
+            "feel.notificationOpens(in:payload:landing:leave:)"
+          ],
+          "good" : "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
+          "name" : "a tapped notification opens what it is about"
         }
       ],
       "id" : "intent",

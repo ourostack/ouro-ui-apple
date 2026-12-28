@@ -54,25 +54,54 @@ extension OuroFeel {
         // On its side, XCTest's picture of the app has lost most of the screen (Drift Remote on an iPhone 17: 3 lines of
         // Help read out of 14), while its picture of the whole screen has all of it. So an app that fills the screen is
         // read from that one.
-        let screen = XCUIScreen.main.screenshot().image, frame = known ?? app.frame
+        guard let frame = known ?? appFrame(), !frame.isEmpty else { return nil }
+        let screen = XCUIScreen.main.screenshot().image
         if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
             return Self.upright(screen)
         }
-        return Self.upright(isOpenDuo ? camera()() : app.screenshot().image)
+        do { return Self.upright(try openDuo() ? camera(open: true)() : app.screenshot().image) } catch {
+            // Guessing would hand the check a black picture of an open Duo.
+            Self.screenRead.losePicture("\(error)")
+            return nil
+        }
         #endif
     }
 
     #if !os(macOS)
+    /// Where the app is on screen, asked twice; nil when it still can't be read, which the check then reports. A read that
+    /// hangs on a busy Mac comes back empty, and `app.screenshot()` would then fail the test as if the app had no window (#676).
+    func appFrame() -> CGRect? {
+        let start = Date(), frame = app.frame
+        guard frame.isEmpty else { return frame }
+        let seconds = Date().timeIntervalSince(start), unread = Self.screenRead.unread
+        if let read = readScreen()?.frame, !read.isEmpty {
+            Self.screenRead.foundFrame(unread: unread)
+            return read
+        }
+        Self.screenRead.loseFrame(after: seconds, unread: unread)
+        return nil
+    }
+
     /// Whether this is an iPhone Duo held open. It has two screens and the main one is always the front: open, that one's
     /// picture and the app's own are black, while the window's is what the inner screen shows (Anyhoo run 52087084904).
-    var isOpenDuo: Bool {
-        // An iPad with another display has two screens too, and no phone's front is 600 points across. A snapshot gives nil
+    var isOpenDuo: Bool { (try? openDuo()) ?? false }
+
+    /// The same, throwing when the app's window can't be read.
+    func openDuo() throws -> Bool {
+        // An iPad with another display has two screens too, and no phone's front is 600 points across. A snapshot throws
         // when the app has no window, where `frame` would fail the test.
         let front = Self.front
-        guard XCUIScreen.screens.count > 1, min(front.width, front.height) < 600,
-              let inner = try? app.windows.firstMatch.snapshot().frame.size else { return false }
+        guard XCUIScreen.screens.count > 1, min(front.width, front.height) < 600 else { return false }
+        let window = app.windows.firstMatch, start = Date()
+        var inner = try window.snapshot().frame.size
+        let seconds = Date().timeIntervalSince(start)
+        // No size at all isn't the inner screen's, and a picture of that window would fail the test (#676).
+        if inner.width * inner.height == 0 { inner = try window.snapshot().frame.size }
+        guard inner.width * inner.height > 0 else { throw EmptyWindow(description: FeelScreenRead.cameBackEmpty(after: seconds)) }
         return abs(min(inner.width, inner.height) - min(front.width, front.height)) >= 2 || abs(max(inner.width, inner.height) - max(front.width, front.height)) >= 2
     }
+
+    struct EmptyWindow: Error, CustomStringConvertible { let description: String }
 
     /// The main screen's size, which no fold changes.
     @MainActor static let front = XCUIScreen.main.screenshot().image.size
@@ -80,10 +109,10 @@ extension OuroFeel {
     /// Takes the picture of the screen in use, over and over. An open Duo held tall can hand it over upside down with a
     /// note that it isn't, so its words say which way is up, and a page with none stays as it came. Reading
     /// them is slow: one camera reads them until it has an answer, and keeps it. Make a new one after the phone is turned.
-    func camera() -> () -> UIImage {
+    func camera(open: Bool? = nil) -> () -> UIImage {
         var upsideDown: Bool?
         return { [self] in
-            guard isOpenDuo else { return XCUIScreen.main.screenshot().image }
+            guard open ?? isOpenDuo else { return XCUIScreen.main.screenshot().image }
             let inner = app.windows.firstMatch.screenshot().image
             guard inner.imageOrientation == .up, let picture = inner.cgImage else { return inner }
             if upsideDown == nil { upsideDown = Self.isUpsideDown(picture) }

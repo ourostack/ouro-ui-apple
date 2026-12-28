@@ -174,6 +174,9 @@ private func graphic(_ style: OuroHXStyle) -> Double { 2.99 }
         #expect(symbol == (try pixels(name: "", systemImage: "person.fill")))
         #expect(initials != placeholder)
         #expect(initials == (try pixels(name: "", initials: "AL")))
+        for blank in ["", "  "] {
+            #expect(try pixels(name: nil, initials: blank) == placeholder, "initials \"\(blank)\"")
+        }
     }
 
     /// Numbers SwiftUI gave for lists scrolled to their end between a 68-point and a 48-point bar.

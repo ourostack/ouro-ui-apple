@@ -39,6 +39,24 @@ check "Ouro Feel's read of an app that hung" fail "$R Unable to perform work on 
 check "Ouro Feel's lost read next to a fault it found" fail "$R Timed out while evaluating UI query." "$E"
 check "a fault Ouro Feel found on a screen it then couldn't read" fail \
   "/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: 1 target is too small" "  - reading the screen failed: Timed out while evaluating UI query. (not checked)"
+# Spoonjoy run 52201223455 (#676): a read of the app hung for 30 s and came back empty, then its picture failed.
+S="    t =     0.00s Start Test at 2026-12-28 03:20:01.100"
+H="    t =   469.92s     Find the Target Application 'app.spoonjoy'"
+N="    t =   500.13s     Requesting snapshot of accessibility hierarchy for app with pid 27903"
+P="/x/FeelWhole+UI.swift:61: error: -[G testA] : Element Target Application 'app.spoonjoy' cannot request screenshot data because it has an empty frame"
+check "an empty frame straight after a read that hung (#676)" retry "$S" "$H" "$N" "$P"
+# An open iPhone Duo's picture is its window's.
+W="/x/FeelWhole+UI.swift:118: error: -[G testA] : Element Window (First Match) cannot request screenshot data because it has an empty frame"
+check "a window with an empty frame straight after its read hung" retry "$S" "    t =   469.92s     Find the Window (First Match)" "$N" "$W"
+check "a window with an empty frame and no read held up" fail "$S" "    t =   499.90s     Find the Window (First Match)" "$N" "$W"
+check "the same, in Ouro Feel's words" retry "$R a read of the app hung for 30 s and came back empty"
+check "the same, then again in that test with no read held up" fail "$S" "$H" "$N" "$P" "    t =   900.00s     Find the Target Application 'app.spoonjoy'" "    t =   900.10s     Checking" "$P"
+check "the same next to a real assertion" fail "$S" "$H" "$N" "$P" "$E"
+check "an empty frame with no read held up" fail "$S" "    t =   499.90s     Find the Target Application 'app.spoonjoy'" "$N" "$P"
+check "the same, in Ouro Feel's words" fail "$S" "$H" "$N" "$R the app came back with an empty frame, twice"
+check "an empty frame long after the read that hung" fail "$S" "$H" "$N" "    t =   540.00s Swipe up" "    t =   541.00s Checking" "$P"
+check "an empty frame after a long step that was no read" fail "$S" "    t =   469.92s     Synthesize event" "$N" "$P"
+check "an empty frame in the test after the one whose read hung" fail "$S" "$H" "$N" "$S" "    t =     1.00s Launch app.spoonjoy" "$P"
 check "a read of an app that hung (#393)" fail \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Unable to perform work on main run loop, process main thread busy for 30.0s"
 check "an unanswered read of the screen next to a real assertion" fail \
@@ -154,6 +172,15 @@ went a 0 'Tap \"Flush\" Button'; went b 20 'Tap \"Send\" Button'
 taps "a tap cancelled with the finger down (poopalz runs 51906739089 and 51970032227)" retry "$FA"
 taps "the same, in the results' own words" retry "UITests: error: -[G/testA()] : XCTAssertTrue failed"
 taps "the same beside an unanswered read" retry "$FA" "<unknown>:0: error: -[U.G testC] : Failed to get matching snapshots: Timed out while evaluating UI query."
+taps "a cancelled tap in an app that then crashed (run 52233678162)" fail "$FA" "<unknown>:0: error: -[U.G testA] : bot.ouro.housesitter crashed"
+NOTIFIED="/x/T.swift:21: error: -[U.G testA] : failed - FAIL a tapped notification opens what it is about: 1 of 2 tapped notifications didn't open what they were about"
+taps "a cancelled tap on a banner that opened the app" fail "$NOTIFIED" '  - with the app closed, a tapped notification opened the app, but "Dinner?" never showed'
+taps "a cancelled tap on a banner that never opened the app" retry "$NOTIFIED" "  - with the app closed, a tapped notification didn't open the app"
+PASSED='[ouro-feel] PASS a tapped notification opens what it is about: a tapped notification opened "Chat", with the app closed and in the background'
+taps "a banner's tap that opened the app, then a failure in the same test" fail "Test Case '-[U.G testA]' started." "$PASSED" "$FA"
+taps "a lost tap after another test's notification opened the app" retry "Test Case '-[U.G testC]' started." "$PASSED" \
+  '  - with the app closed, a tapped notification opened the app, but "Dinner?" never showed' \
+  "Test Case '-[U.G testC]' passed (9.1 seconds)." "Test Case '-[U.G testA]' started." "$FA"
 taps "a healthy tap, then a failed assertion" fail "$FB"
 taps "a lost tap in one test and a real failure in another (#393)" fail "$FA" "$FB"
 { touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"

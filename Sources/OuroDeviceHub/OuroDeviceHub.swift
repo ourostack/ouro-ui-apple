@@ -110,7 +110,7 @@ public enum OuroDeviceHub {
             first(from: root, children: children) { string($0, kAXDescriptionAttribute) == query || string($0, kAXHelpAttribute) == query }
         }
         var found = find()
-        // Only the first press finds the tree not built yet (#793).
+        // Not built yet, perhaps: waiting before every press took 1.5 seconds of each (#793).
         if found.hit == nil {
             usleep(treeBuilds)
             found = find()

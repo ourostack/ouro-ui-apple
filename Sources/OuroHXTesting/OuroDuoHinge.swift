@@ -14,7 +14,7 @@ public final class OuroDuoHinge {
         case partiallyOpen = "Partially Open"
     }
 
-    /// A press finds Device Hub's button and waits eight seconds for the simulator to settle.
+    /// A press reopens Device Hub, finds the button and waits eight seconds for the simulator to settle.
     public var timeout: TimeInterval
     private var channel: OuroDuoRequests
 
@@ -36,17 +36,9 @@ public final class OuroDuoHinge {
     }
 
     /// A quarter turn clockwise, as Device Hub's Rotate Right. `XCUIDevice.orientation` does not turn the inner screen.
-    /// To turn back, use ``rotateLeft(file:line:)``.
+    /// Device Hub has no Rotate Left: to turn back, turn right three more times.
     public func rotateRight(file: StaticString = #filePath, line: UInt = #line) throws {
         try send("Rotate Right", file: file, line: line)
-    }
-
-    /// A quarter turn back. Device Hub has no Rotate Left, so this turns right three times, and the simulator settles only
-    /// after the last.
-    public func rotateLeft(file: StaticString = #filePath, line: UInt = #line) throws {
-        // All three are written before any is waited for, so the driver sees that more turns follow.
-        let turns = try (0..<3).map { _ in try channel.write("Rotate Right") }
-        for turn in turns { try expectOK(turn, file: file, line: line, look: nil) }
     }
 
     /// The Mac's screenshot of every Duo display, saved as `shots/<name>.png` in the request directory.
@@ -56,16 +48,19 @@ public final class OuroDuoHinge {
 
     /// Whether iOS sends the keys to the app. After a fold it now and then keeps them for itself: a field then loses the
     /// keyboard, or keeps its caret and gets none of what the test types (ouro-ui-apple#460). An app can't change that, so
-    /// ask before checking a field's focus or typing, and start afresh when the answer is no.
+    /// ask before checking a field's focus or typing, and start afresh when the answer is no. It throws when the
+    /// simulator's log doesn't say.
     ///
     /// - Parameter bundleID: the app's, such as `app.spoonjoy`.
     public func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
         let udid = ProcessInfo.processInfo.environment["SIMULATOR_UDID"] ?? "booted"
-        let answer = try answer(to: channel.write("keys \(udid) \(bundleID)"), file: file, line: line, look: nil)
+        let answer = try ask("keys \(udid) \(bundleID)", file: file, line: line, look: nil)
         guard answer != OuroDuoDriver.keysElsewhere else { return false }
-        XCTAssertEqual(answer, "ok", "The posture driver could not say where the keys go.", file: file, line: line)
+        guard answer == "ok" else { throw KeysUnread(description: "The posture driver could not say where the keys go: \(answer)") }
         return true
     }
+
+    private struct KeysUnread: Error, CustomStringConvertible { let description: String }
 
     /// Sends any request and fails the test unless the driver answers "ok" within ``timeout``. With no answer it throws too, so the test stops.
     public func send(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -73,23 +68,20 @@ public final class OuroDuoHinge {
     }
 
     private func send(_ text: String, file: StaticString, line: UInt, look: (() -> Void)?) throws {
-        try expectOK(channel.write(text), file: file, line: line, look: look)
+        // On its own line: XCTest would catch what `ask` throws inside the assertion, and the test would go on.
+        let answer = try ask(text, file: file, line: line, look: look)
+        XCTAssertEqual(answer, "ok", "The posture driver could not do \"\(text)\".", file: file, line: line)
     }
 
-    private func expectOK(_ request: OuroDuoRequests.Request, file: StaticString, line: UInt, look: (() -> Void)?) throws {
-        // On its own line: XCTest would catch what `answer` throws inside the assertion, and the test would go on.
-        let answer = try answer(to: request, file: file, line: line, look: look)
-        XCTAssertEqual(answer, "ok", "The posture driver could not do \"\(request.text)\".", file: file, line: line)
-    }
-
-    private func answer(to request: OuroDuoRequests.Request, file: StaticString, line: UInt, look: (() -> Void)?) throws -> String {
+    private func ask(_ text: String, file: StaticString, line: UInt, look: (() -> Void)?) throws -> String {
+        let request = try channel.write(text)
         let path = request.done.path
         let deadline = Date(timeIntervalSinceNow: timeout)
         while let look, !FileManager.default.fileExists(atPath: path), Date() < deadline { look() }
         let answered = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in FileManager.default.fileExists(atPath: path) }, object: nil)
         let began = Date()
         guard XCTWaiter().wait(for: [answered], timeout: timeout) == .completed else {
-            let why = OuroDuoRequests.Unanswered(request.text, timeout: timeout, waited: Date().timeIntervalSince(began))
+            let why = OuroDuoRequests.Unanswered(text, timeout: timeout, waited: Date().timeIntervalSince(began))
             XCTFail(why.description, file: file, line: line)
             // The hinge may not have moved, so what the test checks next would fail for that and hide the cause.
             throw why

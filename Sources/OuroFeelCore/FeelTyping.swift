@@ -78,8 +78,14 @@ public enum FeelTyping {
 
     /// `problems` are what kept a change from being tried.
     public static func judge(_ reads: [FeelTypingRead], problems: [String] = []) -> FeelResult {
+        judge(reads, problems: problems, quitBefore: nil)
+    }
+
+    /// The same, where `quitBefore` is the change the app had already quit before, while the check tapped or typed.
+    public static func judge(_ reads: [FeelTypingRead], problems: [String], quitBefore: String?) -> FeelResult {
         var findings = reads.flatMap(judge) + problems.map { FeelFinding.couldNotCheck($0) }
-        if reads.isEmpty && problems.isEmpty { findings.append(.couldNotCheck("nothing changed the window's shape")) }
+        if let quitBefore { findings.append(FeelFinding(what: "tapping the field or typing in it made the app quit, before \(quitBefore)")) }
+        if findings.isEmpty && reads.isEmpty { findings.append(.couldNotCheck("nothing changed the window's shape")) }
         let atTheEnd = reads.contains { !$0.before.isEmpty && $0.caret == $0.before.count }
         if atTheEnd { findings.append(.note("the caret was at the end of the words, so one put back at the end would not show")) }
         return .judged(check: FeelCheck.typingSurvives.name,

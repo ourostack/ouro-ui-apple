@@ -78,13 +78,6 @@ public enum OuroDuoDriver {
     /// The Device Hub buttons a request may press. It has no Rotate Left (#213).
     public static let buttons: Set<String> = ["Open", "Closed", "Partially Open", "Rotate Right"]
 
-    /// How long the simulator gets to settle after `button`, in seconds, while its request is still unanswered. A turn with
-    /// another turn waiting behind it needs only its own animation: nothing looks at the screen between them (#793).
-    package static func settle(after button: String, in directory: URL) -> UInt32 {
-        let turn = "Rotate Right"
-        return button == turn && OuroDuoRequests.pending(in: directory).dropFirst().first?.text == turn ? 2 : 8
-    }
-
     /// Answers every pending request with `press` (a Device Hub button) and returns how many it answered. Other
     /// requests (an app's own, like Spoonjoy's "session") are answered "unsupported" so the test fails fast instead
     /// of waiting out its timeout.

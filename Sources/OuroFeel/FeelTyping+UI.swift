@@ -47,30 +47,33 @@ extension OuroFeel {
         // An app that quit on its side leaves the device there.
         defer { if !onItsSide, XCUIDevice.shared.orientation.isLandscape { XCUIDevice.shared.orientation = .portrait } }
         #endif
-        var reads: [FeelTypingRead] = [], problems: [String] = []
+        var reads: [FeelTypingRead] = [], problems: [String] = [], quitBefore: String?
         func keys() -> FeelTypingKeys {
             guard let appHasKeys else { return .notAsked }
             return appHasKeys().map { $0 ? .app : .iOS } ?? .unknown
         }
         // A change before this one may have left the keys with iOS, and that shows only here when the field was empty then.
-        func stop(_ what: String) { problems.append(FeelTyping.problem(what, keys: keys())) }
+        // An app that quit leaves the keys with iOS too, so that is looked at first.
+        func stop(before change: FeelPlaceStep, _ what: String) {
+            if app.wait(for: .notRunning, timeout: 3) { quitBefore = change.name } else { problems.append(FeelTyping.problem(what, keys: keys())) }
+        }
         rounds: for typed in [false, true] {
             var caret: Int?
             for (i, change) in changes.enumerated() {
                 // The caret a change lost is taken back, so that the changes after it are still tried.
                 guard takeCaret(field) else {
-                    stop("\(field.map { "\"\($0)\"" } ?? "the field") never took the caret, before \(change.name)")
+                    stop(before: change, "\(field.map { "\"\($0)\"" } ?? "the field") never took the caret, before \(change.name)")
                     break rounds
                 }
                 if typed, i == 0 {
                     caret = placeCaret(field, typing: typing)
                     guard caret != nil else {
-                        stop("the field never showed what was typed in it, so what it keeps can't be read")
+                        stop(before: change, "the field never showed what was typed in it, so what it keeps can't be read")
                         break rounds
                     }
                 }
                 guard let before = caretField(field) else {
-                    stop("the field let go of the caret before \(change.name)")
+                    stop(before: change, "the field let go of the caret before \(change.name)")
                     break rounds
                 }
                 let read = readTyping(through: change, field: field, before: before, caret: caret, keys: keys)
@@ -82,7 +85,7 @@ extension OuroFeel {
                 }
             }
         }
-        var result = FeelTyping.judge(reads, problems: problems)
+        var result = FeelTyping.judge(reads, problems: problems, quitBefore: quitBefore)
         result.environment = environment
         return result
     }
@@ -90,14 +93,15 @@ extension OuroFeel {
     /// A field with the caret, its words, and what it's called.
     private typealias Caret = (field: XCUIElement, words: String, name: String)
 
+    /// Asking an app that has quit for anything fails the test on its own, so its state is always read first. A crash
+    /// shows only once iOS has written its report.
+    private func gone() -> Bool { app.state == .notRunning }
+
     private func readTyping(through change: FeelPlaceStep, field: String?, before: Caret, caret: Int?,
                             keys: () -> FeelTypingKeys) -> FeelTypingRead {
         var read = FeelTypingRead(change: change.name, before: before.words, caret: caret)
         let shape = windowFrame.size
         change.run(self)
-        // Asking an app that has quit for anything fails the test on its own, so its state is always read first. A crash
-        // shows only once iOS has written its report.
-        func gone() -> Bool { app.state == .notRunning }
         func reshaped() -> Bool {
             guard let now = (try? app.snapshot()).map({ Self.mainWindow($0).size }) else { return false }
             return abs(now.width - shape.width) > FeelCover.tolerance || abs(now.height - shape.height) > FeelCover.tolerance
@@ -142,24 +146,26 @@ extension OuroFeel {
     private func placeCaret(_ name: String?, typing: String) -> Int? {
         guard let start = caretField(name) else { return nil }
         withoutAnimationWait { start.field.typeText(typing) }
-        guard wait(20, until: { caretField(name)?.words.count == start.words.count + typing.count }), let typed = caretField(name),
+        guard wait(20, until: { gone() || caretField(name)?.words.count == start.words.count + typing.count }), !gone(), let typed = caretField(name),
               let next = FeelTyping.character(notIn: typed.words) else { return nil }
         #if os(iOS) || os(macOS)
         for _ in 0..<(typing.count / 2) { withoutAnimationWait { typed.field.typeKey(.leftArrow, modifierFlags: []) } }
         #endif
         withoutAnimationWait { typed.field.typeText(String(next)) }
-        wait(10) { caretField(name).map { $0.words != typed.words } ?? false }
+        wait(10) { gone() || caretField(name).map { $0.words != typed.words } ?? false }
+        guard !gone() else { return nil }
         return caretField(name).flatMap { FeelTyping.caret(before: typed.words, after: $0.words, typed: next) }.map { $0 + 1 }
     }
 
     /// Taps the field unless one has the caret already.
     private func takeCaret(_ name: String?) -> Bool {
+        guard !gone() else { return false }
         if caretField(name) != nil { return true }
         let field = matching(name, "").firstMatch
         guard field.waitForExistence(timeout: timeout) else { return false }
         for _ in 0..<3 {
             tap(field)
-            if wait(5, until: { caretField(name) != nil }) { return true }
+            if wait(5, until: { gone() || caretField(name) != nil }) { return !gone() }
         }
         return false
     }

@@ -431,7 +431,6 @@ choose the poses with `OuroDuoHinge` (`OuroHXTesting`):
 let hinge = try OuroDuoHinge()
 try hinge.set(.partiallyOpen)       // a tabletop or a book, by how the Duo is turned
 try hinge.rotateRight()
-try hinge.rotateLeft()              // turned back
 try hinge.shot("cook-mode-tabletop") // the Mac's picture of every Duo display, in the run's artifact
 guard try hinge.appHasKeys("com.my.app") else { … } // iOS kept the keyboard to itself after the fold (#460): start afresh
 ```

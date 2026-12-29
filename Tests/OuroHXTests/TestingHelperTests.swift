@@ -76,16 +76,6 @@ private func scratch() throws -> URL {
 }
 
 @Suite struct DuoRequestTests {
-    /// Three turns in a row are one way back (`rotateLeft`): only the last, and any fold, gets the full time to settle.
-    @Test func onlyATurnWithAnotherBehindItSettlesSooner() throws {
-        let dir = try scratch()
-        var channel = OuroDuoRequests(directory: dir)
-        for text in ["Open", "Rotate Right", "Rotate Right", "Rotate Right", "Closed"] { _ = try channel.write(text) }
-        var settled: [UInt32] = []
-        OuroDuoDriver.handlePending(in: dir) { settled.append(OuroDuoDriver.settle(after: $0, in: dir)); return true }
-        #expect(settled == [8, 2, 2, 8, 8])
-    }
-
     @Test func aWaitThatOverranItsOwnLimitBlamesTheMac() {
         let stalled = OuroDuoRequests.Unanswered("Open", timeout: 90, waited: 1263).description
         #expect(stalled.hasPrefix("The Mac stalled: a 90 s wait took 1263 s. "))

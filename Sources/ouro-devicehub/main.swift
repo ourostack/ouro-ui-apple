@@ -26,7 +26,7 @@ do {
         log("serving \(dir.path)")
         while true {
             OuroDuoDriver.handlePending(in: dir, log: log) { button in
-                do { try OuroDeviceHub.press(button, log: log); sleep(OuroDuoDriver.settle(after: button, in: dir)); return true } catch { log("\(error)"); return false }
+                do { try OuroDeviceHub.press(button, log: log); sleep(8); return true } catch { log("\(error)"); return false }
             }
             usleep(500_000)
         }

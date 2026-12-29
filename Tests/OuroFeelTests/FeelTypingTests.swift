@@ -66,6 +66,12 @@ struct FeelTypingTests {
         }
     }
 
+    @Test func quittingBeforeAChangeIsTheAppsDoing() {
+        let result = FeelTyping.judge([], problems: [], quitBefore: "shutting the Duo")
+        #expect(result.detections.count == 1 && result.text.contains("made the app quit, before shutting the Duo"), "\(result.text)")
+        #expect(!result.text.contains("iOS kept the keys"), "\(result.text)")
+    }
+
     @Test func aCaretAtTheEndPassesAndSaysWhatItCannotShow() {
         let result = read(caret: 5, after: "241683")
         #expect(result.passed && result.summary.contains("the caret at their end") && result.text.contains("would not show"), "\(result.text)")

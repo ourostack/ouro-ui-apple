@@ -41,9 +41,10 @@ extension OuroFeel {
         }
     }
 
-    /// The same wait runs out after a fold or a turn that leaves a screen with tabs, at each tap and key press (#793).
-    /// XCTest still waits for the app's main thread to be free. The switch isn't in XCTest's headers, so where a later
-    /// Xcode drops it, the tap only goes back to being slow.
+    /// Runs `act`, a tap or a key press, without XCTest's wait of up to 60 seconds before it and after it for the app's
+    /// animations to end. On iOS 27 that wait can run out though nothing moves: at a menu (#640), and after a fold that
+    /// leaves a screen with tabs (#793). XCTest still waits for the app's main thread to be free. The switch isn't in
+    /// XCTest's headers, so where a later Xcode drops it, the tap only goes back to being slow.
     func withoutAnimationWait(_ act: () -> Void) {
         let key = "idleAnimationWaitEnabled"
         guard app.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:")),

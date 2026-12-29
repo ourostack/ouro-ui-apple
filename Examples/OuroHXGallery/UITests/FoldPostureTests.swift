@@ -98,7 +98,7 @@ final class FoldPostureTests: XCTestCase {
             check("tabletop", hinge: "partiallyOpen")
             app.terminate()
             try hinge.set(.open)
-            try hinge.rotateLeft()
+            for _ in 0..<3 { try hinge.rotateRight() }
         }
     }
 
@@ -235,7 +235,7 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
         }
         app.terminate()
-        try hinge.rotateLeft()
+        for _ in 0..<3 { try hinge.rotateRight() }
     }
     #endif
 
@@ -475,9 +475,9 @@ final class FoldPostureTests: XCTestCase {
             app.terminate()
         }
 
-        // Back as it was: flat, then turned back.
+        // Back as it was: flat, then three more quarter turns.
         try hinge.set(.open)
-        try hinge.rotateLeft()
+        for _ in 0..<3 { try hinge.rotateRight() }
     }
 
     /// With `-foldLayouts 1` the gallery draws tabs when shut, a split view in a book and a plain page between, so the

@@ -56,20 +56,22 @@ struct FeelTypingTests {
         #expect(read(fields: [FeelTypingField(words: "", hasCaret: false)], keys: .iOS).detections.count == 1)
     }
 
-    /// The gallery's fold test starts afresh only on the first of these (#795).
-    @Test func wordsThatNeverArrivedSayWhoHadTheKeys() {
-        let says: [(FeelTypingKeys, Bool)] = [(.iOS, true), (.app, false), (.unknown, false), (.notAsked, false)]
-        for (keys, kept) in says {
-            let result = FeelTyping.judge([], problems: [FeelTyping.problem("the field never showed what was typed in it", keys: keys)])
-            #expect(!result.passed && result.text.contains("never showed what was typed"), "\(result.text)")
-            #expect(result.text.contains("iOS kept the keys from the app") == kept, "\(result.text)")
+    /// `testTypingSurvivesTheFold` has another go on the words "iOS kept the keys", so only a first text iOS is known to have
+    /// kept may say them (#797).
+    @Test func aFirstTextThatNeverShowedNamesIOSOnlyWhenIOSHadTheKeys() {
+        func namesIOS(before: String? = "", after: String?, _ appHasKeys: (() -> Bool?)?) -> Bool {
+            let result = FeelTyping.judge([], problems: [FeelTyping.neverShowed(before: before, after: after, appHasKeys: appHasKeys)])
+            #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
+            return result.findings.contains { $0.what.contains("iOS kept the keys") }
         }
-    }
-
-    @Test func quittingBeforeAChangeIsTheAppsDoing() {
-        let result = FeelTyping.judge([], problems: [], quitBefore: "shutting the Duo")
-        #expect(result.detections.count == 1 && result.text.contains("the app quit before shutting the Duo"), "\(result.text)")
-        #expect(!result.text.contains("iOS kept the keys"), "\(result.text)")
+        #expect(namesIOS(after: "") { false })
+        #expect(namesIOS(after: nil) { false })
+        #expect(namesIOS(before: nil, after: "") { false })
+        #expect(!namesIOS(after: "") { true })
+        #expect(!namesIOS(after: "") { nil })
+        #expect(!namesIOS(after: "", nil))
+        // Some of it showed, so the keys reached the app.
+        #expect(!namesIOS(after: "24") { false })
     }
 
     @Test func aCaretAtTheEndPassesAndSaysWhatItCannotShow() {

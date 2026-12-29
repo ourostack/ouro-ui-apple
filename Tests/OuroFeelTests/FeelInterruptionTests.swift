@@ -45,6 +45,47 @@ struct FeelInterruptionTests {
         #expect(result.detections.first?.what.contains("jumped") == true, "\(result.text)")
     }
 
+    /// Read off CI's iOS 26.5: a drawer on its way back, drawn for one frame exactly where it had turned.
+    @Test func anOldFrameShownOnceMoreIsNotAJump() {
+        let out = [174.07, 185.06, 193.11, 202.27, 212.03, 219.22, 219.22, 224.4, 239.93, 239.93, 239.93]
+        let result = film(out + [233.96, 223.59, 239.93, 213.44, 199.39, 181.6, 166.72, 155.07, 141.06, 125.31, 113.17]).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+        // Staying there, or carrying on from somewhere else, is a jump.
+        #expect(!film(out + [233.96, 223.59, 239.93, 239.93, 213.44, 199.39, 181.6]).keepsMoving("card").detections.isEmpty)
+        #expect(!film(out + [233.96, 223.59, 239.93, 140, 125, 113, 104]).keepsMoving("card").detections.isEmpty)
+        // So is flickering back there all the way, or being held there.
+        let flicker = [233.96, 223.59, 213.44, 199.39, 181.6, 166.72, 155.07].flatMap { [$0, 239.93] }
+        #expect(!film(out + flicker + [141.06, 125.31]).keepsMoving("card").detections.isEmpty)
+        let held = out + [233.96, 223.59, 239.93, 213.44, 199.39, 181.6]
+        #expect(!film(held, times: held.indices.map { Double($0) / 60 + ($0 > 13 ? 0.2 : 0) }).keepsMoving("card").detections.isEmpty)
+        // So is one frame back at the start, as Drift's trackpad did, on a machine quick enough to have just left it.
+        #expect(!film([634.7, 607.8, 582.3, 558.0, 535.1, 634.7, 567.4, 551.3, 540.7, 532.9, 528.3, 527.3], interruptedAt: 4)
+            .keepsMoving("card").detections.isEmpty)
+    }
+
+    /// Read off CI's iOS 26.5: a drawer all but shut, read for one frame at a place it had passed. The same run's screen
+    /// recording shows it shutting without that frame.
+    @Test func aPlaceItPassedReadOnceAsItSettlesIsNotAJump() {
+        let out = [10, 10, 10, 10, 14.35, 24.19, 37.6, 53.12, 66.75, 75.8, 78.97, 79.46, 78.23, 74.92, 71.19, 67.85, 62.55, 58.07, 53.68,
+                   50.29, 45.49, 41.79, 39.03, 35.84, 32.39, 29.81, 27.94, 25.81, 23.56, 21.92, 20.73, 18.01, 17.01, 16.29, 15.34, 14.65,
+                   14.17, 13.63, 13.07, 12.67, 12.39, 12.07, 11.75, 11.52, 11.36, 11.14, 10.99, 10.86, 10.77, 10.65, 10.56, 10.48, 10.43,
+                   10.36, 10.31, 10.28, 10.24]
+        func judged(_ end: [Double]) -> FeelResult { film(out + end, interruptedAt: 6).keepsMoving("card") }
+        for old in [19.16, 20.39] {
+            let result = judged([old, 10.2, 10.18, 10, 10, 10])
+            #expect(result.passed, "\(result.text)")
+        }
+        // Staying there, doing it twice, or going where it had never been is a jump.
+        #expect(!judged([19.16, 19.16, 10.2, 10.18, 10, 10]).detections.isEmpty)
+        #expect(!judged([19.16, 10.2, 19.16, 10.18, 10, 10]).detections.isEmpty)
+        #expect(!judged([90, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
+        #expect(!judged([0, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
+        // So is one far enough back to see.
+        #expect(!judged([60, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
+        // So is one it makes on its way, before it is all but there.
+        #expect(!film(Array(out.prefix(36)) + [30] + out[36...], interruptedAt: 6).keepsMoving("card").detections.isEmpty)
+    }
+
     /// The first movement's completion puts it in place once the second has arrived.
     @Test func aLateJumpIsCaught() {
         let back = ease(from: 83, to: 40, frames: 20)
@@ -132,5 +173,37 @@ struct FeelInterruptionTests {
             let result = unseen.keepsMoving("card")
             #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
         }
+    }
+
+    /// When the recorder presses, at 60 frames a second and at a busy simulator's 25 and 8: movements half a second long.
+    @Test(arguments: [60.0, 25, 8], [30.0, 60, 850]) func aMovementIsInterruptedOnItsWay(rate: Double, points: Double) throws {
+        let places = (0...Int(rate)).map { i in
+            let t = Double(i) / rate, p = min(1, max(0, (t - 0.2) / 0.5))
+            return (t: t, frame: CGRect(x: 0, y: points * p * (2 - p), width: 100, height: 60))
+        }
+        let pressed = try #require(places.indices.first { FeelFilm.isUnderWay(Array(places[...$0])) }.map { places[$0] })
+        #expect(pressed.t < 0.6 && pressed.frame.minY < points, "pressed at \(pressed)")
+    }
+
+    /// A panel that opens about its middle: taller, wider, or both.
+    @Test(arguments: [60.0, 8], [(0.0, 200.0), (200, 0), (200, 200)]) func openingAboutItsMiddleIsAMovement(rate: Double, by: (Double, Double)) {
+        let places = (0...Int(rate / 2)).map { i in
+            let t = Double(i) / rate
+            return (t: t, frame: CGRect(x: 200, y: 200, width: 100, height: 40).insetBy(dx: -by.0 * t, dy: -by.1 * t))
+        }
+        #expect(places.indices.contains { FeelFilm.isUnderWay(Array(places[...$0])) })
+    }
+
+    /// A button that gives under a finger, one that shrinks, a layer put somewhere else at once, and one only just setting off.
+    @Test(arguments: [60.0, 8]) func whatIsNotOnItsWayIsNotInterrupted(rate: Double) {
+        func at(_ y: Double, width: Double = 350) -> CGRect { CGRect(x: (350 - width) / 2, y: y, width: width, height: 60) }
+        let give = (0...30).map { at(min(7, Double($0) * 0.9)) }
+        let shrink = (0...30).map { at(0, width: 350 * (1 - min(0.03, Double($0) * 0.01))) }
+        let put = (0...30).map { at($0 < 20 ? 0 : 60) }
+        for places in [give, shrink, put] {
+            let film = places.enumerated().map { (t: Double($0.offset) / rate, frame: $0.element) }
+            #expect(!film.indices.contains { FeelFilm.isUnderWay(Array(film[...$0])) })
+        }
+        #expect(!FeelFilm.isUnderWay([0, 10, 20].enumerated().map { (t: Double($0.offset) / 60, frame: at($0.element)) }))
     }
 }

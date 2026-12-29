@@ -12,6 +12,11 @@ public struct FeelTypingField: Equatable, Sendable {
 /// Who iOS sent the keys to after a change of shape: the app, or iOS itself (ouro-ui-apple#460).
 public enum FeelTypingKeys: Sendable {
     case notAsked, app, iOS, unknown
+
+    package init(asking appHasKeys: (() -> Bool?)?) {
+        guard let appHasKeys else { self = .notAsked; return }
+        self = appHasKeys().map { $0 ? .app : .iOS } ?? .unknown
+    }
 }
 
 /// What ``FeelTyping`` read around one change of the window's shape.
@@ -64,28 +69,26 @@ public enum FeelTyping {
         return now.indices.first { now[$0] == typed && Array(now[..<$0]) + Array(now[($0 + 1)...]) == was }
     }
 
-    /// Why a change couldn't be tried, when the caret or typed words went missing before it, and `keys` says who had the keys.
-    public static func problem(_ what: String, keys: FeelTypingKeys) -> String {
-        switch keys {
+    private static let iOSKeptTheKeys = "iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)"
+
+    /// The problem when the field never showed the first text typed in it. The changes tried with the field empty come before
+    /// that text, so iOS may have kept its keys too (ouro-ui-apple#797). Words that changed at all did get keys, so what became
+    /// of them is the app's doing.
+    package static func neverShowed(before: String?, after: String?, appHasKeys: (() -> Bool?)?) -> String {
+        let changed = before != nil && after != nil && after != before
+        let keys = changed ? .app : FeelTypingKeys(asking: appHasKeys)
+        let what = "the field never showed what was typed in it, so what it keeps can't be read"
+        return switch keys {
         case .iOS: "\(what): \(iOSKeptTheKeys)"
-        case .app: "\(what), though iOS sent the app the keys"
-        case .unknown: "\(what), and whether iOS kept the keys for itself couldn't be read (ouro-ui-apple#460)"
-        case .notAsked: what
+        case .unknown: "\(what), and who had the keys couldn't be read either (ouro-ui-apple#460)"
+        case .app, .notAsked: what
         }
     }
 
-    private static let iOSKeptTheKeys = "iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)"
-
     /// `problems` are what kept a change from being tried.
     public static func judge(_ reads: [FeelTypingRead], problems: [String] = []) -> FeelResult {
-        judge(reads, problems: problems, quitBefore: nil)
-    }
-
-    /// The same, where `quitBefore` is the change the app had already quit before.
-    public static func judge(_ reads: [FeelTypingRead], problems: [String], quitBefore: String?) -> FeelResult {
         var findings = reads.flatMap(judge) + problems.map { FeelFinding.couldNotCheck($0) }
-        if let quitBefore { findings.append(FeelFinding(what: "the app quit before \(quitBefore)")) }
-        if findings.isEmpty && reads.isEmpty { findings.append(.couldNotCheck("nothing changed the window's shape")) }
+        if reads.isEmpty && problems.isEmpty { findings.append(.couldNotCheck("nothing changed the window's shape")) }
         let atTheEnd = reads.contains { !$0.before.isEmpty && $0.caret == $0.before.count }
         if atTheEnd { findings.append(.note("the caret was at the end of the words, so one put back at the end would not show")) }
         return .judged(check: FeelCheck.typingSurvives.name,

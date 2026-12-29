@@ -228,7 +228,7 @@ def fit(trees):
 
 JUST_NOW = re.compile(r"\b(?:just now|(?:[1-5]|a|one) min(?:ute)?s? ago)\b", re.I)
 # With a dot it could be a price, unless it says am or pm.
-CLOCK = re.compile(r"\b(\d{1,2})(?::(\d\d)(?:\s?([AP])\.?M\b)?|\.(\d\d)\s?([AP])\.?M\b)", re.I)
+SAID_TIME = re.compile(r"\b(\d{1,2})(?::(\d\d)(?:\s?([AP])\.?M\b)?|\.(\d\d)\s?([AP])\.?M\b)", re.I)
 COMMON = set("about after been before from have into just more some than that then there they this what when will with your".split())
 
 
@@ -242,7 +242,7 @@ def same_thing(things, before=None):
     # "3 minutes ago" that now says 4 was there before.
     came = [before is not None and key not in before for key in things]
     def clock(name):
-        return {"".join(filter(None, m.groups())).lower(): m[0] for m in CLOCK.finditer(name)}
+        return {"".join(filter(None, m.groups())).lower(): m[0] for m in SAID_TIME.finditer(name)}
     def words(name):
         return {w for w in re.findall(r"[^\W\d_]+", name.lower()) if len(w) > 3} - COMMON
     def runs(name):
@@ -338,7 +338,7 @@ def main_screen(small, before, big=None):
         lines += [f"  - Smaller than {words}: {', '.join(map(quote, smaller))}." for words, smaller in shrunk(
             now["things"], *([("when the app opens", small[opening]["things"], True)] if page == AFTER else []),
             *([("in the last build", was["things"], True)] if was else []), *([("on a bigger phone", other["things"], False)] if other else []))]
-        lines += [f"  - Both about {quote(about) if CLOCK.fullmatch(about) else about}: {quote(a)} and {quote(b)}."
+        lines += [f"  - Both about {quote(about) if SAID_TIME.fullmatch(about) else about}: {quote(a)} and {quote(b)}."
                   for about, a, b in same_thing(now["things"], small[opening]["things"] if page == AFTER else None)[:3]]
         said += lines
         if was is None or now["past"] >= was["past"] + 8:

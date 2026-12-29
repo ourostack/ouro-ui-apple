@@ -369,7 +369,7 @@ jobs:
           { echo "### Core's conformance cases, per case"; echo; echo "| Case | Result |"; echo "| --- | --- |"
             sort "$RUNNER_TEMP/cases.tsv" | awk -F'\t' '{print "| " $1 " | " $2 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
       # One line per case, such as "behaviour dialog/tab-stays-inside: pass": web's cross-kit grid reads them from this job's
-      # log (ourostack/ouro-ui#6207). Without keyboard navigation (System Settings, Keyboard) a Mac's buttons take no focus.
+      # log (ourostack/ouro-ui#6207).
       # A test process whose outermost run loop is stopped exits 0 with nothing run, so this counts the lines too.
       # A failure here fails the job in the last step, so the checks below still run.
       - name: Core's behaviour cases, done with real input in a Mac window
@@ -387,10 +387,13 @@ jobs:
           for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()'; do
             grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
           done
-          # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
+          # A Mac comes with keyboard navigation off, and the kit does all of it there too. The grid reads each case once, so
+          # these lines stay out of the log unless one fails.
           defaults write -g AppleKeyboardUIMode -int 0
-          OURO_REPLAY=1 swift test --skip-build --filter tabStaysInsideWithKeyboardNavigationOff 2>&1 | tee "$RUNNER_TEMP/behaviour-off.txt"
-          grep -q 'tabStaysInsideWithKeyboardNavigationOff() passed' "$RUNNER_TEMP/behaviour-off.txt" || { echo "::error::The dialog's Tab test with keyboard navigation off never ran."; exit 1; }
+          OURO_REPLAY=1 swift test --skip-build --filter ReplayKitTests > "$RUNNER_TEMP/behaviour-off.txt" 2>&1 || { echo "::error::With keyboard navigation off:"; sed 's/behaviour /navigation off, /' "$RUNNER_TEMP/behaviour-off.txt" | grep -E '✘|: (fail|not)|error' | head -60; exit 1; }
+          off=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour-off.txt" || true)
+          [ "$off" = "$cases" ] || { echo "::error::With keyboard navigation off, $off of $cases behaviour cases printed a line."; exit 1; }
+          grep -qF 'tabReachesEveryControlInOrderAndBack() passed' "$RUNNER_TEMP/behaviour-off.txt" || { echo "::error::The Tab walk with keyboard navigation off never ran."; exit 1; }
       # A missing or changed component snapshot fails the job (in the last step, so the builds and DocC below still
       # run); its render goes up as an artifact to record from.
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)

@@ -261,6 +261,7 @@ public struct OuroTable<Row: Identifiable>: View {
         if column.sortable {
             Button { press(column) } label: { label.contentShape(Rectangle()) }
                 .buttonStyle(.ouroPress)
+                .ouroKeyStop(.inside) { press(column) }
                 .gridColumnAlignment(column.align.horizontal)
                 .accessibilityLabel(Text(column.header))
                 .accessibilityValue(Text(OuroTableMetrics.sortValue(direction)))

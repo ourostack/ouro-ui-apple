@@ -95,7 +95,11 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
     let tabs: [OuroTab<Value>]
     let panel: (Value) -> Panel
     @Namespace private var lineSpace
+    #if os(macOS)
+    @State private var focused = false
+    #else
     @FocusState private var focused: Bool
+    #endif
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -142,22 +146,30 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(palette.rule)).frame(height: OuroTabsMetrics.ruleWidth)
         }
+        #if os(macOS)
+        .ouroChoiceStop(focused: $focused, onKey: take)
+        #else
         .focusable(isEnabled)
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(.leftArrow) { move(forward: direction == .rightToLeft) }
-        .onKeyPress(.rightArrow) { move(forward: direction == .leftToRight) }
-        .onKeyPress(.home) { select(OuroTabsMetrics.edge(count: tabs.count, last: false) { tabs[$0].disabled }); return .handled }
-        .onKeyPress(.end) { select(OuroTabsMetrics.edge(count: tabs.count, last: true) { tabs[$0].disabled }); return .handled }
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end]) { take($0.key) ? .handled : .ignored }
+        #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(.isTabBar)
     }
 
-    private func move(forward: Bool) -> KeyPress.Result {
-        guard let next = OuroTabsMetrics.neighbor(of: selectedIndex, count: tabs.count, forward: forward, isDisabled: { tabs[$0].disabled }) else { return .ignored }
+    private func take(_ key: KeyEquivalent) -> Bool {
+        let next: Int?
+        switch key {
+        case .leftArrow, .rightArrow:
+            next = OuroTabsMetrics.neighbor(of: selectedIndex, count: tabs.count, forward: (key == .rightArrow) == (direction == .leftToRight), isDisabled: { tabs[$0].disabled })
+            if next == nil { return false }
+        case .home, .end: next = OuroTabsMetrics.edge(count: tabs.count, last: key == .end) { tabs[$0].disabled }
+        default: return false
+        }
         select(next)
-        return .handled
+        return true
     }
 
     private func tabButton(_ tab: OuroTab<Value>, index: Int, _ palette: OuroTabsPalette) -> some View {

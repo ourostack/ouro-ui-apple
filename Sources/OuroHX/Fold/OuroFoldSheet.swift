@@ -174,6 +174,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.ouroPress)
+                    .ouroKeyStop(.round, close)
                     .accessibilityLabel(closeLabel)
                     .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
                 }
@@ -198,6 +199,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
             .background {
                 Button(action: close) { EmptyView() }
                     .keyboardShortcut(.cancelAction)
+                    .focusable(false)
                     .opacity(0)
                     .accessibilityHidden(true)
             }

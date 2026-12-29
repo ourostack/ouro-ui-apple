@@ -226,17 +226,19 @@ public struct OuroReactionBar: View {
     @ViewBuilder
     private func pill(_ reaction: OuroReaction, _ palette: OuroReactionBarPalette) -> some View {
         if let onReact {
-            Button {
+            let react = {
                 guard disabledReason == nil else { return }
                 OuroAnnounce.post(OuroReactionBarMetrics.announcement(for: reaction), priority: .default)
                 reacted += 1
                 onReact(reaction.key)
-            } label: {
+            }
+            Button(action: react) {
                 face(reaction, palette)
                     .frame(minWidth: OuroReactionBarMetrics.targetHeight(.current), minHeight: OuroReactionBarMetrics.targetHeight(.current))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
+            .ouroKeyStop(.round, react)
             .help(disabledReason ?? reaction.tooltip ?? reaction.name)
             .accessibilityLabel(Text(OuroReactionBarMetrics.name(reaction, readOnly: false)))
             .accessibilityHint(Text(disabledReason ?? ""))
@@ -262,6 +264,7 @@ public struct OuroReactionBar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.ouroPress)
+        .ouroKeyStop(.round, action)
         .help(moreLabel)
         .accessibilityLabel(Text(moreLabel))
         .accessibilityValue(Text(moreOpen ? "Expanded" : "Collapsed"))

@@ -601,8 +601,8 @@ public struct OuroButton<Label: View>: View {
                 .overlay { if loading { BusySpinner() } }
         }
         .buttonStyle(style)
-        .ouroReturnPresses {
-            // Focus can still be here for a moment after the button turns busy: a second Return mustn't act twice.
+        .ouroKeyStop(style.shape == .pill ? .round : .control) {
+            // Focus can still be here for a moment after the button turns busy: a second press mustn't act twice.
             guard !loading, outerEnabled else { return }
             presses += 1
             action()

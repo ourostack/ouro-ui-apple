@@ -161,6 +161,7 @@ public struct OuroSyncStatus: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .ouroKeyStop(onRetry)
             }
         }
         .foregroundStyle(Color(palette.color(s)))

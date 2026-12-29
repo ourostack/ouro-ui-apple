@@ -5,9 +5,8 @@ import Testing
 /// Every behaviour case core gives a component, done on this kit's own in a Mac window with real input, one printed line per
 /// case. Core's cross-kit grid (ourostack/ouro-ui#6207) reads the lines from CI's log.
 ///
-/// It runs alone, with `OURO_REPLAY=1`: it swaps how the whole app sees its windows and focus, and its menus show on screen. It
-/// needs keyboard navigation on (System Settings, Keyboard), which CI's throwaway Mac turns on; without it no button takes
-/// focus, and the cases say so.
+/// It runs alone, with `OURO_REPLAY=1`: it swaps how the whole app sees its windows and focus, and its menus show on screen. CI
+/// runs it twice, with the Mac's keyboard navigation (System Settings, Keyboard) on and off: every case passes either way.
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["OURO_REPLAY"] == "1"))
 @MainActor struct ReplayKitTests {
     struct Case: CustomTestStringConvertible, Sendable {
@@ -33,7 +32,7 @@ import Testing
     }
 
     /// What this kit's own select and dialog must do that no core case says. They print no line, so the grid never counts them.
-    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [
+    @Test(arguments: [
         // With an option that can't be chosen before it, the menu still opens on the chosen one, and arrows pass the closed one by.
         #"{"id":"a-closed-option-is-skipped","start":{"case":"first-closed","focus":{"role":"button","name":"Course"}},"steps":[{"input":{"origin":"keyboard","key":"Space"},"then":{"state":{"expanded":true},"fires":[],"focus":{"slot":"options","name":"Dessert"},"announce":[]}},{"input":{"origin":"keyboard","key":"ArrowUp"},"then":{"state":{"expanded":true},"fires":[],"focus":{"slot":"options","name":"Main"},"announce":[]}},{"input":{"origin":"keyboard","key":"Enter"},"then":{"state":{"expanded":false,"value":"Main"},"fires":[{"event":"change","value":"main"}],"announce":[]}}]}"#,
         // An assistive press opens a select that is scrolled out of sight, and never presses what covers one.
@@ -48,13 +47,8 @@ import Testing
         ("checkbox", #"{"id":"a-checkbox-takes-the-press","start":{"case":"milk"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"checkbox","name":"Milk"}},"then":{"state":{"checked":true},"fires":[{"event":"change","value":true}],"announce":[]}}]}"#),
     ]) func takesAnAssistivePress(_ spec: String, _ json: String) async throws { try await expect(spec, json) }
 
-    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func tabNeverReachesAFieldBehindTheDialog() async throws {
+    @Test func tabNeverReachesAFieldBehindTheDialog() async throws {
         try await expect("dialog", #"{"id":"fields-behind","start":{"case":"fields-behind","focus":{"role":"button","name":"Edit"}},"steps":[{"input":{"origin":"keyboard","key":"Enter"},"then":{"state":{"open":true},"fires":[],"focus":{"slot":"content"},"announce":["Edit recipe"]}},{"input":{"origin":"keyboard","key":"Tab"},"then":{"fires":[],"focus":{"slot":"footer"},"announce":[]}},{"input":{"origin":"keyboard","key":"Tab"},"then":{"fires":[],"focus":{"role":"button","name":"Close"},"announce":[]}},{"input":{"origin":"keyboard","key":"Tab"},"then":{"fires":[],"focus":{"slot":"content"},"announce":[]}},{"input":{"origin":"keyboard","key":"Shift+Tab"},"then":{"fires":[],"focus":{"role":"button","name":"Close"},"announce":[]}},{"input":{"origin":"keyboard","key":"Shift+Tab"},"then":{"fires":[],"focus":{"slot":"footer"},"announce":[]}},{"input":{"origin":"keyboard","key":"Shift+Tab"},"then":{"fires":[],"focus":{"slot":"content"},"announce":[]}}]}"#)
-    }
-
-    /// With keyboard navigation off, as a Mac comes, only text fields take focus. CI runs this one by itself with it off.
-    @Test(.enabled(if: !ReplayWindow.keyboardNavigation)) func tabStaysInsideWithKeyboardNavigationOff() async throws {
-        try await expect("dialog", #"{"id":"fields-behind","start":{"case":"fields-behind"},"steps":[{"input":{"origin":"pointer","press":{"role":"button","name":"Edit"}},"then":{"state":{"open":true},"fires":[],"focus":{"slot":"content"},"announce":["Edit recipe"]}},{"input":{"origin":"keyboard","key":"Tab"},"then":{"fires":[],"focus":{"slot":"content"},"announce":[]}},{"input":{"origin":"keyboard","key":"Shift+Tab"},"then":{"fires":[],"focus":{"slot":"content"},"announce":[]}}]}"#)
     }
 
     private func expect(_ spec: String, _ json: String) async throws {

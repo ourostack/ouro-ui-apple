@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+@testable import OuroHX
 import SwiftUI
 
 /// A window nobody sees that behaves as the key window of the active app, so a test can send a component real keys, clicks
@@ -17,8 +18,8 @@ import SwiftUI
     let window: NSWindow = ReplayWindow.shared
     var menu: NSMenu? { Self.openMenu }
 
-    /// Whether this process has the Mac's keyboard navigation on, without which SwiftUI's buttons take no focus. CI's job turns
-    /// it on for its own runner; never change it on a Mac someone uses.
+    /// Whether this process has the Mac's keyboard navigation on, without which SwiftUI's own buttons take no focus. CI's job sets
+    /// it on its own runner; never change it on a Mac someone uses.
     nonisolated static let keyboardNavigation = CFPreferencesCopyAppValue("AppleKeyboardUIMode" as CFString, kCFPreferencesCurrentApplication) as? Int ?? 0 >= 2
 
     /// Nobody runs the app's event loop in a test, so this runs one until the process ends. Await it before anything touches
@@ -33,6 +34,8 @@ import SwiftUI
             while true {
                 if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
                     // A key goes to the app's key window, which on macOS 26 is none: only the system names it.
+                    // Sent straight there, it passes no event monitor by, so the ring is told of it here.
+                    if event.type == .keyDown { OuroLastInput.shared.note(isKey: true) }
                     if event.type == .keyDown || event.type == .keyUp { shared.sendEvent(event) } else { app.sendEvent(event) }
                 }
             }
@@ -88,7 +91,8 @@ import SwiftUI
 
     private static let keys: [String: (UInt16, String)] = [
         "Tab": (48, "\t"), "Space": (49, " "), "Enter": (36, "\r"), "Escape": (53, "\u{1b}"),
-        "ArrowDown": (125, "\u{F701}"), "ArrowUp": (126, "\u{F700}"),
+        "ArrowDown": (125, "\u{F701}"), "ArrowUp": (126, "\u{F700}"), "ArrowLeft": (123, "\u{F702}"), "ArrowRight": (124, "\u{F703}"),
+        "Home": (115, "\u{F729}"), "End": (119, "\u{F72B}"),
     ]
 
     /// Clicks at a point on screen, in the replay's window or a menu's.

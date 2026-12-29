@@ -226,6 +226,7 @@ private struct IdeasOtherRow: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
+            .ouroKeyStop { isOpen.toggle() }
             .accessibilityLabel(IdeasText.reads(other))
             .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
         } else {

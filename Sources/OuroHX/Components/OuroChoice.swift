@@ -202,7 +202,7 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
     @Environment(\.isEnabled) private var isEnabled
     #if os(macOS)
     @Environment(\.layoutDirection) private var direction
-    @FocusState private var focused: Bool
+    @State private var focused = false
     #endif
 
     public init(_ label: String, selection: Binding<Value>, hideLabel: Bool = false, fullWidth: Bool = false, items: [OuroSegment<Value>]) {
@@ -239,14 +239,10 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
             .background(RoundedRectangle(cornerRadius: OuroChoiceMetrics.trackCorner(theme: theme, height: OuroChoiceMetrics.segmentHeight(.current)), style: .continuous).fill(Color(palette.track)))
             .fixedSize(horizontal: !fullWidth && !stacked, vertical: false)
             #if os(macOS)
-            .focusable(isEnabled)
-            .focused($focused)
-            .focusEffectDisabled()
-            .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow, .home, .end], phases: [.down, .repeat]) { press in
-                guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
-                      let key = OuroChoiceKey(press.key, rightToLeft: direction == .rightToLeft) else { return .ignored }
+            .ouroChoiceStop(focused: $focused) { pressed in
+                guard let key = OuroChoiceKey(pressed, rightToLeft: direction == .rightToLeft) else { return false }
                 if let next = key.target(from: items.firstIndex { $0.value == selection }, count: items.count, isDisabled: { items[$0].disabled }) { choose(items[next].value) }
-                return .handled
+                return true
             }
             #endif
             .accessibilityElement(children: .contain)
@@ -437,6 +433,7 @@ public struct OuroCheckbox: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(OuroCheckboxPressStyle())
+        .ouroKeyStop(.none, keys: [.space]) { isOn.toggle() }
         .focusEffectDisabled()
         .opacity(isEnabled ? 1 : 0.5)
         .animation(OuroChoiceMetrics.boxFade.animation, value: isEnabled)
@@ -473,6 +470,7 @@ public struct OuroCheckboxMark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
+    @Environment(\.ouroStopFocused) private var stopFocused
     @Environment(\.ouroCheckboxPressed) private var pressed
     @State private var hovering = false
 
@@ -515,7 +513,7 @@ public struct OuroCheckboxMark: View {
         .animation(OuroChoiceMetrics.boxFade.animation, value: hovering)
         // Web's focus ring: `outline-2 outline-offset-2` in the ring colour, following the box's corner.
         .overlay {
-            if ouroShowsRing(focused: isFocused) {
+            if ouroShowsRing(focused: isFocused || stopFocused) {
                 RoundedRectangle(cornerRadius: radius + ring, style: .continuous)
                     .stroke(Color(palette.ring), lineWidth: OuroChoiceMetrics.focusRingWidth)
                     .padding(-ring)

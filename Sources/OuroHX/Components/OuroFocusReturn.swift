@@ -243,20 +243,6 @@ extension EnvironmentValues {
 #endif
 
 extension View {
-    /// Presses the button this is on with Return while it has focus, as on the web and as core's behaviour cases say. A Mac's
-    /// own buttons take only Space.
-    func ouroReturnPresses(_ action: @escaping () -> Void) -> some View {
-        #if os(macOS)
-        onKeyPress(.return, phases: .down) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
-            action()
-            return .handled
-        }
-        #else
-        self
-        #endif
-    }
-
     /// Presses a toggle for assistive technology on a Mac, where a button whose own label is ignored
     /// (`.accessibilityElement(children: .ignore)`) loses the press; iPhone and iPad keep it. With an action of its own it
     /// would read as a button there, so it gives that trait up and stays a checkbox.

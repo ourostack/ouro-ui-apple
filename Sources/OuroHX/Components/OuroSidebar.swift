@@ -185,7 +185,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
         let current = selection == item.id
         let nested = !item.items.isEmpty
         let expanded = open.contains(item.id)
-        return Button {
+        let press = {
             if nested && !rail {
                 withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) {
                     if expanded { open.remove(item.id) } else { open.insert(item.id) }
@@ -193,7 +193,8 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
             } else {
                 selection = item.id
             }
-        } label: {
+        }
+        return Button(action: press) {
             HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 10) {
                 if let image = item.systemImage {
                     Image(systemName: image)
@@ -250,6 +251,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
             .contentShape(Rectangle()) // not the outline (#606)
         }
         .buttonStyle(.ouroPress)
+        .ouroKeyStop(.inside, press)
         .disabled(item.disabled)
         .opacity(item.disabled ? 0.5 : 1)
         .ouroHaptic(.selected, trigger: current) { _, now in now }
@@ -280,6 +282,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.ouroPress)
+        .ouroKeyStop(.inside) { collapsed.wrappedValue.toggle() }
         .accessibilityLabel(Text(rail ? OuroSidebarMetrics.expandLabel : OuroSidebarMetrics.collapseLabel))
     }
 }

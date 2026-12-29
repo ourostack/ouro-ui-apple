@@ -115,6 +115,7 @@ private struct IdeasPhotoButton: View {
                 Button { ideas.photo = nil } label: {
                     HStack(spacing: 10) { Image(systemName: "xmark").accessibilityHidden(true); Text("Take the picture off") }.frame(minHeight: 44).contentShape(.rect)
                 }
+                .ouroKeyStop { ideas.photo = nil }
                 Text("Added. Only we see it.").font(.footnote)
             }
             if failed { Text("That picture didn't open. Try another.").font(.footnote) }

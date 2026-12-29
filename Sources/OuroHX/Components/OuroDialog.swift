@@ -176,7 +176,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.ouroPress)
-                .ouroReturnPresses(onClose)
+                .ouroKeyStop(.round, onClose)
                 .accessibilityLabel(Text(closeLabel))
                 // Escape, or Command-period, closes it wherever focus is, or with none.
                 .keyboardShortcut(innerOpen || onEscape != nil ? nil : .cancelAction)

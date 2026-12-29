@@ -30,9 +30,8 @@ private struct IdeasRowBody: View {
     @Environment(\.ouroTouchTarget) private var touchTarget
 
     var body: some View {
-        Button {
-            Task { if await ideas.open() { openBoard() } }
-        } label: {
+        let press = { _ = Task { if await ideas.open() { openBoard() } } }
+        Button(action: press) {
             HStack(spacing: 12) {
                 Image(systemName: "lightbulb").ideasQuiet().accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -51,6 +50,7 @@ private struct IdeasRowBody: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .ouroKeyStop(press)
         .accessibilityValue(ideas.hasUnseen ? Text("New") : Text(verbatim: ""))
     }
 }

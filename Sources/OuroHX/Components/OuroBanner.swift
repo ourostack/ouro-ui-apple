@@ -222,6 +222,7 @@ extension OuroBanner {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
+            .ouroKeyStop(onDismiss)
             .accessibilityLabel(dismissLabel)
             .padding(.trailing, -12)
             .padding(.vertical, -12)

@@ -192,22 +192,29 @@ import Testing
     @Test(.enabled(if: RingWindowTests.takesClicks), arguments: [true, false]) func aTapTurnsTheRingFrameByFrame(_ animates: Bool) async throws {
         let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
-        // A busy Mac can take its first picture after the ring has stopped, so the ring gets a few turns to be seen in. One that
-        // jumps shows one place however many it gets.
-        var most = 0
-        for _ in 1...6 where most < 5 {
+        // Every turn is judged, the first included, unless a busy Mac took under three pictures while the ring had to be moving.
+        var judged = 0
+        for turn in 1...6 where turn <= 3 || judged < 2 {
             stage.app.asked = []
-            try await stage.tap(0, 90)
-            var pictures: Set<[UInt8]> = []
+            try stage.mouse(.leftMouseDown, 0, 90)
+            try await stage.wait(0.05)
+            // Before the mouse lifts, because the turn begins while that is handled.
+            let lifted = ContinuousClock.now
+            try stage.mouse(.leftMouseUp, 0, 90, after: 0.05)
+            var pictures: Set<[UInt8]> = [], early = 0
             for _ in 0..<20 {
                 pictures.insert(try stage.pixels(stage.window))
+                if lifted.duration(to: .now) < .seconds(0.4) { early += 1 }
                 try await stage.wait(0.02)
             }
             try #require(stage.app.asked.count == 1, "the tap asked for \(stage.app.asked)")
-            most = max(most, pictures.count)
+            if early >= 3 {
+                judged += 1
+                #expect(pictures.count >= 3, "turn \(turn) was drawn in \(pictures.count) places, \(early) pictures early")
+            }
             try await stage.wait(2)
         }
-        #expect(most >= 5, "it was drawn in \(most) places at most")
+        #expect(judged >= 2, "this Mac was too busy to judge the ring by, so this proves nothing")
     }
 
     /// Pictures from the flick on, so a ring that stopped, swung back to the old choice and came again is seen doing it.

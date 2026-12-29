@@ -50,6 +50,20 @@ public struct FeelStrip: Codable, Equatable, Sendable {
         self.colours = colours
     }
 
+    /// How far above the frame it reports the iOS keyboard's glass can begin.
+    public static let keyboardGlass: CGFloat = 70
+
+    /// Only what is above the keyboard, when one is up. It draws over the tabs, and the gaps between its keys would read as
+    /// rows of the page ending there.
+    public func above(keyboardTop: CGFloat?) -> FeelStrip {
+        guard let keyboardTop else { return self }
+        let shown = max(Int(keyboardTop - Self.keyboardGlass - top), 0)
+        var strip = self
+        strip.colours = Array(colours.prefix(shown))
+        strip.beside = Array(beside.prefix(shown))
+        return strip
+    }
+
     /// Where one flat colour stops and another starts, in points down the screen. Both sides must be flat for
     /// ``flat`` points, so a photo, a gradient or words never count: only a bar, a row or a card that ends there.
     /// With ``beside``, only an edge level across both columns counts: a sheet's own round corner slopes away.

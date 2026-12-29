@@ -901,6 +901,7 @@ already at its end leave the row where it was, and it fails. Floating
 controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
 keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the
 picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
+With the keyboard up it reads that column only above the keyboard, whose keys would look like rows ending.
 A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
 hidden, it is a note.
 

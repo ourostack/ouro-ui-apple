@@ -51,6 +51,7 @@ struct FixtureApp: App {
             case "margins": MarginsPage()
             case "words": WordsPage()
             case "clear": ClearPage()
+            case "covered": CoveredPage()
             case "panel": PanelPage()
             case "bar": BarPage()
             case "whole": WholePage()

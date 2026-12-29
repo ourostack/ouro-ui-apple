@@ -1108,6 +1108,22 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// The field you're typing in is all above the keyboard (#765): the bug's box runs on under it.
+    func testTheFieldYouTypeInIsAboveTheKeyboard() {
+        both("covered") { app, feel in
+            _ = app.staticTexts["covered.heading"].waitForExistence(timeout: 10)
+            app.textFields.firstMatch.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard is not up")
+            // The keyboard's arrival and the scroll after it.
+            Thread.sleep(forTimeInterval: 2)
+            let result = feel.clearOfChrome()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("under the keyboard") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
     /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
     func testNoLooseLettersInABar() {
         both("bar") { app, feel in

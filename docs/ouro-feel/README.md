@@ -913,6 +913,12 @@ The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`).
 Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
 `chromeFloats` instead.
 
+With the keyboard up, the whole of the Ouro HX text field you are typing in is above it: its box and its error or
+description, which the field's accessible frame leaves out. A field of your own is judged the same way once, while it has
+the focus, it draws an accessibility element the size of what it paints, identified `ouro.painted.field`. The fixture's
+`covered` page holds the bug (`testTheFieldYouTypeInIsAboveTheKeyboard`, from
+[#765](https://github.com/ourostack/ouro-ui-apple/issues/765)).
+
 While a panel that is meant to cover the page is up, name it in `on:`, here and in `wordsAreWhole`. What is on the panel is
 judged and the page behind it is not. A panel that isn't on screen is "could not check". Without `on:`, every control on
 Anyhoo's text settings counted as floating over the book ([run 51339209438](https://github.com/ourostack/anyhoo/actions/runs/51339209438)).

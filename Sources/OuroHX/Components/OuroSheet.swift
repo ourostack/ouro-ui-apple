@@ -530,7 +530,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 headerRow
-                ScrollView { bodyContent }
+                ScrollView { bodyContent.environment(\.ouroSheetScroll, wholeSheetScrolls ? scrollHost : nil) }
                     .scrollBounceBehavior(.basedOnSize)
                     // At its full height when the whole sheet scrolls.
                     .scrollDisabled(wholeSheetScrolls)
@@ -746,7 +746,11 @@ import UIKit
         // A tail asked for but not laid out yet: wait for it (``tailLaidOut()``), as the content's size is stale.
         let laidTail = tailView.flatMap { $0.window == nil ? nil : $0.bounds.height } ?? 0
         guard abs(laidTail - tail) <= 0.5 else { return }
-        let field = Self.firstResponder(in: scroll).map { $0.convert($0.bounds, to: scroll) }
+        // All that an Ouro field paints, its box and error too, where the line being typed in is one's.
+        let field = Self.firstResponder(in: scroll).map { line in
+            let typed = line.convert(line.bounds, to: scroll)
+            return Self.painted(around: CGPoint(x: typed.midX, y: typed.midY), in: scroll, of: scroll)?.union(typed) ?? typed
+        }
         let inset = scroll.adjustedContentInset
         // The keyboard's inset, capped at what it covers: iOS 27 insets a sheet it has lifted clear of the keyboard.
         let bottom = min(inset.bottom, keyboardCover.map { max($0, scroll.safeAreaInsets.bottom) } ?? inset.bottom)
@@ -778,6 +782,17 @@ import UIKit
         }
         guard abs(scroll.contentOffset.y - y) > 0.5 else { return }
         scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: animated)
+    }
+
+    private static func painted(around point: CGPoint, in view: UIView, of scroll: UIScrollView) -> CGRect? {
+        #if os(iOS)
+        if view is OuroKeyboardRoom.RoomView {
+            let frame = view.convert(view.bounds, to: scroll)
+            if frame.contains(point) { return frame }
+        }
+        for sub in view.subviews { if let found = painted(around: point, in: sub, of: scroll) { return found } }
+        #endif
+        return nil
     }
 
     private static func firstResponder(in view: UIView) -> UIView? {

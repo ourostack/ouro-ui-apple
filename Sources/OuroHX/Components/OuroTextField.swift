@@ -228,10 +228,19 @@ public struct OuroTextField: View {
             }
         }
         .opacity(isEnabled ? 1 : 0.5)
+        #if os(iOS)
+        // The size of all the field draws, which is what has to clear the keyboard.
         .background {
-            // A plain field's focus ring is drawn 4 points past its box.
-            if focused { OuroPaintedBounds().padding(.bottom, variant == .plain && !invalid ? -4 : 0) }
+            if focused {
+                ZStack {
+                    OuroKeyboardRoom(text: text, animated: !reduceMotion)
+                    OuroPaintedBounds()
+                }
+                // A plain field's focus ring is drawn 4 points past its box.
+                .padding(.bottom, variant == .plain && !invalid ? -4 : 0)
+            }
         }
+        #endif
     }
 
     private func box(_ palette: OuroTextFieldPalette) -> some View {

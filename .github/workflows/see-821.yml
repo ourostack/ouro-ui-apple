@@ -1,0 +1,40 @@
+name: "Probe 821 and 822: dialogs over typing and over each other (throwaway)"
+on:
+  push: { branches: ["probe/see-821"] }
+permissions: { contents: read }
+jobs:
+  mac:
+    strategy: { fail-fast: false, matrix: { which: [before, after] } }
+    runs-on: macos-26
+    continue-on-error: true
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.which == 'before' && 'main' || 'arimendelow/dialog-keeps-typing-821' }}", path: ouro-ui-apple }
+      - uses: actions/checkout@v4
+        with: { ref: arimendelow/dialog-keeps-typing-821, path: fixed, sparse-checkout: Tests/OuroHXTests }
+      - run: cd ouro-ui-apple && sh scripts/select-xcode.sh 26.0 && scripts/install-xcodegen.sh
+      - run: |
+          cp fixed/Tests/OuroHXTests/DialogTypingTests.swift ouro-ui-apple/Tests/OuroHXTests/
+          git -C ouro-ui-apple log -1 --oneline; git -C ouro-ui-apple status --short
+          defaults write -g AppleKeyboardUIMode -int 2
+          mkdir -p out
+      - name: The new tests
+        run: |
+          set -o pipefail
+          cd ouro-ui-apple
+          swift build --build-tests 2>&1 | grep -E "error|Compiling|Build" | tail -40
+          OURO_REPLAY=1 swift test --skip-build --filter "typingGoesOn|escapeClosesOnly" 2>&1 | tee ../out/tests.txt
+      - name: The app
+        if: always()
+        run: |
+          set -o pipefail
+          xcodegen generate -q
+          swiftc -O -swift-version 5 drive.swift -o drive
+          xcodebuild build -project Shelf.xcodeproj -scheme Shelf -destination "platform=macOS" -derivedDataPath dd > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
+          sw_vers | tee out/seen.txt
+          ./drive dd/Build/Products/Debug/Shelf.app/Contents/MacOS/Shelf ${{ matrix.which }} out 2>&1 | tee -a out/seen.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "mac-${{ matrix.which }}", path: out }

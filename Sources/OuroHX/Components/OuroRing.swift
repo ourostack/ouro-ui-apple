@@ -138,6 +138,9 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var touch: CGPoint?
     /// The ring changed under a touch, which does nothing more until it lifts.
     @State private var spent = false
+    /// Grows with every move, and animates for as long as the move takes.
+    @State private var moves = 0.0
+    @State private var frames: Animation?
     /// The last move that ran its course.
     @State private var ended: OuroRingTurn.Move?
     @State private var across: CGFloat
@@ -195,8 +198,7 @@ public struct OuroRing<Value: Hashable>: View {
                 }
                 .multilineTextAlignment(.center)
             }
-            TimelineView(.animation(paused: turn.move == nil)) { _ in
-                let now = Self.now
+            OuroRingFrames(moves: moves) { now in
                 let top = turn.top(at: now)
                 circle(rotation: turn.rotation(at: now), top: top, filled: chosen != nil || !turn.isAtRest, palette)
                     .ouroHaptic(.selected, trigger: [turn.layout, top]) { $0[0] == $1[0] }
@@ -204,6 +206,8 @@ public struct OuroRing<Value: Hashable>: View {
                     // Each frame is already where the ring is, so an app's own animation adds nothing to it.
                     .transaction { $0.animation = nil }
             }
+            // Set here, so an app that turns its own animations off, or changes them, still gets a ring that turns.
+            .transaction(value: moves) { $0.animation = frames }
             .frame(maxWidth: diameter)
             // When a page moves the ring with an animation, the circle goes with its name.
             .geometryGroup()
@@ -239,6 +243,11 @@ public struct OuroRing<Value: Hashable>: View {
             spent = false
             // The system took the touch away, which isn't a person letting go.
             send(choices.lose(app: selection, at: Self.now, reduced: reduceMotion))
+        }
+        .onChange(of: turn.move) { _, move in
+            guard let move else { return }
+            frames = .linear(duration: max(0, move.ends - Self.now))
+            moves += 1
         }
         .task(id: turn.move) {
             guard let move = turn.move else { return }
@@ -377,6 +386,20 @@ private struct OuroRingSpoken: ViewModifier {
         @unknown default: break
         }
     }
+}
+
+/// Draws its content again on every frame while `moves` animates, with the time it is now. A `TimelineView` drew no frames in the
+/// Mac tests' window, which nobody sees, so they couldn't watch the ring turn; an animation draws there too.
+private struct OuroRingFrames<Content: View>: View, Animatable {
+    var moves: Double
+    @ViewBuilder let content: (Double) -> Content
+
+    nonisolated var animatableData: Double {
+        get { moves }
+        set { moves = newValue }
+    }
+
+    var body: some View { content(Date.now.timeIntervalSinceReferenceDate) }
 }
 
 /// Where a finger turns the ring, beside the marks themselves: all of it but the middle.

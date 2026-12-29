@@ -29,12 +29,9 @@ import os
     @ObservationIgnored var isPresented: @MainActor () -> Bool = { true }
     /// The sheet last open in the same scope, until the update that opened this one is over.
     @ObservationIgnored private var last: OuroBookSheetItem?
-    /// Whether this sheet's view came on screen after `last` opened, as a new layout does and a row beside it doesn't.
-    @ObservationIgnored private var isNewLayout = false
-    /// The sheet that was open in the same scope as this one's view came on screen.
-    @ObservationIgnored private weak var openOnArrival: OuroBookSheetItem?
-    /// Whether the update that opened the sheet here is over.
-    @ObservationIgnored private var isSettled = false
+    /// How often the layout had changed when the view that owns the sheet came on screen: the same for two rows of one
+    /// layout, and different for one sheet in two.
+    @ObservationIgnored private var layout = 0
     /// Whether the sheet was already open in the layout before, whose report this one makes.
     @ObservationIgnored private var inherited = false
     /// Whether the sheet has been on a book's page since it was opened here.
@@ -82,19 +79,19 @@ import os
         // Closed as soon as it opened, which closes it for the layout before too.
         inherit()
         isOpen = false
-        openOnArrival = nil
+        closesNext()
     }
 
-    /// The view that owns the sheet has come on screen. `last` is the sheet last open in the same scope. Two rows can come
-    /// in one update, one with its sheet open, so a sheet opened in this update doesn't count.
-    func arrives(after last: OuroBookSheetItem?) {
+    /// The view that owns the sheet has come on screen, once the layout had changed `layout` times.
+    func arrives(in layout: Int) {
         gone = false
-        openOnArrival = last?.isOpen == true && last?.isSettled == true ? last : nil
+        self.layout = layout
     }
 
-    /// The person closed the sheet here. While this layout fades out, the next one's is held back for it: that is the same
-    /// sheet, so it closes too, or it would rise once this one has gone.
-    func personCloses() {
+    /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,
+    /// so it closes too, or it would rise once this one has gone. Called by what closes the sheet as well as by
+    /// ``closes()``: a view on its way out may not hear that its sheet closed.
+    func closesNext() {
         guard let now = newest, now.inherited, now.waits else { return }
         now.close()
     }
@@ -111,7 +108,7 @@ import os
     private func inherit() {
         guard let last else { return }
         self.last = nil
-        guard isNewLayout || last.gone, last.isOpen, last.takeDismissal() else { return }
+        guard last.gone || last.layout != layout, last.isOpen, last.takeDismissal() else { return }
         last.isOpen = false
         inherited = true
     }
@@ -140,15 +137,12 @@ import os
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. Holds this one
     /// back until `last` has gone, if it is still on its way up or down, or if its layout stays after this update, as one
     /// that fades out does. One at rest whose layout goes at once needs no wait: iOS takes it away with its layout, then
-    /// shows this one. `arriving`: it was open already as its view came on screen.
-    func opens(after last: OuroBookSheetItem?, arriving: Bool = false) {
+    /// shows this one.
+    func opens(after last: OuroBookSheetItem?) {
         self.last = last
-        isNewLayout = arriving || (last != nil && openOnArrival === last)
-        isSettled = false
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
-        Task { @MainActor in
-            isSettled = true
-            if let last {
+        if let last {
+            Task { @MainActor in
                 if last.isPresented() || !isPresented() { inherit() } else { self.last = nil }
                 #if os(iOS)
                 if !last.gone, last.up { last.holdNextBack() }

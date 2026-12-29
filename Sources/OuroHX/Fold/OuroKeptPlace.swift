@@ -89,6 +89,8 @@ final class OuroKeptPlaces {
     private(set) var focus: Focus?
     /// The field that had focus when the layout was swapped, until one has it again.
     private var returning: (focus: Focus, until: ContinuousClock.Instant)?
+    /// How often the layout has changed. A new layout's views come on screen after a change, a new row's don't.
+    private(set) var swaps = 0
     /// The last swap, and how often focus has been given back since they began to follow one another.
     private var lastSwap: ContinuousClock.Instant?
     private var givenBack = 0
@@ -109,6 +111,7 @@ final class OuroKeptPlaces {
     /// The app gives its pages another layout now. Opening a Duo does so more than once, over some seconds: what is still
     /// on its way to the last layout goes on to this one.
     func swap(at now: ContinuousClock.Instant = .responsive) {
+        swaps += 1
         OuroResponsiveTime.follow()
         for seat in seats.values where seat.holder != nil && (seat.dropped == nil || seat.isSwapping(now)) { seat.swapped = now }
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }

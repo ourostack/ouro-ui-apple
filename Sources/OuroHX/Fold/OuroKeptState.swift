@@ -118,12 +118,6 @@ final class OuroKeptStates {
         return last
     }
 
-    /// `sheet`'s view has come on screen.
-    @MainActor func arrives(_ scope: String, _ sheet: OuroBookSheetItem) {
-        let last = holders[scope]?.sheet
-        sheet.arrives(after: last === sheet ? nil : last)
-    }
-
     func box<Value>(_ key: String, initial: Value) -> OuroKeptBox<Value> {
         if let kept = boxes[key] as? OuroKeptBox<Value> { return kept }
         let box = OuroKeptBox(initial)

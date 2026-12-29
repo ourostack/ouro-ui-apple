@@ -340,7 +340,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let bookSheet = self.bookSheet
         let _ = bookSheet.close = { [weak bookSheet, shown = $shown, reduceMotion] in
             withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown.wrappedValue = false }
-            bookSheet?.personCloses()
+            bookSheet?.closesNext()
         }
         let _ = refreshBookSheet()
         let _ = bookSheet.onPage = onBookPage
@@ -351,9 +351,9 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear {
-                if let kept { kept.arrives(scope, bookSheet) } else { bookSheet.arrives(after: nil) }
+                bookSheet.arrives(in: kept?.places.swaps ?? 0)
                 shown = isPresented
-                if shown { bookSheet.opens(after: kept?.hold(scope, bookSheet), arriving: true) }
+                if shown { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
                 placeBookSheet()
             }
             .onDisappear { bookSheets?.hide(bookSheet); if bookSheet.ownerWent(open: isPresented) { onDismiss?() } }
@@ -372,7 +372,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false; bookSheet.personCloses() } }),
+            .sheet(isPresented: Binding(get: { shown && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false; bookSheet.closesNext() } }),
                    onDismiss: { if !shown { focusReturn.restore(); reportDismissal() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)

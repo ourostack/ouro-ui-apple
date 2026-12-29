@@ -140,10 +140,10 @@ final class KeptPlaceTests: XCTestCase {
     func testASheetThePersonClosesWhileTheOldLayoutFadesStaysClosed() {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
-            for late in [nil, "0.2"] as [String?] {
-                let app = handover(kind, swapAfter: "2", ["-swapAnimated", "1", "-handoverPersonCloses", "2.6"] + (late.map { ["-handoverLate", $0] } ?? []))
+            for (late, button) in [(nil, false), ("0.2", false), ("0.2", true)] as [(String?, Bool)] {
+                let app = handover(kind, swapAfter: "2", ["-swapAnimated", "1", "-handoverPersonCloses", "2.6", "-handoverAppButton", button ? "1" : "0"] + (late.map { ["-handoverLate", $0] } ?? []))
                 sleep(6)
-                let at = "\(kind), opened late: \(late ?? "no")"
+                let at = "\(kind), opened late: \(late ?? "no"), by the app's button: \(button)"
                 XCTAssertFalse(app.staticTexts["handover.inside"].exists, "\(at): the sheet came back")
                 closedOnce(app, at)
                 XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(at): the layout was never swapped")
@@ -187,6 +187,7 @@ final class KeptPlaceTests: XCTestCase {
     func testRowsWithTheSameSheetEachReportTheirOwn() {
         let app = handover("rows", swapAfter: "60", [])
         XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 20))
+        sleep(3)
         app.buttons["Next"].tap()
         XCTAssertTrue(app.staticTexts["Second"].waitForExistence(timeout: 10), "the second row's sheet did not open")
         app.buttons["Close"].firstMatch.tap()
@@ -202,6 +203,8 @@ final class KeptPlaceTests: XCTestCase {
     func testRowsWithTheirSheetsOpenTogetherEachReportTheirOwn() {
         let app = handover("rows", swapAfter: "60", [])
         XCTAssertTrue(app.buttons["Both"].waitForExistence(timeout: 20))
+        // The second row is added a second after the first.
+        sleep(3)
         app.buttons["Both"].tap()
         sleep(1)
         XCTAssertTrue(app.staticTexts["First"].exists, "the first row's sheet went")

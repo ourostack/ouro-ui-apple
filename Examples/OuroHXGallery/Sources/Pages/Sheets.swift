@@ -13,7 +13,8 @@ final class SheetsGalleryPage: GalleryComponentPage {
 /// `-handover ours` (`.ouroSheet`) or `own` (`.ouroFoldSheet`): one sheet, open from launch, whose page counts the
 /// times it was told the sheet closed, for KeptPlaceTests. `-handoverClose 0.7` has the app close it that long after the
 /// page first appears, and `-handoverCloseWithSwap 1` in the same update as the swap. `-handoverLate 0.5` has each layout after the first open it that long after it appears.
-/// `-handoverPersonCloses 2.5` closes it from inside that long after the page first appears, as a swipe does.
+/// `-handoverPersonCloses 2.5` closes it from inside that long after the page first appears, as a swipe does, and with
+/// `-handoverAppButton 1` as a button of the app's own does.
 private struct SheetHandover: View {
     static var kind: String? { UserDefaults.standard.string(forKey: "handover") }
     private static func seconds(_ key: String) -> Double? {
@@ -29,11 +30,11 @@ private struct SheetHandover: View {
     var body: some View {
         Text("Closed \(closes) times").accessibilityIdentifier("handover.closes")
             .ouroSheet(isPresented: Self.kind == "ours" ? open : .constant(false), title: "Handover", onDismiss: { closes += 1 }) {
-                Inside(began: began)
+                Inside(began: began, open: open)
             }
             .ouroFoldSheet(isPresented: Self.kind == "own" ? open : .constant(false), onDismiss: { closes += 1 }) {
                 VStack {
-                    Inside(began: began)
+                    Inside(began: began, open: open)
                     Button("Close") { open.wrappedValue = false }
                 }
             }
@@ -59,6 +60,7 @@ private struct SheetHandover: View {
 /// What the handover's sheet holds. Only a copy that is up by then closes itself, so one that rises later is seen.
 private struct Inside: View {
     let began: Date?
+    @Binding var open: Bool
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -68,16 +70,21 @@ private struct Inside: View {
                 let left = UserDefaults.standard.double(forKey: "handoverPersonCloses") + began.timeIntervalSinceNow
                 guard left > 0 else { return }
                 try? await Task.sleep(for: .seconds(left))
-                if !Task.isCancelled { dismiss() }
+                guard !Task.isCancelled else { return }
+                if UserDefaults.standard.bool(forKey: "handoverAppButton") { open = false } else { dismiss() }
             }
     }
 }
 
 /// `-handover rows`: two rows, each with a sheet of the same type. Next closes the first's and opens the second's while
-/// the first is still leaving; Both opens the second's with the first's still open. Each row counts the times it was told its own closed.
+/// the first is still leaving; Both opens the second's with the first's still open. The
+/// second row is added a second after the first. Each row counts the times it was told its own closed.
 private struct SheetRows: View {
+    @State private var loaded = false
+
     var body: some View {
-        VStack { Row(name: "First", opens: true); Row(name: "Second", opens: false) }
+        VStack { Row(name: "First", opens: true); if loaded { Row(name: "Second", opens: false) } }
+            .task { try? await Task.sleep(for: .seconds(1)); loaded = true }
     }
 
     private struct Row: View {

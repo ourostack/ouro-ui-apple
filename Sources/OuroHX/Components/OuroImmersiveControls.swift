@@ -175,7 +175,8 @@ enum OuroOcclusions {
                 && region.minY > size.height / 2 && region.maxY >= size.height
             guard downASide || alongTheFoot else { return region }
             let left = min(0, region.minX)
-            return CGRect(x: left, y: screenTop, width: max(size.width, region.maxX) - left, height: min(region.width, region.height))
+            // The strip down a side starts at the screen's top, which in a window can be above the window's own.
+            return CGRect(x: left, y: downASide ? region.minY : screenTop, width: max(size.width, region.maxX) - left, height: min(region.width, region.height))
         }
     }
 }

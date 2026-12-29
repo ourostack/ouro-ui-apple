@@ -36,6 +36,9 @@ import Testing
         for strip in [left, CGRect(x: 656, y: 0, width: 32, height: 1032)] {
             #expect(OuroOcclusions.corrected([strip], size: half, iPad: true) == [CGRect(x: 0, y: 0, width: 688, height: 32)])
         }
+        // A window 200 points down the screen: the bar is above it, and nothing in it has to move.
+        let above = OuroOcclusions.corrected([CGRect(x: 0, y: -200, width: 32, height: 1032)], size: CGSize(width: 700, height: 600), iPad: true)
+        #expect(above == [CGRect(x: 0, y: -200, width: 700, height: 32)])
         let upright = CGSize(width: 1032, height: 1376)
         let portraitBand = CGRect(x: 0, y: 0, width: 1032, height: 32)
         #expect(OuroOcclusions.corrected([portraitBand], size: upright, iPad: true) == [portraitBand])

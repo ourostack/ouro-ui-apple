@@ -33,6 +33,9 @@ final class FeelIPadTests: XCTestCase {
                 }
                 let result = feel.record(feel.clearOfChrome(), name: "status-button-\(side.rawValue)-\(bug ? "bug" : "fixed")")
                 XCTAssertEqual(result.passed, !bug, result.text)
+                let named = feel.uncovered(by: ["status-button.close"])
+                XCTAssertEqual(named.passed, !bug, named.text)
+                XCTAssertFalse(named.text.contains("status bar was hidden"), named.text)
                 if bug {
                     XCTAssertTrue(result.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status area") },
                                   result.text)

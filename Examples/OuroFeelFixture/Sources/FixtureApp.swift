@@ -92,6 +92,8 @@ struct StatusButtonPage: View {
                     .accessibilityIdentifier("status-button.close")
                     .offset(y: bug ? -proxy.safeAreaInsets.top : 0)
                 Spacer()
+                Text("Words on the page")
+                Spacer()
             }
         }
     }

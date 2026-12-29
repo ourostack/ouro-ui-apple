@@ -1,9 +1,12 @@
 name: Start CI when a cloud pull request is ready
 
-# Read trusted code only. Marking a same-repository PR ready is the human's
-# authorization to run its branch's CI; the script checks that person's access.
+# Marking a same-repository PR ready is the human's authorization to run its
+# branch's CI; the script, always main's own copy, checks that person's access.
+# `pull_request`, because GitHub refuses `pull_request_target` in a public
+# repository by default: every run ended in startup_failure (#746). A fork's
+# token stays read-only under it, and a PR that conflicts with main starts no run.
 on:
-  pull_request_target:
+  pull_request:
     types: [ready_for_review]
 
 permissions: {}

@@ -335,7 +335,7 @@ public struct OuroProgress: View {
                             .frame(width: geo.size.width * fraction)
                             .animation(OuroMotion.animation(.base, reduceMotion: reduceMotion), value: fraction)
                     } else if reduceMotion {
-                        Capsule(style: .continuous).fill(Color(palette.fill(tone, style: style))).opacity(0.35)
+                        Capsule(style: .continuous).fill(Color(palette.fill(tone, style: style))).modifier(ReducedMotionPulse())
                     } else {
                         Capsule(style: .continuous).fill(Color(palette.fill(tone, style: style)))
                             .frame(width: geo.size.width * 0.35)
@@ -355,5 +355,20 @@ public struct OuroProgress: View {
             phase = 0
             withAnimation(.linear(duration: 1.4).repeatForever(autoreverses: false)) { phase = 1 }
         }
+    }
+}
+
+/// Says something is still under way when nothing may move: under Reduce Motion its content fades to 40% and back every
+/// 1.6 seconds, web's `ouro-pulse`. It starts at full strength. Otherwise it leaves its content alone.
+struct ReducedMotionPulse: ViewModifier {
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .animation(reduceMotion ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : nil) {
+                $0.opacity(shown && reduceMotion ? 0.4 : 1)
+            }
+            .onAppear { shown = true }
     }
 }

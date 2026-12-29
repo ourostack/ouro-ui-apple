@@ -274,6 +274,18 @@ public final class Ideas {
         if landing?.spot == spot { landing = nil }
     }
 
+    /// The person has met the newest thing in the app. Its line stays until they leave it, and never comes back.
+    func met(_ new: IdeasNew) async {
+        // Lost, it only shows the line once more.
+        try? await store.saw([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
+    }
+
+    func left(_ new: IdeasNew) {
+        guard page?.new == new else { return }
+        page?.new = nil
+        changes += 1
+    }
+
     /// The person has seen these, so the row stops lighting up for them.
     public func saw(_ ids: [String]) async {
         let fresh = unseen.filter { ids.contains($0.id) }

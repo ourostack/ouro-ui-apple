@@ -20,10 +20,14 @@ extension OuroFeel {
 
     func statusLooks(scrolling list: String?, swipes: Int) -> [FeelStatusLook] {
         // Not the signal bars: iOS draws those faint with no signal, which a simulator never has.
-        let window = windowFrame, parts = clockArea(window: window).parts.filter { !$0.name.isEmpty && $0.name != "Cellular" }
+        let window = windowFrame, area = clockArea(window: window)
+        let parts = area.parts.filter { !$0.name.isEmpty && $0.name != "Cellular" }
+        // iOS draws the iPhone Duo's battery as a ring around the Wi-Fi symbol, and names only the symbol.
+        let hasBattery = parts.contains { $0.name.localizedCaseInsensitiveContains("battery") }
+        let ring = hasBattery ? nil : parts.first { $0.name.hasSuffix(".combined") }.map(\.frame)
         let read = readList(list)
         guard !parts.isEmpty, list == nil || read != nil else { return [] }
-        let watch = StatusWatch(feel: self, parts: parts, window: window)
+        let watch = StatusWatch(feel: self, parts: parts, ring: ring, window: window)
         watch.look(moving: false)
         guard let read else { return watch.looks }
         let page = app.windows.firstMatch, top = page.frame.origin
@@ -43,11 +47,11 @@ extension OuroFeel {
     /// Takes pictures of the clock and battery, also while XCUITest is busy with a gesture: it turns the main run loop as
     /// it waits, so a timer there still fires.
     @MainActor private final class StatusWatch {
-        let feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect, frame: CGRect, start = Date()
+        let feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect, frame: CGRect, start = Date()
         var looks: [FeelStatusLook] = [], looking = false
 
-        init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], window: CGRect) {
-            (self.feel, self.parts, self.window, frame) = (feel, parts, window, feel.appFrame() ?? .zero)
+        init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect) {
+            (self.feel, self.parts, self.ring, self.window, frame) = (feel, parts, ring, window, feel.appFrame() ?? .zero)
         }
 
         func look(moving: Bool) {
@@ -60,6 +64,12 @@ extension OuroFeel {
             for part in parts {
                 let rgba = OuroFeel.rgba(in: part.frame, of: picture, window: window)
                 if let seen = FeelStatusLook(t: t, part: "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }
+            }
+            if let ring {
+                let reach = FeelStatusLook.ringReach
+                let square = CGRect(x: ring.midX, y: ring.midY, width: 0, height: 0).insetBy(dx: -reach, dy: -reach)
+                let (rgba, width) = OuroFeel.pixels(in: square, of: picture, window: window)
+                if let seen = FeelStatusLook(t: t, part: "battery", rgba: FeelStatusLook.ring(in: rgba, width: width), moving: moving) { looks.append(seen) }
             }
         }
 
@@ -77,10 +87,15 @@ extension OuroFeel {
 
     /// The pixels of `frame` in a picture of the app, as red, green, blue and alpha bytes, at the picture's own size.
     nonisolated static func rgba(in frame: CGRect, of picture: CGImage, window: CGRect) -> [UInt8] {
-        guard window.width > 0 else { return [] }
+        pixels(in: frame, of: picture, window: window).rgba
+    }
+
+    /// The same, with how many pixels wide it is.
+    nonisolated static func pixels(in frame: CGRect, of picture: CGImage, window: CGRect) -> (rgba: [UInt8], width: Int) {
+        guard window.width > 0 else { return ([], 0) }
         let scale = CGFloat(picture.width) / window.width
         let area = CGRect(x: (frame.minX - window.minX) * scale, y: (frame.minY - window.minY) * scale, width: frame.width * scale, height: frame.height * scale).integral
-        guard let crop = picture.cropping(to: area) else { return [] }
+        guard let crop = picture.cropping(to: area) else { return ([], 0) }
         var pixels = [UInt8](repeating: 0, count: crop.width * crop.height * 4)
         let read = pixels.withUnsafeMutableBytes { buffer -> Bool in
             guard let context = CGContext(data: buffer.baseAddress, width: crop.width, height: crop.height, bitsPerComponent: 8, bytesPerRow: crop.width * 4,
@@ -88,7 +103,7 @@ extension OuroFeel {
             context.draw(crop, in: CGRect(x: 0, y: 0, width: crop.width, height: crop.height))
             return true
         }
-        return read ? pixels : []
+        return read ? (pixels, crop.width) : ([], 0)
     }
 }
 #endif

@@ -161,6 +161,8 @@ jobs:
           test "$status" -eq 3
       - name: A Mac suite is skipped only when exactly what it reads has passed
         run: python3 -I scripts/ci-proof.py selftest
+      - name: A ready cloud pull request starts branch CI once, only for tested inputs
+        run: python3 -I scripts/test-copilot-branch-ci.py
       - name: Shards find their build, including after "re-run failed jobs"
         run: sh scripts/test-ci-wait-for-build.sh
       - name: The release gate reads main's macOS proof

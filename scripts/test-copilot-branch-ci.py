@@ -187,7 +187,9 @@ class BranchCITests(unittest.TestCase):
 
     def test_workflow_never_checks_out_pr_code_or_runs_on_push(self):
         text = (ROOT / ".github/workflows/copilot-branch-ci.yml").read_text()
-        self.assertIn("pull_request_target:\n    types: [ready_for_review]", text)
+        self.assertIn("  pull_request:\n    types: [ready_for_review]", text)
+        # GitHub refuses this trigger in a public repository by default (#746).
+        self.assertNotIn("  pull_request_target:", text)
         self.assertNotIn("synchronize", text)
         self.assertNotIn("  push:", text)
         self.assertIn("ref: ${{ github.event.repository.default_branch }}", text)

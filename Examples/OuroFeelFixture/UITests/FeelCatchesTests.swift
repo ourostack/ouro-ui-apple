@@ -116,8 +116,11 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("interruption", bug: false)
         feel.expect(feel.keepsMoving("interruption.panel", whenPressing: "Panel") { app.buttons["Panel"].tap() })
-        // Nothing to press is never a pass.
-        XCTAssertFalse(feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }.passed)
+        // Nothing to press is never a pass, and says so.
+        let unpressed = feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }
+        XCTAssertTrue(!unpressed.passed && unpressed.text.contains("was never interrupted while it moved"), unpressed.text)
+        // On its way out there's nothing to press, so it's the way back that is followed and pressed.
+        feel.expect(feel.keepsMoving("interruption.drawer", whenPressing: "Shut") { for _ in 0..<2 { app.buttons["Drawer"].tap() } })
     }
 
     /// A push filmed in the app, frame by frame: the fixed build's page slides in and settles; the bug build's page
@@ -1001,6 +1004,7 @@ final class FeelCatchesTests: XCTestCase {
     /// another build still fails the test above.
     func testAnAppThatQuitsAsYouTypeIsCaught() {
         let reported = expectation(description: "XCTest reported the crash")
+        reported.expectedFulfillmentCount = 2
         reported.assertForOverFulfill = false
         let crash = XCTExpectedFailure.Options()
         crash.isStrict = false
@@ -1011,13 +1015,27 @@ final class FeelCatchesTests: XCTestCase {
         }
         XCTExpectFailure("the app quits on purpose", options: crash)
         typingLoses("app", "made the app quit")
+        // An app that quits on the first text it's given has no keys either, and that is never put down to iOS (#797).
+        typingLoses("appAsTyped", "made the app quit", appHasKeys: { false })
         // No report at all is fine: the check has already said that the app quit.
         _ = XCTWaiter().wait(for: [reported], timeout: 60)
     }
 
-    private func typingLoses(_ loses: String, _ said: String) {
+    /// A first text that never shows is put down to iOS only when iOS had the keys (#797). On a Duo that earns another go.
+    func testAFirstTextThatNeverShowsSaysWhoHadTheKeys() {
+        for appHasKeys in [false, true] {
+            both("typing", ["-loses", "first"], builds: [true]) { app, feel in
+                let result = feel.typingSurvives(in: "typing.field", appHasKeys: { appHasKeys })
+                XCTAssertTrue(result.summary.contains("never showed what was typed"), result.text)
+                XCTAssertEqual(result.text.contains("iOS kept the keys"), !appHasKeys, result.text)
+                return (result, nil)
+            }
+        }
+    }
+
+    private func typingLoses(_ loses: String, _ said: String, appHasKeys: (() -> Bool?)? = nil) {
         both("typing", ["-loses", loses], builds: [true]) { app, feel in
-            let result = feel.typingSurvives(in: "typing.field")
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: appHasKeys)
             XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
             return (result, nil)
         }
@@ -1394,7 +1412,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
     func testNothingJumpsAndComesBack() {
-        for page in ["brief", "brief-springs"] {
+        for page in ["brief", "brief-springs", "brief-covers", "brief-covers-plain", "brief-covers-uikit"] {
             both(page) { app, feel in
                 let send = app.buttons["brief.send"]
                 XCTAssertTrue(send.waitForExistence(timeout: 30))
@@ -1402,6 +1420,18 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
                 return (result, nil)
             }
+        }
+        for page in ["brief-behind", "brief-behind-kept", "brief-behind-plain", "brief-behind-uikit", "brief-asks", "brief-asks-near"] {
+            let (app, feel) = launch(page, bug: true)
+            XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+            let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+            XCTAssertTrue(result.passed, "\(page): nobody sees anything jump:\n\(result.text)")
+        }
+        for page in ["brief-words", "brief-words-emptied", "brief-words-reused"] {
+            let (app, feel) = launch(page, bug: true)
+            XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+            let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+            XCTAssertTrue(!result.passed && result.detections.isEmpty, "\(page): the words it was opened for have gone:\n\(result.text)")
         }
     }
 

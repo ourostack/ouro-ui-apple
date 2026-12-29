@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.25.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.26.0")
 ```
 
 ```swift
@@ -641,7 +641,8 @@ keys put the caret mid-word. They do nothing on an iPhone Duo's simulator, so th
 that one put back at the end would not show. A field that hides or rewrites what is typed can't be checked.
 
 From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search quit the app. The fixture's `typing` page
-quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`).
+quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
+and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
 The gallery's Duo job runs it through real folds.
 
 ## The content is the canvas
@@ -1206,11 +1207,13 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 
 ### The clock stays readable
 
-Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
-a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
-readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
-be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down closes
-the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't check.
+Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while a
+finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
+readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture
+could be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down
+closes the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't
+check. On a shut iPhone Duo iOS draws the battery as a ring around the Wi-Fi symbol and gives it no name, so its top
+half is read by its place, as `battery`.
 
 ```swift
 feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another

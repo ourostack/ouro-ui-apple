@@ -185,6 +185,29 @@ public enum FeelClear {
         parts.map { CGRect(x: window.maxX - $0.maxY, y: window.minY + $0.minX, width: $0.height, height: $0.width) }
     }
 
+    /// An iPad's status bar and its parts, along the top of the window where they are drawn. SpringBoard gives them as if the
+    /// iPad were upright: a strip down one side of a 1032 x 1376 pt screen while the window is 1376 x 1032, or along the foot
+    /// with the iPad upside down (iOS 26.5, run 52444380807). Nil for any other bar, and for a phone's, which hides when turned.
+    public static func alongTheTop(_ bar: CGRect, parts: [CGRect], in window: CGRect) -> (bar: CGRect, parts: [CGRect])? {
+        guard min(window.width, window.height) >= 600 else { return nil }
+        let turn: (CGRect) -> CGRect
+        if window.width > window.height, abs(bar.height - window.width) <= tolerance, bar.width < window.height * 0.2 {
+            if abs(bar.minX) <= tolerance {
+                turn = { CGRect(x: window.maxX - $0.maxY, y: window.minY + $0.minX, width: $0.height, height: $0.width) }
+            } else if abs(bar.maxX - window.height) <= tolerance {
+                turn = { CGRect(x: window.minX + $0.minY, y: window.minY + window.height - $0.maxX, width: $0.height, height: $0.width) }
+            } else {
+                return nil
+            }
+        } else if window.height > window.width, abs(bar.width - window.width) <= tolerance, bar.height < window.height * 0.2,
+                  abs(bar.maxY - window.height) <= tolerance {
+            turn = { CGRect(x: window.maxX - $0.maxX, y: window.maxY - $0.maxY, width: $0.width, height: $0.height) }
+        } else {
+            return nil
+        }
+        return (turn(bar), parts.map(turn))
+    }
+
     /// Whether an item's frame only reaches under the clock's column, with nothing of the item drawn there: a list's row
     /// ends before the column, but its frame runs on to the screen's edge (Anyhoo on the iPhone Duo's cover, 2026-12-24).
     /// Everything around the clock's own parts must be one flat colour, ``room`` points to each side included, and the

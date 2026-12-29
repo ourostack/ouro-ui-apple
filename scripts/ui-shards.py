@@ -115,7 +115,7 @@ SUITES = {
     "feel": {
         "tests_dir": "Examples/OuroFeelFixture/UITests",
         "target": "OuroFeelFixtureUITests",
-        "skipped_classes": set(),
+        "skipped_classes": {"FeelIPadTests"},
         "audit": None,
         # The slower of two runs, 52056107560 and 52055938648 (one simulator, serial), for each test over 45 s.
         # testTheClockIsReadInAnAppThatNeverComesToRest is from run 52058198034.

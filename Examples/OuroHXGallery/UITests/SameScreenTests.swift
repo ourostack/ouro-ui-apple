@@ -11,8 +11,8 @@ import XCTest
 extension ComponentClaimTests {
     /// Runs core's list journey and reads the screen after each step: the reading is one core's `readingProblems`
     /// accepts, every node lies inside the journey's 390 × 600 screen, and the open screen reads as Apple's kit draws
-    /// it. Once web's reading (core's `journeys/list.web.json`, ourostack/ouro-ui#6204) is vendored beside the journey,
-    /// each difference from it that the journey's `platforms.apple` doesn't allow fails, in core's words. Then, by
+    /// it. Each difference from web's reading (core's `journeys/list.web.json`, vendored beside the journey) that the
+    /// journey's `platforms.apple` doesn't allow fails, in core's words. Then, by
     /// pointer, New recipe adds Untitled recipe at the end of the list, as the journey's add step says.
     ///
     /// On iOS, without Full Keyboard Access, Tab moves only between text inputs, and this screen has none: no button
@@ -66,20 +66,43 @@ extension ComponentClaimTests {
             "heading Recipes", "button New recipe", "heading This week", "group This week",
             "button Braised short ribs", "button Lemon orzo", "button Miso soup",
         ], "the open screen doesn't read as the gallery draws core's list journey")
+        // The journey's allowances let these nodes' boxes, values and focused states differ from web's, so what each must
+        // be on Apple is held here: New recipe beside the title, ending at the 16-point margin, and each row its
+        // description, the full width between the margins, at least 44 points tall, a divided row's 69 points under the last.
+        let near = OuroSameScreen.boxTolerance
         for step in steps.ids {
+            func find(_ role: String, _ name: String) throws -> OuroSameScreen.Node {
+                try XCTUnwrap(steps[step]?.first { $0.role == role && $0.name == name }, "\(step) has no \(role) \(name)")
+            }
+            let title = try find("heading", "Recipes").box, new = try find("button", "New recipe").box
+            XCTAssertGreaterThanOrEqual(new.height, 43.99, "New recipe's height at \(step)")
+            XCTAssertEqual(new.x + new.width, journey.screen.width - 16, accuracy: near, "New recipe's right edge at \(step)")
+            XCTAssertTrue(new.x >= title.x + title.width && new.y <= title.y && new.y + new.height >= title.y + title.height,
+                          "New recipe isn't beside the title at \(step): \(new), title \(title)")
+
+            XCTAssertEqual(steps[step]?.filter { $0.name == "This week" }.map(\.role), ["heading", "group"], "the list's label at \(step)")
+            let label = try find("heading", "This week").box
+            var top = try find("group", "This week").box.y
+            XCTAssertEqual(label.y, new.y + new.height + 24, accuracy: near, "the list's label's top at \(step)")
+            XCTAssertEqual(top, label.y + label.height + 8, accuracy: near, "the list's top at \(step)")
+            top += 12
             for (row, words) in [("Braised short ribs", "3 hours"), ("Lemon orzo", "25 minutes"), ("Miso soup", "15 minutes")] {
-                XCTAssertEqual(steps[step]?.first { $0.role == "button" && $0.name == row }?.value, words, "\(row)'s row doesn't read its description at \(step)")
+                let node = try find("button", row)
+                XCTAssertEqual(node.value, words, "\(row)'s row doesn't read its description at \(step)")
+                XCTAssertEqual((node.states ?? []).filter { $0 != "focused" }, [], "\(row)'s row at \(step)")
+                XCTAssertEqual(node.box.x, 16, accuracy: near, "\(row)'s left edge at \(step)")
+                XCTAssertEqual(node.box.width, journey.screen.width - 32, accuracy: near, "\(row)'s width at \(step)")
+                XCTAssertGreaterThanOrEqual(node.box.height, 43.99, "\(row)'s height at \(step)")
+                XCTAssertEqual(node.box.y, top, accuracy: near, "\(row)'s top at \(step)")
+                top = node.box.y + 69
             }
         }
 
-        if let web = try OuroSameScreen.webReadingFile(named: journey.name) {
-            XCTAssertEqual(OuroSameScreen.readingProblems(journey, web), [], "web's reading of the \(journey.name) journey, as vendored")
-            let problems = OuroSameScreen.sameScreenProblems(web: try OuroSameScreen.Reading(json: web), native: reading,
-                                                             allow: journey.platforms["apple"] ?? .none)
-            for problem in problems { XCTFail(problem) }
-        } else {
-            print("[ouro-hx] same screen: no web reading of the \(journey.name) journey is vendored (core's journeys/\(journey.name).web.json, ourostack/ouro-ui#6204), so Apple's reading is checked but not compared")
-        }
+        let web = try XCTUnwrap(OuroSameScreen.webReadingFile(named: journey.name), "\(journey.name).web.json is missing, so nothing was compared. Fix: vendor it from ouro-ui-core's standard/hx/journeys.")
+        XCTAssertEqual(OuroSameScreen.readingProblems(journey, web), [], "web's reading of the \(journey.name) journey, as vendored")
+        let problems = OuroSameScreen.sameScreenProblems(web: try OuroSameScreen.Reading(json: web), native: reading,
+                                                         allow: journey.platforms["apple"] ?? .none)
+        for problem in problems { XCTFail(problem) }
 
         // The add step, by pointer: New recipe adds Untitled recipe at the end of the list.
         let before = try reader.settled(app)

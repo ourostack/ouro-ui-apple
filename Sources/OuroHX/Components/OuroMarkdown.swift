@@ -255,7 +255,7 @@ private struct OuroMarkdownCode: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
-            .ouroKeyStop(copy)
+            .ouroKeyStop(.control, copy)
             .accessibilityLabel(Text(copied ? "Copied" : "Copy code"))
         }
         .foregroundStyle(Color(palette.codeLabel))

@@ -50,7 +50,7 @@ private struct IdeasRowBody: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .ouroKeyStop(press)
+        .ouroKeyStop(.control, press)
         .accessibilityValue(ideas.hasUnseen ? Text("New") : Text(verbatim: ""))
     }
 }

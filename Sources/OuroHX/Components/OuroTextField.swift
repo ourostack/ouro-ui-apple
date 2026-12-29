@@ -248,7 +248,7 @@ public struct OuroTextField: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .ouroKeyStop(clear)
+                .ouroKeyStop(.control, clear)
                 .accessibilityLabel(Text(OuroTextFieldMetrics.clearLabel))
             }
             if type == .password {

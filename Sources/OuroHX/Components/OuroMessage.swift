@@ -436,7 +436,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .ouroKeyStop(action)
+        .ouroKeyStop(.control, action)
     }
 
     private func column(_ palette: OuroMessagePalette, alignment: HorizontalAlignment, @ViewBuilder body: () -> some View) -> some View {

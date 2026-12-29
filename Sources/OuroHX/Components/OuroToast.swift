@@ -634,7 +634,7 @@ struct OuroToastView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
-            .ouroKeyStop(dismiss)
+            .ouroKeyStop(.control, dismiss)
             .accessibilityLabel(closeLabel)
             .modifier(Held(focus: $focus, part: .dismiss, on: tracksFocus))
             .padding(.trailing, -10)
@@ -714,7 +714,7 @@ struct OuroToastView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.ouroPress)
-        .ouroKeyStop(press)
+        .ouroKeyStop(.control, press)
     }
 }
 

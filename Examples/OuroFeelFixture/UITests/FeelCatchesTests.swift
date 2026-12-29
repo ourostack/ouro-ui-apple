@@ -945,22 +945,37 @@ final class FeelCatchesTests: XCTestCase {
     /// What you're typing survives a new shape: the bug builds quit, lose the words, lose the caret and put it back at the
     /// end (#694), and each is named; the fixed page keeps all three.
     func testWhatYoureTypingSurvivesANewShape() {
-        for (loses, said) in [("app", "made the app quit"), ("words", "lost the words"), ("caret", "lost the caret"), ("place", "moved the caret from")] {
-            func check() {
-                both("typing", ["-loses", loses], builds: [true]) { app, feel in
-                    let result = feel.typingSurvives(in: "typing.field")
-                    XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
-                    return (result, nil)
-                }
-            }
-            guard loses == "app" else { check(); continue }
-            // XCTest fails a test whose app crashed, beside what the check says.
-            let crash = XCTExpectedFailure.Options()
-            crash.isStrict = false
-            crash.issueMatcher = { $0.compactDescription.contains("crashed") }
-            XCTExpectFailure("the app quits on purpose", options: crash) { check() }
+        for (loses, said) in [("words", "lost the words"), ("caret", "lost the caret"), ("place", "moved the caret from")] {
+            typingLoses(loses, said)
         }
         both("typing", builds: [false]) { _, feel in (feel.typingSurvives(in: "typing.field"), nil) }
+    }
+
+    /// The same check on an app that quits. XCTest fails a test whose app crashed, beside what the check says, and its report
+    /// can come half a minute later (#761). So this crash has a test of its own, which waits for the report: a crash in
+    /// another build still fails the test above.
+    func testAnAppThatQuitsAsYouTypeIsCaught() {
+        let reported = expectation(description: "XCTest reported the crash")
+        reported.assertForOverFulfill = false
+        let crash = XCTExpectedFailure.Options()
+        crash.isStrict = false
+        crash.issueMatcher = { issue in
+            guard issue.compactDescription.contains("crashed") else { return false }
+            reported.fulfill()
+            return true
+        }
+        XCTExpectFailure("the app quits on purpose", options: crash)
+        typingLoses("app", "made the app quit")
+        // No report at all is fine: the check has already said that the app quit.
+        _ = XCTWaiter().wait(for: [reported], timeout: 60)
+    }
+
+    private func typingLoses(_ loses: String, _ said: String) {
+        both("typing", ["-loses", loses], builds: [true]) { app, feel in
+            let result = feel.typingSurvives(in: "typing.field")
+            XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
+            return (result, nil)
+        }
     }
 
     /// A jump lands on its own, on time: the bug's Contents jump waits for the next tap on the page; the fixed one lands.

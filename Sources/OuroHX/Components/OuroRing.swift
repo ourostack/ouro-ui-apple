@@ -257,7 +257,7 @@ public struct OuroRing<Value: Hashable>: View {
                 thing(option, isTop: isTop, palette)
                     .frame(minWidth: OuroRingMetrics.target, minHeight: OuroRingMetrics.target)
                     .overlay {
-                        if index == top, focused, usable { Capsule().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
+                        if index == top, focused, usable { Capsule(style: .continuous).strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
                     }
                     .contentShape(.rect)
                     // Each frame is already where the ring is, so no animation moves a thing as well. One inside it still plays.
@@ -284,8 +284,8 @@ public struct OuroRing<Value: Hashable>: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
                 .frame(minWidth: OuroRingMetrics.target, minHeight: OuroRingMetrics.target)
-                .background(Color(isTop ? palette.topFill : palette.markFill), in: .capsule)
-                .overlay { if !isTop { Capsule().strokeBorder(Color(palette.markEdge), lineWidth: 1) } }
+                .background(Color(isTop ? palette.topFill : palette.markFill), in: .capsule(style: .continuous))
+                .overlay { if !isTop { Capsule(style: .continuous).strokeBorder(Color(palette.markEdge), lineWidth: 1) } }
         }
     }
 

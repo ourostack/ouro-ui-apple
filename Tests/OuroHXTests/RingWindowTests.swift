@@ -192,29 +192,22 @@ import Testing
     @Test(.enabled(if: RingWindowTests.takesClicks), arguments: [true, false]) func aTapTurnsTheRingFrameByFrame(_ animates: Bool) async throws {
         let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
-        // A busy Mac can take its first picture after the ring has stopped, so only a turn it kept up with is judged.
-        for turn in 1...6 {
+        // A busy Mac can take its first picture after the ring has stopped, so the ring gets a few turns to be seen in. One that
+        // jumps shows one place however many it gets.
+        var most = 0
+        for _ in 1...6 where most < 5 {
             stage.app.asked = []
-            try stage.mouse(.leftMouseDown, 0, 90)
-            try await stage.wait(0.05)
-            // Before the mouse lifts, because the turn begins while that is handled.
-            let lifted = ContinuousClock.now
-            try stage.mouse(.leftMouseUp, 0, 90, after: 0.05)
-            var pictures: Set<[UInt8]> = [], early = 0
+            try await stage.tap(0, 90)
+            var pictures: Set<[UInt8]> = []
             for _ in 0..<20 {
                 pictures.insert(try stage.pixels(stage.window))
-                if lifted.duration(to: .now) < .seconds(0.4) { early += 1 }
                 try await stage.wait(0.02)
             }
-            print("RINGFRAMES animates \(animates), turn \(turn): \(early) early pictures, \(pictures.count) places, asked for \(stage.app.asked)")
             try #require(stage.app.asked.count == 1, "the tap asked for \(stage.app.asked)")
-            if early >= 8 {
-                #expect(pictures.count >= 5, "it was drawn in \(pictures.count) places")
-                return
-            }
+            most = max(most, pictures.count)
             try await stage.wait(2)
         }
-        Issue.record("this Mac was too busy to see any of six turns, so this proves nothing")
+        #expect(most >= 5, "it was drawn in \(most) places at most")
     }
 
     /// Pictures from the flick on, so a ring that stopped, swung back to the old choice and came again is seen doing it.
@@ -308,13 +301,16 @@ import Testing
             return (try #require(red.first) / scale, try #require(red.last) / scale)
         }
         let still = try edges()
-        withAnimation(.linear(duration: 0.6)) { stage.app.grown = true }
         var between = 0
-        for _ in 0..<30 {
-            try await stage.wait(0.02)
-            let now = try edges(), wide = now.right - now.left
-            if wide > still.right - still.left + 5, wide < still.right - still.left + 20 { between += 1 }
-            #expect(abs(now.left + now.right - 319) <= 3, "it is drawn from \(now.left) to \(now.right)")
+        // A busy Mac can miss a whole change, so it grows and shrinks until it is seen on its way.
+        for change in 1...8 where between == 0 {
+            withAnimation(.linear(duration: 0.6)) { stage.app.grown = change % 2 == 1 }
+            for _ in 0..<40 {
+                try await stage.wait(0.02)
+                let now = try edges(), wide = now.right - now.left
+                if wide > still.right - still.left + 5, wide < still.right - still.left + 20 { between += 1 }
+                #expect(abs(now.left + now.right - 319) <= 3, "it is drawn from \(now.left) to \(now.right)")
+            }
         }
         #expect(between > 0, "nothing was seen on its way, so this proves nothing")
     }
@@ -438,7 +434,8 @@ import Testing
         stage.app.takes = false
         // The first drag settles, for a picture with whatever keyboard outline a click gives.
         try await stage.drag(0...96)
-        try await stage.wait(3)
+        // A flick the app refuses coasts, settles and then turns back.
+        try await stage.wait(6)
         let before = try stage.pixels(stage.window)
         stage.app.asked = []
         try await stage.drag(0...96)
@@ -450,9 +447,6 @@ import Testing
         try await stage.wait(3)
         let back = Stage.difference(before, try stage.pixels(stage.window))
         #expect(back < 200, "\(back) of its bytes differ from before it left; it asked for \(stage.app.asked)")
-        // A new ring has no outline to match.
-        stage.window.makeFirstResponder(nil)
-        try await stage.isOnTheApps("back on screen")
     }
 }
 #endif

@@ -85,12 +85,9 @@ import Testing
         }
     }
 
-    /// macOS 26 gives a click to nothing in a window that isn't key, and macOS 27 to nothing in one that only says it is.
-    private final class KeyWindow: NSWindow {
-        override var canBecomeKey: Bool { true }
-        override var isKeyWindow: Bool { true }
-        override var isMainWindow: Bool { true }
-    }
+    /// macOS 26 gives no click to a view that can take the keyboard while its window isn't key, and this window never is. There
+    /// the Mac gallery's `RingKeyboardTests` click and drag for real.
+    nonisolated static var takesClicks: Bool { if #available(macOS 27, *) { true } else { false } }
 
     @MainActor private final class Stage {
         let app = App()
@@ -106,11 +103,7 @@ import Testing
 
         static func window(_ app: App) -> NSWindow {
             let size = CGRect(x: 0, y: 0, width: 320, height: 400)
-            let window = if #available(macOS 27, *) {
-                NSWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
-            } else {
-                KeyWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false) as NSWindow
-            }
+            let window = NSWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: Page(app: app))
             window.alphaValue = 0
@@ -192,7 +185,7 @@ import Testing
     }
 
     /// A ring that only jumped to its stop would show two pictures: where it was, and where it went.
-    @Test(arguments: [true, false]) func aTapTurnsTheRingFrameByFrame(_ animates: Bool) async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks), arguments: [true, false]) func aTapTurnsTheRingFrameByFrame(_ animates: Bool) async throws {
         let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
         try await stage.tap(0, 90)
@@ -205,7 +198,7 @@ import Testing
     }
 
     /// Pictures from the flick on, so a ring that stopped, swung back to the old choice and came again is seen doing it.
-    @Test func aFlickStaysWhereItStops() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func aFlickStaysWhereItStops() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
         try await stage.drag(0...96)
@@ -225,7 +218,7 @@ import Testing
         #expect(there[stopped...].allSatisfy { $0 }, "it left its stop again")
     }
 
-    @Test func aFlickDoesNotCoastUnderReduceMotion() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func aFlickDoesNotCoastUnderReduceMotion() async throws {
         let stage = try await Stage { $0.reduces = true }
         defer { stage.window.close() }
         try await stage.drag(0...96)
@@ -235,7 +228,7 @@ import Testing
         #expect(stage.app.asked == asked)
     }
 
-    @Test func aRingTurnedOffMidFlickStopsChoosing() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func aRingTurnedOffMidFlickStopsChoosing() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
         try await stage.drag(0...96)
@@ -247,7 +240,7 @@ import Testing
     }
 
     /// Half the size, from the bottom, puts the centre 70 points up and the thing on the right about 45 across.
-    @Test func aTapOnASmallerRingChoosesWhatIsUnderIt() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func aTapOnASmallerRingChoosesWhatIsUnderIt() async throws {
         let stage = try await Stage { $0.scale = 0.5 }
         defer { stage.window.close() }
         try await stage.tap(45, 70)
@@ -256,7 +249,7 @@ import Testing
     }
 
     /// The centre is 100 points up on this ring, and its things' centres 75 from it.
-    @Test func anAppsOwnMarksTurnAndChooseAsTheRingsDo() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func anAppsOwnMarksTurnAndChooseAsTheRingsDo() async throws {
         let stage = try await Stage { $0.drawsItsOwn = true }
         defer { stage.window.close() }
         // Red is at the top. Only the one at the top is wide enough to reach 20 points from its middle.
@@ -282,7 +275,7 @@ import Testing
         #expect(seen.contains { (80...220).contains($0) }, "it jumped: \(seen)")
     }
 
-    @Test func theRingGoesWhereTheAppSetsItAndBackWhenRefused() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func theRingGoesWhereTheAppSetsItAndBackWhenRefused() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
         stage.app.value = "Extra wide"
@@ -294,7 +287,7 @@ import Testing
     }
 
     /// 56 points from the centre is inside the empty middle and on the inner end of the mark on the right.
-    @Test func theInnerEndOfAWideMarkCanBePressed() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func theInnerEndOfAWideMarkCanBePressed() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
         try await stage.tap(56, 0)
@@ -305,7 +298,7 @@ import Testing
         #expect(stage.app.asked == ["Extra small"])
     }
 
-    @Test(arguments: [true, false]) func aTouchTheRingChangedUnderDoesNothingMore(_ turnsOff: Bool) async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks), arguments: [true, false]) func aTouchTheRingChangedUnderDoesNothingMore(_ turnsOff: Bool) async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
         try await stage.drag(0...24, lift: false)
@@ -395,7 +388,7 @@ import Testing
         #expect(between > 0, "nothing was seen on its way, so this proves nothing")
     }
 
-    @Test func aRingThatComesBackIsOnTheAppsChoice() async throws {
+    @Test(.enabled(if: RingWindowTests.takesClicks)) func aRingThatComesBackIsOnTheAppsChoice() async throws {
         let stage = try await Stage { $0.tab = 0 }
         defer { stage.window.close() }
         stage.app.takes = false

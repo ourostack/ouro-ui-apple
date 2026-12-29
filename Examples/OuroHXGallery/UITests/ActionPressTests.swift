@@ -11,7 +11,7 @@ import XCTest
 /// XCUITest has no accessibility activate, so for that press the test asks the gallery to make the call VoiceOver makes
 /// on the button's element in its accessibility tree: `accessibilityActivate()` on iOS, AXPress on macOS
 /// (`ActionsRecord`, asked by a Darwin notification). The iOS gallery's UI tests run it, and so does the Mac gallery's
-/// (`.github/workflows/gallery-mac-presses.yml`), which also turns on keyboard navigation for the Space press.
+/// (`.github/workflows/gallery-mac-presses.yml`), with keyboard navigation on and off.
 @MainActor
 final class ActionPressTests: XCTestCase {
     /// What every press calls: the action, the input as the handler got it, and the person's door.
@@ -65,13 +65,9 @@ final class ActionPressTests: XCTestCase {
     }
 
     #if os(macOS)
-    /// A person who works the Mac from the keyboard tabs to the button and presses Space (keyboard navigation, in System
-    /// Settings' Keyboard pane). That press is the keyboard too, and makes the same call. Keyboard navigation is a
-    /// setting of the whole Mac, so this runs only where the Mac lane turned it on and says so (`OURO_KEYBOARD_NAVIGATION`).
+    /// A person who works the Mac from the keyboard tabs to the button and presses Space, whatever the Mac's keyboard
+    /// navigation setting is (#305). That press is the keyboard too, and makes the same call.
     func testSpaceOnTheFocusedButtonIsTheKeyboard() throws {
-        guard ProcessInfo.processInfo.environment["OURO_KEYBOARD_NAVIGATION"] == "1" else {
-            throw XCTSkip("Keyboard navigation is off: the Mac lane turns it on and sets OURO_KEYBOARD_NAVIGATION=1")
-        }
         let (app, button) = try launch()
         defer { app.terminate() }
         // Tab to it: past the gallery's theme and page menus.

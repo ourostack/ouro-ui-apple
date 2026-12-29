@@ -3,16 +3,10 @@ import XCTest
 
 /// Pressing "Jump to latest" removes it, and so does scrolling to the end, so someone working from the keyboard goes on from
 /// the newest message (core's `message-list.spec.json`, #585): Tab reaches what follows the conversation, not the top of the
-/// window. It needs keyboard navigation, a setting of the whole Mac, so it runs only where
-/// `.github/workflows/gallery-mac-presses.yml` turned it on.
+/// window. `.github/workflows/gallery-mac-presses.yml` runs it with the Mac's keyboard navigation on and off.
 @MainActor
 final class JumpFocusTests: XCTestCase {
-    override func setUp() async throws {
-        continueAfterFailure = false
-        guard ProcessInfo.processInfo.environment["OURO_KEYBOARD_NAVIGATION"] == "1" else {
-            throw XCTSkip("Keyboard navigation is off: the Mac lane turns it on and sets OURO_KEYBOARD_NAVIGATION=1")
-        }
-    }
+    override func setUp() { continueAfterFailure = false }
 
     func testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation() {
         let app = launch()

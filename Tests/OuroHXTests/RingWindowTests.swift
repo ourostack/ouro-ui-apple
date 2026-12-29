@@ -75,7 +75,7 @@ import Testing
         }
     }
 
-    /// macOS 26 gives a click to nothing in a window that isn't key.
+    /// macOS 26 gives a click to nothing in a window that isn't key, and macOS 27 to nothing in one that only says it is.
     private final class KeyWindow: NSWindow {
         override var canBecomeKey: Bool { true }
         override var isKeyWindow: Bool { true }
@@ -95,7 +95,12 @@ import Testing
         }
 
         static func window(_ app: App) -> NSWindow {
-            let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+            let size = CGRect(x: 0, y: 0, width: 320, height: 400)
+            let window = if #available(macOS 27, *) {
+                NSWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false)
+            } else {
+                KeyWindow(contentRect: size, styleMask: [.borderless], backing: .buffered, defer: false) as NSWindow
+            }
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: Page(app: app))
             window.alphaValue = 0

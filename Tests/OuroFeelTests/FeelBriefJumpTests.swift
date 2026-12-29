@@ -101,7 +101,7 @@ import Testing
     }
 
     /// Card "newest" at these frames from 0.3 s, one a sixtieth, at home before and after.
-    private func alone(_ out: [CGRect], home: CGRect = CGRect(x: 20, y: 500, width: 340, height: 80), covered: Bool = false, stall: Double = 0) -> FeelResult {
+    private func alone(_ out: [CGRect], home: CGRect = CGRect(x: 20, y: 500, width: 340, height: 80), covered: Bool = false, stall: Double = 0, rate: Double = 60) -> FeelResult {
         func card(_ frame: CGRect, hidden: Bool = false) -> [FeelSeen] {
             var card = FeelSeen(key: "newest", label: "Felix", frame: frame)
             if hidden { card.hidden = true }
@@ -109,7 +109,7 @@ import Testing
         }
         let places = Array(repeating: home, count: 18) + out + Array(repeating: home, count: 30)
         return FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800), frames: places.enumerated().map { i, frame in
-            FeelFrame(t: Double(i) / 60 + (i >= 18 ? stall : 0), seen: card(frame, hidden: covered && i >= 18 + out.count))
+            FeelFrame(t: Double(i) / rate + (i >= 18 ? stall : 0), seen: card(frame, hidden: covered && i >= 18 + out.count))
         }).nothingJumpsAndComesBack()
     }
 
@@ -133,6 +133,28 @@ import Testing
         #expect(!alone(rest).detections.isEmpty)
     }
 
+    /// A slow machine draws a glide in a few big steps.
+    @Test(arguments: [60.0, 30, 20], [0.2, 0.3]) func aQuickGlidePassesHoweverFewFramesItGets(rate: Double, time: Double) {
+        let home = CGRect(x: 20, y: 500, width: 340, height: 80), steps = Int((time * rate).rounded())
+        for by in [60.0, 120, 300, -60, -120, -300] {
+            let away = home.offsetBy(dx: 0, dy: by), rest = Array(repeating: away, count: Int(rate / 2))
+            for ease in [{ $0 }, { 1 - (1 - $0) * (1 - $0) }] as [(Double) -> Double] {
+                let there = (1...steps).map { home.offsetBy(dx: 0, dy: by * ease(Double($0) / Double(steps))) }
+                let back = (1...steps).map { home.offsetBy(dx: 0, dy: by * (1 - ease(Double($0) / Double(steps)))) }
+                #expect(alone(there + rest + back, rate: rate).passed, "\(by)")
+                let stretched = there.map { $0.union(away) } + rest + back.map { $0.union(home) }
+                #expect(alone(stretched, rate: rate).passed, "stretched \(by): \(alone(stretched, rate: rate).text)")
+            }
+            #expect(!alone(rest, rate: rate).detections.isEmpty, "\(by)")
+        }
+    }
+
+    @Test(arguments: [1.0, -1]) func aCardPutAwayThatDriftsOnFails(way: Double) {
+        let home = CGRect(x: 20, y: 500, width: 340, height: 80)
+        let out = [52.0, 56] + (1...18).map { 56 * (1 - Double($0) / 18) }
+        #expect(!alone(out.map { home.offsetBy(dx: 0, dy: way * $0) }).detections.isEmpty)
+    }
+
     @Test func aThingThatOnlyGrowsOrScalesPasses() {
         func held(_ frame: CGRect, from home: CGRect) -> FeelResult { alone(Array(repeating: frame, count: 18), home: home) }
         let box = CGRect(x: 20, y: 700, width: 340, height: 44)
@@ -146,7 +168,7 @@ import Testing
     /// Nobody can tell a quick glide from a jump that the app didn't draw.
     @Test func aCardThatIsElsewhereAfterALongFrameCouldNotBeChecked() {
         let away = CGRect(x: 20, y: 540, width: 340, height: 80)
-        for (frames, stall) in [(30, 0.3), (30, 0.4), (2, 0.15)] {
+        for (frames, stall) in [(30, 0.15), (30, 0.2), (30, 0.3), (2, 0.15)] {
             let result = alone(Array(repeating: away, count: frames), stall: stall)
             #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
         }

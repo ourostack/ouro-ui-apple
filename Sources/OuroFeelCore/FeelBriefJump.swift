@@ -67,31 +67,32 @@ extension FeelFilm {
             guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
             return (most[0].by, Self.names(most.map(\.seen)))
         }
-        /// One thing put somewhere else from one frame to the next: it went straight as far as it goes, or stayed there. A glide
-        /// is on its way first. When the app drew nothing meanwhile, a quick glide looks the same.
+        /// One thing put somewhere else from one frame to the next. A glide seen on its way goes on by much the same again.
+        /// When the app drew nothing meanwhile, a quick glide looks the same as a jump.
         func alone() -> FeelFinding? {
             var unsure: FeelFinding?
             for (key, seen) in first.sorted(by: { $0.key < $1.key }) where !twice.contains(key) && !ignoring.contains(key) {
                 guard let start = seen.first, !ignoring.contains(start.label), let end = last[key]?.first?.frame,
                       case let rest = start.frame, abs(end.minY - rest.minY) <= 1, abs(end.minX - rest.minX) <= 1 else { continue }
                 let places = looks.map { look in look[key]?.first.flatMap { $0.hidden == true ? nil : $0.frame } }
-                let off = places.map { $0.map { Double($0.minY - rest.minY) } }
                 for i in places.indices.dropFirst() {
-                    guard let before = places[i - 1], Self.distance(before, rest) < limit, let now = places[i], let by = off[i] else { continue }
+                    guard let before = places[i - 1], Self.distance(before, rest) < limit, let now = places[i] else { continue }
                     // Both edges the same way, no wider: what grows keeps an edge or its middle, and what's on a card that scales
                     // scales with it. Its height can change, as what's in it does.
-                    let bottom = Double(now.maxY - rest.maxY)
-                    guard by * bottom > 0, min(abs(by), abs(bottom)) >= 20, abs(now.width - rest.width) <= 0.5 else { continue }
-                    let held = off[i...].prefix { abs(($0 ?? by + 2) - by) <= 1 }
-                    let stayed = held.count >= 3 && frames[held.endIndex - 1].t - frames[i].t >= 0.1
-                    guard stayed || off[i...].prefix(while: { abs($0 ?? 0) >= limit }).allSatisfy({ abs($0 ?? 0) <= abs(by) + 1 }) else { continue }
+                    let top = Double(now.minY - rest.minY), bottom = Double(now.maxY - rest.maxY)
+                    let by = abs(top) < abs(bottom) ? top : bottom
+                    guard top * bottom > 0, abs(by) >= 20, abs(now.width - rest.width) <= 0.5 else { continue }
+                    // SwiftUI's frame reaches to where a thing is going, so one edge can be there already: the other still moves.
+                    let onward = places.indices.dropFirst(i + 1).prefix { $0 == i + 1 || frames[$0].t - frames[i].t <= 0.1 }.compactMap { places[$0] }
+                        .map { Double(max(($0.minY - now.minY) * (by > 0 ? 1 : -1), ($0.maxY - now.maxY) * (by > 0 ? 1 : -1))) }.max() ?? 0
+                    guard onward < abs(by) / 4 else { continue }
                     let name = start.label.isEmpty ? key : start.label, gap = frames[i].t - frames[i - 1].t
-                    if gap > (stayed ? 0.25 : 0.1) {
+                    if gap > 0.1 {
                         unsure = unsure ?? .couldNotCheck("\"\(name)\" was \(FeelResult.number(round3(abs(by)))) pt away after the app drew nothing for "
                             + "\(FeelResult.number(round3(gap))) s, long enough to have glided there; rerun on a less busy machine")
                         continue
                     }
-                    let back = off[i...].firstIndex { abs($0 ?? 0) < limit } ?? off.count - 1
+                    let back = places[i...].firstIndex { $0.map { Self.distance($0, rest) < limit } ?? true } ?? places.count - 1
                     return FeelFinding(what: jumped([name], by: by, from: i, to: back))
                 }
             }

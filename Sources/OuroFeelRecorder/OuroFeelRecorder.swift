@@ -175,7 +175,8 @@ final class Recorder: NSObject {
         }
         let copies = Dictionary(grouping: seen, by: \.key)
         let out = (first ?? [:]).filter { key, one in
-            copies[key].map { $0.count == 1 && FeelFilm.distance($0[0].frame, one.seen.frame) > 1 } ?? true
+            // A thing and its own words are listed twice, one inside the other.
+            copies[key].map { its in its.allSatisfy { $0.frame.intersects(its[0].frame) } && FeelFilm.distance(its[0].frame, one.seen.frame) > 1 } ?? true
         }.sorted { $0.key < $1.key }.compactMap { key, one -> (key: String, was: Drawn, layer: CALayer, window: UIWindow, now: CGRect)? in
             guard let layer = one.layer, let window = one.window, let now = Interruption.drawn(layer, in: window),
                   let opacity = opacity(of: layer), opacity >= 0.02 else { return nil }
@@ -183,25 +184,33 @@ final class Recorder: NSObject {
         }
         guard !out.isEmpty else { return seen }
         let layers = drawnLayers()
-        let new = seen.filter { first?[$0.key] == nil }.compactMap { one in own(one.frame, in: layers).map { (layer: $0.layer, midY: one.frame.midY) } }
+        let owned = seen.compactMap { one in own(one.frame, in: layers).map { (key: one.key, layer: $0.layer, midY: one.frame.midY) } }
         var result = seen
         for (key, was, layer, window, now) in out {
             let home = was.seen.frame
             var here = FeelSeen(key: key, label: was.seen.label, frame: CGRect(x: home.minX + now.minX - was.place.minX, y: home.minY + now.minY - was.place.minY,
                                                                               width: home.width + now.width - was.place.width, height: home.height + now.height - was.place.height))
-            let index = result.firstIndex { $0.key == key }
-            if let index {
-                // Its accessibility frame reaches from where it's drawn to where it's going. One that is clear of it, drawn by what
-                // wasn't there, is another control with its name.
-                let other = !result[index].frame.intersects(here.frame) && own(result[index].frame, in: layers).map { !shownFirst.contains($0.layer) } == true
-                if !other { here = result[index] }
-            } else if new.contains(where: { $0.layer === layer && abs($0.midY - here.frame.midY) <= 8 }) {
-                continue
-            }
             here.hidden = isHidden(layer, at: now, in: window, over: was.over, layers)
-            if let index { result[index] = here } else { result.append(here) }
+            let same = result.indices.filter { result[$0].key == key }
+            if let one = same.first.map({ result[$0].frame }) {
+                // What wasn't there draws it, while its own layer is where it was or clear of it: another control with its name.
+                // Its accessibility frame reaches from where it's drawn to where it's going.
+                let new = own(one, in: layers).map { !shownFirst.contains($0.layer) } == true
+                if new, FeelFilm.distance(here.frame, home) <= 1 || !one.intersects(here.frame) {
+                    result.removeAll { $0.key == key }
+                    result.append(here)
+                } else {
+                    for index in same { result[index].hidden = here.hidden }
+                }
+            } else if !isEmptied(layer), !owned.contains(where: { $0.layer === layer && first?[$0.key]?.layer !== layer && abs($0.midY - here.frame.midY) <= 8 }) {
+                result.append(here)
+            }
         }
         return result
+    }
+
+    private func isEmptied(_ layer: CALayer) -> Bool {
+        (layer.delegate as? UILabel).map { ($0.text ?? "").isEmpty } ?? false
     }
 
     /// Whether something opaque that wasn't over it at the start is in front of all of it, or it is off the screen.

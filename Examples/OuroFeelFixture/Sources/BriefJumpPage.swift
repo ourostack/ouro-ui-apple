@@ -73,6 +73,8 @@ private struct Curtain: UIViewRepresentable {
 
 /// A tap that asks first: for a second, a page over this one has a button of its own by the same name as one here. Nothing here moves.
 struct BriefAskPage: View {
+    /// The question's button is partly over the page's one.
+    var near = false
     @State private var asking = false
     var body: some View {
         VStack(spacing: 24) {
@@ -85,7 +87,7 @@ struct BriefAskPage: View {
                 }
             }
             .accessibilityIdentifier("brief.send")
-            Button("To all") {}
+            Button("To all") {}.frame(height: near ? 80 : nil)
             Button("Edit the words") {}
             Spacer()
         }
@@ -93,11 +95,11 @@ struct BriefAskPage: View {
         .overlay {
             if asking {
                 VStack {
-                    Spacer()
                     Text("Who gets it?")
-                    Button("To all") {}
+                    Button("To all") {}.frame(height: near ? 80 : nil)
                 }
-                .padding(60)
+                .frame(maxHeight: .infinity, alignment: near ? .top : .bottom)
+                .padding(near ? 130 : 60)
                 .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)
             }
         }
@@ -106,11 +108,13 @@ struct BriefAskPage: View {
 
 /// A tap that puts the next page's words in the labels that are already there.
 struct BriefWordsPage: View {
+    /// What the labels say after the tap.
+    var after = ["Dropped", "Your pals know", "See it", "Done"]
     @State private var sent = false
     var body: some View {
         VStack(spacing: 24) {
             Button("Send") { sent = true }.accessibilityIdentifier("brief.send")
-            Labels(words: sent ? ["Dropped", "Your pals know", "See it", "Done"] : ["Pick one", "To all", "Edit the words", "Add a note"]).fixedSize()
+            Labels(words: sent ? after : ["Pick one", "To all", "Edit the words", "Add a note"]).fixedSize()
             Spacer()
         }
         .padding()
@@ -122,6 +126,11 @@ struct BriefWordsPage: View {
             let stack = UIStackView(arrangedSubviews: words.map { _ in UILabel() })
             stack.axis = .vertical
             stack.spacing = 24
+            // Kept when a label is emptied.
+            for view in stack.arrangedSubviews {
+                view.heightAnchor.constraint(equalToConstant: 24).isActive = true
+                view.widthAnchor.constraint(equalToConstant: 200).isActive = true
+            }
             return stack
         }
         func updateUIView(_ stack: UIStackView, context: Context) {

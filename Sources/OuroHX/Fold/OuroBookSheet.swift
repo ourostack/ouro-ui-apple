@@ -166,19 +166,15 @@ import os
         return takeDismissal()
     }
 
-    /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. Holds this one
-    /// back until `last` has gone, if it is still on its way up or down, or if its layout stays after this update, as one
-    /// that fades out does. One at rest whose layout goes at once needs no wait: iOS takes it away with its layout, then
-    /// shows this one.
+    /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. While that one is up
+    /// this one waits, and asks iOS for nothing: iOS refuses a second sheet, then may show it once the first has gone, by
+    /// when it may have been closed here, and nothing takes it away (#741).
     func opens(after last: OuroBookSheetItem?) {
         self.last = last
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
         if let last {
             Task { @MainActor in
                 if last.isPresented() || !isPresented() { inherit() } else { self.last = nil }
-                #if os(iOS)
-                if !last.gone, last.up { last.holdNextBack() }
-                #endif
             }
         }
         isOpen = true
@@ -192,7 +188,7 @@ import os
         system?.show()
         guard let last else { return }
         // A layout that came and went while waiting never showed its own.
-        let moving = last.waits ? last.ahead : last.system?.isMoving == true ? last : nil
+        let moving = last.waits ? last.ahead : last.up ? last : nil
         // The layout that came back is this one, with its sheet still up: nothing to wait for.
         ahead = moving === self ? nil : moving
         #endif
@@ -388,7 +384,6 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         }
 
         fileprivate var isLeaving: Bool { sheet.isBeingDismissed }
-        fileprivate var isMoving: Bool { sheet.isBeingPresented || isLeaving }
 
         fileprivate func show() { sheet.presentationController?.containerView?.isHidden = false }
 

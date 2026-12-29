@@ -130,6 +130,7 @@ final class KeptPlaceTests: XCTestCase {
         for kind in ["ours", "own"] {
             let app = handover(kind, swapAfter: "2", ["-swapAnimated", "1", "-handoverClose", "2.5"])
             sleep(6)
+            XCTAssertFalse(app.staticTexts["handover.inside"].exists, "\(kind): the sheet is still up")
             closedOnce(app, kind)
             XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(kind): the layout was never swapped")
         }
@@ -191,6 +192,7 @@ final class KeptPlaceTests: XCTestCase {
         app.buttons["Next"].tap()
         XCTAssertTrue(app.staticTexts["Second"].waitForExistence(timeout: 10), "the second row's sheet did not open")
         app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Second"].waitForNonExistence(timeout: 10), "Close should close the second row's sheet")
         for row in ["First", "Second"] {
             let closes = app.staticTexts["handover.\(row)"]
             XCTAssertTrue(closes.waitForExistence(timeout: 10))
@@ -221,6 +223,7 @@ final class KeptPlaceTests: XCTestCase {
         app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Second"].waitForExistence(timeout: 10), "the second row's sheet did not open")
         app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Second"].waitForNonExistence(timeout: 10), "Close should close the second row's sheet")
         for row in ["First", "Second"] {
             let closes = app.staticTexts["handover.\(row)"]
             XCTAssertTrue(closes.waitForExistence(timeout: 10))

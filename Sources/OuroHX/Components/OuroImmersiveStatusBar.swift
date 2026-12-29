@@ -1,69 +1,72 @@
 import SwiftUI
 
-enum OuroImmersiveStatusBar {
-    static func regions(_ reported: [CGRect], safeArea: EdgeInsets, statusBar: CGRect?) -> [CGRect] {
-        guard safeArea.top <= 0, let statusBar, !statusBar.isEmpty else { return reported }
-        return reported + [statusBar]
+/// An iPad's status bar as its window scene gives it, for controls over a view the system tells nothing about: iOS
+/// reports the bar only to a view that touches the strip it reports, which on an iPad on its side or upside down isn't
+/// where the bar is (#750, #766).
+struct OuroImmersiveStatusBar: Equatable {
+    /// The bar in the window's points; nil when it is hidden.
+    var frame: CGRect?
+
+    /// `reported` and the bar, in the points of a view whose top-left corner is at `origin` in the window. Nothing is
+    /// added where a safe area already keeps the top clear, or where a report already covers the bar.
+    func added(to reported: [CGRect], safeAreaTop: CGFloat, origin: CGPoint) -> [CGRect] {
+        guard safeAreaTop <= 0, let frame, !frame.isEmpty else { return reported }
+        let bar = frame.offsetBy(dx: -origin.x, dy: -origin.y)
+        return reported.contains { $0.contains(bar) } ? reported : reported + [bar]
     }
 }
 
 #if os(iOS)
 import UIKit
 
+/// Reads the status bar of the window this view is in. It draws nothing.
 struct OuroImmersiveStatusBarReader: UIViewRepresentable {
-    @Binding var frame: CGRect?
-    @Binding var isReady: Bool
+    /// Nil until the bar has been read.
+    @Binding var statusBar: OuroImmersiveStatusBar?
 
-    func makeUIView(context: Context) -> StatusBarView {
-        let view = StatusBarView()
+    func makeUIView(context: Context) -> Reader {
+        let view = Reader()
         view.isUserInteractionEnabled = false
-        view.isAccessibilityElement = false
-        view.onChange = { frame = $0; isReady = true }
+        view.onRead = { statusBar = $0 }
         return view
     }
 
-    func updateUIView(_ view: StatusBarView, context: Context) {
-        view.onChange = { frame = $0; isReady = true }
-        view.report()
+    func updateUIView(_ view: Reader, context: Context) {
+        view.onRead = { statusBar = $0 }
+        view.read()
     }
 
-    final class StatusBarView: UIView {
-        var onChange: ((CGRect?) -> Void)?
-        private var lastFrame: CGRect?
-        private var hasReported = false
+    final class Reader: UIView {
+        var onRead: ((OuroImmersiveStatusBar) -> Void)?
+        private var last: OuroImmersiveStatusBar?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            report()
+            read()
         }
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            report()
+            read()
         }
 
         override func safeAreaInsetsDidChange() {
             super.safeAreaInsetsDidChange()
-            report()
+            read()
         }
 
-        func report() {
-            guard window != nil, !bounds.isEmpty else { return }
-            var frame: CGRect?
-            if UIDevice.current.userInterfaceIdiom == .pad,
-               let scene = window?.windowScene, scene.interfaceOrientation.isLandscape,
-               let bar = scene.statusBarManager, !bar.isStatusBarHidden {
-                let local = scene.coordinateSpace.convert(bar.statusBarFrame, to: self)
-                if local.intersects(bounds) {
-                    frame = local
-                }
+        func read() {
+            guard let window, let scene = window.windowScene else { return }
+            var now = OuroImmersiveStatusBar()
+            if let bar = scene.statusBarManager, !bar.isStatusBarHidden {
+                now.frame = window.convert(bar.statusBarFrame, from: scene.coordinateSpace)
             }
-            guard !hasReported || frame != lastFrame else { return }
-            hasReported = true
-            lastFrame = frame
+            guard now != last else { return }
+            last = now
+            // SwiftUI can be in the middle of an update here, when its state mustn't change.
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                self.onChange?(self.lastFrame)
+                guard let self, let last = self.last else { return }
+                self.onRead?(last)
             }
         }
     }

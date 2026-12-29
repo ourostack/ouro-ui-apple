@@ -27,8 +27,8 @@ struct GalleryApp: App {
     }
 
     @ViewBuilder private var screen: some View {
-        if UserDefaults.standard.bool(forKey: "immersiveHalves") {
-            ImmersiveControlsHalves()
+        if UserDefaults.standard.bool(forKey: "immersiveQuarters") {
+            ImmersiveControlsQuarters()
         } else if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
             GalleryJourneyScreen(journey: journey)
                 .ouroTheme(GalleryLook.shared.theme)

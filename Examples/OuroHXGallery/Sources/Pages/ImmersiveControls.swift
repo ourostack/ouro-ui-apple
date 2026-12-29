@@ -36,27 +36,6 @@ struct ImmersiveControlsPage: View {
                             .labelStyle(.iconOnly)
                             .accessibilityIdentifier("immersive.glass.share")
                     }
-
-                    struct ImmersiveControlsHalves: View {
-                        var body: some View {
-                            HStack(spacing: 0) {
-                                half("left")
-                                half("right")
-                            }
-                            .ignoresSafeArea()
-                        }
-
-                        private func half(_ side: String) -> some View {
-                            Color.gray
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .ouroImmersiveControls(isPresented: true) {
-                                    Button(side) {}
-                                        .accessibilityIdentifier("immersive.half.\(side)")
-                                } bottom: {
-                                    EmptyView()
-                                }
-                        }
-                    }
                 } bottom: {
                     HStack {
                         Spacer(minLength: 0)
@@ -69,5 +48,30 @@ struct ImmersiveControlsPage: View {
                     }
                 }
         }
+    }
+}
+
+/// Four pictures that fill the screen edge to edge, each with its own controls (`-immersiveQuarters 1`): only the two at
+/// the top meet the status bar, and on an iPad the system tells some of them nothing about it.
+struct ImmersiveControlsQuarters: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) { quarter("top-left"); quarter("top-right") }
+            HStack(spacing: 0) { quarter("foot-left"); quarter("foot-right") }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func quarter(_ place: String) -> some View {
+        Color.gray.opacity(0.2)
+            .accessibilityElement()
+            .accessibilityLabel("Picture, \(place)")
+            .accessibilityIdentifier("immersive.quarter.\(place)")
+            .ouroImmersiveControls(isPresented: true) {
+                OuroButton("Close \(place)", variant: .secondary, size: .sm) {}
+                    .accessibilityIdentifier("immersive.quarter.\(place).close")
+            } bottom: {
+                EmptyView()
+            }
     }
 }

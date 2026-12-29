@@ -15,8 +15,9 @@ struct OuroImmersiveStatusBar: Equatable {
         min(height, max(0, height - y))
     }
 
-    /// Whether `region` is a report of the status bar, wherever the system says it is: thin and long. It is judged by its
-    /// shape alone, because a view partly off its window may be told of only a part of it.
+    /// Whether `region` is a report of the status bar, wherever the system says it is: thin and long. On iPadOS 27.2 it is
+    /// always as long as the screen, even for a window or a view that is smaller, and the window's own buttons, which
+    /// controls must keep clear of, are 41 by 22 points.
     static func isReport(_ region: CGRect) -> Bool {
         min(region.width, region.height) <= OuroOcclusions.tallestStatusBar && max(region.width, region.height) >= 200
     }
@@ -31,7 +32,7 @@ struct OuroImmersiveStatusBar: Equatable {
 
     /// The band's height when the window's top inset is `inset`. While a bar hides, a window at the screen's top keeps
     /// the height it was last `seen` with, so controls that come and go with the bar hold still. A window further down
-    /// has no bar over it.
+    /// goes by its inset, which on iPadOS 27.2 is 10 points with the bar shown or hidden.
     static func height(inset: CGFloat, isAtScreenTop: Bool, seen: CGFloat?) -> CGFloat {
         inset > 0 ? inset : isAtScreenTop ? seen ?? 0 : 0
     }
@@ -43,8 +44,10 @@ import UIKit
 /// Reads the band from the window this view is in. Show it with no opacity: a still picture (`ImageRenderer`) draws a
 /// placeholder for any UIKit view.
 struct OuroImmersiveStatusBarReader: UIViewRepresentable {
-    /// Where the view is in its window: a new place is a reason to read again.
+    /// Where the view is in its window, and whether its controls are up: a change in either is a reason to read again,
+    /// because nothing says when a window has moved.
     var y: CGFloat
+    var isPresented: Bool
     @Binding var statusBar: OuroImmersiveStatusBar
 
     func makeUIView(context: Context) -> Reader {

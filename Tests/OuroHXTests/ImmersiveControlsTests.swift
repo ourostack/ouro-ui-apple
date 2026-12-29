@@ -131,7 +131,7 @@ import Testing
         }
     }
 
-    @Test("a report of an iPad's status bar moves no bar, whole or cut to the view, wherever the view goes, its band known or not")
+    @Test("a report of an iPad's status bar moves no bar, wherever the view goes, its band known or not")
     func reportedStatusBarChangesNothing() {
         for (window, strip) in Self.reports {
             for size in [window, CGSize(width: 688, height: 420)] {
@@ -140,10 +140,6 @@ import Testing
                         for band in [CGFloat(0), 32] {
                             let expected = bars(size, at: origin, band: band)
                             #expect(bars(size, at: origin, band: band, reported: [strip]) == expected, "\(size) at \(origin) in \(window)")
-                            let cut = strip.intersection(CGRect(origin: origin, size: size))
-                            if max(cut.width, cut.height) >= 200, !cut.isNull {
-                                #expect(bars(size, at: origin, band: band, reported: [cut]) == expected, "\(size) at \(origin), told of \(cut)")
-                            }
                         }
                     }
                 }
@@ -164,7 +160,7 @@ import Testing
         #expect(last.minY == 32)
     }
 
-    @Test("a window at the screen's top keeps its band while the bar is hidden, and one further down has none, shown or hidden")
+    @Test("a window at the screen's top keeps its band while the bar is hidden, and one further down goes by its own inset, shown or hidden")
     func hiddenStatusBar() {
         var seen: CGFloat?
         func read(_ inset: CGFloat, atTop: Bool) -> CGFloat {
@@ -174,15 +170,18 @@ import Testing
         #expect(read(0, atTop: true) == 0)
         #expect([read(32, atTop: true), read(0, atTop: true), read(0, atTop: true)] == [32, 32, 32])
         #expect([read(0, atTop: false), read(0, atTop: false)] == [0, 0])
+        #expect(OuroImmersiveStatusBar.height(inset: 10, isAtScreenTop: false, seen: 32) == 10)
         #expect(read(0, atTop: true) == 32)
     }
 
-    @Test("a camera beside an iPad's status bar still counts")
-    func aHousingStays() {
-        let camera = CGRect(x: 382, y: 0, width: 84, height: 82)
-        let around = OuroImmersiveStatusBar(height: 32).surroundings(
-            safeArea: EdgeInsets(), reported: [CGRect(x: 0, y: 0, width: 32, height: 1032), camera], y: 0)
-        #expect(around.occlusions == [camera])
+    @Test("a floating window's own buttons still count beside its status bar's report")
+    func windowButtonsStay() {
+        // As iOS 27.2 reports both to a window 375 points wide on a 13-inch iPad Pro held upright.
+        let buttons = CGRect(x: 21, y: 21, width: 41, height: 22)
+        let around = OuroImmersiveStatusBar(height: 10).surroundings(
+            safeArea: EdgeInsets(), reported: [CGRect(x: 0, y: 0, width: 1032, height: 32), buttons], y: 0)
+        #expect(around.occlusions == [buttons])
+        #expect(around.safeArea.top == 10)
     }
 
     @Test("the bottom bar rests on the home indicator, in the band it takes, never above the safe area's whole foot")

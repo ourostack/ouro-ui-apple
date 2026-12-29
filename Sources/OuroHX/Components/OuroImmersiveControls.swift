@@ -138,7 +138,7 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
                 #if os(iOS)
                 .background {
                     if occlusions == nil, isOnIPad {
-                        OuroImmersiveStatusBarReader(y: proxy.frame(in: .global).minY, statusBar: $statusBar)
+                        OuroImmersiveStatusBarReader(y: proxy.frame(in: .global).minY, isPresented: isPresented, statusBar: $statusBar)
                             .opacity(0)
                             .accessibilityHidden(true)
                     }

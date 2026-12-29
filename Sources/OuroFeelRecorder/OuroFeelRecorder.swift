@@ -65,6 +65,7 @@ final class Recorder: NSObject {
     private var wanted: Set<String> = []
     private var copies = false
     private var interruption: Interruption?
+    private var pictures: PictureFilm?
     /// What the first frame showed, by key, with the layer that draws it and where that was; nil when not asked for.
     private var first: [String: Drawn]?
     /// Every layer that showed in the first frame.
@@ -100,6 +101,7 @@ final class Recorder: NSObject {
         first = request.covered ? [:] : nil
         shownFirst.removeAllObjects()
         interruption = request.interruptedBy.flatMap { by in request.keys.first.map { Interruption(key: $0, by: by) } }
+        pictures = request.pictures ? PictureFilm(screen: windows.first?.screen.bounds.size ?? .zero, turning: request.turns ? turnable() : [], before: things()) : nil
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -123,6 +125,7 @@ final class Recorder: NSObject {
         let t0 = start ?? now
         start = t0
         if interruption != nil { return interrupt(at: now - t0, link) }
+        if let pictures { return shoot(pictures, link) }
         var seen = sample()
         if first != nil { seen = followed(seen) }
         if !Self.holdsStill(from: frames.last?.seen, to: seen) { stillSince = now }
@@ -256,6 +259,47 @@ final class Recorder: NSObject {
         if interruption.pressedAt == nil { _ = press(interruption.by) }
         frames = interruption.film
         finish(stalledAt: t >= cap ? t : nil)
+    }
+
+    /// ``tick(_:)`` for a film of pictures. Each is stamped with when it was taken, since taking one can hold up the next.
+    private func shoot(_ pictures: PictureFilm, _ link: CADisplayLink) {
+        let t = CACurrentMediaTime() - (start ?? link.timestamp)
+        pictures.shoot(windows.sorted { $0.windowLevel < $1.windowLevel }, at: t)
+        if let turn = pictures.due(at: t), let element = element(named: turn.name) {
+            if turn.isOn { element.accessibilityIncrement() } else { element.accessibilityDecrement() }
+        }
+        let isDone = pictures.isDone(at: t) && stopAt.map { link.timestamp - $0 >= restAfterStop } == true
+        guard isDone || t >= cap else { return }
+        self.link?.invalidate()
+        self.link = nil
+        self.pictures = nil
+        try? pictures.finished(things(), isCut: !isDone).packed?.write(to: directory.appendingPathComponent(FeelRecording.picturesFile(id)), options: .atomic)
+    }
+
+    /// What's on screen by name, for a film of pictures.
+    private func things() -> [FeelPictures.Thing] {
+        opacities = [:]
+        var things: [FeelPictures.Thing] = []
+        for window in windows {
+            visit(window, depth: 0) { object, key, label in
+                guard let frame = drawn(object), frame.intersects(window.screen.bounds) else { return }
+                things.append(.init(FeelSeen(key: key, label: label, frame: frame), isChosen: object.accessibilityTraits.contains(.selected)))
+            }
+        }
+        return things
+    }
+
+    /// The names of everything on screen that VoiceOver can turn up or down: a wheel, a slider, a picker, pages side by side.
+    private func turnable() -> [String] {
+        var names: [String] = []
+        for window in windows {
+            visit(window, depth: 0) { object, key, _ in
+                guard object.accessibilityTraits.contains(.adjustable), !object.accessibilityTraits.contains(.notEnabled), !names.contains(key),
+                      let frame = drawn(object), window.screen.bounds.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return }
+                names.append(key)
+            }
+        }
+        return names
     }
 
     /// Presses a control as VoiceOver does. UIKit leaves a plain control to a synthesized touch, so it is sent its action.

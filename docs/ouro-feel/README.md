@@ -1215,6 +1215,7 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
 | nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:tabs:)` |
+| one picture moves on to the next | Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next. | `feel.picturesMoveOn(during:)`, `feel.picturesMoveOn()` |
 
 ### The clock stays readable
 
@@ -1257,6 +1258,45 @@ before the tap: the check can take it for something you can see.
 
 From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
 ([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).
+
+### One picture moves on to the next
+
+Proves: when a picture on the screen becomes another one, something is drawn between the two. The poo in the middle of
+Poopalz's wheel was another one from one frame to the next in build 76 (2026-12-29), and every check here passed it: no element moved.
+
+```swift
+if let recorder = OuroFeel.injectedRecorderEnvironment { app.launchEnvironment.merge(recorder) { $1 } }
+app.launch()
+feel.expect(feel.picturesMoveOn())                                   // on every main screen: turns what can be turned
+feel.expect(feel.picturesMoveOn { app.buttons["Next"].tap() })       // for a tap or a swipe that changes a picture
+```
+
+The first asks nothing about the screen. The recorder inside the app turns every wheel, slider, picker and set of pages one step on and one
+back, as VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction`, which VoiceOver needs too. With nothing
+to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
+
+Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
+that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:
+
+- words, which cover little of the room they take;
+- one even colour before or after: a photo arriving where a blank was, a swatch, a page that empties;
+- another page or a tab (fewer than half of the names on the page are where they were), and most of the screen at once, such as dark mode;
+- a thing you pick or unpick, by its Selected trait: a custom card that lights up needs `.isSelected`, which VoiceOver needs too;
+- what goes back to how it was within a second: a press, or a flicker, which has its own check;
+- the edge of something on its way across, since the frames beside it uncover what is beside it.
+
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s around the change. It looks again, three times in all, and
+then notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. It misses a
+small picture, one that changes while a page moves with it, and one that fades over less than a frame. With Reduce Motion on everything passes. Each
+cut is saved as the two pictures side by side, with the whole film.
+
+Usual causes: a drawing in a `Canvas` that switches on a state, `.id(…)` or a `switch` with no `.transition`, a change made outside `withAnimation`,
+and `imageView.image = …` outside `UIView.transition`.
+
+Prior art: Ouro UI for the web asks a model that reads recordings the same question (`missing-motion` in
+[`classes.json`](https://github.com/ourostack/ouro-ui/blob/main/feel/critic/classes.json)); video editors find cuts by how much two frames differ
+([PySceneDetect](https://www.scenedetect.com/docs/latest/api/detectors.html), borrowed: comparing neighbours; no code). Both look at whole pictures, where here
+only a part of one changes.
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 

@@ -1,0 +1,309 @@
+import Accelerate
+public import CoreGraphics
+public import Foundation
+import ImageIO
+
+/// What the app drew, picture by picture, while something on it was changed: small colour pictures the recorder inside the
+/// app took, one for every frame it could, and what was on screen before and after.
+public struct FeelPictures: Codable, Equatable, Sendable {
+    public struct Picture: Codable, Equatable, Sendable {
+        /// Seconds since the film started.
+        public var t: Double
+        /// Red, green and blue, a byte each, row by row from the top.
+        public var pixels: Data
+
+        public init(t: Double, pixels: Data) {
+            self.t = t
+            self.pixels = pixels
+        }
+    }
+
+    /// A thing on screen by name, and whether it's chosen.
+    public struct Thing: Codable, Equatable, Sendable {
+        public var seen: FeelSeen
+        public var isChosen: Bool
+
+        public init(_ seen: FeelSeen, isChosen: Bool = false) {
+            self.seen = seen
+            self.isChosen = isChosen
+        }
+    }
+
+    /// Each picture's size in pixels, and the screen's in points.
+    public var width: Int, height: Int
+    public var screen: CGSize
+    public var pictures: [Picture]
+    public var before: [Thing] = [], after: [Thing] = []
+    /// Reduce Motion is on, so nothing has to move.
+    public var isStill = false
+    /// The app turned its animations off, as some tests do.
+    public var isWithoutAnimations = false
+    /// What the recorder turned by itself, by name.
+    public var turned: [String] = []
+    /// The film reached its longest before the test was done.
+    public var isCut = false
+
+    public init(width: Int, height: Int, screen: CGSize, pictures: [Picture] = []) {
+        self.width = width
+        self.height = height
+        self.screen = screen
+        self.pictures = pictures
+    }
+
+    /// The film in one small file, to hand from the app to the test and to keep beside a report.
+    public var packed: Data? {
+        let encoder = PropertyListEncoder()
+        encoder.outputFormat = .binary
+        return (try? encoder.encode(self)).flatMap { try? ($0 as NSData).compressed(using: .lzfse) as Data }
+    }
+
+    public init?(packed: Data) {
+        guard let data = try? (packed as NSData).decompressed(using: .lzfse) as Data,
+              let film = try? PropertyListDecoder().decode(FeelPictures.self, from: data) else { return nil }
+        self = film
+    }
+}
+
+// MARK: A picture moves to the next
+
+/// One picture gives way to another by moving or fading, under motion and chrome never surprise.
+///
+/// From Poopalz build 76 (2026-12-29): turn its wheel and the picture in the middle was another one, colour, scenery and all,
+/// in a single frame. No element moved, so nothing that follows elements could see it.
+extension FeelPictures {
+    /// A picture that was replaced in one frame: the last picture with the old one, the first with the new, and where.
+    public struct Cut: Equatable, Sendable {
+        public var from: Int, to: Int
+        /// In points.
+        public var frame: CGRect
+        public var name: String
+    }
+
+    /// The largest step between two pictures that still tells a cut from a quick movement, in seconds.
+    static let quick = 0.075
+    /// How long the old picture held before, and the new one after, in seconds.
+    static let held = 0.1
+
+    /// Judges the film. It fails when a solid part of the screen, 80 by 80 points or more and at rest, showed another picture
+    /// from one frame to the next and kept it. What isn't one, because it should change at once or isn't in place:
+    ///
+    /// - words, which cover little of the room they take;
+    /// - an even colour before or after: a photo that arrives where a blank was, a swatch, a page that empties;
+    /// - another page: fewer than half of the names on it are where they were;
+    /// - most of the screen: another page, or other colours for all of it;
+    /// - something chosen, or no longer: a card that lights up as you pick it;
+    /// - what goes back to how it was within a second: a press, or a flicker, which has its own check;
+    /// - an edge on its way across: the frames beside it uncover the parts beside it.
+    ///
+    /// With Reduce Motion on everything passes. When the app drew nothing for over 0.075 s around a change, a quick movement
+    /// could have been missed: that is never called a cut, only noted.
+    public func picturesMoveOn() -> FeelResult {
+        let check = FeelCheck.picturesMoveOn.name
+        func judged(_ findings: [FeelFinding], _ passing: String, unsure: Int = 0) -> FeelResult {
+            let gaps = zip(pictures, pictures.dropFirst()).map { $1.t - $0.t }.sorted()
+            return .judged(check: check, passing: passing, failing: { "\($0) \($0 == 1 ? "picture" : "pictures") hard cut to another" },
+                           measures: ["pictures": Double(pictures.count), "typical gap": round3(gaps.isEmpty ? 0 : gaps[gaps.count / 2]),
+                                      "widest gap": round3(gaps.last ?? 0), "too slow to tell": Double(unsure)],
+                           findings: findings, environment: FeelEnvironment.current(clock: FeelRecording.timedBy))
+        }
+        if isStill { return judged([], "Reduce Motion is on, so a picture may change at once") }
+        if isWithoutAnimations { return judged([.couldNotCheck("the app has its animations turned off (UIView.setAnimationsEnabled(false)), so everything changes at once")], "") }
+        guard pictures.count > 2, pictures.allSatisfy({ $0.pixels.count == width * height * 3 }) else {
+            return judged([.couldNotCheck("the app recorded no pictures: link OuroFeelRecorderInjectable into the UI tests and launch with OuroFeel.injectedRecorderEnvironment")], "")
+        }
+        let turnedAll = isCut ? [FeelFinding.note("the film reached its longest before everything was turned")] : []
+        guard changes() else {
+            return judged(turnedAll + [.couldNotCheck("nothing on screen changed\(turned.isEmpty ? "" : " when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned")")], "")
+        }
+        let cuts = isAnotherPage ? [] : cuts(), sure = cuts.filter { gap($0) <= Self.quick }
+        let unsure = cuts.count - sure.count
+        var findings = turnedAll
+        // The same picture, however often it cut.
+        var told: Set<String> = []
+        for cut in sure where told.insert(cut.name).inserted {
+            findings.append(FeelFinding(what: "\(cut.name) hard cut to another picture at \(FeelResult.number(round3(pictures[cut.to].t))) s: "
+                + "\(Int(cut.frame.width)) by \(Int(cut.frame.height)) pt changed in one frame (\(FeelResult.number(round3(gap(cut)))) s), with nothing drawn between"))
+        }
+        if unsure > 0, sure.isEmpty {
+            findings.append(.note("could not tell for \(unsure) \(unsure == 1 ? "change" : "changes"): the app drew nothing for up to "
+                + "\(FeelResult.number(round3(cuts.map(gap).max() ?? 0))) s around it, long enough to have moved"))
+        }
+        return judged(findings, unsure > 0 ? "no picture was seen to hard cut, but the app drew too slowly to be sure" : "every picture that changed moved or faded into the next", unsure: unsure)
+    }
+
+    /// Fewer than half the names on the page are where they were: it isn't the page something was changed on.
+    private var isAnotherPage: Bool {
+        before.count > 1 && before.count { one in after.contains { $0.seen.key == one.seen.key && FeelFilm.distance($0.seen.frame, one.seen.frame) <= 8 } } * 2 < before.count
+    }
+
+    func gap(_ cut: Cut) -> Double { pictures[cut.to].t - pictures[cut.from].t }
+
+    /// Whether anything as big as a button is ever other than it was at the start.
+    private func changes() -> Bool {
+        let first = Self.floats(pictures[0])
+        return pictures.dropFirst().contains { $0.pixels != pictures[0].pixels && Double(vDSP.sum(Self.changed(first, Self.floats($0), by: 24))) * area >= 1600 }
+    }
+
+    /// Points each pixel covers, across and down.
+    private var cell: CGSize { CGSize(width: screen.width / Double(width), height: screen.height / Double(height)) }
+    private var area: Double { cell.width * cell.height }
+
+    /// 1 for each pixel that differs by more than `limit` in any of its three colours, else 0. By Accelerate, as this runs in
+    /// tests built without optimizing, over a hundred million colours.
+    private static func changed(_ a: [Float], _ b: [Float], by limit: Float) -> [Float] {
+        let apart = vDSP.absolute(vDSP.subtract(a, b))
+        var most = [Float](repeating: 0, count: a.count / 3)
+        apart.withUnsafeBufferPointer { apart in
+            for c in 0..<3 { vDSP_vmax(most, 1, apart.baseAddress! + c, 3, &most, 1, vDSP_Length(most.count)) }
+        }
+        // One half or minus one half by which side of the limit it's on, then up by a half.
+        return vDSP.add(0.5, vDSP.limit(most, limit: limit + 0.5, withOutputConstant: 0.5))
+    }
+
+    private static func floats(_ picture: Picture) -> [Float] { vDSP.integerToFloatingPoint([UInt8](picture.pixels), floatingPointType: Float.self) }
+
+    /// The picture before a cut beside the one after, as PNG.
+    package func sideBySide(_ cut: Cut) -> Data? {
+        let gap = 4, wide = width * 2 + gap
+        var pixels = [UInt8](repeating: 128, count: wide * height * 3)
+        for (n, index) in [cut.from, cut.to].enumerated() {
+            let raw = [UInt8](pictures[index].pixels)
+            for y in 0..<height { for x in 0..<(width * 3) { pixels[(y * wide + n * (width + gap)) * 3 + x] = raw[y * width * 3 + x] } }
+        }
+        guard let provider = CGDataProvider(data: Data(pixels) as CFData),
+              let image = CGImage(width: wide, height: height, bitsPerComponent: 8, bitsPerPixel: 24, bytesPerRow: wide * 3, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.none.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+        else { return nil }
+        let data = NSMutableData()
+        guard let png = CGImageDestinationCreateWithData(data as CFMutableData, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(png, image, nil)
+        return CGImageDestinationFinalize(png) ? data as Data : nil
+    }
+
+    /// Every cut, sure or not.
+    public func cuts() -> [Cut] {
+        guard pictures.count > 2 else { return [] }
+        let raw = pictures.map { [UInt8]($0.pixels) }
+        // Only those near the one being looked at, as a long film would take hundreds of megabytes.
+        var near: [Int: [Float]] = [:]
+        func all(_ i: Int) -> [Float] {
+            if let known = near[i] { return known }
+            let new = Self.floats(pictures[i])
+            near[i] = new
+            return new
+        }
+        // For each picture, the pixels that were one thing until it and another from it on.
+        var masks: [Int: [Float]] = [:]
+        for i in 1..<(pictures.count - 1) where pictures[i].pixels != pictures[i - 1].pixels {
+            near = near.filter { $0.key > i - 12 }
+            var mask = Self.changed(all(i - 1), all(i), by: 24)
+            guard Double(vDSP.sum(mask)) * area >= 1600 else { continue }
+            func keep(_ j: Int, as k: Int) {
+                guard pictures[j].pixels != pictures[k].pixels else { return }
+                mask = vDSP.multiply(mask, vDSP.add(1, vDSP.negative(Self.changed(all(j), all(k), by: 12))))
+            }
+            // One picture either side at the least, however slowly they came.
+            for j in stride(from: i - 2, through: 0, by: -1) where j == i - 2 || pictures[i - 1].t - pictures[j].t <= Self.held { keep(j, as: i - 1) }
+            for j in (i + 1)..<pictures.count where j == i + 1 || pictures[j].t - pictures[i].t <= Self.held { keep(j, as: i) }
+            if Double(vDSP.sum(mask)) * area >= 1600 { masks[i] = mask }
+        }
+        let parts = masks.mapValues(solid)
+        return parts.keys.sorted().flatMap { i -> [Cut] in
+            parts[i]!.compactMap { part in
+                guard Double(part.pixels.count) * area >= 0.5 * 6400, case let box = part.box(cell), box.width >= 80, box.height >= 80,
+                      box.width * box.height < 0.6 * screen.width * screen.height,
+                      isPicture(raw[i - 1], in: part), isPicture(raw[i], in: part),
+                      !goesBack(part, from: i, raw), !isEdge(part, at: i, parts) else { return nil }
+                let name = name(box)
+                return name.isChosen ? nil : Cut(from: i - 1, to: i, frame: box, name: name.name)
+            }
+        }
+    }
+
+    /// A solid part of the screen.
+    private struct Part {
+        var pixels: [Int]
+        var minX: Int, minY: Int, maxX: Int, maxY: Int
+
+        func box(_ cell: CGSize) -> CGRect {
+            CGRect(x: Double(minX) * cell.width, y: Double(minY) * cell.height, width: Double(maxX - minX + 1) * cell.width, height: Double(maxY - minY + 1) * cell.height)
+        }
+    }
+
+    /// The parts of a mask that hold together once everything thin is taken off, as the strokes of letters are.
+    private func solid(_ mask: [Float]) -> [Part] {
+        // What has all eight around it.
+        var thick = mask
+        for dy in -1...1 {
+            for dx in -1...1 where dx != 0 || dy != 0 {
+                let by = dy * width + dx, from = max(0, -by), count = mask.count - abs(by)
+                guard count > 0 else { return [] }
+                thick.withUnsafeMutableBufferPointer { thick in
+                    mask.withUnsafeBufferPointer { mask in
+                        vDSP_vmin(thick.baseAddress! + from, 1, mask.baseAddress! + from + by, 1, thick.baseAddress! + from, 1, vDSP_Length(count))
+                    }
+                }
+            }
+        }
+        // The screen's own edge has nothing around it on one side.
+        var core = thick.enumerated().map { p, value in value > 0 && p % width > 0 && p % width < width - 1 && p >= width && p < thick.count - width }
+        var parts: [Part] = []
+        for start in core.indices where core[start] {
+            var part = Part(pixels: [], minX: .max, minY: .max, maxX: 0, maxY: 0), queue = [start]
+            core[start] = false
+            while let p = queue.popLast() {
+                let (x, y) = (p % width, p / width)
+                part.pixels.append(p)
+                // Out by the pixel that was taken off.
+                (part.minX, part.minY, part.maxX, part.maxY) = (min(part.minX, x - 1), min(part.minY, y - 1), max(part.maxX, x + 1), max(part.maxY, y + 1))
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] where (0..<width).contains(x + dx) && (0..<height).contains(y + dy) {
+                    let next = (y + dy) * width + x + dx
+                    if core[next] { core[next] = false; queue.append(next) }
+                }
+            }
+            parts.append(part)
+        }
+        return parts
+    }
+
+    /// Whether there's more there than one even colour: a tenth of it or more is another.
+    private func isPicture(_ pixels: [UInt8], in part: Part) -> Bool {
+        let places = (part.minY...part.maxY).flatMap { y in (part.minX...part.maxX).map { (y * width + $0) * 3 } }
+        let kinds = Dictionary(grouping: places) { p in (0..<3).map { pixels[p + $0] / 32 } }
+        guard let most = kinds.values.max(by: { $0.count < $1.count }) else { return false }
+        let colour = (0..<3).map { c in most.reduce(0) { $0 + Int(pixels[$1 + c]) } / most.count }
+        return places.count { p in (0..<3).contains { abs(Int(pixels[p + $0]) - colour[$0]) > 32 } } * 10 >= places.count
+    }
+
+    /// Whether most of it is back as it was within a second, or this is it going back.
+    private func goesBack(_ part: Part, from i: Int, _ raw: [[UInt8]]) -> Bool {
+        func same(_ a: Int, _ b: Int) -> Bool {
+            part.pixels.count { p in (0..<3).allSatisfy { abs(Int(raw[a][p * 3 + $0]) - Int(raw[b][p * 3 + $0])) <= 12 } } * 5 >= part.pixels.count * 4
+        }
+        return (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= 1 }.contains { same($0, i - 1) }
+            || (0..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= 1 }.contains { same($0, i) }
+    }
+
+    /// Whether the frames just before or after changed the part beside it for good too, as something sliding across does.
+    private func isEdge(_ part: Part, at i: Int, _ parts: [Int: [Part]]) -> Bool {
+        let around = (max(0, part.minX - 2), max(0, part.minY - 2), min(width - 1, part.maxX + 2), min(height - 1, part.maxY + 2))
+        return parts.contains { j, others in
+            guard j != i, abs(pictures[j].t - pictures[i].t) <= Self.held + 0.02 else { return false }
+            return others.contains { other in
+                other.pixels.count * 4 >= part.pixels.count && other.minX <= around.2 && other.maxX >= around.0 && other.minY <= around.3 && other.maxY >= around.1
+            }
+        }
+    }
+
+    /// What it's called: the smallest thing before that holds its middle, unless that is many times its size.
+    private func name(_ box: CGRect) -> (name: String, isChosen: Bool) {
+        let holding = before.filter { $0.seen.frame.contains(CGPoint(x: box.midX, y: box.midY)) && $0.seen.frame.width * $0.seen.frame.height <= 4 * box.width * box.height }
+            .sorted { $0.seen.frame.width * $0.seen.frame.height < $1.seen.frame.width * $1.seen.frame.height }
+        // Picked, or not any more.
+        let isChosen = holding.contains { one in after.contains { $0.seen.key == one.seen.key && $0.isChosen != one.isChosen && FeelFilm.distance($0.seen.frame, one.seen.frame) <= 8 } }
+        guard let one = holding.last(where: { $0.seen.frame.insetBy(dx: -8, dy: -8).contains(box) || $0.seen.frame.width >= box.width * 0.6 }) ?? holding.first else {
+            return ("what is at \(Int(box.midX)), \(Int(box.midY))", isChosen)
+        }
+        return ("\"\(one.seen.key)\"", isChosen)
+    }
+}

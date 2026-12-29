@@ -366,6 +366,12 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
         principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"])
 
+    /// One picture moves on to the next. From the poo in Poopalz's wheel, who hard cut to another (2026-12-29).
+    public static let picturesMoveOn = FeelCheck(
+        name: "one picture moves on to the next",
+        good: "Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next.",
+        principle: .motion, calls: ["feel.picturesMoveOn(during:)", "feel.picturesMoveOn()"])
+
     /// What you're typing survives a new shape. From Spoonjoy, 2026-12-28 (ouro-ui-apple#694): opening an iPhone Duo with the
     /// caret in Search quit the app.
     public static let typingSurvives = FeelCheck(
@@ -382,6 +388,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
         movementCarriesOn,
-        nothingJumpsAndComesBack, typingSurvives, saysOnlyWhatItKnows, notificationOpens,
+        nothingJumpsAndComesBack, typingSurvives, saysOnlyWhatItKnows, notificationOpens, picturesMoveOn,
     ]
 }

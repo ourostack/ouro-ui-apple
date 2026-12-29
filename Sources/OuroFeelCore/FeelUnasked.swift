@@ -41,12 +41,12 @@ public enum FeelUnasked {
     }
 
     /// Nothing opened over a screen between two looks at it, `seconds` apart. What was open already is the screen being
-    /// looked at. It goes by how many are open: a sheet whose first words
-    /// change, or that had none yet (nil), is the same sheet.
+    /// looked at. It goes by how many are open: a sheet whose first words change, or that had
+    /// none yet (nil), is the same sheet.
     public static func check(before: [String?], now: [String?], seconds: Double) -> FeelResult {
         var names = now.compactMap { $0 }
         let more = max(0, names.count - before.count)
-        for name in before { if let i = names.firstIndex(of: name) { names.remove(at: i) } }
+        for case let name? in before { if let i = names.firstIndex(of: name) { names.remove(at: i) } }
         return FeelResult.judged(check: FeelCheck.nothingOpensUnasked.name,
                                  passing: "no sheet, alert or question opened by itself while this screen was looked at",
                                  failing: { "\($0) \($0 == 1 ? "thing" : "things") opened with nothing tapped" },

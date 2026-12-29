@@ -17,7 +17,7 @@ A number says what changed since the last release, never that a screen is too mu
 taste-rubric.md, "Before the build goes out") calm screens had as many choices as busy ones.
 """
 import importlib.util, json, os, pathlib, re, shutil, statistics, sys, tempfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 READS = 3
@@ -194,16 +194,26 @@ def even(tops):
     return any(max(some) - min(some) <= 1 for some in zip(gaps, gaps[1:], gaps[2:]))
 
 
+def alike(looks):
+    """How many rows a list has, from the (name, height) pairs of each look at it: a name counts as often as one look shows
+    it, and what is over twice as tall as the rest is a card beside the list."""
+    most = Counter()
+    for look in looks:
+        most |= Counter(look)
+    usual = statistics.median(h for _, h in most.elements())
+    return sum(n for (_, h), n in most.items() if h <= usual * 2)
+
+
 def fit(trees):
     """Whether a page fits its screen: how much of it is past the end, whether it is a list or how many rows it has like one, and
     what is on it."""
     kept, read, listed, rowed, edges, whole = {}, {}, False, set(), [], (0, 0, 1, 1)
-    likes, looks = defaultdict(set), []
+    likes, looks = defaultdict(list), []
     for tree in trees:
         nodes, whole = parse(tree)
         looks.append(nodes)  # kept, so that id() below names one box only
         wide, high = whole[2:]
-        rows, lines, here = defaultdict(dict), defaultdict(set), {}
+        rows, lines, here, alikes = defaultdict(dict), defaultdict(set), {}, defaultdict(list)
         for n in nodes:
             (x, y, w, h), over = n["frame"], n["over"]
             if n["kind"] in SCROLL - {"ScrollView"} and w * 2 > wide and h * 2 > high:
@@ -216,10 +226,10 @@ def fit(trees):
             if n["kind"] == "StaticText" and not PRESS & n["up"]:
                 read[plain(n["name"])] = len(n["name"].split())
                 lines[round(x), round(h)].add(y)
-                likes[round(x), round(h)].add(n["name"])
+                alikes[round(x), round(h)].append((n["name"], round(h)))
             if n["kind"] in PRESS | {"Cell", "Other"} and w * 4 >= wide and h >= 30:
                 rows[n["kind"], round(x), round(w)][round(y)] = n["name"]
-                likes[n["kind"], round(x), round(w)].add(n["name"])
+                alikes[n["kind"], round(x), round(w)].append((n["name"], round(h)))
             if any(o["name"] or o["kind"] in PRESS for o in within) or n["kind"] == "Image":
                 continue
             if 0 <= x and x + w <= wide and w < wide:
@@ -230,12 +240,14 @@ def fit(trees):
             if here.setdefault(key, n["name"]) != n["name"]:
                 key += (n["name"],)  # "Room 1" and "Room 2" are two things
             kept.setdefault(key, {"name": n["name"], "kind": n["kind"], "id": n["id"], "frame": n["frame"], "groups": groups})
+        for k, some in alikes.items():
+            likes[k].append(some)
         rowed |= {k for k, names in rows.items() if len(set(names.values())) > 3} | {k for k, tops in lines.items() if even(tops)}
     # iOS keeps a strip of a shut Duo's screen for the clock and the tabs, so how wide the page is shows in where its things end.
     page = min(edges) + max(edges) if edges else whole[2]
     for t in kept.values():
         t["share"] = t["frame"][2] / page
-    return {"past": count(trees)["down"], "high": whole[3], "things": kept, "listed": listed, "rows": max([len(likes[k]) for k in rowed] + [sum(read.values()) if sum(read.values()) > 150 else 0])}
+    return {"past": count(trees)["down"], "high": whole[3], "things": kept, "listed": listed, "rows": max([alike(likes[k]) for k in rowed] + [sum(read.values()) if sum(read.values()) > 150 else 0])}
 
 
 JUST_NOW = re.compile(r"\b(?:just now|(?:[1-5]|a|one) min(?:ute)?s? ago)\b", re.I)
@@ -807,6 +819,8 @@ def selftest():
     home = lambda n, *card: fit([look(*(at("Button", 100.0 + 60 * i - by, 50.0, f"Room {'abcdefgh'[i]}") for i in range(n)), *(at("Other", 700.0 - by, 200.0, c, w=200.0) for c in card)) for by in ((0, 100.0) if card or n > 5 else (0,))])
     assert "**`Home` doesn't fit" in str(main_screen({"Main job 1: Home": home(4), "Main job 2: Sent": begun, AFTER: home(4, "You sent it")}, {})[1]), "the same rows, and a card"
     assert not main_screen({"Main job 1: Home": home(4), "Main job 2: Sent": begun, AFTER: home(8)}, {})[1], "a list got longer"
+    assert alike([[("Tea", 50), ("Water", 50), ("Water", 50)], [("Water", 50), ("Beer", 50)]]) == 4, "two rows can have one name"
+    assert alike([[(n, 60) for n in "abcd"] + [("You sent it", 340)]]) == 4, "a card as wide as the rows is no row"
     table = fit([look(at("Table", 100.0, 700.0, "", x=0.0, w=400.0), *(at("StaticText", 100.0 + 90 * n - by, 80.0, f"Pal {'abcdefghij'[n]}", depth=10) for n in range(10))) for by in (0, 250.0)])
     assert main_screen({"Pals": table}, {"Pals": begun}) == (["- `Pals` is a list, so it wasn't judged."], [])
     lines = lambda *tops: fit([look(*(at("StaticText", top - by, 20.0, f"Line {'abcdefgh'[n]}") for n, top in enumerate(tops))) for by in (0, 60.0)])

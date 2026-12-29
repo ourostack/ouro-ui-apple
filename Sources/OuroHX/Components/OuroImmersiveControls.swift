@@ -155,13 +155,22 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     }
 }
 
+/// The system's report of what is covered, with an iPad's status bar where it is drawn (#750). iOS keeps reporting that
+/// band where the bar is with the iPad upright, so with the iPad on its side it is a strip down one whole side of the
+/// screen, while the bar runs along the top. An iPad has nothing in its screen's sides to clear.
 enum OuroOcclusions {
+    /// Wider than this, a strip is no status bar (32 points on a 13-inch iPad Pro).
+    static let tallestStatusBar: CGFloat = 60
+
+    /// `regions` are in the points of a view of `size`, which may be a sheet or half the screen: the band goes along the
+    /// top of the screen, which is where the strip starts, and is at least as wide as the view.
     static func corrected(_ regions: [CGRect], size: CGSize, iPad: Bool) -> [CGRect] {
-        guard iPad, size.width > size.height else { return regions }
+        guard iPad else { return regions }
         return regions.map { region in
-            guard region.height >= size.height, region.width > 0, region.width < region.height,
-                  region.width <= 60, region.minX <= 0 || region.maxX >= size.width else { return region }
-            return CGRect(x: 0, y: 0, width: size.width, height: region.width)
+            guard region.width > 0, region.width <= tallestStatusBar, region.width < region.height,
+                  region.minY <= 0, region.maxY >= size.height, region.minX <= 0 || region.maxX >= size.width else { return region }
+            let left = min(0, region.minX)
+            return CGRect(x: left, y: region.minY, width: max(size.width, region.maxX) - left, height: region.width)
         }
     }
 }

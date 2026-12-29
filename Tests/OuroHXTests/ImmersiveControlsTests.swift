@@ -31,6 +31,13 @@ import Testing
             CGRect(x: 100, y: 0, width: 32, height: 1032),
         ]
         #expect(OuroOcclusions.corrected(other, size: wide, iPad: true) == other)
+        // A sheet in the middle of the screen, 300 points in and 100 down: the bar is above it, not at its top.
+        let sheet = OuroOcclusions.corrected([CGRect(x: -300, y: -100, width: 32, height: 1032)], size: CGSize(width: 700, height: 800), iPad: true)
+        #expect(sheet == [CGRect(x: -300, y: -100, width: 1000, height: 32)])
+        // Half the screen in Split View is taller than it is wide, with the strip on it or on the other half.
+        let half = CGSize(width: 688, height: 1032)
+        #expect(OuroOcclusions.corrected([left], size: half, iPad: true) == [CGRect(x: 0, y: 0, width: 688, height: 32)])
+        #expect(OuroOcclusions.corrected([right], size: half, iPad: true) == [CGRect(x: 0, y: 0, width: 1376, height: 32)])
         let upright = CGSize(width: 1032, height: 1376)
         let portraitBand = CGRect(x: 0, y: 0, width: 1032, height: 32)
         #expect(OuroOcclusions.corrected([portraitBand], size: upright, iPad: true) == [portraitBand])

@@ -9,7 +9,7 @@ that happened four times in one morning, and each one waited for a person to rer
 runs no step that could say so: GitHub fails the job with its own annotation.
 
 This reruns the failed jobs on fresh runners, once (the run's first attempt only), and only when every failed job
-either carries that line or fails because one that did failed (the two required summary checks, and Mac jobs that never ran, #779).
+either carries that line or fails because one that did failed (the required checks in SUMMARIES, and Mac jobs that never ran, #779).
 Another failure, cancellation or timeout blocks the rerun (#357).
 
 Since #74's requeue, a gallery or Ouro Feel shard on a broken runner doesn't fail: it ends at once and its requeue job
@@ -26,7 +26,7 @@ MARK = re.compile(r"no app code ran \(#74\)|not the app; rerun it on a fresh run
 # A Mac job that never ran because the run had already failed (ci-stop-failed-run.py): the rerun runs it with the rest.
 STOPPED = re.compile(r"Not run: this main run had already failed \(")
 # Required checks that fail only because a job they wait for failed.
-SUMMARIES = {"Gallery UI tests, the component claims (free macos-26, Xcode 26)", "Ouro Feel catches every genre's bug (free macos-26, Xcode 26)"}
+SUMMARIES = {"Gallery UI tests, the component claims (free macos-26, Xcode 26)", "Ouro Feel catches every genre's bug (free macos-26, Xcode 26)", "Core provenance"}
 
 
 def decide(failed):
@@ -99,6 +99,8 @@ def selftest():
     assert not MARK.search(open(".github/workflows/duo-tour.yml").read()), "every Duo failure would read as the runner's"
     lost = "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process can cause this error."
     assert decide([(shard, lost), (summary, "")])[0], "a runner GitHub lost (#57)"
+    assert decide([("lockfiles / public", lost), ("Core provenance", "")])[0], "the lockfile check's lost runner, which Core provenance fails for"
+    assert not decide([("Core provenance", "")])[0], "Core provenance's own failure is left"
     assert not decide([(shard, hung), ("Gallery Release build, and its hitch probe (main, probe report only)", "error")])[0], "a failed Release build is a real failure (#270)"
     assert not decide([(shard, hung), ("Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)", "error: -[G testA] : failed")])[0], "a real failure beside it is left"
     assert not decide([(shard, "error: -[G testA] : failed"), (summary, "")])[0], "a real failure alone is left"

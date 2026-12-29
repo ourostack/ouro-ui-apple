@@ -54,6 +54,8 @@ public struct FeelPictures: Codable, Equatable, Sendable {
     public var turned: [String] = []
     /// How many more could be turned than there was time for.
     public var notTurned = 0
+    /// Why the film ended before the test was done, or nil.
+    public var ended: String?
 
     public init(width: Int, height: Int, screen: CGSize, pictures: [Picture] = []) {
         self.width = width
@@ -91,8 +93,9 @@ extension FeelPictures {
         public var name: String
     }
 
-    /// The largest step between two pictures that still tells a cut from a quick movement, in seconds.
-    static let quick = 0.075
+    /// The largest step between two pictures that still tells a cut from a quick movement, in seconds; and the largest just before and
+    /// just after it, where a wait only matters when a whole movement fits in it. GitHub's Macs take a picture every 0.05 to 0.07 s.
+    static let quick = 0.075, wait = 0.12
     /// How long the old picture held before, and the new one after, in seconds.
     static let held = 0.1
 
@@ -105,10 +108,11 @@ extension FeelPictures {
     /// - most of the screen: other colours for all of it;
     /// - something chosen, or no longer: a card that lights up as you pick it;
     /// - what goes back to how it was within 0.6 s: a press, or a flicker, which has its own check;
+    /// - what goes on changing: half of the new picture or more is still so 0.6 s later;
     /// - an edge on its way across: the frames beside it uncover the parts beside it.
     ///
-    /// With Reduce Motion on everything passes. When the app drew nothing for over 0.075 s around a change, a quick movement
-    /// could have been missed: that is never called a cut, only noted.
+    /// With Reduce Motion on everything passes. When the app drew nothing for over 0.075 s across a change, or 0.12 s just before or after, a
+    /// quick movement could have been missed: that is never called a cut, only noted.
     public func picturesMoveOn() -> FeelResult {
         let check = FeelCheck.picturesMoveOn.name
         func judged(_ findings: [FeelFinding], _ passing: String, unsure: Int = 0) -> FeelResult {
@@ -126,10 +130,10 @@ extension FeelPictures {
         let turnedAll = notTurned > 0 ? [FeelFinding.note("\(notTurned) more could be turned than there was time for")] : []
         guard changes() else {
             // A slider's knob is less than that, and it isn't a picture either.
-            return turned.isEmpty ? judged([.couldNotCheck("nothing on screen changed")], "")
+            return turned.isEmpty ? judged([.couldNotCheck("nothing as big as a picture changed on screen")], "")
                 : judged(turnedAll, "nothing as big as a picture changed when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned")
         }
-        let cuts = cuts(), sure = cuts.filter { gap($0) <= Self.quick }
+        let cuts = cuts(), sure = cuts.filter(isSure)
         let unsure = cuts.count - sure.count
         var findings = turnedAll
         // The same picture, however often it cut.
@@ -139,9 +143,10 @@ extension FeelPictures {
                 + "\(Int(cut.frame.width)) by \(Int(cut.frame.height)) pt changed in one frame (\(FeelResult.number(round3(gap(cut)))) s), with nothing drawn between"))
         }
         if unsure > 0, sure.isEmpty {
-            findings.append(.note("could not tell for \(unsure) \(unsure == 1 ? "change" : "changes"): the app drew nothing for up to "
-                + "\(FeelResult.number(round3(cuts.map(gap).max() ?? 0))) s around it, long enough to have moved"))
+            findings.append(.note("could not tell for \(unsure) \(unsure == 1 ? "change" : "changes"): the app drew too few pictures "
+                + "just before, across or just after it, so it could have moved"))
         }
+        if let ended, sure.isEmpty { findings.append(.couldNotCheck("the film stopped before the test was done: \(ended)")) }
         return judged(findings, unsure > 0 ? "no picture was seen to hard cut, but the app drew too slowly to be sure" : "every picture that changed moved or faded into the next", unsure: unsure)
     }
 
@@ -161,6 +166,13 @@ extension FeelPictures {
         return page.count > 1 && page.count { one in
             later.contains { FeelFilm.distance($0.seen.frame, one.seen.frame) <= ($0.seen.key == one.seen.key ? 8 : 2) }
         } * 2 < page.count
+    }
+
+    /// Whether there were pictures enough around a cut to call it one: across it, into the last old one, and out of the first new one. After a
+    /// wait the old picture can be filmed once more though the change is under way, and one that took long to take shows a later time than its own.
+    func isSure(_ cut: Cut) -> Bool {
+        gap(cut) <= Self.quick && (cut.from == 0 || pictures[cut.from].t - pictures[cut.from - 1].t <= Self.wait)
+            && (cut.to + 1 == pictures.count || pictures[cut.to + 1].t - pictures[cut.to].t <= Self.wait)
     }
 
     func gap(_ cut: Cut) -> Double { pictures[cut.to].t - pictures[cut.from].t }
@@ -242,7 +254,7 @@ extension FeelPictures {
             return parts[i]!.compactMap { part in
                 guard Double(part.pixels.count) * area >= 0.5 * 6400, case let box = part.box(cell), box.width >= 80, box.height >= 80,
                       isPicture(raw[i - 1], in: part), isPicture(raw[i], in: part),
-                      !goesBack(part, from: i, raw), !isEdge(part, at: i, parts) else { return nil }
+                      isKept(part, from: i, raw), !isEdge(part, at: i, parts) else { return nil }
                 let name = name(box, at: i)
                 return name.isChosen ? nil : Cut(from: i - 1, to: i, frame: box, name: name.name)
             }
@@ -310,23 +322,38 @@ extension FeelPictures {
         return places.count { p in (0..<3).contains { abs(Int(pixels[p + $0]) - colour[$0]) > 48 } } * 10 >= places.count
     }
 
-    /// Whether most of it is back as it was within 0.6 s, or this is it going back.
-    private func goesBack(_ part: Part, from i: Int, _ raw: [[UInt8]]) -> Bool {
-        func same(_ a: Int, _ b: Int) -> Bool {
-            part.pixels.count { p in (0..<3).allSatisfy { abs(Int(raw[a][p * 3 + $0]) - Int(raw[b][p * 3 + $0])) <= 12 } } * 5 >= part.pixels.count * 4
+    /// Whether the new picture stayed: most of it isn't back as it was within 0.6 s, nor is this it going back, and half of it or more is
+    /// still so then. A picture you press to change dims first, and fades from there.
+    private func isKept(_ part: Part, from i: Int, _ raw: [[UInt8]]) -> Bool {
+        func same(_ a: Int, _ b: Int) -> Double {
+            Double(part.pixels.count { p in (0..<3).allSatisfy { abs(Int(raw[a][p * 3 + $0]) - Int(raw[b][p * 3 + $0])) <= 12 } }) / Double(part.pixels.count)
         }
-        return (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= 0.6 }.contains { same($0, i - 1) }
-            || (0..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= 0.6 }.contains { same($0, i) }
+        let later = (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= 0.6 }, earlier = (0..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= 0.6 }
+        return !later.contains { same($0, i - 1) >= 0.8 } && !earlier.contains { same($0, i) >= 0.8 } && later.last.map { same($0, i) >= 0.5 } != false
     }
 
-    /// Whether it's a step of something on its way across: two frames or more close by changed the part beside it for good too. One alone
-    /// is a change in two halves, such as the ground first and whoever stands on it next.
+    /// Whether it's a step of something on its way across: this frame and two more close by each changed for good a part that touches the
+    /// one before. Two alone are a change in two halves, such as the ground first and whoever stands on it next.
     private func isEdge(_ part: Part, at i: Int, _ parts: [Int: [Part]]) -> Bool {
-        parts.count { j, others in
-            j != i && abs(pictures[j].t - pictures[i].t) <= 0.16 && others.contains { other in
-                other.pixels.count * 4 >= part.pixels.count && other.minX <= part.maxX + 2 && other.maxX >= part.minX - 2 && other.minY <= part.maxY + 2 && other.maxY >= part.minY - 2
+        func beside(_ part: Part, at i: Int, but skipped: Int) -> [(at: Int, part: Part)] {
+            parts.filter { $0.key != i && $0.key != skipped && abs(pictures[$0.key].t - pictures[i].t) <= 0.16 }.flatMap { j, others in
+                others.filter { $0.pixels.count * 4 >= part.pixels.count && touches($0, part) }.map { (j, $0) }
             }
-        } >= 2
+        }
+        let next = beside(part, at: i, but: i)
+        return Set(next.map(\.at)).count >= 2 || next.contains { !beside($0.part, at: $0.at, but: i).isEmpty }
+    }
+
+    /// Whether two parts lie edge to edge. Each has lost a pixel all round, so that's three from one to the other. By their pixels, not their
+    /// boxes: a ring that turns round a picture doesn't touch it.
+    private func touches(_ a: Part, _ b: Part) -> Bool {
+        guard a.minX <= b.maxX + 3, a.maxX >= b.minX - 3, a.minY <= b.maxY + 3, a.maxY >= b.minY - 3 else { return false }
+        var near = [Bool](repeating: false, count: width * height)
+        for p in a.pixels { near[p] = true }
+        return b.pixels.contains { p in
+            let (x, y) = (p % width, p / width)
+            return (max(0, y - 3)...min(height - 1, y + 3)).contains { y in (max(0, x - 3)...min(width - 1, x + 3)).contains { near[y * width + $0] } }
+        }
     }
 
     /// What it's called: the smallest thing before that holds its middle, unless that is many times its size.

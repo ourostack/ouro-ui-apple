@@ -56,6 +56,12 @@ import Testing
         #expect(result.passed && result.findings.isEmpty, "\(result.text)")
     }
 
+    /// As few pictures as GitHub's Macs take: one of them halfway.
+    @Test func aQuickFadeDrawnOncePasses() {
+        let result = film(15) { $0.show(mix(($1 - 1) / 0.13), at: $1) }.picturesMoveOn()
+        #expect(result.passed && result.findings.isEmpty, "\(result.text)")
+    }
+
     /// From the side, from the middle and all at once from below, as fast as iOS moves anything.
     @Test(arguments: [15.0, 30, 60]) func oneThatSlidesPasses(_ fps: Double) {
         let result = film(fps) { page, t in
@@ -86,6 +92,11 @@ import Testing
     @Test func aBusyMacIsNeverACut() {
         let result = film(skip: { (0.9..<1.05).contains($0) }) { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }.picturesMoveOn()
         #expect(result.passed && result.text.contains("could not tell for 1 change"), "\(result.text)")
+        // A wait just before, after which the old picture is filmed once more, or just after.
+        for wait in [0.8..<0.95, 1.02..<1.2] {
+            let near = film(skip: { wait.contains($0) }) { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }.picturesMoveOn()
+            #expect(near.passed && near.text.contains("could not tell for 1 change"), "\(wait): \(near.text)")
+        }
         // The next change was drawn in time, so it counts.
         let twice = film(for: 3, skip: { (0.9..<1.05).contains($0) }) { $0.show((1..<2).contains($1) ? Self.blue : Self.green, at: $1) }
         #expect(twice.picturesMoveOn().detections.count == 1, "\(twice.picturesMoveOn().text)")
@@ -107,6 +118,18 @@ import Testing
         passes("a photo arriving where a blank was") { $0.show($1 < 1 ? (225, 225, 225) : Self.blue, at: $1, face: $1 >= 1) }
         passes("a page that empties") { if $1 < 1 { $0.show(Self.blue, at: $1) } else { $0.fill(25..<75, 60..<110, (225, 225, 225)) } }
         passes("a swatch") { $0.show($1 < 1 ? Self.green : Self.blue, at: $1, face: false) }
+        // Thin, then not quite: a frame round something that stays.
+        for wide in [2, 3] {
+            passes("a border \(wide) wide") { page, t in
+                if t >= 1 { page.fill(25..<75, 60..<110, Self.blue) }
+                page.fill((25 + wide)..<(75 - wide), (60 + wide)..<(110 - wide), Self.green)
+                page.fill(40..<60, 75..<100, (113, 66, 29))
+            }
+        }
+        passes("an icon") { page, t in
+            page.fill(40..<57, 70..<87, t < 1 ? Self.green : Self.blue)
+            page.fill(45..<52, 74..<83, t < 1 ? (250, 250, 250) : (250, 220, 90))
+        }
         passes("a round button") { $0.circle(50, 80, 16, $1 < 1 ? Self.green : Self.blue) }
         passes("a photo arriving over a grey icon") { page, t in
             if t < 1 { page.fill(25..<75, 60..<110, (225, 225, 230)); page.circle(50, 85, 12, (190, 190, 196)) } else { page.show(Self.blue, at: t) }
@@ -163,6 +186,51 @@ import Testing
         #expect(film.picturesMoveOn().detections.count == 1, "\(film.picturesMoveOn().text)")
     }
 
+    /// Pressed, it dims at once and stays so while the finger is down, then fades into the next.
+    @Test func aPictureYouPressThatFadesPasses() {
+        func dim(_ colour: (Int, Int, Int)) -> (Int, Int, Int) { ((colour.0 + 250) / 2, (colour.1 + 250) / 2, (colour.2 + 250) / 2) }
+        let result = film { page, t in
+            page.show(t < 1 ? Self.green : t < 1.13 ? dim(Self.green) : mix((t - 1.13) / 0.25), at: 0)
+            if t >= 1, t < 1.13 { page.fill(40..<60, 75..<100, dim((113, 66, 29))) }
+        }.picturesMoveOn()
+        #expect(result.passed && result.findings.isEmpty, "\(result.text)")
+    }
+
+    /// Something that uncovers what's under it, which never moves, a hand's width a frame.
+    @Test func aCurtainPasses() {
+        let result = film(15) { page, t in
+            let edge = Int(100 * min(1, max(0, (t - 1) / 0.3)))
+            for (x, on) in [(0..<edge, true), (edge..<100, false)] where !x.isEmpty {
+                page.fill(x, 40..<110, on ? Self.blue : Self.green)
+                for column in stride(from: 4, to: 100, by: 16) { page.fill((column..<(column + 8)).clamped(to: x), 50..<100, on ? (250, 220, 90) : (113, 66, 29)) }
+            }
+        }.picturesMoveOn()
+        #expect(result.detections.isEmpty, "\(result.text)")
+    }
+
+    /// Tapped, a ring turns round the picture as it cuts, as Poopalz's wheel does. The ring's movement isn't the picture's.
+    @Test(arguments: [15.0, 30]) func aCutInsideATurningRingFails(_ fps: Double) {
+        let colours = [(155, 156, 0), (170, 20, 39), (47, 98, 156), (248, 152, 54), (98, 157, 28), (81, 85, 77)]
+        let result = film(fps) { page, t in
+            let turned = 60 * min(1, max(0, (t - 1) / 0.3))
+            for y in 40..<130 {
+                for x in 5..<95 {
+                    let far = hypot(Double(x) - 50, Double(y) - 85), angle = (atan2(Double(y) - 85, Double(x) - 50) * 180 / .pi + 360 - turned).truncatingRemainder(dividingBy: 360)
+                    if far > 32, far < 45 { page.fill(x..<(x + 1), y..<(y + 1), colours[Int(angle / 60 + 6) % 6]) }
+                }
+            }
+            page.circle(50, 85, 28, t < 1 ? Self.green : Self.blue)
+            page.fill(40..<60, 75..<100, (113, 66, 29))
+        }.picturesMoveOn()
+        #expect(result.detections.count == 1 && result.text.contains("wheel.poo"), "\(result.text)")
+    }
+
+    @Test func aFilmThatEndsEarlySaysSo() {
+        var short = film { $0.show(mix(($1 - 1) / 0.3), at: $1) }
+        short.ended = "the screen changed size"
+        #expect(!short.picturesMoveOn().passed && short.picturesMoveOn().detections.isEmpty && short.picturesMoveOn().text.contains("the screen changed size"))
+    }
+
     /// The ground in one frame and whoever stands on it in the next is no movement.
     @Test func aCutInTwoHalvesFails() {
         let result = film { page, t in
@@ -182,7 +250,7 @@ import Testing
 
     @Test func whatCannotBeJudgedSaysSo() {
         let still = film { $0.show(Self.green, at: 0 * $1) }.picturesMoveOn()
-        #expect(!still.passed && still.detections.isEmpty && still.text.contains("nothing on screen changed"), "\(still.text)")
+        #expect(!still.passed && still.detections.isEmpty && still.text.contains("nothing as big as a picture changed"), "\(still.text)")
         let empty = FeelPictures(width: 100, height: 200, screen: .zero).picturesMoveOn()
         #expect(!empty.passed && empty.text.contains("recorded no pictures"))
         var cut = film { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }

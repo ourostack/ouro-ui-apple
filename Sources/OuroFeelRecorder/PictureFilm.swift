@@ -17,7 +17,7 @@ final class PictureFilm {
     struct Turnable {
         var name: String
         weak var element: NSObject?
-        /// Its value before it was turned one on, so one at its end isn't turned back.
+        /// Its value before it was turned one on, so one at its end isn't turned back. Nil when it has none, and then nobody can tell.
         var was: String?
     }
     /// What's left to turn, and whether it's a step on.
@@ -25,6 +25,8 @@ final class PictureFilm {
     private var turnables: [Turnable]
     private var nextTurn = 0.6
     private var hasLooked = false
+    /// The pictures so far, four bytes a pixel.
+    private var shots: [(t: Double, pixels: [UInt8])] = []
     private let picture: UIGraphicsImageRenderer
     private let size: CGSize
 
@@ -64,9 +66,9 @@ final class PictureFilm {
         let (which, isOn) = turns.removeFirst()
         guard let element = turnables[which].element ?? find(turnables[which].name) else { return }
         if isOn {
-            turnables[which].was = element.accessibilityValue ?? ""
+            turnables[which].was = element.accessibilityValue
             element.accessibilityIncrement()
-        } else if turnables[which].was != element.accessibilityValue ?? "" {
+        } else if turnables[which].was == nil || turnables[which].was != element.accessibilityValue {
             element.accessibilityDecrement()
         }
     }
@@ -88,15 +90,16 @@ final class PictureFilm {
             CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         }
-        var three = Data(count: width * height * 3)
-        three.withUnsafeMutableBytes { (out: UnsafeMutableRawBufferPointer) in
-            for p in 0..<(width * height) { for c in 0..<3 { out[p * 3 + c] = four[p * 4 + c] } }
-        }
-        film.pictures.append(.init(t: t, pixels: three))
+        // The fourth byte goes once the film is over, so the next picture comes sooner.
+        shots.append((t, four))
     }
 
     /// The film, with what was on screen at its end.
-    func finished(_ things: [FeelPictures.Thing], at t: Double) -> FeelPictures {
+    func finished(_ things: [FeelPictures.Thing], at t: Double, ended: String?) -> FeelPictures {
+        film.ended = ended
+        film.pictures = shots.map { t, four in
+            .init(t: t, pixels: Data(four.indices.lazy.filter { $0 % 4 < 3 }.map { four[$0] }))
+        }
         film.notTurned += (turns.count + 1) / 2
         looked(things, at: t)
         return film

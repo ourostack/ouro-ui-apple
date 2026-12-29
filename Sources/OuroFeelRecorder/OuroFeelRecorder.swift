@@ -274,7 +274,8 @@ final class Recorder: NSObject {
         self.link?.invalidate()
         self.link = nil
         self.pictures = nil
-        try? pictures.finished(things(), at: t).packed?.write(to: directory.appendingPathComponent(FeelRecording.picturesFile(id)), options: .atomic)
+        let ended = isSameShape ? isDone || !pictures.isDone(at: t) ? nil : "it reached \(Int(cap)) s" : "the screen changed size"
+        try? pictures.finished(things(), at: t, ended: ended).packed?.write(to: directory.appendingPathComponent(FeelRecording.picturesFile(id)), options: .atomic)
     }
 
     /// The windows of the scene in front, on its own screen, from the back to the front.
@@ -297,7 +298,7 @@ final class Recorder: NSObject {
         return things
     }
 
-    /// Everything on screen that VoiceOver can turn up or down: a wheel, a picker, pages side by side. Not a slider: nobody moves one in
+    /// Everything on screen that VoiceOver can turn up or down: a wheel, a picker, pages side by side. Not UIKit's own slider: nobody moves one in
     /// steps, so what it changes goes with the finger.
     private func turnable() -> [PictureFilm.Turnable] {
         opacities = [:]

@@ -67,6 +67,8 @@ final class Recorder: NSObject {
     private var interruption: Interruption?
     /// What the first frame showed, by key, with the layer that draws it and where that was; nil when not asked for.
     private var first: [String: Drawn]?
+    /// Every layer that showed in the first frame.
+    private let shownFirst = NSHashTable<CALayer>.weakObjects()
     /// Held weakly, so a window or a page the app lets go of while it's filmed still goes.
     private struct Drawn {
         let seen: FeelSeen, place: CGRect
@@ -96,6 +98,7 @@ final class Recorder: NSObject {
         wanted = Set(request.keys)
         copies = request.copies
         first = request.covered ? [:] : nil
+        shownFirst.removeAllObjects()
         interruption = request.interruptedBy.flatMap { by in request.keys.first.map { Interruption(key: $0, by: by) } }
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
@@ -121,7 +124,7 @@ final class Recorder: NSObject {
         start = t0
         if interruption != nil { return interrupt(at: now - t0, link) }
         var seen = sample()
-        if first != nil { seen += covered(by: seen) }
+        if first != nil { seen = followed(seen) }
         if !Self.holdsStill(from: frames.last?.seen, to: seen) { stillSince = now }
         frames.append(FeelFrame(t: now - t0, seen: seen))
         if now - t0 >= cap {
@@ -142,43 +145,74 @@ final class Recorder: NSObject {
         return zip(a, b).allSatisfy { $0.key == $1.key && FeelFilm.distance($0.frame, $1.frame) <= 0.5 }
     }
 
-    /// What the first frame showed and VoiceOver no longer has, where its layer is still drawn: a page sliding in over it takes
-    /// it from VoiceOver at once, while you still see it. A layer that has left the window is gone.
-    private func covered(by seen: [FeelSeen]) -> [FeelSeen] {
-        // From the back to the front.
-        func drawnLayers() -> [(layer: CALayer, window: UIWindow, place: CGRect)] {
-            windows.flatMap { window in Interruption.layers(in: window.layer, of: window).map { ($0.layer, window, $0.place) } }
-        }
+    private typealias Layers = [(layer: CALayer, window: UIWindow, place: CGRect)]
+
+    /// Every layer, from the back to the front.
+    private func drawnLayers() -> Layers {
+        windows.flatMap { window in Interruption.layers(in: window.layer, of: window).map { ($0.layer, window, $0.place) } }
+    }
+
+    /// The layer that draws an element: the largest one inside its frame, the frontmost of equals.
+    private func own(_ frame: CGRect, in layers: Layers) -> Layers.Element? {
+        layers.filter { frame.insetBy(dx: -1, dy: -1).contains($0.place) }
+            .max { $0.place.width * $0.place.height < $1.place.width * $1.place.height }
+    }
+
+    /// ``sample()``, with what the first frame showed followed for as long as its layer is drawn. A page sliding in over it
+    /// takes it from VoiceOver at once, while you still see it, and can have a control of its own by the same name. What is
+    /// out of place says whether something opaque hides it. A layer that has left the window, or draws other words now, is gone.
+    private func followed(_ seen: [FeelSeen]) -> [FeelSeen] {
         if frames.isEmpty {
-            let layers = drawnLayers()
+            let layers = drawnLayers(), shown = layers.filter { (opacity(of: $0.layer) ?? 0) >= 0.02 }
+            for one in shown { shownFirst.add(one.layer) }
             for one in seen where first?[one.key] == nil {
-                let own = layers.filter { one.frame.insetBy(dx: -1, dy: -1).contains($0.place) }
-                    .max { $0.place.width * $0.place.height < $1.place.width * $1.place.height }
-                guard let own else { continue }
-                let shown = Drawn(seen: one, place: own.place, layer: own.layer, window: own.window)
-                for layer in layers where layer.place.intersects(own.place) { shown.over.add(layer.layer) }
-                first?[one.key] = shown
-            }
-        }
-        let keys = Set(seen.map(\.key))
-        let lost = (first ?? [:]).filter { !keys.contains($0.key) }.sorted { $0.key < $1.key }
-        guard !lost.isEmpty else { return [] }
-        let layers = drawnLayers()
-        return lost.compactMap { _, one in
-            guard let layer = one.layer, let window = one.window, let now = Interruption.drawn(layer, in: window),
-                  let opacity = opacity(of: layer), opacity >= 0.02 else { return nil }
-            let home = one.seen.frame, was = one.place
-            var seen = FeelSeen(key: one.seen.key, label: one.seen.label, frame: CGRect(x: home.minX + now.minX - was.minX, y: home.minY + now.minY - was.minY,
-                                                                                      width: home.width + now.width - was.width, height: home.height + now.height - was.height))
-            let onScreen = now.intersection(window.convert(window.bounds, to: window.screen.coordinateSpace))
-            seen.hidden = onScreen.isEmpty || layers.drop { $0.layer !== layer }.contains { over in
-                over.place.contains(onScreen) && !one.over.contains(over.layer) && isOpaque(over.layer)
-                    && sequence(first: over.layer, next: \.superlayer).allSatisfy { above in
-                        // Its own artwork, or a page still being unrolled, whose clip covers less than it does.
-                        above !== layer && (above === over.layer || !above.masksToBounds || Interruption.drawn(above, in: over.window)?.contains(onScreen) == true)
-                    }
+                guard let its = own(one.frame, in: layers) else { continue }
+                let drawn = Drawn(seen: one, place: its.place, layer: its.layer, window: its.window)
+                for layer in shown where layer.place.intersects(its.place) { drawn.over.add(layer.layer) }
+                first?[one.key] = drawn
             }
             return seen
+        }
+        let copies = Dictionary(grouping: seen, by: \.key)
+        let out = (first ?? [:]).filter { key, one in
+            copies[key].map { $0.count == 1 && FeelFilm.distance($0[0].frame, one.seen.frame) > 1 } ?? true
+        }.sorted { $0.key < $1.key }.compactMap { key, one -> (key: String, was: Drawn, layer: CALayer, window: UIWindow, now: CGRect)? in
+            guard let layer = one.layer, let window = one.window, let now = Interruption.drawn(layer, in: window),
+                  let opacity = opacity(of: layer), opacity >= 0.02 else { return nil }
+            return (key, one, layer, window, now)
+        }
+        guard !out.isEmpty else { return seen }
+        let layers = drawnLayers()
+        let new = seen.filter { first?[$0.key] == nil }.compactMap { one in own(one.frame, in: layers).map { (layer: $0.layer, midY: one.frame.midY) } }
+        var result = seen
+        for (key, was, layer, window, now) in out {
+            let home = was.seen.frame
+            var here = FeelSeen(key: key, label: was.seen.label, frame: CGRect(x: home.minX + now.minX - was.place.minX, y: home.minY + now.minY - was.place.minY,
+                                                                              width: home.width + now.width - was.place.width, height: home.height + now.height - was.place.height))
+            let index = result.firstIndex { $0.key == key }
+            if let index {
+                // Its accessibility frame reaches from where it's drawn to where it's going. One that is clear of it, drawn by what
+                // wasn't there, is another control with its name.
+                let other = !result[index].frame.intersects(here.frame) && own(result[index].frame, in: layers).map { !shownFirst.contains($0.layer) } == true
+                if !other { here = result[index] }
+            } else if new.contains(where: { $0.layer === layer && abs($0.midY - here.frame.midY) <= 8 }) {
+                continue
+            }
+            here.hidden = isHidden(layer, at: now, in: window, over: was.over, layers)
+            if let index { result[index] = here } else { result.append(here) }
+        }
+        return result
+    }
+
+    /// Whether something opaque that wasn't over it at the start is in front of all of it, or it is off the screen.
+    private func isHidden(_ layer: CALayer, at place: CGRect, in window: UIWindow, over first: NSHashTable<CALayer>, _ layers: Layers) -> Bool {
+        let onScreen = place.intersection(window.convert(window.bounds, to: window.screen.coordinateSpace))
+        return onScreen.isEmpty || layers.drop { $0.layer !== layer }.contains { over in
+            over.place.contains(onScreen) && !first.contains(over.layer) && isOpaque(over.layer)
+                && sequence(first: over.layer, next: \.superlayer).allSatisfy { above in
+                    // Its own artwork, or a page still being unrolled, whose clip covers less than it does.
+                    above !== layer && (above === over.layer || !above.masksToBounds || Interruption.drawn(above, in: over.window)?.contains(onScreen) == true)
+                }
         }
     }
 
@@ -243,6 +277,7 @@ final class Recorder: NSObject {
         film.interruptedAt = interruption?.pressedAt
         interruption = nil
         first = nil
+        shownFirst.removeAllObjects()
         let url = directory.appendingPathComponent(FeelRecording.filmFile(id))
         try? film.json.write(to: url, options: .atomic)
         frames = []

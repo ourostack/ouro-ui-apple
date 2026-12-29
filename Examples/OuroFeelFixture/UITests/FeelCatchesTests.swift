@@ -1397,7 +1397,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
     func testNothingJumpsAndComesBack() {
-        for page in ["brief", "brief-springs", "brief-covers"] {
+        for page in ["brief", "brief-springs", "brief-covers", "brief-covers-plain", "brief-covers-uikit"] {
             both(page) { app, feel in
                 let send = app.buttons["brief.send"]
                 XCTAssertTrue(send.waitForExistence(timeout: 30))
@@ -1406,12 +1406,16 @@ final class FeelCatchesTests: XCTestCase {
                 return (result, nil)
             }
         }
-        for page in ["brief-behind", "brief-behind-kept"] {
+        for page in ["brief-behind", "brief-behind-kept", "brief-behind-plain", "brief-behind-uikit", "brief-asks"] {
             let (app, feel) = launch(page, bug: true)
             XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
             let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
-            XCTAssertTrue(result.passed, "\(page): nobody sees what jumps behind a page that has landed:\n\(result.text)")
+            XCTAssertTrue(result.passed, "\(page): nobody sees anything jump:\n\(result.text)")
         }
+        let (app, feel) = launch("brief-words", bug: true)
+        XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+        let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+        XCTAssertTrue(!result.passed && result.detections.isEmpty, "the words it was opened for have gone:\n\(result.text)")
     }
 
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.

@@ -100,6 +100,58 @@ import Testing
         #expect(sent(drops.map { ($0.t, 570, 80) }).passed)
     }
 
+    /// Card "newest" at these frames from 0.3 s, one a sixtieth, at home before and after.
+    private func alone(_ out: [CGRect], home: CGRect = CGRect(x: 20, y: 500, width: 340, height: 80), covered: Bool = false, stall: Double = 0) -> FeelResult {
+        func card(_ frame: CGRect, hidden: Bool = false) -> [FeelSeen] {
+            var card = FeelSeen(key: "newest", label: "Felix", frame: frame)
+            if hidden { card.hidden = true }
+            return seen(page) + [card]
+        }
+        let places = Array(repeating: home, count: 18) + out + Array(repeating: home, count: 30)
+        return FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800), frames: places.enumerated().map { i, frame in
+            FeelFrame(t: Double(i) / 60 + (i >= 18 ? stall : 0), seen: card(frame, hidden: covered && i >= 18 + out.count))
+        }).nothingJumpsAndComesBack()
+    }
+
+    @Test(arguments: [1, 2]) func aCardOutOfPlaceForAFrameFails(frames: Int) {
+        let home = CGRect(x: 20, y: 500, width: 340, height: 80)
+        let out = Array(repeating: home.offsetBy(dx: 0, dy: 52), count: frames)
+        let easing = (1...18).map { home.offsetBy(dx: 0, dy: 52 * (1 - Double($0) / 18)) }
+        for result in [alone(out), alone(out + easing), alone(out, covered: true), alone(out + easing.prefix(8), covered: true), alone(out.map { $0.offsetBy(dx: 0, dy: -104) })] {
+            #expect(!result.detections.isEmpty, "\(result.text)")
+        }
+    }
+
+    /// SwiftUI's frame reaches from where a thing is drawn to where it's going.
+    @Test(arguments: [60.0, -60]) func aCardThatGlidesAwayAndBackPasses(by: Double) {
+        let home = CGRect(x: 20, y: 500, width: 340, height: 80), away = home.offsetBy(dx: 0, dy: by)
+        let there = (1...18).map { home.offsetBy(dx: 0, dy: by * Double($0) / 18) }
+        let rest = Array(repeating: away, count: 30)
+        #expect(alone(there + rest + there.reversed()).passed)
+        let stretched = there.map { $0.union(away) } + rest + there.reversed().map { $0.union(home) }
+        #expect(alone(stretched).passed, "\(alone(stretched).text)")
+        #expect(!alone(rest).detections.isEmpty)
+    }
+
+    @Test func aThingThatOnlyGrowsOrScalesPasses() {
+        func held(_ frame: CGRect, from home: CGRect) -> FeelResult { alone(Array(repeating: frame, count: 18), home: home) }
+        let box = CGRect(x: 20, y: 700, width: 340, height: 44)
+        #expect(held(CGRect(x: 20, y: 660, width: 340, height: 84), from: box).passed)
+        #expect(held(CGRect(x: 20, y: 700, width: 340, height: 84), from: box).passed)
+        #expect(held(CGRect(x: 125, y: 525, width: 150, height: 150), from: CGRect(x: 150, y: 550, width: 100, height: 100)).passed)
+        // The heading of a card 600 tall, held at 0.92 of its size.
+        #expect(held(CGRect(x: 32, y: 124, width: 276, height: 22), from: CGRect(x: 18, y: 100, width: 300, height: 24)).passed)
+    }
+
+    /// Nobody can tell a quick glide from a jump that the app didn't draw.
+    @Test func aCardThatIsElsewhereAfterALongFrameCouldNotBeChecked() {
+        let away = CGRect(x: 20, y: 540, width: 340, height: 80)
+        for (frames, stall) in [(30, 0.3), (30, 0.4), (2, 0.15)] {
+            let result = alone(Array(repeating: away, count: frames), stall: stall)
+            #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
+        }
+    }
+
     /// A button with an identifier is filmed beside its own words.
     @Test func aButtonAndItsWordsAreOneThing() {
         let named = { (y: Double) in FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: y, width: 320, height: 44)) }

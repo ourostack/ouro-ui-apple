@@ -8,8 +8,8 @@ import CoreGraphics
 extension FeelFilm {
     /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
     /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
-    /// more higher or lower in between, or when one alone went 20 points or more between two frames and stayed there for 0.1 s.
-    /// One that moves less, or never stops, could be the thing you pressed; at different distances, or all scaled, something
+    /// more higher or lower in between, or when one alone was put 20 points or more away from one frame to the next, however briefly.
+    /// One that moves less, or glides there, could be the thing you pressed; at different distances, or all scaled, something
     /// swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
     /// stay put when a tap opens another page, so neither they nor what `ignoring` names show that the page is still there.
     public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = [], tabs: [String] = []) -> FeelResult {
@@ -67,22 +67,35 @@ extension FeelFilm {
             guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
             return (most[0].by, Self.names(most.map(\.seen)))
         }
-        /// One thing that went somewhere else between two frames and stayed there, by its top edge, as what's in it can change
-        /// meanwhile. What you press moves little, or keeps moving.
+        /// One thing put somewhere else from one frame to the next: it went straight as far as it goes, or stayed there. A glide
+        /// is on its way first. When the app drew nothing meanwhile, a quick glide looks the same.
         func alone() -> FeelFinding? {
+            var unsure: FeelFinding?
             for (key, seen) in first.sorted(by: { $0.key < $1.key }) where !twice.contains(key) && !ignoring.contains(key) {
-                guard let rest = seen.first, !ignoring.contains(rest.label), let end = last[key]?.first?.frame,
-                      abs(end.minY - rest.frame.minY) <= 1, abs(end.minX - rest.frame.minX) <= 1 else { continue }
-                let off = looks.map { look in look[key]?.first.flatMap { $0.hidden == true ? nil : Double($0.frame.minY - rest.frame.minY) } }
-                for i in off.indices.dropFirst() where abs(off[i] ?? 0) >= 20 && abs(off[i - 1] ?? 20) < limit {
-                    guard let by = off[i] else { continue }
+                guard let start = seen.first, !ignoring.contains(start.label), let end = last[key]?.first?.frame,
+                      case let rest = start.frame, abs(end.minY - rest.minY) <= 1, abs(end.minX - rest.minX) <= 1 else { continue }
+                let places = looks.map { look in look[key]?.first.flatMap { $0.hidden == true ? nil : $0.frame } }
+                let off = places.map { $0.map { Double($0.minY - rest.minY) } }
+                for i in places.indices.dropFirst() {
+                    guard let before = places[i - 1], Self.distance(before, rest) < limit, let now = places[i], let by = off[i] else { continue }
+                    // Both edges the same way, no wider: what grows keeps an edge or its middle, and what's on a card that scales
+                    // scales with it. Its height can change, as what's in it does.
+                    let bottom = Double(now.maxY - rest.maxY)
+                    guard by * bottom > 0, min(abs(by), abs(bottom)) >= 20, abs(now.width - rest.width) <= 0.5 else { continue }
                     let held = off[i...].prefix { abs(($0 ?? by + 2) - by) <= 1 }
-                    guard held.count >= 3, frames[held.endIndex - 1].t - frames[i].t >= 0.1 else { continue }
+                    let stayed = held.count >= 3 && frames[held.endIndex - 1].t - frames[i].t >= 0.1
+                    guard stayed || off[i...].prefix(while: { abs($0 ?? 0) >= limit }).allSatisfy({ abs($0 ?? 0) <= abs(by) + 1 }) else { continue }
+                    let name = start.label.isEmpty ? key : start.label, gap = frames[i].t - frames[i - 1].t
+                    if gap > (stayed ? 0.25 : 0.1) {
+                        unsure = unsure ?? .couldNotCheck("\"\(name)\" was \(FeelResult.number(round3(abs(by)))) pt away after the app drew nothing for "
+                            + "\(FeelResult.number(round3(gap))) s, long enough to have glided there; rerun on a less busy machine")
+                        continue
+                    }
                     let back = off[i...].firstIndex { abs($0 ?? 0) < limit } ?? off.count - 1
-                    return FeelFinding(what: jumped([rest.label.isEmpty ? key : rest.label], by: by, from: i, to: back))
+                    return FeelFinding(what: jumped([name], by: by, from: i, to: back))
                 }
             }
-            return nil
+            return unsure
         }
         func quoted(_ names: [String]) -> String {
             names.prefix(4).map { "\"\($0)\"" }.joined(separator: ", ") + (names.count > 4 ? " and \(names.count - 4) more" : "")

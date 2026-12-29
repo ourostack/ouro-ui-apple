@@ -4,7 +4,7 @@ public import OuroFeelCore
 
 extension OuroFeel {
     /// Nothing jumps and comes back (motion never surprises): films every frame the app draws while `action` taps, and for
-    /// `seconds` after, and fails when things nobody touched went up or down together and back. Call it for the tap an app
+    /// `seconds` after, and fails when things nobody touched went up or down together and back, or one was put well away in a single frame. Call it for the tap an app
     /// is opened for, on a page that stays open through it, or that another slides over: it follows what is still drawn behind that. A picture before and after can't show this.
     ///
     /// The app records the film itself, so it needs the recorder, as ``recordedFilm(_:copies:timeout:during:)`` does; without

@@ -196,12 +196,13 @@ def even(tops):
 
 def alike(looks):
     """How many rows a list has, from the (name, height) pairs of each look at it: a name counts as often as one look shows
-    it, and what is over twice as tall as the rest is a card beside the list."""
+    it, and one thing over twice as tall as the rest, with nothing else about its height, is a card beside the list."""
     most = Counter()
     for look in looks:
         most |= Counter(look)
-    usual = statistics.median(h for _, h in most.elements())
-    return sum(n for (_, h), n in most.items() if h <= usual * 2)
+    heights = [h for _, h in most.elements()]
+    usual = statistics.median(heights)
+    return sum(h <= usual * 2 or sum(h * 0.8 <= other <= h * 1.25 for other in heights) > 1 for h in heights)
 
 
 def fit(trees):
@@ -821,6 +822,8 @@ def selftest():
     assert not main_screen({"Main job 1: Home": home(4), "Main job 2: Sent": begun, AFTER: home(8)}, {})[1], "a list got longer"
     assert alike([[("Tea", 50), ("Water", 50), ("Water", 50)], [("Water", 50), ("Beer", 50)]]) == 4, "two rows can have one name"
     assert alike([[(n, 60) for n in "abcd"] + [("You sent it", 340)]]) == 4, "a card as wide as the rows is no row"
+    feed = [("Ada: hi", 60), ("Sam: a photo", 250), ("Ana: ok", 60), ("Lee: a photo", 250)]
+    assert (alike([feed]), alike([feed + [("Bo: hey", 60)]])) == (4, 5), "a list of short and tall rows never loses one by gaining one"
     table = fit([look(at("Table", 100.0, 700.0, "", x=0.0, w=400.0), *(at("StaticText", 100.0 + 90 * n - by, 80.0, f"Pal {'abcdefghij'[n]}", depth=10) for n in range(10))) for by in (0, 250.0)])
     assert main_screen({"Pals": table}, {"Pals": begun}) == (["- `Pals` is a list, so it wasn't judged."], [])
     lines = lambda *tops: fit([look(*(at("StaticText", top - by, 20.0, f"Line {'abcdefgh'[n]}") for n, top in enumerate(tops))) for by in (0, 60.0)])

@@ -15,6 +15,7 @@ final class SheetsGalleryPage: GalleryComponentPage {
 /// page first appears, and `-handoverCloseWithSwap 1` in the same update as the swap. `-handoverLate 0.5` has each layout after the first open it that long after it appears.
 /// `-handoverPersonCloses 2.5` closes it from inside that long after the page first appears, as a swipe does, and with
 /// `-handoverAppButton 1` as a button of the app's own does.
+/// `-handoverCopies 1` records which copies of the sheet are on screen, and when (``SheetCopies``), for FoldPostureTests.
 private struct SheetHandover: View {
     static var kind: String? { UserDefaults.standard.string(forKey: "handover") }
     private static func seconds(_ key: String) -> Double? {
@@ -28,7 +29,7 @@ private struct SheetHandover: View {
     private var open: Binding<Bool> { Self.seconds("handoverLate") == nil ? $kept : $local }
 
     var body: some View {
-        Text("Closed \(closes) times").accessibilityIdentifier("handover.closes")
+        Text("Closed \(closes) times").accessibilityIdentifier("handover.closes").accessibilityValue(SheetCopies.shared.seen.joined(separator: "|"))
             .ouroSheet(isPresented: Self.kind == "ours" ? open : .constant(false), title: "Handover", onDismiss: { closes += 1 }) {
                 Inside(began: began, open: open)
             }
@@ -65,6 +66,9 @@ private struct Inside: View {
 
     var body: some View {
         Text("In the sheet").accessibilityIdentifier("handover.inside")
+            #if os(iOS)
+            .background { if SheetCopies.isOn { SheetCopies.Marker().accessibilityHidden(true) } }
+            #endif
             .task(id: began) {
                 guard let began, UserDefaults.standard.object(forKey: "handoverPersonCloses") != nil else { return }
                 let left = UserDefaults.standard.double(forKey: "handoverPersonCloses") + began.timeIntervalSinceNow
@@ -74,6 +78,66 @@ private struct Inside: View {
                 if UserDefaults.standard.bool(forKey: "handoverAppButton") { open = false } else { dismiss() }
             }
     }
+}
+
+/// The copies of the handover's sheet a person can see, looked at 20 times a second, as a fade is over before a test can
+/// look twice. Each entry is a change: the seconds since the first copy, then a letter for each copy, `p` on a book's page
+/// or `s` a system sheet. Nothing is drawn again for it, which could change what it sees: the page shows it as it counts a close.
+@MainActor final class SheetCopies {
+    static let shared = SheetCopies()
+    static let isOn = UserDefaults.standard.bool(forKey: "handoverCopies")
+    private(set) var seen: [String] = []
+    #if os(iOS)
+    private let marks = NSHashTable<UIView>.weakObjects()
+    private var began: Date?
+    private var last = ""
+
+    private func add(_ mark: UIView) {
+        marks.add(mark)
+        guard began == nil else { return }
+        began = .now
+        Task {
+            while true {
+                look()
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    private func look() {
+        let now = marks.allObjects.compactMap(Self.kind).sorted().joined()
+        guard now != last, let began else { return }
+        last = now
+        seen.append(String(format: "%.2f ", Date.now.timeIntervalSince(began)) + now)
+    }
+
+    private static func kind(_ mark: UIView) -> String? {
+        guard let window = mark.window else { return nil }
+        var layer: CALayer? = mark.layer
+        while let now = layer {
+            if now.isHidden || (now.presentation() ?? now).opacity < 0.05 { return nil }
+            layer = now.superlayer
+        }
+        let shown = mark.layer.presentation() ?? mark.layer
+        guard shown.convert(shown.bounds, to: window.layer.presentation() ?? window.layer).intersects(window.bounds) else { return nil }
+        var responder: UIResponder? = mark
+        while let now = responder {
+            if (now as? UIViewController)?.presentingViewController != nil { return "s" }
+            responder = now.next
+        }
+        return "p"
+    }
+
+    struct Marker: UIViewRepresentable {
+        func makeUIView(context: Context) -> UIView {
+            let mark = UIView()
+            mark.isUserInteractionEnabled = false
+            SheetCopies.shared.add(mark)
+            return mark
+        }
+        func updateUIView(_ mark: UIView, context: Context) {}
+    }
+    #endif
 }
 
 /// `-handover rows`: two rows, each with a sheet of the same type. Next closes the first's and opens the second's while

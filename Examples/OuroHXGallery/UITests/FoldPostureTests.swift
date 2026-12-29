@@ -250,6 +250,38 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertEqual(posture(app).name, "closed")
     }
 
+    /// While one layout fades into another, one copy of an open sheet is on screen, not each layout's own: on a book's page,
+    /// and as the Duo is shut and opened, which moves the sheet between a page and the system's (#790). It then closes at
+    /// the first try and reports once.
+    func testAnOpenSheetHasOneCopyWhileTheLayoutFades() throws {
+        defer { try? hinge.set(.open) }
+        for kind in ["ours", "own"] {
+            for (name, from, to, fade) in [("page to page", .open, nil, ["-swapLayouts", "1", "-swapAnimated", "1", "-swapAfter", "4"]),
+                                           ("page to system", .open, .closed, ["-foldLayouts", "1", "-foldFades", "1"]),
+                                           ("system to page", .closed, .open, ["-foldLayouts", "1", "-foldFades", "1"])]
+                as [(String, OuroDuoHinge.Posture, OuroDuoHinge.Posture?, [String])] {
+                try hinge.set(from)
+                let at = "\(kind), \(name)", app = launch("sheet", ["-handover", kind, "-handoverCopies", "1"] + fade)
+                defer { app.terminate() }
+                let inside = app.staticTexts.matching(identifier: "handover.inside")
+                XCTAssertTrue(inside.firstMatch.waitForExistence(timeout: 10), "\(at): no sheet")
+                if let to { try hinge.set(to) }
+                sleep(5)
+                XCTAssertEqual(inside.count, 1, "\(at): copies after the fade")
+                app.buttons["Close"].firstMatch.tap()
+                XCTAssertTrue(inside.firstMatch.waitForNonExistence(timeout: 10), "\(at): Close should close it")
+                let closes = app.staticTexts["handover.closes"]
+                XCTAssertTrue(closes.waitForExistence(timeout: 10), "\(at): no page")
+                sleep(1)
+                XCTAssertEqual(closes.label, "Closed 1 times", at)
+                let seen = closes.value as? String ?? ""
+                print("[copies] \(at): \(seen)")
+                XCTAssertFalse(seen.isEmpty, "\(at): nothing was recorded")
+                XCTAssertFalse(seen.split(separator: "|").contains { $0.filter(\.isLetter).count > 1 }, "\(at): two copies on screen: \(seen)")
+            }
+        }
+    }
+
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
     /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).
     func testAShutDuosSheetHasEvenSides() throws {

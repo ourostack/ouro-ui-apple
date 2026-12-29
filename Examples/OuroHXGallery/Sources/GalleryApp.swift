@@ -530,7 +530,8 @@ struct FoldProbe: View {
 
 /// `-foldPane 1`: the page in one pane, as an app places a component beside the fold: a book's leading page, or a
 /// tabletop's lower half. Other postures keep the whole screen.
-/// `-foldLayouts 1`: a layout each for shut (tabs), one page and a book (a split view), as an app has.
+/// `-foldLayouts 1`: a layout each for shut (tabs), one page and a book (a split view), as an app has. `-foldFades 1` fades
+/// from one to the next for a second.
 /// `-swapLayouts 1`: tabs, and a navigation stack once Swap is pressed, for a device that doesn't fold (KeptPlaceTests).
 /// `-swapStays 1` changes the layout around a page that stays on screen, as one that a resized window keeps does.
 /// `-swapAfter 0.2` presses it that many seconds after launch, and `-swapAgain 0.05` once more that long after.
@@ -563,11 +564,14 @@ struct FoldPane: ViewModifier {
                 Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap").accessibilityValue("\(swaps)")
             }
         } else if UserDefaults.standard.bool(forKey: "foldLayouts") {
-            switch posture {
-            case .closed: TabView { Tab("Page", systemImage: "book") { content }; Tab("Other", systemImage: "star") { Text("Other") } }
-            case .book: NavigationSplitView { Text("Pages") } detail: { content }
-            default: content
+            Group {
+                switch posture {
+                case .closed: TabView { Tab("Page", systemImage: "book") { content }; Tab("Other", systemImage: "star") { Text("Other") } }
+                case .book: NavigationSplitView { Text("Pages") } detail: { content }
+                default: content
+                }
             }
+            .animation(UserDefaults.standard.bool(forKey: "foldFades") ? .linear(duration: 1) : nil, value: posture)
         } else if Self.isOn, let pane = posture.book?.first ?? posture.tabletop?.second {
             content
                 .frame(width: pane.width, height: pane.height)

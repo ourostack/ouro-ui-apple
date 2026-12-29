@@ -27,6 +27,8 @@ struct InterruptionPage: View {
                 .frame(width: 120, height: 80)
                 Slider(x: flipped ? far : 0, name: "card", restarts: bug).frame(height: 80)
                 Slider(x: far * [0, 0.5, 1, 0.5][step % 4], name: "stepper", stops: bug).frame(height: 80)
+                // Only there while the drawer goes back or is back, and leaves it to it.
+                if !open { Button("Shut") {} }
             }
             .padding(10)
         }

@@ -81,6 +81,23 @@ import Testing
         #expect(!FeelStatus.check([look(0, ink: 255), look(1, ink: 60), look(2, ink: 255)]).passed, "at rest, once is enough")
     }
 
+    /// The shut iPhone Duo's battery is a ring around the Wi-Fi symbol: a black ring is caught though the symbol inside it
+    /// and the dots below it are white.
+    @Test func aBlackBatteryRingAroundAWhiteSymbolIsCaught() {
+        func battery(_ ring: UInt8) -> FeelStatusLook {
+            let side = 144, scale = Double(side) / 2 / FeelStatusLook.ringReach
+            let picture = (0..<side * side).flatMap { i -> [UInt8] in
+                let x = (Double(i % side) + 0.5) / scale - 24, y = (Double(i / side) + 0.5) / scale - 24, away = (x * x + y * y).squareRoot()
+                if abs(x) < 9.2, abs(y) < 6.7 { return [255, 255, 255, 255] }
+                guard (17...20.5).contains(away) else { return [92, 56, 33, 255] }
+                return y > 12 ? [255, 255, 255, 255] : [ring, ring, ring, 255]
+            }
+            return FeelStatusLook(t: 0, part: "battery", rgba: FeelStatusLook.ring(in: picture, width: side), moving: false)!
+        }
+        #expect(!FeelStatus.check([battery(0)]).passed)
+        #expect(FeelStatus.check([battery(255)]).passed)
+    }
+
     @Test func aScrollNobodySawCouldNotBeChecked() {
         let result = FeelStatus.check([look(0, ink: 255), look(1, ink: 255)], scrolled: true)
         #expect(!result.passed && result.detections.isEmpty)

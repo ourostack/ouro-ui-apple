@@ -304,8 +304,8 @@ extension OuroSameScreen {
         return try JSON.parse(Data(contentsOf: url))
     }
 
-    /// Web's recorded reading of the journey `name` (`<name>.web.json`), vendored beside the journey once web records it
-    /// in core; nil until then.
+    /// Web's recorded reading of the journey `name` (`<name>.web.json`), vendored beside the journey; nil when
+    /// it isn't, because web hasn't recorded that journey in core.
     public static func webReadingFile(named name: String) throws -> JSON? {
         guard let url = Bundle.module.url(forResource: "\(name).web", withExtension: "json", subdirectory: "Journeys") else { return nil }
         return try JSON.parse(Data(contentsOf: url))

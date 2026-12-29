@@ -159,6 +159,16 @@ public struct OuroButtonPalette: Sendable {
     }
 }
 
+extension OuroButtonPalette {
+    /// The same button on a pressable row's fill (``OuroItem``): with no fill of its own, its label is raised to read there.
+    func on(row fill: Color.Resolved?, _ style: OuroHXStyle) -> Self {
+        guard let fill, self.fill == nil else { return self }
+        var raised = self
+        raised.label = OuroInk.readable(label, on: fill, style)
+        return raised
+    }
+}
+
 /// Metrics and motion every ``OuroButton`` shares, as data.
 public enum OuroButtonMetrics {
     /// How strongly a disabled button's outline reads on its muted fill (3:1 under increased contrast): enough to show
@@ -260,6 +270,7 @@ public struct OuroButtonStyle: ButtonStyle {
         @Environment(\.ouroButtonOwnsLabel) private var ownsLabel
         @Environment(\.ouroAction) private var action
         @Environment(\.ouroHeldPress) private var heldPress
+        @Environment(\.ouroRowFill) private var rowFill
         /// A line of a button's words at this text size.
         @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
         private var fills: Bool { style.fullWidth || fillsWidth }
@@ -267,7 +278,9 @@ public struct OuroButtonStyle: ButtonStyle {
         private var isWords: Bool { style.variant == .plain && !style.iconOnly }
 
         var body: some View {
-            let palette = OuroButtonPalette(tone: style.resolvedTone(for: configuration.role), variant: style.variant, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast), isEnabled: isEnabled, action: (action ?? theme.action)?.colors(for: scheme))
+            let look = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
+            let palette = OuroButtonPalette(tone: style.resolvedTone(for: configuration.role), variant: style.variant, style: look, isEnabled: isEnabled, action: (action ?? theme.action)?.colors(for: scheme))
+                .on(row: rowFill, look)
             let pressed = heldPress ?? configuration.isPressed
             let visual = style.size.visualHeight(on: .current, target: touchTarget)
             let pressable = style.size.minimumHeight(on: .current, target: touchTarget)
@@ -684,8 +697,9 @@ struct PillShape: Shape {
 }
 
 /// The spinner a busy button shows in its label's place, web's `button-spinner`: an arc on a faint ring, turning once
-/// every 0.8 seconds and still under Reduce Motion. It takes the label's colour and size from the button's style, so it
-/// reads on the fill as the words did; the system's spinner is grey on a Mac whatever its tint, and fades as it turns.
+/// every 0.8 seconds, or pulsing in place under Reduce Motion. It takes the label's colour and size from the button's
+/// style, so it reads on the fill as the words did; the system's spinner is grey on a Mac whatever its tint, and fades
+/// as it turns.
 private struct BusySpinner: View {
     @State private var turning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -702,6 +716,7 @@ private struct BusySpinner: View {
                     }
             }
             .padding(line / 2)
+            .modifier(ReducedMotionPulse())
         }
         .onAppear { turning = true }
         .accessibilityHidden(true)

@@ -18,6 +18,7 @@ import XCTest
 ///   a book it rests on one page, never across the fold.
 /// - **Item and card.** No posture of their own: placed in one pane, they lay out in its width. In a book's leading
 ///   page every control stays left of the fold, and the page passes the accessibility audit and VoiceOver's checks.
+/// - **Keyboard.** It changes no posture: not coming, not going, and not across a turn made while it is up.
 ///
 /// One test, in order, because the hinge is the simulator's state: open flat (a book), turned a quarter (one tall
 /// page) and bent (a tabletop). Device Hub shots of each posture are kept in the request directory's `shots/`.
@@ -126,6 +127,113 @@ final class FoldPostureTests: XCTestCase {
             check("keyboard down")
             app.terminate()
         }
+    }
+
+    /// The keyboard never changes the posture: not as it comes, not as it goes, not when the Duo is turned with it up.
+    /// What it leaves of an open Duo held tall is wider than it is tall, which gave another posture, another layout and
+    /// no box (#740).
+    func testTheKeyboardNeverChangesThePosture() throws {
+        try hinge.set(.open)
+        let app = launch("colors", ["-foldTyping", "1"])
+        let box = app.textFields["fold.typing.box"].firstMatch, reader = app.staticTexts["fold.typing.posture"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "no box to type in")
+        var turns = 0
+        func turn() throws {
+            try hinge.rotateRight()
+            turns += 1
+            sleep(2)
+        }
+        defer {
+            try? hinge.set(.open)
+            for _ in 0..<((4 - turns % 4) % 4) { try? hinge.rotateRight() }
+        }
+        func given() -> String { reader.value as? String ?? "" }
+        /// The names of the postures given since `all`.
+        func names(since all: String) -> [String] {
+            XCTAssertTrue(given().hasPrefix(all), "the reader forgot the postures it gave")
+            return given().dropFirst(all.count).split(separator: "|").map { String($0.prefix { $0 != "(" }) }
+        }
+        var onTheWay: [String: [String]] = [:]
+        /// Turns the Duo with no keyboard, and remembers what the reader gives on the way: iOS lays a turn out in
+        /// steps, and says where the fold is only after the first.
+        func turnsBare(to name: String) throws {
+            let all = given()
+            try turn()
+            onTheWay[name] = names(since: all)
+            XCTAssertEqual(onTheWay[name]?.last, name, "turning with no keyboard")
+            print("[fold-typing] to \(name), no keyboard: \(onTheWay[name] ?? [])")
+        }
+        func bringUp(_ when: String) {
+            box.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): no keyboard")
+            sleep(2)
+        }
+        func putAway(_ when: String) {
+            app.typeText("\n")
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 10), "\(when): the keyboard is still up")
+            sleep(2)
+        }
+        /// Brings the keyboard up, types and puts it away. The reader gives no other posture on the way.
+        func types(_ letter: String, _ name: String, _ when: String) throws {
+            sleep(2)
+            let before = reader.label, all = given(), words = box.value as? String
+            XCTAssertTrue(before.hasPrefix(name), "\(when): the Duo should read as \(name), not \(before)")
+            XCTAssertTrue(all.hasSuffix(before), "\(when): the box says nothing of the postures it was given")
+            bringUp(when)
+            try hinge.shot("typing-\(when)")
+            XCTAssertEqual(reader.label, before, "\(when): the keyboard coming changed the posture")
+            XCTAssertTrue(box.exists && keyboard.exists, "\(when): the box or the keyboard went away by itself")
+            box.typeText(letter)
+            XCTAssertNotEqual(box.value as? String, words, "\(when): nothing was typed")
+            XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
+            putAway(when)
+            XCTAssertEqual(reader.label, before, "\(when): the keyboard going changed the posture")
+            XCTAssertEqual(given(), all, "\(when): the reader gave another posture while the keyboard came and went")
+        }
+        /// Whether `way` goes through `bare`'s postures in their order. The same one given again is no change, and one
+        /// may be left out, but going back to one it had left is a change the bare turn doesn't show.
+        func isInOrder(_ way: [String], within bare: [String]) -> Bool {
+            func changes(_ names: [String]) -> [String] {
+                names.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+            }
+            var left = changes(bare)[...]
+            return changes(way).allSatisfy { name in
+                guard let next = left.firstIndex(of: name) else { return false }
+                left = left[(next + 1)...]
+                return true
+            }
+        }
+        /// Turns the Duo with the keyboard up. What the reader gives then is what it gives once the keyboard is gone,
+        /// by way of nothing the same turn doesn't show without one, and the box still takes what is typed.
+        func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
+            bringUp(when)
+            let all = given()
+            try turn()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): the keyboard should stay up through the turn")
+            try hinge.shot("typing-\(when)")
+            let up = reader.label
+            XCTAssertTrue(up.hasPrefix(name), "\(when): the Duo should read as \(name), not \(up)")
+            let way = names(since: all)
+            print("[fold-typing] to \(name), keyboard up: \(way)")
+            XCTAssertTrue(isInOrder(way, within: onTheWay[name] ?? []), "\(when): the turn went by way of \(way), and with no keyboard by way of \(onTheWay[name] ?? [])")
+            box.typeText(letter)
+            XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
+            putAway(when)
+            XCTAssertEqual(reader.label, up, "\(when): the posture under the keyboard was not the Duo's")
+        }
+
+        try types("a", "book", "open-wide")
+        try turnsBare(to: "tabletop")
+        try types("b", "tabletop", "open-tall")
+        try turnsBare(to: "book")
+        try turnsBare(to: "tabletop")
+        try turnsWhileTyping(to: "book", "e", "turned-wide")
+        try turnsWhileTyping(to: "tabletop", "f", "turned-tall")
+        try hinge.set(.partiallyOpen)
+        try types("c", "tabletop", "on-a-table")
+        try hinge.set(.closed)
+        try types("d", "closed", "shut")
     }
 
     /// Ouro Feel's stray tap reaches the app on the open Duo. Aimed at the app it went nowhere, so a check that a stray
@@ -389,15 +497,12 @@ final class FoldPostureTests: XCTestCase {
                 // ComponentClaimTests.
                 let excused = GalleryPageClaims.named(page)?.excuse(app)
                 let excuse: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier == "fold.posture" || excused?($0) == true }
-                // On the Duo (Xcode 27.1), XCUITest's screenshots come back black while Device Hub shows the app
-                // (run 43730530316): contrast measured on a black picture means nothing, so it is left out here and
-                // said so. The gallery's own audit checks contrast on every page, on iPhone and iPad.
+                // On the open Duo (Xcode 27.1), the audit judges contrast on a picture of the front screen, which is black
+                // (#178). The window's own picture shows the inner screen, so the words' contrast is measured on that.
                 var types = XCUIAccessibilityAuditType.all
                 if Self.screenshotIsBlack() {
                     types.remove(.contrast)
-                    let note = XCTAttachment(string: "\(page): XCUITest's screenshot of the Duo is black, so this audit leaves out contrast")
-                    note.lifetime = .keepAlways
-                    add(note)
+                    checkContrast(app, page: page, of: controls)
                 }
                 do { try app.ouroAccessibilityAudit(for: types, excuse: excuse) } catch { XCTFail("\(page) in a book: \(error)") }
             }
@@ -530,6 +635,58 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
         try hinge.set(.open)
         return true
+    }
+
+    /// Every word of `controls` that shows whole and isn't off reads at 4.5:1 or more in the window's picture.
+    private func checkContrast(_ app: XCUIApplication, page: String, of controls: [any XCUIElementSnapshot]) {
+        #if DEBUG
+        // The measure itself first. Words too faint to read must fail it and legible ones pass, on the page and on a
+        // badge's own fill, where the white past its corners or darker words beside them must not carry them.
+        func sample(_ words: UIColor, on fill: UIColor = .white, border: UIColor? = nil, beside: String = "") -> Double {
+            let box = CGRect(x: 0, y: 0, width: beside.isEmpty ? 45 : 90, height: 24)
+            let image = UIGraphicsImageRenderer(bounds: box).image { drawn in
+                UIColor.white.setFill()
+                drawn.fill(box)
+                fill.setFill()
+                UIBezierPath(roundedRect: box, cornerRadius: 12).fill()
+                border?.setStroke()
+                if border != nil { UIBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 11.5).stroke() }
+                let font = UIFont.systemFont(ofSize: 12, weight: .medium)
+                ("New" as NSString).draw(at: CGPoint(x: 9, y: 5), withAttributes: [.font: font, .foregroundColor: words])
+                (beside as NSString).draw(at: CGPoint(x: 45, y: 5), withAttributes: [.font: font, .foregroundColor: UIColor.black])
+            }
+            return ComponentClaimTests.faintestInkContrast(image, in: box)
+        }
+        let tint = UIColor(red: 0xdb / 255, green: 0xea / 255, blue: 0xf8 / 255, alpha: 1)
+        let faint = UIColor(red: 0x12 / 255, green: 0x71 / 255, blue: 0xd0 / 255, alpha: 1)
+        let legible = UIColor(red: 0, green: 0x5a / 255, blue: 0xb4 / 255, alpha: 1)
+        for (what, ratio) in [("on the page", sample(UIColor(white: 0.6, alpha: 1))), ("on a badge", sample(faint, on: tint)),
+                              ("in a border", sample(UIColor(white: 0.6, alpha: 1), border: .black)),
+                              ("beside darker words", sample(faint, on: tint, beside: "Mine"))] {
+            XCTAssertLessThan(ratio, 4.5, "faint words \(what) pass, so this shows nothing")
+        }
+        XCTAssertGreaterThanOrEqual(sample(UIColor(white: 0.3, alpha: 1)), 4.5, "legible words fail, so this shows nothing")
+        XCTAssertGreaterThanOrEqual(sample(legible, on: tint), 4.5, "a legible badge fails, so this shows nothing")
+
+        let window = app.windows.firstMatch.frame
+        guard let picture = OuroFeel(app).picture(), window.width > 0 else {
+            return XCTFail("\(page): the Duo's window gave no picture, so contrast is not checked")
+        }
+        let image = UIImage(cgImage: picture, scale: CGFloat(picture.width) / window.width, orientation: .up)
+        let measured = XCTAttachment(image: image)
+        measured.name = "\(page), the picture its contrast is measured on"
+        measured.lifetime = .keepAlways
+        add(measured)
+        let words = controls.filter { !$0.label.isEmpty && $0.isEnabled && [.button, .staticText].contains($0.elementType) && !$0.frame.isEmpty && window.contains($0.frame) }
+        XCTAssertGreaterThan(words.count, 3, "\(page): too few words to check")
+        for word in words {
+            let contrast = ComponentClaimTests.faintestInkContrast(image, in: word.frame)
+            print("[duo-contrast] \(page): \"\(word.label)\" \((contrast * 10).rounded() / 10):1")
+            XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(page) in a book: \"\(word.label)\" is hard to read at \(contrast):1 (\(word.frame))")
+        }
+        #else
+        XCTFail("\(page): contrast on the Duo is checked only in a Debug build")
+        #endif
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

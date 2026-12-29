@@ -16,6 +16,7 @@ struct FixtureApp: App {
         WindowGroup {
             switch UserDefaults.standard.string(forKey: "page") ?? (Tapped.isRemembered ? "tapped" : "nav") {
             case "window": WindowPage()
+            case "status-button": StatusButtonPage()
             case "taps": TapsPage()
             case "motion": MotionPage()
             case "place": PlacePage()
@@ -70,6 +71,18 @@ struct FixtureApp: App {
             case "interruption": InterruptionPage()
             case "brief": BriefJumpPage()
             case "brief-springs": BriefJumpPage(springs: true)
+            case "brief-covers": BriefJumpPage(covers: true)
+            case "brief-behind": BriefJumpPage(covers: true, behind: true)
+            case "brief-behind-kept": BriefJumpPage(covers: true, behind: true, kept: true)
+            case "brief-covers-plain": BriefJumpPage(covers: true, plain: true)
+            case "brief-behind-plain": BriefJumpPage(covers: true, behind: true, plain: true)
+            case "brief-covers-uikit": BriefJumpPage(covers: true, uikit: true)
+            case "brief-behind-uikit": BriefJumpPage(covers: true, behind: true, uikit: true)
+            case "brief-asks": BriefAskPage()
+            case "brief-asks-near": BriefAskPage(near: true)
+            case "brief-words": BriefWordsPage()
+            case "brief-words-emptied": BriefWordsPage(after: ["", "", "", ""])
+            case "brief-words-reused": BriefWordsPage(after: ["Edit the words", "Add a note", "See it", "Done"])
             case "links": LinksPage()
             case "opens": OpensPage()
             case "tapped": TappedPage()
@@ -80,6 +93,24 @@ struct FixtureApp: App {
 }
 
 var bug: Bool { UserDefaults.standard.bool(forKey: "bug") }
+
+struct StatusButtonPage: View {
+    var body: some View {
+        GeometryReader { proxy in
+            VStack(alignment: .leading) {
+                Button("Close") {}
+                    .frame(width: 100, height: 44)
+                    // In a shape: a plain colour runs on under the status bar, and the button's frame with it.
+                    .background(.blue, in: .rect)
+                    .accessibilityIdentifier("status-button.close")
+                    .offset(y: bug ? -proxy.safeAreaInsets.top : 0)
+                Spacer()
+                Text("Words on the page")
+                Spacer()
+            }
+        }
+    }
+}
 
 /// Inside the window. The bug: the panel is pushed most of the way off the trailing edge, as Gatefold build 19's
 /// portrait Fine-Tune panel was.

@@ -39,7 +39,8 @@ Status: accepted (W8 of the HX and AX native program).
    id replaces in place), and any view sends with `toast("Saved")`. Without the root modifier, sending logs the fix.
 10. **Snapshots are kept per host macOS major** (`Tests/OuroHXTests/__Snapshots__/macOS-26`, `macOS-27`): text
     renders differently on each. Pull-request CI sets `OURO_SNAPSHOT_RECORD=never` and uploads `.actual.png` files,
-    which are the source for the macOS 26 references. `ImageRenderer` draws no Liquid Glass, no `ScrollView`
+    which are the source for the macOS 26 references. A change to a look deletes its macOS 27 references: `main`'s
+    Xcode 27 job draws them, warns that nothing checked them and uploads them to record from (#732). `ImageRenderer` draws no Liquid Glass, no `ScrollView`
     content and nothing inside `accessibilityFocused` (the toast's snapshot turns its focus tracking off), and macOS
     has no Dynamic Type, so those are proven on iOS by the gallery tests and captures.
 
@@ -359,6 +360,12 @@ Third in the 1.0 order: rows are the job our apps hand-roll most (17 views, Spoo
   44 points tall (`target.size`), and
   a tap anywhere else on the row presses it too (#721), as web's stretched link; its actions stay their own buttons
   beside it. The media and an `OuroBadge` let the tap through, so a pressable row's media can't hold a control.
+- **A pressable row fills under a pointer and while it is held** (#732): core's `hover` token, `accent`, and for a
+  press the same fill 8% nearer the words' colour, the step Ouro HX for Windows takes. Its words are raised to 5:1
+  (7:1) on each fill, and so are its `OuroButton`s and `OuroBadge`s that have no fill of their own. A plain row's fill
+  has the theme's `lg` corner and its content starts 12 points in, web's `px-3`; an `outline` row keeps its 16 and
+  fills its box. In a group with a pressable row the label and the other rows move in by the same 12, as on Android
+  and Windows, and the lines between rows keep the full width. A row that is off never fills.
 - **At the accessibility sizes the actions go under the words and a picture goes above them**, as web's
   `stackBelow` and `mediaAbove` do below a breakpoint; an icon tile stays beside the words (`text.reflows`,
   `ItemMetricsTests`). On Apple the trigger is the text size, not the width.
@@ -498,7 +505,7 @@ hand-drawn states `OuroEmptyState` doesn't cover, and six progress bars and time
   `indeterminateText`. It is drawn, not the system's linear bar, so the filled part reaches 3:1 on its track and the
   page in every tone and theme (WCAG 1.4.11, `loadingReadsInEveryThemeAndMode`), which the system's tinted bar does
   not promise. VoiceOver hears the label and a whole percentage (`aBarSaysHowFarAlong`). An unknown value slides a
-  segment, or pulses under Reduce Motion.
+  segment, or pulses under Reduce Motion (`testAnUnknownProgressBarPulsesInPlaceUnderReduceMotion`).
 - **Not yet:** web's `format` (a value in units, not a percentage) and Spoonjoy's ring timer, which is a `timer`, not
   in 1.0.
 

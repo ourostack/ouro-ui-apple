@@ -6,7 +6,10 @@ import os
 /// itself, on the page that opened it (``OuroSheetMetrics/bookPage(_:presenter:)``).
 @MainActor @Observable final class OuroBookSheetItem: Identifiable {
     /// The sheet's header, body and actions, for a page this many points tall.
-    @ObservationIgnored var make: @MainActor (CGFloat) -> AnyView = { _ in AnyView(EmptyView()) }
+    @ObservationIgnored var make: @MainActor (CGFloat) -> AnyView = { _ in AnyView(EmptyView()) } { didSet { made = true } }
+    @ObservationIgnored private var made = false
+    /// What the fold reader's copy on the page goes by. The next layout's sheet takes it over, so that copy stays as it is.
+    @ObservationIgnored fileprivate(set) var place = UUID()
     @ObservationIgnored var close: @MainActor () -> Void = {}
     /// What is around the view the sheet is attached to, which the sheet is given too, as a system sheet is.
     @ObservationIgnored let around = OSAllocatedUnfairLock(uncheckedState: EnvironmentValues())
@@ -123,12 +126,31 @@ import os
         inherited = true
     }
 
-    /// The fold reader draws the sheet on a book's page now, so its system sheet, if it had one, goes.
+    /// The fold reader draws the sheet on a book's page now, so its system sheet, if it had one, goes: hidden at once, as it
+    /// takes a while to leave and there would be two to see (#790).
     func movesToPage() {
         wasOnPage = true
         #if os(iOS)
         rose = false
+        system?.hide()
         #endif
+    }
+
+    /// The sheet is the system's again. One that was hidden for the page and hasn't begun to leave stays, so it is shown.
+    func movesOffPage() {
+        #if os(iOS)
+        if system?.isLeaving == false { system?.show() }
+        #endif
+    }
+
+    /// Whether this is the same sheet as `other`, in a later layout.
+    fileprivate func succeeds(_ other: OuroBookSheetItem) -> Bool { other.newest === self && follows(other) }
+
+    /// Takes over the page's copy from the layout before, with what it shows until this one has drawn its own.
+    fileprivate func takesPlace(of other: OuroBookSheetItem) {
+        place = other.place
+        if presenter.isEmpty { presenter = other.presenter }
+        if !made { make = other.make }
     }
 
     /// The view that owns the sheet has gone. If the sheet closed in the same update, or was still closing, the view
@@ -205,7 +227,17 @@ import os
     private(set) var items: [OuroBookSheetItem] = []
 
     func holds(_ item: OuroBookSheetItem) -> Bool { items.contains { $0 === item } }
-    func show(_ item: OuroBookSheetItem) { if !holds(item) { items.append(item) } }
+    /// One copy for each sheet: while one layout fades into another, the new layout's takes over the old one's (#790).
+    func show(_ item: OuroBookSheetItem) {
+        if holds(item) || items.contains(where: { $0.succeeds(item) }) { return }
+        if let old = items.firstIndex(where: { item.succeeds($0) }) {
+            item.takesPlace(of: items[old])
+            items[old] = item
+        } else {
+            item.place = UUID()
+            items.append(item)
+        }
+    }
     func hide(_ item: OuroBookSheetItem) { items.removeAll { $0 === item } }
 }
 
@@ -244,7 +276,7 @@ struct OuroBookSheetLayer: View {
                 GeometryReader { proxy in
                     let origin = proxy.frame(in: .global).origin
                     ZStack(alignment: .topLeading) {
-                        ForEach(items) { item in
+                        ForEach(items, id: \.place) { item in
                             let presenter = item.presenter.isEmpty ? nil : item.presenter.offsetBy(dx: -origin.x, dy: -origin.y)
                             OuroBookSheetPage(item: item, page: OuroSheetMetrics.bookPage(split, presenter: presenter))
                         }
@@ -321,6 +353,7 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             item.ahead = nil
             item.holdNextBack()
             item.leaveIfReplaced()
+            if item.onPage { hide() }
         }
 
         override func viewIsAppearing(_ animated: Bool) {
@@ -359,10 +392,12 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
 
         fileprivate func show() { sheet.presentationController?.containerView?.isHidden = false }
 
+        fileprivate func hide() { sheet.presentationController?.containerView?.isHidden = true }
+
         /// Hidden at once, so there are never two to see; dismissed as soon as UIKit allows it.
         fileprivate func leave() {
             let sheet = self.sheet
-            sheet.presentationController?.containerView?.isHidden = true
+            hide()
             if !sheet.isBeingPresented, !sheet.isBeingDismissed { sheet.presentingViewController?.dismiss(animated: false) }
         }
     }

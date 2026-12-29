@@ -330,6 +330,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         if shown { OuroBookSheetFault.report(modifier: ".ouroSheet", posture: posture, insideReader: bookSheets != nil) }
         let was = bookSheets?.holds(bookSheet) ?? false
         if shown, onBookPage { bookSheets?.show(bookSheet); bookSheet.movesToPage() } else { bookSheets?.hide(bookSheet) }
+        if shown, !onBookPage { bookSheet.movesOffPage() }
         if !shown, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 

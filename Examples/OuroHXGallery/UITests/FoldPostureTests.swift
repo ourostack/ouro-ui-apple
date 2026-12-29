@@ -257,6 +257,7 @@ final class FoldPostureTests: XCTestCase {
         defer { try? hinge.set(.open) }
         for kind in ["ours", "own"] {
             for (name, from, to, fade) in [("page to page", .open, nil, ["-swapLayouts", "1", "-swapAnimated", "1", "-swapAfter", "4"]),
+                                           ("page to page and back", .open, nil, ["-swapLayouts", "1", "-swapAnimated", "1", "-swapAfter", "4", "-swapAgain", "0.3"]),
                                            ("page to system", .open, .closed, ["-foldLayouts", "1", "-foldFades", "1"]),
                                            ("system to page", .closed, .open, ["-foldLayouts", "1", "-foldFades", "1"])]
                 as [(String, OuroDuoHinge.Posture, OuroDuoHinge.Posture?, [String])] {

@@ -107,6 +107,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         if isPresented { OuroBookSheetFault.report(modifier: ".ouroFoldSheet", posture: posture, insideReader: bookSheets != nil) }
         let was = bookSheets?.holds(bookSheet) ?? false
         if isPresented, onBookPage { bookSheets?.show(bookSheet); bookSheet.movesToPage() } else { bookSheets?.hide(bookSheet) }
+        if isPresented, !onBookPage { bookSheet.movesOffPage() }
         if !isPresented, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 

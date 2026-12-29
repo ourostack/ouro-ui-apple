@@ -245,6 +245,34 @@ import Testing
         #expect(first.takeDismissal() && second.takeDismissal())
     }
 
+    /// While one layout fades into another, both have the sheet open on a book's page: it has one copy there, which stays the
+    /// same one, whichever layout asks last. A sheet opened over it by another row has a copy of its own (#790).
+    @Test func aSheetHasOneCopyOnThePageWhileTheLayoutFades() async {
+        let (kept, host, old, new, row) = (OuroKeptStates(), OuroBookSheetHost(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
+        func opens(_ sheet: OuroBookSheetItem) async {
+            sheet.arrives(in: kept.places)
+            sheet.opens(after: kept.hold("sheet", sheet))
+            host.show(sheet)
+            await nextTurn()
+        }
+        old.presenter = CGRect(x: 400, y: 0, width: 300, height: 600)
+        await opens(old)
+        let copy = old.place
+        kept.places.swap()
+        await opens(new)
+        #expect(host.items.map(\.id) == [new.id] && new.place == copy && new.presenter == old.presenter)
+        host.show(old)
+        #expect(host.items.map(\.id) == [new.id])
+        host.hide(old)
+        #expect(host.holds(new))
+        // The old layout comes back before it has gone.
+        kept.places.swap()
+        await opens(old)
+        #expect(host.items.map(\.id) == [old.id] && old.place == copy)
+        await opens(row)
+        #expect(host.items.map(\.id) == [old.id, row.id] && row.place != copy)
+    }
+
     private func nextTurn() async { for _ in 0..<5 { await Task.yield() } }
 
     /// One that closed in the same update as its view went is reported as the view goes (#741).

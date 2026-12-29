@@ -19,7 +19,12 @@ public struct IdeasPage: Codable, Sendable, Equatable {
     public var more: Bool
 
     public init(open: Bool = true, yours: [IdeasMine] = [], others: [IdeasOther] = [], new: IdeasNew? = nil,
-                readBy: [String]? = nil, more: Bool = false) {
+                readBy: [String]? = nil) {
+        self.init(open: open, yours: yours, others: others, new: new, readBy: readBy, more: false)
+    }
+
+    public init(open: Bool = true, yours: [IdeasMine] = [], others: [IdeasOther] = [], new: IdeasNew? = nil,
+                readBy: [String]? = nil, more: Bool) {
         self.open = open
         self.yours = yours
         self.others = others
@@ -103,10 +108,17 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
         case mayChange = "canChange"
     }
 
-    /// `canChange` left out means its words can change until it's a yes or a no.
+    /// Its words can change until it's a yes or a no.
+    public init(id: String, words: String, state: State = .sent, answer: String? = nil, line: String? = nil,
+                drawing: IdeasDrawing? = nil, spot: String? = nil, unseen: Bool = false, update: Bool = false) {
+        self.init(id: id, words: words, state: state, answer: answer, line: line, drawing: drawing, spot: spot,
+                  unseen: unseen, update: update, canChange: nil)
+    }
+
+    /// A nil `canChange` means its words can change until it's a yes or a no.
     public init(id: String, words: String, state: State = .sent, answer: String? = nil, line: String? = nil,
                 drawing: IdeasDrawing? = nil, spot: String? = nil, unseen: Bool = false, update: Bool = false,
-                canChange: Bool? = nil) {
+                canChange: Bool?) {
         self.id = id
         self.words = words
         self.state = state

@@ -496,6 +496,14 @@ import Testing
     }
 }
 
+@Suite struct IdeasPaperTests {
+    @Test(arguments: [320.0, 440, 744, 992, 1300])
+    func aWidePapersLowCornerStaysOffTheWordsUnderIt(width: Double) {
+        let drop = sin(-IdeasPaper.tilt(width: width).radians) * width / 2
+        #expect(drop > 1.5 && drop <= 2.2, "still crooked, and never far down")
+    }
+}
+
 @MainActor @Suite struct IdeasReinsTests {
     @Test func anAgentSendsWantsAndTakesBack() async throws {
         let service = Service(IdeasPage(others: [IdeasTests.gold]))

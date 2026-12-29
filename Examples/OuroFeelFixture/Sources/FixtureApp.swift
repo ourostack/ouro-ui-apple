@@ -16,6 +16,7 @@ struct FixtureApp: App {
         WindowGroup {
             switch UserDefaults.standard.string(forKey: "page") ?? (Tapped.isRemembered ? "tapped" : "nav") {
             case "window": WindowPage()
+            case "status-button": StatusButtonPage()
             case "taps": TapsPage()
             case "motion": MotionPage()
             case "place": PlacePage()
@@ -81,6 +82,24 @@ struct FixtureApp: App {
 }
 
 var bug: Bool { UserDefaults.standard.bool(forKey: "bug") }
+
+struct StatusButtonPage: View {
+    var body: some View {
+        GeometryReader { proxy in
+            VStack(alignment: .leading) {
+                Button("Close") {}
+                    .frame(width: 100, height: 44)
+                    // In a shape: a plain colour runs on under the status bar, and the button's frame with it.
+                    .background(.blue, in: .rect)
+                    .accessibilityIdentifier("status-button.close")
+                    .offset(y: bug ? -proxy.safeAreaInsets.top : 0)
+                Spacer()
+                Text("Words on the page")
+                Spacer()
+            }
+        }
+    }
+}
 
 /// Inside the window. The bug: the panel is pushed most of the way off the trailing edge, as Gatefold build 19's
 /// portrait Fine-Tune panel was.

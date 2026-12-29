@@ -1,6 +1,51 @@
 @testable import OuroFeel
 import OuroFeelCore
+import UIKit
 import XCTest
+
+@MainActor
+final class FeelIPadTests: XCTestCase {
+    func testButtonUnderStatusBarOnBothSides() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for side in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
+            XCUIDevice.shared.orientation = side
+            for bug in [true, false] {
+                let app = XCUIApplication()
+                app.launchArguments = ["-page", "status-button", "-bug", bug ? "1" : "0"]
+                app.launch()
+                defer { app.terminate() }
+                let button = app.buttons["status-button.close"]
+                guard button.waitForExistence(timeout: 30) else {
+                    XCTFail("\(side): Close did not appear")
+                    continue
+                }
+                XCTAssertGreaterThan(app.frame.width, app.frame.height, "\(side): the native iPad window is landscape")
+                XCTAssertGreaterThan(app.frame.height, 600, "\(side): the window is iPhone-sized, not native iPad")
+                let feel = OuroFeel(app)
+                guard case .at(let status) = feel.clockArea(window: app.frame).area else {
+                    XCTFail("\(side): the status area could not be read")
+                    continue
+                }
+                if bug {
+                    XCTAssertTrue(button.frame.intersects(status), "\(side): Close must be under the status area")
+                } else {
+                    XCTAssertFalse(button.frame.intersects(status), "\(side): Close must be clear of the status area")
+                }
+                let result = feel.record(feel.clearOfChrome(), name: "status-button-\(side.rawValue)-\(bug ? "bug" : "fixed")")
+                XCTAssertEqual(result.passed, !bug, result.text)
+                let named = feel.uncovered(by: ["status-button.close"])
+                XCTAssertEqual(named.passed, !bug, named.text)
+                XCTAssertFalse(named.text.contains("status bar was hidden"), named.text)
+                if bug {
+                    XCTAssertTrue(result.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status area") },
+                                  result.text)
+                    XCTAssertTrue(named.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status bar") },
+                                  named.text)
+                }
+            }
+        }
+    }
+}
 
 /// Every Ouro Feel check, against the fixture's known bugs: each must fail with `-bug 1` and pass without it. The
 /// failing runs are recorded, not asserted as failures of this test, so CI shows both reports.

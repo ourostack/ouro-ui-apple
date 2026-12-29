@@ -1,4 +1,7 @@
 public import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Where controls shown over immersive content stand: a top bar and a bottom bar, each in the band the hardware already
 /// takes, never on the content's own layout.
@@ -152,14 +155,49 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     }
 }
 
+/// The system's report of what is covered, with an iPad's status bar where it is drawn (#750). iOS keeps reporting that
+/// band where the bar is with the iPad upright: down one side of the screen with the iPad on its side, along the foot with
+/// it upside down. The bar is along the top each time. Measured on iOS 27.2 (run 52444380807), where an iPad's status bar
+/// was the only thing reported.
+enum OuroOcclusions {
+    /// Thicker than this, a strip is no status bar (32 points on a 13-inch iPad Pro).
+    static let tallestStatusBar: CGFloat = 60
+
+    /// `regions` in the points of a view of `size`, whose screen starts at `screenTop` (above the view, so 0 or less). iOS
+    /// gives a view only what reaches it, so a view that doesn't touch the misplaced strip is told nothing, and this can't add it.
+    static func corrected(_ regions: [CGRect], size: CGSize, screenTop: CGFloat = 0, iPad: Bool) -> [CGRect] {
+        guard iPad else { return regions }
+        return regions.map { region in
+            guard region.width > 0, region.height > 0, min(region.width, region.height) <= tallestStatusBar else { return region }
+            let downASide = region.width < region.height && region.minY <= 0 && region.maxY >= size.height
+                && (region.minX <= 0 || region.maxX >= size.width)
+            let alongTheFoot = region.width > region.height && region.minX <= 0 && region.maxX >= size.width
+                && region.minY > size.height / 2 && region.maxY >= size.height
+            guard downASide || alongTheFoot else { return region }
+            let left = min(0, region.minX)
+            // The strip down a side starts at the screen's top, which in a window can be above the window's own.
+            return CGRect(x: left, y: downASide ? region.minY : screenTop, width: max(size.width, region.maxX) - left, height: min(region.width, region.height))
+        }
+    }
+}
+
 extension GeometryProxy {
     /// What the system says is covered (a camera or sensor housing, a shut iPhone Duo's clock), in the proxy's points.
     /// The occlusion API comes with the iOS 27.1 SDK (SwiftUICore 8.0.85, as ``OuroFoldReader``); before it, nil: nobody
     /// can say.
-    var ouroOcclusions: [CGRect]? {
+    @MainActor var ouroOcclusions: [CGRect]? {
+        #if os(iOS)
+        ouroOcclusions(iPad: UIDevice.current.userInterfaceIdiom == .pad)
+        #else
+        ouroOcclusions(iPad: false)
+        #endif
+    }
+
+    func ouroOcclusions(iPad: Bool) -> [CGRect]? {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, macOS 27.1, *) {
-            return reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
+            let regions = reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
+            return OuroOcclusions.corrected(regions, size: size, screenTop: min(0, -frame(in: .global).minY), iPad: iPad)
         }
         #endif
         return nil

@@ -374,6 +374,33 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         }
     }
 
+    /// An iPad's status bar on its side each way and upside down, which SpringBoard gives as if the iPad were upright. The
+    /// check found no status bar there, so a button under it passed (#750). The frames are the simulator's (run 52444380807).
+    @Test(arguments: [
+        (CGRect(x: 1000, y: 0, width: 32, height: 1376), CGRect(x: 1007.5, y: 25, width: 17, height: 52.5), CGSize(width: 1376, height: 1032)),
+        (CGRect(x: 0, y: 0, width: 32, height: 1376), CGRect(x: 7.5, y: 1298.5, width: 17, height: 52.5), CGSize(width: 1376, height: 1032)),
+        (CGRect(x: 0, y: 1344, width: 1032, height: 32), CGRect(x: 954.5, y: 1351.5, width: 52.5, height: 17), CGSize(width: 1032, height: 1376)),
+    ])
+    func anIPadsStatusBarIsAlongTheTopHoweverItIsHeld(given: CGRect, clock: CGRect, size: CGSize) throws {
+        let window = CGRect(origin: .zero, size: size)
+        let top = try #require(FeelClear.alongTheTop(given, parts: [clock], in: window))
+        #expect(top.bar == CGRect(x: 0, y: 0, width: size.width, height: 32))
+        #expect(top.parts == [CGRect(x: 25, y: 7.5, width: 52.5, height: 17)])
+        let status = FeelChrome(kind: .status, key: "status area", frame: top.bar)
+        func passes(_ y: CGFloat) -> Bool {
+            FeelClear.check(content: [row("Close", x: 16, y: y, width: 100, scroll: nil)], chrome: [status], window: window, pose: "held").passed
+        }
+        #expect(!passes(0) && passes(40))
+    }
+
+    @Test func aBarAlreadyAlongTheTopOrAPhonesIsLeftAlone() {
+        let upright = CGRect(x: 0, y: 0, width: 1032, height: 1376), wide = CGRect(x: 0, y: 0, width: 1376, height: 1032)
+        #expect(FeelClear.alongTheTop(CGRect(x: 0, y: 0, width: 1032, height: 32), parts: [], in: upright) == nil)
+        #expect(FeelClear.alongTheTop(CGRect(x: 0, y: 0, width: 1376, height: 32), parts: [], in: wide) == nil)
+        #expect(FeelClear.alongTheTop(CGRect(x: 0, y: 0, width: 62, height: 874), parts: [], in: CGRect(x: 0, y: 0, width: 874, height: 402)) == nil)
+        #expect(FeelClear.alongTheTop(CGRect(x: 0, y: 0, width: 669, height: 951), parts: [], in: CGRect(x: 0, y: 0, width: 951, height: 669)) == nil)
+    }
+
     /// Housesitter's chat leaves an empty toolbar over its page while the keyboard is up, and its screen of a Mac is a
     /// button as big as the page (#486). Neither is chrome that floats over a row.
     @Test func whatFillsAPageIsNoBarAndNoButtonOverIt() {
@@ -414,6 +441,23 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
     private func behindTheRail(_ colours: [[UInt8]]) -> FeelResult {
         FeelClear.check(content: [row("a", y: 300, width: 300)], chrome: [clock, rail],
                         strips: [FeelStrip(chrome: rail, top: 443, colours: colours)], window: cover, pose: "closed")
+    }
+
+    /// Poopalz's own words on a shut iPhone Duo: keys and the gaps between them, drawn over the tabs.
+    @Test func theKeyboardsKeysAreNotRowsEndingBehindTheRail() {
+        let gap: [UInt8] = [214, 216, 222], key: [UInt8] = [255, 255, 255]
+        let keys = (0..<4).flatMap { _ in Array(repeating: gap, count: 12) + Array(repeating: key, count: 41) }
+        let up = FeelStrip(chrome: rail, top: 443, colours: keys)
+        func check(_ strip: FeelStrip) -> FeelResult {
+            FeelClear.check(content: [row("a", y: 300, width: 300)], chrome: [clock, rail], strips: [strip], window: cover, pose: "closed")
+        }
+        #expect(!check(up).passed)
+        #expect(check(up.above(keyboardTop: 420)).passed)
+        #expect(!check(up.above(keyboardTop: nil)).passed)
+        // A row that ends above the keyboard still counts.
+        let above = FeelStrip(chrome: rail, top: 443, colours: Array(repeating: cream, count: 60) + Array(repeating: green, count: 60) + keys)
+        let seen = check(above.above(keyboardTop: 443 + 120 + 70))
+        #expect(seen.detections.first?.what.contains("at 502 pt down") == true || seen.detections.first?.what.contains("at 503 pt down") == true, "\(seen.text)")
     }
 
     @Test func aRowsColourEndingBehindTheRailFails() {

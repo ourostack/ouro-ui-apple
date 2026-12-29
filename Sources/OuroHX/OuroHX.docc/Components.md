@@ -131,6 +131,11 @@ What the components don't do for you, and how to match them:
   `@main`, but `@Environment(\.ouroToast)` only reaches views inside the toaster: a toast sent from the same view's
   body is dropped, with a fault in the log. Put the content in a child view and send from there. A toaster inside
   another one takes over for the views inside it.
+- **A page narrower than its window.** The system's large title starts at the bar's edge, so over a centred column, as on
+  an iPad on its side, it stands to the left of the page. Put `.ouroTitleInPage()` on the page: its ``OuroPageHeader`` is
+  the title, in the page's column, and the bar shows the title once that has scrolled under it. Keep `navigationTitle`,
+  which names the next page's back button, and make the bar's title inline. A heading you draw yourself takes
+  `.ouroPageTitle()`. `.ouroTitleInPage(isLandscape)` turns it on and off as the window changes, and the page keeps its state.
 - **A page you push.** Make it in ``OuroPushedPage``, with its modifiers inside. A page pushed by `navigationDestination`
   that has an `@Environment` itself could freeze for as long as SwiftUI's own background work was held up: on iOS 27.2
   with `\.ouroToast`, `\.dismiss` or `\.dynamicTypeSize`, and on iOS 26.5 with the app's model (`AppModel.self`), in
@@ -217,6 +222,7 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroTextField``: web's `TextField`, and the fields Spoonjoy (`EditorField`, `SignInFieldStyle`, `SearchFieldChrome` and three more), Gatefold (`PasswordField`) and Ouro MD (`FindBar`) draw by hand. The password's show button and the 3:1 edge come from Gatefold's `PasswordField` and web's `TextField`.
 - ``OuroSkeleton``, ``OuroSpinner`` and ``OuroProgress``: web's `Skeleton`, `Spinner` and `Progress`, and the loading states and bars Spoonjoy (`KitchenTableLoadingStateView`, `ArrivingFromLoading`, `CookingNowProgressRule`, `JourneyStillProgressViewStyle`), Gatefold (`OpeningPlaceholder`) and Ouro MD (`UpdateProgressView`) draw by hand.
 - ``OuroPageHeader``: web's `PageHeader`, and the headers Spoonjoy draws by hand (`KitchenMasthead`, `KitchenSectionHeader`, `KitchenTableHeader`, `KitchenEyebrowTracking` and three more).
+- `.ouroTitleInPage()`: Spoonjoy's Recipes and Cookbooks on an iPad on its side (`HeadingStandsInForBarTitle`).
 - ``OuroItem``: web's `Item`, and the rows Spoonjoy (`RecipeIndexRow`, `ShoppingReceiptRow`, `SettingsRowLabel` and nine more) and Gatefold (`SettingRow`, `PressedRow`, `StillRow` and two more) draw by hand.
 - ``OuroSeparator`` and ``OuroDescriptionList``: web's `Separator` and `DescriptionList`, Spoonjoy's `RecipeIndexRowSeparator` and `NotificationDiagnosticsDisclosure`, and the private views `OuroA2UI` drew A2UI's `Separator` and `DescriptionList` with; it draws them with these now.
 - ``OuroSegmentedControl`` and ``OuroCheckbox``: web's `SegmentedControl` and `Checkbox`, and the pickers and ticks the apps draw by hand.
@@ -393,6 +399,8 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroPageHeaderSize``
 - ``OuroPageHeaderPalette``
 - ``OuroPageHeaderMetrics``
+- ``SwiftUICore/View/ouroTitleInPage(_:)``
+- ``SwiftUICore/View/ouroPageTitle()``
 
 ### Empty state
 

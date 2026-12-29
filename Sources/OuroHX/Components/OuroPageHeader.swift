@@ -67,6 +67,9 @@ public enum OuroPageHeaderMetrics {
 ///
 /// The title is a heading (level 1, or 2 for a section) for VoiceOver's rotor. The actions sit at the end of the
 /// title where they fit, and go under it where they don't, so the title keeps the width at large text sizes.
+///
+/// To have the navigation bar show the title only once this one has scrolled under it, put `ouroTitleInPage(_:)` on
+/// the page.
 public struct OuroPageHeader<Actions: View, Media: View, Content: View>: View {
     let title: String
     let eyebrow: String?
@@ -164,6 +167,7 @@ public struct OuroPageHeader<Actions: View, Media: View, Content: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHeading(OuroPageHeaderMetrics.headingLevel(level))
+                .modifier(OuroReportsTitlePlace(isPageTitle: level == 1))
             if let description {
                 Text(description)
                     .font(.body)

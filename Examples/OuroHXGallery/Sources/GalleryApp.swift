@@ -19,7 +19,7 @@ struct GalleryApp: App {
     var body: some Scene {
         WindowGroup {
             #if os(iOS)
-            if CrowdedBar.isOn { CrowdedBar() } else { screen }
+            if CrowdedBar.isOn { CrowdedBar() } else if TitleInPageScene.isOn { TitleInPageScene() } else { screen }
             #else
             screen
             #endif

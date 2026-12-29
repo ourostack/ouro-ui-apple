@@ -176,9 +176,12 @@ import os
     /// way, or goes on to a third layout and back to the first: that sheet has it again, with the report this one took.
     /// SwiftUI doesn't tell its view, which never left. Returns it, for the caller to hold (#741).
     func handsBack() -> OuroBookSheetItem? {
+        guard gone, !replaced else { return nil }
         var back = before
-        while let earlier = back, earlier.gone { back = earlier.before }
-        guard gone, !replaced, let back, back.newest === self, back.isPresented() else { return nil }
+        // Two layouts that took turns each have the other before them.
+        var asked: Set<ObjectIdentifier> = []
+        while let earlier = back, earlier.gone, asked.insert(earlier.id).inserted { back = earlier.before }
+        guard let back, !back.gone, back.newest === self, back.isPresented() else { return nil }
         last = nil
         back.continues = true
         if inherited {

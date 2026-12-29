@@ -22,7 +22,7 @@ enum OuroTurn {
         ((index % count) + count) % count
     }
 
-    private static func short(_ angle: Double) -> Double {
+    static func short(_ angle: Double) -> Double {
         angle - 360 * (angle / 360).rounded()
     }
 

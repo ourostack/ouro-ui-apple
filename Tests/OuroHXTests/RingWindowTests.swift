@@ -193,7 +193,7 @@ import Testing
         let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
         // Every turn is judged, the first included, unless a busy Mac took under two pictures while the ring had to be
-        // moving. Two of those and one at rest make three places.
+        // moving. Each of those is another place, and so is the ring at rest: one that froze part-way shows fewer.
         var judged = 0
         for turn in 1...6 where turn <= 3 || judged < 2 {
             stage.app.asked = []
@@ -211,7 +211,7 @@ import Testing
             try #require(stage.app.asked.count == 1, "the tap asked for \(stage.app.asked)")
             if early >= 2 {
                 judged += 1
-                #expect(pictures.count >= 3, "turn \(turn) was drawn in \(pictures.count) places, \(early) pictures early")
+                #expect(pictures.count > early, "turn \(turn) was drawn in \(pictures.count) places, \(early) pictures early")
             }
             try await stage.wait(2)
         }

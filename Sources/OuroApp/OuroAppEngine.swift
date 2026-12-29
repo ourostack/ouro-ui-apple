@@ -1,0 +1,495 @@
+import Foundation
+import OuroA2UI
+import Synchronization
+
+/// Does what ``OuroAppDecisions`` says: the clock, the lock, the inbox, the jobs and the calls to the brain.
+///
+/// Everything runs on one queue. It never waits for the main thread, so the main thread may wait for it.
+final class OuroAppEngine: @unchecked Sendable {
+    typealias Brain = @Sendable (OuroAppMessage) async -> OuroAppReply
+
+    enum Shown: Sendable {
+        case draw(ComposedNode)
+        case focus(String)
+        case say(String)
+        case refused(id: String)
+        case fallback(OuroAppFallback)
+        case offerTakeover
+    }
+
+    /// Tests make these short.
+    struct Pace: Sendable {
+        /// Between two tries for a lock that another process has.
+        var lockTry = Duration.milliseconds(250)
+        /// How long to try before the page that says so.
+        var lockBusy = Duration.seconds(1)
+        var tick = Duration.milliseconds(500)
+        /// How long a closed host may still wait for a lock.
+        var giveUp = Duration.seconds(30)
+    }
+
+    private struct JobKey: Hashable {
+        var id: String
+        var generation: Int
+    }
+
+    private let queue = DispatchQueue(label: "OuroApp.host", qos: .userInitiated)
+    private let brain: Brain
+    private let brainThread = OuroAppBrainExecutor()
+    private let store: OuroAppStore
+    private let storage: OuroAppStorage
+    private let inbox: OuroAppInbox
+    private let runner: OuroAppJobRunner
+    private let show: @Sendable (Shown) -> Void
+    private let report: @Sendable (String) -> Void
+    private let pace: Pace
+    private let stay = OuroAppStay()
+
+    // Only on `queue`.
+    private let lock: OuroAppLock
+    private var decisions: OuroAppDecisions
+    private var device: OuroAppMessage.Device
+    private var running: [JobKey: OuroAppRunningJob] = [:]
+    private var call: Task<Void, Never>?
+    private var isOpen = false
+    /// What happened while the first try for the lock went on. It waits until the host has opened.
+    private var opening: (link: String?, inBack: Bool, since: DispatchTime, early: [(OuroAppEngine) -> Void])?
+    private var lockSince: DispatchTime?
+    private var saidLockIsBusy = false
+    private var lockProblem: OuroAppFailure?
+    /// Inbox entries that aren't news.
+    private var known: Set<String> = []
+    private var watches: [any DispatchSourceFileSystemObject] = []
+    private var isTicking = false
+    private var ticked = DispatchTime.now()
+    private var wake: (at: Int64, timer: any DispatchSourceTimer)?
+    /// A host that closes keeps itself until its last save has landed.
+    private var untilClosed: OuroAppEngine?
+    private var whenClosed: [@Sendable () -> Void] = []
+
+    init(store: OuroAppStore, jobs: OuroAppJobs, rules: any OuroAppScreenRules, device: OuroAppMessage.Device, pace: Pace = Pace(),
+         show: @escaping @Sendable (Shown) -> Void, report: @escaping @Sendable (String) -> Void, brain: @escaping Brain) {
+        self.store = store
+        self.brain = brain
+        self.show = show
+        self.report = report
+        self.pace = pace
+        self.device = device
+        storage = OuroAppStorage(store)
+        inbox = OuroAppInbox(store)
+        runner = OuroAppJobRunner(jobs: jobs, storage: storage, report: report)
+        lock = OuroAppLock(store)
+        decisions = OuroAppDecisions(rules: rules)
+    }
+
+    deinit {
+        running.values.forEach { $0.stop() }
+        call?.cancel()
+        watches.forEach { $0.cancel() }
+        wake?.timer.cancel()
+        stay.end()
+        lock.release()
+    }
+}
+
+// MARK: What happens to it
+
+extension OuroAppEngine {
+    func open(link: String?, inBack: Bool) {
+        later { engine in
+            guard !engine.isOpen, engine.opening == nil else { return }
+            engine.opening = (link, inBack, .now(), [])
+            engine.watch()
+            engine.tryToOpen()
+        }
+    }
+
+    /// A link, a push, or the system's way back. Changes of the device go through `change`.
+    func tell(_ change: OuroAppMessage.DeviceChange) {
+        let now = Self.now()
+        whenOpen { $0.message(OuroAppMessage(now: now, .device(change))) }
+    }
+
+    func send(_ event: OuroAppEvent, drawn: ComposedNode) {
+        let now = Self.now()
+        whenOpen { $0.step(.event(now: now, event, drawn: drawn)) }
+    }
+
+    /// Keeps the device as it is now for the next start, and tells the brain what changed.
+    func update(_ change: @escaping @Sendable (inout OuroAppMessage.Device) -> Void) {
+        let now = Self.now()
+        later { engine in
+            let old = engine.device
+            change(&engine.device)
+            let new = engine.device
+            var changes: [OuroAppMessage.DeviceChange] = []
+            if new.timeZone != old.timeZone { changes.append(.timeZone(new.timeZone)) }
+            if new.language != old.language { changes.append(.language(new.language)) }
+            if new.isOnline != old.isOnline { changes.append(.online(new.isOnline)) }
+            if new.textSize != old.textSize { changes.append(.textSize(new.textSize)) }
+            if new.reducedMotion != old.reducedMotion { changes.append(.reducedMotion(new.reducedMotion)) }
+            // An unopened host has nobody to tell, and its first start says it all.
+            guard engine.isOpen || engine.opening != nil else { return }
+            engine.now(or: { engine in changes.forEach { engine.message(OuroAppMessage(now: now, .device($0))) } })
+        }
+    }
+
+    func comeToFront() {
+        let now = Self.now()
+        whenOpen { engine in
+            engine.stay.end()
+            // The system says so at launch too.
+            guard !engine.decisions.inForeground else { return }
+            engine.message(OuroAppMessage(now: now, .life(.foreground)))
+        }
+    }
+
+    /// Returns once the system has been asked for time, because the app can be put to sleep right after this.
+    func goToBack() {
+        let now = Self.now()
+        queue.sync {
+            guard isOpen || opening != nil else { return }
+            askToStay()
+            self.now(or: { $0.message(OuroAppMessage(now: now, .life(.background))) })
+        }
+    }
+
+    func carryOn() {
+        let now = Self.now()
+        whenOpen { $0.step(.carryOn(now: now)) }
+    }
+
+    /// Lets go of the lock before it returns.
+    func timeUp() {
+        queue.sync {
+            if opening != nil { openBusy() }
+            step(.timeUp(now: Self.now()))
+        }
+    }
+
+    /// Closes in good order: the brain gets a last word, and its saves land. The host stays in memory until then.
+    func close(_ done: @escaping @Sendable () -> Void = {}) {
+        queue.async { [self] in
+            guard isOpen || opening != nil else { return done() }
+            whenClosed.append(done)
+            guard untilClosed == nil else { return finishClosing() }
+            untilClosed = self
+            queue.asyncAfter(deadline: .now() + pace.giveUp.interval) { [weak self] in self?.finishClosing(now: true) }
+            now(or: { $0.message(OuroAppMessage(now: Self.now(), .life(.closing))) })
+        }
+    }
+
+    // MARK: Small steps
+
+    private static func now() -> Int64 { Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)) }
+
+    private func later(_ work: @escaping @Sendable (OuroAppEngine) -> Void) {
+        queue.async { [weak self] in if let self { work(self) } }
+    }
+
+    private func whenOpen(_ work: @escaping @Sendable (OuroAppEngine) -> Void) { later { $0.now(or: work) } }
+
+    /// Does this now, or once the host has opened. A host that nobody opened does nothing.
+    private func now(or work: @escaping (OuroAppEngine) -> Void) {
+        if opening != nil { opening?.early.append(work) } else if isOpen { work(self) }
+    }
+
+    private func message(_ message: OuroAppMessage) { step(.message(message, keepAs: message.isCall ? OuroAppInbox.newID() : nil)) }
+
+    private func start() -> OuroAppMessage.Start {
+        OuroAppMessage.Start(capabilities: runner.jobs.capabilities, seed: OuroAppJobRunner.randomBytes(32), device: device)
+    }
+
+    private func finishClosing(now giveUp: Bool = false) {
+        guard untilClosed != nil else { return }
+        guard giveUp || decisions.phase == .stopped || (decisions.phase == .fallback && decisions.lock == .released) else { return }
+        whenClosed.forEach { $0() }
+        whenClosed = []
+        // The last of it may go with this, so it's the last thing here.
+        queue.async { [self] in untilClosed = nil }
+    }
+}
+
+// MARK: One step
+
+extension OuroAppEngine {
+    private func step(_ input: OuroAppDecisions.Input) {
+        for effect in decisions.step(input) { perform(effect) }
+        if decisions.lock == .released { stay.end() }
+        keepTime()
+        finishClosing()
+    }
+
+    private func perform(_ effect: OuroAppDecisions.Effect) {
+        switch effect {
+        case .lock(.acquire), .lock(.wait):
+            guard !lock.isHeld else { return }
+            lockSince = .now()
+            // The page is up already when the app opened and found the lock taken.
+            saidLockIsBusy = effect == .lock(.wait)
+            later { $0.tryLock() }
+        case .lock(.release):
+            lockSince = nil
+            lock.release()
+        case .inbox(let action, let entry):
+            attempt("the inbox: \(action.rawValue)") { () throws(OuroAppFailure) in
+                switch action {
+                case .append:
+                    known.insert(entry.id)
+                    try inbox.put(entry)
+                case .count: try inbox.put(entry)
+                case .delete: try inbox.delete(entry)
+                }
+            }
+        case .send(let message, let generation): send(message, generation)
+        case .draw(let tree): show(.draw(tree))
+        case .focus(let id): show(.focus(id))
+        case .say(let words): show(.say(words))
+        case .refuseEvent(let id, _): show(.refused(id: id))
+        case .startJob(let job, let generation): startJob(job, JobKey(id: job.id, generation: generation))
+        case .cancelJob(let id, let generation): running.removeValue(forKey: JobKey(id: id, generation: generation))?.stop()
+        case .fallback(let reason): show(.fallback(reason))
+        case .offerTakeover: show(.offerTakeover)
+        case .askTakeover:
+            attempt("asking for the store") { () throws(OuroAppFailure) in
+                try OuroAppFiles.replace(asks.appending(path: UUID().uuidString), with: Data(), by: store.hostFolder.appending(path: "arriving"))
+            }
+        case .dropBrain: call?.cancel()
+        case .persistStarts(let count):
+            attempt("the count of starts") { () throws(OuroAppFailure) in try storage.setUnprovedStarts(count) }
+        case .report(let words): report(words)
+        }
+    }
+
+    private func attempt(_ what: String, _ work: () throws(OuroAppFailure) -> Void) {
+        do throws(OuroAppFailure) { try work() } catch { report("\(what): \(error.rawValue)") }
+    }
+
+    /// Each call waits for the one before it, so a brain that was dropped in the middle of one never meets the next.
+    private func send(_ message: OuroAppMessage, _ generation: Int) {
+        ticked = .now()
+        let before = call
+        call = Task.detached(executorPreference: brainThread) { [brain, weak self] in
+            await before?.value
+            let reply = await brain(message)
+            self?.later { $0.step(.reply(reply, generation: generation, now: Self.now())) }
+        }
+    }
+
+    private func startJob(_ job: OuroAppJob, _ key: JobKey) {
+        running[key] = runner.start(job.work) { [weak self] answer in
+            self?.later { engine in
+                guard engine.running.removeValue(forKey: key) != nil else { return }
+                engine.step(.jobResult(id: key.id, generation: key.generation, answer, now: Self.now()))
+            }
+        }
+        queue.asyncAfter(deadline: .now() + runner.jobs.limit(for: job.work).interval) { [weak self] in
+            // One that changed the store just before this is about to say so.
+            guard let self, let late = running[key], late.stop() else { return }
+            step(.jobTimeout(id: key.id, generation: key.generation, now: Self.now()))
+        }
+    }
+}
+
+// MARK: The clock
+
+extension OuroAppEngine {
+    private func keepTime() {
+        if decisions.active != nil {
+            guard !isTicking else { return }
+            isTicking = true
+            queue.asyncAfter(deadline: .now() + pace.tick.interval) { [weak self] in
+                guard let self else { return }
+                isTicking = false
+                if decisions.active != nil { tick() }
+            }
+            return
+        }
+        // The minute can only be marked with the lock, so without it there's nothing to wake for.
+        let proved = decisions.lock == .held ? decisions.startedAt.map { $0.addingReportingOverflow(OuroAppDecisions.goodStart).partialValue } : nil
+        guard let at = [decisions.wakeAt, proved].compactMap({ $0 }).min() else {
+            wake?.timer.cancel()
+            wake = nil
+            return
+        }
+        guard wake?.at != at else { return }
+        wake?.timer.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        // Never longer than a day: a wait that's too long to count is looked at again.
+        let wait = min(max(Double(at) - Double(Self.now()), 0), 86_400_000)
+        timer.schedule(wallDeadline: .now() + wait / 1000)
+        timer.setEventHandler { [weak self] in
+            guard let self else { return }
+            wake = nil
+            tick()
+        }
+        wake = (at, timer)
+        timer.resume()
+    }
+
+    /// Only running time counts, so a gap while the app slept counts as one tick at most twice over.
+    private func tick() {
+        let time = DispatchTime.now()
+        let gap = Double(time.uptimeNanoseconds - min(ticked.uptimeNanoseconds, time.uptimeNanoseconds)) / 1_000_000
+        ticked = time
+        step(.clock(now: Self.now(), ran: Int64(min(gap, pace.tick.interval * 2000)), start: start()))
+    }
+}
+
+// MARK: The lock
+
+extension OuroAppEngine {
+    private var asks: URL { store.hostFolder.appending(path: "asks", directoryHint: .isDirectory) }
+
+    /// A host in the back asks the system for time before it takes the lock, because iOS ends an app that sleeps with one.
+    private func askToStay() { stay.begin { [weak self] in self?.timeUp() } }
+
+    /// The store as it is now, if the lock is free.
+    private func takeLock() -> OuroAppDecisions.Store? {
+        var problem: OuroAppFailure?
+        switch lock.take() {
+        case .taken: break
+        case .failed(let failure): problem = failure
+        case .got:
+            do throws(OuroAppFailure) {
+                let read = try storage.read()
+                known.formUnion(read.inbox.map(\.id))
+                for ask in (try? FileManager.default.contentsOfDirectory(at: asks, includingPropertiesForKeys: nil)) ?? [] { unlink(ask.path) }
+                lockProblem = nil
+                return read
+            } catch {
+                lock.release()
+                problem = error
+            }
+        }
+        if let problem, problem != lockProblem { report("the store can't be opened: \(problem.rawValue)") }
+        lockProblem = problem
+        return nil
+    }
+
+    private func tryToOpen() {
+        guard let opening else { return }
+        if opening.inBack { askToStay() }
+        if let read = takeLock() {
+            let link = opening.link
+            isOpen = true
+            self.opening = nil
+            step(.open(now: Self.now(), start: started(link), store: read, keepAs: link.map { _ in OuroAppInbox.newID() }, inBack: opening.inBack))
+            opening.early.forEach { $0(self) }
+        } else if DispatchTime.now() >= opening.since + pace.lockBusy.interval {
+            openBusy()
+        } else {
+            queue.asyncAfter(deadline: .now() + min(pace.lockTry, pace.lockBusy).interval) { [weak self] in self?.tryToOpen() }
+        }
+    }
+
+    private func openBusy() {
+        guard let opening else { return }
+        isOpen = true
+        self.opening = nil
+        let errand = opening.link.map { OuroAppErrand(id: OuroAppInbox.newID(), value: ["link": .string($0)]) }
+        step(.openBusy(now: Self.now(), start: started(opening.link), errand: errand, inBack: opening.inBack))
+        opening.early.forEach { $0(self) }
+    }
+
+    private func started(_ link: String?) -> OuroAppMessage.Start {
+        var start = start()
+        start.link = link
+        return start
+    }
+
+    private func tryLock() {
+        guard let since = lockSince, decisions.lock == .waiting else { return }
+        if !decisions.inForeground { askToStay() }
+        if let read = takeLock() {
+            lockSince = nil
+            step(.lockAcquired(now: Self.now(), store: read, start: start()))
+            return
+        }
+        if !saidLockIsBusy, DispatchTime.now() >= since + pace.lockBusy.interval {
+            saidLockIsBusy = true
+            step(.lockBusy(now: Self.now()))
+        }
+        queue.asyncAfter(deadline: .now() + pace.lockTry.interval) { [weak self] in
+            // A newer request has its own tries.
+            if let self, lockSince == since { tryLock() }
+        }
+    }
+
+    // MARK: What other processes leave
+
+    private func watch() {
+        watch(inbox.folder) { $0.lookInInbox() }
+        watch(asks) { $0.lookAtAsks() }
+    }
+
+    private func watch(_ folder: URL, _ changed: @escaping @Sendable (OuroAppEngine) -> Void) {
+        do throws(OuroAppFailure) { try OuroAppFiles.makeFolder(folder) } catch { return report("\(folder.lastPathComponent) can't be watched: \(error.rawValue)") }
+        let file = Darwin.open(folder.path, O_EVTONLY | O_CLOEXEC)
+        guard file >= 0 else { return report("\(folder.lastPathComponent) can't be watched") }
+        let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: .write, queue: queue)
+        source.setEventHandler { [weak self] in if let self { changed(self) } }
+        source.setCancelHandler { Darwin.close(file) }
+        source.resume()
+        watches.append(source)
+    }
+
+    private func lookInInbox() {
+        // Opening reads it all.
+        guard isOpen, let entries = try? inbox.all() else { return }
+        let news = entries.filter { !known.contains($0.id) }
+        known = Set(entries.map(\.id))
+        for entry in news { step(.inboxArrived(entry, now: Self.now())) }
+    }
+
+    private func lookAtAsks() {
+        guard isOpen, lock.isHeld, let left = try? FileManager.default.contentsOfDirectory(at: asks, includingPropertiesForKeys: nil), !left.isEmpty else { return }
+        for ask in left { unlink(ask.path) }
+        step(.takeoverAsked(now: Self.now()))
+    }
+}
+
+// MARK: Threads and time
+
+/// The brain's own thread, so one that hangs takes none of the threads the rest of the app shares.
+final class OuroAppBrainExecutor: TaskExecutor {
+    private let queue = DispatchQueue(label: "OuroApp.brain", qos: .userInitiated)
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedTaskExecutor()) }
+    }
+}
+
+/// Asks the system to keep the app awake while it has the lock in the back. It works in an extension too.
+final class OuroAppStay: Sendable {
+    private let done = Mutex<DispatchSemaphore?>(nil)
+
+    func begin(timeUp: @escaping @Sendable () -> Void) {
+        #if !os(macOS)
+        let new = done.withLock { done -> DispatchSemaphore? in
+            guard done == nil else { return nil }
+            done = DispatchSemaphore(value: 0)
+            return done
+        }
+        guard let new else { return }
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "An app's shared code is finishing its work") { [weak self] expired in
+            // The system calls this again, on another thread, when the time runs out.
+            guard expired else { return new.wait() }
+            timeUp()
+            self?.end()
+        }
+        #endif
+    }
+
+    func end() {
+        done.withLock { done in
+            done?.signal()
+            done = nil
+        }
+    }
+}
+
+extension Duration {
+    var interval: Double { Double(components.seconds) + Double(components.attoseconds) / 1e18 }
+}

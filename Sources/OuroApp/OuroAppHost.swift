@@ -1,0 +1,196 @@
+import Foundation
+import Network
+import Observation
+import OSLog
+import OuroA2UI
+import SwiftUI
+import Synchronization
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+/// Runs an app's shared code: tells it what happened, keeps the screen it gives back, and does the jobs it asks for.
+///
+/// Make one for the whole app, and show it with ``OuroApp``. It is a preview, and can change until an app has shipped with it on iPhone,
+/// Android and the web.
+///
+/// ```swift
+/// @State private var host = OuroAppHost(store: store, rules: rules) { message in
+///     await brain.reply(to: message)
+/// }
+/// ```
+///
+/// The function gets one message at a time, away from the main thread. An ``OuroAppMessage/Content/start(_:)`` can come more than once:
+/// forget everything then, and read what was saved.
+@MainActor @Observable
+public final class OuroAppHost {
+    public private(set) var tree: ComposedNode?
+    /// Why the app's own page is up instead of the screen.
+    public private(set) var fallback: OuroAppFallback?
+    /// Whether that page can offer to carry on here.
+    public private(set) var canCarryOn = false
+    /// Where the shared code last asked focus to go.
+    public private(set) var focus: OuroAppFocus?
+    /// How often each part has had an event refused. A part that sees its number change stops waiting and takes its words back.
+    public private(set) var refusals: [String: Int] = [:]
+
+    private let engine: OuroAppEngine
+    private let watching: OuroAppWatching
+    private var isOpen = false
+
+    /// - Parameters:
+    ///   - rules: What may be on the screen. The parts that draw it answer for it.
+    ///   - report: Takes what went wrong, in words for the app's error report. It's logged as well.
+    ///   - brain: The app's shared code.
+    public init(store: OuroAppStore, jobs: OuroAppJobs = OuroAppJobs(), rules: any OuroAppScreenRules,
+                report: @escaping @Sendable (String) -> Void = { _ in }, brain: @escaping @Sendable (OuroAppMessage) async -> OuroAppReply) {
+        let relay = OuroAppRelay()
+        let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
+        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), show: { shown in
+            // The main queue keeps their order.
+            DispatchQueue.main.async { MainActor.assumeIsolated { relay.host?.take(shown) } }
+        }, report: { words in
+            logger.error("\(words, privacy: .private)")
+            report(words)
+        }, brain: brain)
+        watching = OuroAppWatching(engine)
+        relay.host = self
+    }
+
+    // The engine closes in good order and keeps itself until its last save has landed.
+    deinit { engine.close() }
+
+    /// Opens the host. ``OuroApp`` does this when it appears, so call it only where no screen shows, as for work in the back.
+    /// - Parameter inBack: The system opened the app in the back.
+    public func open(link: URL? = nil, inBack: Bool = false) {
+        guard !isOpen else {
+            if let link { open(link) }
+            return
+        }
+        isOpen = true
+        engine.open(link: link?.absoluteString, inBack: inBack)
+    }
+
+    /// Gives the shared code a link. ``OuroApp`` passes on the ones SwiftUI hands it.
+    public func open(_ link: URL) {
+        guard isOpen else { return open(link: link) }
+        engine.tell(.link(link.absoluteString))
+    }
+
+    /// Gives the shared code a push. It's kept until the shared code has answered it, even if the app ends first.
+    public func push(_ payload: OuroAppValue) {
+        open(inBack: true)
+        engine.tell(.push(payload))
+    }
+
+    /// The system's own way back.
+    public func back() { engine.tell(.back) }
+
+    /// Something a person did to a part. `drawn` is the tree the part was drawn from.
+    public func send(_ event: OuroAppEvent, drawn: ComposedNode) { engine.send(event, drawn: drawn) }
+
+    /// Carries on here, and asks the other copy of the app to let go.
+    public func carryOn() { engine.carryOn() }
+
+    /// Closes in good order, and returns once its last save has landed.
+    public func close() async {
+        await withCheckedContinuation { done in engine.close { done.resume() } }
+    }
+
+    func appeared(inBack: Bool) {
+        open(inBack: inBack)
+        if !inBack { engine.comeToFront() }
+    }
+
+    func update(textSize: Double, reducedMotion: Bool) {
+        engine.update {
+            $0.textSize = textSize
+            $0.reducedMotion = reducedMotion
+        }
+    }
+
+    private func take(_ shown: OuroAppEngine.Shown) {
+        switch shown {
+        case .draw(let tree):
+            self.tree = tree
+            fallback = nil
+            canCarryOn = false
+            refusals = refusals.filter { tree.holds($0.key) }
+        case .focus(let id): focus = OuroAppFocus(id: id, turn: (focus?.turn ?? 0) + 1)
+        case .say(let words): AccessibilityNotification.Announcement(words).post()
+        case .refused(let id): refusals[id, default: 0] += 1
+        case .fallback(let reason):
+            fallback = reason
+            canCarryOn = false
+        case .offerTakeover: canCarryOn = true
+        }
+    }
+
+    private static func deviceNow() -> OuroAppMessage.Device {
+        OuroAppMessage.Device(timeZone: TimeZone.current.identifier, language: OuroAppWatching.language, isOnline: true, textSize: 1, reducedMotion: false)
+    }
+}
+
+/// Where focus should go. Asking for the same part again is a new turn.
+public struct OuroAppFocus: Sendable, Equatable {
+    public var id: String
+    public var turn: Int
+}
+
+@MainActor
+private final class OuroAppRelay {
+    weak var host: OuroAppHost?
+}
+
+/// Tells the engine what the system says about the app and the device. It stops when the host goes.
+private final class OuroAppWatching: Sendable {
+    private let tokens = Mutex<[OuroAppToken]>([])
+    private let network = NWPathMonitor()
+
+    static var language: String { Locale.preferredLanguages.first ?? "en" }
+
+    init(_ engine: OuroAppEngine) {
+        func on(_ name: Notification.Name, _ work: @escaping @Sendable (OuroAppEngine) -> Void) {
+            let token = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak engine] _ in
+                if let engine { work(engine) }
+            }
+            let kept = OuroAppToken(token)
+            tokens.withLock { $0.append(kept) }
+        }
+        on(.NSSystemTimeZoneDidChange) { $0.update { $0.timeZone = TimeZone.current.identifier } }
+        on(NSLocale.currentLocaleDidChangeNotification) { $0.update { $0.language = OuroAppWatching.language } }
+        #if canImport(UIKit)
+        on(UIApplication.didEnterBackgroundNotification) { $0.goToBack() }
+        on(UIApplication.willEnterForegroundNotification) { $0.comeToFront() }
+        on(UIApplication.willTerminateNotification, Self.lastWord)
+        #elseif canImport(AppKit)
+        on(NSApplication.willTerminateNotification, Self.lastWord)
+        #endif
+        network.pathUpdateHandler = { [weak engine] path in
+            let isOnline = path.status == .satisfied
+            engine?.update { $0.isOnline = isOnline }
+        }
+        network.start(queue: DispatchQueue(label: "OuroApp.network"))
+    }
+
+    deinit {
+        network.cancel()
+        tokens.withLock { $0.removeAll() }
+    }
+
+    /// The process ends when this returns, so it waits for the last save, but not for long.
+    @Sendable private static func lastWord(_ engine: OuroAppEngine) {
+        let done = DispatchSemaphore(value: 0)
+        engine.close { done.signal() }
+        _ = done.wait(timeout: .now() + 3)
+    }
+}
+
+/// An observer that ends when it's let go of.
+private final class OuroAppToken: NSObject, @unchecked Sendable {
+    private let token: any NSObjectProtocol
+    init(_ token: any NSObjectProtocol) { self.token = token }
+    deinit { NotificationCenter.default.removeObserver(token) }
+}

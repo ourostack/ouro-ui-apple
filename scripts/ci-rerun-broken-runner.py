@@ -9,7 +9,7 @@ that happened four times in one morning, and each one waited for a person to rer
 runs no step that could say so: GitHub fails the job with its own annotation.
 
 This reruns the failed jobs on fresh runners, once (the run's first attempt only), and only when every failed job
-either carries that line or is a job that fails because one that did failed (the two required summary checks).
+either carries that line or fails because one that did failed (the two required summary checks, and Mac jobs that never ran, #779).
 Another failure, cancellation or timeout blocks the rerun (#357).
 
 Since #74's requeue, a gallery or Ouro Feel shard on a broken runner doesn't fail: it ends at once and its requeue job
@@ -23,6 +23,8 @@ import sys
 
 # ci-simulator.py's own line, ci-broken-runner.sh's for a requeued shard on a second bad runner, and GitHub's for a runner it lost.
 MARK = re.compile(r"no app code ran \(#74\)|not the app; rerun it on a fresh runner \(#74\)|The hosted runner lost communication with the server")
+# A Mac job that never ran because the run had already failed (ci-stop-failed-run.py): the rerun runs it with the rest.
+STOPPED = re.compile(r"Not run: this main run had already failed \(")
 # Required checks that fail only because a job they wait for failed.
 SUMMARIES = {"Gallery UI tests, the component claims (free macos-26, Xcode 26)", "Ouro Feel catches every genre's bug (free macos-26, Xcode 26)"}
 
@@ -32,7 +34,7 @@ def decide(failed):
     if not failed:
         return False, "no failed jobs"
     broken = [name for name, log in failed if MARK.search(log)]
-    other = [name for name, log in failed if not MARK.search(log) and name not in SUMMARIES]
+    other = [name for name, log in failed if not MARK.search(log) and not STOPPED.search(log) and name not in SUMMARIES]
     if not broken:
         return False, "no job failed on a broken or lost runner"
     if other:
@@ -54,7 +56,7 @@ def evidence(repo, job_id):
         except subprocess.CalledProcessError:
             continue
         text.append(got)
-        if MARK.search(got):
+        if MARK.search(got) or STOPPED.search(got):
             break
     return "\n".join(text)
 
@@ -100,6 +102,10 @@ def selftest():
     assert not decide([(shard, hung), ("Gallery Release build, and its hitch probe (main, probe report only)", "error")])[0], "a failed Release build is a real failure (#270)"
     assert not decide([(shard, hung), ("Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)", "error: -[G testA] : failed")])[0], "a real failure beside it is left"
     assert not decide([(shard, "error: -[G testA] : failed"), (summary, "")])[0], "a real failure alone is left"
+    halted = f"Not run: this main run had already failed ({shard}), so it can't be released. Main's next run tests this."
+    feel = "Ouro Feel shard 1 of 3 (free macos-26, Xcode 26)"
+    assert decide([(shard, hung), (feel, halted), (summary, "")])[0], "jobs a broken runner's failure stopped run again with it (#779)"
+    assert not decide([(shard, "error: -[G testA] : failed"), (feel, halted)])[0], "jobs a real failure stopped are left"
     assert not decide([(summary, "")])[0], "a summary alone is left"
     assert not decide([])[0]
 

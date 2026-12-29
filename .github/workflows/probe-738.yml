@@ -1,7 +1,7 @@
 name: "Probe #738, never merge"
 on:
   push:
-    branches: [probe/738-final]
+    branches: [probe/738-rest]
 permissions:
   contents: read
 jobs:
@@ -24,14 +24,12 @@ jobs:
             grep "error:" .build/b.log | sort -u | head -40; return 1
           }
           build fixed || exit 1
-          git checkout origin/main -- Sources/OuroHX/Components/OuroSheet.swift
-          build main || exit 1
       - run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
         timeout-minutes: 24
       - name: Parts
         timeout-minutes: 90
         run: |
-          for round in 1 2 3 4; do for which in fixed main; do
+          for round in 1; do for which in fixed; do
             echo "BUILD $which"
             xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
               -destination "id=$UDID" -derivedDataPath .build/$which \

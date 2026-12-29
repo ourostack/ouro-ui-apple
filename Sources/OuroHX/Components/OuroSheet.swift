@@ -352,6 +352,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                 kept?.forget(scope: scope)
                 if now { kept?.hold(scope, bookSheet) }
                 guard now != shown else { return }
+                if probeOut("direct") { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
             .onChange(of: shown) { _, now in
@@ -360,7 +361,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
+            .sheet(isPresented: Binding(get: { (probeOut("direct") ? isPresented : shown) && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false; if probeOut("direct") { isPresented = false } } }),
                    onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
@@ -479,7 +480,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         .padding(.horizontal, 20)
         .padding(.top, 20)
         .padding(.bottom, 8)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { header = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !probeOut("nosize") { header = $0 } }
     }
 
     /// A probe behind the title or description, through which the keyboard scroll keeps the top edge between lines.
@@ -505,7 +506,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !probeOut("nosize") { footerHeight = $0 } }
         }
     }
 
@@ -539,13 +540,13 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             if now <= OuroSheetMetrics.keyboardInset { restingBottom = now }
         }
         .background {
-            OuroSheetKeyboardEdge { cover in
+            if !probeOut("nokbd") { OuroSheetKeyboardEdge { cover in
                 keyboardCover = cover
                 scrollHost.keyboardCover = cover
                 // The keyboard's real cover can settle after its inset does: place the sheet again by it.
                 if followsKeyboard, wholeSheetScrolls { scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }
             }
-            .ignoresSafeArea()
+            .ignoresSafeArea() }
         }
         // With the keyboard still up: back at an ordinary size the sheet is fitted again, and a tail would squeeze it;
         // at an accessibility size again, it follows the field as when the keyboard arrived.
@@ -565,7 +566,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 if wholeSheetScrolls { headerRow }
                 bodyContent
                     // A sheet without detents fits its content: header, body and actions row, measured as laid out.
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !probeOut("nosize") { bodyHeight = $0 } }
                 if wholeSheetScrolls {
                     actionsRow
                         .background { OuroSheetScrollProbe(host: scrollHost, role: .actions) }

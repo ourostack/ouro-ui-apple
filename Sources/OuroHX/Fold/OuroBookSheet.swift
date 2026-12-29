@@ -208,7 +208,9 @@ extension View {
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
+        if probeOut("nosys") { self }
+        else if probeOut("noeven") { background(OuroSystemSheet(item: item).accessibilityHidden(true)) }
+        else { background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item)) }
         #else
         self
         #endif
@@ -258,3 +260,6 @@ private struct OuroEvenSides: ViewModifier {
     }
 }
 #endif
+
+let probeParts = UserDefaults.standard.string(forKey: "sheetParts") ?? ""
+func probeOut(_ part: String) -> Bool { probeParts.contains(part) }

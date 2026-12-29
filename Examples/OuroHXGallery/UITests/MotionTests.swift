@@ -150,8 +150,8 @@ final class MotionTests: XCTestCase {
 
     /// Probe #738, never merge: the sheet with each part taken out, beside the system's.
     func testParts() {
-        let variants = ["twin", "twinscroll", "sheet"]
-        for round in 0..<2 {
+        let variants = ["twinscroll", "sheet", "noeven", "nosys", "nokbd", "direct", "nosize", "nosys,nokbd,direct,nosize"]
+        for round in 0..<8 {
             for i in variants.indices {
                 let parts = variants[(i + round) % variants.count]
                 let result = parts.hasPrefix("twin") ? demo("sheet-twin", page: "sheet", repeats: 5, parts: parts) : demo("sheet", page: "sheet", repeats: 5, parts: parts)

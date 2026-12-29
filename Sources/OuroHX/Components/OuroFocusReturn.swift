@@ -29,7 +29,7 @@ import AppKit
     /// Where the person was in each text field being edited: its selection, and how long its text was.
     private let places = NSMapTable<NSResponder, Place>.weakToStrongObjects()
 
-    private final class Place {
+    @MainActor private final class Place {
         let selected: [NSValue]
         let length: Int
         init(_ editor: NSTextView) { (selected, length) = (editor.selectedRanges, editor.string.utf16.count) }

@@ -47,7 +47,8 @@ extension OuroFeel {
     /// The app's window as it is drawn now, top up. A phone on its side hands over its pixels still in portrait, with a
     /// note of which way is up that `cgImage` drops: unturned, no word on a wide phone could be read and every crop
     /// missed. Give the app's `frame` when it's known, and an app that fills the screen isn't asked for anything.
-    func picture(frame known: CGRect? = nil) -> CGImage? {
+    /// `inner` takes an open Duo's, for a check that takes many.
+    func picture(frame known: CGRect? = nil, inner: (() -> CGImage?)? = nil) -> CGImage? {
         #if os(macOS)
         app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         #else
@@ -59,7 +60,11 @@ extension OuroFeel {
         if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
             return Self.upright(screen)
         }
-        do { return Self.upright(try openDuo() ? camera(open: true)() : app.screenshot().image) } catch {
+        do {
+            guard try openDuo() else { return Self.upright(app.screenshot().image) }
+            if let inner { return inner() }
+            return Self.upright(camera(open: true)())
+        } catch {
             // Guessing would hand the check a black picture of an open Duo.
             Self.screenRead.losePicture("\(error)")
             return nil

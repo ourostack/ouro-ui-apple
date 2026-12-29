@@ -50,11 +50,14 @@ extension OuroFeel {
     @MainActor private final class StatusWatch {
         let feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect, frame: CGRect, start = Date()
         var looks: [FeelStatusLook] = [], looking = false
-        /// Whether this is an open Duo, and its camera then: found out once, at rest (#799).
-        var openDuo: Bool?, camera: (() -> UIImage)?
+        /// What the last picture at rest found out, so that one during a gesture needn't (#799).
+        var openDuo = false, lost = false
+        /// Works out which way up an open Duo's picture is once.
+        let camera: () -> UIImage
 
         init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect) {
             (self.feel, self.parts, self.ring, self.window, frame) = (feel, parts, ring, window, feel.appFrame() ?? .zero)
+            camera = feel.camera(open: true, readings: 1)
         }
 
         func look(moving: Bool) {
@@ -62,13 +65,15 @@ extension OuroFeel {
             guard !looking else { return }
             looking = true
             defer { looking = false }
-            if openDuo == nil, !moving {
-                openDuo = try? feel.openDuo()
-                if openDuo == true { camera = feel.camera(open: true, readings: 1) }
-            }
-            guard openDuo != nil || !moving else { return }
+            // The picture that couldn't be taken at rest has been reported.
+            if moving, lost { return }
             let t = Date().timeIntervalSince(start)
-            guard let picture = camera.map({ OuroFeel.upright($0()) }) ?? feel.picture(frame: frame) else { return }
+            let picture = moving && openDuo ? OuroFeel.upright(camera()) : feel.picture(frame: frame) {
+                self.openDuo = true
+                return OuroFeel.upright(self.camera())
+            }
+            if !moving { lost = picture == nil }
+            guard let picture else { return }
             for part in parts {
                 let rgba = OuroFeel.rgba(in: part.frame, of: picture, window: window)
                 if let seen = FeelStatusLook(t: t, part: "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }

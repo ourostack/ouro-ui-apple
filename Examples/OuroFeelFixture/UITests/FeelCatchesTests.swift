@@ -1000,6 +1000,13 @@ final class FeelCatchesTests: XCTestCase {
     /// the keys, when nobody could tell, or when the field never took any (#802).
     func testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing() {
         typingLoses("keys", "an empty field left a caret that takes no typing", appHasKeys: { true })
+        // iOS has the keys at the change that loses the caret, and the app has them once the caret is back.
+        var asked = 0
+        both("typing", ["-loses", "caretAndKeys"], builds: [true]) { _, feel in
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: { asked += 1; return asked > 1 })
+            XCTAssertTrue(result.detections.contains { $0.what.contains("an empty field left a caret that takes no typing") }, result.text)
+            return (result, nil)
+        }
         let unchecked: [(String, String, () -> Bool?)] = [
             ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }), ("everything", "never showed what was typed", { true }),
         ]

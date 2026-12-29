@@ -4,7 +4,8 @@ import UIKit
 /// A field that keeps its words and its caret when the window's shape changes. The bug build loses what `-loses` names:
 /// `app` quits, as Spoonjoy did when an iPhone Duo was opened in Search (#694), `words` empties the field, `caret` puts the
 /// keyboard away, and `place` builds the field again with the caret at the end. With `typed` it quits at the first letter.
-/// `keys` keeps the caret and takes no more typing (#802), and `everything` never takes any.
+/// `keys` keeps the caret and takes no more typing (#802), `caretAndKeys` loses the caret too, and
+/// `everything` never takes any.
 struct TypingPage: View {
     @State private var words = ""
     @State private var made = 0
@@ -14,8 +15,8 @@ struct TypingPage: View {
     var body: some View {
         GeometryReader { geo in
             VStack {
-                if bug, loses == "keys" || loses == "everything" {
-                    DeafField(deaf: deaf || loses == "everything").frame(height: 36)
+                if bug, let loses, ["keys", "caretAndKeys", "everything"].contains(loses) {
+                    DeafField(deaf: deaf || loses == "everything", letsGo: deaf && loses == "caretAndKeys").frame(height: 36)
                 } else {
                     TextField("Dish", text: $words)
                         .textFieldStyle(.roundedBorder)
@@ -53,9 +54,9 @@ struct TypingPage: View {
     }
 }
 
-/// A field that takes the caret and, while it's `deaf`, no typing.
+/// A field that takes the caret and, while it's `deaf`, no typing. It lets go of the caret once when `letsGo` turns true.
 private struct DeafField: UIViewRepresentable {
-    let deaf: Bool
+    let deaf: Bool, letsGo: Bool
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -68,10 +69,15 @@ private struct DeafField: UIViewRepresentable {
         return field
     }
 
-    func updateUIView(_ field: UITextField, context: Context) { context.coordinator.deaf = deaf }
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.deaf = deaf
+        guard letsGo, !context.coordinator.letGo else { return }
+        context.coordinator.letGo = true
+        Task { field.resignFirstResponder() }
+    }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
-        var deaf = false
+        var deaf = false, letGo = false
         func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool { !deaf }
     }
 }

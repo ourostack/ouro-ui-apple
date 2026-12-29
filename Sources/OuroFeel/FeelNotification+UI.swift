@@ -55,6 +55,7 @@ extension OuroFeel {
             guard app.wait(for: .notRunning, timeout: 20) else { tap.problem = "the app could not be closed"; return tap }
         case .background:
             if let problem = leaveTheApp() { tap.problem = problem; return tap }
+            if app.state == .notRunning { tap.problem = "the app quit when it left the screen"; return tap }
         }
         // A banner is up for about five seconds, which a busy Mac can miss, so it is sent again.
         var tapped = false

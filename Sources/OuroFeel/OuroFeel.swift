@@ -282,10 +282,11 @@ public struct OuroFeel {
     func pause(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 
     #if os(iOS)
-    /// Puts the app in the background, and returns nil once iOS says it is there; otherwise why it isn't.
+    /// Puts the app in the background, and returns nil once it has left the screen; otherwise why it hasn't.
+    /// An app that quits on the way out has left too: read `app.state` where that matters.
     /// Home does nothing on a simulated iPhone Duo (iOS 27.1, #803), so where the app stays in front this opens Settings over it.
     func leaveTheApp() -> String? {
-        func away() -> Bool { app.state == .runningBackground || app.state == .runningBackgroundSuspended }
+        func away() -> Bool { [.runningBackground, .runningBackgroundSuspended, .notRunning].contains(app.state) }
         XCUIDevice.shared.press(.home)
         if wait(10, until: away) { return nil }
         XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()

@@ -15,7 +15,8 @@ public struct OuroRingOption<Value: Hashable>: Identifiable {
 }
 
 /// A preview of core's Turn rule: drag or flick the ring, or tap a position to bring it to the top.
-/// Arrow keys and VoiceOver's adjustable action move one choice at a time. The binding is updated as choices
+/// The numbers on the ring correspond to the named choices below it, which can also be tapped. Arrow keys and
+/// VoiceOver's adjustable action move one choice at a time. The binding is updated as choices
 /// pass the top; an empty list leaves it unchanged. An external selection not in the list shows no selection.
 ///
 /// ```swift
@@ -51,7 +52,7 @@ public struct OuroRing<Value: Hashable>: View {
 
     public var body: some View {
         let palette = OuroTabsPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             Text(label).font(.headline).foregroundStyle(Color(palette.selected))
             GeometryReader { geometry in
                 let side = min(geometry.size.width, geometry.size.height)
@@ -65,9 +66,12 @@ public struct OuroRing<Value: Hashable>: View {
                         let radians = rotation * .pi / 180
                         let x = point.x * cos(radians) - point.y * sin(radians)
                         let y = point.x * sin(radians) + point.y * cos(radians)
-                        Circle()
-                            .fill(Color(index == selectedIndex ? palette.selected : palette.unselected))
-                            .frame(width: index == selectedIndex ? 14 : 9, height: index == selectedIndex ? 14 : 9)
+                        Text("\(index + 1)")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color(palette.selected))
+                            .frame(minWidth: 28, minHeight: 28)
+                            .background(Circle().fill(Color(palette.surface)))
+                            .overlay(Circle().stroke(Color(palette.line), lineWidth: index == selectedIndex ? 3 : 1))
                             .offset(x: CGFloat(x) * radius, y: CGFloat(y) * radius)
                     }
                     Text(selectedIndex.map { options[$0].label } ?? "—")
@@ -83,6 +87,7 @@ public struct OuroRing<Value: Hashable>: View {
             }
             .frame(height: 240)
             .frame(maxWidth: .infinity)
+            legend(palette)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
@@ -119,6 +124,26 @@ public struct OuroRing<Value: Hashable>: View {
             if !enabled { turning = nil; synchronize() }
         }
         .onDisappear { motion?.cancel(); motion = nil; turning = nil }
+    }
+
+    private func legend(_ palette: OuroTabsPalette) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("\(index + 1).").fontWeight(.semibold)
+                    Text(option.label)
+                }
+                .foregroundStyle(Color(palette.selected))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard isEnabled else { return }
+                    turning = nil
+                    settle(to: OuroTurn.stopFor(index: index, rotation: rotation, count: options.count))
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private func drag(in size: CGSize) -> some Gesture {

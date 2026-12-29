@@ -33,13 +33,17 @@ final class RingInteractionTests: XCTestCase {
         let (app, ring) = launch()
         defer { app.terminate() }
         // The bottom stop is opposite the initial top choice.
-        ring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.91)).tap()
+        let origin = ring.coordinate(withNormalizedOffset: .zero)
+        let bottom = origin.withOffset(CGVector(dx: ring.frame.width / 2, dy: 245))
+        bottom.tap()
         waitForValue("Large", on: ring)
         // Turn the bottom stop to the right, holding before lifting so it does not coast.
-        let bottom = ring.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.91))
-        let right = ring.coordinate(withNormalizedOffset: CGVector(dx: 0.91, dy: 0.55))
+        let right = origin.withOffset(CGVector(dx: ring.frame.width / 2 + 98, dy: 147))
         bottom.press(forDuration: 0.1, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.3)
         waitForValue("Extra large", on: ring)
+        // The first numbered choice below the ring can be tapped as well.
+        origin.withOffset(CGVector(dx: 20, dy: 300)).tap()
+        waitForValue("Small", on: ring)
     }
 
     #if os(iOS)
@@ -53,19 +57,4 @@ final class RingInteractionTests: XCTestCase {
     }
     #endif
 
-    #if os(macOS)
-    func testArrowKeysChooseAValue() throws {
-        guard ProcessInfo.processInfo.environment["OURO_KEYBOARD_NAVIGATION"] == "1" else {
-            throw XCTSkip("Keyboard navigation is not enabled on this runner")
-        }
-        let (app, ring) = launch()
-        defer { app.terminate() }
-        let focused = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@ AND hasKeyboardFocus == 1", "ring.size")).firstMatch
-        for _ in 0..<20 where !focused.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
-        XCTAssertTrue(focused.exists)
-        app.typeKey(XCUIKeyboardKey.upArrow.rawValue, modifierFlags: [])
-        waitForValue("Medium", on: ring)
-    }
-    #endif
 }

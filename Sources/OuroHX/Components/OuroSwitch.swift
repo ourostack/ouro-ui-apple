@@ -149,6 +149,7 @@ public struct OuroSwitch: View {
         .accessibilityValue(Text(OuroSwitchMetrics.value(isOn: isOn)))
         .accessibilityHint(OuroFieldMetrics.hint(description: description, error: error).map { Text($0) } ?? Text(""))
         .accessibilityAddTraits(.isToggle)
+        .ouroAssistivePresses { if isEnabled { isOn.toggle() } }
     }
 }
 

@@ -355,6 +355,13 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
         principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"])
 
+    /// What you're typing survives a new shape. From Spoonjoy, 2026-12-28 (ouro-ui-apple#694): opening an iPhone Duo with the
+    /// caret in Search quit the app.
+    public static let typingSurvives = FeelCheck(
+        name: "what you're typing survives a new shape",
+        good: "Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was.",
+        principle: .place, calls: ["feel.typingSurvives(_:in:typing:appHasKeys:)"])
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -364,6 +371,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
         movementCarriesOn,
-        nothingJumpsAndComesBack, saysOnlyWhatItKnows, notificationOpens,
+        nothingJumpsAndComesBack, typingSurvives, saysOnlyWhatItKnows, notificationOpens,
     ]
 }

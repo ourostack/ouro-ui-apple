@@ -44,6 +44,7 @@ struct FixtureApp: App {
             case "fold": FoldPage()
             case "relayout": RelayoutPage()
             case "turn-place": TurnPlacePage()
+            case "typing": TypingPage()
             case "jump": JumpPage()
             case "hit": HitPage()
             case "notice": NoticePage()

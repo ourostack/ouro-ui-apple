@@ -47,6 +47,10 @@ Meerkat mode: look around first. Before you design or build something new (a com
   vendored as `Sources/OuroHXTesting/Resources/components.claims.json`. A new claim starts in core. Every claim needs
   a named Swift test, listed in `Tests/OuroHXTests/ClaimCoverageTests.swift`, which fails on a claim with none. A test
   for a claim core has merged but not yet released goes in its `ahead` list until the claim set that holds it is vendored.
+- A spec's `behaviour` cases run on the kit's own components in a Mac window with real keys, clicks and assistive presses
+  (`Tests/OuroHXTests/ReplayStage.swift`), and CI prints one line per case for core's cross-kit grid. A new case needs its
+  page there. Run them with `OURO_REPLAY=1 swift test --filter ReplayKitTests`, in CI only: they need keyboard navigation on,
+  and their menus show on screen. Decision: `docs/decisions/2026-12-27-mac-behaviour-replay.md`.
 - A component checks every name it speaks for a control, a picture or an option where it is built, with `OuroAccessibleName.check(_:visible:as:)` (core's `name.well-formed`), so a debug build stops on a bad one. A control that can show no words takes its name as a required parameter, never an optional one (`OuroButton(name:…)`). A new component does the same, and `Tests/OuroHXTests/ComponentNameTests.swift` builds it with a bad name. Decision: `docs/decisions/2026-12-14-accessible-names.md`.
 - A theme, the colour scheme and Increase Contrast change only how a component looks: never pick a view, its words,
   role, states, actions or focus order by them (core's `theme.same-tree`). The gallery's
@@ -58,7 +62,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
   (README, "The gallery"), and adds its page to the gallery: one file in `Examples/OuroHXGallery/Sources/Pages/`
   (a `GalleryComponentPage` subclass) and one in `UITests/Pages/` (a `GalleryPageClaims` subclass with its VoiceOver
   checks and any audit excuse). Both register themselves; don't add the page to a shared list.
-- Pull requests run none of the macOS tests, so before you merge a change to Swift code, its tests included, start CI on its branch (`gh workflow run ci.yml --ref <branch>`), read the result, and only then turn auto-merge on: green checks on the pull request don't mean it builds. #436 and #663 merged without a passing one, and nothing merged after them could be released until their fixes. That runs the package's checks and the suites your change touches; `main` adds the iPad, the hitch probe and the two-phone walk after the merge. To check one fix, name the part: `-f only=gallery-2-iPhone` (a shard), `-f only=duo`, `-f only='swift feel'`. For a change to how something lays out on an iPad, also start `-f only=gallery-iPad -f keep=true`. `-f only=everything` runs every part a run by hand can, except suites whose inputs passed in the last 24 hours. A newer run replaces an older one on the branch, unless the newer one has `-f keep=true`.
+- Pull requests run none of the macOS tests in their ordinary PR run. For a same-repository `copilot/` branch targeting `main`, a person with write access marking it ready starts `ci.yml` automatically when tested inputs changed, unless that commit already has a branch dispatch or a run on `main` (`.github/workflows/copilot-branch-ci.yml`, `scripts/test-copilot-branch-ci.py`, #746); cloud agents needn't start it. Other branches still start CI before merging Swift code, its tests included (`gh workflow run ci.yml --ref <branch>`). Read the branch run's result, and only then turn auto-merge on: green Linux PR checks don't mean it builds. A failed or cancelled run is not automatically dispatched again; use the same command when another run is needed. #436 and #663 merged without a passing one, and nothing merged after them could be released until their fixes. That runs the package's checks and the suites your change touches; `main` adds the iPad, the hitch probe and the two-phone walk after the merge. To check one fix, name the part: `-f only=gallery-2-iPhone` (a shard), `-f only=duo`, `-f only='swift feel'`. For a change to how something lays out on an iPad, also start `-f only=gallery-iPad -f keep=true`. `-f only=everything` runs every part a run by hand can, except suites whose inputs passed in the last 24 hours. A newer run replaces an older one on the branch, unless the newer one has `-f keep=true`.
 - The gallery's Actions page draws core's generated `OuroActions.swift` (core's shopping fixture, vendored in `Examples/OuroHXGallery/Sources/Actions/` and pinned in `core-provenance.json`'s `tree`): re-vendor it, never edit it. `ActionPressTests` presses its button by pointer, keyboard and the accessibility tree and fails unless every press makes one identical call. The Mac gallery runs it in `.github/workflows/gallery-mac-presses.yml`, which turns on keyboard navigation (`AppleKeyboardUIMode`) for the Space press: do that only on a throwaway runner, never on a shared Mac.
 - Spacing follows web's metrics until core has spacing tokens. Decisions: `docs/decisions/2026-11-04-hx-components.md`.
 
@@ -118,6 +122,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 `Sources/OuroIdeas` is "Got an idea?" for every app. Decision: `docs/decisions/2026-12-28-ouro-ideas.md`.
 
 - It never saves or sends anything: a new need is a function on `IdeasStore`, which the app writes. No web address goes in here.
+- `Sources/OuroIdeasService` is that store over Ouro's own service, for apps that keep their board there. Its calls follow `docs/idea-board.md` in [ourostack/ouro-work-substrate](https://github.com/ourostack/ouro-work-substrate/blob/main/docs/idea-board.md), and it stays a separate library, so an app that must keep its ideas elsewhere has no way to send them to us.
 - Never add a sender, a ranking, or a count before the person wants the idea. Never open, present or navigate from loading the page, only from a press. `Tests/OuroIdeasTests` fails on a sender, an early count and a screen that moves by itself.
 - Anything a button does is a method on `Ideas`, and an action in `IdeasReins.swift` too, except adding a picture and the iPhone's notification question. An agent never changes what's on the person's paper.
 
@@ -171,7 +176,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights
-    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`);
+    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`), what you're typing survives a new shape
+    (`feel.typingSurvives`, through turns, folds or window sizes);
   - *the content is the canvas:* content keeps clear of the chrome (`feel.clearOfChrome`), words are whole
     (`feel.wordsAreWhole`), inside the window (`feel.insideWindow`, with `also:` for what you read, and
     `feel.uncovered` for chrome over the text or under the status bar), viewport holds still (`feel.viewportHolds`, with

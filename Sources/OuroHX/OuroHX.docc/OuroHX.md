@@ -71,6 +71,7 @@ hash and CI checks it against the core release.
 - ``OuroFoldRegion``
 - ``OuroHinge``
 - ``OuroFoldReader``
+- ``SwiftUICore/View/ouroReportsFold(to:)``
 - ``OuroKeptState``
 - ``SwiftUICore/View/ouroKeepsState()``
 - ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:content:)``

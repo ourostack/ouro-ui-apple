@@ -68,7 +68,7 @@ struct FeelTypingTests {
 
     @Test func quittingBeforeAChangeIsTheAppsDoing() {
         let result = FeelTyping.judge([], problems: [], quitBefore: "shutting the Duo")
-        #expect(result.detections.count == 1 && result.text.contains("made the app quit, before shutting the Duo"), "\(result.text)")
+        #expect(result.detections.count == 1 && result.text.contains("the app quit before shutting the Duo"), "\(result.text)")
         #expect(!result.text.contains("iOS kept the keys"), "\(result.text)")
     }
 

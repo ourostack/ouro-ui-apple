@@ -1000,6 +1000,15 @@ final class FeelCatchesTests: XCTestCase {
     /// can come half a minute later (#761). So this crash has a test of its own, which waits for the report: a crash in
     /// another build still fails the test above.
     func testAnAppThatQuitsAsYouTypeIsCaught() {
+        quitsOnPurpose { typingLoses("app", "made the app quit") }
+    }
+
+    /// An app that quits leaves the keys with iOS, so the quit has to be named before anyone asks who has them (#795).
+    func testAnAppThatQuitsAtTheFirstLetterIsNotPutOnIOS() {
+        quitsOnPurpose { typingLoses("typed", "the app quit before", appHasKeys: { false }) }
+    }
+
+    private func quitsOnPurpose(_ check: () -> Void) {
         let reported = expectation(description: "XCTest reported the crash")
         reported.assertForOverFulfill = false
         let crash = XCTExpectedFailure.Options()
@@ -1010,15 +1019,16 @@ final class FeelCatchesTests: XCTestCase {
             return true
         }
         XCTExpectFailure("the app quits on purpose", options: crash)
-        typingLoses("app", "made the app quit")
+        check()
         // No report at all is fine: the check has already said that the app quit.
         _ = XCTWaiter().wait(for: [reported], timeout: 60)
     }
 
-    private func typingLoses(_ loses: String, _ said: String) {
+    private func typingLoses(_ loses: String, _ said: String, appHasKeys: (() -> Bool?)? = nil) {
         both("typing", ["-loses", loses], builds: [true]) { app, feel in
-            let result = feel.typingSurvives(in: "typing.field")
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: appHasKeys)
             XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
+            XCTAssertFalse(result.text.contains("iOS kept the keys"), "\(loses):\n\(result.text)")
             return (result, nil)
         }
     }

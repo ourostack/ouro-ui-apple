@@ -213,6 +213,7 @@ final class ComponentClaimTests: XCTestCase {
     /// The faintest letter in `rect` against what is right behind it: the fill the words sit on, not the page past a
     /// badge's round corners. Whatever runs in from the edge (corners, a border) isn't a letter, and each letter or
     /// other separate mark is measured on its own, so darker ink beside faint words can't carry them. 1 when nothing shows.
+    /// Words under 1.25:1 aren't seen as ink: alone they read 1, but beside darker words they need measuring by themselves.
     static func faintestInkContrast(_ image: UIImage, in rect: CGRect) -> Double {
         faintestInk(luminanceRows(image, in: rect), scale: image.scale)
     }

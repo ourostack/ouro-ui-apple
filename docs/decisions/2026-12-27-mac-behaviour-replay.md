@@ -1,6 +1,6 @@
 # 2026-12-27: core's behaviour cases run on a Mac with real input
 
-Status: accepted. Apple's side of core's behaviour replay (#315), for the grid in ourostack/ouro-ui#6207.
+Status: accepted; which controls take focus, and which keys press them, is replaced by [2026-12-29](2026-12-29-mac-tab-stops.md). Apple's side of core's behaviour replay (#315), for the grid in ourostack/ouro-ui#6207.
 
 ## Context
 
@@ -11,7 +11,7 @@ An iPhone simulator can't do them all. Its Tab moves only between text fields un
 ## Decision
 
 1. **The cases run in a Mac window, inside the unit tests.** `ReplayWindow` holds the component in a window nobody sees that acts as the key window of the active app, and sends it AppKit's own key and mouse events and accessibility presses. `ReplayStage` has a page for each case and reads what came of each step. `ReplayKitTests` prints one line per case, which the grid reads from the log of the job `Build, test, DocC and gallery …`.
-2. **They run alone, and only when asked** (`OURO_REPLAY=1`), because the window changes how the whole process sees focus and its menus show on screen. CI's step first turns keyboard navigation on for its own runner. Never do that on a Mac someone uses.
+2. **They run alone, and only when asked** (`OURO_REPLAY=1`), because the window changes how the whole process sees focus and its menus show on screen. CI's step runs them with keyboard navigation on and then off, on its own runner. Never change that setting on a Mac someone uses.
 3. **A click in an open menu is sent only on CI's runner before macOS 27.** There a menu takes only the system's own mouse events, and those move the Mac's real pointer. Anywhere else before macOS 27 that case fails and says why.
 4. **A step that can't be sent is a failure,** printed on the case's line, never a skip.
 5. **What the cases found is fixed in the kit, on a Mac only:**
@@ -25,7 +25,7 @@ An iPhone simulator can't do them all. Its Tab moves only between text fields un
    - An assistive press on a switch did nothing, nor on a checkbox, which is built the same way.
    - On macOS 26 an option that can't be chosen could be, from the keyboard. Now the menu passes it by.
    - A dialog with no description opened with focus on Close. It now starts on the content.
-6. **What this kit must do that no core case says has its own tests beside the cases:** a closed option, a select scrolled away or covered, an assistive press on a plain button and on a checkbox, Tab with text fields behind a dialog, and Tab with keyboard navigation off, as a Mac comes. They print no line, so the grid counts only core's cases, and CI fails when one of them never ran.
+6. **What this kit must do that no core case says has its own tests beside the cases:** a closed option, a select scrolled away or covered, an assistive press on a plain button and on a checkbox, Tab with text fields behind a dialog, and Tab through every control. They print no line, so the grid counts only core's cases, and CI fails when one of them never ran.
 
 ## Prior art
 

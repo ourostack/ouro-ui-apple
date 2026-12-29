@@ -1,6 +1,6 @@
 # 2026-12-14: Escape closes, Close reads last, and focus goes back to the opener
 
-Status: accepted; what it says of the Mac's keyboard focus is replaced by [2026-12-27](2026-12-27-mac-behaviour-replay.md). Apple's side of ouro-ui-core's [2026-12-13: the keyboard does what a pointer does, each spec fixes its focus order, and a popup gives focus back](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-12-13-keyboard-and-focus.md) (#312).
+Status: accepted; what it says of the Mac's keyboard focus is replaced by [2026-12-27](2026-12-27-mac-behaviour-replay.md) and [2026-12-29](2026-12-29-mac-tab-stops.md). Apple's side of ouro-ui-core's [2026-12-13: the keyboard does what a pointer does, each spec fixes its focus order, and a popup gives focus back](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-12-13-keyboard-and-focus.md) (#312).
 
 ## Context
 

@@ -174,7 +174,7 @@ struct OuroDialogOpenKey: PreferenceKey {
 
     fileprivate func pass(from edge: Edge, backward: Bool) {
         guard let window = edge.window, window.firstResponder === edge else { return }
-        // With no control to land on, as when keyboard navigation is off or the panel is still arriving, focus rests here: a
+        // With no control to land on, as while the panel is still arriving, focus rests here: a
         // key pressed now must not reach a field behind the dialog. Tab tries again.
         guard passes < 3 else { return passes = 0 }
         if let far = backward ? bottom : top, edge === (backward ? top : bottom) {

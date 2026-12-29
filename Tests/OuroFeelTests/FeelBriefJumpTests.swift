@@ -76,6 +76,30 @@ import Testing
         #expect(film(rows).nothingJumpsAndComesBack().passed)
     }
 
+    /// Poopalz's pals' newest card on a shut Duo as a poo went through (run 52410380865, film 48D89DBE): nothing else was under
+    /// the row that came, and the card ended shorter.
+    @Test func aCardThatJumpsAloneAndStaysThereFails() {
+        let drops: [(t: Double, y: Double, height: Double)] = [
+            (0.516, 610.3, 80), (0.533, 610.3, 80), (0.614, 610.3, 79.6), (0.65, 610.3, 74.3), (0.696, 609.5, 71.8), (0.733, 600.6, 69.3),
+            (0.767, 591.8, 67.8), (0.821, 584.5, 66.8)]
+        func card(_ y: Double, _ height: Double, hidden: Bool? = nil) -> [FeelSeen] {
+            var card = FeelSeen(key: "newest", label: "Felix", frame: CGRect(x: 20, y: y, width: 342, height: height))
+            card.hidden = hidden
+            return seen(page) + [card]
+        }
+        func sent(_ drops: [(t: Double, y: Double, height: Double)]) -> FeelResult {
+            let before = [0, 0.1, 0.219, 0.233, 0.297].map { FeelFrame(t: $0, seen: card(558.3, 80)) }
+            let after = [0.886, 1, 1.1].map { FeelFrame(t: $0, seen: card(558.3, 64, hidden: true)) }
+            return FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800),
+                            frames: before + drops.map { FeelFrame(t: $0.t, seen: card($0.y, $0.height)) } + after).nothingJumpsAndComesBack()
+        }
+        #expect(sent(drops).detections.map(\.what) == ["\"Felix\" jumped down 52 pt at 0.516 s and came back 0.370 s later"], "\(sent(drops).text)")
+        // One that is on its way in every frame, or no farther than a press moves it, could be what was pressed.
+        let glides = drops.enumerated().map { (t: $1.t, y: 558.3 + 52 * (1 - abs(Double($0) - 3.5) / 4), height: 80.0) }
+        #expect(sent(glides).passed, "\(sent(glides).text)")
+        #expect(sent(drops.map { ($0.t, 570, 80) }).passed)
+    }
+
     /// A button with an identifier is filmed beside its own words.
     @Test func aButtonAndItsWordsAreOneThing() {
         let named = { (y: Double) in FeelSeen(key: "send.button", label: "Send", frame: CGRect(x: 40, y: y, width: 320, height: 44)) }

@@ -18,6 +18,7 @@ import Testing
         let second = TestHost(place)
         second.open()
         try await until("the words from before") { second.words == "hello" }
+        #expect(first.reports + second.reports == [])
         await second.close()
     }
 
@@ -74,10 +75,57 @@ import Testing
         host.engine.timeUp()
         let lock = OuroAppLock(place.store)
         guard case .got = lock.take() else { return #expect(Bool(false), "the host still has the lock") }
-        // A sleeping app can be ended, so the push is kept in case.
-        #expect(try OuroAppInbox(place.store).all().count <= 1)
+        // The shared code had answered it, so it was the shared code's to keep.
+        #expect(try OuroAppInbox(place.store).all().isEmpty)
         lock.release()
         await host.close()
+    }
+
+    @Test func timeUpKeepsAPushThatWasNotAnswered() async throws {
+        let place = try TestPlace()
+        let stuck = DispatchSemaphore(value: 0)
+        let host = TestHost(place, hangAtPush: stuck)
+        host.open(inBack: true)
+        host.engine.tell(.push(["from": "Sam"]))
+        try await until("the push") { host.messages.contains { $0.content == .device(.push(["from": "Sam"])) } }
+        host.engine.timeUp()
+        #expect(try OuroAppInbox(place.store).all().map(\.value) == [["push": ["from": "Sam"]]])
+        stuck.signal()
+        await host.close()
+    }
+
+    @Test func itLetsGoInTheBackAndCarriesOnInFront() async throws {
+        let place = try TestPlace()
+        let host = TestHost(place)
+        host.open()
+        try await until("the first screen") { host.words == "none" }
+        host.engine.update { $0.textSize = 2 }
+        host.engine.goToBack()
+        let lock = OuroAppLock(place.store)
+        try await until("the lock") { if case .got = lock.take() { true } else { false } }
+        lock.release()
+        host.engine.comeToFront()
+        try await until("the front") { host.messages.contains { $0.content == .life(.foreground) } }
+        host.press("after")
+        try await until("the save") { try OuroAppStorage(place.store).fileData("words.txt") == Data("after".utf8) }
+        #expect(host.messages.filter { if case .start = $0.content { true } else { false } }.count == 1, "nothing changed the store, so it carries on")
+        #expect(host.messages.contains { $0.content == .device(.textSize(2)) })
+        #expect(host.reports.isEmpty)
+        await host.close()
+    }
+
+    @Test func closingWaitsForAJobThatIsStillRunning() async throws {
+        let place = try TestPlace()
+        let host = TestHost(place, pace: OuroAppEngine.Pace(giveUp: .milliseconds(100)))
+        host.open()
+        try await until("the first screen") { host.words == "none" }
+        host.engine.send(OuroAppEvent(id: "button", "press", value: ["finish": true]), drawn: try #require(host.tree))
+        try await until("the job") { host.finishing == 1 }
+        await host.close()
+        #expect(host.finishing == 2, "it closed before the job had ended")
+        let lock = OuroAppLock(place.store)
+        guard case .got = lock.take() else { return #expect(Bool(false), "a closed host still has the lock") }
+        lock.release()
     }
 
     @Test func aJobPastItsLimitIsStopped() async throws {
@@ -152,6 +200,8 @@ final class TestHost: Sendable {
         var messages: [OuroAppMessage] = []
         var slowJobs = 0
         var lateJobStopped = false
+        /// 1 once it has begun, and 2 once it has ended.
+        var finishing = 0
         var reports: [String] = []
     }
 
@@ -160,7 +210,7 @@ final class TestHost: Sendable {
     let engine: OuroAppEngine
     private let box = Box()
 
-    init(_ place: TestPlace, hang: DispatchSemaphore? = nil) {
+    init(_ place: TestPlace, hang: DispatchSemaphore? = nil, hangAtPush: DispatchSemaphore? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace()) {
         let box = box
         var jobs = OuroAppJobs()
         jobs.kind("App.Slow") { _ in
@@ -172,13 +222,20 @@ final class TestHost: Sendable {
             do { try await Task.sleep(for: .seconds(60)) } catch { box.seen.withLock { $0.lateJobStopped = true } }
             return .null
         }
+        jobs.kind("App.Finish") { _ in
+            box.seen.withLock { $0.finishing = 1 }
+            try await Task.sleep(for: .milliseconds(600))
+            box.seen.withLock { $0.finishing = 2 }
+            return .null
+        }
         let brain = TestBrain()
         engine = OuroAppEngine(store: place.store, jobs: jobs, rules: AnyScreen(),
-                               device: OuroAppMessage.Device(timeZone: "Europe/Oslo", language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false),
+                               device: OuroAppMessage.Device(timeZone: "Europe/Oslo", language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false), pace: pace,
                                show: { shown in box.seen.withLock { $0.shown.append(shown) } },
                                report: { words in box.seen.withLock { $0.reports.append(words) } }) { message in
             box.seen.withLock { $0.messages.append(message) }
             if let hang { await Self.block(hang) }
+            if let hangAtPush, case .device(.push) = message.content { await Self.block(hangAtPush) }
             return brain.reply(to: message)
         }
     }
@@ -195,6 +252,7 @@ final class TestHost: Sendable {
     var messages: [OuroAppMessage] { box.seen.withLock(\.messages) }
     var slowJobs: Int { box.seen.withLock(\.slowJobs) }
     var lateJobStopped: Bool { box.seen.withLock(\.lateJobStopped) }
+    var finishing: Int { box.seen.withLock(\.finishing) }
     var reports: [String] { box.seen.withLock(\.reports) }
     var tree: ComposedNode? { box.seen.withLock { $0.shown.compactMap { if case .draw(let tree) = $0 { tree } else { nil } }.last } }
     var words: String? { tree?.props["words"]?.string }
@@ -237,6 +295,7 @@ final class TestBrain: Sendable {
                 return OuroAppReply(tree: Self.screen(state.words))
             case .event(let event):
                 if event.value?["late"] != nil { return OuroAppReply(jobs: [OuroAppJob(id: "late", .app(kind: "App.Late", .null))]) }
+                if event.value?["finish"] != nil { return OuroAppReply(jobs: [OuroAppJob(id: id(), .app(kind: "App.Finish", .null), finish: true)]) }
                 return save(event.value?["words"]?.string ?? "")
             case .errand(let errand, let value):
                 var reply = value["link"]?.string.map(save) ?? OuroAppReply()

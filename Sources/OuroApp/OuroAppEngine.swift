@@ -174,7 +174,7 @@ extension OuroAppEngine {
             whenClosed.append(done)
             guard untilClosed == nil else { return finishClosing() }
             untilClosed = self
-            queue.asyncAfter(deadline: .now() + pace.giveUp.interval) { [weak self] in self?.finishClosing(now: true) }
+            giveUpLater()
             now(or: { $0.message(OuroAppMessage(now: Self.now(), .life(.closing))) })
         }
     }
@@ -200,10 +200,23 @@ extension OuroAppEngine {
         OuroAppMessage.Start(capabilities: runner.jobs.capabilities, seed: OuroAppJobRunner.randomBytes(32), device: device)
     }
 
+    /// Every job has a limit of its own, so a host never leaves one behind.
+    private func giveUpLater() {
+        queue.asyncAfter(deadline: .now() + pace.giveUp.interval) { [weak self] in
+            guard let self, untilClosed != nil else { return }
+            if running.isEmpty { finishClosing(now: true) } else { giveUpLater() }
+        }
+    }
+
     private func finishClosing(now giveUp: Bool = false) {
         guard untilClosed != nil else { return }
         guard giveUp || decisions.phase == .stopped || (decisions.phase == .fallback && decisions.lock == .released) else { return }
         lockSince = nil
+        // Whoever waits for this may take the store next, so nothing here may touch it again.
+        isOpen = false
+        opening = nil
+        lock.release()
+        stay.end()
         whenClosed.forEach { $0() }
         whenClosed = []
         // The last of it may go with this, so it's the last thing here.
@@ -215,6 +228,7 @@ extension OuroAppEngine {
 
 extension OuroAppEngine {
     private func step(_ input: OuroAppDecisions.Input) {
+        guard isOpen else { return }
         for effect in decisions.step(input) { perform(effect) }
         if decisions.lock == .released { stay.end() }
         keepTime()
@@ -287,6 +301,7 @@ extension OuroAppEngine {
         queue.asyncAfter(deadline: .now() + runner.jobs.limit(for: job.work).interval) { [weak self] in
             // One that changed the store just before this is about to say so.
             guard let self, let late = running[key], late.stop() else { return }
+            running[key] = nil
             step(.jobTimeout(id: key.id, generation: key.generation, now: Self.now()))
         }
     }

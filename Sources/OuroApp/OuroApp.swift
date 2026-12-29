@@ -72,8 +72,9 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
 /// One screen to draw, and the way to answer it.
 public struct OuroAppScreen {
     public let tree: ComposedNode
+    /// Where the shared code last asked focus to go.
     public let focus: OuroAppFocus?
-    /// See ``OuroAppHost/refusals``.
+    /// How often each part has had an event refused. A part that sees its number change stops waiting and takes its words back.
     public let refusals: [String: Int]
     /// Sends what a person did to a part of this screen.
     public let send: @MainActor (OuroAppEvent) -> Void

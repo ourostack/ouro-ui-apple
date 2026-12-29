@@ -2,7 +2,8 @@ import Foundation
 import OuroA2UI
 import OuroApp
 
-/// The example's shared code: a shopping list. It knows no screen, file or clock, only messages, so the same rules could run on Android and the web.
+/// The example's shared code: a shopping list. It knows no screen, file or clock, only messages. Rules that several platforms share are
+/// written the same way, in a language that compiles for each.
 actor ListBrain {
     private struct Item {
         var id: String
@@ -14,6 +15,8 @@ actor ListBrain {
     static let path = "list.json"
 
     private var phase = Phase.opening
+    /// What a person did before the list was read. It waits, so a save can't replace a list nobody has read.
+    private var early: [OuroAppEvent] = []
     private var items: [Item] = []
     private var made: Int64 = 0
     /// The item the question on the screen is about.
@@ -25,11 +28,13 @@ actor ListBrain {
     func reply(to message: OuroAppMessage) -> OuroAppReply {
         switch message.content {
         case .start:
-            (phase, items, made, asking, notSaved, newestSave) = (.opening, [], 0, nil, false, "")
+            (phase, early, items, made, asking, notSaved, newestSave) = (.opening, [], [], 0, nil, false, "")
             return OuroAppReply(jobs: [OuroAppJob(id: "read", .fileRead(path: Self.path))])
         case .answer("read", let answer):
             read(answer)
-            return OuroAppReply(tree: tree)
+            let jobs = early.flatMap { self.reply(to: $0).jobs }
+            early = []
+            return OuroAppReply(tree: tree, jobs: jobs)
         case .answer(newestSave, let answer):
             guard notSaved != (answer.failure != nil) else { return OuroAppReply() }
             notSaved.toggle()
@@ -45,6 +50,13 @@ actor ListBrain {
     }
 
     private func reply(to event: OuroAppEvent) -> OuroAppReply {
+        switch phase {
+        case .opening:
+            early.append(event)
+            return OuroAppReply()
+        case .unreadable: return OuroAppReply(tree: tree)
+        case .ready: break
+        }
         switch event.name {
         case "add":
             let name = event.value?["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

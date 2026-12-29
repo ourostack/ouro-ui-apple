@@ -11,3 +11,4 @@ Templates/XrayProbe/XrayProbe.xcodeproj/
 Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj/
 Examples/OuroTwoPhonesFixture/OuroTwoPhonesFixture.xcodeproj/
 Examples/OuroAppExample/OuroAppExample.xcodeproj/
+Examples/OuroAppExample/PushExtension/Info.plist

@@ -26,15 +26,14 @@ import AppKit
 /// forget everything then, and read what was saved.
 @MainActor @Observable
 public final class OuroAppHost {
-    public private(set) var tree: ComposedNode?
+    private(set) var tree: ComposedNode?
     /// Why the app's own page is up instead of the screen.
-    public private(set) var fallback: OuroAppFallback?
+    private(set) var fallback: OuroAppFallback?
     /// Whether that page can offer to carry on here.
-    public private(set) var canCarryOn = false
+    private(set) var canCarryOn = false
     /// Where the shared code last asked focus to go.
-    public private(set) var focus: OuroAppFocus?
-    /// How often each part has had an event refused. A part that sees its number change stops waiting and takes its words back.
-    public private(set) var refusals: [String: Int] = [:]
+    private(set) var focus: OuroAppFocus?
+    private(set) var refusals: [String: Int] = [:]
 
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
@@ -59,55 +58,60 @@ public final class OuroAppHost {
         relay.host = self
     }
 
-    // The engine closes in good order and keeps itself until its last save has landed.
-    deinit { engine.close() }
+    // The engine closes in good order and keeps itself until its last save has landed. Until then it still has to hear that the app
+    // goes to the background or ends.
+    deinit { engine.close { [watching] in _ = watching } }
 
-    /// Opens the host. ``OuroApp`` does this when it appears, so call it only where no screen shows, as for work in the back.
-    /// - Parameter inBack: The system opened the app in the back.
-    public func open(link: URL? = nil, inBack: Bool = false) {
-        guard !isOpen else {
-            if let link { open(link) }
-            return
-        }
+    /// Opens the host where no screen shows, as for work the system wakes the app for. It does nothing when the host is open already.
+    ///
+    /// ``OuroApp`` opens it when it appears.
+    /// - Parameter inBackground: The system opened the app in the background.
+    public func open(inBackground: Bool = false) { start(link: nil, inBackground: inBackground) }
+
+    private func start(link: URL?, inBackground: Bool) {
+        guard !isOpen else { return }
         isOpen = true
-        engine.open(link: link?.absoluteString, inBack: inBack)
+        engine.open(link: link?.absoluteString, inBack: inBackground)
     }
 
     /// Gives the shared code a link. ``OuroApp`` passes on the ones SwiftUI hands it.
     public func open(_ link: URL) {
-        guard isOpen else { return open(link: link) }
+        guard isOpen else { return start(link: link, inBackground: false) }
         engine.tell(.link(link.absoluteString))
     }
 
-    /// Gives the shared code a push. It's kept until the shared code has answered it, even if the app ends first.
+    /// Gives the shared code a push, and opens the host if nothing has.
+    ///
+    /// It comes as a ``OuroAppMessage/DeviceChange/push(_:)``. If the app closes, is suspended or loses its shared code before that was
+    /// answered, it comes later as an ``OuroAppMessage/Content/errand(id:_:)``. A crash or a kill in between loses it, so for a push that
+    /// must arrive, fetch what it was about when the app starts, or call ``OuroAppStore/leaveErrand(_:)`` instead.
     public func push(_ payload: OuroAppValue) {
-        open(inBack: true)
+        open(inBackground: true)
         engine.tell(.push(payload))
     }
 
     /// The system's own way back.
     public func back() { engine.tell(.back) }
 
-    /// Something a person did to a part. `drawn` is the tree the part was drawn from.
-    public func send(_ event: OuroAppEvent, drawn: ComposedNode) { engine.send(event, drawn: drawn) }
+    /// `drawn` is the tree the part was drawn from.
+    func send(_ event: OuroAppEvent, drawn: ComposedNode) { engine.send(event, drawn: drawn) }
 
-    /// Carries on here, and asks the other copy of the app to let go.
-    public func carryOn() { engine.carryOn() }
+    func carryOn() { engine.carryOn() }
 
     /// Closes in good order, and returns once its last save has landed.
-    public func close() async {
+    func close() async {
         await withCheckedContinuation { done in engine.close { done.resume() } }
     }
 
     func appeared() {
         // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
         #if canImport(UIKit)
-        let inBack = UIApplication.shared.applicationState == .background
+        let inBackground = UIApplication.shared.applicationState == .background
         #else
-        let inBack = false
+        let inBackground = false
         #endif
-        open(inBack: inBack)
-        if !inBack { engine.comeToFront() }
+        open(inBackground: inBackground)
+        if !inBackground { engine.comeToFront() }
     }
 
     func update(textSize: Double, reducedMotion: Bool) {
@@ -172,6 +176,7 @@ private final class OuroAppWatching: Sendable {
         on(UIApplication.willEnterForegroundNotification) { $0.comeToFront() }
         on(UIApplication.willTerminateNotification, Self.lastWord)
         #elseif canImport(AppKit)
+        on(NSApplication.didBecomeActiveNotification) { $0.comeToFront() }
         on(NSApplication.willTerminateNotification, Self.lastWord)
         #endif
         network.pathUpdateHandler = { [weak engine] path in

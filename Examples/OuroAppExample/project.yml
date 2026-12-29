@@ -31,6 +31,26 @@ targets:
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
+  # A push extension as an app would write it. It's here to be built, so OuroApp is known to link into one; the example doesn't ship it.
+  OuroAppExamplePush:
+    type: app-extension
+    platform: iOS
+    sources: [PushExtension]
+    dependencies:
+      - package: OuroUIApple
+        product: OuroApp
+    info:
+      path: PushExtension/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PushExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.app-example.push
+        APPLICATION_EXTENSION_API_ONLY: YES
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
   OuroAppExampleUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -60,5 +80,6 @@ schemes:
     build:
       targets:
         OuroAppExample: all
+        OuroAppExamplePush: all
     test:
       targets: [OuroAppHostTests, OuroAppExampleUITests]

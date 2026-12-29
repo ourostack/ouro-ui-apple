@@ -46,7 +46,7 @@ public struct OuroAppRequest: Sendable, Equatable {
     public var retryable: Bool
 
     /// A request to send once only.
-    public init(_ method: String = "GET", _ url: String, headers: [String: String] = [:], body: Data? = nil) {
+    public init(_ method: String, _ url: String, headers: [String: String] = [:], body: Data? = nil) {
         self.url = url
         self.method = method
         self.headers = headers
@@ -55,7 +55,7 @@ public struct OuroAppRequest: Sendable, Equatable {
     }
 
     /// A request that may be sent again, which the server knows by its key.
-    public init(_ method: String = "GET", _ url: String, headers: [String: String] = [:], body: Data? = nil, retryableAs idempotencyKey: String) {
+    public init(_ method: String, _ url: String, headers: [String: String] = [:], body: Data? = nil, retryableAs idempotencyKey: String) {
         self.init(method, url, headers: headers, body: body)
         self.idempotencyKey = idempotencyKey
         retryable = true

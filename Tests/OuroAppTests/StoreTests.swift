@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import OuroApp
 
@@ -17,6 +18,28 @@ import Testing
         #expect(try storage.read().revision == 1)
     }
 
+    @Test func stoppingASaveWaitsForAChangeThatHasBegun() async throws {
+        let permit = OuroAppSavePermit()
+        let isHalfway = DispatchSemaphore(value: 0), mayGoOn = DispatchSemaphore(value: 0)
+        let isDone = Mutex(false)
+        await withCheckedContinuation { finished in
+            Thread.detachNewThread {
+                try? permit.use { () throws(OuroAppFailure) in
+                    isHalfway.signal()
+                    mayGoOn.wait()
+                    isDone.withLock { $0 = true }
+                }
+            }
+            Thread.detachNewThread {
+                isHalfway.wait()
+                DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { mayGoOn.signal() }
+                #expect(!permit.stop(), "it said the change would never happen")
+                #expect(isDone.withLock { $0 }, "it returned in the middle of the change")
+                finished.resume()
+            }
+        }
+    }
+
     @Test func aSaveThatFailsLeavesTheRevision() throws {
         let place = try TestPlace()
         let storage = OuroAppStorage(place.store)
@@ -29,7 +52,7 @@ import Testing
         #expect(try storage.fileData("a/b.txt") == Data("whole".utf8))
     }
 
-    @Test(arguments: ["../out", "a/../../out", "a/./b", "", "/", "a/", "a\0b"]) func aPathStaysInside(path: String) throws {
+    @Test(arguments: ["../out", "a/../../out", "a/./b", "", "/", "a/", "a\0b", "../\u{301}out", "a/\u{301}/../../../out"]) func aPathStaysInside(path: String) throws {
         let storage = OuroAppStorage(try TestPlace().store)
         #expect(throws: OuroAppFailure.refused) { try storage.writeFile(path, Data(), OuroAppSavePermit()) }
         #expect(throws: OuroAppFailure.refused) { try storage.fileData(path) }
@@ -55,6 +78,53 @@ import Testing
         #expect(try new.all().map(\.tries) == [0, 0])
     }
 
+    @Test func whatAProcessLeftHalfWrittenLongAgoGoes() throws {
+        let place = try TestPlace()
+        let folder = place.store.hostFolder.appending(path: "arriving")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for name in ["old", "new"] { try Data().write(to: folder.appending(path: name)) }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -7200)], ofItemAtPath: folder.appending(path: "old").path)
+        _ = try OuroAppStorage(place.store).read()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["new"])
+    }
+
+    @Test func aRequestSendsWhatItWasGivenAndGivesWhatCame() async throws {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [EchoServer.self]
+        let place = try TestPlace()
+        let runner = OuroAppJobRunner(jobs: OuroAppJobs(session: URLSession(configuration: configuration)), storage: OuroAppStorage(place.store)) { _ in }
+        func answer(to request: OuroAppRequest) async -> OuroAppAnswer {
+            await withCheckedContinuation { done in _ = runner.start(.request(request)) { done.resume(returning: $0) } }
+        }
+        let full = await answer(to: OuroAppRequest("PUT", "https://example.com/list", headers: ["X-List": "7"], retryableAs: "once"))
+        #expect(full == .ok(["status": 500, "headers": ["x-saw": "PUT /list 7 once"], "body": .bytes(Data([0, 255]))]))
+        #expect(await answer(to: OuroAppRequest("GET", "https://example.com/offline")) == .failed(.offline))
+        #expect(await answer(to: OuroAppRequest("GET", "file:///etc/hosts")) == .failed(.refused))
+    }
+
+    @Test func randomBytesAreNewEachTimeAndNeverTooMany() async throws {
+        let place = try TestPlace()
+        let runner = OuroAppJobRunner(jobs: OuroAppJobs(), storage: OuroAppStorage(place.store)) { _ in }
+        func bytes(_ count: Int) async -> OuroAppAnswer {
+            await withCheckedContinuation { done in _ = runner.start(.random(count: count)) { done.resume(returning: $0) } }
+        }
+        let first = await bytes(32), second = await bytes(32)
+        #expect(first.value?.bytes?.count == 32)
+        #expect(first != second)
+        #expect(await bytes(OuroAppJobRunner.maxRandom + 1) == .failed(.refused))
+    }
+
+    #if os(iOS)
+    /// It needs an app's own Keychain, which a test run by `swift test` hasn't got.
+    @Test func theKeychainKeepsASecret() throws {
+        let keys = OuroAppKeychain(service: "OuroAppTests-\(UUID().uuidString)", group: nil)
+        #expect(throws: OuroAppFailure.missing) { try keys.read("token") }
+        try keys.write("token", Data([1]))
+        try keys.write("token", Data([2, 0, 255]))
+        #expect(try keys.read("token") == Data([2, 0, 255]))
+    }
+    #endif
+
     @Test func aRequestFailsAsCoreSays() {
         #expect(OuroAppJobRunner.failure(URLError(.notConnectedToInternet)) == .offline)
         #expect(OuroAppJobRunner.failure(URLError(.timedOut)) == .timedOut)
@@ -62,6 +132,25 @@ import Testing
         #expect(OuroAppJobRunner.failure(URLError(.badServerResponse)) == .damaged)
         #expect(OuroAppJobRunner.failure(URLError(.serverCertificateUntrusted)) == .refused)
     }
+}
+
+/// Answers a request with what it saw, without a network.
+private final class EchoServer: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url, url.path != "/offline" else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        let saw: [String?] = [request.httpMethod, url.path, request.value(forHTTPHeaderField: "X-List"), request.value(forHTTPHeaderField: "Idempotency-Key")]
+        let headers = ["X-Saw": saw.compactMap { $0 }.joined(separator: " ")]
+        guard let response = HTTPURLResponse(url: url, statusCode: 500, httpVersion: nil, headerFields: headers) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data([0, 255]))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }
 
 #if os(macOS)

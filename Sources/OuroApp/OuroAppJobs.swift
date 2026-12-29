@@ -25,7 +25,7 @@ public struct OuroAppJobs: Sendable {
     public init(session: URLSession = .shared) { self.session = session }
 
     /// Adds an action, for ``OuroAppJob/Work/action(name:_:)``.
-    /// - Parameter limit: After this long it's stopped, and answered `timed-out`.
+    /// - Parameter limit: After this long its task is cancelled, and it's answered `timed-out`.
     public mutating func action(_ name: String, limit: Duration = .seconds(30), _ work: @escaping Work) {
         precondition(!name.isBlank, "An action needs a name.")
         actions[name] = Own(limit: limit, work: work)
@@ -34,7 +34,7 @@ public struct OuroAppJobs: Sendable {
     /// Adds a kind of job of the app's own, for ``OuroAppJob/Work/app(kind:_:)``.
     /// - Parameters:
     ///   - kind: `App.` and then a word.
-    ///   - limit: After this long it's stopped, and answered `timed-out`.
+    ///   - limit: After this long its task is cancelled, and it's answered `timed-out`.
     public mutating func kind(_ kind: String, limit: Duration = .seconds(30), _ work: @escaping Work) {
         precondition(kind.hasPrefix("App.") && kind.count > 4, "\(kind): an app's own kind of job starts with App.")
         kinds[kind] = Own(limit: limit, work: work)

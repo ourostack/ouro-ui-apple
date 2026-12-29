@@ -6,14 +6,15 @@ import Synchronization
 /// Processes that share a store, such as an app and its push extension, give it the same places. Only one of them has it at a time.
 public struct OuroAppStore: Sendable {
     /// The store's own folder: its lock, its inbox, and what the host remembers. In an app group, every process of the group shares it.
-    public var folder: URL
+    let folder: URL
     /// Where a job's file paths begin.
-    public var files: URL
+    let files: URL
     /// The folder that holds a file for each setting.
-    public var settings: URL
+    let settings: URL
     let keys: any OuroAppKeys
 
     /// - Parameters:
+    ///   - folder: The store's own folder. In an app group, every process of the group shares it.
     ///   - files: Where files go. Left out, they are in `folder`.
     ///   - settings: Where settings go. Left out, they are in `folder`.
     ///   - keychainService: The service name of the app's Keychain items.
@@ -139,9 +140,11 @@ final class OuroAppStorage: Sendable {
 
     /// A path stays inside the app's files. A leading slash means the same place.
     private func file(_ path: String) throws(OuroAppFailure) -> URL {
-        let parts = path.split(separator: "/", omittingEmptySubsequences: true)
-        guard !parts.isEmpty, !path.hasSuffix("/"), !path.contains("\0"), !parts.contains(where: { $0 == ".." || $0 == "." }) else { throw .refused }
-        return parts.reduce(store.files) { $0.appending(path: String($1), directoryHint: .notDirectory) }
+        // By bytes, as the file system reads it: to Swift, a slash with an accent after it is another character.
+        let bytes = path.utf8
+        let parts = bytes.split(separator: UInt8(ascii: "/")).map { String(decoding: $0, as: UTF8.self) }
+        guard !parts.isEmpty, bytes.last != UInt8(ascii: "/"), !bytes.contains(0), !parts.contains(where: { $0 == ".." || $0 == "." }) else { throw .refused }
+        return parts.reduce(store.files) { $0.appending(path: $1, directoryHint: .notDirectory) }
     }
 
     /// A key can be any text, so its file is named by a digest of it.

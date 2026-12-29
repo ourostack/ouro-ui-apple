@@ -1,15 +1,16 @@
 import Foundation
 import OuroA2UI
 
-/// What an app's shared code answers a message with. Leave out whatever doesn't change. Core's `Reply`.
+/// What an app's shared code answers a message with. Leave out whatever doesn't change, except ``wakeAt``. Core's `Reply`.
 ///
 /// Each part stands on its own: one that's wrong is left out and reported, and the rest counts.
 public struct OuroAppReply: Sendable, Equatable {
-    /// The whole screen. Left out, the screen stays as it is.
+    /// The whole screen. Left out, the screen stays as it is, which is blank until the first one.
     public var tree: ComposedNode?
     /// Jobs whose answers are no longer wanted.
     public var cancel: [String]
-    /// When to send ``OuroAppMessage/Content/wake``, in milliseconds since 1970. It replaces the last one, and nil means none.
+    /// When to send ``OuroAppMessage/Content/wake``, in milliseconds since 1970. It replaces the last one, and nil means none: give it in
+    /// every reply until it has come.
     public var wakeAt: Int64?
     /// Errands it has finished with. An errand goes once every save running by then has landed.
     public var errandsDone: [String]

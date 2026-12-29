@@ -4,7 +4,7 @@ public enum OuroAppFallback: String, Sendable, CaseIterable {
     case storeInUse = "store-in-use"
     /// The shared code and the host don't speak the same version: the app needs an update.
     case version
-    /// The shared code stopped. Opening the app again tries again.
+    /// The shared code stopped. It starts again when the app is closed fully and opened.
     case brainStopped = "brain-stopped"
     /// The shared code has stopped soon after its start, twice in a row.
     case badStarts = "bad-starts"

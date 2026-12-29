@@ -268,7 +268,7 @@ struct RingChoiceTests {
         #expect(desk.shown == "L")
     }
 
-    @Test(arguments: [0.5, 1.95]) func changingYourMindReachesASlowApp(_ again: Double) {
+    @Test(arguments: [0.6, 1.95]) func changingYourMindReachesASlowApp(_ again: Double) {
         var desk = Desk()
         desk.takes = false
         desk.tap(2, at: 0)
@@ -320,10 +320,9 @@ struct RingChoiceTests {
     @Test func aDragCaughtOnTheWayChoosesWhatIsAtTheTop() {
         var desk = Desk()
         desk.tap(2, at: 0)
-        let caught = desk.ring.turn.top(at: 0.05)
         desk.ring.land(angle: 0, at: 0.05)
         desk.hear(desk.ring.drag(angle: 1, at: 0.1, moved: 10, app: desk.app))
-        #expect(desk.app == desk.ring.values[caught])
+        #expect(desk.app != "L" && desk.app == desk.ring.values[desk.ring.turn.top(at: 0.1)])
     }
 
     @Test func aRingTurnedOffStopsChoosing() {

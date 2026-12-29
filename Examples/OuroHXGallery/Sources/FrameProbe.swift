@@ -21,6 +21,11 @@ final class FrameProbe: NSObject, ObservableObject {
     static let log = OSLog(subsystem: "bot.ouro.hx.gallery", category: "motion")
 
     @Published private(set) var summary = "idle"
+    static weak var current: FrameProbe?
+    static func mark(_ name: String) {
+        guard let p = current, p.measuring else { return }
+        p.hitchLog.append(String(format: "%.0f=%@", (CACurrentMediaTime() - p.began) * 1000, name))
+    }
     /// When each hitch came, in milliseconds from the start, and how late it was.
     private(set) var hitchLog: [String] = []
     private var measuring = false
@@ -88,6 +93,7 @@ final class FrameProbe: NSObject, ObservableObject {
         last = nil
         if Self.startsAtTouch { began = .infinity } else { open(at: CACurrentMediaTime()) }
         measuring = true
+        Self.current = self
         summary = "measuring"
         #if canImport(UIKit)
         if link == nil {

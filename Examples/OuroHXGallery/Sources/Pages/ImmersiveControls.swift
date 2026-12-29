@@ -68,7 +68,7 @@ struct ImmersiveControlsQuarters: View {
             .accessibilityLabel("Picture, \(place)")
             .accessibilityIdentifier("immersive.quarter.\(place)")
             .ouroImmersiveControls(isPresented: true) {
-                OuroButton("Close \(place)", variant: .secondary, size: .sm) {}
+                OuroButton("Close \(place)", variant: .outline, size: .sm) {}
                     .accessibilityIdentifier("immersive.quarter.\(place).close")
             } bottom: {
                 EmptyView()

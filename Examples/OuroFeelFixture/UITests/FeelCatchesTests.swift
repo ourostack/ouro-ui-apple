@@ -116,8 +116,11 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("interruption", bug: false)
         feel.expect(feel.keepsMoving("interruption.panel", whenPressing: "Panel") { app.buttons["Panel"].tap() })
-        // Nothing to press is never a pass.
-        XCTAssertFalse(feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }.passed)
+        // Nothing to press is never a pass, and says so.
+        let unpressed = feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }
+        XCTAssertTrue(!unpressed.passed && unpressed.text.contains("was never interrupted while it moved"), unpressed.text)
+        // On its way out there's nothing to press, so it's the way back that is followed and pressed.
+        feel.expect(feel.keepsMoving("interruption.drawer", whenPressing: "Shut") { for _ in 0..<2 { app.buttons["Drawer"].tap() } })
     }
 
     /// A push filmed in the app, frame by frame: the fixed build's page slides in and settles; the bug build's page
@@ -1409,7 +1412,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
     func testNothingJumpsAndComesBack() {
-        for page in ["brief", "brief-springs"] {
+        for page in ["brief", "brief-springs", "brief-covers", "brief-covers-plain", "brief-covers-uikit"] {
             both(page) { app, feel in
                 let send = app.buttons["brief.send"]
                 XCTAssertTrue(send.waitForExistence(timeout: 30))
@@ -1417,6 +1420,18 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
                 return (result, nil)
             }
+        }
+        for page in ["brief-behind", "brief-behind-kept", "brief-behind-plain", "brief-behind-uikit", "brief-asks", "brief-asks-near"] {
+            let (app, feel) = launch(page, bug: true)
+            XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+            let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+            XCTAssertTrue(result.passed, "\(page): nobody sees anything jump:\n\(result.text)")
+        }
+        for page in ["brief-words", "brief-words-emptied", "brief-words-reused"] {
+            let (app, feel) = launch(page, bug: true)
+            XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+            let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+            XCTAssertTrue(!result.passed && result.detections.isEmpty, "\(page): the words it was opened for have gone:\n\(result.text)")
         }
     }
 

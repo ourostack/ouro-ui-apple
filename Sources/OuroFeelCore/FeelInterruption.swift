@@ -1,4 +1,4 @@
-import CoreGraphics
+package import CoreGraphics
 
 /// A movement carries on when interrupted, under motion and chrome never surprise: told to go somewhere else halfway, it
 /// goes there from where it is drawn, and one that goes on the same way keeps its speed.
@@ -23,6 +23,29 @@ extension FeelFilm {
         }
     }
 
+    /// Whether it is far enough on its way to interrupt: every frame moved it, for three frames and 0.045 s or more, by 8 pt
+    /// or more. A press only shrinks a control about its middle by a few percent, which is 9 pt on a wide one, so that doesn't
+    /// count. It looks back 0.1 s, or three frames where a busy simulator draws them slower than that.
+    package static func isUnderWay(_ places: [(t: Double, frame: CGRect)]) -> Bool {
+        guard let last = places.last else { return false }
+        var start = places.count - 1
+        while start > 0, last.t - places[start - 1].t <= 0.1 || places.count - start < 3,
+              distance(places[start - 1].frame, places[start].frame) > 0.1 { start -= 1 }
+        let from = places[start].frame, to = last.frame
+        let pressed = abs(from.midX - to.midX) < 1 && abs(from.midY - to.midY) < 1
+            && min(from.width, to.width) >= 0.94 * max(from.width, to.width)
+            && min(from.height, to.height) >= 0.94 * max(from.height, to.height)
+        return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(from, to) >= 8 && !pressed
+    }
+
+    /// Whether something going from `start` to `end` passes `place` on its way.
+    private static func passes(_ place: CGRect, from start: CGRect, to end: CGRect) -> Bool {
+        [\CGRect.minX, \.minY, \.maxX, \.maxY].allSatisfy {
+            let (a, b) = (start[keyPath: $0], end[keyPath: $0])
+            return place[keyPath: $0] >= min(a, b) - 0.1 && place[keyPath: $0] <= max(a, b) + 0.1
+        }
+    }
+
     /// Judges a film the app recorded while something interrupted `key` (``interruptedAt``). A frame may move it half as
     /// far again as its speed that way just before or after explains, over a frame more than it took, and `limit` points
     /// besides: further is a jump. Going on the same way, it never falls below a third of its speed only to pick it up again.
@@ -33,9 +56,31 @@ extension FeelFilm {
         }
         if let stall = stall() { return result([stall]) }
         // Off the window counts too, since a jump can end there.
-        let track = frames.compactMap { f in f.seen.first { $0.key == key }.map { (t: f.t, frame: $0.frame) } }
+        var track = frames.compactMap { f in f.seen.first { $0.key == key }.map { (t: f.t, frame: $0.frame) } }
         if track.isEmpty { return result([.couldNotCheck("nothing that draws \"\(key)\" was seen moving")]) }
         guard let cut = interruptedAt else { return result([.couldNotCheck("\"\(key)\" was never interrupted while it moved")]) }
+
+        // A busy simulator can show an old frame once more, exactly where it was when it was interrupted, and then carry on.
+        // Once only, for one frame: any more is a flicker, and one back where the movement set off from is a jump.
+        if let turned = track.last(where: { $0.t <= cut })?.frame,
+           let old = track.indices.dropFirst(2).dropLast().first(where: { i in
+               track[i].t > cut && Self.distance(track[i].frame, turned) < 0.1 && Self.distance(track[i - 1].frame, turned) > 0.1
+                   && Self.distance(track[i + 1].frame, turned) > 0.1 && track[i + 1].t - track[i].t < 0.05
+                   && track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
+           }) { track.remove(at: old) }
+
+        // As a movement comes to rest, the simulator can report a place it has just passed for one frame that the screen
+        // never shows, 7 to 10 pt back. Once only, within 1 pt of rest, no further than twice `limit`: any more can be seen,
+        // so if it happens twice neither is excused.
+        if let end = track.last?.frame {
+            let strays = track.indices.dropFirst().dropLast().filter { i in
+                track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
+                    && Self.distance(track[i].frame, end) > 1 && Self.distance(track[i].frame, end) <= 2 * limit
+                    && track[i + 1].t - track[i - 1].t < 0.1
+                    && zip(track[..<i], track[1..<i]).contains { $0.t > cut && Self.passes(track[i].frame, from: $0.frame, to: $1.frame) }
+            }
+            if strays.count == 1 { track.remove(at: strays[0]) }
+        }
 
         // From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so
         // a step lasts from when its place was first drawn.

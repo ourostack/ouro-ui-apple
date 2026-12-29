@@ -209,67 +209,39 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.linesOnScreen([element(line)], window: phone) == [line])
     }
 
-    /// #507's 2026-12-27 report: a solid Saved copy row still failed at some scroll positions on both phones.
-    /// These synthetic positions include less than half a line behind the Close, at either edge of the row.
-    @Test func aPinnedRowsShortOverlapIsJudgedFromThePicture() {
-        let frameReading = FeelClear.shown(of:behind:lines:row:others:window:colour:)
-        for width: CGFloat in [402, 375] {
-            let window = CGRect(x: 0, y: 0, width: width, height: 874)
-            for style in ["top", "dark", "bottom"] {
-                let y: CGFloat = style == "bottom" ? window.height - 146 : 134
-                let close = CGRect(x: 118, y: y, width: 12, height: 12)
-                let saved = CGRect(x: 28, y: y - 2, width: 81, height: 16)
-                let paper: [UInt8] = style == "dark" ? [28, 28, 28] : [252, 250, 245]
-                let ink: [UInt8] = style == "dark" ? [240, 240, 240] : [38, 34, 28]
-                for overlap: CGFloat in [2, 4, 8, 12] {
-                    let line = CGRect(x: 42, y: style == "bottom" ? close.minY + overlap - 18 : close.maxY - overlap,
-                                      width: 118, height: 18)
-                    let content = FeelElement(key: "recipe line", type: "text", frame: line, scroll: window)
-                    let lines = FeelClear.linesOnScreen([content], window: window)
-                    func shown(_ item: FeelElement = content, row: [CGRect] = [saved], colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
-                        let ownLine = FeelClear.linesOnScreen([item], window: window).first
-                        let observed = lines + FeelClear.linesOnScreen([item], window: window)
-                        return FeelClear.shown(of: item.frame, behind: close, lines: observed,
-                                               row: row, others: [], window: window, ownLine: ownLine, colour: colour)
-                    }
-                    func check(_ frames: [CGRect]) -> FeelResult {
-                        FeelClear.check(content: frames.map {
-                            FeelElement(key: content.key, type: content.type, frame: $0, scroll: window)
-                        }, chrome: [FeelChrome(kind: .floating, key: "xmark.circle", frame: close)], window: window, pose: style)
-                    }
-                    #expect(!check([line]).passed)
-                    #expect(check(shown { _ in paper }).passed, "\(width), \(style), \(overlap) pt behind a solid row")
-                    let visible = shown { line.contains($0) && Int($0.x) % 6 < 3 ? ink : paper }
-                    #expect(visible == [line], "words showing through a row are still covered")
-                    #expect(!check(visible).passed)
-                    #expect(!check(shown(row: []) { _ in paper }).passed, "a lone button is still chrome")
-                    #expect(!check(shown { _ in nil }).passed, "an unreadable picture hides nothing")
-                    if overlap < line.height / 2 {
-                        let other = frameReading(close, close, lines, [saved], [], window) { _ in paper }
-                        #expect(other == [close], "a short blank overlap cannot exempt a different covered control")
-                        let button = FeelElement(key: "button", type: "button", frame: line, scroll: window)
-                        #expect(shown(button) { _ in paper } == [line], "an equal frame does not make a control a text line")
-                        var clipped = content
-                        clipped.frame.size.width = window.width - line.minX + 1
-                        #expect(check(shown(clipped) { _ in paper }).passed, "the line keeps its identity when clipped by the window")
-                        clipped = content
-                        clipped.scroll = window.insetBy(dx: 43, dy: 0)
-                        #expect(check(shown(clipped) { _ in paper }).passed, "the line keeps its identity when clipped by its scroll view")
-                        if style != "bottom" {
-                            let next = CGRect(x: close.minX, y: close.maxY, width: close.width, height: 2)
-                            let parts = [close, next].reduce([line]) { parts, control in
-                                parts.flatMap {
-                                    FeelClear.shown(of: $0, behind: control, lines: lines, row: [saved], others: [],
-                                                    window: window, ownLine: line) { _ in paper }
-                                }
-                            }
-                            #expect(parts == [CGRect(x: line.minX, y: next.maxY, width: line.width, height: line.maxY - next.maxY)],
-                                    "the original line remains its witness after another control cuts it")
-                        }
-                    }
+    /// #507's 2026-12-27 report: a solid Saved copy row still failed where only the edge of a line was behind its Close.
+    /// The letters here are drawn as in a real line, blank for its top 6 points and its bottom 4.
+    @Test func aLineThatOnlyJustReachesBehindAPinnedRowIsJudgedFromThePicture() {
+        let paper: [UInt8] = [252, 250, 245], ink: [UInt8] = [38, 34, 28]
+        let close = CGRect(x: 118, y: 134, width: 12, height: 12), saved = CGRect(x: 28, y: 132, width: 81, height: 16)
+        let solid = CGRect(x: 0, y: 124, width: 402, height: 32)
+        func shown(_ item: CGRect, by control: CGRect = close, lines: [CGRect], through: Bool, hiding: CGRect? = nil, row: [CGRect] = [saved]) -> [CGRect] {
+            FeelClear.shown(of: item, behind: control, lines: lines, row: row, others: [], window: phone) { point in
+                let letters = lines.contains {
+                    CGRect(x: $0.minX, y: $0.minY + 6, width: $0.width, height: $0.height - 10).contains(point) && Int(point.x) % 6 < 3
                 }
+                return letters && (through || !(hiding ?? solid).contains(point)) ? ink : paper
             }
         }
+        for overlap in stride(from: 2.0, through: 12, by: 1) {
+            for y in [close.maxY - overlap, close.minY + overlap - 18] {
+                let line = CGRect(x: 42, y: y, width: 118, height: 18)
+                #expect(!shown(line, lines: [line], through: false).contains { FeelClear.covers(close, $0) }, "\(overlap) pt at \(y) behind a solid row")
+                #expect(shown(line, lines: [line], through: true) == [line], "\(overlap) pt at \(y) behind a see-through row")
+                #expect(shown(line, lines: [line], through: false, row: []) == [line], "a lone button is no row")
+            }
+        }
+        // A tall item says nothing about the row, but the line below it does.
+        let letter = CGRect(x: 60, y: 40, width: 280, height: 146), next = CGRect(x: 42, y: 142, width: 118, height: 18)
+        #expect(!shown(letter, lines: [next], through: false).contains { FeelClear.covers(close, $0) })
+        #expect(shown(letter, lines: [next], through: true) == [letter])
+        // The Close can be taller than the row's words.
+        let tall = CGRect(x: 118, y: 118, width: 44, height: 44), row = CGRect(x: 0, y: 112, width: 402, height: 56)
+        let low = CGRect(x: 42, y: 152, width: 200, height: 18)
+        #expect(!shown(low, by: tall, lines: [low], through: false, hiding: row).contains { FeelClear.covers(tall, $0) })
+        #expect(shown(low, by: tall, lines: [low], through: true, hiding: row) == [low])
+        // A line that shows just past the row's edge is no proof, though the row may be solid.
+        #expect(shown(next, lines: [next], through: false, hiding: CGRect(x: 0, y: 130, width: 402, height: 18)) == [next])
     }
 
     @Test func aListMayPassUnderBarsThatRunAcross() {

@@ -61,10 +61,8 @@ extension OuroFeel {
             let lines = FeelClear.linesOnScreen(content, window: window)
             content = content.flatMap { item in
                 guard item.scroll != nil else { return [item] }
-                let ownLine = FeelClear.linesOnScreen([item], window: window).first
                 let shown = floating.reduce([item.frame]) { parts, control in
-                    parts.flatMap { FeelClear.shown(of: $0, behind: control, lines: lines, row: row, others: others,
-                                                   window: window, ownLine: ownLine, colour: colour) }
+                    parts.flatMap { FeelClear.shown(of: $0, behind: control, lines: lines, row: row, others: others, window: window, colour: colour) }
                 }
                 return shown.map { frame in
                     var part = item

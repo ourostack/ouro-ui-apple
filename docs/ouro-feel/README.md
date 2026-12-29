@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.25.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.26.0")
 ```
 
 ```swift
@@ -529,6 +529,7 @@ Where you are reading or working stays put through relaunches, turns, stray touc
 | place kept through stray input | A stray tap (the middle, the top edge), an edge swipe that goes nowhere, a swipe across and back, dismissing a sheet or leaving the app never moves your place. | `feel.placeHeld(across:reads:between:read:)`; for a reader, `across: FeelPlaceStep.strayReading` |
 | navigation that fights you | After you move, your place stays where you put it: no late restore, re-sent jump or sync landing moves it again. | `feel.placeFights(_:reads:hold:between:read:)` |
 | your place survives a turn | After a turn, the first words on screen are within a line of the first words before it, however you scrolled since the last turn. | `feel.placeSurvivesTurns(_:within:line:between:read:)` |
+| what you're typing survives a new shape | Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was. | `feel.typingSurvives(_:in:typing:appHasKeys:)` |
 
 ### Place stability
 
@@ -608,6 +609,41 @@ feel.expect(feel.placeSurvivesTurns(read: { app.otherElements["reader.page"].val
 From Gatefold, 2026-11-27 (ourostack/gatefold#650): in scroll mode, rotating after a scroll landed back at the
 previous rotation's place, a screen and a half earlier. The fixture's `turn-place` page saves its place at the first
 turn only in its bug build, and runs under the status bar in both (`testYourPlaceSurvivesATurn`).
+
+### What you're typing survives a new shape
+
+Proves: open, shut or turn the device while you type, and the app is still running, the field has your words, and what you
+type next lands where the caret was. It goes through every change twice, first with the field as it is and then with words in
+it, and the report says which of the three was lost. Name the field, or put the caret in one first. By default the device
+turns on its side and back:
+
+```swift
+feel.expect(feel.typingSurvives(in: "search.field"))
+```
+
+On an iPhone Duo, in the app's Duo tour, give it the folds:
+
+```swift
+let hinge = try OuroDuoHinge()
+try hinge.set(.closed)
+feel.expect(feel.typingSurvives([
+    FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
+    FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+], in: "search.field", appHasKeys: { try? hinge.appHasKeys("com.example.app") }))
+```
+
+After a fold, iOS now and then keeps the keys for itself (#460). `appHasKeys` tells that from an app that lost the caret, and
+the check then says "could not check". Any other change goes in the same way, as a step of your own; nothing here has tried an
+iPad window's new size yet. When the app quits, XCTest adds a failure of its own that the app crashed.
+
+It types digits, which iOS never corrects, and leaves them in the field, so choose one that sends nothing as you type. Arrow
+keys put the caret mid-word. They do nothing on an iPhone Duo's simulator, so there the caret is at the end, and a note says
+that one put back at the end would not show. A field that hides or rewrites what is typed can't be checked.
+
+From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search quit the app. The fixture's `typing` page
+quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
+and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
+The gallery's Duo job runs it through real folds.
 
 ## The content is the canvas
 
@@ -866,6 +902,7 @@ already at its end leave the row where it was, and it fails. Floating
 controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
 keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the
 picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
+With the keyboard up it reads that column only above the keyboard, whose keys would look like rows ending.
 A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
 hidden, it is a note.
 
@@ -1171,11 +1208,13 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 
 ### The clock stays readable
 
-Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
-a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
-readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
-be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down closes
-the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't check.
+Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while a
+finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
+readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture
+could be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down
+closes the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't
+check. On a shut iPhone Duo iOS draws the battery as a ring around the Wi-Fi symbol and gives it no name, so its top
+half is read by its place, as `battery`.
 
 ```swift
 feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another

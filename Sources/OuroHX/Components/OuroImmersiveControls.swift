@@ -1,4 +1,7 @@
 public import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Where controls shown over immersive content stand: a top bar and a bottom bar, each in the band the hardware already
 /// takes, never on the content's own layout.
@@ -106,14 +109,17 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     let bottom: Bottom
     @State private var topHeight: CGFloat = 44
     @State private var bottomHeight: CGFloat = 44
+    /// Read from the window on an iPad, and used nowhere else.
+    @State private var statusBar = OuroImmersiveStatusBar()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         // An overlay never changes the content's layout: it is sized to the content and drawn over it.
         content.overlay {
             GeometryReader { proxy in
+                let (insets, regions) = surroundings(proxy)
                 let placement = OuroImmersiveControlsPlacement.resolve(
-                    size: proxy.size, safeArea: safeArea ?? proxy.safeAreaInsets, occlusions: occlusions ?? proxy.ouroOcclusions ?? [],
+                    size: proxy.size, safeArea: insets, occlusions: regions,
                     topHeight: topHeight, bottomHeight: bottomHeight)
                 ZStack(alignment: .topLeading) {
                     if isPresented {
@@ -129,11 +135,37 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                #if os(iOS)
+                .background {
+                    if occlusions == nil, isOnIPad {
+                        OuroImmersiveStatusBarReader(y: proxy.frame(in: .global).minY, isPresented: isPresented, statusBar: $statusBar)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                    }
+                }
+                #endif
                 .animation(OuroImmersiveControlsMetrics.appearance(.top, reduceMotion: reduceMotion).step(reduceMotion: reduceMotion).animation,
                            value: isPresented)
             }
             .ignoresSafeArea()
         }
+    }
+
+    private var isOnIPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
+    }
+
+    /// What the bars keep clear of: the safe area and what the system says is covered. On an iPad the window's status
+    /// bar counts as safe area, for a view that has none there. An app's own `occlusions` are used as they are.
+    private func surroundings(_ proxy: GeometryProxy) -> (safeArea: EdgeInsets, occlusions: [CGRect]) {
+        let insets = safeArea ?? proxy.safeAreaInsets
+        if let occlusions { return (insets, occlusions) }
+        guard isOnIPad else { return (insets, proxy.ouroOcclusions ?? []) }
+        return statusBar.surroundings(safeArea: insets, reported: proxy.ouroOcclusions(iPad: false) ?? [], y: proxy.frame(in: .global).minY)
     }
 
     @ViewBuilder
@@ -152,14 +184,50 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     }
 }
 
+/// The system's report of what is covered, with an iPad's status bar where it is drawn (#750). iOS keeps reporting that
+/// band where the bar is with the iPad upright: down one side of the screen with the iPad on its side, along the foot with
+/// it upside down. The bar is along the top each time. Measured on iOS 27.2 (run 52444380807), where an iPad's status bar
+/// was the only thing reported.
+enum OuroOcclusions {
+    /// Thicker than this, a strip is no status bar (32 points on a 13-inch iPad Pro).
+    static let tallestStatusBar: CGFloat = 60
+
+    /// `regions` in the points of a view of `size`, whose screen starts at `screenTop` (above the view, so 0 or less). iOS
+    /// gives a view only what reaches it, so a view that doesn't touch the misplaced strip is told nothing, and this can't add it.
+    static func corrected(_ regions: [CGRect], size: CGSize, screenTop: CGFloat = 0, iPad: Bool) -> [CGRect] {
+        guard iPad else { return regions }
+        return regions.map { region in
+            guard region.width > 0, region.height > 0, min(region.width, region.height) <= tallestStatusBar else { return region }
+            let downASide = region.width < region.height && region.minY <= 0 && region.maxY >= size.height
+                && (region.minX <= 0 || region.maxX >= size.width)
+            let alongTheFoot = region.width > region.height && region.minX <= 0 && region.maxX >= size.width
+                && region.minY > size.height / 2 && region.maxY >= size.height
+            guard downASide || alongTheFoot else { return region }
+            let left = min(0, region.minX)
+            // The strip down a side starts at the screen's top, which in a window can be above the window's own.
+            return CGRect(x: left, y: downASide ? region.minY : screenTop, width: max(size.width, region.maxX) - left, height: min(region.width, region.height))
+        }
+    }
+}
+
 extension GeometryProxy {
     /// What the system says is covered (a camera or sensor housing, a shut iPhone Duo's clock), in the proxy's points.
     /// The occlusion API comes with the iOS 27.1 SDK (SwiftUICore 8.0.85, as ``OuroFoldReader``); before it, nil: nobody
     /// can say.
-    var ouroOcclusions: [CGRect]? {
+    @MainActor var ouroOcclusions: [CGRect]? {
+        #if os(iOS)
+        ouroOcclusions(iPad: UIDevice.current.userInterfaceIdiom == .pad)
+        #else
+        ouroOcclusions(iPad: false)
+        #endif
+    }
+
+    /// The same, with a misplaced status bar put along the top when `iPad`, and as the system gives it when not.
+    func ouroOcclusions(iPad: Bool) -> [CGRect]? {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, macOS 27.1, *) {
-            return reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
+            let regions = reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
+            return OuroOcclusions.corrected(regions, size: size, screenTop: min(0, -frame(in: .global).minY), iPad: iPad)
         }
         #endif
         return nil
@@ -189,7 +257,8 @@ extension View {
     /// - Parameters:
     ///   - safeArea: The screen's safe area around this view; nil reads this view's own. Pass it when a view above
     ///     this one ignores the safe area, as an edge-to-edge page does: below that, a view reads no insets at all.
-    ///   - occlusions: What covers the screen, in this view's points; nil reads the system's report.
+    ///   - occlusions: What covers the screen, in this view's points; nil reads the system's report and, on an iPad,
+    ///     the window's status bar, which then counts as this view's safe area at the top.
     public func ouroImmersiveControls<Top: View, Bottom: View>(
         isPresented: Bool, safeArea: EdgeInsets? = nil, occlusions: [CGRect]? = nil, @ViewBuilder top: () -> Top,
         @ViewBuilder bottom: () -> Bottom

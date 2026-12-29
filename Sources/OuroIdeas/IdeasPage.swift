@@ -15,14 +15,22 @@ public struct IdeasPage: Codable, Sendable, Equatable {
     public var new: IdeasNew?
     /// The companies whose AI reads an idea, when the service says. It wins over ``IdeasWords/readBy``.
     public var readBy: [String]?
+    /// There are others the service didn't send, which ``IdeasStore/find`` reaches.
+    public var more: Bool
 
     public init(open: Bool = true, yours: [IdeasMine] = [], others: [IdeasOther] = [], new: IdeasNew? = nil,
                 readBy: [String]? = nil) {
+        self.init(open: open, yours: yours, others: others, new: new, readBy: readBy, more: false)
+    }
+
+    public init(open: Bool = true, yours: [IdeasMine] = [], others: [IdeasOther] = [], new: IdeasNew? = nil,
+                readBy: [String]? = nil, more: Bool) {
         self.open = open
         self.yours = yours
         self.others = others
         self.new = new
         self.readBy = readBy
+        self.more = more
     }
 
     public init(from decoder: any Decoder) throws {
@@ -32,6 +40,7 @@ public struct IdeasPage: Codable, Sendable, Equatable {
         others = try values.decodeIfPresent([Readable<IdeasOther>].self, forKey: .others)?.compactMap(\.value) ?? []
         new = try? values.decodeIfPresent(IdeasNew.self, forKey: .new)
         readBy = try? values.decodeIfPresent([String].self, forKey: .readBy)
+        more = (try? values.decodeIfPresent(Bool.self, forKey: .more)) ?? false
     }
 
     /// A value, or nothing when it can't be read.
@@ -70,9 +79,16 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
 
     public var id: String
     public var words: String
-    public var state: State { didSet { stateAsSent = state.rawValue } }
+    public var state: State {
+        didSet {
+            stateAsSent = state.rawValue
+            mayChange = nil
+        }
+    }
     /// The state in the service's own word, which can say more than ``state`` does.
     private(set) var stateAsSent: String
+    /// Whether its words can change, when the service says so itself.
+    private var mayChange: Bool?
     /// What the app says back, such as the reason for a no.
     public var answer: String?
     /// What would happen, in one line, for something there is nothing to draw of.
@@ -86,14 +102,27 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
     public var update: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case id, words, state, answer, line, drawing, spot, unseen, update
+        case id, words, answer, line, drawing, spot, unseen, update
+        // Written back in the service's own word, so a page an app keeps loads as it came.
+        case stateAsSent = "state"
+        case mayChange = "canChange"
     }
 
+    /// Its words can change until it's a yes or a no.
     public init(id: String, words: String, state: State = .sent, answer: String? = nil, line: String? = nil,
                 drawing: IdeasDrawing? = nil, spot: String? = nil, unseen: Bool = false, update: Bool = false) {
+        self.init(id: id, words: words, state: state, answer: answer, line: line, drawing: drawing, spot: spot,
+                  unseen: unseen, update: update, canChange: nil)
+    }
+
+    /// A nil `canChange` means its words can change until it's a yes or a no.
+    public init(id: String, words: String, state: State = .sent, answer: String? = nil, line: String? = nil,
+                drawing: IdeasDrawing? = nil, spot: String? = nil, unseen: Bool = false, update: Bool = false,
+                canChange: Bool?) {
         self.id = id
         self.words = words
         self.state = state
+        mayChange = canChange
         stateAsSent = state.rawValue
         self.answer = answer
         self.line = line
@@ -107,8 +136,9 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
         words = try values.decode(String.self, forKey: .words)
-        state = try values.decode(State.self, forKey: .state)
-        stateAsSent = try values.decode(String.self, forKey: .state)
+        state = try values.decode(State.self, forKey: .stateAsSent)
+        stateAsSent = try values.decode(String.self, forKey: .stateAsSent)
+        mayChange = try values.decodeIfPresent(Bool.self, forKey: .mayChange)
         answer = try values.decodeIfPresent(String.self, forKey: .answer)
         line = try values.decodeIfPresent(String.self, forKey: .line)
         drawing = try? values.decodeIfPresent(IdeasDrawing.self, forKey: .drawing)
@@ -119,8 +149,9 @@ public struct IdeasMine: Codable, Sendable, Equatable, Identifiable {
 }
 
 extension IdeasMine {
-    /// Whether its words can still change. Once it's a yes it's on its way, and new words are a new idea.
-    public var canChange: Bool { state == .sent || state == .asked }
+    /// Whether its words can still change. Once it's a yes it's on its way, and new words are a new idea. A service can
+    /// say so itself, such as for an idea nobody could make out, whose answer asks for other words.
+    public var canChange: Bool { mayChange ?? (state == .sent || state == .asked) }
 }
 
 /// An idea on the board that isn't this person's. Nothing says whose it is.

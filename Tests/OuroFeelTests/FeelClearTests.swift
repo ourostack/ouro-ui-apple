@@ -31,6 +31,11 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.painted(identifier: "app.field", value: "ouro.painted.field 16.0 450.5 370.0 66.0", frame: dot) == field)
         #expect(FeelClear.painted(identifier: "ouro.painted.field", value: nil, frame: field) == field)
         #expect(FeelClear.painted(identifier: "app.field", value: "16 450.5 370 66", frame: field) == nil)
+        // With where the keyboard starts, which only the app is told.
+        let said = "ouro.painted.field 16.0 450.5 370.0 66.0 566.0"
+        #expect(FeelClear.painted(identifier: "app.field", value: said, frame: dot) == field)
+        #expect(FeelClear.saidKeyboardTop(value: said) == 566)
+        #expect(FeelClear.saidKeyboardTop(value: "ouro.painted.field 16.0 450.5 370.0 66.0") == nil)
     }
 
     @Test func rowsUnderTheRailFailEvenInAScrollView() {

@@ -128,17 +128,26 @@ public enum FeelClear {
     }
 
     /// The identifier of the element that says what a focused field paints: all of its frame, or the four numbers after
-    /// this name in its value (x, y, width and height on the screen), as Ouro HX's does.
+    /// this name in its value (x, y, width and height on the screen), as Ouro HX's does. A fifth is where the keyboard
+    /// starts.
     public static let paintedField = "ouro.painted.field"
 
     /// What an element with this identifier, value and frame says a focused field paints; nil for any other.
     public static func painted(identifier: String, value: String?, frame: CGRect) -> CGRect? {
-        let words = (value ?? "").split(separator: " ")
-        if words.count == 5, words[0] == paintedField {
-            let n = words.dropFirst().compactMap { Double($0) }
-            if n.count == 4 { return CGRect(x: n[0], y: n[1], width: n[2], height: n[3]) }
-        }
+        if let n = numbers(value) { return CGRect(x: n[0], y: n[1], width: n[2], height: n[3]) }
         return identifier == paintedField ? frame : nil
+    }
+
+    /// Where a focused field with this value says the keyboard starts; nil when it doesn't say.
+    public static func saidKeyboardTop(value: String?) -> CGFloat? {
+        numbers(value).flatMap { $0.count == 5 ? CGFloat($0[4]) : nil }
+    }
+
+    private static func numbers(_ value: String?) -> [Double]? {
+        let words = (value ?? "").split(separator: " ")
+        guard words.count == 5 || words.count == 6, words[0] == paintedField else { return nil }
+        let n = words.dropFirst().compactMap { Double($0) }
+        return n.count == words.count - 1 ? n : nil
     }
 
     /// - Parameters:

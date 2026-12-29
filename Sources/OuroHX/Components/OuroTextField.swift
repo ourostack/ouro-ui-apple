@@ -229,11 +229,12 @@ public struct OuroTextField: View {
         }
         .opacity(isEnabled ? 1 : 0.5)
         #if os(iOS)
+        .onAppear { _ = OuroKeyboardPlace.shared }
         // The size of all the field draws, which is what has to clear the keyboard.
         .background {
             if focused {
                 ZStack {
-                    OuroKeyboardRoom(text: text, animated: !reduceMotion)
+                    OuroKeyboardRoom(text: text, animated: !reduceMotion).accessibilityHidden(true)
                     if OuroPaintedBounds.asked { OuroPaintedBounds() }
                 }
                 // A plain field's focus ring is drawn 4 points past its box.

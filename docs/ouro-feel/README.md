@@ -916,7 +916,9 @@ Name in `ignoring:` a control meant to float over what scrolls, such as a reader
 
 With the keyboard up, the whole of the Ouro HX text field you are typing in is above it: its box and its error or
 description, which the field's accessible frame leaves out. A field of your own is judged the same way once, while it has
-the focus, it draws an accessibility element the size of what it paints, identified `ouro.painted.field`. The fixture's
+the focus, it draws an accessibility element the size of what it paints, identified `ouro.painted.field`. If that element
+would get in the way of a press, make it one point and give it the value `ouro.painted.field x y width height`, in screen
+points. A fifth number says where iOS told the app the keyboard starts, which can be above the keys a test can see. The fixture's
 `covered` page holds the bug (`testTheFieldYouTypeInIsAboveTheKeyboard`, from
 [#765](https://github.com/ourostack/ouro-ui-apple/issues/765)).
 

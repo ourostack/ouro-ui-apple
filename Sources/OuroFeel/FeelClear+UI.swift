@@ -118,8 +118,8 @@ extension OuroFeel {
         if let note { result.findings.append(note) }
         #if os(iOS)
         if let keys = Self.keyboardTop(root) {
-            // The suggestions over the keys are part of the keyboard.
-            let top = min(keys, Self.named("SystemInputAssistantView", in: root)?.frame.minY ?? keys)
+            // The suggestions over the keys are part of the keyboard, and it is drawn from above the keys' own element.
+            let top = ([keys, Self.named("SystemInputAssistantView", in: root)?.frame.minY].compactMap { $0 } + Self.saidKeyboardTops(root)).min() ?? keys
             result.findings += FeelClear.underKeyboard(Self.painted(root), keyboardTop: top, pose: pose)
         }
         if unpulled > 0 { result.findings.append(.note("the keyboard was up in \(pose), so what a page's own bar hides (\(unpulled)) was not judged")) }
@@ -265,6 +265,11 @@ extension OuroFeel {
     /// What each focused field says it paints.
     static func painted(_ node: any XCUIElementSnapshot) -> [CGRect] {
         [FeelClear.painted(identifier: node.identifier, value: node.value as? String, frame: node.frame)].compactMap { $0 } + node.children.flatMap(painted)
+    }
+
+    /// Where each focused field that knows says the keyboard starts.
+    static func saidKeyboardTops(_ node: any XCUIElementSnapshot) -> [CGFloat] {
+        [FeelClear.saidKeyboardTop(value: node.value as? String)].compactMap { $0 } + node.children.flatMap(saidKeyboardTops)
     }
 
     /// The first element with this identifier.

@@ -22,10 +22,19 @@ extension EnvironmentValues {
 /// and description can be under the keyboard with nothing in the tree to say so (#765). Linking OuroFeel sets
 /// `OURO_FEEL_PAINTED` on every launch of a UI test; only then is there an element that says it, and an app a person
 /// opens never has it. The frame is in its value, since an app's own `.accessibilityIdentifier` on the field replaces
-/// the identifier of everything in it. The element itself is one point: at the field's size, a test couldn't press the
-/// field through it.
-struct OuroPaintedBounds: UIViewRepresentable {
+/// the identifier of everything in it. Where the keyboard starts comes after it, as iOS tells only the app that: the
+/// keyboard's own element starts 17 points below the edge it is drawn from on iOS 26.
+/// The view itself is one point: laid out at the field's size, it took the presses meant for the field.
+struct OuroPaintedBounds: View {
     static let asked = ProcessInfo.processInfo.environment["OURO_FEEL_PAINTED"] == "1"
+
+    var body: some View {
+        GeometryReader { field in OuroPaintedMark(size: field.size).frame(width: 1, height: 1) }
+    }
+}
+
+private struct OuroPaintedMark: UIViewRepresentable {
+    let size: CGSize
 
     func makeUIView(context: Context) -> PaintedView {
         let view = PaintedView()
@@ -34,25 +43,25 @@ struct OuroPaintedBounds: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: PaintedView, context: Context) {}
+    func updateUIView(_ view: PaintedView, context: Context) { view.field = size }
 
     final class PaintedView: UIView {
-        private var painted: CGRect { UIAccessibility.convertToScreenCoordinates(bounds, in: self) }
-
-        override var accessibilityFrame: CGRect {
-            get { CGRect(origin: painted.origin, size: CGSize(width: 1, height: 1)) }
-            set {}
-        }
+        var field = CGSize.zero
 
         override var accessibilityValue: String? {
-            get { "ouro.painted.field \(painted.minX) \(painted.minY) \(painted.width) \(painted.height)" }
+            get {
+                let painted = UIAccessibility.convertToScreenCoordinates(CGRect(origin: .zero, size: field), in: self)
+                let keys = OuroKeyboardPlace.shared.frame.map { " \($0.minY)" } ?? ""
+                return "ouro.painted.field \(painted.minX) \(painted.minY) \(painted.width) \(painted.height)\(keys)"
+            }
             set {}
         }
     }
 }
 
-/// Where the keyboard last said it would come to rest, in screen coordinates.
-@MainActor private final class OuroKeyboardPlace: NSObject {
+/// Where the keyboard last said it would come to rest, in screen coordinates. A text field starts it as it appears, so
+/// that it has heard of a keyboard another field brought up.
+@MainActor final class OuroKeyboardPlace: NSObject {
     static let shared = OuroKeyboardPlace()
     private(set) var frame: CGRect?
 

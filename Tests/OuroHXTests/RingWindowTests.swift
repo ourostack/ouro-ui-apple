@@ -192,7 +192,8 @@ import Testing
     @Test(.enabled(if: RingWindowTests.takesClicks), arguments: [true, false]) func aTapTurnsTheRingFrameByFrame(_ animates: Bool) async throws {
         let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
-        // Every turn is judged, the first included, unless a busy Mac took under three pictures while the ring had to be moving.
+        // Every turn is judged, the first included, unless a busy Mac took under two pictures while the ring had to be
+        // moving. Two of those and one at rest make three places.
         var judged = 0
         for turn in 1...6 where turn <= 3 || judged < 2 {
             stage.app.asked = []
@@ -208,7 +209,7 @@ import Testing
                 try await stage.wait(0.02)
             }
             try #require(stage.app.asked.count == 1, "the tap asked for \(stage.app.asked)")
-            if early >= 3 {
+            if early >= 2 {
                 judged += 1
                 #expect(pictures.count >= 3, "turn \(turn) was drawn in \(pictures.count) places, \(early) pictures early")
             }

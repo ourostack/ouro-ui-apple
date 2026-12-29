@@ -203,7 +203,8 @@ import Testing
     @Test func aSheetIsReportedOnceByTheLayoutThatHasIt() async {
         let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
         tabs.opens(after: kept.hold("sheet", tabs))
-        page.arrives(in: 1)
+        kept.places.swap()
+        page.arrives(in: kept.places)
         page.opens(after: kept.hold("sheet", page))
         await nextTurn()
         // The new layout's closes while the old one is still fading out, which then goes with the sheet closed.
@@ -225,6 +226,20 @@ import Testing
         let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
         first.opens(after: kept.hold("row", first))
         await nextTurn()
+        second.opens(after: kept.hold("row", second))
+        await nextTurn()
+        #expect(first.takeDismissal() && second.takeDismissal())
+    }
+
+    /// The first row stays on screen through a change of layout, and the second's sheet opens over it: one loaded a moment
+    /// after the change, or one that came with it and opens long after (#791).
+    @Test(arguments: [(2, 2), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Int, arrived: Int) async {
+        let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        first.arrives(in: kept.places, at: now - .seconds(20))
+        first.opens(after: kept.hold("row", first))
+        await nextTurn()
+        kept.places.swap(at: now - .seconds(changed))
+        second.arrives(in: kept.places, at: now - .seconds(changed - arrived))
         second.opens(after: kept.hold("row", second))
         await nextTurn()
         #expect(first.takeDismissal() && second.takeDismissal())

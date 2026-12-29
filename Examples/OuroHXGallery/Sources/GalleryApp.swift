@@ -532,6 +532,7 @@ struct FoldProbe: View {
 /// tabletop's lower half. Other postures keep the whole screen.
 /// `-foldLayouts 1`: a layout each for shut (tabs), one page and a book (a split view), as an app has.
 /// `-swapLayouts 1`: tabs, and a navigation stack once Swap is pressed, for a device that doesn't fold (KeptPlaceTests).
+/// `-swapStays 1` changes the layout around a page that stays on screen, as one that a resized window keeps does.
 /// `-swapAfter 0.2` presses it that many seconds after launch, and `-swapAgain 0.05` once more that long after.
 struct FoldPane: ViewModifier {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "foldPane") }
@@ -544,7 +545,7 @@ struct FoldPane: ViewModifier {
     func body(content: Content) -> some View {
         if UserDefaults.standard.bool(forKey: "swapLayouts") {
             Group {
-                if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
+                if UserDefaults.standard.bool(forKey: "swapStays") { content } else if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
             }
             .ouroKeepsState(layout: swapped)
             .onChange(of: swapped) { swaps += 1 }

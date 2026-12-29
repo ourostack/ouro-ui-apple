@@ -39,6 +39,8 @@ final class FeelIPadTests: XCTestCase {
                 if bug {
                     XCTAssertTrue(result.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status area") },
                                   result.text)
+                    XCTAssertTrue(named.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status bar") },
+                                  named.text)
                 }
             }
         }

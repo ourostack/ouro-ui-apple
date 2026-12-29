@@ -82,9 +82,10 @@ public final class OuroAppHost {
 
     /// Gives the shared code a push, and opens the host if nothing has.
     ///
-    /// It comes as a ``OuroAppMessage/DeviceChange/push(_:)``. If the app closes, is suspended or loses its shared code before that was
-    /// answered, it comes later as an ``OuroAppMessage/Content/errand(id:_:)``. A crash or a kill in between loses it, so for a push that
-    /// must arrive, fetch what it was about when the app starts, or call ``OuroAppStore/leaveErrand(_:)`` instead.
+    /// It comes as a ``OuroAppMessage/DeviceChange/push(_:)``. It's on disk when this returns, unless `report` says it couldn't be
+    /// written, and goes once the shared code has answered it and the saves running by then have landed. Otherwise it comes again as an
+    /// ``OuroAppMessage/Content/errand(id:_:)``. For a push that must arrive, call ``OuroAppStore/leaveErrand(_:)`` instead: that one stays
+    /// until the shared code says it's done.
     public func push(_ payload: OuroAppValue) {
         open(inBackground: true)
         engine.push(payload)

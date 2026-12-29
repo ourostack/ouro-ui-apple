@@ -59,6 +59,11 @@ final class OuroAppEngine: @unchecked Sendable {
     private var lockProblem: OuroAppFailure?
     /// Inbox entries that aren't news.
     private var known: Set<String> = []
+    /// Links and pushes written to the inbox before the host had opened. They're never written again, because another process may have
+    /// counted a try or finished with one since.
+    private var early: Set<String> = []
+    /// Links and pushes that couldn't be written to the inbox, as on a full disk. The brain still gets them.
+    private var unwritten: [String: OuroAppErrand] = [:]
     private var watches: [any DispatchSourceFileSystemObject] = []
     private var isTicking = false
     private var ticked = DispatchTime.now()
@@ -114,20 +119,20 @@ extension OuroAppEngine {
         }
     }
 
-    /// Gives the brain a push. In the back, it returns once the system has been asked for time, because the app can be put to sleep
-    /// right after this.
+    /// Gives the brain a push. It returns once the push is in the inbox and, in the back, the system has been asked for time, because
+    /// the app can be ended or put to sleep right after this.
     func push(_ payload: OuroAppValue) {
         let now = Self.now()
         queue.sync {
             if opening?.inBack ?? (isOpen && !decisions.inForeground) { askToStay() }
-            self.now(or: { $0.message(OuroAppMessage(now: now, .device(.push(payload)))) })
+            message(OuroAppMessage(now: now, .device(.push(payload))))
         }
     }
 
     /// Changes of the device go through `update`, and a push through `push`.
     func tell(_ change: OuroAppMessage.DeviceChange) {
         let now = Self.now()
-        whenOpen { $0.message(OuroAppMessage(now: now, .device(change))) }
+        later { $0.message(OuroAppMessage(now: now, .device(change))) }
     }
 
     func send(_ event: OuroAppEvent, drawn: ComposedNode) {
@@ -149,8 +154,7 @@ extension OuroAppEngine {
             if new.textSize != old.textSize { changes.append(.textSize(new.textSize)) }
             if new.reducedMotion != old.reducedMotion { changes.append(.reducedMotion(new.reducedMotion)) }
             // An unopened host has nobody to tell, and its first start says it all.
-            guard engine.isOpen || engine.opening != nil else { return }
-            engine.now(or: { engine in changes.forEach { engine.message(OuroAppMessage(now: now, .device($0))) } })
+            changes.forEach { engine.message(OuroAppMessage(now: now, .device($0))) }
         }
     }
 
@@ -170,7 +174,7 @@ extension OuroAppEngine {
         queue.sync {
             guard isOpen || opening != nil else { return }
             askToStay()
-            self.now(or: { $0.message(OuroAppMessage(now: now, .life(.background))) })
+            message(OuroAppMessage(now: now, .life(.background)))
         }
     }
 
@@ -195,7 +199,7 @@ extension OuroAppEngine {
             guard untilClosed == nil else { return finishClosing() }
             untilClosed = self
             giveUpLater()
-            now(or: { $0.message(OuroAppMessage(now: Self.now(), .life(.closing))) })
+            message(OuroAppMessage(now: Self.now(), .life(.closing)))
         }
     }
 
@@ -214,7 +218,31 @@ extension OuroAppEngine {
         if opening != nil { opening?.early.append(work) } else if isOpen { work(self) }
     }
 
-    private func message(_ message: OuroAppMessage) { step(.message(message, keepAs: message.isCall ? OuroAppInbox.newID() : nil)) }
+    private func message(_ message: OuroAppMessage) {
+        guard message.isCall else { return now(or: { $0.step(.message(message, keepAs: nil)) }) }
+        let id = OuroAppInbox.newID()
+        guard opening != nil, message.problem == nil, let entry = message.errand(id: id) else { return now(or: { $0.step(.message(message, keepAs: id)) }) }
+        // Opening can take a while, and a crash could come first.
+        write(entry, isNew: true)
+        early.insert(id)
+        now(or: { if $0.early.contains(id) { $0.step(.message(message, keepAs: id)) } })
+    }
+
+    private func write(_ entry: OuroAppErrand, isNew: Bool) {
+        known.insert(entry.id)
+        do throws(OuroAppFailure) {
+            try inbox.put(entry)
+            unwritten[entry.id] = nil
+        } catch {
+            if isNew || unwritten[entry.id] != nil { unwritten[entry.id] = entry }
+            report("the inbox: \(isNew ? "append" : "count"): \(error.rawValue)")
+        }
+    }
+
+    /// The disk may have room by now, and this may be the last chance.
+    private func writeAgain() {
+        for entry in unwritten.values where (try? inbox.put(entry)) != nil { unwritten[entry.id] = nil }
+    }
 
     private func start() -> OuroAppMessage.Start {
         OuroAppMessage.Start(capabilities: runner.jobs.capabilities, seed: OuroAppJobRunner.randomBytes(32), device: device)
@@ -235,6 +263,7 @@ extension OuroAppEngine {
         // Whoever waits for this may take the store next, so nothing here may touch it again.
         isOpen = false
         opening = nil
+        writeAgain()
         lock.release()
         stay.end()
         whenClosed.forEach { $0() }
@@ -250,6 +279,7 @@ extension OuroAppEngine {
     private func step(_ input: OuroAppDecisions.Input) {
         guard isOpen else { return }
         for effect in decisions.step(input) { perform(effect) }
+        if !lock.isHeld { writeAgain() }
         if decisions.lock == .released { stay.end() }
         keepTime()
         finishClosing()
@@ -265,17 +295,13 @@ extension OuroAppEngine {
             later { $0.tryLock() }
         case .lock(.release):
             lockSince = nil
+            writeAgain()
             lock.release()
-        case .inbox(let action, let entry):
-            attempt("the inbox: \(action.rawValue)") { () throws(OuroAppFailure) in
-                switch action {
-                case .append:
-                    known.insert(entry.id)
-                    try inbox.put(entry)
-                case .count: try inbox.put(entry)
-                case .delete: try inbox.delete(entry)
-                }
-            }
+        case .inbox(.delete, let entry):
+            unwritten[entry.id] = nil
+            attempt("the inbox: delete") { () throws(OuroAppFailure) in try inbox.delete(entry) }
+        case .inbox(.count, let entry): write(entry, isNew: false)
+        case .inbox(.append, let entry): if early.remove(entry.id) == nil { write(entry, isNew: true) }
         case .send(let message, let generation): send(message, generation)
         case .draw(let tree): show(.draw(tree))
         case .focus(let id): show(.focus(id))
@@ -388,8 +414,9 @@ extension OuroAppEngine {
         case .failed(let failure): problem = failure
         case .got:
             do throws(OuroAppFailure) {
-                let read = try storage.read()
+                var read = try storage.read()
                 known.formUnion(read.inbox.map(\.id))
+                read.inbox += unwritten.values.filter { entry in !read.inbox.contains { $0.id == entry.id } }.sorted { $0.id < $1.id }
                 for ask in (try? FileManager.default.contentsOfDirectory(at: asks, includingPropertiesForKeys: nil)) ?? [] { unlink(ask.path) }
                 lockProblem = nil
                 return read
@@ -406,8 +433,11 @@ extension OuroAppEngine {
     private func tryToOpen() {
         guard let opening else { return }
         if opening.inBack { askToStay() }
-        if let read = takeLock() {
+        if var read = takeLock() {
             let link = opening.link
+            // These come next, as the links and pushes they are. One that another process has tried is an errand now, or gone.
+            early.formIntersection(read.inbox.filter { $0.tries == 0 }.map(\.id))
+            read.inbox.removeAll { early.contains($0.id) }
             isOpen = true
             self.opening = nil
             step(.open(now: Self.now(), start: started(link), store: read, keepAs: link.map { _ in OuroAppInbox.newID() }, inBack: opening.inBack))
@@ -477,7 +507,8 @@ extension OuroAppEngine {
         // Opening reads it all.
         guard isOpen, let entries = try? inbox.all() else { return }
         let news = entries.filter { !known.contains($0.id) }
-        known = Set(entries.map(\.id))
+        // One this host still has to write isn't news when it lands.
+        known = Set(entries.map(\.id)).union(unwritten.keys)
         for entry in news { step(.inboxArrived(entry, now: Self.now())) }
     }
 

@@ -10,9 +10,9 @@ import Testing
 
     @Test func everyCasePasses() throws {
         let file = try OuroAppValue(json: Data(contentsOf: #require(Bundle.module.url(forResource: "app-host.cases", withExtension: "json"))))
-        #expect(file["version"] == "1.0.0")
+        #expect(file["version"] == "1.1.0")
         let cases = try #require(file["cases"]?.array)
-        #expect(cases.count >= 116)
+        #expect(cases.count >= 126)
         var ids: Set<String> = []
         for item in cases {
             let id = try #require(item["id"]?.string)

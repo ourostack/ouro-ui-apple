@@ -94,6 +94,127 @@ import Testing
         await host.close()
     }
 
+    @Test func aPushIsWrittenDownBeforePushReturnsAndGoesOnceAnswered() async throws {
+        let place = try TestPlace()
+        let stuck = DispatchSemaphore(value: 0)
+        let host = TestHost(place, hangAtPush: stuck)
+        let inbox = OuroAppInbox(place.store)
+        host.open()
+        host.engine.push(["from": "Sam"])
+        #expect(try inbox.all().map(\.value) == [["push": ["from": "Sam"]]], "the host may still be opening")
+        try await until("the push") { host.messages.contains { $0.content == .device(.push(["from": "Sam"])) } }
+        host.engine.push(["from": "Kim"])
+        #expect(try inbox.all().map(\.value) == [["push": ["from": "Sam"]], ["push": ["from": "Kim"]]])
+        stuck.signal()
+        stuck.signal()
+        try await until("both to be answered") { try inbox.all().isEmpty }
+        #expect(host.errands.isEmpty, "each came once, as the push it was")
+        #expect(host.messages.filter { if case .device(.push) = $0.content { true } else { false } }.count == 2)
+        await host.close()
+    }
+
+    /// `tries` is what another process has counted for it. Nil: that process has finished with it.
+    @Test(arguments: [nil, 1, 2], [false, true]) func aPushAnotherProcessTookWhileThisOneOpenedIsLeftAsItIs(tries: Int?, isBusy: Bool) async throws {
+        let place = try TestPlace()
+        let lock = OuroAppLock(place.store), inbox = OuroAppInbox(place.store)
+        guard case .got = lock.take() else { return #expect(Bool(false), "a new store has a lock already") }
+        let host = TestHost(place, pace: OuroAppEngine.Pace(lockBusy: isBusy ? .milliseconds(500) : .seconds(30)))
+        host.open()
+        host.engine.push(["from": "Sam"])
+        var entry = try #require(try inbox.all().first)
+        if let tries {
+            entry.tries = tries
+            try inbox.put(entry)
+        } else {
+            try inbox.delete(entry)
+        }
+        if isBusy { try await until("the page for a store in use") { host.fallbacks == [.storeInUse] } }
+        #expect(try inbox.all().map(\.tries) == (tries.map { [$0] } ?? []))
+        lock.release()
+        try await until("the first screen") { host.words != nil }
+        if tries == 1 { try await until("an empty inbox") { try inbox.all().isEmpty } }
+        await host.close()
+        let given = host.messages.filter { if case .device(.push) = $0.content { true } else { false } }.count + host.errands.count
+        #expect(given == (tries == 1 ? 1 : 0))
+        #expect(try inbox.all().map(\.tries) == (tries == 2 ? [2] : []))
+    }
+
+    @Test func aPushThatCouldNotBeWrittenIsWrittenBeforeTheAppSleeps() async throws {
+        let place = try TestPlace()
+        let stuck = DispatchSemaphore(value: 0)
+        let host = TestHost(place, hangAtPush: stuck)
+        let inbox = OuroAppInbox(place.store)
+        host.open(inBack: true)
+        host.engine.push(["from": "Sam"])
+        try await until("the push") { host.messages.contains { $0.content == .device(.push(["from": "Sam"])) } }
+        try FileManager.default.removeItem(at: inbox.folder)
+        try Data().write(to: inbox.folder)
+        host.engine.push(["from": "Kim"])
+        try FileManager.default.removeItem(at: inbox.folder)
+        host.engine.timeUp()
+        #expect(try inbox.all().map(\.value) == [["push": ["from": "Kim"]]])
+        stuck.signal()
+        await host.close()
+    }
+
+    @Test func aPushWrittenAsTheAppSleepsDoesNotWakeIt() async throws {
+        let place = try TestPlace()
+        let stuck = DispatchSemaphore(value: 0)
+        let host = TestHost(place, hangAtPush: stuck)
+        let inbox = OuroAppInbox(place.store), lock = OuroAppLock(place.store)
+        host.open(inBack: true)
+        try await pushOneThatCannotBeWritten(host, inbox)
+        // The folder's own news comes while the push is still unwritten.
+        let other = inbox.folder.appending(path: "other")
+        try Data().write(to: other)
+        try FileManager.default.removeItem(at: other)
+        try await Task.sleep(for: .milliseconds(300))
+        host.engine.timeUp()
+        try await Task.sleep(for: .milliseconds(600))
+        guard case .got = lock.take() else { return #expect(Bool(false), "its own push made it take the lock again") }
+        lock.release()
+        #expect(try inbox.all().map(\.value).contains(["push": ["from": "Kim"]]))
+        stuck.signal()
+        try place.store.leaveErrand(["from": "another process"])
+        try await until("the errand") { host.errands.contains(["from": "another process"]) }
+        await host.close()
+    }
+
+    @Test func aPushThatCouldNotBeWrittenIsWrittenWhenClosingTakesTooLong() async throws {
+        let place = try TestPlace()
+        let stuck = DispatchSemaphore(value: 0)
+        let host = TestHost(place, hangAtPush: stuck, pace: OuroAppEngine.Pace(giveUp: .milliseconds(100)))
+        let inbox = OuroAppInbox(place.store)
+        host.open()
+        try await pushOneThatCannotBeWritten(host, inbox)
+        await host.close()
+        #expect(try inbox.all().map(\.value).contains(["push": ["from": "Kim"]]))
+        stuck.signal()
+    }
+
+    /// The brain hangs on Sam's push, and the disk refuses Kim's. It takes writes again after this.
+    private func pushOneThatCannotBeWritten(_ host: TestHost, _ inbox: OuroAppInbox) async throws {
+        host.engine.push(["from": "Sam"])
+        try await until("the push") { host.messages.contains { $0.content == .device(.push(["from": "Sam"])) } }
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: inbox.folder.path)
+        host.engine.push(["from": "Kim"])
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: inbox.folder.path)
+        #expect(try inbox.all().map(\.value) == [["push": ["from": "Sam"]]])
+    }
+
+    @Test func aPushThatCannotBeWrittenStillArrives() async throws {
+        let place = try TestPlace()
+        let inbox = OuroAppInbox(place.store)
+        try Data().write(to: inbox.folder)
+        let host = TestHost(place)
+        host.engine.open(link: nil, inBack: false)
+        host.engine.push(["from": "Sam"])
+        try FileManager.default.removeItem(at: inbox.folder)
+        try await until("the push") { host.messages.contains { $0.content == .device(.push(["from": "Sam"])) } }
+        await host.close()
+        #expect(try inbox.all().isEmpty)
+    }
+
     @Test func itLetsGoInTheBackAndCarriesOnInFront() async throws {
         let place = try TestPlace()
         let host = TestHost(place)

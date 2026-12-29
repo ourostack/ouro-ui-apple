@@ -194,6 +194,34 @@ private final class EchoServer: URLProtocol {
         }
     }
 
+    @Test(arguments: [false, true]) func aCrashLosesNeitherAPushNorTheLinkThatOpenedTheApp(link: Bool) async throws {
+        let store = Self.store("crash", of: getpid())
+        defer { try? FileManager.default.removeItem(at: store.folder) }
+        if link {
+            await #expect(processExitsWith: .signal(SIGKILL)) {
+                let host = TestHost(TestPlace(ProcessTests.store("crash", of: getppid())), hang: DispatchSemaphore(value: 0))
+                host.open(link: "app://note")
+                try await until("the start") { !host.messages.isEmpty }
+                kill(getpid(), SIGKILL)
+            }
+        } else {
+            await #expect(processExitsWith: .signal(SIGKILL)) {
+                // A push that was answered before the crash is done, so this brain never answers it.
+                let host = TestHost(TestPlace(ProcessTests.store("crash", of: getppid())), hangAtPush: DispatchSemaphore(value: 0))
+                host.open()
+                host.engine.push(["from": "Sam"])
+                kill(getpid(), SIGKILL)
+            }
+        }
+        let host = TestHost(TestPlace(store))
+        host.open()
+        try await until("the first screen") { host.words != nil }
+        host.engine.goToBack()
+        try await until("what the ended process had") { host.errands == [link ? ["link": "app://note"] : ["push": ["from": "Sam"]]] }
+        try await until("an empty inbox") { try OuroAppInbox(store).all().isEmpty }
+        await host.close()
+    }
+
     @Test func onlyOneProcessWritesAndTheOthersLinkArrives() async throws {
         let store = Self.store("two", of: getpid())
         defer { try? FileManager.default.removeItem(at: store.folder) }

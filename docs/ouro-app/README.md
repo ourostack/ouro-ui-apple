@@ -217,22 +217,27 @@ Your shared code can meet the same thing in more than one shape, so send them al
 | A link | `.device(.link(url))` | `start.link` or `.device(.link(url))` | `.errand`, holding `{"link": url}` |
 | A push | `.device(.push(payload))` | `.device(.push(payload))` | `.errand`, holding `{"push": payload}` |
 
-It comes later when the shared code couldn't take it: another copy had the store, or the app closed, was suspended or lost its shared code first.
+It comes later when the shared code couldn't take it: another copy had the store, or the app crashed, closed, was suspended or lost its shared code first.
 
-**A crash can lose a link or a push** that the shared code hadn't answered, whether it came while the app ran or opened it. For a push that must arrive, fetch what it was about at `.start`, or leave it as an errand, which is on disk at once:
+**For a push that must arrive, leave it as an errand.** It stays on disk until your shared code says it's done, through crashes, failed saves and restarts, and it keeps its id each time:
 
 ```swift
 try ListApp.store.leaveErrand(["push": push])
 ListApp.host.open(inBackground: true)
 ```
 
-`leaveErrand` throws when it can't write, as on a full disk or before the first unlock after a restart. When it throws, give the push to `push` instead. That may lose it, so also fetch what matters at `.start`.
+`leaveErrand` throws when it can't write, as on a full disk or before the first unlock after a restart. When it throws, give the push to `push` instead. Your shared code gets it if the app lives long enough, so also fetch what matters at `.start`.
 
-The same two lines, in that order, are for other work iOS wakes the app for, such as a background refresh.
+**`push` and links are kept only until your shared code answers them** and the saves running at that moment have landed. If the app ends before then, or one of those saves fails, the link or push comes again as an errand, with an id it didn't have the first time. One that isn't on disk yet is lost if the app ends: while the disk refuses the write, and for up to a second when a link opens the app and another copy has the store. So:
 
-**Name an errand in the reply that saves what it held:** `OuroAppReply(tree: tree, jobs: [save], errandsDone: [id])`. It stays if that save fails, and then you name it again with the next one. One that needs no save, or repeats something you have, can be named at once. You aren't given it twice before the next `.start`, but you can be after it, with the same id. If the shared code stops twice with the same errand, that errand waits for an update of the app.
+- An answer given before you have read your data, or while you fetch, ends the wait too early. What you then hold in memory goes if the app does.
+- If handling a push twice would matter, have your server put an id of its own in each push, and save the ids you have handled. Save each id in the same file as what its push held, in one save. Saves land or fail one at a time, so an id kept elsewhere can land without its content, and the push that comes again is then dropped. When what it held goes in several files, leave the push as an errand, as above. Save the other files first. Once they have all landed, save the file with the id, and name the errand in that reply. The errand stays until then, so nothing is lost. The other files can be saved twice, so keep whatever mustn't be done twice in the file with the id. Two pushes with the same words can be two real pushes.
 
-A push extension needs only the first line. It has no host, and the app gets the errand at once if it's running, or when it opens. Give both the same folder, in an app group they share (`FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)`). `leaveErrand` keeps the value as you give it, so wrap it as above if you want one shape. [The example's extension](../../Examples/OuroAppExample/PushExtension/PushExtension.swift) is all the code. The app group is yours to add to both.
+**For other work iOS wakes the app for,** such as a background refresh, call `leaveErrand` with a value your shared code will know, then `host.open(inBackground: true)`.
+
+**Name an errand in the reply that saves what it held:** `OuroAppReply(tree: tree, jobs: [save], errandsDone: [id])`. It stays if that save fails, and then you name it again with the next one. One that needs no save, or repeats something you have, can be named at once. You aren't given it twice before the next `.start`, but you can be after it, with the same id. If the shared code stops twice with the same errand, that errand waits for an update of the app. For one that came as a link or a push first, that time counts too.
+
+A push extension calls only `leaveErrand`. It has no host, and the app gets the errand at once if it's running, or when it opens. Give both the same folder, in an app group they share (`FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)`). `leaveErrand` keeps the value as you give it, so wrap it as above if you want one shape. [The example's extension](../../Examples/OuroAppExample/PushExtension/PushExtension.swift) is all the code. The app group is yours to add to both.
 
 ## What's safe
 

@@ -167,7 +167,7 @@ struct OuroAppDecisions: Sendable {
     private var lockIsBusy = false
     /// The page for `storeInUse` is up.
     private(set) var inUsePage = false
-    /// The entry that the link or push in flight became when the app was put to sleep. It goes once the brain has answered.
+    /// The inbox entry of the link or push in flight. It goes once the brain has answered and its saves have landed.
     private var keptInFlight: String?
     private var leaving: [Leaving] = []
     /// The newest typing sent for each field, so a repeat of it isn't sent once the field has gone.
@@ -207,7 +207,11 @@ extension OuroAppDecisions {
             inForeground = !inBack
             backWork = inBack
             effects.append(.lock(.acquire))
-            if let link = start.link, let keepAs { openedWith = (link, keepAs, 0) }
+            var store = store
+            if let link = start.link, let keepAs {
+                openedWith = (link, keepAs, 0)
+                if platform == .phone, let entry = keep(OuroAppMessage(now: now, .device(.link(link))), keepAs) { store.inbox.append(entry) }
+            }
             gotLock(store)
         case .openBusy(_, _, let errand, let inBack):
             inForeground = !inBack
@@ -262,8 +266,10 @@ extension OuroAppDecisions {
     private mutating func take(_ message: OuroAppMessage, _ keepAs: String?) {
         if case .life(let life) = message.content { inForeground = life == .foreground }
         if message.isCall, let keepAs {
+            // A phone writes it down the moment it comes, so a crash can't lose it.
+            if platform == .phone, let entry = keep(message, keepAs) { inbox.append(entry) }
             if ended || (isClosing && lock != .held) {
-                keep(message, keepAs)
+                if platform == .web { keep(message, keepAs) }
             } else {
                 queue.append(.call(Call(message: message, keepAs: keepAs)))
                 wakeForWork()
@@ -426,16 +432,23 @@ extension OuroAppDecisions {
         effects += [.fallback(.storeInUse), .offerTakeover]
     }
 
+    private func isBusy(with entry: String) -> Bool {
+        if case .errand(entry, _) = active?.content { true } else { keptInFlight == entry }
+    }
+
+    /// A brain that hasn't stopped did no harm with what it isn't still busy with.
+    private mutating func takeBackTries() {
+        guard lock == .held else { return }
+        for index in inbox.indices where counted.contains(inbox[index].id) && !isBusy(with: inbox[index].id) { count(index, -1) }
+    }
+
     private mutating func letGo() {
         backWork = false
         lockIsBusy = false
-        let busyWith: String? = if case .errand(let id, _) = active?.content { id } else { nil }
         // It ended in good order, so what it was given did no harm, except perhaps what it's still busy with.
-        if lock == .held {
-            for index in inbox.indices where counted.contains(inbox[index].id) && inbox[index].id != busyWith { count(index, -1) }
-        }
-        // The errand it's still busy with keeps its count until the brain answers, so one brain never counts twice.
-        counted = counted.filter { $0 == busyWith }
+        takeBackTries()
+        // What it's still busy with keeps its count until the brain answers, so one brain never counts twice.
+        counted = counted.filter(isBusy(with:))
         // Letting go also takes back a request that hasn't been met.
         if lock != .released { effects.append(.lock(.release)) }
         lock = .released
@@ -450,6 +463,11 @@ extension OuroAppDecisions {
         lockIsBusy = false
         revision = store.revision
         inbox = store.inbox
+        // A phone's waiting links and pushes are in the inbox, where another process may have dealt with them meanwhile.
+        if platform == .phone {
+            let there = Set(inbox.filter(mayGive).map(\.id))
+            queue.removeAll { if case .call(let call) = $0 { !there.contains(call.keepAs) } else { false } }
+        }
         // In a browser the host outlives its brain, so it counts for itself: a page reloaded in a hurry isn't a bad start.
         if platform == .phone { unprovedStarts = store.unprovedStarts }
         // Another process has changed what this brain read, so it's out of date.
@@ -467,18 +485,24 @@ extension OuroAppDecisions {
         queue.removeAll { if case .event = $0 { true } else { false } }
     }
 
-    /// No brain here can take these, so they go in the inbox for the next one. That needs no lock.
+    /// No brain here can take these, so they go in the inbox for the next one. That needs no lock. A phone's are there already.
     private mutating func keepWaitingCalls() {
-        if let openedWith {
-            effects.append(.inbox(.append, OuroAppErrand(id: openedWith.keepAs, value: ["link": .string(openedWith.link)], tries: openedWith.tries)))
+        if platform == .web {
+            if let openedWith {
+                effects.append(.inbox(.append, OuroAppErrand(id: openedWith.keepAs, value: ["link": .string(openedWith.link)], tries: openedWith.tries)))
+            }
+            for case .call(let call) in queue { keep(call.message, call.keepAs) }
         }
         openedWith = nil
-        for case .call(let call) in queue { keep(call.message, call.keepAs) }
         queue.removeAll { if case .call = $0 { true } else { false } }
     }
 
     /// The app may be ended in its sleep, so what the brain hasn't answered yet goes in the inbox too, and out again if it does answer.
     private mutating func keepCallInFlight() {
+        guard platform == .web else {
+            activeCall = nil
+            return
+        }
         guard active != nil, let id = activeCall?.keepAs ?? openedWith?.keepAs else { return }
         if let activeCall { keep(activeCall.message, id) }
         activeCall = nil
@@ -488,8 +512,7 @@ extension OuroAppDecisions {
 
     @discardableResult
     private mutating func keep(_ message: OuroAppMessage, _ id: String, tries: Int = 0) -> OuroAppErrand? {
-        guard case .device(let change) = message.content, let value = change.value else { return nil }
-        let entry = OuroAppErrand(id: id, value: [change.name: value], tries: tries)
+        guard let entry = message.errand(id: id, tries: tries) else { return nil }
         effects.append(.inbox(.append, entry))
         return entry
     }
@@ -526,15 +549,16 @@ extension OuroAppDecisions {
             }
         }
         if stopped {
-            // It may be what stopped it, so it waits its turn among the errands.
-            if let activeCall, let entry = keep(activeCall.message, activeCall.keepAs, tries: 1) { inbox.append(entry) }
+            // It may be what stopped it, so it waits its turn among the errands. A phone's is there already, its try counted.
+            if platform == .web, let activeCall, let entry = keep(activeCall.message, activeCall.keepAs, tries: 1) { inbox.append(entry) }
             if isStarting { openedWith?.tries += 1 }
             if lock == .held {
                 for index in inbox.indices where given.contains(inbox[index].id) && !counted.contains(inbox[index].id) { count(index, 1) }
             }
             backWork = false
-        } else if let activeCall {
-            queue.insert(.call(activeCall), at: 0)
+        } else {
+            takeBackTries()
+            if let activeCall { queue.insert(.call(activeCall), at: 0) }
         }
         active = nil
         activeCall = nil
@@ -550,6 +574,8 @@ extension OuroAppDecisions {
     }
 
     private mutating func showFallback(_ reason: OuroAppFallback) {
+        // A brain that says it can't run has answered, so it isn't busy with the link that opened the app.
+        if reason == .version { keptInFlight = nil }
         forgetBrain()
         refuseWaitingEvents()
         keepWaitingCalls()
@@ -693,6 +719,13 @@ extension OuroAppDecisions {
         }
         if !inForeground, isWork { backWork = true }
         activeMilliseconds = 0
+        if platform == .phone, let id = activeCall?.keepAs ?? (isStarting ? openedWith?.keepAs : nil), let index = inbox.firstIndex(where: { $0.id == id }) {
+            // Its try is counted before it's given, as an errand's is.
+            keptInFlight = id
+            given.insert(id)
+            counted.insert(id)
+            count(index, 1)
+        }
         effects.append(.send(message, generation: generation))
     }
 }
@@ -856,6 +889,14 @@ extension OuroAppDecisions.Input {
         case .event(let now, let event, _): return OuroAppMessage(now: now, .event(event)).problem
         default: return nil
         }
+    }
+}
+
+extension OuroAppMessage {
+    /// What a link or a push is in the inbox.
+    func errand(id: String, tries: Int = 0) -> OuroAppErrand? {
+        guard case .device(let change) = content, let value = change.value else { return nil }
+        return OuroAppErrand(id: id, value: [change.name: value], tries: tries)
     }
 }
 

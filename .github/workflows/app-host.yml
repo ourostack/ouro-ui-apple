@@ -1,5 +1,5 @@
 name: App host
-# OuroApp on the real thing (#788): core's 116 host cases, a process killed in the middle of a save, two processes on one
+# OuroApp on the real thing (#788): core's host cases, a process killed in the middle of a save, two processes on one
 # store, 50 hosts and 200 screens with nothing left in memory, and the example app on an iPhone simulator. It isn't a
 # required check, so it runs only when something it reads changes.
 on:

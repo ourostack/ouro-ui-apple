@@ -41,7 +41,7 @@ Checked 2026-12-27.
 
 ## Consequences
 
-- The lines say what a Mac does, not an iPhone. The gallery's UI tests still cover Escape, reading order and VoiceOver's return there.
+- The lines say what a Mac does, not an iPhone, except a sheet's drag ([2026-12-29](2026-12-29-sheet-behaviour-replay.md)). The gallery's UI tests still cover Escape, reading order and VoiceOver's return there.
 - A component that loses one of these behaviours turns `main` red, and the grid shows which case.
 - A new behaviour case in core fails here until `ReplayStage` has its page.
 - The confirm dialog and a dialog inside a dialog have no case, so nothing checks Tab in them.

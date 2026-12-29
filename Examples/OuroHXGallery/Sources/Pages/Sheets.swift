@@ -1,11 +1,59 @@
-import OuroHX
+@_spi(OuroReplay) import OuroHX
 import SwiftUI
 
 final class SheetsGalleryPage: GalleryComponentPage {
     override class var page: String { "sheet" }
     override class var title: String { "Sheets" }
     override class var aliases: [String] { ["sheets"] }
-    @MainActor override class var content: AnyView { AnyView(SheetsPage()) }
+    @MainActor override class var content: AnyView { UserDefaults.standard.bool(forKey: "sheetReplay") ? AnyView(SheetReplay()) : AnyView(SheetsPage()) }
+}
+
+/// `-sheetReplay 1`: core's sheet case `scrolling-cookbooks`, open, for SheetReplayTests. What the app heard and what was
+/// announced are on the page behind it, as the JSON the comparison reads.
+private struct SheetReplay: View {
+    private struct Heard: Encodable {
+        struct Fired: Encodable { var event = "close"; var reason: String }
+        var fires: [Fired] = []
+        var announce: [String] = []
+    }
+
+    @State private var open = false
+    /// The sheet's height: whatever makes its body show 240 points on screen, 250 before iOS draws it at 96%.
+    @State private var height: CGFloat = 324
+    @State private var heard = Heard()
+    private let cookbooks = ["Apple", "Apricot", "Berry", "Bread", "Cake", "Citrus", "Dinner", "Lunch", "Pasta", "Salad", "Soup", "Supper"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            OuroButton("Open cookbook") { open = true }
+            Text(verbatim: (try? JSONEncoder().encode(heard)).map { String(decoding: $0, as: UTF8.self) } ?? "")
+                .accessibilityIdentifier("sheet.heard")
+        }
+        .ouroSheet(isPresented: $open, title: "Choose a cookbook", detents: [.height(height)], onClose: { heard.fires.append(.init(reason: $0.rawValue)) }) {
+            VStack(spacing: 0) {
+                ForEach(cookbooks, id: \.self) { Row(name: $0) { open = false } }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.height ?? 0 } action: { shown in
+                let short = 240 / OuroSheetMetrics.drawnScale - shown
+                if shown > 50, abs(short) > 1 { height = min(max(height + short, 200), 600) }
+            }
+        }
+        .onAppear {
+            OuroAnnounce.heard = { heard.announce.append($0) }
+            open = true
+        }
+    }
+
+    private struct Row: View {
+        let name: String
+        let pick: () -> Void
+        /// 46 points in a sheet, which iOS draws at 96%: 44 on screen.
+        @Environment(\.ouroTouchTarget) private var target
+        var body: some View {
+            Button(action: pick) { Text(name).frame(maxWidth: .infinity, minHeight: target, alignment: .leading).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+        }
+    }
 }
 
 struct SheetsPage: View {

@@ -67,6 +67,7 @@ import Testing
             "minHeight": OuroSelectMetrics.minimumHeight, "paddingX": OuroTextFieldMetrics.horizontalPadding,
             "edgeContrast": OuroColor.increasedLineContrast,
         ],
+        "sheet": [:],
         "separator": ["lineWidth": OuroDisplayMetrics.lineWidth(contrast: .standard), "labelGap": OuroDisplayMetrics.labelGap],
         "skeleton": [
             "breatheDelaySeconds": OuroLoadingMetrics.breatheDelay, "lastLineFraction": OuroLoadingMetrics.lastLineFraction,
@@ -95,6 +96,11 @@ import Testing
             "maxWidthPoints": "448 points (OuroDialogMetrics.maxWidth), web's max-w-md, narrower than core's 512.",
         ],
         "select": ["optionMinHeightTouch": "The options are the system's own menu, which sets their height."],
+        "sheet": [
+            "cornerRadius": "iOS draws the sheet's own corner. On a Duo's page the kit draws it (OuroSheetMetrics.bookCornerRadius).",
+            "closeTarget": "Laid out at 46 points, so it is 44 as iOS draws a sheet, at 96% (OuroSheetMetrics.closeTarget).",
+            "dragHandleWidth": "iOS draws its own grabber.",
+        ],
         "switch": [
             "trackWidthTouch": "52 points to touch, near Apple's own switch, 51 wide (OuroSwitchMetrics.trackSize).",
             "trackHeightTouch": "32 points to touch, near Apple's own switch, 31 tall (OuroSwitchMetrics.trackSize).",

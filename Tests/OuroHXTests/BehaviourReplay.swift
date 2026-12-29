@@ -54,16 +54,27 @@ enum BehaviourReplay {
         }
     }
 
+    /// A finger's drag: `distance` is the share of the target's visible height it covers, in `durationMs`.
+    struct Drag: Decodable, Equatable {
+        var target: Target
+        var direction: String
+        var distance: Double
+        var durationMs: Double
+        var scroll: String
+    }
+
     struct Input: Decodable, Equatable {
         enum Origin: String, Decodable { case pointer, keyboard, assistiveTechnology = "assistive-technology" }
         var origin: Origin
         var key: String?
         var press: Press?
         var dismiss: Bool?
+        var drag: Drag?
 
         var words: String {
             if let key { return "\(key) on the keyboard" }
             if dismiss != nil { return "an assistive-technology dismiss" }
+            if let drag { return "a touch drag down in slot \(drag.target.slot ?? "")" }
             guard case .target(let target) = press else { return "a pointer press outside the component" }
             return "\(origin == .pointer ? "a pointer" : "an assistive-technology") press on \(target.words)"
         }
@@ -112,6 +123,8 @@ enum BehaviourReplay {
         var id: String
         var start: Start
         var steps: [Step]
+        /// Whether it takes a finger, which a Mac doesn't have.
+        var needsTouch: Bool { steps.contains { $0.input.drag != nil } }
     }
 
     struct Observation: Decodable {

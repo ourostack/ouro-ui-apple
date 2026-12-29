@@ -38,6 +38,8 @@ WALK = ("scripts/two-phones.py", ".github/workflows/two-phones.yml", "Examples/O
 
 # The suite's project.yml, the package targets its jobs build beside it, its jobs in ci.yml, and the workflow it calls.
 GALLERY = {"project": "Examples/OuroHXGallery/project.yml", "targets": [],
+           # The sheet's drag case, which its UI tests do on an iPhone.
+           "also": ["Tests/OuroHXTests/BehaviourReplay.swift", "Tests/OuroHXTests/Specs/sheet.spec.json"],
            "jobs": ["gallery-build", "gallery-shard", "gallery-requeue-plan", "gallery-requeue", "gallery-ui"], "workflows": []}
 SUITES = {
     "gallery-iPhone": GALLERY,
@@ -292,8 +294,9 @@ def selftest():
     for suite, yes, no in [
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
                             "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/",
-                            "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py"],
-         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
+                            "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py",
+                            "Tests/OuroHXTests/BehaviourReplay.swift", "Tests/OuroHXTests/Specs/sheet.spec.json"],
+         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/OuroHXTests/Replay", "Tests/OuroFeelTests/", ".github/workflows/"]),
         ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAXTesting/"]),
         ("feel", ["Sources/OuroHX/", "Sources/OuroFeel/", "Sources/OuroFeelCore/", "Sources/OuroFeelRecorder/", "Examples/OuroFeelFixture/"],
          ["Sources/OuroHXTesting/", "Examples/OuroHXGallery/"]),

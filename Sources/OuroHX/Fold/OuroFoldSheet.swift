@@ -66,7 +66,7 @@ public struct OuroFoldSheetClose: Sendable {
     /// The sheet itself, not a closure: a new closure each time the sheet is built can read as a change (#598).
     let sheet: OuroBookSheetItem?
 
-    @MainActor public func callAsFunction() { sheet?.close() }
+    @MainActor public func callAsFunction() { sheet?.close(.closeButton) }
 }
 
 extension EnvironmentValues {
@@ -114,7 +114,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     func body(content: Content) -> some View {
         let presented = $isPresented
         let bookSheet = self.bookSheet
-        let _ = bookSheet.close = { presented.wrappedValue = false }
+        let _ = bookSheet.close = { _ in presented.wrappedValue = false }
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let _ = bookSheet.onPage = onBookPage
@@ -154,7 +154,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    private func close() { sheet.close() }
+    private func close() { sheet.close(.closeButton) }
 
     var body: some View {
         let palette = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))

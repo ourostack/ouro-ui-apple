@@ -1,0 +1,99 @@
+import OuroHX
+import XCTest
+
+/// Core's sheet case that takes a finger, `drag-scrollable-body-closes-it`, done on the running gallery: a Mac, where the
+/// kit does every other behaviour case (`ReplayKitTests`), has no touch. It prints core's line for the case, which web's
+/// cross-kit grid reads from this job's log.
+extension ComponentClaimTests {
+    func testCoresDragClosesTheSheet() throws {
+        try skipOnAnIPad()
+        struct Spec: Decodable { var behaviour: [BehaviourReplay.Case] }
+        let url = try XCTUnwrap(Bundle(for: ComponentClaimTests.self).url(forResource: "sheet.spec", withExtension: "json"))
+        let cases = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: url)).behaviour.filter(\.needsTouch)
+        XCTAssertFalse(cases.isEmpty, "core's sheet spec has no case with a drag")
+        for one in cases {
+            var problems: [String]
+            do { problems = BehaviourReplay.problems(one.steps, try replay(one)) } catch { problems = ["\(error)"] }
+            print(BehaviourReplay.line("sheet", one.id, problems))
+            XCTAssertEqual(problems, [], one.id)
+        }
+    }
+
+    /// The reasons the drag must not be taken for, and a drag let go early, which closes nothing.
+    func testAnAppHearsHowItsSheetClosed() throws {
+        try skipOnAnIPad()
+        let app = launch("sheet", open: false, extra: ["-sheetReplay", "1"])
+        let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened")
+
+        let body = sheet.scrollViews.firstMatch
+        let from = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
+        from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: 100, thenHoldForDuration: 0.5)
+        sleep(1)
+        XCTAssertTrue(sheet.exists, "a drag of 40 points, let go at rest, closed the sheet")
+
+        app.buttons[OuroSheetMetrics.closeIdentifier].tap()
+        try reopen(app, sheet, after: ["close-button"])
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        try reopen(app, sheet, after: ["close-button", "outside-press"])
+        // The app's own code closes it, which the app already knows.
+        app.buttons["Apple"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "choosing a cookbook left the sheet open")
+        XCTAssertEqual(try heard(app).fires.map(\.reason), ["close-button", "outside-press"])
+    }
+
+    private func reopen(_ app: XCUIApplication, _ sheet: XCUIElement, after reasons: [String]) throws {
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "the sheet stayed open, where the app should hear \(reasons.last ?? "")")
+        XCTAssertEqual(try heard(app).fires.map(\.reason), reasons)
+        app.buttons["Open cookbook"].tap()
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "the sheet didn't open again")
+        sleep(1)
+    }
+
+    private func replay(_ one: BehaviourReplay.Case) throws -> [BehaviourReplay.Observation] {
+        guard one.start.case == "scrolling-cookbooks", one.start.state == nil else { throw Unsent("the gallery has no page for \(one.start.case)") }
+        let app = launch("sheet", open: false, extra: ["-sheetReplay", "1"])
+        let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
+        guard sheet.waitForExistence(timeout: 10) else { throw Unsent("the sheet never opened") }
+        return try one.steps.map { step in
+            guard let drag = step.input.drag, drag.target.slot == "content", drag.direction == "down", drag.scroll == "top" else {
+                throw Unsent("an iPhone's replay does only a drag down from the top of the content, not \(step.input.words)")
+            }
+            let body = sheet.scrollViews.firstMatch, shown = body.frame, row = app.buttons["Apple"].frame
+            print("sheet/\(one.id): the body shows \(shown.height) points, a row is \(row.height)")
+            guard abs(shown.height - 240) <= 8, abs(row.height - 44) <= 1 else {
+                throw Unsent("the body shows \(shown.height) points and a row is \(row.height), where the case has 240 and 44")
+            }
+            // As core has it: from a tenth of the way down the middle, straight down, let go while moving.
+            let from = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)), far = shown.height * drag.distance
+            from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: far)),
+                       withVelocity: XCUIGestureVelocity(far / (drag.durationMs / 1000)), thenHoldForDuration: 0)
+            let closed = sheet.waitForNonExistence(timeout: 3)
+            // Long enough for a second close to be heard too.
+            sleep(1)
+            let heard = closed ? try heard(app) : Heard()
+            return BehaviourReplay.Observation(state: ["open": .bool(!closed)], fires: heard.fires, focus: nil, announce: heard.announce)
+        }
+    }
+
+    private struct Heard: Decodable {
+        var fires: [BehaviourReplay.Fired] = []
+        var announce: [String] = []
+    }
+
+    /// What the page behind the sheet says the app heard. It can be read once the sheet has gone.
+    private func heard(_ app: XCUIApplication) throws -> Heard {
+        let text = app.staticTexts["sheet.heard"]
+        guard text.waitForExistence(timeout: 5) else { throw Unsent("the page doesn't say what the app heard") }
+        return try JSONDecoder().decode(Heard.self, from: Data(text.label.utf8))
+    }
+
+    private struct Unsent: Error, CustomStringConvertible {
+        let description: String
+        init(_ description: String) { self.description = description }
+    }
+
+    private func skipOnAnIPad() throws {
+        if UIDevice.current.userInterfaceIdiom == .pad { throw XCTSkip("Core's case is a sheet from the bottom edge; an iPad puts it in the middle.") }
+    }
+}

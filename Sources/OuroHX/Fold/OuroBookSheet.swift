@@ -7,7 +7,7 @@ import os
 @MainActor @Observable final class OuroBookSheetItem: Identifiable {
     /// The sheet's header, body and actions, for a page this many points tall.
     @ObservationIgnored var make: @MainActor (CGFloat) -> AnyView = { _ in AnyView(EmptyView()) }
-    @ObservationIgnored var close: @MainActor () -> Void = {}
+    @ObservationIgnored var close: @MainActor (OuroSheetCloseReason) -> Void = { _ in }
     /// What is around the view the sheet is attached to, which the sheet is given too, as a system sheet is.
     @ObservationIgnored let around = OSAllocatedUnfairLock(uncheckedState: EnvironmentValues())
     /// Whether the sheet's owner is on a book's page now. A class holds it so that a closure SwiftUI kept from an
@@ -16,6 +16,31 @@ import os
     /// Whether the view that owns the sheet has gone, its layout swapped for another. The system then takes its sheet
     /// away, which is not the person closing it: the same sheet in the new layout stays open.
     @ObservationIgnored var gone = false
+    /// How the person closed the sheet, when the kit's own button or key did it.
+    @ObservationIgnored var reason: OuroSheetCloseReason?
+    /// Whether the system's sheet is on its way out, and whether a finger was pulling it as it left. False again if it
+    /// comes back, as when a pull is let go early.
+    @ObservationIgnored fileprivate var leaving = false
+    @ObservationIgnored fileprivate var pulled = false
+    /// What the system said as it took its sheet away: nothing yet, that it did, or that the sheet was leaving already.
+    @ObservationIgnored private var systemClose: (asked: Bool, wasLeaving: Bool) = (false, false)
+
+    /// The system tells SwiftUI the sheet is closed. An app's own `dismiss()` says so too, but before the sheet leaves.
+    func systemCloses() { systemClose = (true, leaving) }
+
+    /// How the person closed it, once: nil when the app did.
+    func takeReason() -> OuroSheetCloseReason? {
+        defer { forgetReason() }
+        if let reason { return reason }
+        guard systemClose.asked else { return nil }
+        return pulled ? .drag : systemClose.wasLeaving ? .outsidePress : nil
+    }
+
+    func forgetReason() {
+        reason = nil
+        systemClose = (false, false)
+    }
+
     /// Whether another layout has the sheet open now.
     @ObservationIgnored var replaced = false
     #if os(iOS)
@@ -110,7 +135,7 @@ private struct OuroBookSheetPage: View {
         ZStack(alignment: .bottom) {
             Color.black.opacity(OuroSheetMetrics.bookScrimOpacity)
                 .contentShape(Rectangle())
-                .onTapGesture { item.close() }
+                .onTapGesture { item.close(.outsidePress) }
                 .accessibilityHidden(true)
             item.make(page.height)
                 .frame(maxWidth: OuroSheetMetrics.bookMaxWidth)
@@ -126,7 +151,7 @@ private struct OuroBookSheetPage: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         // VoiceOver's two-finger scrub closes it, as it does a system sheet.
-        .accessibilityAction(.escape) { item.close() }
+        .accessibilityAction(.escape) { item.close(.escape) }
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { risen = true } }
     }
 }
@@ -155,7 +180,25 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         override func viewWillAppear(_ animated: Bool) {
             super.viewWillAppear(animated)
             item.system = self
+            item.leaving = false
+            item.pulled = false
             item.leaveIfReplaced()
+        }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            let sheet = self.sheet
+            guard sheet.isBeingDismissed else { return }
+            item.leaving = true
+            item.pulled = sheet.transitionCoordinator?.initiallyInteractive == true
+                || Self.isPulled(sheet.presentationController?.containerView)
+        }
+
+        /// Whether a finger is, or on this turn of the run loop was, dragging anything in `view`.
+        private static func isPulled(_ view: UIView?) -> Bool {
+            guard let view else { return false }
+            return view.gestureRecognizers?.contains { $0 is UIPanGestureRecognizer && [.began, .changed, .ended].contains($0.state) } == true
+                || view.subviews.contains(where: isPulled)
         }
 
         override func viewIsAppearing(_ animated: Bool) {

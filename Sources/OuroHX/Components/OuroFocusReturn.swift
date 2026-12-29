@@ -13,7 +13,7 @@ import AppKit
 /// The presenter calls ``remember()`` as the surface opens, while focus is still on what opened it, and ``restore()``
 /// once the surface has gone. On a Mac it is the keyboard's focus that goes back, for a dialog, to what had it as the dialog opened: the presenter also calls
 /// ``enter()`` as the panel appears, and ``edges`` keep Tab inside it. A sheet is its own window there, and AppKit gives
-/// each window its own focus.
+/// each window its own focus, so only ``enter(pastHeader:)`` does anything for one.
 @MainActor final class OuroFocusReturn {
     #if canImport(UIKit)
     private var opener: NSObject?
@@ -70,13 +70,14 @@ import AppKit
     func leave() { leaving = window.flatMap(Self.focused(in:)) }
 
     /// Moves the keyboard's focus into the panel, to its first stop, unless something in the panel took it already. Tries
-    /// for a second: AppKit can't focus a control the panel is still bringing in.
-    func enter() {
+    /// for a second: AppKit can't focus a control the panel is still bringing in. `pastHeader` is for a sheet, whose window
+    /// starts with focus on its first control, the close button in the header: focus there moves on too.
+    func enter(pastHeader: Bool = false) {
         Task { @MainActor in
             for _ in 0..<20 {
                 if let first = edges.content, let window = first.window {
                     self.window = window
-                    guard !edges.holdControl(besides: opener) else { return }
+                    guard !edges.holdControl(besides: opener, belowHeader: pastHeader) else { return }
                     window.makeFirstResponder(first)
                 }
                 try? await Task.sleep(for: .milliseconds(50))
@@ -188,10 +189,13 @@ struct OuroDialogOpenKey: PreferenceKey {
         if !(window.firstResponder is Edge) { passes = 0 }
     }
 
-    /// Whether focus is on a control in the panel, and not on `opener`, which can lie right behind it.
-    func holdControl(besides opener: NSResponder?) -> Bool {
+    /// Whether focus is on a control in the panel, or only `belowHeader`, and not on `opener`, which can lie right behind it.
+    func holdControl(besides opener: NSResponder?, belowHeader: Bool = false) -> Bool {
         guard let window = content?.window, let panel, let view = OuroFocusReturn.focused(in: window) as? NSView, view !== opener, !(view is Edge) else { return false }
-        return view !== window.contentView && panel.contains(view.convert(view.bounds, to: nil))
+        let frame = view.convert(view.bounds, to: nil)
+        // A window counts up from its bottom.
+        if belowHeader, let content, frame.midY > content.convert(content.bounds, to: nil).midY { return false }
+        return view !== window.contentView && panel.contains(frame)
     }
 
     final class Edge: NSView {
@@ -237,7 +241,7 @@ struct OuroFocusEdge: NSViewRepresentable {
 }
 
 extension EnvironmentValues {
-    /// The unseen stops of the dialog around this view.
+    /// The unseen stops of the dialog or sheet around this view.
     @Entry var ouroFocusEdges: OuroFocusEdges?
 }
 #endif

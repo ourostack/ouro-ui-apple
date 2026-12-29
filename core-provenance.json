@@ -254,7 +254,13 @@
       },
       "Tests/OuroHXTests/Specs/replay.cases.json": {
         "from": "standard/hx/replay.cases.json",
-        "sha256": "3d898fc557b7178bd7d366f05b88142156577e39461ad86f6492c1e36efd62f8"
+        "sha256": "f7ab4dac1f231e3221e3edcdbea7bcb022767f29842e05376df04eb2e15979b7",
+        "coreTag": "v1.18.1"
+      },
+      "Tests/OuroHXTests/Specs/sheet.spec.json": {
+        "from": "standard/hx/components/sheet.spec.json",
+        "sha256": "0a75e806a32b126af50735a7bb85bca76890674c036f3dcfcf323fbf2d7160c1",
+        "coreTag": "v1.18.1"
       }
     }
   },

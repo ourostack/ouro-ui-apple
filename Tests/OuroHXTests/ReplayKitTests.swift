@@ -16,7 +16,11 @@ import Testing
         nonisolated var testDescription: String { "\(spec)/\(replayed.id)" }
     }
 
-    nonisolated static let cases: [Case] = {
+    /// The cases a Mac can do. One that takes a finger waits for the gallery's iPhone (`SheetReplayTests`), and says so.
+    nonisolated static let cases = specs.filter { !$0.replayed.needsTouch }
+    nonisolated static let touch = specs.filter(\.replayed.needsTouch)
+
+    nonisolated private static let specs: [Case] = {
         struct Spec: Decodable { var behaviour: [BehaviourReplay.Case]? }
         // Every spec with cases, so one core adds fails here until the stage has its page.
         let files = try! FileManager.default.contentsOfDirectory(at: ComponentSpecTests.root, includingPropertiesForKeys: nil)
@@ -30,6 +34,12 @@ import Testing
         let problems = await ReplayStage.problems(spec: one.spec, one.replayed)
         print(BehaviourReplay.line(one.spec, one.replayed.id, problems))
         #expect(problems == [])
+    }
+
+    @Test(arguments: ReplayKitTests.touch) func waitsForAnIPhone(_ one: Case) {
+        // Not a `behaviour` line: the grid must never take it for a result.
+        print("\(one.spec)/\(one.replayed.id) isn't done here: a Mac has no touch. The gallery's iPhone does it.")
+        #expect(one.spec == "sheet", "only the sheet's drags have a test on the iPhone, in SheetReplayTests")
     }
 
     /// What this kit's own select and dialog must do that no core case says. They print no line, so the grid never counts them.

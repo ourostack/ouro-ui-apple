@@ -1,23 +1,27 @@
-name: See 619 (throwaway)
-on: { push: { branches: [probe/see-619] } }
+name: See 507 (throwaway)
+on: { push: { branches: [probe/i507] } }
 permissions: { contents: read }
 jobs:
   phone:
-    name: Phones on ${{ matrix.v }}
+    name: Pinned row on ${{ matrix.name }}
     runs-on: macos-26
-    timeout-minutes: 110
-    continue-on-error: true
-    strategy: { fail-fast: false, matrix: { v: [1.21.2, 1.22.0] } }
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: v1.26.0, rule: exactVersion, v: 1.26.0, ref: v1.26.0 }
+          - { name: "the draft", rule: revision, v: 31ec49b6ca76d6d3128169b5f0cec013468f510f, ref: 31ec49b6ca76d6d3128169b5f0cec013468f510f }
     steps:
       - uses: actions/checkout@v4
         with: { path: mine }
       - uses: actions/checkout@v4
-        with: { repository: ourostack/ouro-ui-apple, ref: "v${{ matrix.v }}", path: kit }
+        with: { repository: ourostack/ouro-ui-apple, ref: "${{ matrix.ref }}", path: kit }
       - run: sh kit/scripts/select-xcode.sh 26.0
       - run: scripts/install-xcodegen.sh
         working-directory: kit
       - working-directory: mine/app
-        env: { OURO: "${{ matrix.v }}", OURO_RULE: exactVersion, FLAGS: "" }
+        env: { OURO: "${{ matrix.v }}", OURO_RULE: "${{ matrix.rule }}", FLAGS: "" }
         run: |
           xcodegen generate -q
           xcodebuild build-for-testing -project Throwaway.xcodeproj -scheme Throwaway -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/b" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 || { grep error: "$RUNNER_TEMP/build.log" | sort -u | head -30; exit 1; }
@@ -25,50 +29,15 @@ jobs:
       - name: Look
         run: |
           mkdir -p out; run="$(ls "$RUNNER_TEMP"/b/Build/Products/*.xctestrun | head -1)"
-          look() { # <device> <tests...>
-            d="$1"; shift; s="$(printf %s "$d" | tr -c 'A-Za-z0-9' '-')"; udid="$(xcrun simctl create see "$d")"; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null
-            echo "SEE| === $d iOS $(xcrun simctl getenv "$udid" SIMULATOR_RUNTIME_VERSION)" | tee -a out/see.txt
-            n=$#; for t in "$@"; do set -- "$@" "-only-testing:ThrowawayUITests/$t"; done; shift "$n"
-            bash mine/host.sh "$udid" >> out/host.txt 2>&1 & h=$!
-            xcodebuild test-without-building -xctestrun "$run" "$@" -destination "id=$udid" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/$s.xcresult" > "out/$s.log" 2>&1 || true
-            kill "$h"
+          for d in "iPhone 17" "iPhone SE (3rd generation)"; do
+            s="$(printf %s "$d" | tr -c 'A-Za-z0-9' '-')"; udid="$(xcrun simctl create see "$d")"; xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null
+            echo "SEE| === $d" | tee -a out/see.txt
+            xcodebuild test-without-building -xctestrun "$run" -only-testing:ThrowawayUITests/PinnedLook -destination "id=$udid" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/$s.xcresult" > "out/$s.log" 2>&1 || true
             grep -E "^SEE\||error:|Test Case .*(passed|failed)|Executed" "out/$s.log" | tee -a out/see.txt
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/$s.xcresult" --output-path "$RUNNER_TEMP/att-$s" && mkdir -p "out/$s" && python3 -I mine/pics.py "$RUNNER_TEMP/att-$s" "out/$s"
-            echo "$udid" > last; uptime
-          }
-          look "iPhone 13 mini" GrabLook LinksLook ReadLook; xcrun simctl shutdown all
-          look "iPhone 17" PinnedLook GrabLook LinksLook; xcrun simctl shutdown all
-          look "iPhone 17e" GrabLook; xcrun simctl shutdown all
-          look "iPhone SE (3rd generation)" PinnedLook
-      - name: A phone that hangs
-        if: always()
-        timeout-minutes: 30
-        run: |
-          mkdir -p out; other="$(cat last)"
-          bash mine/hung.sh kit hang "$other" 2>&1 | tee -a out/hung.txt
-          bash mine/hung.sh kit nothing "$other" 2>&1 | tee -a out/hung.txt
+            xcrun simctl shutdown all
+          done
+          [ "$(grep -c '^SEE| pinned' out/see.txt)" = 40 ]
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "see-${{ matrix.v }}", path: out, retention-days: 7 }
-  duo-old:
-    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@v1.21.2
-    with: { name: Duo-1.21.2, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: "ThrowawayUITests/DuoAFails ThrowawayUITests/DuoSheets ThrowawayUITests/DuoClock", tooling-ref: v1.21.2, report-only: true, timeout-minutes: 80, prepare: "cd app && OURO=1.21.2 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  duo-new:
-    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@v1.22.0
-    with: { name: Duo-1.22.0, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: "ThrowawayUITests/DuoAFails ThrowawayUITests/DuoSheets ThrowawayUITests/DuoClock", tooling-ref: v1.22.0, report-only: true, timeout-minutes: 80, prepare: "cd app && OURO=1.22.0 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  # The old workflow, word for word but for one added line, so that its failure doesn't turn this run red.
-  late-old:
-    uses: ./.github/workflows/feel-phones-1.21.2.yml
-    with: { name: Throwaway-late-old, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck, phones: '["iPhone 17"]', tooling-ref: v1.21.2, prepare: "bash mode.sh late && cd app && OURO=1.21.2 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  late-new:
-    permissions: { contents: read, issues: write }
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.22.0
-    with: { name: Throwaway-late, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck, phones: '["iPhone 17"]', tooling-ref: v1.22.0, prepare: "bash mode.sh late && cd app && OURO=1.22.0 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  cut-new:
-    permissions: { contents: read, issues: write }
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.22.0
-    with: { name: Throwaway-cut, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck, phones: '["iPhone 17"]', tooling-ref: v1.22.0, prepare: "bash mode.sh cut && cd app && OURO=1.22.0 OURO_RULE=exactVersion FLAGS= xcodegen generate" }
-  short-new:
-    permissions: { contents: read, issues: write }
-    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@v1.22.0
-    with: { name: Throwaway-short, project: app/Throwaway.xcodeproj, scheme: Throwaway, only-testing: ThrowawayUITests/PhoneCheck, phones: '["iPhone 17"]', tooling-ref: v1.22.0, prepare: "bash mode.sh short && cd app && OURO=1.22.0 OURO_RULE=exactVersion FLAGS= xcodegen generate" }

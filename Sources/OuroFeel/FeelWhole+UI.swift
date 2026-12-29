@@ -108,14 +108,18 @@ extension OuroFeel {
 
     /// Takes the picture of the screen in use, over and over. An open Duo held tall can hand it over upside down with a
     /// note that it isn't, so its words say which way is up, and a page with none stays as it came. Reading
-    /// them is slow: one camera reads them until it has an answer, and keeps it. Make a new one after the phone is turned.
-    func camera(open: Bool? = nil) -> () -> UIImage {
-        var upsideDown: Bool?
+    /// them is slow: one camera reads them until it has an answer, or `readings` times, and keeps it. Make a new one after the
+    /// phone is turned.
+    func camera(open: Bool? = nil, readings: Int = .max) -> () -> UIImage {
+        var upsideDown: Bool?, left = readings
         return { [self] in
             guard open ?? isOpenDuo else { return XCUIScreen.main.screenshot().image }
             let inner = app.windows.firstMatch.screenshot().image
             guard inner.imageOrientation == .up, let picture = inner.cgImage else { return inner }
-            if upsideDown == nil { upsideDown = Self.isUpsideDown(picture) }
+            if upsideDown == nil, left > 0 {
+                upsideDown = Self.isUpsideDown(picture)
+                left -= 1
+            }
             return upsideDown == true ? UIImage(cgImage: picture, scale: inner.scale, orientation: .down) : inner
         }
     }

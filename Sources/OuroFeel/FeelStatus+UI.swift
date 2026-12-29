@@ -2,6 +2,7 @@
 import CoreGraphics
 public import Foundation
 public import OuroFeelCore
+import UIKit
 public import XCTest
 
 extension OuroFeel {
@@ -49,6 +50,8 @@ extension OuroFeel {
     @MainActor private final class StatusWatch {
         let feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect, frame: CGRect, start = Date()
         var looks: [FeelStatusLook] = [], looking = false
+        /// Whether this is an open Duo, and its camera then: found out once, at rest (#799).
+        var openDuo: Bool?, camera: (() -> UIImage)?
 
         init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect) {
             (self.feel, self.parts, self.ring, self.window, frame) = (feel, parts, ring, window, feel.appFrame() ?? .zero)
@@ -59,8 +62,13 @@ extension OuroFeel {
             guard !looking else { return }
             looking = true
             defer { looking = false }
+            if openDuo == nil, !moving {
+                openDuo = try? feel.openDuo()
+                if openDuo == true { camera = feel.camera(open: true, readings: 1) }
+            }
+            guard openDuo != nil || !moving else { return }
             let t = Date().timeIntervalSince(start)
-            guard let picture = feel.picture(frame: frame) else { return }
+            guard let picture = camera.map({ OuroFeel.upright($0()) }) ?? feel.picture(frame: frame) else { return }
             for part in parts {
                 let rgba = OuroFeel.rgba(in: part.frame, of: picture, window: window)
                 if let seen = FeelStatusLook(t: t, part: "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }
@@ -74,7 +82,8 @@ extension OuroFeel {
         }
 
         /// XCUITest waits up to 60 s for the app to settle before a gesture and again after it. When a wait runs out, it
-        /// cuts off a read of the app made inside it and fails the test (#568), so a picture here asks the app nothing.
+        /// cuts off a read of the app made inside it and fails the test (#568), so a picture here asks the app nothing. (An
+        /// open Duo's is of the app's window, which XCTest finds first.)
         func during(_ gesture: () -> Void) {
             let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
                 MainActor.assumeIsolated { self.look(moving: true) }

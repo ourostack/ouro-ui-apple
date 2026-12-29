@@ -641,7 +641,8 @@ keys put the caret mid-word. They do nothing on an iPhone Duo's simulator, so th
 that one put back at the end would not show. A field that hides or rewrites what is typed can't be checked.
 
 From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search quit the app. The fixture's `typing` page
-quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`).
+quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
+and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
 The gallery's Duo job runs it through real folds.
 
 ## The content is the canvas

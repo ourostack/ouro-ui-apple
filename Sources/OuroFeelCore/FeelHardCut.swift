@@ -18,14 +18,26 @@ public struct FeelPictures: Codable, Equatable, Sendable {
         }
     }
 
-    /// A thing on screen by name, and whether it's chosen.
+    /// A thing on screen by name, whether it's chosen, and whether it's in the tab bar.
     public struct Thing: Codable, Equatable, Sendable {
         public var seen: FeelSeen
-        public var isChosen: Bool
+        public var isChosen: Bool, isTab: Bool
 
-        public init(_ seen: FeelSeen, isChosen: Bool = false) {
+        public init(_ seen: FeelSeen, isChosen: Bool = false, isTab: Bool = false) {
             self.seen = seen
             self.isChosen = isChosen
+            self.isTab = isTab
+        }
+    }
+
+    /// Everything on screen by name, at one time in the film: before anything was changed, just before each turn, and at the end.
+    public struct Moment: Codable, Equatable, Sendable {
+        public var t: Double
+        public var things: [Thing]
+
+        public init(t: Double, things: [Thing]) {
+            self.t = t
+            self.things = things
         }
     }
 
@@ -33,15 +45,15 @@ public struct FeelPictures: Codable, Equatable, Sendable {
     public var width: Int, height: Int
     public var screen: CGSize
     public var pictures: [Picture]
-    public var before: [Thing] = [], after: [Thing] = []
+    public var moments: [Moment] = []
     /// Reduce Motion is on, so nothing has to move.
     public var isStill = false
     /// The app turned its animations off, as some tests do.
     public var isWithoutAnimations = false
     /// What the recorder turned by itself, by name.
     public var turned: [String] = []
-    /// The film reached its longest before the test was done.
-    public var isCut = false
+    /// How many more could be turned than there was time for.
+    public var notTurned = 0
 
     public init(width: Int, height: Int, screen: CGSize, pictures: [Picture] = []) {
         self.width = width
@@ -88,11 +100,11 @@ extension FeelPictures {
     /// from one frame to the next and kept it. What isn't one, because it should change at once or isn't in place:
     ///
     /// - words, which cover little of the room they take;
-    /// - an even colour before or after: a photo that arrives where a blank was, a swatch, a page that empties;
-    /// - another page: fewer than half of the names on it are where they were;
-    /// - most of the screen: another page, or other colours for all of it;
+    /// - nearly one even colour before or after: a photo that arrives where a blank was, a swatch, a page that empties;
+    /// - another tab, or another page: fewer than half of the places on it hold something still;
+    /// - most of the screen: other colours for all of it;
     /// - something chosen, or no longer: a card that lights up as you pick it;
-    /// - what goes back to how it was within a second: a press, or a flicker, which has its own check;
+    /// - what goes back to how it was within 0.6 s: a press, or a flicker, which has its own check;
     /// - an edge on its way across: the frames beside it uncover the parts beside it.
     ///
     /// With Reduce Motion on everything passes. When the app drew nothing for over 0.075 s around a change, a quick movement
@@ -111,11 +123,13 @@ extension FeelPictures {
         guard pictures.count > 2, pictures.allSatisfy({ $0.pixels.count == width * height * 3 }) else {
             return judged([.couldNotCheck("the app recorded no pictures: link OuroFeelRecorderInjectable into the UI tests and launch with OuroFeel.injectedRecorderEnvironment")], "")
         }
-        let turnedAll = isCut ? [FeelFinding.note("the film reached its longest before everything was turned")] : []
+        let turnedAll = notTurned > 0 ? [FeelFinding.note("\(notTurned) more could be turned than there was time for")] : []
         guard changes() else {
-            return judged(turnedAll + [.couldNotCheck("nothing on screen changed\(turned.isEmpty ? "" : " when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned")")], "")
+            // A slider's knob is less than that, and it isn't a picture either.
+            return turned.isEmpty ? judged([.couldNotCheck("nothing on screen changed")], "")
+                : judged(turnedAll, "nothing as big as a picture changed when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned")
         }
-        let cuts = isAnotherPage ? [] : cuts(), sure = cuts.filter { gap($0) <= Self.quick }
+        let cuts = cuts(), sure = cuts.filter { gap($0) <= Self.quick }
         let unsure = cuts.count - sure.count
         var findings = turnedAll
         // The same picture, however often it cut.
@@ -131,9 +145,22 @@ extension FeelPictures {
         return judged(findings, unsure > 0 ? "no picture was seen to hard cut, but the app drew too slowly to be sure" : "every picture that changed moved or faded into the next", unsure: unsure)
     }
 
-    /// Fewer than half the names on the page are where they were: it isn't the page something was changed on.
-    private var isAnotherPage: Bool {
-        before.count > 1 && before.count { one in after.contains { $0.seen.key == one.seen.key && FeelFilm.distance($0.seen.frame, one.seen.frame) <= 8 } } * 2 < before.count
+    /// What was on screen by name before a picture, and after it.
+    private func around(_ i: Int) -> (before: [Thing], after: [Thing]) {
+        let t = pictures[i].t
+        return (moments.last { $0.t < t }?.things ?? moments.first?.things ?? [], moments.first { $0.t >= t }?.things ?? moments.last?.things ?? [])
+    }
+
+    /// Whether another tab was picked, or fewer than half of the places on the page still hold something: the same name nearby, or
+    /// another one in just that place, as when a photo and its date give way to the next. The tabs stay whatever is under them.
+    private func isAnotherPage(_ i: Int) -> Bool {
+        let (before, after) = around(i)
+        let tab = { (things: [Thing]) in things.filter { $0.isTab && $0.isChosen }.map(\.seen.key) }
+        if tab(before) != tab(after) { return true }
+        let page = before.filter { !$0.isTab }, later = after.filter { !$0.isTab }
+        return page.count > 1 && page.count { one in
+            later.contains { FeelFilm.distance($0.seen.frame, one.seen.frame) <= ($0.seen.key == one.seen.key ? 8 : 2) }
+        } * 2 < page.count
     }
 
     func gap(_ cut: Cut) -> Double { pictures[cut.to].t - pictures[cut.from].t }
@@ -209,12 +236,14 @@ extension FeelPictures {
         }
         let parts = masks.mapValues(solid)
         return parts.keys.sorted().flatMap { i -> [Cut] in
-            parts[i]!.compactMap { part in
+            // All that changed at once here, so a photo across the middle of a page doesn't make two of it.
+            let whole = parts[i]!.reduce(0) { $0 + $1.box(cell).width * $1.box(cell).height }
+            guard whole < 0.6 * screen.width * screen.height, !isAnotherPage(i) else { return [] }
+            return parts[i]!.compactMap { part in
                 guard Double(part.pixels.count) * area >= 0.5 * 6400, case let box = part.box(cell), box.width >= 80, box.height >= 80,
-                      box.width * box.height < 0.6 * screen.width * screen.height,
                       isPicture(raw[i - 1], in: part), isPicture(raw[i], in: part),
                       !goesBack(part, from: i, raw), !isEdge(part, at: i, parts) else { return nil }
-                let name = name(box)
+                let name = name(box, at: i)
                 return name.isChosen ? nil : Cut(from: i - 1, to: i, frame: box, name: name.name)
             }
         }
@@ -266,37 +295,43 @@ extension FeelPictures {
         return parts
     }
 
-    /// Whether there's more there than one even colour: a tenth of it or more is another.
+    /// Whether there's more there than nearly one colour: a tenth of it or more is well away from the rest. It reads each row from the
+    /// part's first pixel to its last, so whoever stands in the middle and didn't change counts, and what's round has no corners.
     private func isPicture(_ pixels: [UInt8], in part: Part) -> Bool {
-        let places = (part.minY...part.maxY).flatMap { y in (part.minX...part.maxX).map { (y * width + $0) * 3 } }
-        let kinds = Dictionary(grouping: places) { p in (0..<3).map { pixels[p + $0] / 32 } }
+        var rows: [Int: (first: Int, last: Int)] = [:]
+        for p in part.pixels {
+            let (x, y) = (p % width, p / width), row = rows[y] ?? (x, x)
+            rows[y] = (min(row.first, x), max(row.last, x))
+        }
+        let places = rows.flatMap { y, row in (row.first...row.last).map { (y * width + $0) * 3 } }
+        let kinds = Dictionary(grouping: places) { p in (0..<3).reduce(0) { $0 * 8 + Int(pixels[p + $1]) / 32 } }
         guard let most = kinds.values.max(by: { $0.count < $1.count }) else { return false }
         let colour = (0..<3).map { c in most.reduce(0) { $0 + Int(pixels[$1 + c]) } / most.count }
-        return places.count { p in (0..<3).contains { abs(Int(pixels[p + $0]) - colour[$0]) > 32 } } * 10 >= places.count
+        return places.count { p in (0..<3).contains { abs(Int(pixels[p + $0]) - colour[$0]) > 48 } } * 10 >= places.count
     }
 
-    /// Whether most of it is back as it was within a second, or this is it going back.
+    /// Whether most of it is back as it was within 0.6 s, or this is it going back.
     private func goesBack(_ part: Part, from i: Int, _ raw: [[UInt8]]) -> Bool {
         func same(_ a: Int, _ b: Int) -> Bool {
             part.pixels.count { p in (0..<3).allSatisfy { abs(Int(raw[a][p * 3 + $0]) - Int(raw[b][p * 3 + $0])) <= 12 } } * 5 >= part.pixels.count * 4
         }
-        return (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= 1 }.contains { same($0, i - 1) }
-            || (0..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= 1 }.contains { same($0, i) }
+        return (i + 1..<pictures.count).prefix { pictures[$0].t - pictures[i].t <= 0.6 }.contains { same($0, i - 1) }
+            || (0..<i).reversed().prefix { pictures[i].t - pictures[$0].t <= 0.6 }.contains { same($0, i) }
     }
 
-    /// Whether the frames just before or after changed the part beside it for good too, as something sliding across does.
+    /// Whether it's a step of something on its way across: two frames or more close by changed the part beside it for good too. One alone
+    /// is a change in two halves, such as the ground first and whoever stands on it next.
     private func isEdge(_ part: Part, at i: Int, _ parts: [Int: [Part]]) -> Bool {
-        let around = (max(0, part.minX - 2), max(0, part.minY - 2), min(width - 1, part.maxX + 2), min(height - 1, part.maxY + 2))
-        return parts.contains { j, others in
-            guard j != i, abs(pictures[j].t - pictures[i].t) <= Self.held + 0.02 else { return false }
-            return others.contains { other in
-                other.pixels.count * 4 >= part.pixels.count && other.minX <= around.2 && other.maxX >= around.0 && other.minY <= around.3 && other.maxY >= around.1
+        parts.count { j, others in
+            j != i && abs(pictures[j].t - pictures[i].t) <= 0.16 && others.contains { other in
+                other.pixels.count * 4 >= part.pixels.count && other.minX <= part.maxX + 2 && other.maxX >= part.minX - 2 && other.minY <= part.maxY + 2 && other.maxY >= part.minY - 2
             }
-        }
+        } >= 2
     }
 
     /// What it's called: the smallest thing before that holds its middle, unless that is many times its size.
-    private func name(_ box: CGRect) -> (name: String, isChosen: Bool) {
+    private func name(_ box: CGRect, at i: Int) -> (name: String, isChosen: Bool) {
+        let (before, after) = around(i)
         let holding = before.filter { $0.seen.frame.contains(CGPoint(x: box.midX, y: box.midY)) && $0.seen.frame.width * $0.seen.frame.height <= 4 * box.width * box.height }
             .sorted { $0.seen.frame.width * $0.seen.frame.height < $1.seen.frame.width * $1.seen.frame.height }
         // Picked, or not any more.

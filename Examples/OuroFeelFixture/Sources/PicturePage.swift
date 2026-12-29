@@ -86,6 +86,7 @@ struct PictureFinePage: View {
     @State private var page = 0
     @State private var dark = false
     @State private var far = false
+    @State private var loud = 0.5
 
     var body: some View {
         TabView(selection: $tab) {
@@ -98,7 +99,7 @@ struct PictureFinePage: View {
                     Button("Count") { page += 1 }
                 }
                 TextField("Words", text: $words).textFieldStyle(.roundedBorder)
-                Text(verbatim: "\(1000 + page * 1111)").font(.system(size: 90, weight: .black))
+                Text(verbatim: "\(1000 + page * 1111)").font(.system(size: 64, weight: .black))
                 HStack {
                     ForEach(0..<3) { n in
                         Button { picked = n } label: {
@@ -108,6 +109,7 @@ struct PictureFinePage: View {
                         .accessibilityIdentifier("card.\(n)").accessibilityAddTraits(picked == n ? .isSelected : [])
                     }
                 }
+                Slider(value: $loud).accessibilityIdentifier("loud")
                 // A blank until the photo is there.
                 ZStack {
                     Color(.systemGray5)

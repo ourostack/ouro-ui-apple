@@ -1271,24 +1271,26 @@ feel.expect(feel.picturesMoveOn())                                   // on every
 feel.expect(feel.picturesMoveOn { app.buttons["Next"].tap() })       // for a tap or a swipe that changes a picture
 ```
 
-The first asks nothing about the screen. The recorder inside the app turns every wheel, slider, picker and set of pages one step on and one
-back, as VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction`, which VoiceOver needs too. With nothing
-to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
+The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
+VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction`, which VoiceOver needs too. A slider is left out,
+since what it changes goes with the finger. With nothing to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
 
 Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
 that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:
 
 - words, which cover little of the room they take;
-- one even colour before or after: a photo arriving where a blank was, a swatch, a page that empties;
-- another page or a tab (fewer than half of the names on the page are where they were), and most of the screen at once, such as dark mode;
+- nearly one even colour before or after: a photo arriving where a blank was, a swatch, a page that empties;
+- another tab, another page (fewer than half of the places on it still hold something), and most of the screen at once, such as dark mode;
 - a thing you pick or unpick, by its Selected trait: a custom card that lights up needs `.isSelected`, which VoiceOver needs too;
-- what goes back to how it was within a second: a press, or a flicker, which has its own check;
-- the edge of something on its way across, since the frames beside it uncover what is beside it.
+- what goes back to how it was within 0.6 s: a press, or a flicker, which has its own check;
+- the edge of something on its way across, since two frames or more close by uncover what is beside it.
 
 It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s around the change. It looks again, three times in all, and
-then notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. It misses a
-small picture, one that changes while a page moves with it, and one that fades over less than a frame. With Reduce Motion on everything passes. Each
-cut is saved as the two pictures side by side, with the whole film.
+then notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
+Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
+
+It misses a picture smaller than that, one that moves or shimmers all over as it cuts (a slow zoom, falling snow), one that bounces in after the cut,
+and one replaced by a picture nearly like it. A picture that changes by itself, such as an animated GIF whose frames each last, counts as a cut: film a step that doesn't include it.
 
 Usual causes: a drawing in a `Canvas` that switches on a state, `.id(…)` or a `switch` with no `.transition`, a change made outside `withAnimation`,
 and `imageView.image = …` outside `UIView.transition`.

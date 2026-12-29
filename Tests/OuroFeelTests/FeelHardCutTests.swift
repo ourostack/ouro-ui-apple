@@ -8,6 +8,12 @@ import Testing
     private struct Page {
         var pixels = [UInt8](repeating: 250, count: 100 * 200 * 3)
 
+        mutating func circle(_ x: Int, _ y: Int, _ radius: Int, _ colour: (Int, Int, Int)) {
+            for dy in -radius...radius {
+                let half = Int(Double(radius * radius - dy * dy).squareRoot())
+                fill((x - half)..<(x + half + 1), (y + dy)..<(y + dy + 1), colour)
+            }
+        }
         mutating func fill(_ x: Range<Int>, _ y: Range<Int>, _ colour: (Int, Int, Int)) {
             for y in y.clamped(to: 0..<200) {
                 for x in x.clamped(to: 0..<100) {
@@ -31,8 +37,7 @@ import Testing
             draw(&page, t)
             film.pictures.append(.init(t: t, pixels: Data(page.pixels)))
         }
-        film.before = [.init(FeelSeen(key: "wheel.poo", frame: CGRect(x: 100, y: 240, width: 200, height: 200)))]
-        film.after = film.before
+        film.moments = [0, seconds].map { .init(t: $0, things: [.init(FeelSeen(key: "wheel.poo", frame: CGRect(x: 100, y: 240, width: 200, height: 200)))]) }
         return film
     }
     private func mix(_ u: Double) -> (Int, Int, Int) {
@@ -65,8 +70,8 @@ import Testing
         #expect(result.detections.isEmpty, "\(result.text)")
     }
 
-    @Test func aSheetPasses() {
-        let result = film(30) { page, t in
+    @Test(arguments: [15.0, 30, 60]) func aSheetPasses(_ fps: Double) {
+        let result = film(fps) { page, t in
             for row in 0..<10 { page.fill(5..<95, (row * 20 + 4)..<(row * 20 + 14), row % 2 == 0 ? Self.green : Self.blue) }
             let u = min(1, max(0, (t - 1) / 0.35)), top = 200 - Int(180 * (1 - pow(1 - u, 3)))
             if top < 200 {
@@ -90,7 +95,7 @@ import Testing
     @Test func whatIsRightAtOncePasses() {
         func passes(_ what: String, chosen: Bool = false, _ draw: @escaping (inout Page, Double) -> Void) {
             var film = film { draw(&$0, $1) }
-            if chosen { film.after[0].isChosen = true }
+            if chosen { film.moments[1].things[0].isChosen = true }
             let result = film.picturesMoveOn()
             #expect(result.passed && result.findings.isEmpty, "\(what): \(result.text)")
         }
@@ -100,26 +105,79 @@ import Testing
         }
         passes("words") { words(&$0, $1 < 1 ? 0 : 3) }
         passes("a photo arriving where a blank was") { $0.show($1 < 1 ? (225, 225, 225) : Self.blue, at: $1, face: $1 >= 1) }
+        passes("a page that empties") { if $1 < 1 { $0.show(Self.blue, at: $1) } else { $0.fill(25..<75, 60..<110, (225, 225, 225)) } }
         passes("a swatch") { $0.show($1 < 1 ? Self.green : Self.blue, at: $1, face: false) }
+        passes("a round button") { $0.circle(50, 80, 16, $1 < 1 ? Self.green : Self.blue) }
+        passes("a photo arriving over a grey icon") { page, t in
+            if t < 1 { page.fill(25..<75, 60..<110, (225, 225, 230)); page.circle(50, 85, 12, (190, 190, 196)) } else { page.show(Self.blue, at: t) }
+        }
         passes("a press") { $0.show((1..<1.2).contains($1) ? Self.blue : Self.green, at: $1) }
         passes("a card you pick", chosen: true) { $0.show($1 < 1 ? Self.green : Self.blue, at: 0) }
         passes("other colours for the whole page") { page, t in
             page.fill(0..<100, 0..<200, t < 1 ? (250, 250, 250) : (20, 20, 24))
             for row in 0..<8 { page.fill(5..<60, (row * 24 + 6)..<(row * 24 + 16), t < 1 ? Self.green : Self.blue) }
+            // A photo across the middle that stays as it is.
+            page.fill(0..<100, 80..<110, (200, 120, 60))
         }
     }
 
-    /// Other pages, whose pictures aren't the same picture changed.
+    private func cards(_ page: inout Page, _ t: Double) {
+        for row in 0..<2 { for column in 0..<2 {
+            page.fill((column * 48 + 4)..<(column * 48 + 40), (row * 60 + 8)..<(row * 60 + 50), t < 1 ? Self.green : Self.blue)
+            page.fill((column * 48 + 10)..<(column * 48 + 30), (row * 60 + 14)..<(row * 60 + 40), t < 1 ? (200, 40, 40) : (240, 230, 90))
+        } }
+    }
+    private func things(_ names: [String], at place: (Int) -> CGRect, tabs: Int = 0) -> [FeelPictures.Thing] {
+        let page = names.enumerated().map { FeelPictures.Thing(FeelSeen(key: $1, frame: place($0))) }
+        return page + (0..<5).map { .init(FeelSeen(key: "Tab \($0)", frame: CGRect(x: 80 * $0, y: 750, width: 80, height: 50)), isChosen: $0 == tabs, isTab: true) }
+    }
+
+    /// Other pages and other tabs, whose pictures aren't the same picture changed. What stays in the tab bar says nothing about the page.
     @Test func anotherPagePasses() {
-        var film = film { page, t in
-            for row in 0..<3 { for column in 0..<2 {
-                page.fill((column * 48 + 4)..<(column * 48 + 44), (row * 60 + 8)..<(row * 60 + 56), t < 1 ? Self.green : Self.blue)
-                page.fill((column * 48 + 10)..<(column * 48 + 30), (row * 60 + 14)..<(row * 60 + 40), t < 1 ? (200, 40, 40) : (240, 230, 90))
-            } }
+        func place(_ n: Int) -> CGRect { CGRect(x: 16 + 192 * (n % 2), y: 32 + 240 * (n / 2), width: 144, height: 168) }
+        var film = film { cards(&$0, $1) }
+        film.moments = [.init(t: 0, things: things(["Toast", "Soup", "Stew", "Eggs"], at: place)), .init(t: 2, things: things(["Flour", "Milk", "Oats"], at: { place($0).offsetBy(dx: 0, dy: 30) }))]
+        #expect(film.picturesMoveOn().passed, "a page: \(film.picturesMoveOn().text)")
+        film.moments = [.init(t: 0, things: things(["Toast", "Soup", "Stew", "Eggs"], at: place)), .init(t: 2, things: things(["Flour", "Milk", "Oats", "Rice"], at: place, tabs: 1))]
+        #expect(film.picturesMoveOn().passed, "a tab laid out the same: \(film.picturesMoveOn().text)")
+    }
+
+    /// A photo and its date give way to the next: other names, in the same places.
+    @Test func aPageWhoseNamesChangeIsTheSamePage() {
+        var film = film { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }
+        func photo(_ name: String, _ n: Int) -> [FeelPictures.Thing] {
+            [(name, 240, 200), ("\(name), 3 June", 460, 20), ("\(n) of 12", 500, 20), ("Next", 560, 44)].map { .init(FeelSeen(key: $0.0, frame: CGRect(x: 100, y: $0.1, width: 200, height: $0.2))) }
         }
-        film.before = ["Toast", "Soup", "Stew", "Kitchen", "Pantry"].enumerated().map { .init(FeelSeen(key: $1, frame: CGRect(x: 16, y: 30 + 100 * $0, width: 160, height: 90))) }
-        film.after = ["Eggs", "Flour", "Kitchen", "Pantry"].enumerated().map { .init(FeelSeen(key: $1, frame: CGRect(x: 16, y: 30 + 100 * $0, width: 160, height: 90))) }
+        film.moments = [.init(t: 0, things: photo("Beach", 3)), .init(t: 2, things: photo("Hill", 4))]
+        #expect(film.picturesMoveOn().detections.count == 1, "\(film.picturesMoveOn().text)")
+    }
+
+    /// A step on and a step back end as they began, so what was picked is read at each turn.
+    @Test func aCardPickedByATurnPasses() {
+        var film = film(for: 3) { $0.show((0.7..<2.1).contains($1) ? Self.blue : Self.green, at: 0) }
+        film.turned = ["Cards"]
+        let card = FeelSeen(key: "wheel.poo", frame: CGRect(x: 100, y: 240, width: 200, height: 200))
+        film.moments = [(0, false), (0.3, false), (1.7, true), (3, false)].map { .init(t: $0.0, things: [.init(card, isChosen: $0.1)]) }
         #expect(film.picturesMoveOn().passed, "\(film.picturesMoveOn().text)")
+        film.moments = film.moments.map { .init(t: $0.t, things: [.init(card)]) }
+        #expect(film.picturesMoveOn().detections.count == 1, "\(film.picturesMoveOn().text)")
+    }
+
+    /// The ground in one frame and whoever stands on it in the next is no movement.
+    @Test func aCutInTwoHalvesFails() {
+        let result = film { page, t in
+            page.fill(25..<75, 60..<85, t < 1 ? Self.green : Self.blue)
+            page.fill(25..<75, 85..<110, t < 1.03 ? Self.blue : Self.green)
+            page.fill(35..<60, 65..<105, (250, 220, 90))
+        }.picturesMoveOn()
+        #expect(!result.detections.isEmpty, "\(result.text)")
+    }
+
+    /// A settings page where only a knob moves.
+    @Test func aTurnThatChangesLittlePasses() {
+        var film = film { $0.fill(($1 < 1 ? 40 : 48)..<($1 < 1 ? 47 : 55), 100..<107, Self.blue) }
+        film.turned = ["Text size"]
+        #expect(film.picturesMoveOn().passed && film.picturesMoveOn().text.contains("nothing as big as a picture changed"), "\(film.picturesMoveOn().text)")
     }
 
     @Test func whatCannotBeJudgedSaysSo() {

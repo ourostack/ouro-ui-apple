@@ -8,41 +8,67 @@ import UIKit
 @MainActor
 final class PictureFilm {
     /// How long each turn is watched before the next, in seconds.
-    static let turnEvery = 1.3
+    static let turnEvery = 1.4
     /// How many things are turned: more than this and the film would never end.
     static let mostTurned = 6
 
     private(set) var film: FeelPictures
-    /// What's left to turn: which, by its name, and whether it's a step on.
-    private var turns: [(name: String, isOn: Bool)] = []
-    private var nextTurn = 0.4
+    /// Something that can be turned: SwiftUI can make its element anew, and then it's found by its name again.
+    struct Turnable {
+        var name: String
+        weak var element: NSObject?
+        /// Its value before it was turned one on, so one at its end isn't turned back.
+        var was: String?
+    }
+    /// What's left to turn, and whether it's a step on.
+    private var turns: [(which: Int, isOn: Bool)] = []
+    private var turnables: [Turnable]
+    private var nextTurn = 0.6
+    private var hasLooked = false
     private let picture: UIGraphicsImageRenderer
     private let size: CGSize
 
-    init(screen: CGSize, turning names: [String], before: [FeelPictures.Thing]) {
-        // Four points a pixel, and no more than 120 across, so a frame takes no longer on an iPad.
-        let width = min(120, max(1, Int(screen.width / 4))), height = max(1, Int((Double(width) * screen.height / max(1, screen.width)).rounded()))
+    init(screen: CGSize, turning turnables: [Turnable], _ things: [FeelPictures.Thing]) {
+        // Four points a pixel, and no more than 240 across, so a frame takes little longer on an iPad.
+        let width = min(240, max(1, Int(screen.width / 4))), height = max(1, Int((Double(width) * screen.height / max(1, screen.width)).rounded()))
         size = CGSize(width: width, height: height)
         let format = UIGraphicsImageRendererFormat()
         (format.scale, format.opaque, format.preferredRange) = (1, true, .standard)
         picture = UIGraphicsImageRenderer(size: size, format: format)
         film = FeelPictures(width: width, height: height, screen: screen)
-        film.before = before
+        film.moments = [.init(t: 0, things: things)]
         film.isStill = UIAccessibility.isReduceMotionEnabled
         film.isWithoutAnimations = !UIView.areAnimationsEnabled
-        film.turned = Array(names.prefix(Self.mostTurned))
-        film.isCut = names.count > Self.mostTurned
-        turns = film.turned.flatMap { [($0, true), ($0, false)] }
+        self.turnables = Array(turnables.prefix(Self.mostTurned))
+        film.turned = self.turnables.map(\.name)
+        film.notTurned = turnables.count - film.turned.count
+        turns = film.turned.indices.flatMap { [($0, true), ($0, false)] }
     }
 
     /// Whether there's nothing left to turn, and the last turn has been watched.
     func isDone(at t: Double) -> Bool { turns.isEmpty && t >= nextTurn }
 
-    /// The next thing to turn, when it's time.
-    func due(at t: Double) -> (name: String, isOn: Bool)? {
-        guard t >= nextTurn, !turns.isEmpty else { return nil }
-        nextTurn = t + Self.turnEvery
-        return turns.removeFirst()
+    /// Whether to look at what's on screen now. Well before a turn, because looking takes a while and nothing is filmed meanwhile.
+    func isTimeToLook(at t: Double) -> Bool {
+        guard !turns.isEmpty, !hasLooked, t >= nextTurn - 0.3 else { return false }
+        hasLooked = true
+        return true
+    }
+
+    func looked(_ things: [FeelPictures.Thing], at t: Double) { film.moments.append(.init(t: t, things: things)) }
+
+    /// Turns the next thing, when it's time.
+    func turn(at t: Double, find: (String) -> NSObject?) {
+        guard t >= nextTurn, !turns.isEmpty else { return }
+        (nextTurn, hasLooked) = (t + Self.turnEvery, false)
+        let (which, isOn) = turns.removeFirst()
+        guard let element = turnables[which].element ?? find(turnables[which].name) else { return }
+        if isOn {
+            turnables[which].was = element.accessibilityValue ?? ""
+            element.accessibilityIncrement()
+        } else if turnables[which].was != element.accessibilityValue ?? "" {
+            element.accessibilityDecrement()
+        }
     }
 
     /// Takes a picture of these windows, from the back to the front.
@@ -70,9 +96,9 @@ final class PictureFilm {
     }
 
     /// The film, with what was on screen at its end.
-    func finished(_ after: [FeelPictures.Thing], isCut: Bool) -> FeelPictures {
-        film.after = after
-        film.isCut = film.isCut || isCut
+    func finished(_ things: [FeelPictures.Thing], at t: Double) -> FeelPictures {
+        film.notTurned += (turns.count + 1) / 2
+        looked(things, at: t)
         return film
     }
 }

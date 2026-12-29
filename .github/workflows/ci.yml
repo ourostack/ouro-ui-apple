@@ -215,6 +215,15 @@ jobs:
         run: swift build --build-tests -Xswiftc -DOURO_REQUIRE_HINGE
       - name: swift test
         run: swift test -Xswiftc -DOURO_REQUIRE_HINGE
+      # Only this job draws on macOS 27 and it runs only on main, so a change to a component's look deletes its macOS-27
+      # references; the tests draw them here, and this puts them in the artifact below to record from (#732).
+      - name: Name each macOS 27 snapshot that had no reference
+        if: always()
+        run: |
+          git ls-files --others --exclude-standard -- Tests/OuroHXTests/__Snapshots__ | while IFS= read -r drawn; do
+            cp "$drawn" "${drawn%.png}.actual.png"
+            echo "::warning::$drawn has no reference, so nothing checked it. Record it from the snapshots-actual-xcode-27 artifact."
+          done
       - id: upload1
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true
@@ -996,6 +1005,7 @@ jobs:
           set -eu
           xcode="$(xcodebuild -version | tr -s ' \n' '-' | sed 's/-$//; s/^Xcode-//; s/-Build-version-/-/')"
           echo "artifact=feel-tests-$GITHUB_SHA-xcode-$xcode-attempt-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "ipad-artifact=feel-ipad-tests-$GITHUB_SHA-xcode-$xcode-attempt-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
       - name: Build the fixture and its UI tests once
@@ -1006,12 +1016,24 @@ jobs:
             -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
             -derivedDataPath .build/feel-fixture CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
           ls .build/feel-fixture/Build/Products/*.xctestrun
+          xcodebuild build-for-testing -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture \
+            -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" TARGETED_DEVICE_FAMILY=1,2 \
+            -derivedDataPath .build/feel-fixture-ipad CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+          ls .build/feel-fixture-ipad/Build/Products/*.xctestrun
           # Uncompressed: the upload compresses it, and a single-threaded gzip here would hold the shards up.
           tar -cf .build/feel-products.tar -C .build/feel-fixture/Build Products
+          tar -cf .build/feel-ipad-products.tar -C .build/feel-fixture-ipad/Build Products
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.key.outputs.artifact }}
           path: .build/feel-products.tar
+          retention-days: 2
+          compression-level: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.key.outputs.ipad-artifact }}
+          path: .build/feel-ipad-products.tar
           retention-days: 2
           compression-level: 1
           if-no-files-found: error
@@ -1021,8 +1043,8 @@ jobs:
     # FeelCatchesTests split three ways by measured time (scripts/ui-shards.py); each test launches its own app, so
     # order does not matter. Each shard starts once the build has passed (as the gallery's shards do, for the same
     # reason), boots its simulator while it fetches the build's products, then tests them.
-    # The `ipad` lane runs only the clock-blanking tests on an iPad, where the fixture, an iPhone app, runs in
-    # compatibility mode in a window smaller than the screen, to prove a screen film still blanks the clock (#73, item 2).
+    # The `ipad` lane also runs a native iPad build for the status-bar fixture. The clock-blanking tests keep the
+    # iPhone build in compatibility mode to prove a screen film still blanks the clock (#73, item 2).
     needs: [paths, feel-build]
     if: needs.paths.outputs.feel == 'true'
     runs-on: macos-26
@@ -1126,11 +1148,49 @@ jobs:
             if [ "$ran" != "2 2" ]; then echo "::error::The iPad lane ran and passed \"$ran\" (tests, passed), not its 2 clock tests"; status=1; fi
           elif [ "$status" -eq 0 ]; then python3 -I scripts/ui-shards.py feel ran "$SHARD" .build/feel-fixture.xcresult || status=1; fi
           exit "$status"
+      - id: ipad-artifact
+        if: matrix.shard == 'ipad' && env.OURO_BROKEN_RUNNER != '1'
+        name: The native iPad build
+        env:
+          ARTIFACT: ${{ steps.artifact.outputs.name }}
+        run: echo "name=feel-ipad-tests-${ARTIFACT#feel-tests-}" >> "$GITHUB_OUTPUT"
+      - id: ipad-download
+        uses: actions/download-artifact@v4
+        if: matrix.shard == 'ipad' && env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
+        with:
+          name: ${{ steps.ipad-artifact.outputs.name }}
+          path: .build
+      - name: Requeue a failed native iPad build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.ipad-download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The native iPad build artifact could not be downloaded"
+      - name: Native iPad status bar fixture
+        if: matrix.shard == 'ipad' && env.OURO_BROKEN_RUNNER != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sh scripts/ci-unpack-build.sh .build/feel-ipad-products.tar .build/feel-fixture-ipad/Build "${{ steps.ipad-artifact.outputs.name }}"
+          set -- .build/feel-fixture-ipad/Build/Products/*.xctestrun
+          xctestrun="$1"; test -f "$xctestrun"
+          python3 -I scripts/ui-shards.py feel env "$xctestrun" "OURO_FEEL_REPORT_DIR=$PWD/.build/feel-reports"
+          status=0
+          sh scripts/ci-quiet-watch.sh 600 .build/feel-ipad.log xcodebuild test-without-building -xctestrun "$xctestrun" \
+            -destination "id=$UDID" -resultBundlePath .build/feel-ipad.xcresult \
+            -only-testing:OuroFeelFixtureUITests/FeelIPadTests/testButtonUnderStatusBarOnBothSides || status=$?
+          if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-ipad.log .build/feel-ipad.xcresult)"; then
+            sh scripts/ci-broken-runner.sh "Ouro Feel native iPad: \"$cause\"" .build/feel-ipad.log; exit $?
+          fi
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          ran="$(xcrun xcresulttool get test-results summary --path .build/feel-ipad.xcresult | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["totalTestCount"], d["passedTests"])')"
+          if [ "$ran" != "1 1" ]; then echo "::error::The native iPad fixture ran and passed \"$ran\" (tests, passed), not its status bar test"; exit 1; fi
       - if: always()
         name: Pack the reports and result bundle
         run: |
           mkdir -p .build/feel-reports
           test -d .build/feel-fixture.xcresult && tar -czf .build/feel-reports/feel-fixture-xcresult.tgz -C .build feel-fixture.xcresult || true
+          test -d .build/feel-ipad.xcresult && tar -czf .build/feel-reports/feel-ipad-xcresult.tgz -C .build feel-ipad.xcresult || true
+          test -f .build/feel-ipad.log && cp .build/feel-ipad.log .build/feel-reports/ || true
           cp .build/feel-fixture*.log .build/feel-fixture-*.txt .build/feel-reports/ 2>/dev/null || true
       - id: upload6
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).

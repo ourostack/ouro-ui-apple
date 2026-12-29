@@ -389,15 +389,12 @@ final class FoldPostureTests: XCTestCase {
                 // ComponentClaimTests.
                 let excused = GalleryPageClaims.named(page)?.excuse(app)
                 let excuse: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier == "fold.posture" || excused?($0) == true }
-                // On the Duo (Xcode 27.1), XCUITest's screenshots come back black while Device Hub shows the app
-                // (run 43730530316): contrast measured on a black picture means nothing, so it is left out here and
-                // said so. The gallery's own audit checks contrast on every page, on iPhone and iPad.
+                // On the open Duo (Xcode 27.1), the audit judges contrast on a picture of the front screen, which is black
+                // (#178). The window's own picture shows the inner screen, so the words' contrast is measured on that.
                 var types = XCUIAccessibilityAuditType.all
                 if Self.screenshotIsBlack() {
                     types.remove(.contrast)
-                    let note = XCTAttachment(string: "\(page): XCUITest's screenshot of the Duo is black, so this audit leaves out contrast")
-                    note.lifetime = .keepAlways
-                    add(note)
+                    checkContrast(app, page: page, of: controls)
                 }
                 do { try app.ouroAccessibilityAudit(for: types, excuse: excuse) } catch { XCTFail("\(page) in a book: \(error)") }
             }
@@ -530,6 +527,58 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
         try hinge.set(.open)
         return true
+    }
+
+    /// Every word of `controls` that shows whole and isn't off reads at 4.5:1 or more in the window's picture.
+    private func checkContrast(_ app: XCUIApplication, page: String, of controls: [any XCUIElementSnapshot]) {
+        #if DEBUG
+        // The measure itself first. Words too faint to read must fail it and legible ones pass, on the page and on a
+        // badge's own fill, where the white past its corners or darker words beside them must not carry them.
+        func sample(_ words: UIColor, on fill: UIColor = .white, border: UIColor? = nil, beside: String = "") -> Double {
+            let box = CGRect(x: 0, y: 0, width: beside.isEmpty ? 45 : 90, height: 24)
+            let image = UIGraphicsImageRenderer(bounds: box).image { drawn in
+                UIColor.white.setFill()
+                drawn.fill(box)
+                fill.setFill()
+                UIBezierPath(roundedRect: box, cornerRadius: 12).fill()
+                border?.setStroke()
+                if border != nil { UIBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 11.5).stroke() }
+                let font = UIFont.systemFont(ofSize: 12, weight: .medium)
+                ("New" as NSString).draw(at: CGPoint(x: 9, y: 5), withAttributes: [.font: font, .foregroundColor: words])
+                (beside as NSString).draw(at: CGPoint(x: 45, y: 5), withAttributes: [.font: font, .foregroundColor: UIColor.black])
+            }
+            return ComponentClaimTests.faintestInkContrast(image, in: box)
+        }
+        let tint = UIColor(red: 0xdb / 255, green: 0xea / 255, blue: 0xf8 / 255, alpha: 1)
+        let faint = UIColor(red: 0x12 / 255, green: 0x71 / 255, blue: 0xd0 / 255, alpha: 1)
+        let legible = UIColor(red: 0, green: 0x5a / 255, blue: 0xb4 / 255, alpha: 1)
+        for (what, ratio) in [("on the page", sample(UIColor(white: 0.6, alpha: 1))), ("on a badge", sample(faint, on: tint)),
+                              ("in a border", sample(UIColor(white: 0.6, alpha: 1), border: .black)),
+                              ("beside darker words", sample(faint, on: tint, beside: "Mine"))] {
+            XCTAssertLessThan(ratio, 4.5, "faint words \(what) pass, so this shows nothing")
+        }
+        XCTAssertGreaterThanOrEqual(sample(UIColor(white: 0.3, alpha: 1)), 4.5, "legible words fail, so this shows nothing")
+        XCTAssertGreaterThanOrEqual(sample(legible, on: tint), 4.5, "a legible badge fails, so this shows nothing")
+
+        let window = app.windows.firstMatch.frame
+        guard let picture = OuroFeel(app).picture(), window.width > 0 else {
+            return XCTFail("\(page): the Duo's window gave no picture, so contrast is not checked")
+        }
+        let image = UIImage(cgImage: picture, scale: CGFloat(picture.width) / window.width, orientation: .up)
+        let measured = XCTAttachment(image: image)
+        measured.name = "\(page), the picture its contrast is measured on"
+        measured.lifetime = .keepAlways
+        add(measured)
+        let words = controls.filter { !$0.label.isEmpty && $0.isEnabled && [.button, .staticText].contains($0.elementType) && !$0.frame.isEmpty && window.contains($0.frame) }
+        XCTAssertGreaterThan(words.count, 3, "\(page): too few words to check")
+        for word in words {
+            let contrast = ComponentClaimTests.faintestInkContrast(image, in: word.frame)
+            print("[duo-contrast] \(page): \"\(word.label)\" \((contrast * 10).rounded() / 10):1")
+            XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(page) in a book: \"\(word.label)\" is hard to read at \(contrast):1 (\(word.frame))")
+        }
+        #else
+        XCTFail("\(page): contrast on the Duo is checked only in a Debug build")
+        #endif
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

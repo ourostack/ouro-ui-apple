@@ -72,8 +72,24 @@ public struct IdeasStore: Sendable {
         want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
         report: @escaping @Sendable (_ id: String) async throws -> Void,
         saw: @escaping @Sendable (_ ideas: [IdeasSeen]) async throws -> Void,
+        picture: @escaping @Sendable (_ name: String) async throws -> Data
+    ) {
+        self.init(load: load, send: send, yes: yes, changeWords: changeWords, takeDown: takeDown,
+                  takeAllBack: takeAllBack, want: want, report: report, saw: saw, picture: picture, find: nil)
+    }
+
+    public init(
+        load: @escaping @Sendable () async throws -> IdeasPage,
+        send: @escaping @Sendable (IdeasDraft) async throws -> IdeasMine,
+        yes: @escaping @Sendable (_ id: String) async throws -> IdeasMine,
+        changeWords: @escaping @Sendable (_ id: String, _ words: String) async throws -> IdeasMine,
+        takeDown: @escaping @Sendable (_ id: String) async throws -> Void,
+        takeAllBack: @escaping @Sendable () async throws -> Void,
+        want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
+        report: @escaping @Sendable (_ id: String) async throws -> Void,
+        saw: @escaping @Sendable (_ ideas: [IdeasSeen]) async throws -> Void,
         picture: @escaping @Sendable (_ name: String) async throws -> Data,
-        find: (@Sendable (_ words: String) async throws -> IdeasPage)? = nil
+        find: (@Sendable (_ words: String) async throws -> IdeasPage)?
     ) {
         self.load = load
         self.send = send

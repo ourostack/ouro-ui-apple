@@ -37,6 +37,23 @@ final class ActionPressTests: XCTestCase {
         XCTAssertFalse(result.findings.contains { $0.note }, "the window's own buttons were not found: \(result.text)")
         XCTAssertFalse(result.detections.contains { $0.what.contains("window controls") }, result.text)
     }
+
+    /// macOS draws a window's title over the toolbar and gives it beside the toolbar, not in it (#826). It isn't the app's
+    /// words, and the app's own words under the same toolbar still fail, even when they say the same.
+    func testTheWindowsOwnTitleIsNotTheAppsWords() {
+        for (kind, passes) in [("plain", true), ("covered", false)] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-titledWindow", kind]
+            app.launch()
+            XCTAssertTrue(app.staticTexts["titled.body"].waitForExistence(timeout: 30), "the titled window never opened")
+            XCTAssertTrue(app.windows.firstMatch.staticTexts.matching(NSPredicate(format: "value == 'Kitchen' AND identifier == ''")).firstMatch.exists,
+                          "the window shows no title, so this proves nothing: \(app.debugDescription)")
+            let result = OuroFeel(app).clearOfChrome()
+            XCTAssertEqual(result.passed, passes, "\(kind): \(result.text)")
+            if !passes { XCTAssertTrue(result.detections.contains { $0.what.contains("titled.covered") }, result.text) }
+            app.terminate()
+        }
+    }
     #endif
 
     /// A pointer, the button's shortcut (Command-K) and the accessibility tree's activate press it, one after another.

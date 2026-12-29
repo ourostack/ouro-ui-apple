@@ -910,8 +910,9 @@ hidden, it is a note.
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides
-them, that is a note. From Ouro MD, 2026-10-09: its page scrolled under the buttons and its sidebar button sat on them.
-The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`).
+them, that is a note. The title macOS draws in a window's title bar is the system's too, so it isn't judged; words of the
+app's own under the toolbar are. From Ouro MD, 2026-10-09: its page scrolled under the buttons and its sidebar button sat on them.
+The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`, `testTheWindowsOwnTitleIsNotTheAppsWords`).
 
 Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
 `chromeFloats` instead.

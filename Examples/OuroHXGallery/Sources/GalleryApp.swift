@@ -22,7 +22,7 @@ struct GalleryApp: App {
                 #if os(iOS)
                 if CrowdedBar.isOn { CrowdedBar() } else { screen }
                 #else
-                screen
+                if TitledWindow.kind != nil { TitledWindow() } else { screen }
                 #endif
             }
             // `-reduceMotion 1` draws the gallery as Reduce Motion does, which a UI test can't turn on in Settings.

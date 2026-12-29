@@ -14,7 +14,8 @@ extension OuroFeel {
     /// across that scroll view (one page of an open iPhone Duo), never under the rest.
     ///
     /// On a Mac the system's own part is the window's close, minimize and zoom buttons: nothing of the app's sits under
-    /// them, in its toolbar or out of it, and what scrolls passes under them only behind a toolbar.
+    /// them, in its toolbar or out of it, and what scrolls passes under them only behind a toolbar. The title macOS draws in
+    /// the title bar is the system's too, and isn't judged.
     ///
     /// Name in `ignoring`, by identifier or label, a control meant to float over what scrolls (a reader's glass
     /// buttons), and judge it with ``chromeFloats(_:over:content:toEnd:poses:)`` instead.
@@ -92,6 +93,10 @@ extension OuroFeel {
         if let controls = corner.controls {
             chrome.append(FeelChrome(kind: .status, key: FeelChrome.windowControls, frame: controls))
             chrome += corner.under
+            if let title = Self.windowTitle(root, controls: controls),
+               let index = content.lastIndex(where: { $0.type == "text" && $0.scroll == nil && $0.key == title.key && $0.frame == title.frame }) {
+                content.remove(at: index)
+            }
         } else {
             note = .note("no close, minimize or zoom button was on screen in \(pose)")
         }
@@ -295,6 +300,13 @@ extension OuroFeel {
         }
         walk(root.children.first { $0.elementType == .window && $0.frame == mainWindow(root) } ?? root, inBar: false)
         return (controls, held.filter { item in controls.map { $0.insetBy(dx: 1, dy: 1).intersects(item.frame) } ?? false })
+    }
+
+    /// The title macOS draws in the main window's title bar: the system places it, so it isn't the app's to keep clear.
+    static func windowTitle(_ root: any XCUIElementSnapshot, controls: CGRect) -> (key: String, frame: CGRect)? {
+        guard let window = root.children.first(where: { $0.elementType == .window && $0.frame == mainWindow(root) }) else { return nil }
+        let texts = window.children.filter { $0.elementType == .staticText }
+        return FeelClear.windowTitle(window.title, among: texts.map { (said($0), $0.frame) }, controls: controls).map { (key(texts[$0]), texts[$0].frame) }
     }
     #else
     static let windowControls: Set<String> = []

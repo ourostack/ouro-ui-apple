@@ -511,6 +511,18 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.check(content: scrolled, chrome: [lights, toolbar], window: mac, pose: "current").passed)
         #expect(!FeelClear.check(content: [row("Fixed", y: 0, width: 300, scroll: nil)], chrome: [lights, toolbar], window: mac, pose: "current").passed)
     }
+
+    /// Ouro MD's window as XCUITest gives it (ourostack/ouro-ui-apple#826): the title lies over the toolbar, outside it.
+    @Test func theWindowsOwnTitleIsFound() {
+        let title = CGRect(x: 140, y: 0, width: 754, height: 52)
+        let own = CGRect(x: 140, y: 0, width: 300, height: 20), body = CGRect(x: 140, y: 300, width: 300, height: 20)
+        #expect(FeelClear.windowTitle("Kitchen", among: [("Kitchen", title)], controls: lights.frame) == 0)
+        #expect(FeelClear.windowTitle("Kitchen", among: [("Recipes", title)], controls: lights.frame) == nil)
+        #expect(FeelClear.windowTitle("Kitchen", among: [("Kitchen", body)], controls: lights.frame) == nil)
+        #expect(FeelClear.windowTitle("", among: [("", title)], controls: lights.frame) == nil)
+        // The app's own words under the toolbar are still judged when they say the same.
+        #expect(FeelClear.windowTitle("Kitchen", among: [("Kitchen", own), ("Kitchen", title)], controls: lights.frame) == 1)
+    }
 }
 
 /// A recipe's ingredients in 44 pt rows with no padding, 24 pt apart; the one that wraps fills its row.

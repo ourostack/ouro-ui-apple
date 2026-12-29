@@ -6,9 +6,9 @@ import SwiftUI
 /// ```swift
 /// WindowGroup {
 ///     OuroApp(host) { screen in
-///         ListScreen(screen)
+///         ListScreen(screen: screen)
 ///     } fallback: { page in
-///         ProblemPage(page)
+///         FallbackPage(page: page)
 ///     }
 /// }
 /// ```
@@ -33,20 +33,40 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
     }
 
     public var body: some View {
-        Group {
-            if let reason = host.fallback {
-                fallback(OuroAppFallbackPage(reason: reason, carryOn: host.canCarryOn ? { [host] in host.carryOn() } : nil))
-            } else if let tree = host.tree {
-                screen(OuroAppScreen(tree: tree, focus: host.focus, refusals: host.refusals) { [weak host] in host?.send($0, drawn: tree) })
-            } else {
-                Color.clear
+        page
+            .onChange(of: look, initial: true) { _, now in
+                host.update(textSize: now.textSize, reducedMotion: now.reducedMotion)
             }
+            .onAppear { host.appeared(inBack: scenePhase == .background) }
+            .onOpenURL { host.open($0) }
+    }
+
+    @ViewBuilder private var page: some View {
+        if let reason = host.fallback {
+            fallback(OuroAppFallbackPage(reason: reason, carryOn: carryOn))
+        } else if let tree = host.tree {
+            screen(shown(tree))
+        } else {
+            Color.clear
         }
-        .onChange(of: [textSize / 100, reducedMotion ? 1 : 0], initial: true) { _, now in
-            host.update(textSize: now[0], reducedMotion: now[1] == 1)
+    }
+
+    private struct Look: Equatable {
+        var textSize: Double
+        var reducedMotion: Bool
+    }
+
+    private var look: Look { Look(textSize: textSize / 100, reducedMotion: reducedMotion) }
+
+    private var carryOn: (@MainActor () -> Void)? {
+        guard host.canCarryOn else { return nil }
+        return { [host] in host.carryOn() }
+    }
+
+    private func shown(_ tree: ComposedNode) -> OuroAppScreen {
+        OuroAppScreen(tree: tree, focus: host.focus, refusals: host.refusals) { [weak host] event in
+            host?.send(event, drawn: tree)
         }
-        .onAppear { host.appeared(inBack: scenePhase == .background) }
-        .onOpenURL { host.open($0) }
     }
 }
 

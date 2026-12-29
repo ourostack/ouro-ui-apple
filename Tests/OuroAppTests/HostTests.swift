@@ -249,7 +249,7 @@ final class TestBrain: Sendable {
 }
 
 /// Waits for something that takes a while on a busy machine. It fails by name after a minute.
-func until(_ what: String, _ holds: () throws -> Bool) async throws {
+func until(_ what: String, isolation: isolated (any Actor)? = #isolation, _ holds: () throws -> Bool) async throws {
     let end = ContinuousClock.now + .seconds(60)
     while try !holds() {
         guard ContinuousClock.now < end else { throw TimedOut(what: what) }

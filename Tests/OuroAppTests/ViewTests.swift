@@ -16,7 +16,7 @@ import Testing
             default: OuroAppReply()
             }
         }
-        weak let gone = host
+        let kept = WeakHost(host: host)
         var window: TestWindow? = TestWindow(OuroApp(try #require(host)) { TestScreen(screen: $0, alive: alive) } fallback: { _ in EmptyView() })
 
         for next in 1...200 {
@@ -34,7 +34,7 @@ import Testing
         window = nil
         host = nil
         try await until("the last screen to go") { alive.now.withLock { $0 } == 0 }
-        try await until("the host to go") { gone == nil }
+        try await until("the host to go") { kept.host == nil }
     }
 
     /// Each has another id, so SwiftUI makes a new view for it.
@@ -42,6 +42,8 @@ import Testing
         ComposedNode(id: "screen-\(number)", component: "Text", props: [:])
     }
 }
+
+private struct WeakHost { weak var host: OuroAppHost? }
 
 /// Counts the screens in memory, and how many were ever drawn.
 private final class Alive: Sendable {

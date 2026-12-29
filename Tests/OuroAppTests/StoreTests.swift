@@ -194,6 +194,12 @@ private final class EchoServer: URLProtocol {
         }
     }
 
+    /// `kill` can return before the signal has landed, and a process that carried on would end in good order.
+    private static func end() async throws {
+        kill(getpid(), SIGKILL)
+        try await Task.sleep(for: .seconds(60))
+    }
+
     @Test(arguments: [false, true]) func aCrashLosesNeitherAPushNorTheLinkThatOpenedTheApp(link: Bool) async throws {
         let store = Self.store("crash", of: getpid())
         defer { try? FileManager.default.removeItem(at: store.folder) }
@@ -202,7 +208,7 @@ private final class EchoServer: URLProtocol {
                 let host = TestHost(TestPlace(ProcessTests.store("crash", of: getppid())), hang: DispatchSemaphore(value: 0))
                 host.open(link: "app://note")
                 try await until("the start") { !host.messages.isEmpty }
-                kill(getpid(), SIGKILL)
+                try await ProcessTests.end()
             }
         } else {
             await #expect(processExitsWith: .signal(SIGKILL)) {
@@ -210,7 +216,7 @@ private final class EchoServer: URLProtocol {
                 let host = TestHost(TestPlace(ProcessTests.store("crash", of: getppid())), hangAtPush: DispatchSemaphore(value: 0))
                 host.open()
                 host.engine.push(["from": "Sam"])
-                kill(getpid(), SIGKILL)
+                try await ProcessTests.end()
             }
         }
         let host = TestHost(TestPlace(store))

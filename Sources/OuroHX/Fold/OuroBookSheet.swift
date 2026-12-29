@@ -110,12 +110,20 @@ import os
     }
 
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. Holds this one
-    /// back until `last` has gone, if it is still on its way up or down. One that is at rest needs no wait: iOS takes it
-    /// away with its layout, then shows this one.
+    /// back until `last` has gone, if it is still on its way up or down, or if its layout stays after this update, as one
+    /// that fades out does. One at rest whose layout goes at once needs no wait: iOS takes it away with its layout, then
+    /// shows this one.
     func opens(after last: OuroBookSheetItem?) {
         self.last = last
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
-        if let last { Task { @MainActor in if last.isPresented() || !isPresented() { inherit() } else { self.last = nil } } }
+        if let last {
+            Task { @MainActor in
+                if last.isPresented() || !isPresented() { inherit() } else { self.last = nil }
+                #if os(iOS)
+                if !last.gone, last.up { last.holdNextBack() }
+                #endif
+            }
+        }
         isOpen = true
         inherited = false
         replaced = false
@@ -134,9 +142,9 @@ import os
     }
 
     #if os(iOS)
-    /// Called as this layout's system sheet starts to rise. If iOS was asked for it before the layout was swapped, and it
-    /// rises only now, the new layout's sheet has already been asked for and refused: hold that back too, so that it is
-    /// asked for again once this one has gone.
+    /// Called when this layout's system sheet is up after another layout has asked for its own: it rises only now, though
+    /// iOS was asked for it before the layout was swapped, or its layout is slow to go. iOS has refused the new layout's
+    /// sheet: hold that back, so that it is asked for again once this one has gone.
     fileprivate func holdNextBack() {
         guard replaced, var now = next else { return }
         while let later = now.next { now = later }

@@ -105,7 +105,7 @@ final class KeptPlaceTests: XCTestCase {
         for kind in ["ours", "own"] {
             // `late`: the new layout opens it that long after it appears. `again`: a third layout, that long after.
             let moments: [(swap: String, late: String?, again: String?)] = [
-                ("0", nil, nil), ("0.05", nil, nil), ("0.1", nil, nil), ("0.3", nil, nil), ("0.8", nil, nil),
+                ("0", nil, nil), ("0.05", nil, nil), ("0.1", nil, nil), ("0.3", nil, nil), ("0.8", nil, nil), ("2", nil, nil),
                 ("0", "0", nil), ("0.2", "0.3", nil), ("0.2", "0.8", nil), ("2", "0", nil), ("2", "0.2", nil),
                 ("0", nil, "0.03"), ("0.2", nil, "0.1"),
             ]
@@ -146,18 +146,24 @@ final class KeptPlaceTests: XCTestCase {
         }
     }
 
-    /// The sheet is at rest, and stays, as the old layout fades out behind it (#741).
+    /// The old layout takes a second to fade out, its sheet at rest or still rising, and iOS refuses the new layout's until
+    /// it has gone (#741).
     func testASheetStaysOpenWhileTheOldLayoutFades() {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
-            let app = handover(kind, swapAfter: "2", ["-swapAnimated", "1"])
-            sleep(6)
-            let inside = app.staticTexts.matching(identifier: "handover.inside")
-            guard inside.firstMatch.waitForExistence(timeout: 5) else { XCTFail("\(kind): no sheet"); continue }
-            XCTAssertEqual(inside.count, 1, kind)
-            app.buttons["Close"].firstMatch.tap()
-            closedOnce(app, kind)
-            XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(kind): the layout was never swapped")
+            // `late`: the new layout opens it that long after it appears. `again`: the first layout is back, that long after.
+            for (swap, late, again) in [("2", nil, nil), ("0.2", nil, nil), ("2", "0.5", nil), ("2", nil, "0.5")] as [(String, String?, String?)] {
+                let app = handover(kind, swapAfter: swap, ["-swapAnimated", "1"] + (late.map { ["-handoverLate", $0] } ?? []) + (again.map { ["-swapAgain", $0] } ?? []))
+                sleep(6)
+                let at = "\(kind), swapped at \(swap) s, opened late: \(late ?? "no"), swapped again: \(again ?? "no")"
+                let inside = app.staticTexts.matching(identifier: "handover.inside")
+                guard inside.firstMatch.waitForExistence(timeout: 5) else { XCTFail("\(at): no sheet"); continue }
+                XCTAssertEqual(inside.count, 1, at)
+                app.buttons["Close"].firstMatch.tap()
+                XCTAssertTrue(inside.firstMatch.waitForNonExistence(timeout: 10), "\(at): Close should close it")
+                closedOnce(app, at)
+                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, again == nil ? "1" : "2", "\(at): the layout was not swapped that often")
+            }
         }
     }
 

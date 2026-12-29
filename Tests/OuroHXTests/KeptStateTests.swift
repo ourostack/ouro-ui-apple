@@ -233,7 +233,7 @@ import Testing
 
     /// The first row stays on screen through a change of layout, and the second's sheet opens over it: one loaded a moment
     /// after the change, or one that came with it and opens long after (#791).
-    @Test(arguments: [(2, 2), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Int, arrived: Int) async {
+    @Test(arguments: [(2, 2), (3, 0), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Int, arrived: Int) async {
         let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
         first.arrives(in: kept.places, at: now - .seconds(20))
         first.opens(after: kept.hold("row", first))
@@ -285,15 +285,23 @@ import Testing
         #expect(host.items.map(\.id) == [old.id, row.id] && row.place != copy)
     }
 
-    /// A fade that turns back half way: the old layout never left, so its view isn't told, and has its sheet again (#741).
-    @Test func aLayoutThatComesBackReportsItsSheet() async {
-        let (kept, old, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+    /// A fade that turns back half way, from the next layout or from a third with the second gone: the old layout never left,
+    /// so its view isn't told, and has its sheet again (#741).
+    @Test(arguments: [false, true]) func aLayoutThatComesBackReportsItsSheet(throughAnother: Bool) async {
+        let (kept, old, between, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
         old.arrives(in: kept.places)
         old.opens(after: kept.hold("sheet", old))
+        if throughAnother {
+            kept.places.swap()
+            between.arrives(in: kept.places)
+            between.opens(after: kept.hold("sheet", between))
+            await nextTurn()
+        }
         kept.places.swap()
         new.arrives(in: kept.places)
         new.opens(after: kept.hold("sheet", new))
         await nextTurn()
+        #expect(!between.ownerWent(open: true) && between.handsBack() == nil)
         #expect(!new.ownerWent(open: true))
         #expect(new.handsBack() === old)
         _ = kept.hold("sheet", old)

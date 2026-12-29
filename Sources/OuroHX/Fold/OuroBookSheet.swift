@@ -103,7 +103,7 @@ import os
     /// Whether this is `last` in another layout, and not the sheet of a row beside it. A row can stay on screen through a
     /// change of layout: one still there well after the change isn't on its way out, and one loaded since is new (#791).
     private func follows(_ last: OuroBookSheetItem) -> Bool {
-        last.gone || (last.layout != layout && cameWithLayout && places?.swapped(within: OuroKeptPlaces.moment) == true)
+        last.gone || (last.layout != layout && cameWithLayout && places?.swapped(within: .seconds(2)) == true)
     }
 
     /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,
@@ -172,19 +172,21 @@ import os
         return takeDismissal()
     }
 
-    /// This one's view has gone with its sheet open while the one before is still on screen, as when a fade turns back half
-    /// way: that sheet has it again, with the report this one took. SwiftUI doesn't tell its view, which never left. Returns
-    /// it, for the caller to hold (#741).
+    /// This one's view has gone with its sheet open while one before is still on screen, as when a fade turns back half
+    /// way, or goes on to a third layout and back to the first: that sheet has it again, with the report this one took.
+    /// SwiftUI doesn't tell its view, which never left. Returns it, for the caller to hold (#741).
     func handsBack() -> OuroBookSheetItem? {
-        guard gone, !replaced, let before, !before.gone, before.next === self, before.isPresented() else { return nil }
+        var back = before
+        while let earlier = back, earlier.gone { back = earlier.before }
+        guard gone, !replaced, let back, back.newest === self, back.isPresented() else { return nil }
         last = nil
-        before.continues = true
+        back.continues = true
         if inherited {
-            before.owesDismissal = takeDismissal()
-            before.isOpen = true
+            back.owesDismissal = takeDismissal()
+            back.isOpen = true
             inherited = false
         }
-        return before
+        return back
     }
 
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. While that one is up
@@ -193,7 +195,7 @@ import os
     func opens(after last: OuroBookSheetItem?) {
         self.last = last
         before = last
-        continues = last.map { $0.gone || follows($0) && places?.swapped(within: .seconds(2)) == true } ?? false
+        continues = last.map { follows($0) } ?? false
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
         if let last {
             Task { @MainActor in

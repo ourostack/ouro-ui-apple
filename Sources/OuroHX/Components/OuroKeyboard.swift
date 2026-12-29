@@ -215,9 +215,17 @@ struct OuroStopView: NSViewRepresentable {
             if isRow, let chosen = Self.find(in: content, where: { whole.insetBy(dx: -3, dy: -3).contains(Self.frame(of: $0)) && Self.isSelected($0) }) { return chosen }
             let shown = visibleRect.isEmpty ? bounds : visibleRect, frame = window.convertToScreen(convert(shown, to: nil))
             let hit = content.accessibilityHitTest(NSPoint(x: frame.midX, y: frame.midY))
-            // A control in this one, or something over it, can lie at its middle.
-            if let object = hit as? NSObject, Self.frame(of: object).isAbout(whole) { return hit }
-            return Self.find(in: content, where: { Self.isControl($0) && Self.frame(of: $0).isAbout(whole) }) ?? hit
+            // A control in this one, its words, or something over it can lie at its middle, so the control that fills
+            // the stop best is the one it stands for.
+            if let object = hit as? NSObject, Self.isControl(object), Self.frame(of: object).isAbout(whole) { return hit }
+            var best: (control: NSObject, share: CGFloat)?
+            _ = Self.find(in: content) { object in
+                guard Self.isControl(object) else { return false }
+                let share = Self.frame(of: object).share(with: whole)
+                if share > (best?.share ?? 0.5) { best = (object, share) }
+                return false
+            }
+            return best?.control ?? hit
         }
 
         private static func find(in object: NSObject, depth: Int = 0, where matches: (NSObject) -> Bool) -> NSObject? {
@@ -232,7 +240,7 @@ struct OuroStopView: NSViewRepresentable {
         private static func isControl(_ object: NSObject) -> Bool {
             let selector = NSSelectorFromString("accessibilityRole")
             guard object.responds(to: selector), let role = object.perform(selector)?.takeUnretainedValue() as? String else { return false }
-            return ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox"].contains(role)
+            return ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch", "AXRadioButton"].contains(role)
         }
 
         private static func isSelected(_ object: NSObject) -> Bool {
@@ -251,6 +259,14 @@ struct OuroStopView: NSViewRepresentable {
 }
 
 extension CGRect {
+    /// How much of the two together is in both: 1 for the same rectangle, 0 for two apart.
+    fileprivate func share(with other: CGRect) -> CGFloat {
+        let both = intersection(other)
+        guard !both.isNull, !both.isEmpty else { return 0 }
+        let common = both.width * both.height
+        return common / (width * height + other.width * other.height - common)
+    }
+
     fileprivate func isAbout(_ other: CGRect) -> Bool {
         abs(minX - other.minX) < 3 && abs(minY - other.minY) < 3 && abs(maxX - other.maxX) < 3 && abs(maxY - other.maxY) < 3
     }

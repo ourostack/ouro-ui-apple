@@ -186,12 +186,15 @@ extension ReplayKitTests {
     /// How many pixels are the ring's colour.
     private func ringed(_ stage: ReplayWindow) throws -> Int {
         let picture = try picture(stage)
-        let ring = OuroCheckboxPalette(style: OuroHXStyle(theme: .pearl, scheme: .light, contrast: .standard)).ring
+        let ring = OuroCheckboxPalette(style: OuroHXStyle(theme: OuroTokens.pearl, scheme: .light, contrast: .standard)).ring
         var count = 0
         for y in 0..<picture.pixelsHigh {
             for x in 0..<picture.pixelsWide {
                 guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                if abs(Float(color.redComponent) - ring.red) + abs(Float(color.greenComponent) - ring.green) + abs(Float(color.blueComponent) - ring.blue) < 0.06 { count += 1 }
+                let red: Float = abs(Float(color.redComponent) - ring.red)
+                let green: Float = abs(Float(color.greenComponent) - ring.green)
+                let blue: Float = abs(Float(color.blueComponent) - ring.blue)
+                if red + green + blue < 0.06 { count += 1 }
             }
         }
         return count

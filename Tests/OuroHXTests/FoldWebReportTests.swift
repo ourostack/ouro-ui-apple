@@ -30,7 +30,7 @@ import WebKit
         #expect(OuroFoldWebReport(hinge: .partiallyOpen(angleDegrees: .nan), regions: []).script == nil)
     }
 
-    @Test(.timeLimit(.minutes(10))) func eachPageTheWebViewOpensIsToldTheLatestFold() async throws {
+    @Test func eachPageTheWebViewOpensIsToldTheLatestFold() async throws {
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         OuroFoldWebReporter.shared.report(hinge: .fullyOpen, regions: [fold], to: webView)
         #expect(try await kind(in: webView, page: "one") == "fullyOpen")
@@ -39,7 +39,7 @@ import WebKit
         #expect(try await kind(in: webView, page: "two") == "closed")
     }
 
-    @Test(.timeLimit(.minutes(10))) func webViewsThatShareAConfigurationEachHearTheirOwnFold() async throws {
+    @Test func webViewsThatShareAConfigurationEachHearTheirOwnFold() async throws {
         let configuration = WKWebViewConfiguration()
         let left = WKWebView(frame: .zero, configuration: configuration)
         let right = WKWebView(frame: .zero, configuration: configuration)
@@ -49,7 +49,7 @@ import WebKit
         #expect(try await kind(in: right, page: "right") == "fullyOpen")
     }
 
-    @Test(.timeLimit(.minutes(10))) func aPageThePersonGoesBackToIsToldTheLatestFold() async throws {
+    @Test func aPageThePersonGoesBackToIsToldTheLatestFold() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "fold-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -67,7 +67,7 @@ import WebKit
         try await waitUntil("window.ouroFoldInput?.hinge.kind === 'closed'", in: webView, page: "one")
     }
 
-    @Test(.timeLimit(.minutes(10))) func zoomingThePageMovesItsFold() async throws {
+    @Test func zoomingThePageMovesItsFold() async throws {
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         OuroFoldWebReporter.shared.report(hinge: .fullyOpen, regions: [fold], to: webView)
         webView.loadHTMLString(html("zoom"), baseURL: nil)
@@ -76,7 +76,7 @@ import WebKit
         try await waitUntil("window.ouroFoldInput?.regions[0].frame.x === 195", in: webView, page: "zoom")
     }
 
-    @Test(.timeLimit(.minutes(10))) func aPageHearsEachFoldOnce() async throws {
+    @Test func aPageHearsEachFoldOnce() async throws {
         let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         webView.loadHTMLString(html("once"), baseURL: nil)
         try await waitUntil("document.readyState === 'complete'", in: webView, page: "once")
@@ -90,24 +90,36 @@ import WebKit
         try await waitUntil("heard.join() === 'fullyOpen,closed'", in: webView, page: "once")
     }
 
-    @Test(.timeLimit(.minutes(10))) func aPageThatIsNotToldFailsTheWait() async throws {
-        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
-        webView.loadHTMLString(html("untold"), baseURL: nil)
-        try await waitUntil("document.readyState === 'complete'", in: webView, page: "untold")
-        await #expect(throws: NeverHeld.self) {
-            try await waitUntil("!!window.ouroFoldInput", in: webView, page: "untold", looks: 10)
+    @Test func aPageThatIsNotToldFailsTheWait() async throws {
+        let webView = try await loaded("untold")
+        let failure = await #expect(throws: NeverHeld.self) {
+            try await waitUntil("!!window.ouroFoldInput", in: webView, page: "untold", turns: 100)
         }
+        #expect((failure?.saidNo ?? 0) > 0, "the page itself said it had no fold")
     }
 
-    @Test(.timeLimit(.minutes(10))) func aHeldMainActorCostsAWaitOneLook() async throws {
-        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
-        webView.loadHTMLString(html("held"), baseURL: nil)
-        try await waitUntil("document.readyState === 'complete'", in: webView, page: "held")
+    @Test func aPageThatNeverAnswersFailsTheWait() async throws {
+        let webView = try await loaded("silent")
+        let failure = await #expect(throws: NeverHeld.self) {
+            try await waitUntil("await (window.never = new Promise(() => {}))", in: webView, page: "silent", turns: 10)
+        }
+        #expect(failure?.saidNo == 0)
+    }
+
+    /// The wait has 2 seconds of turns, and other work holds the main actor for 3.
+    @Test func aHeldMainActorDoesNotUseUpTheWait() async throws {
+        let webView = try await loaded("held")
         _ = try await webView.callAsyncJavaScript("window.looks = 0", in: nil, contentWorld: .page)
-        // Longer than the whole wait would be by the clock: 20 looks, 20 ms apart.
-        let hold = Task { usleep(1_000_000) }
-        try await waitUntil("++window.looks >= 15", in: webView, page: "held", looks: 20)
+        let hold = Task { usleep(3_000_000) }
+        try await waitUntil("++window.looks >= 3", in: webView, page: "held", turns: 100)
         await hold.value
+    }
+
+    private func loaded(_ page: String) async throws -> WKWebView {
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        webView.loadHTMLString(html(page), baseURL: nil)
+        try await waitUntil("document.readyState === 'complete'", in: webView, page: page)
+        return webView
     }
 
     /// Opens a page and answers the hinge it was told, once it has been told.
@@ -119,22 +131,42 @@ import WebKit
 
     private func html(_ page: String) -> String { "<!doctype html><title>\(page)</title><p>\(page)</p>" }
 
-    /// Waits until `page` is showing and `condition` holds in it. The wait is counted in looks the page answered, not by
-    /// the clock: `ComponentSnapshotTests` draws on the main actor for most of a minute, and the page can't load until it
-    /// gets a turn (#768). A held main actor costs one look however long it takes, as in `ReinsJourney`. The tests' time
-    /// limit is only for a page that never answers.
-    private func waitUntil(_ condition: String, in webView: WKWebView, page: String, looks: Int = 1500) async throws {
-        for _ in 0..<looks {
-            let answer = try? await webView.callAsyncJavaScript("return document.title === page && (\(condition))",
-                                                                arguments: ["page": page], in: nil, contentWorld: .page)
-            if answer as? Bool == true { return }
+    /// Waits until `page` is showing and `condition` holds in it. The wait is counted in turns on the main actor, 20 ms
+    /// apart, not by the clock: `ComponentSnapshotTests` draws on the main actor for most of a minute, and WebKit can't
+    /// load the page here until that lets go (#768). A held main actor costs one turn however long it takes. A page that
+    /// never answers uses up the turns too, so every wait ends.
+    private func waitUntil(_ condition: String, in webView: WKWebView, page: String, turns: Int = 3000) async throws {
+        var look: Look?, saidNo = 0
+        for _ in 0..<turns {
+            if let answer = look?.answer {
+                if answer == .yes { return }
+                if answer == .no { saidNo += 1 }
+                look = nil
+            }
+            if look == nil {
+                let asked = Look()
+                look = asked
+                webView.callAsyncJavaScript("return document.title === page && (\(condition))", arguments: ["page": page],
+                                            in: nil, in: .page) { result in
+                    asked.answer = switch result {
+                    case let .success(value): value as? Bool == true ? .yes : .no
+                    case .failure: .failed
+                    }
+                }
+            }
             try await Task.sleep(for: .milliseconds(20))
         }
-        throw NeverHeld(page: page, condition: condition, looks: looks)
+        throw NeverHeld(page: page, condition: condition, turns: turns, saidNo: saidNo)
+    }
+
+    @MainActor private final class Look {
+        /// `failed` is an answer WebKit gave for the page, such as while it is being replaced.
+        enum Answer { case yes, no, failed }
+        var answer: Answer?
     }
 
     private struct NeverHeld: Error, CustomStringConvertible {
-        let page: String, condition: String, looks: Int
-        var description: String { "Page \(page) never met \(condition), in \(looks) looks." }
+        let page: String, condition: String, turns: Int, saidNo: Int
+        var description: String { "Page \(page) never met \(condition) in \(turns) turns; it answered no \(saidNo) times." }
     }
 }

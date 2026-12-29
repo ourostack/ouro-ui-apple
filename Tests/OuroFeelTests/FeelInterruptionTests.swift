@@ -63,6 +63,27 @@ struct FeelInterruptionTests {
             .keepsMoving("card").detections.isEmpty)
     }
 
+    /// Read off CI's iOS 26.5: a drawer all but shut, read for one frame at a place it had passed. The same run's screen
+    /// recording shows it shutting without that frame.
+    @Test func aPlaceItPassedReadOnceAsItSettlesIsNotAJump() {
+        let out = [10, 10, 10, 10, 14.35, 24.19, 37.6, 53.12, 66.75, 75.8, 78.97, 79.46, 78.23, 74.92, 71.19, 67.85, 62.55, 58.07, 53.68,
+                   50.29, 45.49, 41.79, 39.03, 35.84, 32.39, 29.81, 27.94, 25.81, 23.56, 21.92, 20.73, 18.01, 17.01, 16.29, 15.34, 14.65,
+                   14.17, 13.63, 13.07, 12.67, 12.39, 12.07, 11.75, 11.52, 11.36, 11.14, 10.99, 10.86, 10.77, 10.65, 10.56, 10.48, 10.43,
+                   10.36, 10.31, 10.28, 10.24]
+        func judged(_ end: [Double]) -> FeelResult { film(out + end, interruptedAt: 6).keepsMoving("card") }
+        for old in [19.16, 20.39] {
+            let result = judged([old, 10.2, 10.18, 10, 10, 10])
+            #expect(result.passed, "\(result.text)")
+        }
+        // Staying there, doing it twice, or going where it had never been is a jump.
+        #expect(!judged([19.16, 19.16, 10.2, 10.18, 10, 10]).detections.isEmpty)
+        #expect(!judged([19.16, 10.2, 19.16, 10.18, 10, 10]).detections.isEmpty)
+        #expect(!judged([90, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
+        #expect(!judged([0, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
+        // So is one it makes on its way, before it is all but there.
+        #expect(!film(Array(out.prefix(36)) + [30] + out[36...], interruptedAt: 6).keepsMoving("card").detections.isEmpty)
+    }
+
     /// The first movement's completion puts it in place once the second has arrived.
     @Test func aLateJumpIsCaught() {
         let back = ease(from: 83, to: 40, frames: 20)

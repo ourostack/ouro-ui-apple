@@ -253,6 +253,14 @@ private func verdicts(_ results: [AXXray.CheckResult], _ claim: String) -> [Stri
         #expect(results.first { $0.claim == "intent.error-names-fix" }?.note.contains("disposable") == true)
     }
 
+    @Test(arguments: [(knownAfter: 0, registered: true), (180, true), (185, false)])
+    func theWaitForRegistrationEndsAfterItsLastAsk(knownAfter: Int, registered: Bool) async {
+        var waited = 0
+        let known = await AXXray.waitForRegistration(upTo: 180, pause: { waited += $0 }, isRegistered: { waited >= knownAfter })
+        #expect(known == registered)
+        #expect(waited == min(knownAfter, 180))
+    }
+
     @Test func aProbeResultSurvivesATestLog() throws {
         let p = probe([.init(subject: "NoteEntity", probe: "all", count: 3)])
         let log = "Test Suite started\n\(try p.logLines())\nTest Suite passed\n"

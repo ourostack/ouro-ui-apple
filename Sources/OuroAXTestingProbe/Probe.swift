@@ -32,27 +32,33 @@ public enum XrayProbe {
         return localized.isEmpty ? String(describing: error) : localized
     }
 
-    /// Waits until App Intents knows the app. The system registers an app some time after its install, and until then
+    /// Whether App Intents knows the app. The system registers an app some time after its install, and until then
     /// every query throws "<bundle id> is not present" (`unknownApplication`), which says nothing about the app.
-    static func waitUntilRegistered(_ probe: () async throws -> Void) async {
-        var waited = 0
-        while waited < registrationPatience {
-            do { return try await probe() } catch {
-                guard describe(error).contains("is not present") || "\(error)".contains("unknownApplication") else { return }
-            }
-            print("ouro-ax: App Intents doesn't know the app yet, after \(waited) s")
-            try? await Task.sleep(for: .seconds(5))
-            waited += 5
+    static func isRegistered(_ query: () async throws -> Void) async -> Bool {
+        do {
+            try await query()
+            return true
+        } catch {
+            return !(describe(error).contains("is not present") || "\(error)".contains("unknownApplication"))
         }
     }
 
     /// Runs the plan. Every entity probe is a read. Refusal runs happen only when `refusalsAllowed`, and give each
     /// intent entity references made up so nothing can match them.
+    ///
+    /// When App Intents never registers the app, it asks the app nothing, prints a line that starts with
+    /// `OURO-AX-PROBE-UNREGISTERED` and returns a result with no steps: every answer would be about the device (#823).
     public static func run(_ plan: AXXray.ProbePlan, ranOn: String, refusalsAllowed: Bool) async -> AXXray.ProbeResult {
         let defs = IntentDefinitions(bundleIdentifier: plan.bundleIdentifier)
         var steps: [AXXray.ProbeResult.Step] = []
         if let first = plan.entities.first {
-            await waitUntilRegistered { _ = try await defs.entities[first.typeName].suggestedEntities() }
+            let registered = await AXXray.waitForRegistration(upTo: registrationPatience) {
+                await isRegistered { _ = try await defs.entities[first.typeName].suggestedEntities() }
+            }
+            guard registered else {
+                print("\(AXXray.unregisteredMarker) App Intents on this device never registered \(plan.bundleIdentifier) in \(registrationPatience) s, so the probe asked the app nothing")
+                return .init(bundleIdentifier: plan.bundleIdentifier, ranOn: ranOn, refusalsAllowed: refusalsAllowed, steps: [])
+            }
         }
         for e in plan.entities {
             let def = defs.entities[e.typeName]

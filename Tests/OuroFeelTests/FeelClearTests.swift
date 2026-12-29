@@ -215,9 +215,10 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let paper: [UInt8] = [252, 250, 245], ink: [UInt8] = [38, 34, 28]
         let close = CGRect(x: 118, y: 134, width: 12, height: 12), saved = CGRect(x: 28, y: 132, width: 81, height: 16)
         let solid = CGRect(x: 0, y: 124, width: 402, height: 32)
-        func shown(_ item: CGRect, by control: CGRect = close, lines: [CGRect], through: Bool, hiding: CGRect? = nil, row: [CGRect] = [saved]) -> [CGRect] {
+        func shown(_ item: CGRect, by control: CGRect = close, lines: [CGRect], through: Bool, hiding: CGRect? = nil, row: [CGRect] = [saved],
+                   drawn: [CGRect]? = nil) -> [CGRect] {
             FeelClear.shown(of: item, behind: control, lines: lines, row: row, others: [], window: phone) { point in
-                let letters = lines.contains {
+                let letters = (drawn ?? lines).contains {
                     CGRect(x: $0.minX, y: $0.minY + 6, width: $0.width, height: $0.height - 10).contains(point) && Int(point.x) % 6 < 3
                 }
                 return letters && (through || !(hiding ?? solid).contains(point)) ? ink : paper
@@ -244,8 +245,8 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         for (y, page) in [(144.0, CGRect(x: 0, y: 0, width: 402, height: 153)), (120, CGRect(x: 0, y: 129, width: 402, height: 700))] {
             let words = FeelElement(key: "line", type: "text", frame: CGRect(x: 42, y: y, width: 118, height: 18), scroll: page)
             let lines = FeelClear.linesOnScreen([words], window: phone), item = words.frame.intersection(page)
-            #expect(shown(item, lines: lines, through: true) == [item], "a line at \(y) cut off by the page's edge")
-            #expect(!shown(item, lines: lines, through: false).contains { FeelClear.covers(close, $0) })
+            #expect(shown(item, lines: lines, through: true, drawn: [words.frame]) == [item], "a line at \(y) cut off by the page's edge")
+            #expect(!shown(item, lines: lines, through: false, drawn: [words.frame]).contains { FeelClear.covers(close, $0) })
         }
         // A line that shows just past the row's edge is no proof, though the row may be solid.
         #expect(shown(next, lines: [next], through: false, hiding: CGRect(x: 0, y: 130, width: 402, height: 18)) == [next])

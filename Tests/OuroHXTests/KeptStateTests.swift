@@ -233,7 +233,7 @@ import Testing
 
     /// The first row stays on screen through a change of layout, and the second's sheet opens over it: one loaded a moment
     /// after the change, or one that came with it and opens long after (#791).
-    @Test(arguments: [(2, 2), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Int, arrived: Int) async {
+    @Test(arguments: [(2, 2), (3, 0), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Int, arrived: Int) async {
         let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
         first.arrives(in: kept.places, at: now - .seconds(20))
         first.opens(after: kept.hold("row", first))

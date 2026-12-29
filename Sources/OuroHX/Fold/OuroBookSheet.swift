@@ -97,7 +97,7 @@ import os
     /// Whether this is `last` in another layout, and not the sheet of a row beside it. A row can stay on screen through a
     /// change of layout: one still there well after the change isn't on its way out, and one loaded since is new (#791).
     private func follows(_ last: OuroBookSheetItem) -> Bool {
-        last.gone || (last.layout != layout && cameWithLayout && places?.swapped(within: OuroKeptPlaces.moment) == true)
+        last.gone || (last.layout != layout && cameWithLayout && places?.swapped(within: .seconds(2)) == true)
     }
 
     /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,

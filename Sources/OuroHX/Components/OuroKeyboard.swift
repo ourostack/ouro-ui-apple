@@ -179,7 +179,7 @@ struct OuroStopView: NSViewRepresentable {
         private func tell(_ focused: Bool) {
             DispatchQueue.main.async { [self] in
                 onFocus?(focused)
-                guard focused, NSWorkspace.shared.isVoiceOverEnabled, window?.firstResponder === self, let control = accessibilityFocusedUIElement else { return }
+                guard focused, NSWorkspace.shared.isVoiceOverEnabled, window?.firstResponder === self, let control else { return }
                 NSAccessibility.post(element: control, notification: .focusedUIElementChanged)
             }
         }
@@ -202,8 +202,14 @@ struct OuroStopView: NSViewRepresentable {
             if onKey?(key) != true { super.keyDown(with: event) }
         }
 
-        /// The control in front, so VoiceOver follows the keyboard to it.
+        /// The control in front, so VoiceOver follows the keyboard to it. AppKit asks on the main thread, but doesn't declare it.
         override var accessibilityFocusedUIElement: Any? {
+            nonisolated(unsafe) var found: Any?
+            MainActor.assumeIsolated { found = control }
+            return found
+        }
+
+        private var control: Any? {
             guard let window, let content = window.contentView else { return nil }
             let whole = window.convertToScreen(convert(bounds, to: nil))
             if isRow, let chosen = Self.find(in: content, where: { whole.insetBy(dx: -3, dy: -3).contains(Self.frame(of: $0)) && Self.isSelected($0) }) { return chosen }

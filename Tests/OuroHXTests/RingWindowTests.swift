@@ -352,7 +352,8 @@ import Testing
         let stage = try await Stage { $0.value = "Gone" }
         defer { stage.window.close() }
         func slider() throws -> ReplayWindow.Node {
-            try #require(ReplayWindow.Node(object: try #require(stage.window.contentView)).all().first { $0.role == "AXSlider" })
+            let page = ReplayWindow.Node(object: try #require(stage.window.contentView))
+            return try #require(page.all().first { $0.role == "AXSlider" })
         }
         func value() throws -> Double? { (try slider().answer("accessibilityValue") as? NSNumber)?.doubleValue }
         #expect(try value() == -1)

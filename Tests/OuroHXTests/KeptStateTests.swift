@@ -265,11 +265,23 @@ import Testing
         #expect(host.items.map(\.id) == [new.id])
         host.hide(old)
         #expect(host.holds(new))
-        // The old layout comes back before it has gone.
-        kept.places.swap()
-        await opens(old)
+        // Content that started in the old layout closes the sheet the way that layout gave it.
+        var closed = 0
+        new.close = { closed += 1 }
+        old.closesNext()
+        #expect(closed == 1)
+        // The old layout comes back before it has gone, and nothing tells its view.
+        _ = new.ownerWent(open: true)
+        #expect(new.handsBack() === old)
+        _ = kept.hold("sheet", old)
+        host.show(old)
+        host.hide(new)
         #expect(host.items.map(\.id) == [old.id] && old.place == copy)
-        await opens(row)
+        // A row that came with a change of layout, its sheet opened by a press three seconds later.
+        kept.places.swap(at: ContinuousClock.Instant.responsive - .seconds(3))
+        row.arrives(in: kept.places, at: ContinuousClock.Instant.responsive - .seconds(3))
+        row.opens(after: kept.hold("sheet", row))
+        host.show(row)
         #expect(host.items.map(\.id) == [old.id, row.id] && row.place != copy)
     }
 

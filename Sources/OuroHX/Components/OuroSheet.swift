@@ -358,9 +358,12 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                 placeBookSheet()
             }
             .onDisappear {
-                bookSheets?.hide(bookSheet)
                 if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
-                if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
+                if isPresented, let back = bookSheet.handsBack() {
+                    _ = kept?.hold(scope, back)
+                    if back.onPage { bookSheets?.show(back) }
+                }
+                bookSheets?.hide(bookSheet)
             }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in

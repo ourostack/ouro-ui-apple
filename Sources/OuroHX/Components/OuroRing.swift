@@ -115,8 +115,6 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var touch: CGPoint?
     /// The ring changed under a touch, which does nothing more until it lifts.
     @State private var spent = false
-    /// What to add to a touch's time to get the ring's. SwiftUI's touches carry times that are years from the clock's (#772).
-    @State private var behind = 0.0
     /// The last move that ran its course.
     @State private var ended: OuroRingTurn.Move?
     @State private var across = OuroRingMetrics.diameter
@@ -160,6 +158,8 @@ public struct OuroRing<Value: Hashable>: View {
                     .transaction { $0.animation = nil }
             }
             .frame(maxWidth: OuroRingMetrics.diameter)
+            // When a page moves the ring with an animation, the circle goes with its name.
+            .geometryGroup()
         }
         .frame(maxWidth: .infinity)
         .opacity(isEnabled ? 1 : 0.5)
@@ -179,12 +179,12 @@ public struct OuroRing<Value: Hashable>: View {
         }
         .onChange(of: selection) { _, value in choices.appChose(value, at: Self.now, reduced: reduceMotion) }
         .onChange(of: options.map(\.value)) { _, values in
-            spent = turn.finger != nil
+            spent = spent || turn.finger != nil
             choices.replace(values, app: selection)
         }
         .onChange(of: isEnabled) { _, enabled in
             guard !enabled else { return }
-            spent = turn.finger != nil
+            spent = spent || turn.finger != nil
             choices.disable(app: selection, at: Self.now, reduced: reduceMotion)
         }
         .onChange(of: touching) { _, touching in
@@ -246,14 +246,12 @@ public struct OuroRing<Value: Hashable>: View {
                 if isNew { spent = false }
                 guard !spent else { return }
                 let x = Double(value.location.x - across / 2), y = Double(value.location.y - across / 2)
-                let begins = turn.finger == nil || isNew
-                if begins { behind = Self.now - value.time.timeIntervalSinceReferenceDate }
-                let at = value.time.timeIntervalSinceReferenceDate + behind
+                let at = value.time.timeIntervalSinceReferenceDate, now = Self.now
                 let angle = OuroTurn.angleOf(x: x, y: y)
-                if begins {
+                if turn.finger == nil || isNew {
                     touch = value.startLocation
                     let marks = options.map { sizes[$0.value] ?? .zero }
-                    choices.land(angle: angle, at: at, on: OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: at), sizes: marks, diameter: across))
+                    choices.land(angle: angle, at: now, touched: at, on: OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: now), sizes: marks, diameter: across))
                 } else {
                     let moved = hypot(value.translation.width, value.translation.height)
                     send(choices.drag(angle: angle, at: at, moved: moved, app: selection))
@@ -261,7 +259,7 @@ public struct OuroRing<Value: Hashable>: View {
             }
             .onEnded { value in
                 guard !spent else { return }
-                send(choices.lift(app: selection, at: value.time.timeIntervalSinceReferenceDate + behind, reduced: reduceMotion))
+                send(choices.lift(app: selection, at: Self.now, touched: value.time.timeIntervalSinceReferenceDate, reduced: reduceMotion))
             }
     }
 
@@ -296,7 +294,10 @@ private struct OuroRingSpoken: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         content.accessibilityRepresentation {
-            Slider(value: Binding(get: { Double(chosen ?? 0) }, set: { go(Int($0.rounded())) }), in: 0...Double(max(names.count - 1, 1)), step: 1) {
+            // With nothing chosen it is below the first thing.
+            let none = -1.0
+            Slider(value: Binding(get: { chosen.map(Double.init) ?? none }, set: { go(max(0, Int($0.rounded()))) }),
+                   in: (chosen == nil ? none : 0)...Double(max(names.count - 1, 1)), step: 1) {
                 Text(label)
             }
             .accessibilityValue(value)
@@ -375,21 +376,22 @@ struct OuroRingChoices<Value: Equatable> {
         turn = OuroRingTurn(at: values.firstIndex(of: app) ?? 0, count: values.count)
     }
 
-    mutating func land(angle: Double, at now: Double, on mark: Int? = nil) {
+    mutating func land(angle: Double, at now: Double, touched: Double? = nil, on mark: Int? = nil) {
         last = nil
-        turn.grab(angle: angle, at: now, on: mark)
+        turn.grab(angle: angle, at: now, touched: touched, on: mark)
     }
 
-    mutating func drag(angle: Double, at now: Double, moved: Double, app: Value) -> Value? {
-        turn.follow(angle: angle, at: now, moved: moved)
-        return passed(turn.top(at: now), app: app)
+    mutating func drag(angle: Double, at touched: Double, moved: Double, app: Value) -> Value? {
+        turn.follow(angle: angle, at: touched, moved: moved)
+        // Under a finger the top is where the finger has it, whatever the time.
+        return passed(turn.top(at: touched), app: app)
     }
 
     /// A thing reached the top. It is chosen when a finger or a flick brought it there.
     mutating func passed(_ index: Int, app: Value) -> Value? { turn.leads ? ask(index, app: app) : nil }
 
-    mutating func lift(app: Value, at now: Double, reduced: Bool) -> Value? {
-        turn.lift(at: now, reduced: reduced).flatMap { ask($0, app: app) }
+    mutating func lift(app: Value, at now: Double, touched: Double? = nil, reduced: Bool) -> Value? {
+        turn.lift(at: now, touched: touched, reduced: reduced).flatMap { ask($0, app: app) }
     }
 
     /// The system took the touch away. A drag chooses the nearest thing, and a touch that wasn't one yet chooses nothing.
@@ -572,25 +574,27 @@ struct OuroRingTurn: Equatable {
         return abs(move.to - move.stopsAt) * left > Self.still
     }
 
-    mutating func grab(angle: Double, at now: Double, on mark: Int? = nil) {
+    /// `touched` is the touch's own time, for when that isn't on the ring's clock: SwiftUI's touches carry times years from the
+    /// clock's, and can arrive late (#772). A touch's times are only ever compared with each other.
+    mutating func grab(angle: Double, at now: Double, touched: Double? = nil, on mark: Int? = nil) {
         caught = isTurning(at: now)
         landed = mark
         coasted = false
         dragged = false
         rotation = rotation(at: now)
         move = nil
-        finger = OuroTurn.grab(rotation: rotation, angle: angle, at: now)
+        finger = OuroTurn.grab(rotation: rotation, angle: angle, at: touched ?? now)
     }
 
-    /// `moved` is how far the finger is from where it landed, in points.
-    mutating func follow(angle: Double, at now: Double, moved: Double) {
+    /// `moved` is how far the finger is from where it landed, in points, and `touched` the touch's own time.
+    mutating func follow(angle: Double, at touched: Double, moved: Double) {
         guard let turning = finger else { return }
         if moved >= OuroTurn.tapWithin { dragged = true }
-        finger = OuroTurn.follow(turning, angle: angle, at: now)
+        finger = OuroTurn.follow(turning, angle: angle, at: touched)
     }
 
     /// The finger lifts. The thing it chose, or nil when the ring coasts first.
-    mutating func lift(at now: Double, reduced: Bool) -> Int? {
+    mutating func lift(at now: Double, touched: Double? = nil, reduced: Bool) -> Int? {
         guard let turning = finger else { return nil }
         guard dragged else {
             if caught { return lose(at: now, reduced: reduced) }
@@ -599,7 +603,7 @@ struct OuroRingTurn: Equatable {
             go(to: index, at: now, reduced: reduced)
             return index
         }
-        let release = OuroTurn.release(turning, at: now, count: count, reduced: reduced)
+        let release = OuroTurn.release(turning, at: touched ?? now, count: count, reduced: reduced)
         rotation = turning.rotation
         finger = nil
         coasted = release.coastFor > 0

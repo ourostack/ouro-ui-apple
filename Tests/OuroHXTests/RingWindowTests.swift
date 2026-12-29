@@ -16,6 +16,7 @@ import Testing
         var tab: Int?
         var scale = 1.0
         var animates = true
+        var above = 0.0
         var asked: [String] = []
     }
 
@@ -42,18 +43,25 @@ import Testing
                     field
                 }
             }
+            .frame(maxHeight: .infinity, alignment: .bottom)
             .frame(width: 320, height: 400, alignment: .bottom)
             .transaction { if !app.animates { $0.animation = nil } }
         }
 
         private var field: some View {
+            VStack(spacing: 0) {
+                ring
+                Color.clear.frame(height: app.above)
+            }
+        }
+
+        private var ring: some View {
             Field(value: app.value, values: app.values) { value in
                 app.asked.append(value)
                 if app.takes { app.value = value }
             }
             .disabled(!app.isOn)
             .scaleEffect(app.scale, anchor: .bottom)
-            .frame(maxHeight: .infinity, alignment: .bottom)
         }
     }
 
@@ -67,6 +75,8 @@ import Testing
     @MainActor private final class Stage {
         let app = App()
         let window: NSWindow
+        /// The mouse's own time, so a drag has the same speed however busy the Mac is.
+        private var stamp = 0.0
 
         init(_ change: (App) -> Void = { _ in }) async throws {
             change(app)
@@ -86,9 +96,10 @@ import Testing
         func wait(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
 
         /// Sends the mouse to a point this far from the ring's centre, counting down the screen.
-        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws {
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, after: Double = 0) throws {
+            stamp = type == .leftMouseDown ? ProcessInfo.processInfo.systemUptime : stamp + after
             let event = try #require(NSEvent.mouseEvent(
-                with: type, location: NSPoint(x: 160 + x, y: 140 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                with: type, location: NSPoint(x: 160 + x, y: 140 - y), modifierFlags: [], timestamp: stamp,
                 windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
             window.sendEvent(event)
         }
@@ -96,7 +107,7 @@ import Testing
         func tap(_ x: CGFloat, _ y: CGFloat) async throws {
             try mouse(.leftMouseDown, x, y)
             try await wait(0.05)
-            try mouse(.leftMouseUp, x, y)
+            try mouse(.leftMouseUp, x, y, after: 0.05)
         }
 
         /// Drags round the ring from the right, by degrees clockwise.
@@ -108,7 +119,7 @@ import Testing
             if degrees.lowerBound == 0 { try mouse(.leftMouseDown, 100, 0) }
             for degree in stride(from: degrees.lowerBound + 12, through: degrees.upperBound, by: 12) {
                 try await wait(0.016)
-                try mouse(.leftMouseDragged, at(degree).0, at(degree).1)
+                try mouse(.leftMouseDragged, at(degree).0, at(degree).1, after: 0.016)
             }
             if lift { try mouse(.leftMouseUp, at(degrees.upperBound).0, at(degrees.upperBound).1) }
         }
@@ -162,14 +173,14 @@ import Testing
         let stage = try await Stage()
         defer { stage.window.close() }
         try await stage.drag(0...96)
-        let lifted = stage.app.value
+        let lifted = stage.app.asked.count
         var pictures: [[UInt8]] = []
         for _ in 0..<100 {
             pictures.append(try stage.pixels(stage.window))
             try await stage.wait(0.05)
         }
         try await stage.isOnTheApps("a flick")
-        #expect(stage.app.value != lifted, "the flick never coasted, so this proves nothing")
+        #expect(stage.app.asked.count > lifted, "the flick never coasted, so this proves nothing")
         #expect(zip(stage.app.asked, stage.app.asked.dropFirst()).allSatisfy { $0 != $1 }, "\(stage.app.asked)")
         let last = try #require(pictures.last)
         let there = pictures.map { Stage.difference($0, last) < 200 }
@@ -225,7 +236,10 @@ import Testing
         let stage = try await Stage()
         defer { stage.window.close() }
         try await stage.drag(0...24, lift: false)
-        if turnsOff { stage.app.isOn = false } else { stage.app.values = ["New", "Extra large", "Extra small"] }
+        if turnsOff { stage.app.isOn = false } else { stage.app.values = ["New", "Extra large"] }
+        try await stage.wait(0.1)
+        // Again, as a list that loads in two steps does.
+        if !turnsOff { stage.app.values = ["New", "Extra large", "Extra small"] }
         try await stage.wait(0.1)
         try await stage.drag(24...96)
         try await stage.isOnTheApps("changed under a touch")
@@ -256,6 +270,52 @@ import Testing
             #expect(stage.app.value == value, "\(action); it asked for \(stage.app.asked)")
             #expect(try slider().answer("accessibilityValueDescription") as? String == value)
         }
+    }
+
+    @Test func aRingWithNothingChosenIsBelowTheFirstThing() async throws {
+        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
+        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
+        let stage = try await Stage { $0.value = "Gone" }
+        defer { stage.window.close() }
+        func value() throws -> Double? {
+            let nodes = ReplayWindow.Node(object: try #require(stage.window.contentView)).all()
+            return (try #require(nodes.first { $0.role == "AXSlider" }).answer("accessibilityValue") as? NSNumber)?.doubleValue
+        }
+        #expect(try value() == -1)
+        stage.app.value = "Extra large"
+        try await stage.wait(0.5)
+        #expect(try value() == 0)
+    }
+
+    /// Blue is only on the top mark, and the first dark row is the ring's name.
+    @Test func aPageThatMovesTheRingMovesItInOnePiece() async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        func rows() throws -> (name: Int, mark: Int) {
+            let bytes = try stage.pixels(stage.window), high = Int(try #require(stage.window.contentView).bounds.height)
+            let view = try #require(stage.window.contentView)
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            let across = image.bytesPerRow, tall = image.pixelsHigh, each = image.bitsPerPixel / 8
+            func first(_ holds: (Int, Int, Int, Int) -> Bool) throws -> Int {
+                try #require((0..<tall).first { row in
+                    stride(from: row * across, to: row * across + image.pixelsWide * each, by: each).contains {
+                        holds(Int(bytes[$0]), Int(bytes[$0 + 1]), Int(bytes[$0 + 2]), Int(bytes[$0 + 3]))
+                    }
+                }) * high / tall
+            }
+            return (try first { _, _, _, alpha in alpha > 128 }, try first { red, _, blue, alpha in alpha > 128 && blue - red > 90 })
+        }
+        let still = try rows()
+        withAnimation(.linear(duration: 0.6)) { stage.app.above = 40 }
+        var between = 0
+        for _ in 0..<30 {
+            try await stage.wait(0.02)
+            let now = try rows()
+            if now.name < still.name - 5, now.name > still.name - 35 { between += 1 }
+            #expect(abs((now.mark - now.name) - (still.mark - still.name)) <= 3, "the name is at \(now.name) and the mark at \(now.mark)")
+        }
+        #expect(between > 0, "nothing was seen on its way, so this proves nothing")
     }
 
     @Test func aRingThatComesBackIsOnTheAppsChoice() async throws {

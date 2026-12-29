@@ -45,6 +45,25 @@ import Testing
         #expect(tops(turn, from: 0) == [0, 1, 2, 3, 4, 5, 6])
     }
 
+    /// SwiftUI's touches carry times years from the clock's, and a busy app hears of them late. The ring moves on from when it hears
+    /// of the lift, as fast as the finger went.
+    @Test(arguments: [-820_000_000.0, -0.3, 0.3]) func aTouchOnAnotherClockTurnsTheRingTheSame(_ apart: Double) throws {
+        let plain = try #require(flicked(count: 8).0.move)
+        var turn = OuroRingTurn(at: 0, count: 8)
+        turn.grab(angle: 0, at: 5, touched: apart)
+        for step in 1...6 { turn.follow(angle: Double(step) * 8, at: apart + Double(step) / 60, moved: Double(step) * 12) }
+        _ = turn.lift(at: 5.4, touched: apart + 0.1, reduced: false)
+        let move = try #require(turn.move)
+        #expect(move.began == 5.4)
+        #expect(abs(move.speed - plain.speed) < 0.01 && abs(move.coastFor - plain.coastFor) < 0.001 && move.to == plain.to)
+        #expect(turn.rotation(at: 5.42) > turn.rotation(at: 5.4), "it stood still after the lift")
+
+        turn = OuroRingTurn(at: 0, count: 4)
+        turn.grab(angle: 90, at: 5, touched: apart)
+        #expect(turn.lift(at: 5.4, touched: apart + 0.1, reduced: false) == 1)
+        #expect(turn.move?.began == 5.4)
+    }
+
     @Test func aFlickCoastsAndChoosesAsItPassesAndRestsOnAThing() throws {
         var (turn, index) = flicked(count: 8)
         #expect(index == nil && turn.leads)

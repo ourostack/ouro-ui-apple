@@ -103,6 +103,16 @@ public enum FeelClear {
     /// scroll view beneath, less the clock's column where the clock is at the side.
     public static let across: CGFloat = 0.8
 
+    /// The field you're typing in is above the keyboard, all of it: its box, and its error or description. Each of
+    /// `painted` is what a focused field draws, which reaches past its accessible frame. One wholly below the keyboard's
+    /// top is left alone: the system keeps the line being typed in sight, so only a scroll of your own puts it there.
+    public static func underKeyboard(_ painted: [CGRect], keyboardTop: CGFloat, pose: String) -> [FeelFinding] {
+        painted.filter { $0.minY < keyboardTop && $0.maxY > keyboardTop + tolerance }.map { frame in
+            FeelFinding(what: "the field you're typing in is under the keyboard by "
+                + "\(Int((frame.maxY - keyboardTop).rounded())) pt, counting its box, error and description, in \(pose)")
+        }
+    }
+
     /// - Parameters:
     ///   - content: the words and controls on screen that are not chrome, each with the scroll view around it.
     ///   - chrome: every piece of chrome found.

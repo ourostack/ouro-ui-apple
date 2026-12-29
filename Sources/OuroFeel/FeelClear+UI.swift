@@ -19,6 +19,10 @@ extension OuroFeel {
     /// Name in `ignoring`, by identifier or label, a control meant to float over what scrolls (a reader's glass
     /// buttons), and judge it with ``chromeFloats(_:over:content:toEnd:poses:)`` instead.
     ///
+    /// With the keyboard up, the whole of an ``OuroTextField`` being typed in is above it: its box, and its error or
+    /// description, not only the line of text. A field of your own is judged so once it draws an element the size of
+    /// what it paints, identified `ouro.painted.field`, while it has the focus.
+    ///
     /// Over a panel that is meant to cover the page, use ``clearOfChrome(on:ignoring:poses:)``.
     public func clearOfChrome(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
         clearOfChrome(onPanel: nil, ignoring: ignoring, poses: poses)
@@ -112,6 +116,11 @@ extension OuroFeel {
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
         #if os(iOS)
+        if let keys = Self.keyboardTop(root) {
+            // The suggestions over the keys are part of the keyboard.
+            let top = min(keys, Self.named("SystemInputAssistantView", in: root)?.frame.minY ?? keys)
+            result.findings += FeelClear.underKeyboard(Self.painted(root), keyboardTop: top, pose: pose)
+        }
         if unpulled > 0 { result.findings.append(.note("the keyboard was up in \(pose), so what a page's own bar hides (\(unpulled)) was not judged")) }
         if !pulled { result.findings.append(.couldNotCheck("a page was pulled to see what its bar hides and did not go back in \(pose), so what is checked after this may start elsewhere")) }
         #endif
@@ -250,6 +259,14 @@ extension OuroFeel {
         (chrome, content, scrolls, layers) = ([], [], [], [])
         walk(on, scroll: nil, across: false)
         return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
+    }
+
+    /// The identifier and value of the element that says what a focused field paints (OuroHX's `OuroPaintedBounds`).
+    static let paintedField = "ouro.painted.field"
+
+    /// What each focused field says it paints.
+    static func painted(_ node: any XCUIElementSnapshot) -> [CGRect] {
+        (node.identifier == paintedField || node.value as? String == paintedField ? [node.frame] : []) + node.children.flatMap(painted)
     }
 
     /// The first element with this identifier.

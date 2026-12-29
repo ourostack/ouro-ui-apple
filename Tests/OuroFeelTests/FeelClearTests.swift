@@ -16,6 +16,15 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
 }
 
 @Suite struct ClearTests {
+    /// #765: iOS scrolls only the line of text clear of the keyboard, and the field's box ends 11 pt below it.
+    @Test func aFocusedFieldIsAllAboveTheKeyboard() {
+        let covered = FeelClear.underKeyboard([CGRect(x: 16, y: 450, width: 370, height: 66)], keyboardTop: 505, pose: "p")
+        #expect(covered.count == 1)
+        #expect(covered.first?.what.contains("under the keyboard by 11 pt") == true)
+        #expect(FeelClear.underKeyboard([CGRect(x: 16, y: 438, width: 370, height: 67.5)], keyboardTop: 505, pose: "p").isEmpty, "a shared edge")
+        #expect(FeelClear.underKeyboard([CGRect(x: 16, y: 700, width: 370, height: 66)], keyboardTop: 505, pose: "p").isEmpty, "scrolled away by hand")
+    }
+
     @Test func rowsUnderTheRailFailEvenInAScrollView() {
         let result = FeelClear.check(content: [row("Ethan", y: 500, width: 426)], chrome: [clock, rail], window: cover, pose: "closed")
         #expect(!result.passed)

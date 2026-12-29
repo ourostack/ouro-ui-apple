@@ -228,6 +228,10 @@ public struct OuroTextField: View {
             }
         }
         .opacity(isEnabled ? 1 : 0.5)
+        .background {
+            // A plain field's focus ring is drawn 4 points past its box.
+            if focused { OuroPaintedBounds().padding(.bottom, variant == .plain && !invalid ? -4 : 0) }
+        }
     }
 
     private func box(_ palette: OuroTextFieldPalette) -> some View {

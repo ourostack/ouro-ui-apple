@@ -1,0 +1,45 @@
+name: Kitchen 507 (throwaway)
+on: { push: { branches: [probe/kitchen-507] } }
+permissions: { contents: read }
+jobs:
+  feel:
+    name: Spoonjoy's screens on an iPhone 17 and an iPhone SE, with this change
+    runs-on: xcode-27
+    timeout-minutes: 150
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with: { repository: spoonjoy/spoonjoy-apple, ref: arimendelow/probe-ouro-507, persist-credentials: false }
+      - uses: ./.github/actions/select-xcode
+      - name: Build
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          git log -1 --format=%H
+          grep -n 8b769d47 Package.swift Spoonjoy.xcodeproj/project.pbxproj
+          xcodebuild build-for-testing -project Spoonjoy.xcodeproj -scheme "Spoonjoy iOS" -configuration BootstrapDebug \
+            -destination 'generic/platform=iOS Simulator' -only-testing:SpoonjoyShoppingUITests -derivedDataPath "$RUNNER_TEMP/dd" \
+            ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tail -20
+      - name: iPhone 17
+        timeout-minutes: 45
+        env: { PATTERN: "^iPhone 17$", NAME: iphone-17 }
+        run: &look |
+          mkdir -p "$RUNNER_TEMP/out"
+          .github/scripts/create-and-boot-simulator.sh "$PATTERN" "$NAME" "$RUNNER_TEMP/$NAME"
+          read -r udid < "$RUNNER_TEMP/$NAME"
+          read -r booted < "$RUNNER_TEMP/$NAME.booted-at"
+          python3 .github/scripts/wait-for-simulator-settle.py "$udid" --booted-at "$booted" || true
+          export FEEL_REPORT_DIR="$RUNNER_TEMP/out/$NAME"
+          result=PASSED
+          scripts/check-feel.sh "$udid" "$RUNNER_TEMP/dd" testEveryScreenIsClearAndWhole > "$RUNNER_TEMP/out/$NAME.log" 2>&1 || result=FAILED
+          echo "SEE| $NAME: $result" | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -E "error:|Test Case .*(passed|failed)|Executed" "$RUNNER_TEMP/out/$NAME.log" | cut -c1-1500 | sed 's/^/SEE| /' || true
+          xcrun simctl shutdown "$udid" || true
+      - name: iPhone SE
+        if: ${{ !cancelled() }}
+        timeout-minutes: 45
+        env: { PATTERN: "^iPhone SE", NAME: iphone-se }
+        run: *look
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with: { name: kitchen, path: "${{ runner.temp }}/out", retention-days: 7, if-no-files-found: ignore }

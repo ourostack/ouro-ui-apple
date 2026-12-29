@@ -127,6 +127,20 @@ public enum FeelClear {
         }
     }
 
+    /// The identifier of the element that says what a focused field paints: all of its frame, or the four numbers after
+    /// this name in its value (x, y, width and height on the screen), as Ouro HX's does.
+    public static let paintedField = "ouro.painted.field"
+
+    /// What an element with this identifier, value and frame says a focused field paints; nil for any other.
+    public static func painted(identifier: String, value: String?, frame: CGRect) -> CGRect? {
+        let words = (value ?? "").split(separator: " ")
+        if words.count == 5, words[0] == paintedField {
+            let n = words.dropFirst().compactMap { Double($0) }
+            if n.count == 4 { return CGRect(x: n[0], y: n[1], width: n[2], height: n[3]) }
+        }
+        return identifier == paintedField ? frame : nil
+    }
+
     /// - Parameters:
     ///   - content: the words and controls on screen that are not chrome, each with the scroll view around it.
     ///   - chrome: every piece of chrome found.

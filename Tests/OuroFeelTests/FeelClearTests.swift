@@ -25,6 +25,14 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.underKeyboard([CGRect(x: 16, y: 700, width: 370, height: 66)], keyboardTop: 505, pose: "p").isEmpty, "scrolled away by hand")
     }
 
+    /// Ouro HX's says it in its value, which an app's own identifier on the field leaves alone; an app's own field by its frame.
+    @Test func aFocusedFieldSaysWhatItPaints() {
+        let (dot, field) = (CGRect(x: 16, y: 450, width: 1, height: 1), CGRect(x: 16, y: 450.5, width: 370, height: 66))
+        #expect(FeelClear.painted(identifier: "app.field", value: "ouro.painted.field 16.0 450.5 370.0 66.0", frame: dot) == field)
+        #expect(FeelClear.painted(identifier: "ouro.painted.field", value: nil, frame: field) == field)
+        #expect(FeelClear.painted(identifier: "app.field", value: "16 450.5 370 66", frame: field) == nil)
+    }
+
     @Test func rowsUnderTheRailFailEvenInAScrollView() {
         let result = FeelClear.check(content: [row("Ethan", y: 500, width: 426)], chrome: [clock, rail], window: cover, pose: "closed")
         #expect(!result.passed)

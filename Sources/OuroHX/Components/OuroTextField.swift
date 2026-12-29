@@ -234,7 +234,7 @@ public struct OuroTextField: View {
             if focused {
                 ZStack {
                     OuroKeyboardRoom(text: text, animated: !reduceMotion)
-                    OuroPaintedBounds()
+                    if OuroPaintedBounds.asked { OuroPaintedBounds() }
                 }
                 // A plain field's focus ring is drawn 4 points past its box.
                 .padding(.bottom, variant == .plain && !invalid ? -4 : 0)

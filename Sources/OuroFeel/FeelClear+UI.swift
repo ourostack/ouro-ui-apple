@@ -262,12 +262,9 @@ extension OuroFeel {
         return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
     }
 
-    /// The identifier and value of the element that says what a focused field paints (OuroHX's `OuroPaintedBounds`).
-    static let paintedField = "ouro.painted.field"
-
     /// What each focused field says it paints.
     static func painted(_ node: any XCUIElementSnapshot) -> [CGRect] {
-        (node.identifier == paintedField || node.value as? String == paintedField ? [node.frame] : []) + node.children.flatMap(painted)
+        [FeelClear.painted(identifier: node.identifier, value: node.value as? String, frame: node.frame)].compactMap { $0 } + node.children.flatMap(painted)
     }
 
     /// The first element with this identifier.

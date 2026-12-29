@@ -271,6 +271,15 @@ import Testing
         #expect(!old.takeDismissal() && !new.takeDismissal())
     }
 
+    /// Two layouts that took turns and have both gone leave nothing to hand the sheet back to, and the search for one ends (#741).
+    @Test func layoutsThatTookTurnsAndWentHandNothingBack() {
+        let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        for sheet in [first, second, first] { sheet.opens(after: kept.hold("sheet", sheet)) }
+        _ = second.ownerWent(open: true)
+        _ = first.ownerWent(open: true)
+        #expect(first.handsBack() == nil)
+    }
+
     private func nextTurn() async { for _ in 0..<5 { await Task.yield() } }
 
     /// One that closed in the same update as its view went is reported as the view goes (#741).

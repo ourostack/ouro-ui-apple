@@ -9,6 +9,8 @@ enum IdeasPaper {
     static let question = Color(.sRGB, red: 0.439, green: 0.416, blue: 0.376)
     static let pin = Color(.sRGB, red: 0.784, green: 0, blue: 0.118)
     static let corner: CGFloat = 3
+    /// The least room between a paper and the words under it: its shadow ends before they start.
+    static let clearance: CGFloat = 16
 
     static func question(_ contrast: ColorSchemeContrast) -> Color { OuroColor.readable(question, on: fill, contrast: contrast) }
 

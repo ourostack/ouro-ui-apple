@@ -128,8 +128,7 @@ private struct IdeasMineRow: View {
             IdeasPinned(ideas: ideas, words: mine.words, drawing: ideas.drawing(mine.drawing), sticks: ideas.justSent == mine.id) {
                 ideas.stuck(mine.id)
             }
-            // The paper's shadow ends before the words under it start.
-            .padding(.bottom, 8)
+            .padding(.bottom, IdeasPaper.clearance - 8)
             if let line = ideas.line(mine.line, mine.drawing) { Text(line).font(.subheadline).ideasQuiet() }
             if let says = IdeasText.back(mine, sent: ideas.sentHere.contains(mine.id) && ideas.isOpen ? ideas.words.sent : nil) { Text(says).fixedSize(horizontal: false, vertical: true) }
             if mine.state == .asked {
@@ -191,6 +190,7 @@ private struct IdeasOtherRow: View {
                     .frame(maxHeight: 110)
                     .padding(10)
                     .ideasPaper()
+                    .padding(.bottom, IdeasPaper.clearance - 8)
             }
             if let says = IdeasText.status(other) { Text(says).font(.subheadline).ideasQuiet().fixedSize(horizontal: false, vertical: true) }
             if isOpen {

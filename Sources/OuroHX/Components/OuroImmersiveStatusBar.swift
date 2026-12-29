@@ -32,9 +32,11 @@ struct OuroImmersiveStatusBar: Equatable {
 
     /// The band's height when the window's top inset is `inset`. While a bar hides, a window at the screen's top keeps
     /// the height it was last `seen` with, so controls that come and go with the bar hold still. A window further down
-    /// goes by its inset, which on iPadOS 27.2 is 10 points with the bar shown or hidden.
-    static func height(inset: CGFloat, isAtScreenTop: Bool, seen: CGFloat?) -> CGFloat {
-        inset > 0 ? inset : isAtScreenTop ? seen ?? 0 : 0
+    /// goes by its inset, which on iPadOS 27.2 is 10 points with the bar shown or hidden, and leaves `seen` as it was.
+    static func height(inset: CGFloat, isAtScreenTop: Bool, seen: inout CGFloat?) -> CGFloat {
+        guard isAtScreenTop else { return inset }
+        if inset > 0 { seen = inset }
+        return seen ?? 0
     }
 }
 
@@ -63,7 +65,7 @@ struct OuroImmersiveStatusBarReader: UIViewRepresentable {
     }
 
     final class Reader: UIView {
-        /// The height each window's band was last seen with, for a view made while the bar is hidden.
+        /// The height each window's band was last seen with at the screen's top, for a view made while the bar is hidden.
         private static let seen = NSMapTable<UIWindow, NSNumber>.weakToStrongObjects()
         var onRead: ((OuroImmersiveStatusBar) -> Void)?
         private var last = OuroImmersiveStatusBar()
@@ -83,10 +85,10 @@ struct OuroImmersiveStatusBarReader: UIViewRepresentable {
             super.layoutSubviews()
             guard let window else { return }
             let inset = window.safeAreaInsets.top
-            if inset > 0 { Self.seen.setObject(NSNumber(value: Double(inset)), forKey: window) }
             let isAtScreenTop = window.windowScene.map { window.convert(window.bounds, to: $0.screen.coordinateSpace).minY < 1 } ?? true
-            let now = OuroImmersiveStatusBar(height: OuroImmersiveStatusBar.height(
-                inset: inset, isAtScreenTop: isAtScreenTop, seen: Self.seen.object(forKey: window).map { CGFloat($0.doubleValue) }))
+            var seen = Self.seen.object(forKey: window).map { CGFloat($0.doubleValue) }
+            let now = OuroImmersiveStatusBar(height: OuroImmersiveStatusBar.height(inset: inset, isAtScreenTop: isAtScreenTop, seen: &seen))
+            if let seen { Self.seen.setObject(NSNumber(value: Double(seen)), forKey: window) }
             guard now != last else { return }
             last = now
             onRead?(now)

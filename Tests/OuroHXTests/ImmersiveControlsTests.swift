@@ -164,14 +164,13 @@ import Testing
     func hiddenStatusBar() {
         var seen: CGFloat?
         func read(_ inset: CGFloat, atTop: Bool) -> CGFloat {
-            if inset > 0 { seen = inset }
-            return OuroImmersiveStatusBar.height(inset: inset, isAtScreenTop: atTop, seen: seen)
+            OuroImmersiveStatusBar.height(inset: inset, isAtScreenTop: atTop, seen: &seen)
         }
         #expect(read(0, atTop: true) == 0)
         #expect([read(32, atTop: true), read(0, atTop: true), read(0, atTop: true)] == [32, 32, 32])
         #expect([read(0, atTop: false), read(0, atTop: false)] == [0, 0])
-        #expect(OuroImmersiveStatusBar.height(inset: 10, isAtScreenTop: false, seen: 32) == 10)
-        #expect(read(0, atTop: true) == 32)
+        // Floated, hidden, then back at full size with the bar still hidden.
+        #expect([read(10, atTop: false), read(10, atTop: false), read(0, atTop: true)] == [10, 10, 32])
     }
 
     @Test("a floating window's own buttons still count beside its status bar's report")

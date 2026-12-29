@@ -181,7 +181,7 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
                     }
                 }
                 .overlay {
-                    if on && focused {
+                    if on && ouroShowsRing(focused: focused) {
                         RoundedRectangle(cornerRadius: theme.radius(.sm), style: .continuous)
                             .strokeBorder(Color(palette.ring), lineWidth: 2)
                             .padding(2)
@@ -190,6 +190,10 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(OuroTabPressStyle())
+        #if os(macOS)
+        // The list is the one Tab stop, as on the web; its arrows choose.
+        .focusable(false)
+        #endif
         .disabled(tab.disabled)
         .opacity(tab.disabled ? 0.5 : 1)
         .accessibilityLabel(Text(tab.label))

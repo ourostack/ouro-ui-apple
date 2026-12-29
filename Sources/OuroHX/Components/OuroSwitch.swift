@@ -184,7 +184,7 @@ struct OuroSwitchTrack: View {
         .animation(OuroMotion.animation(.spring, reduceMotion: reduceMotion), value: isOn)
         .animation(OuroMotion.animation(pressed ? .pressIn : .pressOut, reduceMotion: reduceMotion), value: pressed)
         .overlay {
-            if isFocused {
+            if ouroShowsRing(focused: isFocused) {
                 Capsule(style: .continuous)
                     .stroke(Color(palette.ring), lineWidth: OuroSwitchMetrics.focusRingWidth)
                     .padding(-ring)

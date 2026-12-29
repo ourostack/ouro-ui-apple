@@ -34,6 +34,15 @@ import Testing
         #expect(FeelUnasked.check([.init(t: 0)]).detections.isEmpty)
     }
 
+    /// While a screen is looked at: what is open already is the screen itself, and a sheet can change its first words.
+    @Test func onlyWhatIsNewOverALookedAtScreenFails() {
+        #expect(FeelUnasked.check(before: ["Loading"], now: ["Moby-Dick"], seconds: 4).passed)
+        #expect(FeelUnasked.check(before: ["Moby-Dick"], now: [], seconds: 4).passed)
+        let result = FeelUnasked.check(before: ["Moby-Dick"], now: ["Moby-Dick", "What's new"], seconds: 4)
+        #expect(result.detections.map(\.what) == ["\"What's new\" opened over the screen while it was looked at, with nothing tapped"], "\(result.text)")
+        #expect(FeelUnasked.check(before: ["Saved"], now: ["Saved", "Saved"], seconds: 4).detections.count == 1)
+    }
+
     @Test func aPutAwayButtonIsKnownByItsWholeName() {
         #expect(["Not now", "Got it!", "Close", "No thanks"].allSatisfy(FeelUnasked.putsAway))
         #expect(["Close account", "Skip to step 2", "Later today", "Open"].allSatisfy { !FeelUnasked.putsAway($0) })

@@ -165,14 +165,15 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
 - **A jank report is first a missing check.** Write the Feel check that would have caught it and see it fail; then the
   app's fix makes it pass. If no check covers the report, add one here, named for the invariant it holds rather than
   the bug, under the principle it serves (the guide's "Add a check": a `FeelCheck`, a judge in `OuroFeelCore` with a
-  unit test, a fixture page, and `checks.json` rewritten). Never add a case to `FeelGenre`: that breaks apps' code.
+  unit test, a fixture page, and `checks.json` rewritten). A check every app needs joins `feel.look()`, or sets `everyApp`,
+  which Ouro UI's daily sweep reads: the check is done when the apps run it. Never add a case to `FeelGenre`: that breaks apps' code.
 - **Before a taste review, run the checks.** A reviewer never re-tests by hand a genre Feel covers; what is left for a
   person is [docs/ouro-feel/taste-rubric.md](docs/ouro-feel/taste-rubric.md).
 - **Principles and their checks** (the guide's tables, and `docs/ouro-feel/checks.json`, which ui.ouroboros.bot reads):
   - *your intent is the unit:* the way back (`feel.wayBack`), overlay dismissal (`feel.overlays`), tap landing
     (`feel.tapLanding`, `feel.osBaseline`), one action finishes the intent (`feel.finishesIntent`), a jump lands on
     its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`), nothing opens unasked
-    (`feel.nothingOpensUnasked`, straight after each launch), a page stays until you close it (`feel.staysOpen`), a tapped notification opens what it is
+    (`feel.nothingOpensUnasked`, straight after each launch, and `feel.look()` while it looks), a page stays until you close it (`feel.staysOpen`), a tapped notification opens what it is
     about (`feel.notificationOpens`, on iOS 27), a sheet shows a way out
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with

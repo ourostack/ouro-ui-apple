@@ -52,7 +52,7 @@ struct ImmersiveControlsPage: View {
 }
 
 /// Four pictures that fill the screen edge to edge, each with its own controls (`-immersiveQuarters 1`): only the two at
-/// the top meet the status bar, and on an iPad the system tells some of them nothing about it.
+/// the top meet the status bar, and on an iPad the system tells some or all of them nothing about it.
 struct ImmersiveControlsQuarters: View {
     var body: some View {
         VStack(spacing: 0) {

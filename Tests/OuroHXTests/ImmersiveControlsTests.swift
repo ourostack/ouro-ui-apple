@@ -102,56 +102,80 @@ import Testing
         #expect(p.bottom == CGRect(x: 16, y: 1376 - 13 - 44, width: 1000, height: 44))
     }
 
-    /// Where the top bar stands in an iPad window whose status bar is 32 points tall, for a view with its top at `y`.
-    private func topBar(at y: CGFloat, safeTop: CGFloat = 0, reported: [CGRect] = [], size: CGSize = CGSize(width: 688, height: 1032)) -> CGRect {
-        let bar = OuroImmersiveStatusBar(height: 32)
-        let safe = EdgeInsets(top: max(safeTop, bar.inset(at: y)), leading: 0, bottom: 0, trailing: 0)
-        return Placement.resolve(size: size, safeArea: safe, occlusions: bar.others(in: reported, size: size, y: y), topHeight: 44, bottomHeight: 44).top
+    /// The status bar as iOS 27.2 reports it to an app on a 13-inch iPad Pro, in the window's points, each way it is held.
+    private static let reports: [(window: CGSize, strip: CGRect)] = [
+        (CGSize(width: 1032, height: 1376), CGRect(x: 0, y: 0, width: 1032, height: 32)),
+        (CGSize(width: 1376, height: 1032), CGRect(x: 0, y: 0, width: 32, height: 1032)),
+        (CGSize(width: 1376, height: 1032), CGRect(x: 1344, y: 0, width: 32, height: 1032)),
+        (CGSize(width: 1032, height: 1376), CGRect(x: 0, y: 1344, width: 1032, height: 32)),
+    ]
+
+    /// Both bars in a view of `size` at `origin` in an iPad window whose status bar is 32 points tall.
+    private func bars(_ size: CGSize, at origin: CGPoint, safeTop: CGFloat = 0, window: CGSize = CGSize(width: 1376, height: 1032),
+                      reported: [CGRect] = []) -> Placement {
+        let around = OuroImmersiveStatusBar(height: 32, window: window).surroundings(
+            safeArea: EdgeInsets(top: safeTop, leading: 0, bottom: 0, trailing: 0),
+            reported: reported.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }, y: origin.y)
+        return Placement.resolve(size: size, safeArea: around.safeArea, occlusions: around.occlusions, topHeight: 44, bottomHeight: 44)
     }
 
-    @Test("on an iPad the top bar stands under the window's status bar, whether the system reports it or not, and once")
-    func statusBarReportedOrNot() {
-        let half = CGSize(width: 688, height: 1032)
-        let told = OuroOcclusions.corrected([CGRect(x: 0, y: 0, width: 32, height: 1032)], size: half, iPad: true)
-        #expect(told == [CGRect(x: 0, y: 0, width: 688, height: 32)])
-        for reported in [[], told] { #expect(topBar(at: 0, reported: reported) == CGRect(x: 16, y: 32, width: 656, height: 44)) }
+    @Test("on an iPad the top bar stands under the window's status bar, though nobody reports it, and a view lower down gains nothing")
+    func statusBarNobodyReported() {
+        let half = CGSize(width: 688, height: 516)
+        for x in [CGFloat(0), 688] {
+            #expect(bars(half, at: CGPoint(x: x, y: 0)).top == CGRect(x: 16, y: 32, width: 656, height: 44))
+            #expect(bars(half, at: CGPoint(x: x, y: 516)).top == CGRect(x: 16, y: 8, width: 656, height: 44))
+        }
         // A safe area that stops short of the bar's foot isn't enough; one that reaches it is.
         for (safe, y) in [(CGFloat(10), CGFloat(32)), (31, 32), (32, 32), (50, 50)] {
-            for reported in [[], told] { #expect(topBar(at: 0, safeTop: safe, reported: reported).minY == y) }
+            #expect(bars(half, at: .zero, safeTop: safe).top.minY == y)
         }
-        // A view lower down gains nothing.
-        #expect(topBar(at: 516).minY == 8)
     }
 
-    @Test("a view that scrolls under an iPad's status bar carries its top bar with it, with no jump and no squeeze")
+    @Test("a report of an iPad's status bar moves no bar, each way it is held, wherever the view scrolls or pages to")
+    func reportedStatusBarChangesNothing() {
+        for (window, strip) in Self.reports {
+            for size in [window, CGSize(width: 688, height: 420)] {
+                for step in stride(from: CGFloat(-1400), through: 1400, by: 7) {
+                    for origin in [CGPoint(x: 0, y: step), CGPoint(x: step, y: 0)] {
+                        #expect(bars(size, at: origin, window: window, reported: [strip]) == bars(size, at: origin, window: window),
+                                "\(size) at \(origin) in \(window)")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("a view that scrolls under an iPad's status bar carries its top bar with it, with no jump")
     func scrollingUnderTheStatusBar() {
         let picture = CGSize(width: 688, height: 420)
-        var last = topBar(at: 200, size: picture)
-        for y in stride(from: CGFloat(199), through: -400, by: -1) {
-            let told = OuroImmersiveStatusBar(height: 32)
-            let now = topBar(at: y, reported: [CGRect(x: 0, y: -y, width: 688, height: told.height)], size: picture)
-            #expect(abs(now.minY - last.minY) <= 1 && now.width == 656, "at \(y)")
-            if y >= 0 { #expect(y + now.minY >= 32, "at \(y) the bar stands under the status bar") }
+        var last = bars(picture, at: CGPoint(x: 0, y: 200)).top
+        for y in stride(from: CGFloat(199.5), through: -400, by: -0.5) {
+            let now = bars(picture, at: CGPoint(x: 0, y: y)).top
+            #expect(abs(now.minY - last.minY) <= 0.5 && now.width == 656, "at \(y)")
+            if y >= 0 { #expect(y + now.minY >= 32, "at \(y) the controls stand under the status bar") }
             last = now
         }
         #expect(last.minY == 32)
     }
 
-    @Test("a hidden status bar keeps the band it had, and one never seen has none")
+    @Test("a hidden status bar keeps the band it was last seen with, however its hiding is told")
     func hiddenStatusBar() {
         typealias Bar = OuroImmersiveStatusBar
-        #expect(Bar.next(after: nil, inset: 32, isHidden: false) == Bar(height: 32))
-        #expect(Bar.next(after: Bar(height: 32), inset: 0, isHidden: true) == Bar(height: 32))
-        #expect(Bar.next(after: nil, inset: 0, isHidden: true) == nil)
+        #expect(Bar.height(inset: 32, isHidden: false, seen: nil) == 32)
+        #expect(Bar.height(inset: 32, isHidden: true, seen: 32) == 32)
+        #expect(Bar.height(inset: 0, isHidden: true, seen: 32) == 32)
+        #expect(Bar.height(inset: 0, isHidden: true, seen: nil) == nil)
         // A window that has moved off the screen's top has no bar over it.
-        #expect(Bar.next(after: Bar(height: 32), inset: 0, isHidden: false) == Bar(height: 0))
+        #expect(Bar.height(inset: 0, isHidden: false, seen: 32) == 0)
     }
 
-    @Test("only the status bar is left out of what the system reports: a housing stays")
-    func onlyTheStatusBarIsLeftOut() {
+    @Test("a camera beside an iPad's status bar still counts")
+    func aHousingStays() {
         let camera = CGRect(x: 382, y: 0, width: 84, height: 82)
-        let bar = CGRect(x: -688, y: 0, width: 1376, height: 32)
-        #expect(OuroImmersiveStatusBar(height: 32).others(in: [bar, camera], size: CGSize(width: 688, height: 1032), y: 0) == [camera])
+        let around = OuroImmersiveStatusBar(height: 32, window: CGSize(width: 1376, height: 1032)).surroundings(
+            safeArea: EdgeInsets(), reported: [CGRect(x: 0, y: 0, width: 32, height: 1032), camera], y: 0)
+        #expect(around.occlusions == [camera])
     }
 
     @Test("the bottom bar rests on the home indicator, in the band it takes, never above the safe area's whole foot")

@@ -138,7 +138,9 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
                 #if os(iOS)
                 .background {
                     if occlusions == nil, UIDevice.current.userInterfaceIdiom == .pad {
-                        OuroImmersiveStatusBarReader(statusBar: $statusBar).opacity(0).accessibilityHidden(true)
+                        OuroImmersiveStatusBarReader(y: proxy.frame(in: .global).minY, statusBar: $statusBar)
+                            .opacity(0)
+                            .accessibilityHidden(true)
                     }
                 }
                 #endif
@@ -152,13 +154,10 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     /// What the bars keep clear of: the safe area and what the system says is covered. On an iPad the window's status
     /// bar counts as safe area, for a view that has none there. An app's own `occlusions` are used as they are.
     private func surroundings(_ proxy: GeometryProxy) -> (safeArea: EdgeInsets, occlusions: [CGRect]) {
-        var insets = safeArea ?? proxy.safeAreaInsets
+        let insets = safeArea ?? proxy.safeAreaInsets
         if let occlusions { return (insets, occlusions) }
-        let reported = proxy.ouroOcclusions ?? []
-        guard let statusBar else { return (insets, reported) }
-        let y = proxy.frame(in: .global).minY
-        insets.top = max(insets.top, statusBar.inset(at: y))
-        return (insets, statusBar.others(in: reported, size: proxy.size, y: y))
+        guard let statusBar else { return (insets, proxy.ouroOcclusions ?? []) }
+        return statusBar.surroundings(safeArea: insets, reported: proxy.ouroOcclusions(iPad: false) ?? [], y: proxy.frame(in: .global).minY)
     }
 
     @ViewBuilder
@@ -215,6 +214,7 @@ extension GeometryProxy {
         #endif
     }
 
+    /// The same, with a misplaced status bar put along the top when `iPad`, and as the system gives it when not.
     func ouroOcclusions(iPad: Bool) -> [CGRect]? {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, macOS 27.1, *) {

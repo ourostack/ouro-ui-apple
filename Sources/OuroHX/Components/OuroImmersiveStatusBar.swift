@@ -1,27 +1,40 @@
 import SwiftUI
 
-/// An iPad's status bar as its window scene gives it, for controls over a view the system tells nothing about: iOS
-/// reports the bar only to a view that touches the strip it reports, which on an iPad on its side or upside down isn't
-/// where the bar is (#750, #766).
+/// The band an iPad's status bar takes at the top of its window, for controls over a view that has no safe area there.
+///
+/// The system can't be asked instead: before iOS 27.1 it reports nothing, and from then on it reports the bar only to a
+/// view that touches where it says the bar is, which on an iPad on its side or upside down is somewhere else (#750, #766).
 struct OuroImmersiveStatusBar: Equatable {
-    /// The bar in the window's points; nil when it is hidden.
-    var frame: CGRect?
+    /// The band's height, from the window's top.
+    var height: CGFloat
 
-    /// `reported` and the bar, in the points of a view whose top-left corner is at `origin` in the window. Nothing is
-    /// added where a safe area already keeps the top clear, or where a report already covers the bar.
-    func added(to reported: [CGRect], safeAreaTop: CGFloat, origin: CGPoint) -> [CGRect] {
-        guard safeAreaTop <= 0, let frame, !frame.isEmpty else { return reported }
-        let bar = frame.offsetBy(dx: -origin.x, dy: -origin.y)
-        return reported.contains { $0.contains(bar) } ? reported : reported + [bar]
+    /// How far down a view must keep its controls when its top is `y` below the window's: the part of the band over it,
+    /// and never more than the band. So controls move with a view that scrolls away under the bar, rather than sticking.
+    func inset(at y: CGFloat) -> CGFloat {
+        min(height, max(0, height - y))
+    }
+
+    /// `reported` without the status bar, which ``inset(at:)`` stands for, in the points of a view of `size` whose top is
+    /// `y` below the window's.
+    func others(in reported: [CGRect], size: CGSize, y: CGFloat) -> [CGRect] {
+        reported.filter { region in
+            !(region.height <= OuroOcclusions.tallestStatusBar && region.minX <= 0 && region.maxX >= size.width && region.minY + y <= 0)
+        }
+    }
+
+    /// The band once the window's top inset is `inset`: a hidden bar keeps the band it had, so controls that come and go
+    /// with the bar hold still. Nil when it isn't known, before a hidden bar has been seen.
+    static func next(after last: Self?, inset: CGFloat, isHidden: Bool) -> Self? {
+        inset <= 0 && isHidden ? last : Self(height: max(0, inset))
     }
 }
 
 #if os(iOS)
 import UIKit
 
-/// Reads the status bar of the window this view is in. It draws nothing.
+/// Reads the band from the window this view is in. Show it with no opacity: a still picture (`ImageRenderer`) draws a
+/// placeholder for any UIKit view.
 struct OuroImmersiveStatusBarReader: UIViewRepresentable {
-    /// Nil until the bar has been read.
     @Binding var statusBar: OuroImmersiveStatusBar?
 
     func makeUIView(context: Context) -> Reader {
@@ -33,41 +46,32 @@ struct OuroImmersiveStatusBarReader: UIViewRepresentable {
 
     func updateUIView(_ view: Reader, context: Context) {
         view.onRead = { statusBar = $0 }
-        view.read()
+        view.setNeedsLayout()
     }
 
     final class Reader: UIView {
-        var onRead: ((OuroImmersiveStatusBar) -> Void)?
+        var onRead: ((OuroImmersiveStatusBar?) -> Void)?
         private var last: OuroImmersiveStatusBar?
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            read()
-        }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            read()
+            setNeedsLayout()
         }
 
         override func safeAreaInsetsDidChange() {
             super.safeAreaInsetsDidChange()
-            read()
+            setNeedsLayout()
         }
 
-        func read() {
-            guard let window, let scene = window.windowScene else { return }
-            var now = OuroImmersiveStatusBar()
-            if let bar = scene.statusBarManager, !bar.isStatusBarHidden {
-                now.frame = window.convert(bar.statusBarFrame, from: scene.coordinateSpace)
-            }
+        /// Read in the layout pass, after SwiftUI's own update and before the frame is drawn.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let window else { return }
+            let isHidden = window.windowScene?.statusBarManager?.isStatusBarHidden ?? false
+            let now = OuroImmersiveStatusBar.next(after: last, inset: window.safeAreaInsets.top, isHidden: isHidden)
             guard now != last else { return }
             last = now
-            // SwiftUI can be in the middle of an update here, when its state mustn't change.
-            Task { @MainActor [weak self] in
-                guard let self, let last = self.last else { return }
-                self.onRead?(last)
-            }
+            onRead?(now)
         }
     }
 }

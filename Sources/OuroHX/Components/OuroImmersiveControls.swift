@@ -109,7 +109,7 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     let bottom: Bottom
     @State private var topHeight: CGFloat = 44
     @State private var bottomHeight: CGFloat = 44
-    /// Read from the window on an iPad, for a view the system tells nothing about; nil until it is read.
+    /// Read from the window on an iPad; nil until it is known, and on everything else.
     @State private var statusBar: OuroImmersiveStatusBar?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -117,19 +117,15 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
         // An overlay never changes the content's layout: it is sized to the content and drawn over it.
         content.overlay {
             GeometryReader { proxy in
-                let insets = safeArea ?? proxy.safeAreaInsets
+                let (insets, regions) = surroundings(proxy)
                 let placement = OuroImmersiveControlsPlacement.resolve(
-                    size: proxy.size, safeArea: insets,
-                    occlusions: occlusions ?? covered(proxy, safeAreaTop: insets.top),
+                    size: proxy.size, safeArea: insets, occlusions: regions,
                     topHeight: topHeight, bottomHeight: bottomHeight)
                 ZStack(alignment: .topLeading) {
                     if isPresented {
-                        // Until the iPad's status bar is read, a top bar over it would stand high and then step down.
-                        if insets.top > 0 || occlusions != nil || statusBar != nil || !readsStatusBar {
-                            bar(top, width: placement.top.width, height: $topHeight)
-                                .offset(x: placement.top.minX, y: placement.top.minY)
-                                .transition(OuroImmersiveControlsMetrics.appearance(.top, reduceMotion: reduceMotion).transition)
-                        }
+                        bar(top, width: placement.top.width, height: $topHeight)
+                            .offset(x: placement.top.minX, y: placement.top.minY)
+                            .transition(OuroImmersiveControlsMetrics.appearance(.top, reduceMotion: reduceMotion).transition)
                         // Placed by its foot, not by its top and its height: until it is first measured `bottomHeight`
                         // is a guess, and a taller bar placed by it stood low and then stepped up (gatefold#614).
                         bar(bottom, width: placement.bottom.width, height: $bottomHeight)
@@ -141,7 +137,9 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 #if os(iOS)
                 .background {
-                    if readsStatusBar { OuroImmersiveStatusBarReader(statusBar: $statusBar) }
+                    if occlusions == nil, UIDevice.current.userInterfaceIdiom == .pad {
+                        OuroImmersiveStatusBarReader(statusBar: $statusBar).opacity(0).accessibilityHidden(true)
+                    }
                 }
                 #endif
                 .animation(OuroImmersiveControlsMetrics.appearance(.top, reduceMotion: reduceMotion).step(reduceMotion: reduceMotion).animation,
@@ -151,19 +149,16 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
         }
     }
 
-    /// Only an iPad's bar is ever reported in the wrong place.
-    private var readsStatusBar: Bool {
-        #if os(iOS)
-        UIDevice.current.userInterfaceIdiom == .pad
-        #else
-        false
-        #endif
-    }
-
-    /// What the system says is covered, and the iPad's status bar where the system leaves it out.
-    private func covered(_ proxy: GeometryProxy, safeAreaTop: CGFloat) -> [CGRect] {
+    /// What the bars keep clear of: the safe area and what the system says is covered. On an iPad the window's status
+    /// bar counts as safe area, for a view that has none there. An app's own `occlusions` are used as they are.
+    private func surroundings(_ proxy: GeometryProxy) -> (safeArea: EdgeInsets, occlusions: [CGRect]) {
+        var insets = safeArea ?? proxy.safeAreaInsets
+        if let occlusions { return (insets, occlusions) }
         let reported = proxy.ouroOcclusions ?? []
-        return statusBar?.added(to: reported, safeAreaTop: safeAreaTop, origin: proxy.frame(in: .global).origin) ?? reported
+        guard let statusBar else { return (insets, reported) }
+        let y = proxy.frame(in: .global).minY
+        insets.top = max(insets.top, statusBar.inset(at: y))
+        return (insets, statusBar.others(in: reported, size: proxy.size, y: y))
     }
 
     @ViewBuilder
@@ -255,7 +250,7 @@ extension View {
     ///   - safeArea: The screen's safe area around this view; nil reads this view's own. Pass it when a view above
     ///     this one ignores the safe area, as an edge-to-edge page does: below that, a view reads no insets at all.
     ///   - occlusions: What covers the screen, in this view's points; nil reads the system's report and, on an iPad,
-    ///     the window's status bar where this view has no safe area at the top.
+    ///     the window's status bar, which then counts as this view's safe area at the top.
     public func ouroImmersiveControls<Top: View, Bottom: View>(
         isPresented: Bool, safeArea: EdgeInsets? = nil, occlusions: [CGRect]? = nil, @ViewBuilder top: () -> Top,
         @ViewBuilder bottom: () -> Bottom

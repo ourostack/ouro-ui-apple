@@ -30,13 +30,18 @@ extension OuroFeel {
         return (titles.dropFirst() + system, page.map(Self.cards) ?? [])
     }
 
-    /// The sheets, covers, alerts, dialogs, popovers and iOS questions open now; nil while the page isn't there to read.
-    func popups() -> [String]? { layersOpen().map { $0.titles.dropFirst() + $0.system } }
+    /// The sheets, covers, alerts, dialogs, popovers and iOS questions open now, nil for one with no words yet; nil while the
+    /// screen can't be read.
+    func popups() -> [String?]? { FeelLayers.overPage(app.debugDescription).map { $0 + (systemQuestions() as [String?]) } }
 
     private func layersOpen() -> (titles: [String], system: [String])? {
         guard let titles = FeelLayers.titles(app.debugDescription), !titles.isEmpty else { return nil }
-        // iOS's own questions are SpringBoard's, not the app's.
-        return (titles, XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex.map(\.label))
+        return (titles, systemQuestions())
+    }
+
+    /// iOS's own questions are SpringBoard's, not the app's.
+    private func systemQuestions() -> [String] {
+        XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.allElementsBoundByIndex.map(\.label)
     }
 
     /// What the main window holds that has anything in it. With a sheet or the like open, that is only the front one.

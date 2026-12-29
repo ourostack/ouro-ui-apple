@@ -459,9 +459,9 @@ feel.expect(feel.nothingOpensUnasked())
 
 `feel.look()` watches too, on iPhone and iPad: it fails when a sheet, cover, alert, dialog, popover or iOS question opens over the
 screen between its first check and its last, a few seconds with nothing tapped. So a walk that looks at every screen catches a
-pop-up on a timer with no line of its own. It can't tell a pop-up at launch from one the test asked for, so the line above stays.
+pop-up on a timer with no line of its own. It can't tell a pop-up at launch from one the test asked for, nor does it look for cards, so the line above stays.
 
-It can't see a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
+Neither sees a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
 draws in a window of its own. A button that is there because the person asked, such as Close over the book they left open, goes
 in `ignoring:`.
 

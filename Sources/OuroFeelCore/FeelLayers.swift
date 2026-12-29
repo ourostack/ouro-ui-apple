@@ -3,8 +3,14 @@
 /// simulator run with something open gave it one layer (2026-12-25).
 package enum FeelLayers {
     /// The title, or the first words, of each layer with words in it, the page first. Nil when the tree has no window.
-    package static func titles(_ tree: String) -> [String]? {
-        var window: Int?, layer: Int?, titles: [String?] = []
+    package static func titles(_ tree: String) -> [String]? { read(tree)?.compactMap { $0.title } }
+
+    /// Each layer over the page that holds anything, by its title or first words, and nil for one with no words yet: a
+    /// sheet that is still loading is open. The first layer is the page, with words or without. Nil when the tree has no window.
+    package static func overPage(_ tree: String) -> [String?]? { read(tree)?.dropFirst().filter { $0.holds }.map { $0.title } }
+
+    private static func read(_ tree: String) -> [(title: String?, holds: Bool)]? {
+        var window: Int?, layer: Int?, layers: [(title: String?, holds: Bool)] = []
         for line in tree.split(separator: "\n") {
             if line.hasPrefix("Path to element") { break }
             let indent = line.prefix { $0 == " " }.count, node = line.dropFirst(indent)
@@ -16,10 +22,10 @@ package enum FeelLayers {
             }
             if indent <= inside { break }
             if layer == nil { layer = indent }
-            if indent == layer { titles.append(nil) }
-            if titles.last == .some(nil), let words = words(node) { titles[titles.count - 1] = words }
+            if indent == layer { layers.append((nil, false)) } else { layers[layers.count - 1].holds = true }
+            if layers[layers.count - 1].title == nil, let words = words(node) { layers[layers.count - 1].title = words }
         }
-        return window == nil ? nil : titles.compactMap { $0 }
+        return window == nil ? nil : layers
     }
 
     private static let worded: Set<Substring> = ["Alert", "Sheet", "StaticText", "Button", "Image", "TextField", "TextView"]

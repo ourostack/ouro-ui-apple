@@ -38,6 +38,9 @@ import Testing
     @Test func onlyWhatIsNewOverALookedAtScreenFails() {
         #expect(FeelUnasked.check(before: ["Loading"], now: ["Moby-Dick"], seconds: 4).passed)
         #expect(FeelUnasked.check(before: ["Moby-Dick"], now: [], seconds: 4).passed)
+        // The test's own sheet was still loading at the first look.
+        #expect(FeelUnasked.check(before: [nil], now: ["Moby-Dick"], seconds: 4).passed)
+        #expect(FeelUnasked.check(before: [nil], now: ["Moby-Dick", "What's new"], seconds: 4).detections.count == 1)
         let result = FeelUnasked.check(before: ["Moby-Dick"], now: ["Moby-Dick", "What's new"], seconds: 4)
         #expect(result.detections.map(\.what) == ["\"What's new\" opened over the screen while it was looked at, with nothing tapped"], "\(result.text)")
         #expect(FeelUnasked.check(before: ["Saved"], now: ["Saved", "Saved"], seconds: 4).detections.count == 1)

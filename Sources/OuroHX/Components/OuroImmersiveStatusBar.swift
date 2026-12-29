@@ -6,10 +6,8 @@ import SwiftUI
 /// From then on only a view that touches where the system says the bar is hears of it, and on an iPad on its side or
 /// upside down that is somewhere else (#750, #766).
 struct OuroImmersiveStatusBar: Equatable {
-    /// The band's height, from the window's top.
-    var height: CGFloat
-    /// The window's size, which a report of its status bar is as long as one side of.
-    var window: CGSize
+    /// The band's height, from the window's top: none until it is read.
+    var height: CGFloat = 0
 
     /// How far down a view must keep its controls when its top is `y` below the window's: the part of the band over it,
     /// and never more than the band. So controls move with a view that scrolls away under the bar, rather than sticking.
@@ -17,11 +15,10 @@ struct OuroImmersiveStatusBar: Equatable {
         min(height, max(0, height - y))
     }
 
-    /// Whether `region`, as the system reports it, is the status bar: a thin strip as long as a side of the window,
-    /// wherever it is said to be. A camera or sensor housing is never that long.
-    func isReport(_ region: CGRect) -> Bool {
-        min(region.width, region.height) <= OuroOcclusions.tallestStatusBar
-            && max(region.width, region.height) >= min(window.width, window.height) - 1
+    /// Whether `region` is a report of the status bar, wherever the system says it is: thin and long. It is judged by its
+    /// shape alone, because a view partly off its window may be told of only a part of it.
+    static func isReport(_ region: CGRect) -> Bool {
+        min(region.width, region.height) <= OuroOcclusions.tallestStatusBar && max(region.width, region.height) >= 200
     }
 
     /// What controls keep clear of in a view whose top is `y` below the window's: `safeArea` down to the band's foot at
@@ -29,14 +26,14 @@ struct OuroImmersiveStatusBar: Equatable {
     func surroundings(safeArea: EdgeInsets, reported: [CGRect], y: CGFloat) -> (safeArea: EdgeInsets, occlusions: [CGRect]) {
         var safeArea = safeArea
         safeArea.top = max(safeArea.top, inset(at: y))
-        return (safeArea, reported.filter { !isReport($0) })
+        return (safeArea, reported.filter { !Self.isReport($0) })
     }
 
-    /// The band's height when the window's top inset is `inset`. A hidden bar keeps the height it was last `seen` with,
-    /// so controls that come and go with the bar hold still; nil when it hasn't been seen.
-    static func height(inset: CGFloat, isHidden: Bool, seen: CGFloat?) -> CGFloat? {
-        if inset > 0 { return inset }
-        return isHidden ? seen : 0
+    /// The band's height when the window's top inset is `inset`. While a bar hides, a window at the screen's top keeps
+    /// the height it was last `seen` with, so controls that come and go with the bar hold still. A window further down
+    /// has no bar over it.
+    static func height(inset: CGFloat, isAtScreenTop: Bool, seen: CGFloat?) -> CGFloat {
+        inset > 0 ? inset : isAtScreenTop ? seen ?? 0 : 0
     }
 }
 
@@ -48,7 +45,7 @@ import UIKit
 struct OuroImmersiveStatusBarReader: UIViewRepresentable {
     /// Where the view is in its window: a new place is a reason to read again.
     var y: CGFloat
-    @Binding var statusBar: OuroImmersiveStatusBar?
+    @Binding var statusBar: OuroImmersiveStatusBar
 
     func makeUIView(context: Context) -> Reader {
         let view = Reader()
@@ -65,8 +62,8 @@ struct OuroImmersiveStatusBarReader: UIViewRepresentable {
     final class Reader: UIView {
         /// The height each window's band was last seen with, for a view made while the bar is hidden.
         private static let seen = NSMapTable<UIWindow, NSNumber>.weakToStrongObjects()
-        var onRead: ((OuroImmersiveStatusBar?) -> Void)?
-        private var last: OuroImmersiveStatusBar?
+        var onRead: ((OuroImmersiveStatusBar) -> Void)?
+        private var last = OuroImmersiveStatusBar()
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -84,10 +81,9 @@ struct OuroImmersiveStatusBarReader: UIViewRepresentable {
             guard let window else { return }
             let inset = window.safeAreaInsets.top
             if inset > 0 { Self.seen.setObject(NSNumber(value: Double(inset)), forKey: window) }
-            let height = OuroImmersiveStatusBar.height(
-                inset: inset, isHidden: window.windowScene?.statusBarManager?.isStatusBarHidden ?? false,
-                seen: Self.seen.object(forKey: window).map { CGFloat($0.doubleValue) })
-            let now = height.map { OuroImmersiveStatusBar(height: $0, window: window.bounds.size) }
+            let isAtScreenTop = window.windowScene.map { window.convert(window.bounds, to: $0.screen.coordinateSpace).minY < 1 } ?? true
+            let now = OuroImmersiveStatusBar(height: OuroImmersiveStatusBar.height(
+                inset: inset, isAtScreenTop: isAtScreenTop, seen: Self.seen.object(forKey: window).map { CGFloat($0.doubleValue) }))
             guard now != last else { return }
             last = now
             onRead?(now)

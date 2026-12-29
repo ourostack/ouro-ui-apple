@@ -109,8 +109,8 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     let bottom: Bottom
     @State private var topHeight: CGFloat = 44
     @State private var bottomHeight: CGFloat = 44
-    /// Read from the window on an iPad; nil until it is known, and on everything else.
-    @State private var statusBar: OuroImmersiveStatusBar?
+    /// Read from the window on an iPad, and used nowhere else.
+    @State private var statusBar = OuroImmersiveStatusBar()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
@@ -137,7 +137,7 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
                 #if os(iOS)
                 .background {
-                    if occlusions == nil, UIDevice.current.userInterfaceIdiom == .pad {
+                    if occlusions == nil, isOnIPad {
                         OuroImmersiveStatusBarReader(y: proxy.frame(in: .global).minY, statusBar: $statusBar)
                             .opacity(0)
                             .accessibilityHidden(true)
@@ -151,12 +151,20 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
         }
     }
 
+    private var isOnIPad: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        false
+        #endif
+    }
+
     /// What the bars keep clear of: the safe area and what the system says is covered. On an iPad the window's status
     /// bar counts as safe area, for a view that has none there. An app's own `occlusions` are used as they are.
     private func surroundings(_ proxy: GeometryProxy) -> (safeArea: EdgeInsets, occlusions: [CGRect]) {
         let insets = safeArea ?? proxy.safeAreaInsets
         if let occlusions { return (insets, occlusions) }
-        guard let statusBar else { return (insets, proxy.ouroOcclusions ?? []) }
+        guard isOnIPad else { return (insets, proxy.ouroOcclusions ?? []) }
         return statusBar.surroundings(safeArea: insets, reported: proxy.ouroOcclusions(iPad: false) ?? [], y: proxy.frame(in: .global).minY)
     }
 

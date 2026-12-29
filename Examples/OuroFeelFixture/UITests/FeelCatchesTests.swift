@@ -1328,9 +1328,10 @@ final class FeelCatchesTests: XCTestCase {
         for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
-    /// An app says only what it knows: a "no" the answer takes back, and a list called empty before it loaded.
+    /// An app says only what it knows: a "no" the answer takes back, a list called empty before it loaded, a switch that
+    /// was off only until the answer came, and a button dimmed with no word of why.
     func testAnAppSaysOnlyWhatItKnows() {
-        for (kind, builds) in [("no", [true, false]), ("nothing", [true])] {
+        for (kind, builds) in [("no", [true, false]), ("nothing", [true]), ("switch", [true, false]), ("dimmed", [true, false])] {
             both("known", ["-kind", kind], builds: builds) { app, feel in
                 XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 10))
                 let result = feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
@@ -1338,6 +1339,9 @@ final class FeelCatchesTests: XCTestCase {
                     return app.buttons["known.control"].waitForExistence(timeout: 10)
                 }
                 XCTAssertEqual(result.detections.count, isBugBuild(app) ? 1 : 0, result.text)
+                if kind == "switch", isBugBuild(app) {
+                    XCTAssertEqual(result.detections.first?.what, "\"Notifications\" said off before any answer came, and on after, on a remembered Mac")
+                }
                 return (result, nil)
             }
         }

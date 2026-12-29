@@ -13,10 +13,21 @@ public enum FeelKnown {
         public var isControl: Bool
         /// Whether a person could see it, and not only VoiceOver reach it further down.
         public var onScreen: Bool
+        /// What it is set to, as a person would say it: "on", "50%", ``selected``. nil when it has no value.
+        public var value: String?
+        /// Whether a control can be used now, and isn't dimmed.
+        public var isEnabled: Bool
 
         public init(_ words: String, isControl: Bool = false, onScreen: Bool = true) {
-            (self.words, self.isControl, self.onScreen) = (words, isControl, onScreen)
+            self.init(words, isControl: isControl, onScreen: onScreen, value: nil, isEnabled: true)
         }
+
+        public init(_ words: String, isControl: Bool = false, onScreen: Bool = true, value: String?, isEnabled: Bool) {
+            (self.words, self.isControl, self.onScreen, self.value, self.isEnabled) = (words, isControl, onScreen, value, isEnabled)
+        }
+
+        /// The value of one choice of several. Only the one that was picked is judged: the other changes with it.
+        public static let selected = "selected", notSelected = "not selected"
 
         /// VoiceOver reads a row as one button, "Studio, Up", so a row is judged by its parts.
         var parts: [String] { words.components(separatedBy: CharacterSet(charactersIn: ",\n")).map(FeelKnown.plain).filter { !$0.isEmpty } }
@@ -64,14 +75,47 @@ public enum FeelKnown {
                 let went = said > 1 ? "there \(said) times before any answer came and fewer after" : "on screen before any answer came and gone after it"
                 findings.append(FeelFinding(what: "\(what) was \(went), on \(when)"))
             }
-            if was == Set(then.map { plain($0.words) }) {
+            findings += turned(from: all, to: then, ignoring: ignored).map { FeelFinding(what: "\($0), on \(when)") }
+            func state(_ lines: [Line]) -> Set<String> { Set(lines.map { "\(plain($0.words))\n\($0.value ?? "")\n\($0.isEnabled)" }) }
+            if state(all) == state(then) {
                 findings.append(.note("the answers changed nothing on screen, so make sure they were held back, on \(when)"))
             }
         }
         return FeelResult.judged(check: FeelCheck.saysOnlyWhatItKnows.name,
                                  passing: "all \(judged) things it said before the answers still held after them, on \(when)",
-                                 failing: { "\($0) \($0 == 1 ? "thing" : "things") it said before it could know \($0 == 1 ? "was" : "were") gone once the answers came" },
+                                 failing: { "\($0) \($0 == 1 ? "thing" : "things") it said before it could know \($0 == 1 ? "was" : "were") taken back once the answers came" },
                                  measures: ["said": Double(judged)], findings: findings)
+    }
+
+    /// What kept its name and changed what it is set to, or was dimmed and works now with nothing saying why it was.
+    private static func turned(from all: [Line], to then: [Line], ignoring ignored: Set<String>) -> [String] {
+        let findingOut = all.contains { $0.onScreen && ($0.parts.contains(where: isWaiting) || !$0.isControl && trailsOff($0.words)) }
+        let choice = [Line.selected, Line.notSelected]
+        var seen: [String: Int] = [:], found: [String] = []
+        for line in all {
+            // A heading can share a switch's name, so each is matched with its own kind.
+            func alike(_ lines: [Line], _ matches: (Line) -> Bool) -> [Line] { lines.filter { $0.isControl == line.isControl && matches($0) } }
+            let words = plain(line.words), key = "\(line.isControl) \(words)", at = seen[key, default: 0]
+            seen[key] = at + 1
+            guard line.isControl || line.value != nil, line.onScreen, let name = line.parts.first, !ignored.contains(words), !ignored.contains(name) else { continue }
+            let before = alike(all) { plain($0.words) == words }, same = alike(then) { plain($0.words) == words }
+            let namesakes = alike(then) { $0.parts.first == name }
+            let now: Line
+            if same.count == before.count {
+                now = same[at]
+            } else if same.isEmpty, alike(all, { $0.parts.first == name }).count == 1, namesakes.count == 1, let only = namesakes.first {
+                // The rest of its words changed: "Notifications, Checking…".
+                now = only
+            } else { continue }
+            if let was = line.value, let value = now.value, plain(was) != plain(value) {
+                // A picked tab that gains a badge is still picked.
+                if was == Line.notSelected || choice.contains(was) != choice.contains(value) || isWaiting(was) || carriesItsTime(was) { continue }
+                found.append("\"\(line.words.prefix(120))\" said \(was) before any answer came, and \(value) after")
+            } else if line.isControl, !line.isEnabled, now.isEnabled, !findingOut {
+                found.append("\"\(line.words.prefix(120))\" was dimmed before any answer came and works after it, with nothing on screen saying the app was still finding out")
+            }
+        }
+        return found
     }
 
     /// The row that shares the most with this one, its name first of all.

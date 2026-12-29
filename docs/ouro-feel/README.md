@@ -671,7 +671,7 @@ covered or crowded out by chrome.
 | a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 | curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
 | a sheet sits even | A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too. | `feel.sheetSitsEven()` |
-| an app says only what it knows | Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a "no", a "none" or a button that the answer takes back. | `feel.saysOnlyWhatItKnows(when:ignoring:answers:)` |
+| an app says only what it knows | Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a "no", a "none", an "off" or a button that the answer takes back. | `feel.saysOnlyWhatItKnows(when:ignoring:answers:)` |
 
 ### Inside the window
 
@@ -1043,7 +1043,7 @@ bug build (`testAPageOpensOnWholeLines`).
 
 ### An app says only what it knows
 
-Finds: words and buttons an app shows while it waits for an answer, which the answer takes back. Open a screen with every
+Finds: words, buttons and switches an app shows while it waits for an answer, which the answer takes back. Open a screen with every
 answer from outside held back, then let them in:
 
 ```swift
@@ -1057,7 +1057,14 @@ feel.record(feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
 })
 ```
 
-It reads the words and buttons on screen, lets the answers in, touches nothing, reads again, and names each one that went.
+It reads the words and controls on screen, lets the answers in, touches nothing and reads again. It names:
+
+- each sentence and button that went;
+- each switch, slider, picked segment or other control whose value changed, with both values: `"Notifications" said off
+  before any answer came, and on after`;
+- each control that was dimmed and works now, unless something on screen said the app was still finding out: a loading line
+  or a spinner.
+
 Do it on a first launch and on one with what the last launch remembered, for every screen that shows something from outside.
 
 It reports, so use `record`, which never fails the test. Whether a line was a guess is for a person or an agent, from the
@@ -1074,11 +1081,14 @@ It knows the words for waiting and for time in English only. A row is judged by 
 went up is reported too: name words like that in `ignoring:`. If the answers changed nothing, a note says to make sure they were
 held back.
 
-It compares words, so it can't see a switch that was off and turns on, a dimmed button that wakes up, or a picture's name.
+A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
+
+It can't see what a picture shows, what a text field holds, how far a progress bar has got, or a control with no name.
 Look for those in the two pictures.
 
 To fix a finding, treat "not known yet" as its own state. Say what was last
-known and when, or that it is loading.
+known and when, or that it is loading. A switch has only on and off, so until the app knows, show what was last known, or a
+spinner in its place.
 
 From Housesitter, 2026-12-27 ([#666](https://github.com/ourostack/ouro-ui-apple/issues/666)). The fixture's `known` page says
 it in its bug build (`testAnAppSaysOnlyWhatItKnows`). On the web, Ouro check's `first-paint-swap` catches a control that

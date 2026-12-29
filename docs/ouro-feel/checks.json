@@ -255,7 +255,7 @@
           "calls" : [
             "feel.saysOnlyWhatItKnows(when:ignoring:answers:)"
           ],
-          "good" : "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+          "good" : "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\", an \"off\" or a button that the answer takes back.",
           "name" : "an app says only what it knows"
         }
       ],

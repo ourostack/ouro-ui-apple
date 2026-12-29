@@ -11,8 +11,9 @@ public import XCTest
 
 extension OuroFeel {
     /// An app says only what it knows (the content is the canvas). Open a screen with every answer from outside held back,
-    /// then call this: it reads the words and buttons on screen, calls `answers`, touches nothing, and reads them again. It
-    /// reports each sentence and button that was there before the answers and gone after, and saves a picture of both.
+    /// then call this: it reads the words and controls on screen, calls `answers`, touches nothing, and reads them again. It
+    /// reports each sentence and button that was there before the answers and gone after, each switch or other control whose
+    /// value changed, and each control that was dimmed with nothing saying why. It saves a picture of both.
     ///
     /// Run it on a first launch and on one with what the last launch remembered, and use ``record(_:name:film:)``: it reports,
     /// and a person or an agent looks at the pictures to say which are real. Words that say the app is still finding out,
@@ -47,6 +48,19 @@ extension OuroFeel {
         return last
     }
 
+    /// What an element is set to, as a person would say it.
+    private static func value(_ type: XCUIElement.ElementType, _ raw: Any?, selected: Bool) -> String? {
+        let said = raw as? String ?? (raw as? NSNumber)?.stringValue ?? ""
+        switch type {
+        case .switch, .toggle, .checkBox: return ["1": "on", "0": "off", "2": "mixed"][said] ?? (said.isEmpty ? nil : said)
+        case .button, .tab, .radioButton:
+            if !["", "0", "1"].contains(said) { return said }
+            return selected || said == "1" ? FeelKnown.Line.selected : FeelKnown.Line.notSelected
+        case .staticText: return nil
+        default: return said.isEmpty ? nil : said
+        }
+    }
+
     private func lines() -> [FeelKnown.Line]? {
         guard let root = readScreen() else { return nil }
         let window = Self.mainWindow(root)
@@ -55,15 +69,19 @@ extension OuroFeel {
             let type = node.elementType, frame = node.frame, words = Self.said(node)
             if [.keyboard, .statusBar, .textField, .secureTextField, .searchField, .textView].contains(type) { return }
             // Read before the `&&` and `||` below: they capture `node` in a closure, which a Release build refuses.
-            let isLeaf = node.children.isEmpty, value = node.value as? String ?? "", label = node.label
+            let isLeaf = node.children.isEmpty, raw = node.value, value = raw as? String ?? "", label = node.label
+            let enabled = node.isEnabled, selected = node.isSelected
             // A scroll bar says how many pages there are, which the answers change.
             if type == .other, FeelWholeLines.scrollBar(value: value, label: label) != nil { return }
-            // A cell and a tab bar hold their own words and buttons.
-            let isControl = Self.controlTypes.contains(type) && type != .cell
+            let onScreen = FeelCover.visible(frame.intersection(within), in: window)
+            // A spinner says the app is still finding out, though its own name is iOS's.
+            if type == .activityIndicator { found.append(FeelKnown.Line("Loading…", onScreen: onScreen)); return }
+            // A cell, a tab bar and a segmented control hold their own words and buttons.
+            let isControl = Self.controlTypes.contains(type) && type != .cell && type != .segmentedControl
             // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
             if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
                 if !words.isEmpty {
-                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: FeelCover.visible(frame.intersection(within), in: window)))
+                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, selected: selected), isEnabled: enabled))
                 }
                 return
             }

@@ -221,7 +221,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
     @ViewBuilder
     private func button(_ palette: OuroComposerPalette) -> some View {
         let enabled = showsStop || canSend
-        let press = { if showsStop { onStop?() } else { send() } }
+        let press: () -> Void = { if showsStop { onStop?() } else { send() } }
         Button(action: press) {
             Image(systemName: showsStop ? "stop.fill" : "arrow.up")
                 .font(.body.weight(.bold))

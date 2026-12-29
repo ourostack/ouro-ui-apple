@@ -1,0 +1,181 @@
+#if os(macOS)
+import AppKit
+import OuroHX
+import SwiftUI
+import Testing
+
+/// The real ring in a window nobody sees, turned with mouse events. At rest it has to look exactly like a new ring made on what
+/// the app has. `RingChoiceTests` covers the choosing itself; this covers that the view does as it says.
+@Suite(.serialized) @MainActor struct RingWindowTests {
+    @Observable final class App {
+        var value = "Extra large"
+        var values = ["Extra large", "Extra small", "Extra wide", "Extra short"]
+        var takes = true
+        var isOn = true
+        var isShown = true
+        var asked: [String] = []
+    }
+
+    /// Holds the choice as a plain value, as many parents do, so a ring that kept an old binding would read an old choice.
+    private struct Field: View {
+        let value: String
+        let values: [String]
+        let pick: (String) -> Void
+        var body: some View {
+            OuroRing("Size", selection: Binding(get: { value }, set: pick), options: values.map { OuroRingOption($0, value: $0) })
+        }
+    }
+
+    private struct Page: View {
+        let app: App
+        var body: some View {
+            VStack {
+                if app.isShown {
+                    Field(value: app.value, values: app.values) { value in
+                        app.asked.append(value)
+                        if app.takes { app.value = value }
+                    }
+                    .disabled(!app.isOn)
+                }
+            }
+            .frame(width: 320, height: 400, alignment: .bottom)
+        }
+    }
+
+    @MainActor private final class Stage {
+        let app = App()
+        let window: NSWindow
+
+        init() async throws {
+            window = Self.window(app)
+            try await wait(0.5)
+        }
+
+        static func window(_ app: App) -> NSWindow {
+            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: Page(app: app))
+            window.alphaValue = 0
+            window.orderBack(nil)
+            return window
+        }
+
+        func wait(_ seconds: Double) async throws { try await Task.sleep(for: .seconds(seconds)) }
+
+        /// Sends the mouse to a point this far from the ring's centre, counting down the screen.
+        func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat) throws {
+            let event = try #require(NSEvent.mouseEvent(
+                with: type, location: NSPoint(x: 160 + x, y: 140 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
+            window.sendEvent(event)
+        }
+
+        func tap(_ x: CGFloat, _ y: CGFloat) async throws {
+            try mouse(.leftMouseDown, x, y)
+            try await wait(0.05)
+            try mouse(.leftMouseUp, x, y)
+        }
+
+        /// Drags round the ring from the right, by degrees clockwise.
+        func drag(_ degrees: ClosedRange<Double>, back: Bool = true, lift: Bool = true) async throws {
+            func at(_ degree: Double) -> (CGFloat, CGFloat) {
+                let angle = degree * .pi / 180 * (back ? -1 : 1)
+                return (100 * cos(angle), 100 * sin(angle))
+            }
+            if degrees.lowerBound == 0 { try mouse(.leftMouseDown, 100, 0) }
+            for degree in stride(from: degrees.lowerBound + 12, through: degrees.upperBound, by: 12) {
+                try await wait(0.016)
+                try mouse(.leftMouseDragged, at(degree).0, at(degree).1)
+            }
+            if lift { try mouse(.leftMouseUp, at(degrees.upperBound).0, at(degrees.upperBound).1) }
+        }
+
+        /// How many pixels differ between this ring and a new one on `value`.
+        func difference(from value: String) async throws -> Int {
+            let fresh = App()
+            (fresh.value, fresh.values, fresh.isOn) = (value, app.values, app.isOn)
+            let other = Self.window(fresh)
+            defer { other.close() }
+            try await wait(0.5)
+            let one = try pixels(window), two = try pixels(other)
+            try #require(one.count == two.count)
+            return zip(one, two).count { abs(Int($0) - Int($1)) > 60 }
+        }
+
+        private func pixels(_ window: NSWindow) throws -> [UInt8] {
+            let view = try #require(window.contentView)
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: image)
+            let data = try #require(image.bitmapData)
+            return Array(UnsafeBufferPointer(start: data, count: image.bytesPerRow * image.pixelsHigh))
+        }
+
+        /// At rest the ring looks like a new one on what the app has, and not like one on another choice.
+        func isOnTheApps(_ step: String) async throws {
+            try await wait(3)
+            let same = try await difference(from: app.value)
+            let other = try await difference(from: try #require(app.values.first { $0 != app.value }))
+            #expect(same * 10 < other, "\(step): \(same) of its bytes differ from a ring on \(app.value), and \(other) from one on another choice; it asked for \(app.asked)")
+        }
+    }
+
+    @Test func aFlickStaysWhereItStops() async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        try await stage.drag(0...96)
+        try await stage.isOnTheApps("a flick")
+        #expect(!stage.app.asked.isEmpty)
+        #expect(zip(stage.app.asked, stage.app.asked.dropFirst()).allSatisfy { $0 != $1 }, "\(stage.app.asked)")
+    }
+
+    @Test func theRingGoesWhereTheAppSetsItAndBackWhenRefused() async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        stage.app.value = "Extra wide"
+        try await stage.isOnTheApps("set by the app")
+        stage.app.takes = false
+        try await stage.tap(100, 0)
+        try await stage.isOnTheApps("refused")
+        #expect(stage.app.asked == ["Extra short"])
+    }
+
+    /// 50 points from the centre is inside the empty middle and on the inner end of the mark on the right.
+    @Test func theInnerEndOfAWideMarkCanBePressed() async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        try await stage.tap(50, 0)
+        try await stage.isOnTheApps("the inner end")
+        #expect(stage.app.asked == ["Extra small"])
+        try await stage.tap(0, 10)
+        try await stage.wait(1)
+        #expect(stage.app.asked == ["Extra small"])
+    }
+
+    @Test(arguments: [true, false]) func aTouchTheRingChangedUnderDoesNothingMore(_ turnsOff: Bool) async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        try await stage.drag(0...24, lift: false)
+        if turnsOff { stage.app.isOn = false } else { stage.app.values = ["New", "Extra large", "Extra small"] }
+        try await stage.wait(0.1)
+        try await stage.drag(24...96)
+        try await stage.isOnTheApps("changed under a touch")
+        #expect(stage.app.asked.isEmpty)
+        stage.app.isOn = true
+        try await stage.wait(0.1)
+        try await stage.tap(turnsOff ? 90 : 78, turnsOff ? 0 : 45)
+        try await stage.isOnTheApps("touched again")
+        #expect(stage.app.asked == ["Extra small"])
+    }
+
+    @Test func aRingThatComesBackIsOnTheAppsChoice() async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        stage.app.takes = false
+        try await stage.drag(0...96)
+        stage.app.isShown = false
+        try await stage.wait(0.3)
+        stage.app.isShown = true
+        try await stage.isOnTheApps("back on screen")
+    }
+}
+#endif

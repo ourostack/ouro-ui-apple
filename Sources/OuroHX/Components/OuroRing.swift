@@ -117,7 +117,8 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var spent: CGPoint?
     /// The last move that ran its course.
     @State private var ended: OuroRingTurn.Move?
-    @State private var across = OuroRingMetrics.diameter
+    /// Where the ring is in the window. A touch is read there too, so a ring that moves under a finger is still under one touch.
+    @State private var place = CGRect(x: 0, y: 0, width: OuroRingMetrics.diameter, height: OuroRingMetrics.diameter)
     @State private var sizes: [Value: CGSize] = [:]
     @GestureState private var touching = false
     @FocusState private var focused: Bool
@@ -195,7 +196,7 @@ public struct OuroRing<Value: Hashable>: View {
         .onChange(of: touching) { _, touching in
             guard !touching else { return }
             spent = nil
-            // The system took the touch away, which isn't a person letting go: it settles where it is.
+            // The system took the touch away, which isn't a person letting go.
             send(choices.lose(app: selection, at: Self.now, reduced: reduceMotion))
         }
         .task(id: turn.move) {
@@ -236,24 +237,24 @@ public struct OuroRing<Value: Hashable>: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { across = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
         .gesture(drag, including: usable ? .all : .none)
         // Clockwise is clockwise in every language, and a finger is read where it is on the glass.
         .environment(\.layoutDirection, .leftToRight)
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 0)
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .updating($touching) { _, touching, _ in touching = true }
             .onChanged { value in
                 guard value.startLocation != spent else { return }
-                let x = Double(value.location.x - across / 2), y = Double(value.location.y - across / 2)
+                let x = Double(value.location.x - place.midX), y = Double(value.location.y - place.midY)
                 let at = value.time.timeIntervalSinceReferenceDate
                 let angle = OuroTurn.angleOf(x: x, y: y)
                 if turn.finger == nil || touch != value.startLocation {
                     touch = value.startLocation
                     let marks = options.map { sizes[$0.value] ?? .zero }
-                    choices.land(angle: angle, at: at, on: OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: at), sizes: marks, diameter: across))
+                    choices.land(angle: angle, at: at, on: OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: at), sizes: marks, diameter: place.width))
                 } else {
                     let moved = hypot(value.translation.width, value.translation.height)
                     send(choices.drag(angle: angle, at: at, moved: moved, app: selection))
@@ -354,9 +355,15 @@ struct OuroRingChoices<Value: Equatable> {
         turn.lift(at: now, reduced: reduced).flatMap { ask($0, app: app) }
     }
 
+    /// The system took the touch away. A drag chooses the nearest thing, and a touch that wasn't one yet chooses nothing.
     mutating func lose(app: Value, at now: Double, reduced: Bool) -> Value? {
         guard turn.finger != nil else { return nil }
-        return ask(turn.lose(at: now, reduced: reduced), app: app)
+        let dragged = turn.leads
+        let index = turn.lose(at: now, reduced: reduced)
+        if dragged { return ask(index, app: app) }
+        last = nil
+        follow(app, at: now, reduced: reduced)
+        return nil
     }
 
     /// Steps count from the choice before, even one the app hasn't taken yet.
@@ -378,7 +385,7 @@ struct OuroRingChoices<Value: Equatable> {
         if let answered = pending.firstIndex(of: value) {
             pending.removeSubrange(...answered)
             if pending.isEmpty { told = value }
-            return
+            if !turn.isAtRest { return }
         }
         pending = []
         told = value

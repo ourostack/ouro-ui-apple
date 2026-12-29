@@ -338,6 +338,32 @@ struct RingChoiceTests {
         #expect(desk.asked == asked && desk.ring.turn.finger == nil)
     }
 
+    @Test(arguments: ["none", "slow", "set"]) func aTouchTheSystemTakesChoosesNothing(_ state: String) {
+        var desk = Desk()
+        desk.takes = false
+        if state == "none" { desk.set("none", at: 0) }
+        if state == "slow" {
+            desk.tap(2, at: 0)
+            desk.finish()
+        }
+        let asked = desk.asked
+        desk.ring.land(angle: 0, at: 2)
+        if state == "set" { desk.set("XL", at: 2.1) }
+        desk.hear(desk.ring.lose(app: desk.app, at: 2.2, reduced: false))
+        desk.finish()
+        #expect(desk.asked == asked && desk.ring.turn.isAtRest)
+        if state != "none" { #expect(desk.shown == desk.app) }
+    }
+
+    @Test func aDragTheSystemTakesChoosesTheNearest() {
+        var desk = Desk()
+        desk.ring.land(angle: 0, at: 0)
+        desk.hear(desk.ring.drag(angle: -80, at: 1, moved: 90, app: desk.app))
+        desk.hear(desk.ring.lose(app: desk.app, at: 1.1, reduced: false))
+        desk.finish()
+        #expect(desk.app == "M" && desk.shown == "M")
+    }
+
     @Test func newOptionsNeverChoose() {
         var desk = Desk()
         desk.flick(at: 0)

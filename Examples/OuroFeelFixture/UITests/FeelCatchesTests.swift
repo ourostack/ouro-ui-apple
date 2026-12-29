@@ -945,20 +945,18 @@ final class FeelCatchesTests: XCTestCase {
     /// What you're typing survives a new shape: the bug builds quit, lose the words, lose the caret and put it back at the
     /// end (#694), and each is named; the fixed page keeps all three.
     func testWhatYoureTypingSurvivesANewShape() {
+        // XCTest fails a test whose app crashed, beside what the check says. Its report can come half a minute later, during
+        // the next build (#761), so it is expected for the whole test: a crash in another build fails that build's own check.
+        let crash = XCTExpectedFailure.Options()
+        crash.isStrict = false
+        crash.issueMatcher = { $0.compactDescription.contains("crashed") }
+        XCTExpectFailure("the app quits on purpose", options: crash)
         for (loses, said) in [("app", "made the app quit"), ("words", "lost the words"), ("caret", "lost the caret"), ("place", "moved the caret from")] {
-            func check() {
-                both("typing", ["-loses", loses], builds: [true]) { app, feel in
-                    let result = feel.typingSurvives(in: "typing.field")
-                    XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
-                    return (result, nil)
-                }
+            both("typing", ["-loses", loses], builds: [true]) { app, feel in
+                let result = feel.typingSurvives(in: "typing.field")
+                XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
+                return (result, nil)
             }
-            guard loses == "app" else { check(); continue }
-            // XCTest fails a test whose app crashed, beside what the check says.
-            let crash = XCTExpectedFailure.Options()
-            crash.isStrict = false
-            crash.issueMatcher = { $0.compactDescription.contains("crashed") }
-            XCTExpectFailure("the app quits on purpose", options: crash) { check() }
         }
         both("typing", builds: [false]) { _, feel in (feel.typingSurvives(in: "typing.field"), nil) }
     }

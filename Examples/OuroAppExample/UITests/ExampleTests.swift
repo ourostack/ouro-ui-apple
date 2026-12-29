@@ -1,15 +1,15 @@
 import XCTest
 
-final class ExampleTests: XCTestCase {
+@MainActor final class ExampleTests: XCTestCase {
     private let app = XCUIApplication()
 
-    @MainActor override func setUp() async throws {
+    override func setUp() async throws {
         continueAfterFailure = false
         // A list of its own, so no test reads another's.
         app.launchEnvironment["EXAMPLE_LIST"] = "List-\(UUID().uuidString)"
     }
 
-    @MainActor func testAddsDeletesAndOpensAgainAsItWas() {
+    func testAddsDeletesAndOpensAgainAsItWas() {
         app.launch()
         XCTAssertTrue(app.staticTexts["Nothing to buy"].waitForExistence(timeout: 30))
         keep("1 empty")
@@ -37,7 +37,7 @@ final class ExampleTests: XCTestCase {
     }
 
     /// The app is killed as it saves. The list then has the new item or doesn't, and every earlier one is there.
-    @MainActor func testAListSurvivesTheAppEndingAsItSaves() {
+    func testAListSurvivesTheAppEndingAsItSaves() {
         var saved: [String] = []
         app.launch()
         for round in 1...6 {
@@ -56,7 +56,7 @@ final class ExampleTests: XCTestCase {
         print("saved \(saved.count) of 6 before the app ended")
     }
 
-    @MainActor private func add(_ name: String) {
+    private func add(_ name: String) {
         let field = app.textFields.firstMatch
         field.tap()
         field.typeText(name)
@@ -64,7 +64,7 @@ final class ExampleTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 10))
     }
 
-    @MainActor private func keep(_ name: String) {
+    private func keep(_ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

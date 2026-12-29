@@ -485,7 +485,7 @@ jobs:
     if: always() && inputs.pages-only && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 25  # the reader has 14 of them
+    timeout-minutes: 40  # the reader has 29 of them, and seldom needs 5
     env:
       CAN_READ: ${{ secrets.COPILOT_GITHUB_TOKEN != '' }}
     steps:

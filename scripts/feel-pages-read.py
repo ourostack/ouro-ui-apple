@@ -11,15 +11,16 @@ when some page's words haven't been read.
 What has been read is kept in --record, which the workflow saves as the artifact feel-read-<app>--<phone>; the newest one an
 earlier run saved on this branch or on main is where this one starts. Comparing with the last build alone would leave a
 build's words unread for good whenever its reader couldn't run. The lines that stopped the reader go in --grew, which
-feel-pages-tell.sh puts on the app's issue, each once for as long as the app still says it.
+feel-pages-tell.sh puts on the app's issue, each once. The record only ever grows, so running an old build again undoes nothing.
 """
-import argparse, hashlib, importlib.util, json, os, pathlib, re, shutil, subprocess, sys, tempfile
+import argparse, difflib, hashlib, importlib.util, json, os, pathlib, re, shutil, subprocess, sys, tempfile
 
 spec = importlib.util.spec_from_file_location("too_much", pathlib.Path(__file__).resolve().parent / "feel-too-much.py")
 too_much = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(too_much)
 
-LIMIT = 14 * 60  # seconds for the whole read, inside the job's own limit: one try at every page, then one at each half
+TRY = 240  # seconds for one answer
+LIMIT = 7 * TRY + 60  # for the whole read, inside the job's own limit: every page at once, then each half, then each quarter
 MODEL = "claude-opus-5.6"  # it named the line Ari couldn't read 10 times out of 10, and fewer others than the next model (#744)
 
 
@@ -45,16 +46,18 @@ def key(page, said):
 
 def letters(text):
     """A line without its spaces, marks and numbers, which a reader copies one way or another."""
-    return re.sub(r"[\W_]+", "", norm(text)) or "a time, a date or a number"
+    shape = re.sub(r"\d", "0", re.sub(r"\s+", "", too_much.WHEN.sub("", str(text))))
+    return re.sub(r"[\W_]+", "", norm(text)) or shape or "a time or a date"
 
 
 def lines(quote, said):
-    """The app's own lines a reader's quote is of, since one reader quotes half a line and the next two at once."""
-    q = letters(quote)
+    """The app's own lines a reader's quote is of: one reader quotes half a line or skips its middle, and the next copies two at once."""
+    q, parts = letters(quote), [letters(part) for part in re.split(r"…|\.\.\.", quote) if re.search(r"\w", part)]
     if q in said:
         return {q}
-    around, within = [s for s in said if q in s], {s for s in said if len(s) > 3 and s in q}
-    return {min(around, key=len)} if around else within or {q}
+    around = [s for s in said if q in s or (len(parts) > 1 and re.search(".*".join(map(re.escape, parts)), s))]
+    within = {s for s in said if len(s) > 3 and s in q}
+    return {min(around, key=len)} if around else within or set(difflib.get_close_matches(q, sorted(said), 1, 0.85)) or {q}
 
 
 def gh(*args):
@@ -62,25 +65,25 @@ def gh(*args):
 
 
 def earlier(artifact):
-    """The newest record a run saved on this branch or on main, never a fork's, and whether a later build saved it. None when GitHub won't say."""
-    env, empty = os.environ, {"read": [], "told": {}}
+    """The newest record a run saved on this branch or on main, never a fork's. None when GitHub won't say."""
+    env, empty = os.environ, {"read": [], "told": []}
     listed = gh("api", "-X", "GET", f"repos/{env['GH_REPO']}/actions/artifacts", "-f", f"name={artifact}", "-F", "per_page=100")
     if listed.returncode:
-        return None, False
+        return None
     # This run's own counts too: an attempt before this one may have saved it.
     saved = [(a["created_at"], a["workflow_run"]["id"]) for a in json.loads(listed.stdout)["artifacts"]
              if not a["expired"] and a["workflow_run"]["head_repository_id"] == a["workflow_run"]["repository_id"]
              and a["workflow_run"]["head_branch"] in (env["BRANCH"], env["MAIN"])]
     if not saved:
-        return empty, False
+        return empty
     run = max(saved)[1]
     with tempfile.TemporaryDirectory() as folder:
         if gh("run", "download", str(run), "--name", artifact, "--dir", folder).returncode:
-            return None, False
+            return None
         try:
-            return empty | json.loads((pathlib.Path(folder) / "read.json").read_text()), run > int(env["RUN_ID"])
+            return empty | json.loads((pathlib.Path(folder) / "read.json").read_text())
         except (OSError, ValueError):
-            return None, False
+            return None
 
 
 def ask(pages, critic):
@@ -96,7 +99,7 @@ def ask(pages, critic):
             for picture in pictures:
                 shows.append(page)
                 shutil.copy(picture, flow / f"{len(shows):03d}.png")
-        command = ["node", str(critic), str(flow), "--only", "reader", "--model", MODEL, "--timeout", "270", "--tries", "1", "--out", str(out),
+        command = ["node", str(critic), str(flow), "--only", "reader", "--model", MODEL, "--timeout", str(TRY), "--tries", "1", "--out", str(out),
                    "--app", re.sub(r" pages$", "", os.environ["NAME"])]
         for flag in ("PURPOSE", "READER"):
             if os.environ.get(flag, "").strip():
@@ -121,7 +124,8 @@ def ask(pages, critic):
 
 def tidy(text):
     """A reader's own words, with nothing in them that GitHub would turn into a mention, a link, a reference or a tag."""
-    text = re.sub(r"[@#<>\[\]`*_|]", "", " ".join(str(text).split()))
+    text = re.sub(r"&(?=#?\w+;)", "& ", " ".join(str(text).split()))  # GitHub reads &commat; as @
+    text = re.sub(r"[@#<>\[\]`*_|]", "", text)
     text = re.sub(r"\w*://\S*|\bwww\.\S*|\b(?=[a-f]*\d)[0-9a-f]{7,40}\b", "…", text, flags=re.I)
     return re.sub(r"\b([A-Z]+)-(\d)", r"\1 \2", text, flags=re.I)
 
@@ -146,7 +150,7 @@ def main(argv):
     every = too_much.load(saved[0])
     pages = {page: ([t.read_text() for t in trees], pictures) for page, (trees, pictures) in every.items() if pictures}
     says = {page: words(trees) for page, (trees, _) in pages.items()}
-    record, late = earlier(saved[0].name.replace("feel-pages-", "feel-read-", 1))
+    record = earlier(saved[0].name.replace("feel-pages-", "feel-read-", 1))
     if record is None:
         why = "GitHub wouldn't give the record of what has been read"
         print(f"**Nobody read this build's words**: {why}. The next build tries again; if it says the same, the job that calls feel-phones.yml needs `actions: read`.")
@@ -155,35 +159,35 @@ def main(argv):
     unread = [page for page in pages if key(page, says[page]) not in record["read"]]
     report, shows, why = ask(pages, a.critic) if unread else (None, {}, "")
     seen = {f for answer in report["reader"] for f in answer["frames"]} if report else set()
-    done = [page for page in unread if report and all(f in seen for f, of in shows.items() if of == page)]
-    left = [page for page in unread if page not in done]
+    # A long page is saved in parts, each with its own picture.
+    blank = [page for page, (trees, pictures) in every.items() if len(pictures) < max(1, len(trees))]
+    done = [page for page in unread if report and page not in blank and all(f in seen for f, of in shows.items() if of == page)]
+    left = [page for page in unread if page not in done and page not in blank]
 
-    # Only what is still in the app is kept, so a line that was taken out and comes back is told again. Half a run can't say
-    # what's gone, nor can an old build that runs again. A line no label holds is kept for good: nothing here sees it go.
-    whole = not late and not (saved[0] / "partial").exists()
-    said = {page: {letters(line) for line in says[page]} for page in pages}
-    now, all_said = {key(page, says[page]) for page in pages}, set().union(*said.values())
-    told = {line: labelled for line, labelled in record["told"].items() if not whole or not labelled or line in all_said}
+    said, told = {page: {letters(line) for line in says[page]} for page in pages}, set(record["told"])
     new = []
     # A line on a page that was read before counts as well: the last reader may have passed over it.
     for q in (q for answer in report["reader"] for q in answer["confusing"] if q["stopped"]) if report else ():
         of = lines(q["quote"], set().union(*(said[shows[f]] for f in q["frames"] if f in shows)))
-        if not of <= told.keys():
+        if not of <= told:
             new.append(q)
-            told |= {line: line in all_said for line in of}
+            told |= of
     a.record.parent.mkdir(parents=True, exist_ok=True)
-    a.record.write_text(json.dumps({"read": sorted({k for k in record["read"] if not whole or k in now} | {key(page, says[page]) for page in done}), "told": told}, indent=1))
+    a.record.write_text(json.dumps({"read": sorted({*record["read"], *(key(page, says[page]) for page in done)}), "told": sorted(told)}, indent=1))
 
-    blank = [page for page in every if page not in pages]
     if blank:
-        print("**Nobody could read " + ", ".join(map(too_much.quote, blank)) + "**: no picture was saved of it.\n")
+        print("**Nobody could read " + ", ".join(map(too_much.quote, blank)) + "**: a picture of it is missing.\n")
     if left:
         print(f"**Nobody read the words on {'these pages' if len(left) > 1 else 'this page'}**: " + ", ".join(map(too_much.quote, left)) + f". The reader couldn't run: {why}. The next build tries again.\n")
         print(f"::warning title=Nobody read this build's words::{len(left)} pages: {why}", file=sys.stderr)
-    if pages and not unread:
+    if pages and not left and not done:
         print(f"{'Every other' if blank else 'Every'} page's words are as a fresh reader last read them, so nobody read them again.")
+    drawn = [page for page in pages if not says[page] and page not in unread]
+    if drawn:
+        print("Nothing here can tell whether the words on " + ", ".join(map(too_much.quote, drawn)) + " changed: they are only in the picture.")
     if done:
-        print("A model that had never seen the app read " + ", ".join(map(too_much.quote, done)) + f", with the {len(pages)} saved pages in order.\n")
+        parts = f", in {len(report['reader'])} parts it read one by one" if len(report["reader"]) > 1 else ""
+        print("A model that had never seen the app read " + ", ".join(map(too_much.quote, done)) + f", with the {len(pages)} saved pages in order{parts}.\n")
         print("**These lines stopped it,** and weren't told before:\n\n" + listed(new, shows) if new else "No line that wasn't told before stopped it.")
         for title, name in (("Everything else that was unclear, on any page", "confusing"), ("What it would take out", "unnecessary"), ("What is only true for now", "forNow"), ("What it still wanted to know", "questions")):
             rest = [q for answer in report["reader"] for q in answer[name] if q not in new]

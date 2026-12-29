@@ -195,8 +195,11 @@ import Testing
         // A busy Mac can take its first picture after the ring has stopped, so only a turn it kept up with is judged.
         for turn in 1...6 {
             stage.app.asked = []
-            try await stage.tap(0, 90)
+            try stage.mouse(.leftMouseDown, 0, 90)
+            try await stage.wait(0.05)
+            // Before the mouse lifts, because the turn begins while that is handled.
             let lifted = ContinuousClock.now
+            try stage.mouse(.leftMouseUp, 0, 90, after: 0.05)
             var pictures: Set<[UInt8]> = [], early = 0
             for _ in 0..<20 {
                 pictures.insert(try stage.pixels(stage.window))
@@ -433,13 +436,21 @@ import Testing
         let stage = try await Stage { $0.tab = 0 }
         defer { stage.window.close() }
         stage.app.takes = false
+        // The first drag settles, for a picture with whatever keyboard outline a click gives.
+        try await stage.drag(0...96)
+        try await stage.wait(3)
+        let before = try stage.pixels(stage.window)
+        stage.app.asked = []
         try await stage.drag(0...96)
         #expect(!stage.app.asked.isEmpty, "the drag missed the ring, so this proves nothing")
         stage.app.tab = 1
         try await stage.wait(0.3)
+        #expect(Stage.difference(before, try stage.pixels(stage.window)) > 200, "the ring never left, so this proves nothing")
         stage.app.tab = 0
-        try await stage.wait(0.3)
-        // The click gave the ring the keyboard, and a new ring has no outline to match.
+        try await stage.wait(3)
+        let back = Stage.difference(before, try stage.pixels(stage.window))
+        #expect(back < 200, "\(back) of its bytes differ from before it left; it asked for \(stage.app.asked)")
+        // A new ring has no outline to match.
         stage.window.makeFirstResponder(nil)
         try await stage.isOnTheApps("back on screen")
     }

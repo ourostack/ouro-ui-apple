@@ -191,6 +191,19 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertEqual(reader.label, before, "\(when): the keyboard going changed the posture")
             XCTAssertEqual(given(), all, "\(when): the reader gave another posture while the keyboard came and went")
         }
+        /// Whether `way` goes through `bare`'s postures in their order. The same one given again is no change, and one
+        /// may be left out, but going back to one it had left is a change the bare turn doesn't show.
+        func isInOrder(_ way: [String], within bare: [String]) -> Bool {
+            func changes(_ names: [String]) -> [String] {
+                names.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+            }
+            var left = changes(bare)[...]
+            return changes(way).allSatisfy { name in
+                guard let next = left.firstIndex(of: name) else { return false }
+                left = left[(next + 1)...]
+                return true
+            }
+        }
         /// Turns the Duo with the keyboard up. What the reader gives then is what it gives once the keyboard is gone,
         /// by way of nothing the same turn doesn't show without one, and the box still takes what is typed.
         func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
@@ -203,7 +216,7 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertTrue(up.hasPrefix(name), "\(when): the Duo should read as \(name), not \(up)")
             let way = names(since: all)
             print("[fold-typing] to \(name), keyboard up: \(way)")
-            XCTAssertTrue(Set(way).isSubset(of: onTheWay[name] ?? []), "\(when): the turn went by way of \(way), and with no keyboard by way of \(onTheWay[name] ?? [])")
+            XCTAssertTrue(isInOrder(way, within: onTheWay[name] ?? []), "\(when): the turn went by way of \(way), and with no keyboard by way of \(onTheWay[name] ?? [])")
             box.typeText(letter)
             XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
             putAway(when)

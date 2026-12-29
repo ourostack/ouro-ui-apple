@@ -82,6 +82,8 @@ extension View {
 extension EnvironmentValues {
     /// Whether the control around this view has the keyboard's focus through an ``OuroKeyStop``, which `isFocused` doesn't say.
     @Entry var ouroStopFocused = false
+    /// Whether an ``OuroKeyStop`` is around this view, so a button style inside it adds none.
+    @Entry var ouroHasKeyStop = false
 }
 
 #if os(macOS)
@@ -98,6 +100,7 @@ struct OuroKeyStop: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.ouroStopFocused, focused)
+            .environment(\.ouroHasKeyStop, true)
             // Or the control would be a second stop where keyboard navigation is on.
             .focusable(false)
             // With no opacity: a still picture (`ImageRenderer`) draws a placeholder for any AppKit view.
@@ -105,7 +108,7 @@ struct OuroKeyStop: ViewModifier {
             .overlay { if ouroShowsRing(focused: focused) { Ring(ring: ring) } }
     }
 
-    private struct Ring: View {
+    struct Ring: View {
         let ring: OuroStopRing
         @Environment(\.ouroTheme) private var theme
         @Environment(\.colorScheme) private var scheme
@@ -134,9 +137,29 @@ struct OuroKeyStop: ViewModifier {
     }
 }
 
+/// The stop of an app's own `Button` in the kit's button style, which has no action to give. It presses the button in front of
+/// it as an assistive press does. With keyboard navigation on, the Mac's own focus reaches the button, and this stop steps aside.
+struct OuroStyleKeyStop: ViewModifier {
+    let ring: OuroStopRing
+    @State private var focused = false
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.ouroHasKeyStop) private var hasStop
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if !hasStop {
+                    OuroStopView(isEnabled: isEnabled, isRow: false, pressesControl: true, onKey: { _ in false }, onFocus: { focused = $0 }).opacity(0)
+                }
+            }
+            .overlay { if ouroShowsRing(focused: focused) { OuroKeyStop.Ring(ring: ring) } }
+    }
+}
+
 struct OuroStopView: NSViewRepresentable {
     let isEnabled: Bool
     let isRow: Bool
+    var pressesControl = false
     let onKey: (KeyEquivalent) -> Bool
     let onFocus: (Bool) -> Void
 
@@ -149,6 +172,7 @@ struct OuroStopView: NSViewRepresentable {
     func updateNSView(_ stop: Stop, context: Context) {
         stop.isOn = isEnabled
         stop.isRow = isRow
+        stop.pressesControl = pressesControl
         stop.onKey = onKey
         stop.onFocus = onFocus
     }
@@ -156,11 +180,12 @@ struct OuroStopView: NSViewRepresentable {
     final class Stop: NSView {
         var isOn = true
         var isRow = false
+        var pressesControl = false
         var onKey: ((KeyEquivalent) -> Bool)?
         var onFocus: ((Bool) -> Void)?
 
         override var acceptsFirstResponder: Bool { isOn }
-        override var canBecomeKeyView: Bool { isOn && !isHiddenOrHasHiddenAncestor }
+        override var canBecomeKeyView: Bool { isOn && !isHiddenOrHasHiddenAncestor && !(pressesControl && NSApp.isFullKeyboardAccessEnabled) }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func isAccessibilityElement() -> Bool { false }
 
@@ -199,7 +224,14 @@ struct OuroStopView: NSViewRepresentable {
             guard isOn, let key, event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) else { return super.keyDown(with: event) }
             // One press, however long the key is held. An arrow goes on along a row.
             if event.isARepeat, key == .space || key == .return { return }
+            if pressesControl, key == .space || key == .return, pressControl() { return }
             if onKey?(key) != true { super.keyDown(with: event) }
+        }
+
+        private func pressControl() -> Bool {
+            let press = NSSelectorFromString("accessibilityPerformPress")
+            guard let button = control as? NSObject, Self.isControl(button), button.responds(to: press) else { return false }
+            return unsafeBitCast(button.method(for: press), to: (@convention(c) (NSObject, Selector) -> ObjCBool).self)(button, press).boolValue
         }
 
         /// The control in front, so VoiceOver follows the keyboard to it. AppKit asks on the main thread, but doesn't declare it.

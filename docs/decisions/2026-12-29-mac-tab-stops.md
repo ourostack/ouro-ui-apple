@@ -39,6 +39,6 @@ Checked 2026-12-29.
 
 ## Consequences
 
-- An app's own `Button` with `.buttonStyle(.ouro())` is SwiftUI's button and follows the Mac's setting. `OuroButton` is the one with the stop.
+- An app's own `Button` with `.buttonStyle(.ouro())` is reached too. A style isn't given the button's action, so its stop presses the button in front as an assistive press does. With keyboard navigation on, the Mac's own focus reaches that button and the style's stop steps aside.
 - `.focusable(false)` around a kit control doesn't take its stop away.
 - A new pressable component puts `ouroKeyStop` right after its `buttonStyle` and joins the page in `Tests/OuroHXTests/ReplayKeyboardTests.swift`, whose Tab walk runs with the setting on and off.

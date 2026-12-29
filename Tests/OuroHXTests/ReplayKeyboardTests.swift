@@ -29,6 +29,7 @@ extension ReplayKitTests {
                     OuroButton("Unavailable") {}.disabled(true)
                     OuroButton("Share", shape: .pill) { kitchen.pressed.append("Share") }
                     OuroButton("Hidden") {}.hidden()
+                    Button("Print") { kitchen.pressed.append("Print") }.buttonStyle(.ouro(.outline))
                 }
                 OuroCheckbox("Milk", isOn: $kitchen.milk)
                 OuroSwitch("Backups", isOn: $kitchen.backups)
@@ -43,7 +44,7 @@ extension ReplayKitTests {
         }
     }
 
-    private static let stops = ["Name", "Save", "Share", "Milk", "Backups", "Week", "Course", "Pasta", "Soup", "Ann", "Bo", "Cy", "Steps"]
+    private static let stops = ["Name", "Save", "Share", "Print", "Milk", "Backups", "Week", "Course", "Pasta", "Soup", "Ann", "Bo", "Cy", "Steps"]
 
     private func inKitchen(_ body: (Kitchen, ReplayWindow) async throws -> Void) async throws {
         try await ReplayWindow.runEvents()
@@ -64,9 +65,11 @@ extension ReplayKitTests {
 
     /// What VoiceOver's focus is on, as the window tells it.
     private func spoken(_ stage: ReplayWindow) -> String {
-        guard let responder = stage.window.firstResponder as? NSView, responder !== stage.window.contentView else { return "nothing" }
+        guard let responder = stage.window.firstResponder as? NSView else { return "nothing" }
         if let editor = responder as? NSTextView { return editor.string == "Lemon orzo" ? "Name" : editor.string }
         guard let on = responder.accessibilityFocusedUIElement as? NSObject else { return "nothing" }
+        // With keyboard navigation on, SwiftUI's own focus is inside the window's content view, which also answers with none.
+        guard on !== stage.window.contentView else { return "nothing" }
         return ReplayWindow.Node(object: on).name
     }
 
@@ -110,6 +113,11 @@ extension ReplayKitTests {
                 #expect(kitchen.pressed == [name, name])
                 kitchen.pressed = []
             }
+            // An app's own button in the kit's style.
+            try await tab(to: "Print", stage)
+            try await press("Space", stage)
+            #expect(kitchen.pressed == ["Print"])
+            kitchen.pressed = []
             try await tab(to: "Milk", stage)
             try await press("Enter", stage)
             #expect(!kitchen.milk)

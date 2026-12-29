@@ -327,6 +327,9 @@ public struct OuroButtonStyle: ButtonStyle {
                 .modifier(IconOnlyTarget(iconOnly: style.iconOnly, targetWidth: targetWidth))
                 .padding(.vertical, max(0, (pressable - visual) / 2))
                 .contentShape(Rectangle())
+                #if os(macOS)
+                .modifier(OuroStyleKeyStop(ring: style.shape == .pill ? .round : .control))
+                #endif
         }
 
         @ViewBuilder

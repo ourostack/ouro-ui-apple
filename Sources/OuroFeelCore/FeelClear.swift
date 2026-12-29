@@ -267,6 +267,8 @@ public enum FeelClear {
     ///
     /// The top and bottom of a line are often blank, so a line that only just reaches behind the control is looked for over
     /// the half of it nearest the control: a see-through row shows its letters there, and a solid one hides them.
+    /// Where a solid row ends before that half does, or only a tall item is behind it, nothing proves the row, and the item
+    /// still counts as covered.
     ///
     /// - Parameters:
     ///   - lines: the words that scroll (``linesOnScreen(_:window:)``).
@@ -303,12 +305,14 @@ public enum FeelClear {
     }
 
     /// The single lines of words that their scroll view and the window show at least half of. A shelf's next card is off
-    /// the side of the screen, and says nothing about what shows here.
+    /// the side of the screen, and says nothing about what shows here. A line keeps its full height where its foot or its
+    /// top is cut off: the part that shows can be the blank part, and prove nothing.
     public static func linesOnScreen(_ content: [FeelElement], window: CGRect) -> [CGRect] {
         content.compactMap { item in
             guard item.type == "text", let scroll = item.scroll, item.frame.height > unreadable, item.frame.height <= oneLine else { return nil }
             let shown = item.frame.intersection(scroll).intersection(window)
-            return shown.height >= item.frame.height / 2 ? shown : nil
+            return shown.height >= item.frame.height / 2
+                ? CGRect(x: shown.minX, y: item.frame.minY, width: shown.width, height: item.frame.height) : nil
         }
     }
 

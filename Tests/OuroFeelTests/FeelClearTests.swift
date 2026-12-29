@@ -240,6 +240,13 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let low = CGRect(x: 42, y: 152, width: 200, height: 18)
         #expect(!shown(low, by: tall, lines: [low], through: false, hiding: row).contains { FeelClear.covers(tall, $0) })
         #expect(shown(low, by: tall, lines: [low], through: true, hiding: row) == [low])
+        // The page can end inside a line, so what shows of it is mostly its blank top or foot.
+        for (y, page) in [(144.0, CGRect(x: 0, y: 0, width: 402, height: 153)), (120, CGRect(x: 0, y: 129, width: 402, height: 700))] {
+            let words = FeelElement(key: "line", type: "text", frame: CGRect(x: 42, y: y, width: 118, height: 18), scroll: page)
+            let lines = FeelClear.linesOnScreen([words], window: phone), item = words.frame.intersection(page)
+            #expect(shown(item, lines: lines, through: true) == [item], "a line at \(y) cut off by the page's edge")
+            #expect(!shown(item, lines: lines, through: false).contains { FeelClear.covers(close, $0) })
+        }
         // A line that shows just past the row's edge is no proof, though the row may be solid.
         #expect(shown(next, lines: [next], through: false, hiding: CGRect(x: 0, y: 130, width: 402, height: 18)) == [next])
     }

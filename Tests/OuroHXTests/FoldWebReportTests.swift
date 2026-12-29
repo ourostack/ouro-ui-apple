@@ -106,7 +106,7 @@ import WebKit
         #expect(failure?.saidNo == 0 && failure?.failed == 0, "\(String(describing: failure))")
     }
 
-    /// The wait has 2 seconds of turns, and other work holds the main actor for 3 as the page loads.
+    /// The wait's turns can be over in 2 seconds, and other work holds the main actor for 3 as the page loads.
     @Test func aHeldMainActorDoesNotUseUpTheWait() async throws {
         let webView = try await loaded("before")
         OuroFoldWebReporter.shared.report(hinge: .fullyOpen, regions: [fold], to: webView)
@@ -132,10 +132,10 @@ import WebKit
     private func html(_ page: String) -> String { "<!doctype html><title>\(page)</title><p>\(page)</p>" }
 
     /// Waits until `page` is showing and `condition` holds in it, and answers what it came to when that is words. Every
-    /// call to a page goes through here. The wait is counted in turns on the main actor, 20 ms apart, not by the clock:
+    /// call to a page goes through here. The wait is counted in turns on the main actor, not by the clock:
     /// `ComponentSnapshotTests` draws on the main actor for most of a minute, and WebKit can't load the page here until
     /// that lets go (#768). A held main actor costs one turn however long it takes. A page that never answers uses up the
-    /// turns too, so every wait ends.
+    /// turns too, so every wait ends. A turn is at least 20 ms, and took about 140 on a GitHub Mac.
     @discardableResult
     private func waitUntil(_ condition: String, in webView: WKWebView, page: String, turns: Int = 3000) async throws -> String? {
         var look: Look?, failure = NeverHeld(page: page, condition: condition, turns: turns)

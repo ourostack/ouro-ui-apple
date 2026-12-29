@@ -155,7 +155,7 @@ struct SettingsScreen: View {
 SettingsScreen().ouroToaster().ouroTheme(.pearl)
 ```
 
-`OuroUpdateSurface` shows an app's update state and progress, inline or as a non-modal notice; the app supplies the updater. An agent can read `OuroUpdateAgent.update` and call `check`, while download, relaunch and go-back stay with the person. The DocC article "Components" has the API.
+`OuroUpdateSurface` shows where an app's update is, inline in settings or as a notice in the page; the app supplies the updater. `OuroUpdateAgent` gives an agent the same state and the same actions: check, download, relaunch and go back. The DocC article "Components" has the API.
 
 Every component keeps 44-point targets, crossfades under Reduce Motion, has VoiceOver names, checks each of them by core's rule where it is built (a debug build stops on a bad one), wraps at the largest text sizes and reads at 5:1 (7:1 with Increase Contrast): ouro-ui-core's [component claims](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/components.md), each proven by a named test here (`Tests/OuroHXTests/ClaimCoverageTests.swift`). The DocC article "Components" has the details.
 

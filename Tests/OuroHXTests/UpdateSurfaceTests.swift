@@ -32,24 +32,37 @@ import Testing
         #expect(OuroUpdateState.installed.announcement(from: .readyToRelaunch, appName: "Example") == nil)
     }
 
-    @MainActor @Test func anAgentReadsAndOnlyChecks() {
-        var checks = 0
+    @MainActor @Test func anAgentDoesWhatTheStateAllows() {
+        let expected: [OuroUpdateState: [OuroUpdateAction]] = [
+            .notChecked: [.check, .goBack], .checking: [.goBack], .current: [.check, .goBack],
+            .updateAvailable: [.download, .goBack], .installing: [], .readyToRelaunch: [.relaunch, .goBack],
+            .installed: [.check, .goBack], .unavailable: [.goBack], .failed: [.check, .goBack],
+        ]
         for state in OuroUpdateState.allCases {
-            let snapshot = OuroUpdateSnapshot(state: state, current: "1.3", version: "1.4", progress: 0.4,
-                                              message: "Working", whatsNew: .init(version: "1.4", text: "New"),
-                                              back: "1.2")
-            let agent = OuroUpdateAgent(update: snapshot, onCheck: { checks += 1 })
-            #expect(agent.update.current == "1.3")
-            #expect(agent.update.whatsNew?.text == "New")
-            #expect(agent.update.back == "1.2")
-            #expect(agent.update.progress == (state == .installing ? 0.4 : nil))
-            let allowed = [OuroUpdateState.notChecked, .current, .installed, .failed].contains(state)
-            #expect(agent.actions == (allowed ? ["check"] : []))
-            #expect(agent.check() == allowed)
+            var ran: [OuroUpdateAction] = []
+            let agent = OuroUpdateAgent(
+                update: OuroUpdateSnapshot(state: state, current: "1.3", version: "1.4", back: "1.2"),
+                onCheck: { ran.append(.check) }, onDownload: { ran.append(.download) },
+                onRelaunch: { ran.append(.relaunch) }, onGoBack: { ran.append(.goBack) }
+            )
+            #expect(agent.actions == expected[state], "\(state)")
+            for action in OuroUpdateAction.allCases {
+                #expect(agent.perform(action) == (expected[state]?.contains(action) == true), "\(state) \(action)")
+            }
+            #expect(ran == expected[state], "\(state)")
         }
-        #expect(checks == 4)
-        let noCheck = OuroUpdateAgent(update: .init(state: .current))
-        #expect(noCheck.actions.isEmpty)
-        #expect(!noCheck.check())
+    }
+
+    @MainActor @Test func anAgentIsNotOfferedWhatTheAppLeftOut() {
+        let agent = OuroUpdateAgent(update: .init(state: .readyToRelaunch, back: "1.2"), onCheck: {}, onGoBack: {})
+        #expect(agent.actions == [.goBack])
+        #expect(!agent.perform(.relaunch))
+        #expect(OuroUpdateSnapshot(state: .current).actions == [.check])
+    }
+
+    @Test func progressIsAFractionAndOnlyWhileInstalling() {
+        #expect(OuroUpdateSnapshot(state: .installing, progress: 1.4).progress == 1)
+        #expect(OuroUpdateSnapshot(state: .installing).progress == nil)
+        #expect(OuroUpdateSnapshot(state: .checking, progress: 0.4).progress == nil)
     }
 }

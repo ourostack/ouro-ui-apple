@@ -387,23 +387,23 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 ### Update surface
 
 ``OuroUpdateSurface`` follows [web's UpdateSurface](https://github.com/ourostack/ouro-ui/blob/v1.3.1419/registry/ouro/components/ouro/update-surface/update-surface.tsx).
-The app supplies its updater, state, versions, progress (a fraction from 0 to 1), release notes and callbacks.
-Keep the surface inline in About or settings, or use `.prominent` for a non-modal notice. Installed confirmations
-remain inline. The app owns any separate post-relaunch announcement.
+Keep it inline in About or settings, or use `.prominent` for a notice in the page.
+
+An agent has the same four actions a person has. Make an ``OuroUpdateAgent`` from the updater's current
+``OuroUpdateSnapshot`` for each read or action: its `actions` lists what the state allows and the app supplied, and
+``OuroUpdateAgent/perform(_:)`` runs one of them. Relaunching and going back restart the app, so have the app's commands
+for them say what will close.
 
 ```swift
-OuroUpdateSurface(.updateAvailable, appName: "Cookbook", current: "1.3", version: "1.4",
-                  onCheck: { updater.check() }, onDownload: { updater.download() })
+let agent = OuroUpdateAgent(update: updater.snapshot, onCheck: updater.check, onDownload: updater.download)
+agent.actions            // [.download]
+agent.perform(.download) // true
 ```
-
-An agent reads ``OuroUpdateAgent/update`` and calls ``OuroUpdateAgent/check()``; its `actions` lists only `check`
-when the app supplied it and the state permits it. Recreate the agent from the updater's current
-``OuroUpdateSnapshot`` on each read and action. The app can connect that door to its own Reins node; do not expose
-download, relaunch or go-back as agent actions. Those callbacks belong to the person.
 
 - ``OuroUpdateState``
 - ``OuroUpdatePresentation``
 - ``OuroUpdateWhatsNew``
+- ``OuroUpdateAction``
 - ``OuroUpdateSnapshot``
 - ``OuroUpdateAgent``
 - ``OuroUpdateLabels``

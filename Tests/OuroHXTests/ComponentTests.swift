@@ -1081,7 +1081,9 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
                 for prominent in [false, true] {
                     let palette = OuroUpdateSurfacePalette(state: state, prominent: prominent, style: style)
                     #expect(ratio(palette.text, palette.surface) >= target(style), "\(name) \(state) text")
+                    #expect(ratio(palette.quiet, palette.surface) >= target(style), "\(name) \(state) quiet")
                     #expect(ratio(palette.warning, palette.surface) >= target(style), "\(name) \(state) warning")
+                    #expect(ratio(palette.icon, palette.surface) >= target(style), "\(name) \(state) icon")
                     let button = OuroButtonPalette(tone: .primary, variant: .outline, style: style)
                         .on(row: prominent ? palette.surface : nil, style)
                     #expect(ratio(button.label, palette.surface) >= target(style), "\(name) \(state) button")

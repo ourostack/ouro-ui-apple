@@ -238,8 +238,26 @@ def after_a_tap(pages):
     return {page: found for page, found in wrong.items() if found}
 
 
-# What the time of day or the week puts on a page. It isn't counted as words, or the same page would grow by itself.
-WHEN = re.compile(r"\b(?:\d{1,2}(?::\d\d){1,2}(?:\s?[AP]M)?|\d{1,2}\s?[AP]M|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|Today|Yesterday)\b", re.I)
+# What the time of day, the week or the year puts on a page. It isn't counted as words, or the same page would grow by itself.
+CLOCK = r"\d{1,2}(?::\d\d){1,2}(?:\s?(?:[AP]M|[AP]\.M\.?))?|\d{1,2}\s?(?:[AP]M|[AP]\.M\.?)"
+MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Apr(?:il)?|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|(?-i:Mar(?:ch)?|MAR(?:CH)?|May|MAY))\b\.?"
+# "Sat" and "Sun" are words too ("Midnight Sun"), so they're a day only in capitals, or where a day would stand: before a date or
+# a time, by itself, beside a dot or a dash, or after a word such as "since".
+LEAD = "".join(rf"|(?<={word} )(?-i:Sat|Sun)" for word in ("since", "updated", "sent", "saved", "seen", "due", "until"))
+DAY = (r"(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?-i:Mon|Tues?|Wed|Thu(?:rs?)?|Fri|MON|TUES?|WED|THU(?:RS?)?|FRI|SAT|SUN)"
+       rf"|(?-i:Sat|Sun)(?=,?\s(?:at\s)?(?:\d|{MONTH}\s\d)|\s[·•–-]\s)|\A(?-i:Sat|Sun)(?=\W*\Z)|\A(?-i:Sat)(?=,)|(?<=[·•–-] )(?-i:Sat|Sun)(?=\W*\Z){LEAD}")
+NTH = r"\d{1,2}(?:st|nd|rd|th)?"
+DATE = rf"(?:{NTH}\s{MONTH}|{MONTH}\s{NTH}\b)(?:,?\s\d{{4}}\b)?|\d{{4}}-\d\d-\d\d|\d{{1,2}}/\d{{1,2}}/\d{{2,4}}|\d{{1,2}}\.\d{{1,2}}\.\d{{4}}"
+UNIT = r"(?:seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|wks?|w|months?|mos?|years?|yrs?|y)\b\.?"
+SPAN = rf"\d+\s?{UNIT}"
+SPELT = r"(?:(?:twenty|thirty|forty|fifty)(?:-\w+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen)"
+MORE = rf"(?:,|\sand|,\sand)?\s{SPAN}"
+# "2 hours" by itself can be how long a thing takes, so it needs its "ago" or its "in", unless it's short, as a running time is: "2 hr, 5 min".
+AGO = (rf"(?:{SPAN}(?:{MORE}){{0,3}}|(?:an?|{SPELT})\s{UNIT})\sago|(?:in\s(?:{SPELT}\s{UNIT}|{SPAN}(?:{MORE}){{0,3}})|{SPAN}(?:,\s{SPAN}){{1,3}}|\d+\s(?:hr|min|sec)\b)(?!\sof\b)"
+       r"|just\snow|(?:last|next)\s(?:week|month|year)|today|yesterday|tomorrow")
+ONE = rf"(?:{CLOCK}|{DATE}|{AGO}|{DAY})(?!\w)"
+# A day and its time are one thing, with whatever joins or ends them: "Tuesday 14 April, 2027 at 6:30 PM."
+WHEN = re.compile(rf"\b(?:(?:at|on)\s)?{ONE}(?:(?:\s?[,·•–-]\s?|\s)(?:(?:at|on)\s)?{ONE})*[.,;:!?]*", re.I)
 
 
 def plain(text):
@@ -469,6 +487,18 @@ def selftest():
     # The same page, saved later in the day and the week, says as much. Buttons are still told apart by their day.
     when = lambda kind, *names: count([tree(page, *(row(kind, 100.0 + 50 * n, name) for n, name in enumerate(names)))])
     assert when("StaticText", "Frozen since 9:05\u202fam", "Yesterday", "Tuesday")["words"] == when("StaticText", "Frozen since 14:05:10", "Today", "Today")["words"] == 2
+    # Whatever a time turns into later, the count holds (#724), by itself and in a line.
+    for later in ("Yesterday", "Today at 18:30", "18:30", "9:05 a.m.", "Tue", "Wed", "Wed, Apr 15", "Sat, Apr 18", "Sun, Apr 18 at 6:30 PM", "TUE, APR 14", "Sat, 9:05 AM", "Tuesday 14 April", "2 hours ago", "two hours ago",
+                  "an hour ago", "5m ago", "1 hour, 5 minutes ago", "2 hr, 5 min", "in 2 hours", "in 2 hours, 5 minutes", "in two hours", "thirteen minutes ago", "twenty-three minutes ago", "12 sec", "just now", "last week", "April 14, 2027", "Apr 14", "May 5", "5 May 2027", "March 14 at 6:30\u202fPM",
+                  "14 April at 6:30 PM", "Tuesday, April 14, 2027 at 6:30 PM", "4/14/27", "2027-04-14"):
+        for line in ("%s", "Frozen since %s", "Frozen since %s until noon", "Sent %s by Josh", "Saved %s."):
+            assert when("StaticText", line % later)["words"] == when("StaticText", line % "9:05 AM")["words"], line % later
+    for line in ("%s", "Frozen since %s until noon", "Updated %s", "Notes · %s", "%s · Notes", "Saved %s."):  # in the middle of a line, "Sun" can be the sun
+        assert when("StaticText", line % "Sat")["words"] == when("StaticText", line % "Sun")["words"] == when("StaticText", line % "9:05 AM")["words"], line
+    # Words that only look like a time still count.
+    for said in ("May I", "2 hours of sun", "in 2 hours of sun", "You may 5 times", "Only 14 may join", "Sun and Sat", "Out in the Sun", "Midnight Sun", "Sun, sea and sand", "Sat down by Josh", "March on", "7 days in a row", "Money", "Second to none", "Augusta 14",
+                 "a day", "Now", "Sign in as Josh", "Sign in and start reading", "Zoom in and out", "Learn in a second language", "Learn a song in a week"):
+        assert when("StaticText", said)["words"] == len(said.split()), said
     assert when("Button", "Save", "Monday", "Friday")["choices"] == {"Save", "Monday", "Friday"}
     book = count([tree(page, row("StaticText", 100.0, "Your Page"), row("StaticText", 0.0, "turn wait", h=1.3), row("Button", 0.0, "probe", h=1.3),
                        "    WebView, 0x7, {{0.0, 0.0}, {400.0, 800.0}}", row("StaticText", 200.0, "a whole chapter"), row("Link", 300.0, "Notes"))])

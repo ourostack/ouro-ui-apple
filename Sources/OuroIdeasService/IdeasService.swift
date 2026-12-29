@@ -1,0 +1,187 @@
+public import Foundation
+public import OuroIdeas
+import Synchronization
+
+extension IdeasStore {
+    /// A store over Ouro's own small service, which keeps a board for each of our apps:
+    ///
+    /// ```swift
+    /// let ideas = Ideas(words: words, store: .service(board: "poopalz"))
+    /// ```
+    ///
+    /// Nothing is sent until the app loads the board, and nobody needs an account: the first time the service has
+    /// something to remember for them, the phone makes itself a random id.
+    ///
+    /// - Parameters:
+    ///   - board: The app's name on the service.
+    ///   - version: The app's version, so an idea never reads as in the app before this copy has it.
+    ///   - phoneID: Where the phone's id is kept. An app with accounts can keep it with the account instead, so
+    ///     somebody's ideas follow them to a new phone.
+    public static func service(
+        board: String,
+        version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+        phoneID: IdeasPhoneID? = nil,
+        at address: URL = URL(string: "https://ideas.ouro.bot")!
+    ) -> IdeasStore {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.timeoutIntervalForRequest = 30
+        let session = URLSession(configuration: configuration)
+        return service(IdeasService(board: board, version: version, phoneID: phoneID ?? .file(for: board), address: address) {
+            try await session.data(for: $0)
+        })
+    }
+
+    static func service(_ service: IdeasService) -> IdeasStore {
+        IdeasStore(
+            load: { try await service.call("GET", id: .ifThere) },
+            send: { draft in
+                try await service.call("POST", "ideas", body: IdeasService.Send(id: draft.id, words: draft.words, photo: draft.photo))
+            },
+            yes: { try await service.call("POST", "ideas", $0, "yes") },
+            changeWords: { try await service.call("PUT", "ideas", $0, "words", body: ["words": $1]) },
+            takeDown: { try await service.takeBack("ideas", $0) },
+            takeAllBack: { try await service.takeBack("ideas") },
+            want: { try await service.call("PUT", "ideas", $0, "want", body: ["wanted": $1]) },
+            report: { let _: IdeasService.Done = try await service.call("POST", "ideas", $0, "report") },
+            saw: { let _: IdeasService.Done = try await service.call("POST", "seen", body: ["ideas": $0]) },
+            picture: { try await service.picture($0) },
+            find: { try await service.call("POST", "find", id: .ifThere, body: ["find": $0]) }
+        )
+    }
+}
+
+/// Where a phone's random id is kept. It's the only thing that says which ideas are whose, so treat it like a password:
+/// never log it or send it anywhere but the service.
+public struct IdeasPhoneID: Sendable {
+    /// The id, or nil when there's none yet. Throw when it can't be read just now, so a new one doesn't replace it.
+    public var read: @Sendable () throws -> String?
+    public var keep: @Sendable (_ id: String) throws -> Void
+
+    public init(read: @escaping @Sendable () throws -> String?, keep: @escaping @Sendable (_ id: String) throws -> Void) {
+        self.read = read
+        self.keep = keep
+    }
+
+    /// A small file with the app's own data. It's in the phone's backup, and an iPhone or iPad
+    /// deletes it with the app. A Mac doesn't.
+    public static func file(for board: String) -> IdeasPhoneID {
+        file(at: URL.applicationSupportDirectory.appending(path: "OuroIdeas").appending(path: "\(board).id"))
+    }
+
+    static func file(at file: URL) -> IdeasPhoneID {
+        IdeasPhoneID {
+            do {
+                return try String(contentsOf: file, encoding: .utf8)
+            } catch CocoaError.fileReadNoSuchFile {
+                return nil
+            }
+        } keep: { id in
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(id.utf8).write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+}
+
+/// The service's calls, as `docs/idea-board.md` in ourostack/ouro-work-substrate describes them.
+final class IdeasService: Sendable {
+    typealias Fetch = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    struct Send: Encodable {
+        var id: String
+        var words: String
+        /// JSON writes it in base64, as the service reads it.
+        var photo: Data?
+    }
+
+    /// An answer with nothing in it to show.
+    struct Done: Decodable {}
+
+    enum Phone { case made, ifThere }
+
+    private struct Refused: Decodable { var code: String }
+
+    private let board: URL
+    private let version: String?
+    private let phoneID: IdeasPhoneID
+    private let making = Mutex(())
+    private let fetch: Fetch
+
+    init(board: String, version: String?, phoneID: IdeasPhoneID, address: URL, fetch: @escaping Fetch) {
+        self.board = address.appending(path: "v1/boards").appending(path: board)
+        self.version = version
+        self.phoneID = phoneID
+        self.fetch = fetch
+    }
+
+    func call<Answer: Decodable>(_ method: String, _ path: String..., id: Phone = .made) async throws -> Answer {
+        try await call(method, path, id: id, body: nil)
+    }
+
+    func call<Answer: Decodable>(_ method: String, _ path: String..., id: Phone = .made, body: some Encodable) async throws -> Answer {
+        try await call(method, path, id: id, body: try JSONEncoder().encode(body))
+    }
+
+    /// Deletes what the phone sent. One with no id never sent anything.
+    func takeBack(_ path: String...) async throws {
+        guard try phoneID.read() != nil else { return }
+        let _: Done = try await call("DELETE", path, id: .ifThere, body: nil)
+    }
+
+    /// A picture's name is its whole address, which nobody can guess, so it's fetched without the phone's id. One
+    /// anywhere else isn't the service's.
+    func picture(_ name: String) async throws -> Data {
+        guard let url = URL(string: name), url.scheme == board.scheme, url.host() == board.host(), url.port == board.port else {
+            throw URLError(.badURL)
+        }
+        let (data, response) = try await fetch(URLRequest(url: url))
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return data
+    }
+
+    private func call<Answer: Decodable>(_ method: String, _ path: [String], id: Phone, body: Data?) async throws -> Answer {
+        var url = path.reduce(board) { $0.appending(path: $1) }
+        if let version { url.append(queryItems: [URLQueryItem(name: "version", value: version)]) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = method
+        if let id = try id == .made ? madeID() : phoneID.read() {
+            request.setValue("Bearer \(id)", forHTTPHeaderField: "Authorization")
+        }
+        if let body {
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await fetch(request)
+        guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
+        if (200..<300).contains(status) { return try JSONDecoder().decode(Answer.self, from: data) }
+        // Only the service itself says no. A hotel's sign-in page or a server that's down isn't an answer.
+        guard (400..<500).contains(status), let refused = try? JSONDecoder().decode(Refused.self, from: data) else {
+            throw URLError(.badServerResponse)
+        }
+        throw IdeasRefusal(Self.says(refused.code))
+    }
+
+    /// The phone's id, made the first time it's needed. Two calls at once get the same one.
+    private func madeID() throws -> String {
+        try making.withLock { _ in
+            if let id = try phoneID.read() { return id }
+            let id = (0..<32).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max)) }.joined()
+            try phoneID.keep(id)
+            return id
+        }
+    }
+
+    /// What the person reads for each of the service's refusals.
+    static func says(_ code: String) -> String {
+        switch code {
+        case "answered": "There's an answer already, so send that as a new idea."
+        case "not_asked": "This changed since you last looked."
+        case "not_found": "That idea isn't here any more."
+        case "taken_back": "You took that idea back. Write it again to send it."
+        case "stopped": "You can't send ideas any more, because of something you sent."
+        case "bad_words": "That's too long to send. Make it shorter and send it again."
+        case "bad_photo", "too_big": "That photo can't be sent. Try another one."
+        default: "That can't be sent. Update the app and try again."
+        }
+    }
+}

@@ -9,11 +9,19 @@ enum IdeasPaper {
     static let question = Color(.sRGB, red: 0.439, green: 0.416, blue: 0.376)
     static let pin = Color(.sRGB, red: 0.784, green: 0, blue: 0.118)
     static let corner: CGFloat = 3
+    /// The least room between a paper and the words under it: its shadow ends before they start.
+    static let clearance: CGFloat = 16
 
     static func question(_ contrast: ColorSchemeContrast) -> Color { OuroColor.readable(question, on: fill, contrast: contrast) }
 
     /// Handwriting, on every iPhone, iPad and Mac. It grows with the person's text size.
     static let writing = Font.custom("BradleyHandITCTT-Bold", size: 24, relativeTo: .title2)
+
+    /// Pinned a little crooked. A wide paper turns less, so its low corner drops no further than a phone's does and
+    /// keeps off the words under it.
+    static func tilt(width: CGFloat) -> Angle {
+        .radians(-min(0.7 * .pi / 180, 2.2 / max(width / 2, 1)))
+    }
 }
 
 extension View {
@@ -88,7 +96,9 @@ struct IdeasPinned: View {
                 .offset(y: -4)
                 .accessibilityHidden(true)
         }
-        .rotationEffect(.degrees(sticks && !isUp && !reduceMotion ? -7 : -0.7), anchor: .top)
+        .visualEffect { [tossed = sticks && !isUp && !reduceMotion] paper, place in
+            paper.rotationEffect(tossed ? .degrees(-7) : IdeasPaper.tilt(width: place.size.width), anchor: .top)
+        }
         .scaleEffect(sticks && !isUp && !reduceMotion ? 1.06 : 1, anchor: .top)
         .accessibilityElement(children: .combine)
         .onAppear {

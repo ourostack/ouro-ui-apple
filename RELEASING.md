@@ -23,6 +23,9 @@ The site ([ui.ouroboros.bot](https://ui.ouroboros.bot)) and the apps follow by t
   afterwards with `gh run rerun <run id>`. One kind may go for good: a run that has failed on the code itself, once the fix is
   merged and the run waiting behind it contains that fix. Look at the waiting run's commit first: if it's an older one, that one
   starts and fails the same way. A run that failed on a broken runner doesn't count, because a rerun can still pass.
+- **A failed run on `main` winds itself down.** Once a job has failed, each Mac job that starts after it ends at once, red, with
+  "Not run: this main run had already failed". Jobs already testing finish, and then the waiting run starts. Read the job that
+  failed first: the ones that say "Not run" tested nothing.
 - **The version follows what changed** ([`scripts/next-release.py`](scripts/next-release.py)): new public API makes a minor release, a
   pull request titled `Breaking:` a major one, and anything else a patch. It can't see a new requirement in a public protocol, which
   breaks the apps that adopt it, so title that `Breaking:`.

@@ -27,6 +27,22 @@ public struct FeelStatusLook: Equatable, Sendable {
         self.init(t: t, part: part, ink: ink, paper: paper, moving: moving)
     }
 
+    /// The top half of the battery's ring in a square picture centred on the symbol inside it, `width` pixels across and
+    /// ``ringReach`` points to each side: the ring and what is behind it, without the symbol or the signal dots below. So a
+    /// white symbol never hides a black ring.
+    public static func ring(in rgba: [UInt8], width: Int) -> [UInt8] {
+        guard width > 0, rgba.count >= width * 4 else { return [] }
+        let height = rgba.count / 4 / width, middle = (x: Double(width) / 2, y: Double(height) / 2)
+        return (0..<height * width).filter { i in
+            let x = Double(i % width) + 0.5 - middle.x, y = Double(i / width) + 0.5 - middle.y
+            let away = (x * x + y * y).squareRoot() / middle.x
+            return y < 0 && (0.5...1).contains(away)
+        }.flatMap { rgba[$0 * 4..<$0 * 4 + 4] }
+    }
+
+    /// Past the ring, 17 to 20.5 points from its middle on the iPhone Duo's cover, and short of the clock above it.
+    public static let ringReach = 24.0
+
     public var contrast: Double { Self.contrast(ink, paper) }
 
     static func contrast(_ a: Double, _ b: Double) -> Double { (max(a, b) + 0.05) / (min(a, b) + 0.05) }

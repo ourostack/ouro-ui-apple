@@ -27,7 +27,9 @@ struct GalleryApp: App {
     }
 
     @ViewBuilder private var screen: some View {
-        if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
+        if UserDefaults.standard.bool(forKey: "immersiveQuarters") {
+            ImmersiveControlsQuarters()
+        } else if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
             GalleryJourneyScreen(journey: journey)
                 .ouroTheme(GalleryLook.shared.theme)
                 .preferredColorScheme(GalleryLook.shared.scheme)
@@ -37,6 +39,8 @@ struct GalleryApp: App {
                 .preferredColorScheme(GalleryLook.shared.scheme)
         } else if FoldPages.kind != nil {
             FoldPages()
+        } else if FoldTyping.isOn {
+            FoldTyping()
         } else {
             GalleryScreen(
                 look: GalleryLook.shared,

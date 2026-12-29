@@ -110,8 +110,7 @@ extension OuroFeel {
         let keyboard = app.keyboards.firstMatch, field = app.searchFields.firstMatch
         guard keyboard.exists else { return 0.75 }
         let top = keyboard.frame.minY, height = window.frame.height
-        // The keyboard's glass begins up to 70 points above the frame it reports.
-        var edge = top - 70
+        var edge = top - FeelStrip.keyboardGlass
         if field.exists {
             let row = field.frame
             if row.minY < top, top - row.maxY < 120 { edge = min(edge, row.minY) }

@@ -42,6 +42,11 @@ on:
       # phone, since apple-distribution-kit takes a failure under such a name as a reason not to send the build.
       pages-only: { description: "Only save the app's pages (feel.savePages(), feel.savePage(_:)) on these phones and a shut iPhone Duo, and show the review of them in the run's summary. Never fails. Give it a name of its own, such as Poopalz pages: the artifacts are kept by name.", type: boolean, default: false }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
+    # A phone GitHub never gave a Mac leaves this workflow cancelled for good, though phone-again then passed it, so a job
+    # that ships after a passing check goes by this. phone also succeeds when a broken runner tested nothing, so what
+    # phone-again did counts too. With several phones, phone's failure may be another phone's tests, so it stays a failure.
+    outputs:
+      passed: { description: "true when every phone passed, or the only phone did on a fresh runner.", value: "${{ !inputs.pages-only && ((jobs.phone-again.result == 'success' && (jobs.phone.result == 'success' || fromJSON(inputs.phones)[1] == null)) || (jobs.phone-again.result == 'skipped' && jobs.phone.result == 'success' && jobs.broken.result == 'success')) }}" }
 
 env:
   # Once connected, git gives up on a server that says nothing for 30 seconds, and actions/checkout then tries again, three
@@ -68,6 +73,14 @@ jobs:
           ref: ${{ inputs.tooling-ref }}
           path: tooling
           persist-credentials: false
+      # Only in this repository's own CI. Main's next run waits for this one's last job (#779).
+      - &halt
+        name: Stop here if this main run has already failed
+        if: github.repository == 'ourostack/ouro-ui-apple' && github.event_name == 'push'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: if [ -f tooling/scripts/ci-stop-failed-run.py ]; then python3 -I tooling/scripts/ci-stop-failed-run.py; fi
       - &xcode
         name: The newest Xcode on this runner
         run: sh tooling/scripts/select-xcode.sh 26.0
@@ -176,6 +189,7 @@ jobs:
     # was wrong with the app (2026-12-23, poopalz run 51251322036).
     steps: &phone-steps
       - *tooling
+      - *halt
       - *xcode
       - *app
       - *pushes

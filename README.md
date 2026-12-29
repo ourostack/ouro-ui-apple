@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.25.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.26.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -316,7 +316,7 @@ The Actions page draws core's generated `OuroActions.swift` (core's shopping fix
 
 `-ideas <side>` opens a small recipe app with the idea board in it (`Sources/Ideas/IdeasScene.swift` lists the sides: `sends`, `asked`, `arrived` and so on), with `-crowd one`, `three` or `lots` and `-signal on`, `none` or `lost`. `UITests/IdeasSceneTests.swift` reads every side.
 
-`UITests/SameScreenTests.swift` runs core's list journey (core's same-screen rule, `standard/hx/same-screen.md`): `-journey list` opens the gallery on the journey's screen alone (`Sources/Journeys/ListJourney.swift`), a page header and an item group in a 390 × 600 frame at the top-left of the safe area. `testTheListJourneyIsReadAfterEveryStep` presses each step's key, reads the screen after each step the way VoiceOver reads it, and writes the reading as `list.apple.json`, attached to the result bundle. It fails unless core's checks accept the reading, and once web's reading (core's `journeys/list.web.json`, ourostack/ouro-ui#6204) is vendored beside the journey, it fails on each difference the journey's `platforms.apple` doesn't allow (`OuroSameScreen`, the port of core's comparison). The decision is `docs/decisions/2026-12-14-same-screen.md`.
+`UITests/SameScreenTests.swift` runs core's list journey (core's same-screen rule, `standard/hx/same-screen.md`): `-journey list` opens the gallery on the journey's screen alone (`Sources/Journeys/ListJourney.swift`), a page header and an item group in a 390 × 600 frame at the top-left of the safe area. `testTheListJourneyIsReadAfterEveryStep` presses each step's key, reads the screen after each step the way VoiceOver reads it, and writes the reading as `list.apple.json`, attached to the result bundle. It fails unless core's checks accept the reading, and on each difference from web's reading (core's `journeys/list.web.json`, vendored beside the journey) that the journey's `platforms.apple` doesn't allow (`OuroSameScreen`, the port of core's comparison). The decision is `docs/decisions/2026-12-14-same-screen.md`.
 
 Each component's page is one file in `Sources/Pages/` and its claims are one file in `UITests/Pages/`; each registers
 itself, so a new component adds two files and edits no shared list. `python3 -I scripts/ui-shards.py check` fails when

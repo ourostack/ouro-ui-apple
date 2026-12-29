@@ -39,6 +39,8 @@ public enum FeelRecording {
         public var copies: Bool
         /// The control to press once what draws the first key is on its way, and film what it does then.
         public var interruptedBy: String?
+        /// Whether to film what was there at the start for as long as it is drawn, behind a page that takes it from VoiceOver too.
+        public var covered = false
         public init(id: String = UUID().uuidString, keys: [String], copies: Bool = false) {
             self.id = id
             self.keys = keys
@@ -51,6 +53,7 @@ public enum FeelRecording {
             // A request from before copies existed asks for one copy per key.
             copies = try c.decodeIfPresent(Bool.self, forKey: .copies) ?? false
             interruptedBy = try c.decodeIfPresent(String.self, forKey: .interruptedBy)
+            covered = try c.decodeIfPresent(Bool.self, forKey: .covered) ?? false
         }
     }
 }

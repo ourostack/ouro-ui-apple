@@ -505,7 +505,7 @@ hand-drawn states `OuroEmptyState` doesn't cover, and six progress bars and time
   `indeterminateText`. It is drawn, not the system's linear bar, so the filled part reaches 3:1 on its track and the
   page in every tone and theme (WCAG 1.4.11, `loadingReadsInEveryThemeAndMode`), which the system's tinted bar does
   not promise. VoiceOver hears the label and a whole percentage (`aBarSaysHowFarAlong`). An unknown value slides a
-  segment, or pulses under Reduce Motion.
+  segment, or pulses under Reduce Motion (`testAnUnknownProgressBarPulsesInPlaceUnderReduceMotion`).
 - **Not yet:** web's `format` (a value in units, not a percentage) and Spoonjoy's ring timer, which is a `timer`, not
   in 1.0.
 

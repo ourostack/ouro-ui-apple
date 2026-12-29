@@ -1,7 +1,10 @@
 public import Foundation
 
 /// Where an app keeps its ideas: the functions the screens call. The screens keep nothing and send nothing themselves,
-/// so each of these is the app's own, over its own service. Make every one safe to run twice.
+/// so each of these is the app's own, over its own service. Make every one safe to run twice, and throw ``IdeasRefusal``
+/// whenever the service answers with a no, "no such idea" included. Any other error means it may not have been reached.
+///
+/// An app whose board is on Ouro's own service needs none of this: the `OuroIdeasService` library has the store ready.
 ///
 /// ```swift
 /// let store = IdeasStore(
@@ -13,11 +16,14 @@ public import Foundation
 public struct IdeasStore: Sendable {
     /// The whole page. Tell the service the app's version in every call, so it knows whose copy has what's been built.
     public var load: @Sendable () async throws -> IdeasPage
+    /// Sends an idea, or gives back the one already sent with this id. A service may make several of one Send; this id
+    /// then stands for all of them in ``changeWords`` and ``takeDown``.
     public var send: @Sendable (IdeasDraft) async throws -> IdeasMine
     /// "Yes, that!"
     public var yes: @Sendable (_ id: String) async throws -> IdeasMine
     /// New words, which replace what was sent.
     public var changeWords: @Sendable (_ id: String, _ words: String) async throws -> IdeasMine
+    /// Deletes an idea. It may never have arrived, which isn't an error, and one that arrives later stays deleted.
     public var takeDown: @Sendable (_ id: String) async throws -> Void
     /// Deletes everything this person sent and wanted.
     public var takeAllBack: @Sendable () async throws -> Void
@@ -52,6 +58,9 @@ public struct IdeasStore: Sendable {
     }
     /// A drawing's picture, by the name in ``IdeasDrawing``.
     public var picture: @Sendable (_ name: String) async throws -> Data
+    /// Searches the whole board for what the person is writing, and gives back a page with only what it finds. It's
+    /// called only when ``IdeasPage/more`` says some weren't sent. Without it, writing finds only the ones that were.
+    public var find: (@Sendable (_ words: String) async throws -> IdeasPage)?
 
     public init(
         load: @escaping @Sendable () async throws -> IdeasPage,
@@ -63,7 +72,8 @@ public struct IdeasStore: Sendable {
         want: @escaping @Sendable (_ id: String, _ wanted: Bool) async throws -> IdeasOther,
         report: @escaping @Sendable (_ id: String) async throws -> Void,
         saw: @escaping @Sendable (_ ideas: [IdeasSeen]) async throws -> Void,
-        picture: @escaping @Sendable (_ name: String) async throws -> Data
+        picture: @escaping @Sendable (_ name: String) async throws -> Data,
+        find: (@Sendable (_ words: String) async throws -> IdeasPage)? = nil
     ) {
         self.load = load
         self.send = send
@@ -75,6 +85,7 @@ public struct IdeasStore: Sendable {
         self.report = report
         self.acknowledgement = .states(saw)
         self.picture = picture
+        self.find = find
     }
 
     @available(*, deprecated, message: "Use init with saw to include the state the person saw.")

@@ -36,7 +36,7 @@ import Testing
     @Test func anIdeaKeptOffTheBoardStillSaysWhy() throws {
         let sent = """
         {"readBy": ["Cloudflare", "Anthropic"], "yours": [
-          {"id": "a", "words": "rude", "state": "kept", "answer": "It has somebody's phone number in it."},
+          {"id": "a", "words": "rude", "state": "kept", "answer": "It has somebody's phone number in it.", "canChange": true},
           {"id": "b", "words": "a hat", "state": "deciding", "answer": "Still thinking about this one."},
           {"id": "c", "words": "a brick", "state": "in", "spot": "wheel.brick", "update": true}]}
         """
@@ -44,8 +44,12 @@ import Testing
         #expect(page.yours.map(\.state) == [.no, .sent, .in])
         // Told back in the service's own words, or it would take a "kept" that was read for something still unread.
         #expect(page.yours.map(\.stateAsSent) == ["kept", "deciding", "in"])
+        // An app can keep the page and load it again.
+        #expect(try JSONDecoder().decode(IdeasPage.self, from: JSONEncoder().encode(page)).yours.map(\.stateAsSent) == ["kept", "deciding", "in"])
         #expect(page.yours.map { IdeasText.back($0, sent: "Sent.") }
             == ["It has somebody's phone number in it.", "Still thinking about this one.", IdeasText.newer])
+        // The service says when other words would help, whatever the answer was.
+        #expect(page.yours.map(\.canChange) == [true, true, false])
         #expect(page.readBy == ["Cloudflare", "Anthropic"])
     }
 
@@ -149,6 +153,17 @@ import Testing
         #expect(ideas.landing == nil)
     }
 
+    @Test func aNewThingsLineIsMetOnceAndGoesWhenYouLeave() async {
+        let new = IdeasNew(id: "gold", spot: "wheel.gold", name: "the gold one")
+        let service = Service(IdeasPage(new: new))
+        let ideas = await board(service)
+        await ideas.met(new)
+        #expect(await service.seen == [IdeasSeen(id: "gold", state: "in")])
+        #expect(ideas.page?.new == new)
+        ideas.left(new)
+        #expect(ideas.page?.new == nil)
+    }
+
     @Test func aFailedSendKeepsTheWordsAndIsTheSameIdeaNextTime() async {
         let service = Service(IdeasPage())
         let ideas = await board(service)
@@ -206,6 +221,116 @@ import Testing
         #expect(ideas.yours.map(\.words) == ["a red hat"])
     }
 
+    @Test func anEditAfterALostReplyReplacesEveryPartOfIt() async throws {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat and a scarf"
+        await service.loseReply()
+        await ideas.send()
+        await service.split(try #require(await service.sent.first?.id), into: ["a hat", "and a scarf"])
+        await ideas.refresh()
+        #expect(ideas.yours.count == 2)
+        ideas.draft = "a red hat"
+        await ideas.send()
+        #expect(await service.page.yours.map(\.words) == ["a red hat"])
+        #expect(ideas.yours.map(\.words) == ["a red hat"])
+        #expect(await service.sent.count == 1)
+    }
+
+    @Test func wordsPutBackAfterTwoLostRepliesAreWhatsOnTheBoard() async {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        for words in ["a hat", "a red hat"] {
+            ideas.draft = words
+            await service.loseReply()
+            await ideas.send()
+            #expect(ideas.failure == .send)
+        }
+        ideas.draft = "a hat"
+        await ideas.send()
+        #expect(await service.page.yours.map(\.words) == ["a hat"])
+        #expect(ideas.yours.map(\.words) == ["a hat"])
+    }
+
+    @Test func aRefusedEditAfterALostReplyIsStillOneIdea() async {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await service.loseReply()
+        await ideas.send()
+        ideas.draft = String(repeating: "a very tall hat ", count: 200)
+        await ideas.send()
+        #expect(ideas.problem == "That's too long.")
+        ideas.draft = "a tall hat"
+        await ideas.send()
+        #expect(ideas.yours.map(\.words) == ["a tall hat"])
+        #expect(await service.page.yours.count == 1)
+    }
+
+    @Test func whatWasTakenOffThePaperIsNeverSentAgain() async {
+        let service = Service(IdeasPage())
+        await service.set(down: true)
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        ideas.photo = Data([1])
+        await ideas.send()
+        await service.set(down: false)
+        ideas.photo = nil
+        await ideas.send()
+        #expect(await service.sent.map(\.photo) == [Data([1]), nil])
+        #expect(ideas.yours.map(\.words) == ["a hat"])
+
+        await service.set(down: true)
+        ideas.draft = "my secret"
+        await ideas.send()
+        await service.set(down: false)
+        ideas.draft = "a scarf"
+        await ideas.send()
+        #expect(await service.sent.map(\.words) == ["a hat", "a hat", "my secret", "a scarf"])
+        #expect(ideas.yours.map(\.words) == ["a scarf", "a hat"])
+    }
+
+    @Test(arguments: [true, false]) func anIdeaTakenBackCanBeSentAgain(_ takesAllBack: Bool) async throws {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await service.loseReply()
+        await ideas.send()
+        await ideas.refresh()
+        let id = try #require(ideas.yours.first?.id)
+        if takesAllBack { await ideas.takeAllBack() } else { await ideas.takeDown(id) }
+        #expect(ideas.yours.isEmpty)
+        await ideas.send()
+        #expect(ideas.failure == nil)
+        #expect(ideas.yours.map(\.words) == ["a hat"])
+    }
+
+    @Test func oneSendThatBecomesTwoIdeasShowsBoth() async {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.readTime = .milliseconds(20)
+        await service.readNext(into: ["a hat", "a scarf"])
+        ideas.draft = "a hat and a scarf"
+        await ideas.send()
+        // The paper sticking to the board must not stop it.
+        if let id = ideas.justSent { ideas.stuck(id) }
+        for _ in 0..<500 where ideas.yours.count < 2 { try? await Task.sleep(for: .milliseconds(20)) }
+        #expect(ideas.yours.map(\.words) == ["a hat", "a scarf"])
+    }
+
+    @Test func anEditAfterALostReplyAndAnAnswerIsAnIdeaOfItsOwn() async {
+        let service = Service(IdeasPage())
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await service.loseReply()
+        await ideas.send()
+        await service.refuse("That one has its answer.")
+        ideas.draft = "a red hat"
+        await ideas.send()
+        #expect(ideas.failure == nil)
+        #expect(await service.page.yours.map(\.words) == ["a red hat", "a hat"])
+    }
+
     @Test func sendingBeforeTheBoardLoadsStillLoadsIt() async {
         let service = Service(IdeasPage(others: [Self.gold]))
         await service.set(down: true)
@@ -256,6 +381,11 @@ import Testing
         #expect(!ideas.hasSomethingToTakeBack)
     }
 
+    @Test func onlyIdeasYouSentAreYoursToTakeBack() async {
+        let ideas = await board(Service(IdeasPage(others: [IdeasOther(id: "gold", words: "a gold one", wanted: true)])))
+        #expect(!ideas.hasSomethingToTakeBack)
+    }
+
     @Test func partsAnAppLeavesOutDontShow() async {
         let drawing = IdeasDrawing(screen: "s", says: "a hat")
         let ideas = await board(Service(IdeasPage(yours: [IdeasMine(id: "q", words: "a hat", state: .asked, drawing: drawing)], others: [Self.gold])), parts: [])
@@ -275,6 +405,85 @@ import Testing
         #expect(sections.showing("a unicorn please").ideas.map(\.id) == ["30"])
         let short = IdeasSections(yours: [], others: Array(crowd.prefix(5)))
         #expect(short.showing("unicorn") == short)
+    }
+
+    /// A page with more than it can show, and one idea only a search finds.
+    private static func big(_ left: IdeasOther) async -> Service {
+        let service = Service(IdeasPage(others: (0..<20).map { IdeasOther(id: "\($0)", words: "idea number \($0)") }))
+        await service.leaveOut([left])
+        return service
+    }
+
+    @Test func writingFindsAndWantsAnIdeaThePageLeftOut() async {
+        // The phone's own match wouldn't pick this one, because its words were taken back.
+        let service = await Self.big(IdeasOther(id: "hat", words: nil, line: "Every poo gets a hat."))
+        let ideas = await board(service)
+        #expect(await service.searches.isEmpty)
+        ideas.draft = "something for its head"
+        await ideas.find()
+        #expect(ideas.sections.ideas.map(\.id) == ["hat"])
+        await ideas.want("hat", true)
+        #expect(ideas.others.first { $0.id == "hat" }?.wanted == true)
+        await ideas.find()
+        #expect(await service.searches == ["something for its head"])
+        ideas.draft = ""
+        #expect(ideas.sections.isCut)
+    }
+
+    @Test func aSearchNeverBringsBackAnIdeaReportedWhileItLooked() async {
+        let service = await Self.big(IdeasOther(id: "hat", words: "a hat"))
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await ideas.find()
+        ideas.draft = "a top hat"
+        await service.onFind { await ideas.report("hat") }
+        await ideas.find()
+        #expect(!ideas.others.contains { $0.id == "hat" })
+    }
+
+    @Test func aSearchNeverBringsBackAnIdeaWhoseReportWasOnItsWay() async {
+        let service = await Self.big(IdeasOther(id: "hat", words: "a hat"))
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await ideas.find()
+        ideas.draft = "a top hat"
+        // The report starts first. Unless the search waits for it, it finishes while the search looks.
+        await service.holdReport()
+        let reporting = Task { await ideas.report("hat") }
+        while ideas.others.contains(where: { $0.id == "hat" }) { await Task.yield() }
+        await service.onFind { await reporting.value }
+        await ideas.find()
+        #expect(!ideas.others.contains { $0.id == "hat" })
+    }
+
+    @Test func aSearchKeepsThePageThatLoadedWhileItLooked() async {
+        let service = await Self.big(IdeasOther(id: "hat", words: "a hat"))
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await service.onFind {
+            await service.set(IdeasPage(others: [Self.gold], more: true))
+            await ideas.refresh()
+        }
+        await ideas.find()
+        #expect(ideas.others.map(\.id) == ["gold", "hat"])
+    }
+
+    @Test func aSearchThatFailsLeavesWhatTheLastOneFound() async {
+        let service = await Self.big(IdeasOther(id: "hat", words: "a hat"))
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await ideas.find()
+        await service.failSearches()
+        await ideas.refresh()
+        #expect(ideas.sections.ideas.map(\.id) == ["hat"])
+    }
+
+    @Test func aWholePageIsNeverSearchedFor() async {
+        let service = Service(IdeasPage(others: [Self.gold]))
+        let ideas = await board(service)
+        ideas.draft = "a hat"
+        await ideas.find()
+        #expect(await service.searches.isEmpty)
     }
 
     @Test func onlyANoYouWantedIsShown() {

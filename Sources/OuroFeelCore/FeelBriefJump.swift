@@ -87,7 +87,7 @@ extension FeelFilm {
                         .map { Double(max(($0.minY - now.minY) * (by > 0 ? 1 : -1), ($0.maxY - now.maxY) * (by > 0 ? 1 : -1))) }.max() ?? 0
                     guard onward < abs(by) / 4 else { continue }
                     let name = start.label.isEmpty ? key : start.label, gap = frames[i].t - frames[i - 1].t
-                    if gap > 0.1 {
+                    if gap > 0.06 {
                         unsure = unsure ?? .couldNotCheck("\"\(name)\" was \(FeelResult.number(round3(abs(by)))) pt away after the app drew nothing for "
                             + "\(FeelResult.number(round3(gap))) s, long enough to have glided there; rerun on a less busy machine")
                         continue

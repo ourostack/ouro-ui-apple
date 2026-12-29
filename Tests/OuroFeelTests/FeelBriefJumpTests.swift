@@ -87,13 +87,16 @@ import Testing
             card.hidden = hidden
             return seen(page) + [card]
         }
-        func sent(_ drops: [(t: Double, y: Double, height: Double)]) -> FeelResult {
-            let before = [0, 0.1, 0.219, 0.233, 0.297].map { FeelFrame(t: $0, seen: card(558.3, 80)) }
+        func sent(_ drops: [(t: Double, y: Double, height: Double)], lastAtRest: Double = 0.5) -> FeelResult {
+            let before = [0, 0.1, 0.219, 0.233, 0.297, 0.35, lastAtRest].map { FeelFrame(t: $0, seen: card(558.3, 80)) }
             let after = [0.886, 1, 1.1].map { FeelFrame(t: $0, seen: card(558.3, 64, hidden: true)) }
             return FeelFilm(window: CGRect(x: 0, y: 0, width: 400, height: 800),
                             frames: before + drops.map { FeelFrame(t: $0.t, seen: card($0.y, $0.height)) } + after).nothingJumpsAndComesBack()
         }
         #expect(sent(drops).detections.map(\.what) == ["\"Felix\" jumped down 52 pt at 0.516 s and came back 0.370 s later"], "\(sent(drops).text)")
+        // The film itself drew nothing for 0.219 s before it, long enough to have glided there.
+        let held = sent(drops, lastAtRest: 0.36)
+        #expect(!held.passed && held.detections.isEmpty, "\(held.text)")
         // One that is on its way in every frame, or no farther than a press moves it, could be what was pressed.
         let glides = drops.enumerated().map { (t: $1.t, y: 558.3 + 52 * (1 - abs(Double($0) - 3.5) / 4), height: 80.0) }
         #expect(sent(glides).passed, "\(sent(glides).text)")
@@ -135,17 +138,30 @@ import Testing
 
     /// A slow machine draws a glide in a few big steps.
     @Test(arguments: [60.0, 30, 20], [0.2, 0.3]) func aQuickGlidePassesHoweverFewFramesItGets(rate: Double, time: Double) {
-        let home = CGRect(x: 20, y: 500, width: 340, height: 80), steps = Int((time * rate).rounded())
+        let home = CGRect(x: 20, y: 400, width: 340, height: 80), steps = Int((time * rate).rounded())
         for by in [60.0, 120, 300, -60, -120, -300] {
             let away = home.offsetBy(dx: 0, dy: by), rest = Array(repeating: away, count: Int(rate / 2))
             for ease in [{ $0 }, { 1 - (1 - $0) * (1 - $0) }] as [(Double) -> Double] {
                 let there = (1...steps).map { home.offsetBy(dx: 0, dy: by * ease(Double($0) / Double(steps))) }
                 let back = (1...steps).map { home.offsetBy(dx: 0, dy: by * (1 - ease(Double($0) / Double(steps)))) }
-                #expect(alone(there + rest + back, rate: rate).passed, "\(by)")
+                #expect(alone(there + rest + back, home: home, rate: rate).passed, "\(by)")
                 let stretched = there.map { $0.union(away) } + rest + back.map { $0.union(home) }
-                #expect(alone(stretched, rate: rate).passed, "stretched \(by): \(alone(stretched, rate: rate).text)")
+                #expect(alone(stretched, home: home, rate: rate).passed, "stretched \(by): \(alone(stretched, home: home, rate: rate).text)")
             }
-            #expect(!alone(rest, rate: rate).detections.isEmpty, "\(by)")
+            #expect(!alone(rest, home: home, rate: rate).detections.isEmpty, "\(by)")
+        }
+    }
+
+    @Test(arguments: [0.05, 0.08, 0.098], [0.1, 0.15]) func aGlideNearlyDoneBeforeItIsDrawnIsNeverNamed(gap: Double, time: Double) {
+        let home = CGRect(x: 20, y: 400, width: 340, height: 80)
+        for by in [60.0, -60] {
+            func at(_ t: Double) -> CGRect { home.offsetBy(dx: 0, dy: by * (1 - pow(1 - min(t / time, 1), 2))) }
+            let there = (0..<12).map { at(gap + Double($0) / 60) }, rest = Array(repeating: at(1), count: 30)
+            let back = (1...12).map { home.offsetBy(dx: 0, dy: at(1).minY - at(Double($0) / 60).minY) }
+            for out in [there + rest + back, there.map { $0.union(at(1)) } + rest + back.map { $0.union(home) }] {
+                let result = alone(out, home: home, stall: gap - 1.0 / 60)
+                #expect(result.detections.isEmpty, "\(result.text)")
+            }
         }
     }
 

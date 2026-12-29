@@ -1229,8 +1229,8 @@ simulator (iOS 27.2) the clock then never changed, and with the effect left on i
 ### Nothing jumps and comes back
 
 Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
-together by 4 points or more in between, and that nothing on its own was put 20 points or more away from one frame to the next, even for one frame. The app films each frame it draws, because a picture before and after shows
-nothing; one held for over 0.3 s could hide a jump, and one thing found elsewhere after nothing was drawn for over 0.1 s could have glided there, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it, or one that another page slides over, as what is still drawn behind that counts too:
+together by 4 points or more in between, and that nothing on its own, at rest and keeping its width, went 20 points or more away in a single frame. The app films each frame it draws, because a picture before and after shows
+nothing; one held for over 0.3 s could hide a jump, and one thing found elsewhere after nothing was drawn for over 0.06 s could have glided there, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it, or one that another page slides over, as what is still drawn behind that counts too:
 
 ```swift
 feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
@@ -1238,12 +1238,12 @@ feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
 
 The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
 injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
-put in for good), one thing alone that moves less than that, glides there, or gets wider, narrower or taller first (the button you pressed), a move only sideways, or a name shown in two places at once.
+put in for good), one thing alone that moves less than that, glides there, goes on farther by a quarter or more, changes its size, or had moved a little already (the button you pressed), a move only sideways, or a name shown in two places at once.
 Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
 under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
 rides the keyboard. Name the buttons of a tab bar you drew yourself there too: they stay put when a page is replaced, and the
-check knows only the system's tab bar. And name there what moves on a page that something opaque other than a modal already
-covered before the tap: the check takes it for something you can see.
+check knows only the system's tab bar. And name there what moves on a page that something opaque already covered
+before the tap: the check can take it for something you can see.
 
 From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
 ([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).

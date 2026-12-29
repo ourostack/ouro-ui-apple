@@ -115,11 +115,18 @@ extension OuroFeel {
     /// note that it isn't, so its words say which way is up, and a page with none stays as it came. Reading
     /// them is slow: one camera reads them until it has an answer, or `readings` times, and keeps it. Make a new one after the
     /// phone is turned.
+    ///
+    /// Its first picture of an open Duo is of the app's window. When the inner screen's own is the same size, the rest are of
+    /// that screen and ask the app nothing (#799); an app that shares the screen stays with its window.
     func camera(open: Bool? = nil, readings: Int = .max) -> () -> UIImage {
-        var upsideDown: Bool?, left = readings
+        var upsideDown: Bool?, left = readings, first = true, screen: XCUIScreen?
         return { [self] in
             guard open ?? isOpenDuo else { return XCUIScreen.main.screenshot().image }
-            let inner = app.windows.firstMatch.screenshot().image
+            let inner = screen?.screenshot().image ?? app.windows.firstMatch.screenshot().image
+            if first {
+                first = false
+                screen = XCUIScreen.screens.first { $0.screenshot().image.size == inner.size }
+            }
             guard inner.imageOrientation == .up, let picture = inner.cgImage else { return inner }
             if upsideDown == nil, left > 0 {
                 upsideDown = Self.isUpsideDown(picture)

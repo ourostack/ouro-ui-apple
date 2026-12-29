@@ -87,8 +87,8 @@ extension OuroFeel {
         }
 
         /// XCUITest waits up to 60 s for the app to settle before a gesture and again after it. When a wait runs out, it
-        /// cuts off a read of the app made inside it and fails the test (#568), so a picture here asks the app nothing. (An
-        /// open Duo's is of the app's window, which XCTest finds first.)
+        /// cuts off a read of the app made inside it and fails the test (#568), so a picture here asks the app nothing. (On
+        /// an open Duo that holds once the picture at rest has found the inner screen: `camera`.)
         func during(_ gesture: () -> Void) {
             let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
                 MainActor.assumeIsolated { self.look(moving: true) }

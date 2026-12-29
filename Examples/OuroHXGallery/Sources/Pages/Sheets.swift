@@ -84,12 +84,26 @@ struct SheetsPage: View {
         .sheet(isPresented: $plain) { Text("Plain").presentationDetents([.height(380)]) }
         // The system's sheet with the same words, rows and button as ours.
         .sheet(isPresented: $twin) {
+            if (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("twinscroll") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Save to cookbook").font(.title2.bold())
+                            Text("Pick where this recipe lives.").font(.subheadline)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        Button { twin = false } label: { Image(systemName: "xmark").frame(width: 30, height: 30).background(.quaternary, in: Circle()) }.buttonStyle(.plain)
+                    }
+                    ScrollView { VStack(alignment: .leading, spacing: 8) { ForEach(["Weeknights", "Sunday bakes", "Party food"], id: \.self) { CookbookRow(name: $0, picked: $picked) } } }
+                    OuroButton("Save", fullWidth: true) { twin = false }
+                }.padding(20).presentationDetents([.height(380)])
+            } else {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Save to cookbook").font(.title2.bold())
                 Text("Pick where this recipe lives.").font(.subheadline)
                 ForEach(["Weeknights", "Sunday bakes", "Party food"], id: \.self) { CookbookRow(name: $0, picked: $picked) }
                 OuroButton("Save", fullWidth: true) { twin = false }
             }.padding(20).presentationDetents([.height(380)])
+            }
         }
         .ouroSheet(isPresented: $bare, title: "Bare") { Text("Bare") }
         .ouroFoldSheet(isPresented: $own) {

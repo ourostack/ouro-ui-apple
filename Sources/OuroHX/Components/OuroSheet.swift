@@ -611,7 +611,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         .modifier(SheetMinimum(sizes: sizes))
         #endif
         // Toasts sent while the sheet is open show above it, not behind it.
-        .modifier(OuroToastHost())
+        .modifier(ProbeUnless(part: "toast", m: OuroToastHost()))
         .modifier(SheetPlacement(sizes: sizes, bookPage: bookPage, asked: detents, posture: posture, surface: Color(p.surface),
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
@@ -645,6 +645,13 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     var fitted: CGFloat { max(160, header + body + footer + max(16, restingBottom)) }
 }
 
+private struct ProbeUnless<M: ViewModifier>: ViewModifier {
+    let part: String
+    let m: M
+    @ViewBuilder func body(content: Content) -> some View {
+        if (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains(part) { content } else { content.modifier(m) }
+    }
+}
 let probeRelative = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("relative")
 let probeKept = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("kept")
 let probeOne = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("one")
@@ -737,7 +744,7 @@ private struct SheetPlacement: ViewModifier {
             content
                 .presentationDetents(detents)
                 .presentationDragIndicator(OuroSheetMetrics.showsGrabber(detents: detents) ? .visible : .hidden)
-                .modifier(SheetBackground(surface: surface, rim: rim))
+                .modifier(ProbeUnless(part: "surface", m: SheetBackground(surface: surface, rim: rim)))
         }
     }
 }

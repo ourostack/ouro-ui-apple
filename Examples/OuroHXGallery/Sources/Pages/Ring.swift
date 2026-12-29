@@ -17,10 +17,10 @@ struct RingPage: View {
     var body: some View {
         VStack(spacing: 32) {
             sizes
-            // Letters on the ring, and the whole name above it.
+            // Letters on the ring, and the whole name above it. Smaller, so both rings are whole on an iPhone's screen.
             OuroRing("Day", selection: $day, options: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map {
                 OuroRingOption($0, mark: String($0.prefix(2)), value: $0)
-            })
+            }, diameter: 220)
             .accessibilityIdentifier("ring.day")
         }
     }

@@ -38,7 +38,7 @@ import Testing
             "Tests/OuroHXTests/ComponentTests.swift: ContrastTests",
             "Tests/OuroHXTests/ComponentSnapshotTests.swift: ComponentSnapshotTests",
         ],
-        "announce.urgency": ["Tests/OuroHXTests/ComponentTests.swift: AnnouncementTests", "Tests/OuroHXTests/ComponentTests.swift: SyncStatusTests"],
+        "announce.urgency": ["Tests/OuroHXTests/ComponentTests.swift: AnnouncementTests", "Tests/OuroHXTests/ComponentTests.swift: SyncStatusTests", "Tests/OuroHXTests/UpdateSurfaceTests.swift: onlyAChangedStateIsAnnounced"],
         "toast.action-stays": [
             "Tests/OuroHXTests/ComponentTests.swift: ToastTests",
             "Examples/OuroHXGallery/UITests/ComponentClaimTests.swift: testAToastWithAnActionWaits",

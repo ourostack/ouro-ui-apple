@@ -47,6 +47,12 @@ public enum OuroUpdateState: String, CaseIterable, Sendable {
     }
 
     var canCheck: Bool { self == .notChecked || self == .current || self == .installed || self == .failed }
+
+    /// State changes are news; the initial state, unchanged state and installed confirmation are not.
+    public func announcement(from old: OuroUpdateState, appName: String, version: String? = nil) -> String? {
+        guard old != self, self != .installed else { return nil }
+        return statusLine(before: old, appName: appName, version: version)
+    }
 }
 
 public enum OuroUpdatePresentation: Sendable { case inline, prominent }
@@ -84,6 +90,26 @@ public struct OuroUpdateSnapshot: Sendable, Equatable {
         self.message = message
         self.whatsNew = whatsNew
         self.back = back
+    }
+}
+
+/// An agent's door to an update. Recreate it from the app's current state for each read or action.
+@MainActor public struct OuroUpdateAgent {
+    public let update: OuroUpdateSnapshot
+    private let onCheck: (() -> Void)?
+
+    public init(update: OuroUpdateSnapshot, onCheck: (() -> Void)? = nil) {
+        self.update = update
+        self.onCheck = onCheck
+    }
+
+    public var actions: [String] { onCheck != nil ? update.actions : [] }
+
+    /// Returns false without calling the app when checking is unavailable.
+    @discardableResult public func check() -> Bool {
+        guard update.state.canCheck, let onCheck else { return false }
+        onCheck()
+        return true
     }
 }
 
@@ -198,6 +224,11 @@ public struct OuroUpdateSurface: View {
         .foregroundStyle(Color(foreground))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(prominent ? 16 : 0)
+        .background {
+            if prominent {
+                RoundedRectangle(cornerRadius: 12).fill(Color(OuroInk.r(style.colors.background)))
+            }
+        }
         .overlay {
             if prominent {
                 RoundedRectangle(cornerRadius: 12).stroke(Color(foreground).opacity(0.35))
@@ -207,8 +238,8 @@ public struct OuroUpdateSurface: View {
         .accessibilityLabel("Update status")
         .onChange(of: state) { old, new in
             before = old
-            if new != .installed {
-                OuroAnnounce.post(new.statusLine(before: old, appName: appName, version: version), priority: .default)
+            if let announcement = new.announcement(from: old, appName: appName, version: version) {
+                OuroAnnounce.post(announcement, priority: .default)
             }
         }
     }

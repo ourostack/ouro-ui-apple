@@ -75,6 +75,7 @@ struct SettingsScreen: View {
 | `Empty` | ``OuroEmptyState`` | What a list or page shows when it has nothing in it. |
 | `Alert` | ``OuroBanner`` | An inline message in the page. On Apple an "alert" is SwiftUI's modal `.alert`, so it is a banner here. |
 | `SyncStatus` | ``OuroSyncStatus`` | One line that says where changes are: saved, saving, offline or not saved, each with its symbol, and Retry on a problem. Spoken only when a problem starts and when it clears; keeps its longest state's size. |
+| `UpdateSurface` | ``OuroUpdateSurface`` | The app's update state, progress, release notes and actions, inline or prominent. The app supplies the updater. |
 | `Sheet` | `.ouroSheet(isPresented:title:…)` | A panel from the bottom edge with a title, a body, an actions row and a close button. |
 | `toast`, `Toaster` | `@Environment(\.ouroToast)`, `.ouroToaster()`, ``OuroToast`` | A short message that VoiceOver reads once and that dismisses itself. |
 | `ImmersiveControls` | `.ouroImmersiveControls(isPresented:top:bottom:)` | A top and a bottom bar of controls over a page, photo, video or map that fills the screen, standing in the bands the status bar and the home indicator already take, beside any camera housing. The content never moves, scales or reflows for them. Apple only for now. |
@@ -382,6 +383,30 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroSyncStatusLabels``
 - ``OuroSyncStatusPalette``
 - ``OuroSyncStatusMetrics``
+
+### Update surface
+
+``OuroUpdateSurface`` follows [web's UpdateSurface](https://github.com/ourostack/ouro-ui/blob/v1.3.1419/registry/ouro/components/ouro/update-surface/update-surface.tsx).
+The app supplies its updater, state, versions, progress (a fraction from 0 to 1), release notes and callbacks.
+Keep the surface inline in About or settings, or use `.prominent` for a non-modal notice. Installed confirmations
+remain inline. The app owns any separate post-relaunch announcement.
+
+```swift
+OuroUpdateSurface(.updateAvailable, appName: "Cookbook", current: "1.3", version: "1.4",
+                  onCheck: { updater.check() }, onDownload: { updater.download() })
+```
+
+An agent reads ``OuroUpdateAgent/update`` and calls ``OuroUpdateAgent/check()``; its `actions` lists only `check`
+when the app supplied it and the state permits it. Recreate the agent from the updater's current
+``OuroUpdateSnapshot`` on each read and action. The app can connect that door to its own Reins node; do not expose
+download, relaunch or go-back as agent actions. Those callbacks belong to the person.
+
+- ``OuroUpdateState``
+- ``OuroUpdatePresentation``
+- ``OuroUpdateWhatsNew``
+- ``OuroUpdateSnapshot``
+- ``OuroUpdateAgent``
+- ``OuroUpdateLabels``
 
 ### Pushed page
 

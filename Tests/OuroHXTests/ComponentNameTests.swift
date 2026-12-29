@@ -93,6 +93,14 @@ import Testing
         ])
     }
 
+    @Test func updateSurfaceChecksItsActionNames() {
+        var labels = OuroUpdateLabels()
+        labels.download = "↓"
+        #expect(heard {
+            _ = OuroUpdateSurface(.updateAvailable, appName: "Example", labels: labels, onDownload: {})
+        }.contains { $0.hasPrefix(#"OuroUpdateSurface's download label "↓" "#) })
+    }
+
     /// A name a control only speaks when it shows the part it names is checked only then; a group or words may go
     /// unnamed, and a picture hidden from VoiceOver says nothing.
     @Test func aNameIsCheckedOnlyWhereAScreenReaderSpeaksIt() {

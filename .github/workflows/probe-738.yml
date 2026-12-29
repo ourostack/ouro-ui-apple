@@ -24,15 +24,11 @@ jobs:
             grep "error:" .build/b.log | sort -u | head -40; return 1
           }
           build fixed || exit 1
-          git checkout -q origin/main -- Sources/OuroHX/Components/OuroSheet.swift
-          build main || exit 1
       - run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
         timeout-minutes: 24
       - name: Parts
         timeout-minutes: 90
         run: |
-          for round in 1 2 3 4 5 6 7 8; do for which in fixed main; do
-            xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
-              -destination "id=$UDID" -derivedDataPath .build/$which \
-              -only-testing:OuroHXGalleryUITests/MotionTests/testParts CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "^PART|error:|passed|failed" | sed "s/^PART /PART $round $which /"
-          done; done
+          xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
+            -destination "id=$UDID" -derivedDataPath .build/fixed \
+            -only-testing:OuroHXGalleryUITests/MotionTests/testParts CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "^PART|error:|passed|failed"

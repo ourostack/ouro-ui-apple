@@ -301,6 +301,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     @State private var shown = false
     @State private var focusReturn = OuroFocusReturn()
     @State private var bookSheet = OuroBookSheetItem()
+    @State private var sizes = OuroSheetSizes()
 
     private var scope: String { OuroKeptStates.scope(in: outerScope, of: SheetContent.self) }
 
@@ -362,7 +363,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             // the Duo is opened flat with the sheet up, is not closing.)
             .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
                    onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
-                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
+                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, remembered: sizes)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
@@ -382,6 +383,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     let footer: () -> Footer
     /// The height of the book's page the sheet rests on, when a fold reader draws it there and not the system.
     var bookPage: CGFloat? = nil
+    /// The sizes the sheet had when it was last open, so it opens at them instead of a guess.
+    var remembered: OuroSheetSizes? = nil
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -389,7 +392,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroFoldPosture) private var posture
     /// Read only by the modifiers that size the sheet, so measuring it as it opens draws none of its content again (#738).
-    @State private var sizes = OuroSheetSizes()
+    @State private var own = OuroSheetSizes()
+    private var sizes: OuroSheetSizes { probeKept ? remembered ?? own : own }
     /// Whether, with the keyboard up at the accessibility sizes, the whole-sheet scroll keeps the focused field (and
     /// the actions, when they fit) in view as sizes change: from the keyboard's arrival until someone scrolls.
     @State private var followsKeyboard = false
@@ -508,6 +512,17 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         // view, and the actions under it too when they fit, never cut by the keyboard's edge (VoiceOver still reads the words above first). Below those sizes the
         // title and actions stay put and only the body scrolls. The same views either way, only what scrolls changes,
         // so nothing is rebuilt when the text size changes.
+        if probeOne {
+            VStack(alignment: .leading, spacing: 0) {
+                headerRow
+                ScrollView { bodyContent }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .modifier(SheetBodyClip(sizes: sizes, toSheetEdge: Footer.self == EmptyView.self))
+                    .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in sizes.body = h }
+                actionsRow
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { sizes.restingBottom = $0 }
+        } else {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 headerRow
@@ -524,7 +539,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     // A sheet without detents fits its content: header, body and actions row, measured as laid out.
                     .onScrollGeometryChange(for: CGFloat.self) { $0.contentSize.height } action: { _, h in sizes.body = h }
                 actionsRow
-                    .background { OuroSheetScrollProbe(host: scrollHost, role: .actions) }
+                    .background { if !probeNoLines { OuroSheetScrollProbe(host: scrollHost, role: .actions) } }
                 if keyboardTail > 0 {
                     Color.clear.frame(height: keyboardTail).accessibilityHidden(true)
                         .background { OuroSheetScrollProbe(host: scrollHost, role: .tail) }
@@ -533,7 +548,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             // Below the accessibility sizes, exactly the room the sheet shows, above the keyboard when it is up: the
             // title and actions stay put and the body scrolls between them.
             .modifier(SheetRoomFrame(sizes: sizes, fits: wholeSheetScrolls))
-            .background { OuroSheetScrollProbe(host: scrollHost) }
+            .background { if !probeNoLines { OuroSheetScrollProbe(host: scrollHost) } }
         }
         .scrollDisabled(!wholeSheetScrolls)
         .scrollBounceBehavior(.basedOnSize)
@@ -578,6 +593,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         }
         .onAppear { scrollHost.onTail = { keyboardTail = $0 } }
         .onChange(of: followsKeyboard) { _, follows in scrollHost.follows = follows }
+        }
         #endif
     }
 
@@ -630,6 +646,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
 }
 
 let probeRelative = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("relative")
+let probeKept = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("kept")
+let probeOne = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("one")
 let probeNoLines = (UserDefaults.standard.string(forKey: "sheetParts") ?? "").contains("nolines")
 /// The room the sheet shows, or, where the whole sheet scrolls (`fits`), its content's own height.
 private struct SheetRoomFrame: ViewModifier {

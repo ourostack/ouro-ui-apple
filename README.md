@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.25.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.26.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),

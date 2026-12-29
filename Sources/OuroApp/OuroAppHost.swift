@@ -17,7 +17,7 @@ import AppKit
 /// Android and the web.
 ///
 /// ```swift
-/// @State private var host = OuroAppHost(store: store, rules: rules) { message in
+/// static let host = OuroAppHost(store: store, rules: rules) { message in
 ///     await brain.reply(to: message)
 /// }
 /// ```
@@ -87,11 +87,8 @@ public final class OuroAppHost {
     /// must arrive, fetch what it was about when the app starts, or call ``OuroAppStore/leaveErrand(_:)`` instead.
     public func push(_ payload: OuroAppValue) {
         open(inBackground: true)
-        engine.tell(.push(payload))
+        engine.push(payload)
     }
-
-    /// The system's own way back.
-    public func back() { engine.tell(.back) }
 
     /// `drawn` is the tree the part was drawn from.
     func send(_ event: OuroAppEvent, drawn: ComposedNode) { engine.send(event, drawn: drawn) }

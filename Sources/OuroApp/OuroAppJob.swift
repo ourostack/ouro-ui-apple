@@ -43,7 +43,7 @@ public struct OuroAppRequest: Sendable, Equatable {
     /// An id for a request that may be sent again, so the server drops the repeat. It goes in the `Idempotency-Key` header.
     public var idempotencyKey: String?
     /// Whether it may be sent again. One that may has an ``idempotencyKey``.
-    public var retryable: Bool
+    var retryable: Bool
 
     /// A request to send once only.
     public init(_ method: String, _ url: String, headers: [String: String] = [:], body: Data? = nil) {

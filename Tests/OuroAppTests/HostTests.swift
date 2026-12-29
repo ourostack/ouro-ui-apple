@@ -70,7 +70,7 @@ import Testing
         let place = try TestPlace()
         let host = TestHost(place)
         host.open(inBack: true)
-        host.engine.tell(.push(["slow": true]))
+        host.engine.push(["slow": true])
         try await until("the slow job") { host.slowJobs == 1 }
         host.engine.timeUp()
         let lock = OuroAppLock(place.store)
@@ -86,7 +86,7 @@ import Testing
         let stuck = DispatchSemaphore(value: 0)
         let host = TestHost(place, hangAtPush: stuck)
         host.open(inBack: true)
-        host.engine.tell(.push(["from": "Sam"]))
+        host.engine.push(["from": "Sam"])
         try await until("the push") { host.messages.contains { $0.content == .device(.push(["from": "Sam"])) } }
         host.engine.timeUp()
         #expect(try OuroAppInbox(place.store).all().map(\.value) == [["push": ["from": "Sam"]]])
@@ -128,6 +128,22 @@ import Testing
         lock.release()
     }
 
+    @Test func closingWaitsForAJobWhenAnotherHostHasTheStore() async throws {
+        let place = try TestPlace()
+        let first = TestHost(place, pace: OuroAppEngine.Pace(lockTry: .milliseconds(20), lockBusy: .milliseconds(50), giveUp: .milliseconds(100)))
+        first.open()
+        try await until("the first screen") { first.words == "none" }
+        first.engine.send(OuroAppEvent(id: "button", "press", value: ["finish": true]), drawn: try #require(first.tree))
+        try await until("the job") { first.finishing == 1 }
+        first.engine.goToBack()
+        let lock = OuroAppLock(place.store)
+        try await until("the lock") { if case .got = lock.take() { true } else { false } }
+        #expect(first.finishing == 1, "the job ended before the test could begin")
+        await first.close()
+        #expect(first.finishing == 2, "it closed before the job had ended")
+        lock.release()
+    }
+
     @Test func aJobPastItsLimitIsStopped() async throws {
         let place = try TestPlace()
         let host = TestHost(place)
@@ -146,7 +162,7 @@ import Testing
             let host = TestHost(place)
             engines.append(Weak(host.engine))
             host.open(link: "app://\(round)")
-            host.engine.tell(.push(["slow": true]))
+            host.engine.push(["slow": true])
             // Some close before they have opened, and some in the middle of their work.
             if round % 5 != 0 { try await until("round \(round)") { host.slowJobs == 1 } }
             host.press("round \(round)")
@@ -224,7 +240,7 @@ final class TestHost: Sendable {
         }
         jobs.kind("App.Finish") { _ in
             box.seen.withLock { $0.finishing = 1 }
-            try await Task.sleep(for: .milliseconds(600))
+            try await Task.sleep(for: .seconds(3))
             box.seen.withLock { $0.finishing = 2 }
             return .null
         }

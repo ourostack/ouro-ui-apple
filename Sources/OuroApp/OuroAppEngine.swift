@@ -95,16 +95,30 @@ final class OuroAppEngine: @unchecked Sendable {
 // MARK: What happens to it
 
 extension OuroAppEngine {
+    /// In the back, it returns once the system has been asked for time.
     func open(link: String?, inBack: Bool) {
-        later { engine in
-            guard !engine.isOpen, engine.opening == nil else { return }
-            engine.opening = (link, inBack, .now(), [])
-            engine.watch()
-            engine.tryToOpen()
+        queue.sync {
+            guard !isOpen, opening == nil else { return }
+            opening = (link, inBack, .now(), [])
+            if inBack { askToStay() }
+            later { engine in
+                engine.watch()
+                engine.tryToOpen()
+            }
         }
     }
 
-    /// A link, a push, or the system's way back. Changes of the device go through `change`.
+    /// Gives the brain a push. In the back, it returns once the system has been asked for time, because the app can be put to sleep
+    /// right after this.
+    func push(_ payload: OuroAppValue) {
+        let now = Self.now()
+        queue.sync {
+            if opening?.inBack ?? (isOpen && !decisions.inForeground) { askToStay() }
+            self.now(or: { $0.message(OuroAppMessage(now: now, .device(.push(payload)))) })
+        }
+    }
+
+    /// A link, or the system's way back. Changes of the device go through `update`.
     func tell(_ change: OuroAppMessage.DeviceChange) {
         let now = Self.now()
         whenOpen { $0.message(OuroAppMessage(now: now, .device(change))) }
@@ -422,11 +436,10 @@ extension OuroAppEngine {
             step(.lockAcquired(now: Self.now(), store: read, start: start()))
             return
         }
-        if untilClosed != nil, DispatchTime.now() >= since + pace.lockBusy.interval {
-            // Another copy of the app has the store now, and this one's shared code was told to save before it let go.
-            return finishClosing(now: true)
-        }
-        if !saidLockIsBusy, DispatchTime.now() >= since + pace.lockBusy.interval {
+        // Another copy of the app has the store now, and this one's shared code was told to save before it let go. A job that needs no
+        // store may still be running.
+        if untilClosed != nil, running.isEmpty, DispatchTime.now() >= since + pace.lockBusy.interval { return finishClosing(now: true) }
+        if untilClosed == nil, !saidLockIsBusy, DispatchTime.now() >= since + pace.lockBusy.interval {
             saidLockIsBusy = true
             step(.lockBusy(now: Self.now()))
         }

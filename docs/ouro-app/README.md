@@ -81,7 +81,11 @@ actor CountBrain {
 }
 ```
 
-It leaves out two things yours needs: when the saved value can't be read, for any reason but `missing`, don't save over it; and tell the person when a save fails. The example does both.
+It leaves out three things yours needs, and the example does them all:
+
+- A press can come before the `read` answer. Keep it until then, or it saves over a count nobody has read.
+- When the saved value can't be read, for any reason but `missing`, don't save over it.
+- Tell the person when a save fails.
 
 | Message | When it comes |
 |---|---|
@@ -90,13 +94,13 @@ It leaves out two things yours needs: when the saved value can't be read, for an
 | `.answer` | A job ended. |
 | `.wake` | The time you asked for in `wakeAt` came. |
 | `.errand` | Something was left to do. Name its id in `errandsDone` when it's finished with. |
-| `.device` | A link, a push, the system's way back, or a change of network, time zone, language, text size or motion. |
+| `.device` | A link, a push, or a change of network, time zone, language, text size or motion. |
 | `.life` | The app came to the front, went to the background, or is closing. |
 
 A reply holds only what changed: a new screen, jobs, a part to focus, words for a screen reader. Three things to know:
 
 - **The screen is blank until the first `tree`.** If reading what you saved can take long, answer `.start` with one that says so.
-- **`wakeAt` is the exception to "only what changed".** A reply without it cancels the wake, so give it in every reply until it comes.
+- **`wakeAt` is the exception to "only what changed".** A reply without it cancels the wake, so give it in every reply until it comes. It comes only while the app runs: for a reminder, schedule a local notification.
 - **A job's id is never used twice** before the next `.start`.
 
 Shared code in another language reads `message.json()` and answers with `OuroAppReply(json:)`. Both are core's JSON.
@@ -113,10 +117,10 @@ Shared code in another language reads `message.json()` and answers with `OuroApp
 | `.action` | Something your app does for people on every platform, by the same name | 30 seconds, or what you say |
 | `.app` | A kind of your own, named `App.` and a word, such as a camera | 30 seconds, or what you say |
 
-Every job is answered once. A failed one says why (`OuroAppFailure`).
+Every job is answered once, except one that uses an id again. A failed one says why (`OuroAppFailure`).
 
 - **When a file can't be read, don't save over it.** Only `missing` means there is none.
-- **A request answers with `status`, `headers` and `body`, whatever the status.** A 500 is `.ok` with `status` 500. `.failed` means no answer came.
+- **A request answers with `status`, `headers` and `body`, whatever the status.** A 500 is `.ok` with `status` 500. `.failed` means there's no whole answer, or the address can't be used.
 - **The host sends a request once.** To try again, your shared code asks again with the same `retryableAs:` id, so that the server can drop a repeat.
 
 You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on.
@@ -150,7 +154,7 @@ struct CountScreen: View {
 }
 ```
 
-A tree with a problem isn't drawn, and the screen before it stays. An event with one never reaches the shared code. `tree` is the screen as it is now and `drawn` is the one the person was looking at, so a "Delete" pressed for one question can't answer the next.
+A tree with a problem isn't drawn, and the screen before it stays. An event with one never reaches the shared code. `tree` is the screen as it is now and `drawn` is the one the person was looking at, so your rules can compare them: then a "Delete" pressed for one question can't answer the next. `ListRules` in the example does.
 
 `screen.refusals` counts each part's refused events: when a field's number changes, put the person's words back. `screen.focus` is where the shared code wants focus.
 
@@ -162,7 +166,7 @@ Your fallback page gets the reason:
 
 | Reason | What to say |
 |---|---|
-| `.storeInUse` | Another copy of the app is open. When `page.carryOn` is there, offer it: it carries on here instead. |
+| `.storeInUse` | The app is open somewhere else. When `page.carryOn` is there, offer it: it carries on here instead. The same page shows when the store can't be opened at all, and `report` says why. |
 | `.version` | The app needs an update. |
 | `.brainStopped` | Something went wrong. Close the app fully and open it again. |
 | `.badStarts` | It went wrong twice in a row, soon after starting. Say the same, and how to get help. |
@@ -171,7 +175,7 @@ Shared code that hasn't answered in 10 seconds has stopped. A crash in it is a c
 
 ## Links and pushes
 
-`OuroApp` passes on the links SwiftUI gives it. For a push, call the host from your app delegate:
+`OuroApp` passes on the links SwiftUI gives it. For a push, call the host from an app delegate, which your `App` names with `@UIApplicationDelegateAdaptor`:
 
 ```swift
 func application(_ application: UIApplication, didReceiveRemoteNotification info: [AnyHashable: Any],
@@ -181,13 +185,13 @@ func application(_ application: UIApplication, didReceiveRemoteNotification info
 }
 ```
 
-`push` opens the host if no screen has. Call `done` at once: the host asks iOS for the time it needs.
+`push` opens the host if no screen has. Call `done` once it returns: by then the host has asked iOS for the time it needs. When a person taps a notification, `userNotificationCenter(_:didReceive:)` can call `push` the same way.
 
 Your shared code can meet the same thing in more than one shape, so send them all to one function:
 
 | | While it runs | When it opened the app | Later |
 |---|---|---|---|
-| A link | `.device(.link(url))` | `start.link` | `.errand`, holding `{"link": url}` |
+| A link | `.device(.link(url))` | `start.link` or `.device(.link(url))` | `.errand`, holding `{"link": url}` |
 | A push | `.device(.push(payload))` | `.device(.push(payload))` | `.errand`, holding `{"push": payload}` |
 
 It comes later when the shared code couldn't take it: another copy had the store, or the app closed, was suspended or lost its shared code first. An errand can come twice, with the same id. If the shared code stops twice with the same errand, that errand waits for an update of the app.
@@ -198,15 +202,13 @@ It comes later when the shared code couldn't take it: another copy had the store
 try store.leaveErrand(["push": push])
 ```
 
-That's also what a push extension does. It needs no host, and the app gets the errand at once if it's running, or when it opens. Give both the same folder, in an app group they share (`FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)`). `leaveErrand` keeps the value as you give it, so wrap it as above if you want one shape. [The example's extension](../../Examples/OuroAppExample/PushExtension/PushExtension.swift) is all of it.
+That's also what a push extension does. It needs no host, and the app gets the errand at once if it's running, or when it opens. Give both the same folder, in an app group they share (`FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)`). `leaveErrand` keeps the value as you give it, so wrap it as above if you want one shape. [The example's extension](../../Examples/OuroAppExample/PushExtension/PushExtension.swift) is all the code. The app group is yours to add to both.
 
 For other work iOS wakes the app for, such as a background refresh, call `host.open(inBackground: true)` and then leave an errand. Opening does nothing when the host is open already, and an errand always arrives.
-
-`host.back()` gives the shared code the system's own way back.
 
 ## What's safe
 
 - **A save is whole or it didn't happen,** even when the app is killed in the middle of it.
 - **An errand is kept** until the shared code names it in `errandsDone` and the saves running by then have landed.
-- **One process at a time has the store.** A second one shows `.storeInUse` and writes nothing.
+- **One process at a time has the store.** A second one shows `.storeInUse` and saves nothing.
 - **The host lets go of the store before iOS suspends the app,** because iOS ends an app that still holds a lock in an app group.

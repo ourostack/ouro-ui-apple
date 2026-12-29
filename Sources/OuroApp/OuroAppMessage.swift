@@ -5,7 +5,7 @@ import Foundation
 /// Every message gets one ``OuroAppReply``, and the next one waits for it. Core's `Message`, in `app-host.mts`.
 public struct OuroAppMessage: Sendable, Equatable {
     /// The version of these shapes.
-    public static let version = 1
+    static let version = 1
 
     /// When it happened, in whole milliseconds since 1970.
     public var now: Int64

@@ -5,11 +5,11 @@ import SwiftUI
 
 @main
 struct ExampleApp: App {
-    @State private var host = Self.makeHost()
+    private static let host = makeHost()
 
     var body: some Scene {
         WindowGroup {
-            OuroApp(host) { screen in
+            OuroApp(Self.host) { screen in
                 ListScreen(screen: screen)
             } fallback: { page in
                 FallbackPage(page: page)

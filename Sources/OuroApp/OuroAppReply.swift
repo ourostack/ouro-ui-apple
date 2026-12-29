@@ -43,7 +43,7 @@ public struct OuroAppReply: Sendable, Equatable {
     }
 
     /// The reply of shared code that doesn't know ``OuroAppMessage/version``: the app says it needs an update.
-    public static var unsupportedVersion: OuroAppReply {
+    static var unsupportedVersion: OuroAppReply {
         var reply = OuroAppReply()
         reply.kind = .otherVersion
         return reply

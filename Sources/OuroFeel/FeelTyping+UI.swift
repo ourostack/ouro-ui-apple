@@ -21,9 +21,10 @@ extension OuroFeel {
     /// What you're typing survives a new shape (your place is yours): through each of `changes`, the app keeps running, the
     /// field keeps its words, and what you type next lands where the caret was.
     ///
-    /// It goes through `changes` twice: with the caret in the field as it is, then with `typing` in it. `field` is the
-    /// field's identifier or label; without one it's the field that has the caret when you call. The words stay in the
-    /// field at the end, so choose one that sends nothing as you type.
+    /// It goes through `changes` twice: with the caret in the field as it is, then with `typing` in it. The first time it
+    /// types one character before the changes and after each, and deletes it again. `field` is the field's identifier or
+    /// label; without one it's the field that has the caret when you call. The words stay in the field at the end, so
+    /// choose one that sends nothing as you type.
     ///
     /// Without `changes` the device turns on its side and back. On an iPhone Duo, give it the folds, each named for the
     /// report by what it does, and a way to tell whether iOS kept the keys for itself (#460), which is not the app's doing:
@@ -47,7 +48,7 @@ extension OuroFeel {
         // An app that quit on its side leaves the device there.
         defer { if !onItsSide, XCUIDevice.shared.orientation.isLandscape { XCUIDevice.shared.orientation = .portrait } }
         #endif
-        var reads: [FeelTypingRead] = [], problems: [String] = [], quitBefore: String?
+        var reads: [FeelTypingRead] = [], problems: [String] = [], quitBefore: String?, undeleted = false
         func keys() -> FeelTypingKeys {
             guard let appHasKeys else { return .notAsked }
             return appHasKeys().map { $0 ? .app : .iOS } ?? .unknown
@@ -58,12 +59,24 @@ extension OuroFeel {
             if app.wait(for: .notRunning, timeout: 3) { quitBefore = change.name } else { problems.append(FeelTyping.problem(what, keys: keys())) }
         }
         rounds: for typed in [false, true] {
+            // A field that ended the first round taking nothing has been judged, and can't be given words.
+            if typed, let last = reads.last, last.typed != nil, last.after == last.before { break }
             var caret: Int?
             for (i, change) in changes.enumerated() {
                 // The caret a change lost is taken back, so that the changes after it are still tried.
                 guard takeCaret(field) else {
                     stop(before: change, "\(field.map { "\"\($0)\"" } ?? "the field") never took the caret, before \(change.name)")
                     break rounds
+                }
+                // Only a field that took typing before the changes can be blamed for taking none after one (#802).
+                if !typed, i == 0, let start = caretField(field) {
+                    caret = tryCaret(field)
+                    if caret == nil, app.wait(for: .notRunning, timeout: 3) {
+                        quitBefore = change.name
+                        break rounds
+                    }
+                    undeleted = !erase(field, to: start.words)
+                    if undeleted { caret = caret.map { $0 + 1 } }
                 }
                 if typed, i == 0 {
                     caret = placeCaret(field, typing: typing)
@@ -81,11 +94,17 @@ extension OuroFeel {
                 if read.quit { break rounds }
                 caret = nil
                 if let next = read.typed, let after = read.after {
-                    caret = FeelTyping.caret(before: before.words, after: after, typed: next).map { $0 + 1 }
+                    // A field that took nothing is tried again after the next change.
+                    caret = after == before.words ? read.caret : FeelTyping.caret(before: before.words, after: after, typed: next)
+                    if after != before.words, typed || !erase(field, to: before.words) {
+                        caret = caret.map { $0 + 1 }
+                        undeleted = undeleted || !typed
+                    }
                 }
             }
         }
         var result = FeelTyping.judge(reads, problems: problems, quitBefore: quitBefore)
+        if undeleted { result.findings.append(.note("a character typed to try the field couldn't be deleted, so not every change was tried with the field as it came")) }
         result.environment = environment
         return result
     }
@@ -139,6 +158,24 @@ extension OuroFeel {
         read.after = caretField(field)?.words
         if read.after == nil || read.after == before.words { read.keys = keys() }
         return read
+    }
+
+    /// Types one character, whose place is the caret's: how many characters in it is. Nil when the field didn't take it as typed.
+    private func tryCaret(_ name: String?) -> Int? {
+        guard let start = caretField(name), let one = FeelTyping.character(notIn: start.words) else { return nil }
+        withoutAnimationWait { start.field.typeText(String(one)) }
+        wait(20) { gone() || caretField(name).map { $0.words != start.words } ?? false }
+        guard !gone() else { return nil }
+        return caretField(name).flatMap { FeelTyping.caret(before: start.words, after: $0.words, typed: one) }
+    }
+
+    /// Deletes the character just typed, and says whether the field has `words` again.
+    private func erase(_ name: String?, to words: String) -> Bool {
+        guard !gone(), let now = caretField(name) else { return false }
+        if now.words == words { return true }
+        withoutAnimationWait { now.field.typeText(XCUIKeyboardKey.delete.rawValue) }
+        wait(5) { gone() || caretField(name)?.words == words }
+        return !gone() && caretField(name)?.words == words
     }
 
     /// Types `typing`, moves the caret into the middle of it and types one more character, whose place is the caret's: how

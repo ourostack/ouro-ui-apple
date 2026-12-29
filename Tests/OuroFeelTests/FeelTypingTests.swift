@@ -14,6 +14,7 @@ struct FeelTypingTests {
     @Test func keepingTheWordsAndTheCaretPasses() {
         #expect(read().passed)
         #expect(read(before: "", caret: nil, after: nil).passed)
+        #expect(read(before: "", caret: 0, after: "3").passed)
     }
 
     @Test func eachLossIsNamed() {
@@ -29,6 +30,7 @@ struct FeelTypingTests {
             (read(after: "241683"), "moved the caret from 3 characters in to 5"),
             (read(after: "3"), "changed the words"),
             (read(after: "24168", keys: .app), "takes no typing"),
+            (read(before: "", caret: 0, after: "", keys: .app), "an empty field left a caret that takes no typing"),
         ]
         for (result, words) in losses {
             #expect(result.detections.count == 1 && result.detections[0].what.contains(words), "\(result.text)")
@@ -44,6 +46,7 @@ struct FeelTypingTests {
             read(shapeChanged: false),
             read(fields: [FeelTypingField(words: "24168", hasCaret: false)], keys: .iOS),
             read(after: "24168", keys: .iOS),
+            read(before: "", caret: 0, after: "", keys: .iOS),
             read(fields: [FeelTypingField(words: "24168", hasCaret: false)], keys: .unknown),
             read(after: "24168", keys: .unknown),
             FeelTyping.judge([]),

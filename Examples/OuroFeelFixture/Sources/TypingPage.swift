@@ -1,26 +1,36 @@
 import SwiftUI
+import UIKit
 
 /// A field that keeps its words and its caret when the window's shape changes. The bug build loses what `-loses` names:
 /// `app` quits, as Spoonjoy did when an iPhone Duo was opened in Search (#694), `words` empties the field, `caret` puts the
 /// keyboard away, and `place` builds the field again with the caret at the end. With `typed` it quits at the first letter.
+/// `keys` keeps the caret and takes no more typing (#802), and `everything` never takes any.
 struct TypingPage: View {
     @State private var words = ""
     @State private var made = 0
+    @State private var deaf = false
     @FocusState private var typing: Bool
 
     var body: some View {
         GeometryReader { geo in
             VStack {
-                TextField("Dish", text: $words)
-                    .textFieldStyle(.roundedBorder)
-                    .id(made)
-                    .focused($typing)
-                    .accessibilityIdentifier("typing.field")
+                if bug, loses == "keys" || loses == "everything" {
+                    DeafField(deaf: deaf || loses == "everything").frame(height: 36)
+                } else {
+                    TextField("Dish", text: $words)
+                        .textFieldStyle(.roundedBorder)
+                        .id(made)
+                        .focused($typing)
+                        .accessibilityIdentifier("typing.field")
+                }
                 Spacer()
             }
             .padding(24)
             // The keyboard changes the height alone.
-            .onChange(of: geo.size.width) { if bug, typing { lose() } }
+            .onChange(of: geo.size.width) {
+                deaf = true
+                if bug, typing { lose() }
+            }
             .onChange(of: words) { if bug, loses == "typed" { abort() } }
         }
     }
@@ -40,5 +50,28 @@ struct TypingPage: View {
                 typing = true
             }
         }
+    }
+}
+
+/// A field that takes the caret and, while it's `deaf`, no typing.
+private struct DeafField: UIViewRepresentable {
+    let deaf: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.borderStyle = .roundedRect
+        field.placeholder = "Dish"
+        field.accessibilityIdentifier = "typing.field"
+        field.delegate = context.coordinator
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) { context.coordinator.deaf = deaf }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var deaf = false
+        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool { !deaf }
     }
 }

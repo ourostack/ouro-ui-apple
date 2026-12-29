@@ -14,21 +14,23 @@ final class RingPageClaims: GalleryPageClaims {
 
     /// The marks share one circle, so they stop growing at the largest ordinary text size, which the audit reads as
     /// "partially unsupported" (docs/decisions/2026-12-29-ring.md). VoiceOver reads the ring as one control, never its marks.
-    /// Marks that don't grow at all still fail.
     @MainActor override class func excuse(_ app: XCUIApplication) -> ((XCUIAccessibilityAuditIssue) -> Bool)? {
         { issue in
             issue.auditType == .dynamicType && issue.compactDescription.contains("partially") && marks.contains(issue.element?.label ?? "")
         }
     }
 
-    /// What that excuse could hide: the chosen name above each ring, which grows all the way. At the largest size a line of
-    /// it is over 55 points tall, and a one-line mark is 44.
+    /// What that excuse could hide. The chosen name above each ring grows all the way: at the largest size a line of it is
+    /// over 55 points tall, and a one-line mark is 44. The marks grow to the largest ordinary size: "Medium" is 87 points
+    /// wide at the default size and 107 there (run 52580153436), and about 102 one size short of it.
     @MainActor override class func afterAudit(_ app: XCUIApplication, _ run: GalleryAuditRun) {
         guard run.size == ComponentClaimTests.largest else { return }
         for name in ["Small", "Wednesday"] {
             let heights = app.staticTexts.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.map(\.frame.height)
             XCTAssertGreaterThan(heights.max() ?? 0, 55, "\(run.name): the chosen name \(name) doesn't grow to the largest text size, \(heights)")
         }
+        let mark = app.staticTexts.matching(NSPredicate(format: "label == 'Medium'")).allElementsBoundByIndex.map(\.frame.width)
+        XCTAssertGreaterThan(mark.max() ?? 0, 104.5, "\(run.name): the marks stop growing before the largest ordinary text size, \(mark)")
     }
 }
 

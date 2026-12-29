@@ -193,7 +193,7 @@ import Testing
         let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
         // Every turn is judged, the first included, unless a busy Mac took under two pictures while the ring had to be
-        // moving. Each of those is another place, and so is the ring at rest: one that froze part-way shows fewer.
+        // moving. Most of those show it in a new place, or it stood still part-way, whether or not it caught up later.
         var judged = 0
         for turn in 1...6 where turn <= 3 || judged < 2 {
             stage.app.asked = []
@@ -202,16 +202,21 @@ import Testing
             // Before the mouse lifts, because the turn begins while that is handled.
             let lifted = ContinuousClock.now
             try stage.mouse(.leftMouseUp, 0, 90, after: 0.05)
-            var pictures: Set<[UInt8]> = [], early = 0
+            var pictures: Set<[UInt8]> = [], moving: Set<[UInt8]> = [], early = 0
             for _ in 0..<20 {
-                pictures.insert(try stage.pixels(stage.window))
-                if lifted.duration(to: .now) < .seconds(0.4) { early += 1 }
+                let picture = try stage.pixels(stage.window)
+                pictures.insert(picture)
+                if lifted.duration(to: .now) < .seconds(0.4) {
+                    early += 1
+                    moving.insert(picture)
+                }
                 try await stage.wait(0.02)
             }
             try #require(stage.app.asked.count == 1, "the tap asked for \(stage.app.asked)")
             if early >= 2 {
                 judged += 1
                 #expect(pictures.count > early, "turn \(turn) was drawn in \(pictures.count) places, \(early) pictures early")
+                #expect(moving.count * 2 > early, "turn \(turn) stood still: \(early) pictures early, in \(moving.count) places")
             }
             try await stage.wait(2)
         }

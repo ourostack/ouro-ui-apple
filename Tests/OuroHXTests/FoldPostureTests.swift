@@ -12,6 +12,54 @@ private let wide = CGSize(width: 800, height: 600)
         #expect(OuroFoldPosture.resolve(size: CGSize(width: 1200, height: 800), hinge: .none, regions: []) == .single)
     }
 
+    /// What the keyboard leaves of an open Duo held tall is wider than it is tall (#740).
+    @Test func aKeyboardChangesNoPosture() {
+        let duo = CGSize(width: 669, height: 951), left = CGSize(width: 669, height: 600)
+        let size = OuroFoldPosture.wholeSize(measured: duo, visible: left, below: 351)
+        #expect(size == duo)
+        #expect(OuroFoldPosture.resolve(size: size, hinge: .partiallyOpen(angleDegrees: 100), regions: []).tabletop != nil)
+        #expect(OuroFoldPosture.resolve(size: left, hinge: .partiallyOpen(angleDegrees: 100), regions: []) == .single, "what the keyboard leaves")
+    }
+
+    @Test func aTurnIsTakenAtItsNewSizeBeforeItIsMeasuredAgain() {
+        let duo = CGSize(width: 669, height: 951), turned = CGSize(width: 951, height: 669)
+        #expect(OuroFoldPosture.wholeSize(measured: duo, visible: turned, below: 20) == turned)
+        #expect(OuroFoldPosture.wholeSize(measured: nil, visible: duo, below: 150) == duo, "an app's own tall bar, before anything is measured")
+        #expect(OuroFoldPosture.wholeSize(measured: turned, visible: CGSize(width: 669, height: 600), below: 351) == duo, "turned with the keyboard up")
+        #expect(OuroFoldPosture.wholeSize(measured: duo, visible: CGSize(width: 951, height: 300), below: 369) == turned, "turned with the keyboard up")
+        #expect(OuroFoldPosture.wholeSize(measured: duo, visible: turned, below: 369, under: true) == turned, "a reader that is under the keyboard already, as Drift's is")
+        #expect(OuroFoldPosture.wholeSize(measured: CGSize(width: 700, height: 669), visible: CGSize(width: 669, height: 600), below: 351) == duo,
+                "an app with sidebars only when it is wide")
+    }
+
+    @Test func aReaderIsUnderTheKeyboardWhenItTookNoHeight() {
+        let duo = CGSize(width: 669, height: 951)
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: duo, below: 351) == true)
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: CGSize(width: 669, height: 600), below: 351) == false)
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: duo, below: 34) == nil, "no keyboard is up")
+        #expect(OuroFoldPosture.isUnderKeyboard(measured: duo, visible: CGSize(width: 951, height: 669), below: 369) == nil, "a turn, not measured yet")
+    }
+
+    @Test func aMeasureThatIsBehindNeverShrinksATallerSpace() {
+        #expect(OuroFoldPosture.wholeSize(measured: wide, visible: CGSize(width: 800, height: 900), below: 0) == CGSize(width: 800, height: 900))
+    }
+
+    @Test func aFoldCutShortByTheKeyboardGoesOnToTheBottom() {
+        let cut = [OuroFoldRegion(frame: CGRect(x: 475, y: 0, width: 2, height: 300), isActive: false)]
+        let visible = CGSize(width: 951, height: 300), turned = CGSize(width: 951, height: 669)
+        #expect(OuroFoldPosture.wholeRegions(cut, visible: visible, whole: turned).first?.frame.height == 669)
+        #expect(OuroFoldPosture.wholeRegions(cut, visible: visible, whole: visible) == cut)
+        #expect(OuroFoldPosture.resolve(size: turned, hinge: .fullyOpen, regions: OuroFoldPosture.wholeRegions(cut, visible: visible, whole: turned)).book != nil)
+    }
+
+    @Test func aBooksPagesStopAtTheKeyboard() throws {
+        let book = try #require(OuroFoldPosture.resolve(size: wide, hinge: .fullyOpen, regions: [.init(frame: CGRect(x: 399, y: 0, width: 2, height: 600), isActive: false)]).book)
+        let above = book.clipped(to: CGSize(width: 800, height: 350))
+        #expect(above.first == CGRect(x: 0, y: 0, width: 376, height: 350))
+        #expect(above.second == CGRect(x: 424, y: 0, width: 376, height: 350))
+        #expect(book.clipped(to: wide) == book)
+    }
+
     @Test func closedIsClosed() {
         #expect(OuroFoldPosture.resolve(size: tall, hinge: .closed, regions: [.init(frame: CGRect(x: 0, y: 399, width: 600, height: 2), isActive: true)]) == .closed)
     }

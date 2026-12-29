@@ -39,6 +39,8 @@ struct GalleryApp: App {
                 .preferredColorScheme(GalleryLook.shared.scheme)
         } else if FoldPages.kind != nil {
             FoldPages()
+        } else if FoldTyping.isOn {
+            FoldTyping()
         } else {
             GalleryScreen(
                 look: GalleryLook.shared,

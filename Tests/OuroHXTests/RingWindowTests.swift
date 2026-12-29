@@ -12,7 +12,10 @@ import Testing
         var values = ["Extra large", "Extra small", "Extra wide", "Extra short"]
         var takes = true
         var isOn = true
-        var isShown = true
+        /// In a tab of its own, a ring keeps its state while another tab shows. Without tabs this is nil.
+        var tab: Int?
+        var scale = 1.0
+        var animates = true
         var asked: [String] = []
     }
 
@@ -29,16 +32,28 @@ import Testing
     private struct Page: View {
         let app: App
         var body: some View {
-            VStack {
-                if app.isShown {
-                    Field(value: app.value, values: app.values) { value in
-                        app.asked.append(value)
-                        if app.takes { app.value = value }
+            Group {
+                if let tab = app.tab {
+                    TabView(selection: .constant(tab)) {
+                        field.tag(0).tabItem { Text("Ring") }
+                        Text("Another").tag(1).tabItem { Text("Another") }
                     }
-                    .disabled(!app.isOn)
+                } else {
+                    field
                 }
             }
             .frame(width: 320, height: 400, alignment: .bottom)
+            .transaction { if !app.animates { $0.animation = nil } }
+        }
+
+        private var field: some View {
+            Field(value: app.value, values: app.values) { value in
+                app.asked.append(value)
+                if app.takes { app.value = value }
+            }
+            .disabled(!app.isOn)
+            .scaleEffect(app.scale, anchor: .bottom)
+            .frame(maxHeight: .infinity, alignment: .bottom)
         }
     }
 
@@ -46,7 +61,8 @@ import Testing
         let app = App()
         let window: NSWindow
 
-        init() async throws {
+        init(_ change: (App) -> Void = { _ in }) async throws {
+            change(app)
             window = Self.window(app)
             try await wait(0.5)
         }
@@ -93,14 +109,16 @@ import Testing
         /// How many pixels differ between this ring and a new one on `value`.
         func difference(from value: String) async throws -> Int {
             let fresh = App()
-            (fresh.value, fresh.values, fresh.isOn) = (value, app.values, app.isOn)
+            (fresh.value, fresh.values, fresh.isOn, fresh.tab, fresh.scale) = (value, app.values, app.isOn, app.tab, app.scale)
             let other = Self.window(fresh)
             defer { other.close() }
             try await wait(0.5)
             let one = try pixels(window), two = try pixels(other)
             try #require(one.count == two.count)
-            return zip(one, two).count { abs(Int($0) - Int($1)) > 60 }
+            return Self.difference(one, two)
         }
+
+        static func difference(_ one: [UInt8], _ two: [UInt8]) -> Int { zip(one, two).count { abs(Int($0) - Int($1)) > 60 } }
 
         func pixels(_ window: NSWindow) throws -> [UInt8] {
             let view = try #require(window.contentView)
@@ -120,8 +138,8 @@ import Testing
     }
 
     /// A ring that only jumped to its stop would show two pictures: where it was, and where it went.
-    @Test func aTapTurnsTheRingFrameByFrame() async throws {
-        let stage = try await Stage()
+    @Test(arguments: [true, false]) func aTapTurnsTheRingFrameByFrame(_ animates: Bool) async throws {
+        let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
         try await stage.tap(0, 90)
         var pictures: Set<[UInt8]> = []
@@ -132,13 +150,45 @@ import Testing
         #expect(pictures.count >= 5, "it was drawn in \(pictures.count) places")
     }
 
+    /// Pictures from the flick on, so a ring that stopped, swung back to the old choice and came again is seen doing it.
     @Test func aFlickStaysWhereItStops() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
         try await stage.drag(0...96)
+        let lifted = stage.app.value
+        var pictures: [[UInt8]] = []
+        for _ in 0..<100 {
+            pictures.append(try stage.pixels(stage.window))
+            try await stage.wait(0.05)
+        }
         try await stage.isOnTheApps("a flick")
-        #expect(!stage.app.asked.isEmpty)
+        #expect(stage.app.value != lifted, "the flick never coasted, so this proves nothing")
         #expect(zip(stage.app.asked, stage.app.asked.dropFirst()).allSatisfy { $0 != $1 }, "\(stage.app.asked)")
+        let last = try #require(pictures.last)
+        let there = pictures.map { Stage.difference($0, last) < 200 }
+        // Still for four pictures is stopped: the spring swings through its stop faster than that.
+        let stopped = try #require(there.indices.dropLast(3).first { there[$0...($0 + 3)].allSatisfy { $0 } })
+        #expect(there[stopped...].allSatisfy { $0 }, "it left its stop again")
+    }
+
+    @Test func aRingTurnedOffMidFlickStopsChoosing() async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        try await stage.drag(0...96)
+        stage.app.isOn = false
+        try await stage.wait(0.05)
+        let asked = stage.app.asked
+        try await stage.isOnTheApps("turned off")
+        #expect(stage.app.asked == asked)
+    }
+
+    /// Half the size, from the bottom, puts the centre 70 points up and the thing on the right about 45 across.
+    @Test func aTapOnASmallerRingChoosesWhatIsUnderIt() async throws {
+        let stage = try await Stage { $0.scale = 0.5 }
+        defer { stage.window.close() }
+        try await stage.tap(45, 70)
+        try await stage.isOnTheApps("half the size")
+        #expect(stage.app.asked == ["Extra small"])
     }
 
     @Test func theRingGoesWhereTheAppSetsItAndBackWhenRefused() async throws {
@@ -152,11 +202,11 @@ import Testing
         #expect(stage.app.asked == ["Extra short"])
     }
 
-    /// 50 points from the centre is inside the empty middle and on the inner end of the mark on the right.
+    /// 56 points from the centre is inside the empty middle and on the inner end of the mark on the right.
     @Test func theInnerEndOfAWideMarkCanBePressed() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
-        try await stage.tap(50, 0)
+        try await stage.tap(56, 0)
         try await stage.isOnTheApps("the inner end")
         #expect(stage.app.asked == ["Extra small"])
         try await stage.tap(0, 10)
@@ -181,13 +231,14 @@ import Testing
     }
 
     @Test func aRingThatComesBackIsOnTheAppsChoice() async throws {
-        let stage = try await Stage()
+        let stage = try await Stage { $0.tab = 0 }
         defer { stage.window.close() }
         stage.app.takes = false
         try await stage.drag(0...96)
-        stage.app.isShown = false
+        #expect(!stage.app.asked.isEmpty, "the drag missed the ring, so this proves nothing")
+        stage.app.tab = 1
         try await stage.wait(0.3)
-        stage.app.isShown = true
+        stage.app.tab = 0
         try await stage.isOnTheApps("back on screen")
     }
 }

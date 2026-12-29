@@ -113,14 +113,14 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var choices: OuroRingChoices<Value>
     /// Where the touch the ring is following began.
     @State private var touch: CGPoint?
-    /// Where a touch began that the ring changed under. It does nothing more until it lifts.
-    @State private var spent: CGPoint?
+    /// The ring changed under a touch, which does nothing more until it lifts.
+    @State private var spent = false
     /// Grows with every move, and animates for as long as the move takes.
     @State private var moves = 0.0
+    @State private var frames: Animation?
     /// The last move that ran its course.
     @State private var ended: OuroRingTurn.Move?
-    /// Where the ring is in the window. A touch is read there too, so a ring that moves under a finger is still under one touch.
-    @State private var place = CGRect(x: 0, y: 0, width: OuroRingMetrics.diameter, height: OuroRingMetrics.diameter)
+    @State private var across = OuroRingMetrics.diameter
     @State private var sizes: [Value: CGSize] = [:]
     @GestureState private var touching = false
     @FocusState private var focused: Bool
@@ -157,6 +157,8 @@ public struct OuroRing<Value: Hashable>: View {
                     .ouroHaptic(.selected, trigger: [turn.layout, top]) { $0[0] == $1[0] }
                     .onChange(of: top) { _, index in send(choices.passed(index, app: selection)) }
             }
+            // Set here, so an app that turns its own animations off, or changes them, still gets a ring that turns.
+            .transaction(value: moves) { $0.animation = frames }
             .frame(maxWidth: OuroRingMetrics.diameter)
         }
         .frame(maxWidth: .infinity)
@@ -186,23 +188,24 @@ public struct OuroRing<Value: Hashable>: View {
         }
         .onChange(of: selection) { _, value in choices.appChose(value, at: Self.now, reduced: reduceMotion) }
         .onChange(of: options.map(\.value)) { _, values in
-            if turn.finger != nil { spent = touch }
+            spent = turn.finger != nil
             choices.replace(values, app: selection)
         }
         .onChange(of: isEnabled) { _, enabled in
             guard !enabled else { return }
-            if turn.finger != nil { spent = touch }
+            spent = turn.finger != nil
             choices.disable(app: selection, at: Self.now, reduced: reduceMotion)
         }
         .onChange(of: touching) { _, touching in
             guard !touching else { return }
-            spent = nil
+            spent = false
             // The system took the touch away, which isn't a person letting go.
             send(choices.lose(app: selection, at: Self.now, reduced: reduceMotion))
         }
         .onChange(of: turn.move) { _, move in
             guard let move else { return }
-            withAnimation(.linear(duration: max(0, move.ends - Self.now))) { moves += 1 }
+            frames = .linear(duration: max(0, move.ends - Self.now))
+            moves += 1
         }
         .task(id: turn.move) {
             guard let move = turn.move else { return }
@@ -242,31 +245,34 @@ public struct OuroRing<Value: Hashable>: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { place = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { across = $0 }
         .gesture(drag, including: usable ? .all : .none)
         // Clockwise is clockwise in every language, and a finger is read where it is on the glass.
         .environment(\.layoutDirection, .leftToRight)
     }
 
     private var drag: some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+        DragGesture(minimumDistance: 0)
             .updating($touching) { _, touching, _ in touching = true }
             .onChanged { value in
-                guard value.startLocation != spent else { return }
-                let x = Double(value.location.x - place.midX), y = Double(value.location.y - place.midY)
+                // A touch that hasn't moved from a new place is a new one, even if the end of the last never came.
+                let isNew = touch != value.startLocation && value.translation == .zero
+                if isNew { spent = false }
+                guard !spent else { return }
+                let x = Double(value.location.x - across / 2), y = Double(value.location.y - across / 2)
                 let at = value.time.timeIntervalSinceReferenceDate
                 let angle = OuroTurn.angleOf(x: x, y: y)
-                if turn.finger == nil || touch != value.startLocation {
+                if turn.finger == nil || isNew {
                     touch = value.startLocation
                     let marks = options.map { sizes[$0.value] ?? .zero }
-                    choices.land(angle: angle, at: at, on: OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: at), sizes: marks, diameter: place.width))
+                    choices.land(angle: angle, at: at, on: OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: at), sizes: marks, diameter: across))
                 } else {
                     let moved = hypot(value.translation.width, value.translation.height)
                     send(choices.drag(angle: angle, at: at, moved: moved, app: selection))
                 }
             }
             .onEnded { value in
-                guard value.startLocation != spent else { return }
+                guard !spent else { return }
                 send(choices.lift(app: selection, at: value.time.timeIntervalSinceReferenceDate, reduced: reduceMotion))
             }
     }

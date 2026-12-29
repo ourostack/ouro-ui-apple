@@ -8,6 +8,8 @@ extension OuroFeel {
     struct MainJob {
         /// Names of buttons on the screen it starts on, by which that screen is known again.
         var opening: [String] = []
+        /// How those buttons' places were drawn on that screen, and at the job's last step.
+        var drawnAtFirst: [String: [UInt8]] = [:], drawnAtLast: [String: [UInt8]] = [:]
         /// No other page was saved since its last step, so the app is still where the job left it.
         var isLatest = false
         var isWatched = false
@@ -26,10 +28,14 @@ extension OuroFeel {
             Self.mainJob.isLatest = false
             return
         }
-        if step == 1 { Self.mainJob.opening = openButtons().map(\.name) }
+        if step == 1 {
+            Self.mainJob.opening = openButtons().map(\.name)
+            Self.mainJob.drawnAtFirst = drawnAtTheOpening()
+        }
         guard step > 1 else { return Self.mainJob.isLatest = false }
         guard !Self.mainJob.opening.isEmpty else { return gaveUp("no button was seen on the job's first screen to know it by") }
         Self.mainJob.isLatest = true
+        Self.mainJob.drawnAtLast = drawnAtTheOpening()
         Self.mainJob.failures = Self.currentTest?.testRun?.totalFailureCount ?? 0
         guard !Self.mainJob.isWatched else { return }
         guard let test = Self.currentTest else { return gaveUp("XCTest didn't say which test is running") }
@@ -63,11 +69,34 @@ extension OuroFeel {
     private func isBackAtTheStart(within seconds: TimeInterval) -> Bool {
         let names = Self.mainJob.opening, end = Date().addingTimeInterval(seconds)
         while true {
+            let drawnOver = drawnOver()
             // What covers the screen keeps its buttons from being pressed. Some may have gone, or moved below the edge.
-            if names.count(where: { app.buttons[$0].firstMatch.exists && app.buttons[$0].firstMatch.isHittable }) * 2 >= names.count { return true }
+            if names.count(where: { app.buttons[$0].firstMatch.exists && app.buttons[$0].firstMatch.isHittable && !drawnOver.contains($0) }) * 2 >= names.count { return true }
             if Date() >= end { return false }
             pause(0.5)
         }
+    }
+
+    private func drawnAtTheOpening() -> [String: [UInt8]] {
+        guard let screen = readScreen(), let picture = picture() else { return [:] }
+        let window = Self.mainWindow(screen)
+        var drawn: [String: [UInt8]] = [:]
+        for name in Self.mainJob.opening {
+            let button = app.buttons[name].firstMatch
+            guard button.exists, window.contains(button.frame) else { continue }
+            drawn[name] = Self.gray(in: button.frame, of: picture, window: window)
+        }
+        return drawn
+    }
+
+    /// The first screen's buttons that something is still drawn over. XCUITest says a button can be pressed when all that
+    /// covers it is a SwiftUI background, so this goes by the picture: the button's place is as the job's last step left it,
+    /// and not as the first screen had it.
+    private func drawnOver() -> Set<String> {
+        Set(drawnAtTheOpening().filter { name, now in
+            guard let first = Self.mainJob.drawnAtFirst[name], let last = Self.mainJob.drawnAtLast[name] else { return false }
+            return FeelIdle.looksSame(now, last) && !FeelIdle.looksSame(now, first)
+        }.keys)
     }
 
     /// One step back, the way a person would: the system's Back, a button in a bar or over the first screen that closes what is open,
@@ -76,8 +105,11 @@ extension OuroFeel {
     private func goBack(_ turn: Int) {
         // While something covers the first screen, an identifier that ends in "done" or "close" closes that, whatever its words:
         // Poopalz's says "Flush".
-        let window = windowFrame
-        let isCovered = Self.mainJob.opening.map { app.buttons[$0].firstMatch }.contains { $0.exists && window.contains($0.frame) && !$0.isHittable }
+        let window = windowFrame, drawnOver = drawnOver()
+        let isCovered = Self.mainJob.opening.contains { name in
+            let button = app.buttons[name].firstMatch
+            return button.exists && window.contains(button.frame) && (!button.isHittable || drawnOver.contains(name))
+        }
         // A bar's button comes first: Done lower in a sheet may be a task's.
         let open = openButtons(240)
         for button in open.filter(\.isInBar) + open.filter({ !$0.isInBar }) where button.id == "BackButton"

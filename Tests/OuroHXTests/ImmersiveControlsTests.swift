@@ -31,16 +31,23 @@ import Testing
             CGRect(x: 100, y: 0, width: 32, height: 1032),
         ]
         #expect(OuroOcclusions.corrected(other, size: wide, iPad: true) == other)
-        // A sheet in the middle of the screen, 300 points in and 100 down: the bar is above it, not at its top.
-        let sheet = OuroOcclusions.corrected([CGRect(x: -300, y: -100, width: 32, height: 1032)], size: CGSize(width: 700, height: 800), iPad: true)
-        #expect(sheet == [CGRect(x: -300, y: -100, width: 1000, height: 32)])
-        // Half the screen in Split View is taller than it is wide, with the strip on it or on the other half.
+        // Each half of the screen, as iOS 27.2 reports the strip to the half that touches it.
         let half = CGSize(width: 688, height: 1032)
-        #expect(OuroOcclusions.corrected([left], size: half, iPad: true) == [CGRect(x: 0, y: 0, width: 688, height: 32)])
-        #expect(OuroOcclusions.corrected([right], size: half, iPad: true) == [CGRect(x: 0, y: 0, width: 1376, height: 32)])
+        for strip in [left, CGRect(x: 656, y: 0, width: 32, height: 1032)] {
+            #expect(OuroOcclusions.corrected([strip], size: half, iPad: true) == [CGRect(x: 0, y: 0, width: 688, height: 32)])
+        }
         let upright = CGSize(width: 1032, height: 1376)
         let portraitBand = CGRect(x: 0, y: 0, width: 1032, height: 32)
         #expect(OuroOcclusions.corrected([portraitBand], size: upright, iPad: true) == [portraitBand])
+        // Upside down, the report is along the foot.
+        let foot = CGRect(x: 0, y: 1344, width: 1032, height: 32)
+        #expect(OuroOcclusions.corrected([foot], size: upright, iPad: true) == [portraitBand])
+        #expect(OuroOcclusions.corrected([foot], size: upright, iPad: false) == [foot])
+        // The lower half of that screen: the bar is above it, and its right half is told of a band that starts before it.
+        #expect(OuroOcclusions.corrected([CGRect(x: 0, y: 656, width: 1032, height: 32)], size: CGSize(width: 1032, height: 688),
+                                         screenTop: -688, iPad: true) == [CGRect(x: 0, y: -688, width: 1032, height: 32)])
+        #expect(OuroOcclusions.corrected([CGRect(x: -516, y: 1344, width: 1032, height: 32)], size: CGSize(width: 516, height: 1376), iPad: true)
+            == [CGRect(x: -516, y: 0, width: 1032, height: 32)])
     }
 
     @Test("the top bar stands beside the camera's housing, at the top of the screen")

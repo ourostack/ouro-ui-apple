@@ -156,21 +156,26 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
 }
 
 /// The system's report of what is covered, with an iPad's status bar where it is drawn (#750). iOS keeps reporting that
-/// band where the bar is with the iPad upright, so with the iPad on its side it is a strip down one whole side of the
-/// screen, while the bar runs along the top. An iPad has nothing in its screen's sides to clear.
+/// band where the bar is with the iPad upright: down one side of the screen with the iPad on its side, along the foot with
+/// it upside down. The bar is along the top each time. Measured on iOS 27.2 (run 52444380807), where an iPad's status bar
+/// was the only thing reported.
 enum OuroOcclusions {
-    /// Wider than this, a strip is no status bar (32 points on a 13-inch iPad Pro).
+    /// Thicker than this, a strip is no status bar (32 points on a 13-inch iPad Pro).
     static let tallestStatusBar: CGFloat = 60
 
-    /// `regions` are in the points of a view of `size`, which may be a sheet or half the screen: the band goes along the
-    /// top of the screen, which is where the strip starts, and is at least as wide as the view.
-    static func corrected(_ regions: [CGRect], size: CGSize, iPad: Bool) -> [CGRect] {
+    /// `regions` in the points of a view of `size`, whose screen starts at `screenTop` (above the view, so 0 or less). iOS
+    /// gives a view only what reaches it, so a view that doesn't touch the misplaced strip is told nothing, and this can't add it.
+    static func corrected(_ regions: [CGRect], size: CGSize, screenTop: CGFloat = 0, iPad: Bool) -> [CGRect] {
         guard iPad else { return regions }
         return regions.map { region in
-            guard region.width > 0, region.width <= tallestStatusBar, region.width < region.height,
-                  region.minY <= 0, region.maxY >= size.height, region.minX <= 0 || region.maxX >= size.width else { return region }
+            guard region.width > 0, region.height > 0, min(region.width, region.height) <= tallestStatusBar else { return region }
+            let downASide = region.width < region.height && region.minY <= 0 && region.maxY >= size.height
+                && (region.minX <= 0 || region.maxX >= size.width)
+            let alongTheFoot = region.width > region.height && region.minX <= 0 && region.maxX >= size.width
+                && region.minY > size.height / 2 && region.maxY >= size.height
+            guard downASide || alongTheFoot else { return region }
             let left = min(0, region.minX)
-            return CGRect(x: left, y: region.minY, width: max(size.width, region.maxX) - left, height: region.width)
+            return CGRect(x: left, y: screenTop, width: max(size.width, region.maxX) - left, height: min(region.width, region.height))
         }
     }
 }
@@ -191,7 +196,7 @@ extension GeometryProxy {
         #if canImport(SwiftUICore, _version: 8.0.85)
         if #available(iOS 27.1, macOS 27.1, *) {
             let regions = reservedRegions(kind: .occlusion, options: .includeInactive).map(\.frame)
-            return OuroOcclusions.corrected(regions, size: size, iPad: iPad)
+            return OuroOcclusions.corrected(regions, size: size, screenTop: min(0, -frame(in: .global).minY), iPad: iPad)
         }
         #endif
         return nil

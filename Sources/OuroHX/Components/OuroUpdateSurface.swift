@@ -125,6 +125,26 @@ public struct OuroUpdateLabels: Sendable, Equatable {
     public init() {}
 }
 
+/// Colours for the update's words and its prominent surface.
+public struct OuroUpdateSurfacePalette: Sendable {
+    public let surface: Color.Resolved
+    public let text: Color.Resolved
+    public let warning: Color.Resolved
+
+    public init(state: OuroUpdateState, prominent: Bool, style: OuroHXStyle) {
+        let colors = style.colors
+        let page = OuroInk.r(colors.background)
+        if prominent && (state == .updateAvailable || state == .readyToRelaunch || state == .failed) {
+            let tint = OuroInk.r(state == .failed ? colors.destructive : colors.warning)
+            surface = OuroInk.tint(tint, over: page, 0.08)
+        } else {
+            surface = page
+        }
+        text = OuroInk.readable(OuroInk.r(colors.foreground), on: surface, style)
+        warning = OuroInk.readable(OuroInk.r(colors.warning), on: surface, style)
+    }
+}
+
 /// An app's update state and the actions the person can take. The app owns the updater and its state.
 public struct OuroUpdateSurface: View {
     let state: OuroUpdateState
@@ -192,7 +212,7 @@ public struct OuroUpdateSurface: View {
 
     public var body: some View {
         let style = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
-        let foreground = OuroInk.readable(OuroInk.r(style.colors.foreground), on: OuroInk.r(style.colors.background), style)
+        let palette = OuroUpdateSurfacePalette(state: state, prominent: prominent, style: style)
         VStack(alignment: .leading, spacing: 12) {
             if !prominent { OuroBadge(state.label, tone: state.tone, variant: .soft) }
             Text(state.statusLine(before: before, appName: appName, version: version))
@@ -200,6 +220,7 @@ public struct OuroUpdateSurface: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let text = warning ?? message ?? detail {
                 Text(text).fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(Color(warning == nil ? palette.text : palette.warning))
             }
             if state == .checking || state == .installing {
                 OuroProgress(state == .checking ? "Checking for updates" : "Installing update",
@@ -219,19 +240,20 @@ public struct OuroUpdateSurface: View {
                 }
             }
             actions
+                .environment(\.ouroRowFill, prominent ? palette.surface : nil)
         }
         .font(.subheadline)
-        .foregroundStyle(Color(foreground))
+        .foregroundStyle(Color(palette.text))
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(prominent ? 16 : 0)
         .background {
             if prominent {
-                RoundedRectangle(cornerRadius: 12).fill(Color(OuroInk.r(style.colors.background)))
+                RoundedRectangle(cornerRadius: 12).fill(Color(palette.surface))
             }
         }
         .overlay {
             if prominent {
-                RoundedRectangle(cornerRadius: 12).stroke(Color(foreground).opacity(0.35))
+                RoundedRectangle(cornerRadius: 12).stroke(Color(palette.text).opacity(0.35))
             }
         }
         .accessibilityElement(children: .contain)

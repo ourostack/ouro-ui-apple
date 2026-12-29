@@ -407,6 +407,7 @@ download, relaunch or go-back as agent actions. Those callbacks belong to the pe
 - ``OuroUpdateSnapshot``
 - ``OuroUpdateAgent``
 - ``OuroUpdateLabels``
+- ``OuroUpdateSurfacePalette``
 
 ### Pushed page
 

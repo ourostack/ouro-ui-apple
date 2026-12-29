@@ -946,10 +946,15 @@ final class FeelCatchesTests: XCTestCase {
     /// end (#694), and each is named; the fixed page keeps all three.
     func testWhatYoureTypingSurvivesANewShape() {
         // XCTest fails a test whose app crashed, beside what the check says. Its report can come half a minute later, during
-        // the next build (#761), so it is expected for the whole test: a crash in another build fails that build's own check.
+        // the next build (#761), so one crash is expected for the whole test, and a second one fails it.
         let crash = XCTExpectedFailure.Options()
         crash.isStrict = false
-        crash.issueMatcher = { $0.compactDescription.contains("crashed") }
+        var crashes = 0
+        crash.issueMatcher = { issue in
+            guard issue.compactDescription.contains("crashed") else { return false }
+            crashes += 1
+            return crashes == 1
+        }
         XCTExpectFailure("the app quits on purpose", options: crash)
         for (loses, said) in [("app", "made the app quit"), ("words", "lost the words"), ("caret", "lost the caret"), ("place", "moved the caret from")] {
             both("typing", ["-loses", loses], builds: [true]) { app, feel in

@@ -114,8 +114,8 @@ public enum OuroRingMetrics {
 ///
 /// Give each option a value of its own. A selection that is no option's shows nothing chosen, and VoiceOver says "No
 /// selection". Keep what shows on the ring short, or give a `mark`, and count on about eight things: nothing stops
-/// neighbours on a fuller ring from overlapping. The marks stop growing at the largest ordinary text size. When they are not
-/// the whole name, or the text is larger than that, the chosen name shows above the ring too and grows all the way.
+/// neighbours on a fuller ring from overlapping. The marks stop growing at the largest ordinary text size. The chosen name
+/// above the ring is always whole, and grows all the way.
 ///
 /// An app with a wheel of its own look draws each thing itself, and says how far across the wheel is. Everything else stays:
 /// how it turns and settles, its ticks, its keys and what VoiceOver hears.
@@ -152,7 +152,6 @@ public struct OuroRing<Value: Hashable>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.dynamicTypeSize) private var textSize
 
     public init(_ label: String, selection: Binding<Value>, options: [OuroRingOption<Value>], hideLabel: Bool = false, diameter: CGFloat = OuroRingMetrics.diameter) {
         self.init(label, selection, options, hideLabel, diameter, look: nil)
@@ -183,28 +182,23 @@ public struct OuroRing<Value: Hashable>: View {
 
     private var turn: OuroRingTurn { choices.turn }
     private var chosen: Int? { options.firstIndex { $0.value == selection } }
-    /// Whether the ring can't show the chosen name in full: it shows something else, or the text is larger than it grows.
-    private var namesTheChosen: Bool { look != nil || textSize > .xxxLarge || options.contains { $0.mark != nil } }
     private var usable: Bool { isEnabled && !options.isEmpty }
     private static var now: Double { Date.now.timeIntervalSinceReferenceDate }
 
     public var body: some View {
         let palette = OuroRingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         VStack(spacing: 12) {
-            if !hideLabel || namesTheChosen {
-                VStack(spacing: 2) {
-                    if !hideLabel { Text(label).font(.headline).foregroundStyle(Color(palette.label)) }
-                    if namesTheChosen { Text(chosen.map { options[$0].label } ?? " ").foregroundStyle(Color(palette.chosen)) }
-                }
-                .multilineTextAlignment(.center)
+            VStack(spacing: 2) {
+                if !hideLabel { Text(label).font(.headline).foregroundStyle(Color(palette.label)) }
+                // Always, because a long name can break on a small ring.
+                Text(chosen.map { options[$0].label } ?? " ").foregroundStyle(Color(palette.chosen))
             }
+            .multilineTextAlignment(.center)
             OuroRingFrames(moves: moves) { now in
                 let top = turn.top(at: now)
                 circle(rotation: turn.rotation(at: now), top: top, filled: chosen != nil || !turn.isAtRest, palette)
                     .ouroHaptic(.selected, trigger: [turn.layout, top]) { $0[0] == $1[0] }
                     .onChange(of: top) { _, index in send(choices.passed(index, app: selection)) }
-                    // Each frame is already where the ring is, so an app's own animation adds nothing to it.
-                    .transaction { $0.animation = nil }
             }
             // Set here, so an app that turns its own animations off, or changes them, still gets a ring that turns.
             .transaction(value: moves) { $0.animation = frames }
@@ -265,7 +259,7 @@ public struct OuroRing<Value: Hashable>: View {
 
     private func circle(rotation: Double, top: Int, filled: Bool, _ palette: OuroRingPalette) -> some View {
         OuroRingLayout(rotation: rotation, diameter: diameter) {
-            Circle().stroke(Color(palette.track), lineWidth: 1)
+            Circle().stroke(Color(palette.track), lineWidth: 1).transaction { $0.animation = nil }
             Color.clear.contentShape(OuroRingBand(), eoFill: true)
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                 let isTop = index == top && filled
@@ -275,6 +269,8 @@ public struct OuroRing<Value: Hashable>: View {
                         if index == top, focused { Capsule().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
                     }
                     .contentShape(.rect)
+                    // Each frame is already where the ring is, so no animation moves a thing as well. One inside it still plays.
+                    .transaction { $0.animation = nil } body: { $0.geometryGroup() }
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { sizes[option.value] = $0 }
                     .zIndex(index == top ? 1 : 0)
             }

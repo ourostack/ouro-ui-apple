@@ -16,9 +16,12 @@ import Testing
         var tab: Int?
         var scale = 1.0
         var animates = true
+        /// Set here because CI's Macs have Reduce Motion on.
+        var reduces = false
         var above = 0.0
         /// Draws the marks itself, on a smaller ring.
         var drawsItsOwn = false
+        var lit = true
         var asked: [String] = []
     }
 
@@ -27,12 +30,18 @@ import Testing
         let value: String
         let values: [String]
         let drawsItsOwn: Bool
+        let lit: Bool
         let pick: (String) -> Void
         var body: some View {
             let selection = Binding(get: { value }, set: pick), options = values.map { OuroRingOption($0, value: $0) }
             if drawsItsOwn {
-                OuroRing("Size", selection: selection, options: options, hideLabel: true, diameter: 200) { _, isTop in
-                    Circle().fill(isTop ? .red : .gray).frame(width: 50, height: 50)
+                OuroRing("Size", selection: selection, options: options, hideLabel: true, diameter: 200) { option, isTop in
+                    let colour: Color = switch option.value {
+                    case "Extra large": .init(.sRGB, red: 1, green: 0, blue: 0)
+                    case "Extra small": .init(.sRGB, red: 0, green: 0.8, blue: 0)
+                    default: .init(.sRGB, red: 0, green: 0, blue: 1)
+                    }
+                    Circle().fill(colour).opacity(lit ? 1 : 0.2).frame(width: isTop ? 50 : 30, height: isTop ? 50 : 30)
                 }
             } else {
                 OuroRing("Size", selection: selection, options: options)
@@ -56,6 +65,7 @@ import Testing
             .frame(maxHeight: .infinity, alignment: .bottom)
             .frame(width: 320, height: 400, alignment: .bottom)
             .transaction { if !app.animates { $0.animation = nil } }
+            .environment(\._accessibilityReduceMotion, app.reduces)
         }
 
         private var field: some View {
@@ -66,7 +76,7 @@ import Testing
         }
 
         private var ring: some View {
-            Field(value: app.value, values: app.values, drawsItsOwn: app.drawsItsOwn) { value in
+            Field(value: app.value, values: app.values, drawsItsOwn: app.drawsItsOwn, lit: app.lit) { value in
                 app.asked.append(value)
                 if app.takes { app.value = value }
             }
@@ -161,6 +171,17 @@ import Testing
             return Array(UnsafeBufferPointer(start: data, count: image.bytesPerRow * image.pixelsHigh))
         }
 
+        /// A point's red, green, blue and alpha, given from the bottom left.
+        func colour(_ x: Int, _ y: Int) throws -> [Int] {
+            let view = try #require(window.contentView), bytes = try pixels(window)
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            let high = Int(view.bounds.height), each = image.bitsPerPixel / 8
+            let scale = image.pixelsHigh / high
+            let row = (high - y) * scale, column = x * scale
+            let at = row * image.bytesPerRow + column * each
+            return bytes[at..<(at + 4)].map(Int.init)
+        }
+
         /// At rest the ring looks like a new one on what the app has, and not like one on another choice.
         func isOnTheApps(_ step: String) async throws {
             try await wait(3)
@@ -204,6 +225,16 @@ import Testing
         #expect(there[stopped...].allSatisfy { $0 }, "it left its stop again")
     }
 
+    @Test func aFlickDoesNotCoastUnderReduceMotion() async throws {
+        let stage = try await Stage { $0.reduces = true }
+        defer { stage.window.close() }
+        try await stage.drag(0...96)
+        let asked = stage.app.asked
+        #expect(!asked.isEmpty, "the drag missed the ring, so this proves nothing")
+        try await stage.isOnTheApps("reduced")
+        #expect(stage.app.asked == asked)
+    }
+
     @Test func aRingTurnedOffMidFlickStopsChoosing() async throws {
         let stage = try await Stage()
         defer { stage.window.close() }
@@ -228,9 +259,27 @@ import Testing
     @Test func anAppsOwnMarksTurnAndChooseAsTheRingsDo() async throws {
         let stage = try await Stage { $0.drawsItsOwn = true }
         defer { stage.window.close() }
+        // Red is at the top. Only the one at the top is wide enough to reach 20 points from its middle.
+        var top = try stage.colour(180, 175)
+        #expect(top[0] > 150 && top[1] < 100, "\(top)")
+        #expect(try stage.colour(235, 120)[3] < 50, "the one on the right is drawn as the one at the top")
         try await stage.tap(75, 40)
         try await stage.isOnTheApps("an app's own marks")
         #expect(stage.app.asked == ["Extra small"])
+        top = try stage.colour(180, 175)
+        #expect(top[1] > 120 && top[0] < 130, "green isn't at the top: \(top)")
+    }
+
+    @Test func anAnimationInAnAppsOwnMarkPlays() async throws {
+        let stage = try await Stage { $0.drawsItsOwn = true }
+        defer { stage.window.close() }
+        withAnimation(.linear(duration: 0.6)) { stage.app.lit = false }
+        var seen: [Int] = []
+        for _ in 0..<30 {
+            try await stage.wait(0.02)
+            seen.append(try stage.colour(160, 175)[3])
+        }
+        #expect(seen.contains { (80...220).contains($0) }, "it jumped: \(seen)")
     }
 
     @Test func theRingGoesWhereTheAppSetsItAndBackWhenRefused() async throws {
@@ -302,11 +351,12 @@ import Testing
         defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
         let stage = try await Stage { $0.value = "Gone" }
         defer { stage.window.close() }
-        func value() throws -> Double? {
-            let nodes = ReplayWindow.Node(object: try #require(stage.window.contentView)).all()
-            return (try #require(nodes.first { $0.role == "AXSlider" }).answer("accessibilityValue") as? NSNumber)?.doubleValue
+        func slider() throws -> ReplayWindow.Node {
+            try #require(ReplayWindow.Node(object: try #require(stage.window.contentView)).all().first { $0.role == "AXSlider" })
         }
+        func value() throws -> Double? { (try slider().answer("accessibilityValue") as? NSNumber)?.doubleValue }
         #expect(try value() == -1)
+        #expect(try slider().answer("accessibilityValueDescription") as? String == "No selection")
         stage.app.value = "Extra large"
         try await stage.wait(0.5)
         #expect(try value() == 0)
@@ -317,18 +367,20 @@ import Testing
         let stage = try await Stage()
         defer { stage.window.close() }
         func rows() throws -> (name: Int, mark: Int) {
-            let bytes = try stage.pixels(stage.window), high = Int(try #require(stage.window.contentView).bounds.height)
-            let view = try #require(stage.window.contentView)
+            let view = try #require(stage.window.contentView), bytes = try stage.pixels(stage.window)
             let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
-            let across = image.bytesPerRow, tall = image.pixelsHigh, each = image.bitsPerPixel / 8
-            func first(_ holds: (Int, Int, Int, Int) -> Bool) throws -> Int {
-                try #require((0..<tall).first { row in
-                    stride(from: row * across, to: row * across + image.pixelsWide * each, by: each).contains {
-                        holds(Int(bytes[$0]), Int(bytes[$0 + 1]), Int(bytes[$0 + 2]), Int(bytes[$0 + 3]))
-                    }
-                }) * high / tall
+            let each = image.bitsPerPixel / 8, scale = image.pixelsHigh / Int(view.bounds.height)
+            var name: Int?, mark: Int?
+            for row in 0..<image.pixelsHigh where mark == nil {
+                for column in 0..<image.pixelsWide {
+                    let at = row * image.bytesPerRow + column * each
+                    let red = Int(bytes[at]), blue = Int(bytes[at + 2]), alpha = bytes[at + 3]
+                    guard alpha > 128 else { continue }
+                    if name == nil { name = row / scale }
+                    if blue - red > 90 { mark = row / scale }
+                }
             }
-            return (try first { _, _, _, alpha in alpha > 128 }, try first { red, _, blue, alpha in alpha > 128 && blue - red > 90 })
+            return (try #require(name), try #require(mark))
         }
         let still = try rows()
         withAnimation(.linear(duration: 0.6)) { stage.app.above = 40 }

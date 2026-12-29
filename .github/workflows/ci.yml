@@ -785,6 +785,8 @@ jobs:
         PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      # The tests alone take about 45 minutes, and the tour stops them 8 minutes before this limit.
+      timeout-minutes: 80
       tooling-ref: ${{ github.sha }}
 
   two-phones:

@@ -9,13 +9,15 @@ Our apps took ideas through an email link at the bottom of Settings. Ari approve
 ## Decision
 
 1. **A library of its own, `OuroIdeas`.** An app that doesn't want a board doesn't link it. `IdeasRow` goes where the app keeps its help, `IdeasBoard` is the page behind it, and `IdeasSpot` goes around the finished thing.
-2. **The package keeps nothing and sends nothing.** `IdeasStore` is ten functions the app writes over its own service. There is no web address, no networking and no saved file in the package, so an app that must keep its ideas inside a company can.
+2. **`OuroIdeas` keeps nothing and sends nothing.** `IdeasStore` is a set of functions the app writes over its own service. There is no web address, no networking and no saved file in that library, so an app that must keep its ideas inside a company can. An app whose board is on our own service links a second library, `OuroIdeasService`, and gets that store already written with `IdeasStore.service(board:)`. It's separate so the first promise stays true for everyone else.
 3. **Nothing opens by itself.** Loading the page changes only what the row says. A test loads one with a question and a finished idea waiting and fails if the screen moves.
 4. **The types can't hold what must not show.** No type has a field for who sent an idea. `IdeasOther.count` is nil until the person wants the idea, whatever the service sent, and nil when nobody else does.
 5. **The paper looks the same in every theme.** It's a thing somebody wrote on, like a photo, so it keeps its colour in dark mode. The words on it stay above 5:1, and 7:1 with Increase Contrast. Everything around it takes the theme's colours.
 6. **A crowded board shows twelve in a section,** and what somebody is writing finds the rest. A short board never changes under somebody writing. When the page says the service has more than it sent, a pause in the writing searches the whole board through the app's `find`.
 7. **No popups, for deleting everything too.** "Take back my ideas" asks once more where it is.
 8. **An agent can send, want, report, answer, change and take back,** through Ouro Reins, and be shown a finished idea. Adding a picture and the iPhone's notification question stay with the person. What it sends leaves the person's half-written one alone. Siri comes later, as Ari asked.
+9. **With our service, the phone makes its random id the first time there's something to remember,** such as an idea sent or wanted. Opening the board makes none. The id is a small file with the app's own data: it moves to a new phone with the backup, and an iPhone or iPad deletes it with the app. "Take back my ideas" deletes the ideas and keeps the id. An app with accounts can keep the id with the account instead.
+10. **Only our service can say no.** A hotel's sign-in page or a server that's down isn't an answer, so the person is told to check their connection and their words stay on the paper.
 
 ## Prior art
 

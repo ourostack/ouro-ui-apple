@@ -49,6 +49,8 @@ final class KeyboardFieldTests: XCTestCase {
                 shot.name = "keyboard, \(what)"
                 shot.lifetime = .keepAlways
                 add(shot)
+                print("READING \(what): keyboard \(keyboard.frame) painted \(painted.value ?? "none") label \(painted.label)")
+                for line in app.debugDescription.split(separator: "\n") where line.contains("Keyboard") || line.contains("SystemInput") || line.contains("Window") { print("READING \(what): \(line)") }
                 let feel = OuroFeel(app)
                 feel.expect(feel.clearOfChrome())
             }

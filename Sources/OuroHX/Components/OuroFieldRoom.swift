@@ -37,6 +37,8 @@ struct OuroPaintedBounds: UIViewRepresentable {
     func updateUIView(_ view: PaintedView, context: Context) {}
 
     final class PaintedView: UIView {
+        static var why = ""
+        override var accessibilityLabel: String? { get { Self.why } set {} }
         private var painted: CGRect { UIAccessibility.convertToScreenCoordinates(bounds, in: self) }
 
         override var accessibilityFrame: CGRect {
@@ -156,6 +158,8 @@ struct OuroKeyboardRoom: UIViewRepresentable {
 
         private func reveal() {
             guard let window else { return }
+            let (g1, g2) = (window.keyboardLayoutGuide.layoutFrame, keyboardLayoutGuide.layoutFrame)
+            OuroPaintedBounds.PaintedView.why += "[sheet \(sheet != nil) scroll \(scrollingAncestor.map { "\(type(of: $0)) offset \($0.contentOffset.y) size \($0.contentSize.height) inset \($0.adjustedContentInset.bottom)" } ?? "none") person \(scrolledByPerson) note \(OuroKeyboardPlace.shared.frame.map { "\($0)" } ?? "none") windowGuide \(g1) ownGuide \(convert(g2, to: nil)) field \(convert(bounds, to: nil))]"
             if let sheet {
                 if sheet.follows { sheet.keepFocusedFieldInView(animated: animated) }
                 return

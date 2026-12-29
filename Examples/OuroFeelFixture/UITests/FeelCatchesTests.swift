@@ -1014,9 +1014,13 @@ final class FeelCatchesTests: XCTestCase {
         let crash = XCTExpectedFailure.Options()
         crash.isStrict = false
         crash.issueMatcher = { issue in
-            guard issue.compactDescription.contains("crashed") else { return false }
-            reported.fulfill()
-            return true
+            let said = issue.compactDescription
+            if said.contains("crashed") {
+                reported.fulfill()
+                return true
+            }
+            // XCTest fails anything asked of an app that has quit, and its state can still read as running just after.
+            return !said.contains("XCTAssert") && ["is not running", "Lost connection to the application"].contains { said.contains($0) }
         }
         XCTExpectFailure("the app quits on purpose", options: crash)
         check()

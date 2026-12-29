@@ -419,8 +419,8 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(check(up.above(keyboardTop: 420)).passed)
         #expect(!check(up.above(keyboardTop: nil)).passed)
         // A row that ends above the keyboard still counts.
-        let row = FeelStrip(chrome: rail, top: 443, colours: Array(repeating: cream, count: 60) + Array(repeating: green, count: 60) + keys)
-        let seen = check(row.above(keyboardTop: 443 + 120 + 70))
+        let above = FeelStrip(chrome: rail, top: 443, colours: Array(repeating: cream, count: 60) + Array(repeating: green, count: 60) + keys)
+        let seen = check(above.above(keyboardTop: 443 + 120 + 70))
         #expect(seen.detections.first?.what.contains("at 502 pt down") == true || seen.detections.first?.what.contains("at 503 pt down") == true, "\(seen.text)")
     }
 

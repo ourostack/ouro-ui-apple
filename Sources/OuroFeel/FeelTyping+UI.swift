@@ -59,7 +59,7 @@ extension OuroFeel {
                 if typed, i == 0 {
                     caret = placeCaret(field, typing: typing)
                     guard caret != nil else {
-                        problems.append("the field never showed what was typed in it, so what it keeps can't be read")
+                        problems.append(FeelTyping.neverShowed(keys: whoHasKeys(appHasKeys)))
                         break rounds
                     }
                 }
@@ -87,10 +87,6 @@ extension OuroFeel {
     private func readTyping(through change: FeelPlaceStep, field: String?, before: Caret, caret: Int?,
                             appHasKeys: (() -> Bool?)?) -> FeelTypingRead {
         var read = FeelTypingRead(change: change.name, before: before.words, caret: caret)
-        func keys() -> FeelTypingKeys {
-            guard let appHasKeys else { return .notAsked }
-            return appHasKeys().map { $0 ? .app : .iOS } ?? .unknown
-        }
         let shape = windowFrame.size
         change.run(self)
         // Asking an app that has quit for anything fails the test on its own, so its state is always read first. A crash
@@ -114,7 +110,7 @@ extension OuroFeel {
         let all = matching(field, "").allElementsBoundByIndex.compactMap(look)
         guard let holder = caretField(field) else {
             read.fields = all.map { FeelTypingField(words: $0.words, hasCaret: false) }
-            read.keys = keys()
+            read.keys = whoHasKeys(appHasKeys)
             return read
         }
         read.fields = all.filter { $0.words != holder.words }.map { FeelTypingField(words: $0.words, hasCaret: false) }
@@ -131,8 +127,13 @@ extension OuroFeel {
         }
         read.typed = next
         read.after = caretField(field)?.words
-        if read.after == nil || read.after == before.words { read.keys = keys() }
+        if read.after == nil || read.after == before.words { read.keys = whoHasKeys(appHasKeys) }
         return read
+    }
+
+    private func whoHasKeys(_ appHasKeys: (() -> Bool?)?) -> FeelTypingKeys {
+        guard let appHasKeys else { return .notAsked }
+        return appHasKeys().map { $0 ? .app : .iOS } ?? .unknown
     }
 
     /// Types `typing`, moves the caret into the middle of it and types one more character, whose place is the caret's: how

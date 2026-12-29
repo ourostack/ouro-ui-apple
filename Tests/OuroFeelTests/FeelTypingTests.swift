@@ -56,6 +56,16 @@ struct FeelTypingTests {
         #expect(read(fields: [FeelTypingField(words: "", hasCaret: false)], keys: .iOS).detections.count == 1)
     }
 
+    /// `testTypingSurvivesTheFold` has another go on the words "iOS kept the keys", so only a first text iOS is known to have
+    /// kept may say them (#797).
+    @Test func aFirstTextThatNeverShowedNamesIOSOnlyWhenIOSHadTheKeys() {
+        for (keys, another) in [(.iOS, true), (.app, false), (.unknown, false), (.notAsked, false)] as [(FeelTypingKeys, Bool)] {
+            let result = FeelTyping.judge([], problems: [FeelTyping.neverShowed(keys: keys)])
+            #expect(!result.passed && result.detections.isEmpty, "\(keys): \(result.text)")
+            #expect(result.findings.contains { $0.what.contains("iOS kept the keys") } == another, "\(keys): \(result.text)")
+        }
+    }
+
     @Test func aCaretAtTheEndPassesAndSaysWhatItCannotShow() {
         let result = read(caret: 5, after: "241683")
         #expect(result.passed && result.summary.contains("the caret at their end") && result.text.contains("would not show"), "\(result.text)")

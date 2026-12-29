@@ -108,7 +108,8 @@ extension OuroFeel {
         }
         #endif
         let sides = chrome.filter { $0.kind != .floating && $0.frame.width < window.width / 2 && $0.frame.height > 40 }
-        var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window),
+        let keyboardTop = Self.keyboardTop(root)
+        var result = FeelClear.check(content: content, chrome: chrome, strips: strips(beside: sides, window: window).map { $0.above(keyboardTop: keyboardTop) },
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
         #if os(iOS)

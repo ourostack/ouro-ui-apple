@@ -70,14 +70,17 @@ extension FeelFilm {
            }) { track.remove(at: old) }
 
         // As a movement comes to rest, the simulator can report a place it has just passed for one frame that the screen
-        // never shows, 7 to 10 pt back. Once only, within 1 pt of rest, no further than twice `limit`: any more can be seen.
-        if let end = track.last?.frame,
-           let stray = track.indices.dropFirst().dropLast().first(where: { i in
-               track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
-                   && Self.distance(track[i].frame, end) > 1 && Self.distance(track[i].frame, end) <= 2 * limit
-                   && track[i + 1].t - track[i - 1].t < 0.1
-                   && zip(track[..<i], track[1..<i]).contains { $0.t > cut && Self.passes(track[i].frame, from: $0.frame, to: $1.frame) }
-           }) { track.remove(at: stray) }
+        // never shows, 7 to 10 pt back. Once only, within 1 pt of rest, no further than twice `limit`: any more can be seen,
+        // so if it happens twice neither is excused.
+        if let end = track.last?.frame {
+            let strays = track.indices.dropFirst().dropLast().filter { i in
+                track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
+                    && Self.distance(track[i].frame, end) > 1 && Self.distance(track[i].frame, end) <= 2 * limit
+                    && track[i + 1].t - track[i - 1].t < 0.1
+                    && zip(track[..<i], track[1..<i]).contains { $0.t > cut && Self.passes(track[i].frame, from: $0.frame, to: $1.frame) }
+            }
+            if strays.count == 1 { track.remove(at: strays[0]) }
+        }
 
         // From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so
         // a step lasts from when its place was first drawn.

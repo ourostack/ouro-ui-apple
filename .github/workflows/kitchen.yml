@@ -7,11 +7,13 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 150
     continue-on-error: true
+    defaults: { run: { working-directory: spoonjoy-apple } }
     steps:
       - uses: actions/checkout@v4
-        with: { repository: spoonjoy/spoonjoy-apple, ref: arimendelow/probe-ouro-507, persist-credentials: false }
-      - uses: ./.github/actions/select-xcode
+        with: { repository: spoonjoy/spoonjoy-apple, ref: arimendelow/probe-ouro-507, path: spoonjoy-apple, persist-credentials: false }
+      - uses: ./spoonjoy-apple/.github/actions/select-xcode
       - name: Build
+        id: build
         timeout-minutes: 45
         run: |
           set -euo pipefail
@@ -36,7 +38,7 @@ jobs:
           grep -E "error:|Test Case .*(passed|failed)|Executed" "$RUNNER_TEMP/out/$NAME.log" | cut -c1-1500 | sed 's/^/SEE| /' || true
           xcrun simctl shutdown "$udid" || true
       - name: iPhone SE
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 45
         env: { PATTERN: "^iPhone SE", NAME: iphone-se }
         run: *look

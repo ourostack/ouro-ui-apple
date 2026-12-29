@@ -12,7 +12,7 @@ jobs:
       matrix:
         device: ["iPhone 17", "iPhone SE (3rd generation)"]
         kit:
-          - { name: "#749", ref: 51ff5d0372cba9638d6d6db59d16ac7df3feb4ff, rule: revision, value: 51ff5d0372cba9638d6d6db59d16ac7df3feb4ff }
+          - { name: "#749", ref: 8b769d47b9964adde1dc4bd87bc4c5ba76d3be6b, rule: revision, value: 8b769d47b9964adde1dc4bd87bc4c5ba76d3be6b }
     steps:
       - uses: actions/checkout@v4
         with: { path: mine }

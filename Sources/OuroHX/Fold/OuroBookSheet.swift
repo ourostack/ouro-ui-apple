@@ -29,6 +29,12 @@ import os
     @ObservationIgnored var isPresented: @MainActor () -> Bool = { true }
     /// The sheet last open in the same scope, until the update that opened this one is over.
     @ObservationIgnored private var last: OuroBookSheetItem?
+    /// Whether this sheet's view came on screen after `last` opened, as a new layout does and a row beside it doesn't.
+    @ObservationIgnored private var isNewLayout = false
+    /// The sheet that was open in the same scope as this one's view came on screen.
+    @ObservationIgnored private weak var openOnArrival: OuroBookSheetItem?
+    /// Whether the update that opened the sheet here is over.
+    @ObservationIgnored private var isSettled = false
     /// Whether the sheet was already open in the layout before, whose report this one makes.
     @ObservationIgnored private var inherited = false
     /// Whether the sheet has been on a book's page since it was opened here.
@@ -76,14 +82,36 @@ import os
         // Closed as soon as it opened, which closes it for the layout before too.
         inherit()
         isOpen = false
+        openOnArrival = nil
+    }
+
+    /// The view that owns the sheet has come on screen. `last` is the sheet last open in the same scope. Two rows can come
+    /// in one update, one with its sheet open, so a sheet opened in this update doesn't count.
+    func arrives(after last: OuroBookSheetItem?) {
+        gone = false
+        openOnArrival = last?.isOpen == true && last?.isSettled == true ? last : nil
+    }
+
+    /// The person closed the sheet here. While this layout fades out, the next one's is held back for it: that is the same
+    /// sheet, so it closes too, or it would rise once this one has gone.
+    func personCloses() {
+        guard let now = newest, now.inherited, now.waits else { return }
+        now.close()
+    }
+
+    /// The same sheet in the layout that has it open now, when that is another.
+    private var newest: OuroBookSheetItem? {
+        guard replaced, var now = next else { return nil }
+        while let later = now.next { now = later }
+        return now === self ? nil : now
     }
 
     /// If `last` hasn't closed, it is this sheet in the layout before, and the report is this one's to make, however long
-    /// that layout takes to go. Another row's sheet closed as this one opened, and reports for itself.
+    /// that layout takes to go. Another row's sheet reports for itself.
     private func inherit() {
         guard let last else { return }
         self.last = nil
-        guard last.isOpen, last.takeDismissal() else { return }
+        guard isNewLayout || last.gone, last.isOpen, last.takeDismissal() else { return }
         last.isOpen = false
         inherited = true
     }
@@ -112,12 +140,15 @@ import os
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. Holds this one
     /// back until `last` has gone, if it is still on its way up or down, or if its layout stays after this update, as one
     /// that fades out does. One at rest whose layout goes at once needs no wait: iOS takes it away with its layout, then
-    /// shows this one.
-    func opens(after last: OuroBookSheetItem?) {
+    /// shows this one. `arriving`: it was open already as its view came on screen.
+    func opens(after last: OuroBookSheetItem?, arriving: Bool = false) {
         self.last = last
+        isNewLayout = arriving || (last != nil && openOnArrival === last)
+        isSettled = false
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
-        if let last {
-            Task { @MainActor in
+        Task { @MainActor in
+            isSettled = true
+            if let last {
                 if last.isPresented() || !isPresented() { inherit() } else { self.last = nil }
                 #if os(iOS)
                 if !last.gone, last.up { last.holdNextBack() }
@@ -146,9 +177,7 @@ import os
     /// iOS was asked for it before the layout was swapped, or its layout is slow to go. iOS has refused the new layout's
     /// sheet: hold that back, so that it is asked for again once this one has gone.
     fileprivate func holdNextBack() {
-        guard replaced, var now = next else { return }
-        while let later = now.next { now = later }
-        if now !== self, !now.up { now.ahead = self }
+        if let now = newest, !now.up { now.ahead = self }
     }
     #endif
 

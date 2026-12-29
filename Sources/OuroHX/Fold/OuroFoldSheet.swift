@@ -115,7 +115,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
     func body(content: Content) -> some View {
         let presented = $isPresented
         let bookSheet = self.bookSheet
-        let _ = bookSheet.close = { presented.wrappedValue = false }
+        let _ = bookSheet.close = { [weak bookSheet] in presented.wrappedValue = false; bookSheet?.personCloses() }
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let _ = bookSheet.onPage = onBookPage
@@ -125,7 +125,11 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { bookSheet.gone = false; if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }; placeBookSheet() }
+            .onAppear {
+                if let kept { kept.arrives(scope, bookSheet) } else { bookSheet.arrives(after: nil) }
+                if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet), arriving: true) }
+                placeBookSheet()
+            }
             .onDisappear { bookSheets?.hide(bookSheet); if bookSheet.ownerWent(open: isPresented) { onDismiss?() } }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
@@ -136,7 +140,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
             // with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { isPresented && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false } }),
+            .sheet(isPresented: Binding(get: { isPresented && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false; bookSheet.personCloses() } }),
                    onDismiss: { if !isPresented { reportDismissal() } }) {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: bookSheet))

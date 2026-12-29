@@ -135,6 +135,22 @@ final class KeptPlaceTests: XCTestCase {
         }
     }
 
+    /// The person closes the sheet while the old layout fades out. The new layout's, held back until then, stays closed, even
+    /// when each layout keeps its own open state (`late`) (#741).
+    func testASheetThePersonClosesWhileTheOldLayoutFadesStaysClosed() {
+        continueAfterFailure = true
+        for kind in ["ours", "own"] {
+            for late in [nil, "0.2"] as [String?] {
+                let app = handover(kind, swapAfter: "2", ["-swapAnimated", "1", "-handoverPersonCloses", "2.6"] + (late.map { ["-handoverLate", $0] } ?? []))
+                sleep(6)
+                let at = "\(kind), opened late: \(late ?? "no")"
+                XCTAssertFalse(app.staticTexts["handover.inside"].exists, "\(at): the sheet came back")
+                closedOnce(app, at)
+                XCTAssertEqual(app.buttons["gallery.swap"].value as? String, "1", "\(at): the layout was never swapped")
+            }
+        }
+    }
+
     /// The new layout closes the sheet as it appears, and hears nothing more of it as it goes in turn (#741).
     func testASheetTheNewLayoutClosesAsItAppearsReportsOnce() {
         continueAfterFailure = true
@@ -172,6 +188,24 @@ final class KeptPlaceTests: XCTestCase {
         let app = handover("rows", swapAfter: "60", [])
         XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 20))
         app.buttons["Next"].tap()
+        XCTAssertTrue(app.staticTexts["Second"].waitForExistence(timeout: 10), "the second row's sheet did not open")
+        app.buttons["Close"].firstMatch.tap()
+        for row in ["First", "Second"] {
+            let closes = app.staticTexts["handover.\(row)"]
+            XCTAssertTrue(closes.waitForExistence(timeout: 10))
+            sleep(1)
+            XCTAssertEqual(closes.label, "\(row) closed 1 times")
+        }
+    }
+
+    /// The second row's sheet is opened with the first's still up: it waits, and each row hears of its own (#741).
+    func testRowsWithTheirSheetsOpenTogetherEachReportTheirOwn() {
+        let app = handover("rows", swapAfter: "60", [])
+        XCTAssertTrue(app.buttons["Both"].waitForExistence(timeout: 20))
+        app.buttons["Both"].tap()
+        sleep(1)
+        XCTAssertTrue(app.staticTexts["First"].exists, "the first row's sheet went")
+        app.buttons["Close"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Second"].waitForExistence(timeout: 10), "the second row's sheet did not open")
         app.buttons["Close"].firstMatch.tap()
         for row in ["First", "Second"] {

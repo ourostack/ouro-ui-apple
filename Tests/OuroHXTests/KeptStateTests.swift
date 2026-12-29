@@ -203,6 +203,8 @@ import Testing
     @Test func aSheetIsReportedOnceByTheLayoutThatHasIt() async {
         let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
         tabs.opens(after: kept.hold("sheet", tabs))
+        await nextTurn()
+        kept.arrives("sheet", page)
         page.opens(after: kept.hold("sheet", page))
         await nextTurn()
         // The new layout's closes while the old one is still fading out, which then goes with the sheet closed.
@@ -217,6 +219,17 @@ import Testing
         await nextTurn()
         #expect(second.takeDismissal())
         #expect(first.takeDismissal())
+    }
+
+    /// A row's sheet opened while the row beside it still has its own open is another sheet: each is reported (#741).
+    @Test func rowsWithTheirSheetsOpenTogetherEachReport() async {
+        let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        first.opens(after: kept.hold("row", first), arriving: true)
+        kept.arrives("row", second)
+        await nextTurn()
+        second.opens(after: kept.hold("row", second))
+        await nextTurn()
+        #expect(first.takeDismissal() && second.takeDismissal())
     }
 
     private func nextTurn() async { for _ in 0..<5 { await Task.yield() } }

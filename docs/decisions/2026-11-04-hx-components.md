@@ -216,6 +216,14 @@ It compiled and used every component as documented. What it found, and what chan
   Checked on iOS 26.5 on 2026-12-22 (#26): at the largest size with the keyboard up, nothing of the scrolled-away title
   shows above the sheet's top edge; and dragging a sheet between `.medium` and `.large` keeps its title at the top.
 
+- **One scroll view in a sheet (#738, 2026-12-29).** The sheet had the whole-sheet scroll above always there, switched
+  off below the accessibility sizes, with the body's own scroll view inside it. In
+  [a timing run on a simulator](https://github.com/ourostack/ouro-ui-apple/actions/runs/52415556764), 40 openings each,
+  the sheet's median hitch was 66.6 ms with the two scroll views, 50.0 ms with one, and 35.3 ms for a plain system
+  sheet. Now one scroll view is always around the body, and at the accessibility sizes the title and actions move into
+  it. The body keeps its place in the tree, so what someone has typed stays when the text size changes; the title and
+  actions are rebuilt then, which the paragraph above says a first version avoided.
+
 ## iOS 27 (#29, v0.3.2)
 
 - **Glass lifts toward white.** iOS 27's Liquid Glass lifts what is under it toward white, in dark too (a backdrop of

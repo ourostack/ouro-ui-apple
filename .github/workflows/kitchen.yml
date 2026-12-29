@@ -3,7 +3,13 @@ on: { push: { branches: [probe/kitchen-507] } }
 permissions: { contents: read }
 jobs:
   feel:
-    name: Spoonjoy's screens on an iPhone 17 and an iPhone SE, with this change
+    name: Spoonjoy's Kitchen on ${{ matrix.name }}, with this change
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: iphone-17, pattern: "^iPhone 17$" }
+          - { name: iphone-se, pattern: "^iPhone SE" }
     runs-on: xcode-27
     timeout-minutes: 150
     continue-on-error: true
@@ -22,26 +28,26 @@ jobs:
           xcodebuild build-for-testing -project Spoonjoy.xcodeproj -scheme "Spoonjoy iOS" -configuration BootstrapDebug \
             -destination 'generic/platform=iOS Simulator' -only-testing:SpoonjoyShoppingUITests -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tail -20
-      - name: iPhone 17
-        timeout-minutes: 45
-        env: { PATTERN: "^iPhone 17$", NAME: iphone-17 }
-        run: &look |
+      - name: Kitchen
+        timeout-minutes: 80
+        env: { PATTERN: "${{ matrix.pattern }}", NAME: "${{ matrix.name }}" }
+        run: |
           mkdir -p "$RUNNER_TEMP/out"
           .github/scripts/create-and-boot-simulator.sh "$PATTERN" "$NAME" "$RUNNER_TEMP/$NAME"
           read -r udid < "$RUNNER_TEMP/$NAME"
           read -r booted < "$RUNNER_TEMP/$NAME.booted-at"
           python3 .github/scripts/wait-for-simulator-settle.py "$udid" --booted-at "$booted" || true
-          export FEEL_REPORT_DIR="$RUNNER_TEMP/out/$NAME"
-          result=PASSED
-          scripts/check-feel.sh "$udid" "$RUNNER_TEMP/dd" testEveryScreenIsClearAndWhole > "$RUNNER_TEMP/out/$NAME.log" 2>&1 || result=FAILED
-          echo "SEE| $NAME: $result" | tee -a "$GITHUB_STEP_SUMMARY"
-          grep -E "error:|Test Case .*(passed|failed)|Executed" "$RUNNER_TEMP/out/$NAME.log" | cut -c1-1500 | sed 's/^/SEE| /' || true
-          xcrun simctl shutdown "$udid" || true
-      - name: iPhone SE
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        timeout-minutes: 45
-        env: { PATTERN: "^iPhone SE", NAME: iphone-se }
-        run: *look
+          for try in 1 2 3; do
+            export FEEL_REPORT_DIR="$RUNNER_TEMP/out/$NAME-$try"
+            log="$RUNNER_TEMP/out/$NAME-$try.log"
+            result=PASSED
+            perl -e 'alarm 1300; exec @ARGV' scripts/check-feel.sh "$udid" "$RUNNER_TEMP/dd" testEveryScreenIsClearAndWhole > "$log" 2>&1 || result=FAILED
+            echo "SEE| $NAME try $try: $result" | tee -a "$GITHUB_STEP_SUMMARY"
+            grep -aE "error:|Test Case .*(passed|failed)|Executed|encountered an error" "$log" | cut -c1-1500 | sed 's/^/SEE| /' || true
+            # Only a finished test is a verdict; a hung runner is tried again.
+            if grep -aqE "Test Case .*(passed|failed) \(" "$log"; then break; fi
+            pkill -f xcodebuild || true
+          done
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
-        with: { name: kitchen, path: "${{ runner.temp }}/out", retention-days: 7, if-no-files-found: ignore }
+        with: { name: "kitchen-${{ matrix.name }}", path: "${{ runner.temp }}/out", retention-days: 7, if-no-files-found: ignore }

@@ -159,7 +159,7 @@ final class FoldPostureTests: XCTestCase {
                 FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
             ], in: "fold.sheet.own.name", appHasKeys: { try? hinge.appHasKeys("bot.ouro.hx.gallery") })
             app.terminate()
-            guard result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys") }) else {
+            guard result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys from the app") }) else {
                 feel.expect(result)
                 XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
                 return

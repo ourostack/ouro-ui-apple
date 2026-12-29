@@ -56,6 +56,16 @@ struct FeelTypingTests {
         #expect(read(fields: [FeelTypingField(words: "", hasCaret: false)], keys: .iOS).detections.count == 1)
     }
 
+    /// The gallery's fold test starts afresh only on the first of these (#795).
+    @Test func wordsThatNeverArrivedSayWhoHadTheKeys() {
+        let says: [(FeelTypingKeys, Bool)] = [(.iOS, true), (.app, false), (.unknown, false), (.notAsked, false)]
+        for (keys, kept) in says {
+            let result = FeelTyping.judge([], problems: [FeelTyping.problem("the field never showed what was typed in it", keys: keys)])
+            #expect(!result.passed && result.text.contains("never showed what was typed"), "\(result.text)")
+            #expect(result.text.contains("iOS kept the keys from the app") == kept, "\(result.text)")
+        }
+    }
+
     @Test func aCaretAtTheEndPassesAndSaysWhatItCannotShow() {
         let result = read(caret: 5, after: "241683")
         #expect(result.passed && result.summary.contains("the caret at their end") && result.text.contains("would not show"), "\(result.text)")

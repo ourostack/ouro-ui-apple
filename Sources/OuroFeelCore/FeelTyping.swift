@@ -64,6 +64,18 @@ public enum FeelTyping {
         return now.indices.first { now[$0] == typed && Array(now[..<$0]) + Array(now[($0 + 1)...]) == was }
     }
 
+    /// Why a change couldn't be tried, when the caret or typed words went missing before it, and `keys` says who had the keys.
+    public static func problem(_ what: String, keys: FeelTypingKeys) -> String {
+        switch keys {
+        case .iOS: "\(what): \(iOSKeptTheKeys)"
+        case .app: "\(what), though iOS sent the app the keys"
+        case .unknown: "\(what), and whether iOS kept the keys for itself couldn't be read (ouro-ui-apple#460)"
+        case .notAsked: what
+        }
+    }
+
+    private static let iOSKeptTheKeys = "iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)"
+
     /// `problems` are what kept a change from being tried.
     public static func judge(_ reads: [FeelTypingRead], problems: [String] = []) -> FeelResult {
         var findings = reads.flatMap(judge) + problems.map { FeelFinding.couldNotCheck($0) }
@@ -84,7 +96,7 @@ public enum FeelTyping {
         func missing(_ what: String) -> FeelFinding {
             switch read.keys {
             case .app: found(what)
-            case .iOS: unknown("iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)")
+            case .iOS: unknown(iOSKeptTheKeys)
             case .unknown: unknown("it \(what), and whether iOS kept the keys for itself couldn't be read (ouro-ui-apple#460)")
             case .notAsked: found(what + "; if this was a fold, pass appHasKeys: to tell the app's doing from iOS's (ouro-ui-apple#460)")
             }

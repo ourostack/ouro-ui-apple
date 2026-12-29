@@ -9,8 +9,9 @@ extension FeelFilm {
     /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
     /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
     /// more higher or lower in between, or when one alone, at rest and keeping its width, was put 20 points or more away
-    /// from one frame to the next. One alone that moves less, glides there, goes on farther by a quarter or more, changes its
-    /// size or had moved a little already passes: it could be the thing you pressed. If the app drew nothing for over 0.06 s
+    /// from one frame to the next. One alone passes when it moves less, glides there or goes on by a quarter or more
+    /// within the next 0.1 s, gets wider or narrower, changes height first or keeps its top or bottom within 20 points, or had
+    /// moved a little already: it could be the thing you pressed. If the app drew nothing for over 0.06 s
     /// before it was found elsewhere, it could have glided there, so that says "could not check". At different distances, or all scaled, something
     /// swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
     /// stay put when a tap opens another page, so neither they nor what `ignoring` names show that the page is still there.

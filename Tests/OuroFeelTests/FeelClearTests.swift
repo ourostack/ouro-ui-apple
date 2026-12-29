@@ -1,6 +1,6 @@
 import Foundation
 import CoreGraphics
-import OuroFeelCore
+@testable import OuroFeelCore
 import Testing
 
 /// The iPhone Duo's cover screen, with frames measured off Ari's screenshots (2026-12-22): the clock is a column at the

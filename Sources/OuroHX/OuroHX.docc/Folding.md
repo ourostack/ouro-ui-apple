@@ -137,8 +137,9 @@ follow the fold:
 The gallery's `FoldPostureTests` checks both on an iPhone Duo simulator whose hinge Device Hub really moves: a sheet
 rests on one page of a book, where one asking for full height reaches the top half, and rests below the fold as a tabletop, and the items and
 cards pages, placed in a book's leading page, keep every control left of the fold and pass the accessibility audit.
-It types in a box laid out anew for each posture and checks that the keyboard coming, going and staying up through a turn
-never changes the posture. It also checks that in a book VoiceOver reads each sheet's Close last, and that a sheet open as the Duo shuts and
+It types in a box laid out anew for each posture and checks that the keyboard coming and going never changes the posture.
+With the keyboard up through a turn, it checks that the keyboard stays, that the box still takes what is typed, and that
+the turn ends in the Duo's own posture by way of none that the same turn doesn't show without a keyboard. It also checks that in a book VoiceOver reads each sheet's Close last, and that a sheet open as the Duo shuts and
 opens keeps what was typed and is never on screen twice. The Duo simulator ignores Escape, so that is untested there.
 It needs Xcode 27.1 or later, an iPhone Duo and `ouro-devicehub serve`; elsewhere it skips.
 

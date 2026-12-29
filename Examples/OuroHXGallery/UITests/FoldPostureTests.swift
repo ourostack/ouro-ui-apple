@@ -149,6 +149,21 @@ final class FoldPostureTests: XCTestCase {
             for _ in 0..<((4 - turns % 4) % 4) { try? hinge.rotateRight() }
         }
         func given() -> String { reader.value as? String ?? "" }
+        /// The names of the postures given since `all`.
+        func names(since all: String) -> [String] {
+            XCTAssertTrue(given().hasPrefix(all), "the reader forgot the postures it gave")
+            return given().dropFirst(all.count).split(separator: "|").map { String($0.prefix { $0 != "(" }) }
+        }
+        var onTheWay: [String: [String]] = [:]
+        /// Turns the Duo with no keyboard, and remembers what the reader gives on the way: iOS lays a turn out in
+        /// steps, and says where the fold is only after the first.
+        func turnsBare(to name: String) throws {
+            let all = given()
+            try turn()
+            onTheWay[name] = names(since: all)
+            XCTAssertEqual(onTheWay[name]?.last, name, "turning with no keyboard")
+            print("[fold-typing] to \(name), no keyboard: \(onTheWay[name] ?? [])")
+        }
         func bringUp(_ when: String) {
             box.tap()
             XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): no keyboard")
@@ -177,7 +192,7 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertEqual(given(), all, "\(when): the reader gave another posture while the keyboard came and went")
         }
         /// Turns the Duo with the keyboard up. What the reader gives then is what it gives once the keyboard is gone,
-        /// with no single page on the way, and the box still takes what is typed.
+        /// by way of nothing the same turn doesn't show without one, and the box still takes what is typed.
         func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
             bringUp(when)
             let all = given()
@@ -186,8 +201,9 @@ final class FoldPostureTests: XCTestCase {
             try hinge.shot("typing-\(when)")
             let up = reader.label
             XCTAssertTrue(up.hasPrefix(name), "\(when): the Duo should read as \(name), not \(up)")
-            let onTheWay = given().dropFirst(all.count)
-            XCTAssertTrue(given().hasPrefix(all) && !onTheWay.contains("single"), "\(when): the turn went by way of another posture: \(onTheWay)")
+            let way = names(since: all)
+            print("[fold-typing] to \(name), keyboard up: \(way)")
+            XCTAssertTrue(Set(way).isSubset(of: onTheWay[name] ?? []), "\(when): the turn went by way of \(way), and with no keyboard by way of \(onTheWay[name] ?? [])")
             box.typeText(letter)
             XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
             putAway(when)
@@ -195,8 +211,10 @@ final class FoldPostureTests: XCTestCase {
         }
 
         try types("a", "book", "open-wide")
-        try turn()
+        try turnsBare(to: "tabletop")
         try types("b", "tabletop", "open-tall")
+        try turnsBare(to: "book")
+        try turnsBare(to: "tabletop")
         try turnsWhileTyping(to: "book", "e", "turned-wide")
         try turnsWhileTyping(to: "tabletop", "f", "turned-tall")
         try hinge.set(.partiallyOpen)

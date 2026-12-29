@@ -42,8 +42,8 @@ on:
       # phone, since apple-distribution-kit takes a failure under such a name as a reason not to send the build.
       pages-only: { description: "Only save the app's pages (feel.savePages(), feel.savePage(_:)) and show the review of them in the run's summary. Never fails. Give it a name of its own, such as Poopalz pages: the artifacts are kept by name.", type: boolean, default: false }
       # With the pages saved, a fresh reader reads the ones whose words nobody has read (#744). It needs the secret below.
-      purpose: { description: "With pages-only: what the app is for, in one line, as the reader of its words is told it, such as: shows how the Macs at home are doing.", type: string, default: "" }
-      reader: { description: "With pages-only: who holds the phone, in plain facts, as that reader is told it, such as: You have a few Macs at home. Never what to look for, and nothing about a real person.", type: string, default: "" }
+      purpose: { description: "With pages-only: what the app is for, in one line, as the reader of its words is told it, such as: an app that shows how the Macs at home are doing.", type: string, default: "" }
+      reader: { description: "With pages-only: who holds the phone, in plain facts, as that reader is told it, such as: somebody with a few Macs at home, who has this app on their iPhone. Never what to look for, and nothing about a real person.", type: string, default: "" }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
     secrets:
       COPILOT_GITHUB_TOKEN: { description: "With pages-only: a token that may only make Copilot requests, for the fresh reader of the app's words. Without it the review says nobody read them. The pages it reads hold made-up content only.", required: false }
@@ -526,9 +526,13 @@ jobs:
           PURPOSE: ${{ inputs.purpose }}
           READER: ${{ inputs.reader }}
         run: |
+          why="this app's version of the scripts can't"
           if [ -f tooling/scripts/feel-pages-read.py ]; then
-            python3 -I tooling/scripts/feel-pages-read.py "$RUNNER_TEMP/pages" --critic ouro-ui/feel/critic/critic.mts --record "$RUNNER_TEMP/read/read.json" --grew "$RUNNER_TEMP/grew.md" | tee -a "$GITHUB_STEP_SUMMARY"
+            why="the step stopped with an error, which its log shows"
+            if python3 -I tooling/scripts/feel-pages-read.py "$RUNNER_TEMP/pages" --critic ouro-ui/feel/critic/critic.mts --record "$RUNNER_TEMP/read/read.json" --grew "$RUNNER_TEMP/grew.md" > "$RUNNER_TEMP/words.md"; then why=""; fi
+            cat "$RUNNER_TEMP/words.md" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+          if [ -n "$why" ]; then printf '\n**Nobody read the words on these pages**: %s.\n' "$why" | tee -a "$GITHUB_STEP_SUMMARY"; fi
           saved="$(find "$RUNNER_TEMP/pages" -mindepth 1 -maxdepth 1 -name 'feel-pages-*' | sort | head -1)"
           echo "RECORD=feel-read-$(basename "$saved" | sed 's/^feel-pages-//')" >> "$GITHUB_ENV"
       # Nobody opens a green run's summary, so what asks more of people goes on an issue too. Not for a branch being tried.
@@ -539,8 +543,9 @@ jobs:
           TITLE: "${{ inputs.name }}: does it ask too much of people?"
           RUN_ID: ${{ github.run_id }}
           APP_REF: ${{ inputs.app-ref || github.sha }}
+          READ: ${{ runner.temp }}/read/read.json
         run: sh tooling/scripts/feel-pages-tell.sh "$RUNNER_TEMP/grew.md"
-      # Last, so a line counts as told only once the step that tells it has run.
+      # Last, and not when the issue couldn't be written, so a line counts as told only once it is on the issue.
       - if: env.RECORD != ''
         uses: actions/upload-artifact@v4
         with: { name: "${{ env.RECORD }}", path: "${{ runner.temp }}/read/read.json", if-no-files-found: ignore, overwrite: true }

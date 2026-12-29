@@ -19,7 +19,7 @@ spec = importlib.util.spec_from_file_location("too_much", pathlib.Path(__file__)
 too_much = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(too_much)
 
-LIMIT = 14 * 60  # seconds for the whole read, inside the job's own limit
+LIMIT = 14 * 60  # seconds for the whole read, inside the job's own limit: one try at every page, then one at each half
 MODEL = "claude-opus-5.6"  # it named the line Ari couldn't read 10 times out of 10, and fewer others than the next model (#744)
 
 
@@ -28,17 +28,33 @@ def norm(text):
 
 
 def words(trees):
-    """What a page says, in its labels and on its controls. Not what a web view holds: that is a book's words, or a site's."""
+    """What a page says: its labels, its controls, and what its fields hold or ask for. Not what a web view holds: that is a
+    book's words, or a site's."""
     said = set()
     for tree in trees:
         for n in too_much.parse(tree)[0]:
-            if n["name"] and n["frame"][3] >= 4 and "Keyboard" not in n["up"] and "WebView" not in n["up"]:
-                said.add(norm(n["name"]))
+            if n["frame"][3] >= 4 and "Keyboard" not in n["up"] and "WebView" not in n["up"]:
+                said |= {norm(text) for text in (n["name"], *n["typed"])}
     return sorted(said - {""})
 
 
-def key(said):
-    return hashlib.sha256("\n".join(said).encode()).hexdigest()[:16]
+def key(page, said):
+    """A page whose tree has no words is known by its name: a reader sees it once, and nothing here can tell when it changes."""
+    return hashlib.sha256("\n".join(said or ["no words", page]).encode()).hexdigest()[:16]
+
+
+def letters(text):
+    """A line without its spaces, marks and numbers, which a reader copies one way or another."""
+    return re.sub(r"[\W_]+", "", norm(text)) or "a time, a date or a number"
+
+
+def lines(quote, said):
+    """The app's own lines a reader's quote is of, since one reader quotes half a line and the next two at once."""
+    q = letters(quote)
+    if q in said:
+        return {q}
+    around, within = [s for s in said if q in s], {s for s in said if len(s) > 3 and s in q}
+    return {min(around, key=len)} if around else within or {q}
 
 
 def gh(*args):
@@ -46,24 +62,25 @@ def gh(*args):
 
 
 def earlier(artifact):
-    """The newest record an earlier run saved on this branch or on main, never a fork's. None when GitHub won't say."""
-    env, empty = os.environ, {"read": [], "told": []}
+    """The newest record a run saved on this branch or on main, never a fork's, and whether a later build saved it. None when GitHub won't say."""
+    env, empty = os.environ, {"read": [], "told": {}}
     listed = gh("api", "-X", "GET", f"repos/{env['GH_REPO']}/actions/artifacts", "-f", f"name={artifact}", "-F", "per_page=100")
     if listed.returncode:
-        return None
-    runs = sorted({a["workflow_run"]["id"] for a in json.loads(listed.stdout)["artifacts"]
-                   if not a["expired"] and a["workflow_run"]["id"] < int(env["RUN_ID"])
-                   and a["workflow_run"]["head_repository_id"] == a["workflow_run"]["repository_id"]
-                   and a["workflow_run"]["head_branch"] in (env["BRANCH"], env["MAIN"])}, reverse=True)
-    if not runs:
-        return empty
+        return None, False
+    # This run's own counts too: an attempt before this one may have saved it.
+    saved = [(a["created_at"], a["workflow_run"]["id"]) for a in json.loads(listed.stdout)["artifacts"]
+             if not a["expired"] and a["workflow_run"]["head_repository_id"] == a["workflow_run"]["repository_id"]
+             and a["workflow_run"]["head_branch"] in (env["BRANCH"], env["MAIN"])]
+    if not saved:
+        return empty, False
+    run = max(saved)[1]
     with tempfile.TemporaryDirectory() as folder:
-        if gh("run", "download", str(runs[0]), "--name", artifact, "--dir", folder).returncode:
-            return None
+        if gh("run", "download", str(run), "--name", artifact, "--dir", folder).returncode:
+            return None, False
         try:
-            return empty | json.loads((pathlib.Path(folder) / "read.json").read_text())
+            return empty | json.loads((pathlib.Path(folder) / "read.json").read_text()), run > int(env["RUN_ID"])
         except (OSError, ValueError):
-            return None
+            return None, False
 
 
 def ask(pages, critic):
@@ -79,13 +96,15 @@ def ask(pages, critic):
             for picture in pictures:
                 shows.append(page)
                 shutil.copy(picture, flow / f"{len(shows):03d}.png")
-        command = ["node", str(critic), str(flow), "--only", "reader", "--model", MODEL, "--timeout", "300", "--tries", "2", "--out", str(out),
+        command = ["node", str(critic), str(flow), "--only", "reader", "--model", MODEL, "--timeout", "270", "--tries", "1", "--out", str(out),
                    "--app", re.sub(r" pages$", "", os.environ["NAME"])]
         for flag in ("PURPOSE", "READER"):
             if os.environ.get(flag, "").strip():
                 command += [f"--{flag.lower()}", " ".join(os.environ[flag].split())]
         try:
-            ran = subprocess.run(command, capture_output=True, text=True, timeout=LIMIT)
+            # Not GitHub's own token, which can write issues: a model reads pictures and needs nothing else.
+            env = {k: v for k, v in os.environ.items() if k not in ("GH_TOKEN", "GITHUB_TOKEN")}
+            ran = subprocess.run(command, capture_output=True, text=True, timeout=LIMIT, env=env)
         except (OSError, subprocess.TimeoutExpired) as e:
             return None, {}, "it took too long" if isinstance(e, subprocess.TimeoutExpired) else "Node.js isn't here"
         print(ran.stdout, ran.stderr, file=sys.stderr)
@@ -101,14 +120,10 @@ def ask(pages, critic):
 
 
 def tidy(text):
-    """A reader's own words, with nothing in them that GitHub would turn into a mention, a link or a tag."""
-    return re.sub(r"[@#<>\[\]`*_|]", "", " ".join(str(text).split()))
-
-
-def same(a, b):
-    """Whether two quotes are one line: a reader may quote more or less of it. A word or two in a longer line is another."""
-    short, long = sorted((a, b), key=len)
-    return short == long or len(short.split()) > 2 and short in long
+    """A reader's own words, with nothing in them that GitHub would turn into a mention, a link, a reference or a tag."""
+    text = re.sub(r"[@#<>\[\]`*_|]", "", " ".join(str(text).split()))
+    text = re.sub(r"\w*://\S*|\bwww\.\S*|\b(?=[a-f]*\d)[0-9a-f]{7,40}\b", "…", text, flags=re.I)
+    return re.sub(r"\b([A-Z]+)-(\d)", r"\1 \2", text, flags=re.I)
 
 
 def listed(lines, shows):
@@ -128,37 +143,45 @@ def main(argv):
     if not saved:
         print("**Nobody read this build's words**: it saved no pages.")
         return
-    pages = {page: ([t.read_text() for t in trees], pictures) for page, (trees, pictures) in too_much.load(saved[0]).items() if pictures}
+    every = too_much.load(saved[0])
+    pages = {page: ([t.read_text() for t in trees], pictures) for page, (trees, pictures) in every.items() if pictures}
     says = {page: words(trees) for page, (trees, _) in pages.items()}
-    record = earlier(saved[0].name.replace("feel-pages-", "feel-read-", 1))
+    record, late = earlier(saved[0].name.replace("feel-pages-", "feel-read-", 1))
     if record is None:
-        print("**Nobody read this build's words**: GitHub wouldn't give the record of what has been read, so the next build reads them.")
-        print("::warning title=Nobody read this build's words::GitHub wouldn't give the record of what has been read", file=sys.stderr)
+        why = "GitHub wouldn't give the record of what has been read"
+        print(f"**Nobody read this build's words**: {why}. The next build tries again; if it says the same, the job that calls feel-phones.yml needs `actions: read`.")
+        print(f"::warning title=Nobody read this build's words::{why}", file=sys.stderr)
         return
-    unread = [page for page in pages if says[page] and key(says[page]) not in record["read"]]
+    unread = [page for page in pages if key(page, says[page]) not in record["read"]]
     report, shows, why = ask(pages, a.critic) if unread else (None, {}, "")
     seen = {f for answer in report["reader"] for f in answer["frames"]} if report else set()
     done = [page for page in unread if report and all(f in seen for f, of in shows.items() if of == page)]
     left = [page for page in unread if page not in done]
 
-    # Only what is still in the app is kept, so a line that was taken out and comes back is told again. Half a run can't say what's gone.
-    whole, now = not (saved[0] / "partial").exists(), {key(said) for said in says.values()}
-    said = "\n".join(line for page in says.values() for line in page)
-    told = [q for q in record["told"] if not whole or q in said]
+    # Only what is still in the app is kept, so a line that was taken out and comes back is told again. Half a run can't say
+    # what's gone, nor can an old build that runs again. A line no label holds is kept for good: nothing here sees it go.
+    whole = not late and not (saved[0] / "partial").exists()
+    said = {page: {letters(line) for line in says[page]} for page in pages}
+    now, all_said = {key(page, says[page]) for page in pages}, set().union(*said.values())
+    told = {line: labelled for line, labelled in record["told"].items() if not whole or not labelled or line in all_said}
     new = []
+    # A line on a page that was read before counts as well: the last reader may have passed over it.
     for q in (q for answer in report["reader"] for q in answer["confusing"] if q["stopped"]) if report else ():
-        line = norm(q["quote"]).strip("“”\"'")
-        if {shows.get(f) for f in q["frames"]} & set(done) and line and not any(same(line, old) for old in told):
+        of = lines(q["quote"], set().union(*(said[shows[f]] for f in q["frames"] if f in shows)))
+        if not of <= told.keys():
             new.append(q)
-            told.append(line)
+            told |= {line: line in all_said for line in of}
     a.record.parent.mkdir(parents=True, exist_ok=True)
-    a.record.write_text(json.dumps({"read": sorted({k for k in record["read"] if not whole or k in now} | {key(says[page]) for page in done}), "told": told}, indent=1))
+    a.record.write_text(json.dumps({"read": sorted({k for k in record["read"] if not whole or k in now} | {key(page, says[page]) for page in done}), "told": told}, indent=1))
 
+    blank = [page for page in every if page not in pages]
+    if blank:
+        print("**Nobody could read " + ", ".join(map(too_much.quote, blank)) + "**: no picture was saved of it.\n")
     if left:
         print(f"**Nobody read the words on {'these pages' if len(left) > 1 else 'this page'}**: " + ", ".join(map(too_much.quote, left)) + f". The reader couldn't run: {why}. The next build tries again.\n")
         print(f"::warning title=Nobody read this build's words::{len(left)} pages: {why}", file=sys.stderr)
-    if not unread:
-        print("Every page's words are as a fresh reader last read them, so nobody read them again.")
+    if pages and not unread:
+        print(f"{'Every other' if blank else 'Every'} page's words are as a fresh reader last read them, so nobody read them again.")
     if done:
         print("A model that had never seen the app read " + ", ".join(map(too_much.quote, done)) + f", with the {len(pages)} saved pages in order.\n")
         print("**These lines stopped it,** and weren't told before:\n\n" + listed(new, shows) if new else "No line that wasn't told before stopped it.")

@@ -178,12 +178,13 @@ import Testing
             return bytes[at..<(at + 4)].map(Int.init)
         }
 
-        /// At rest the ring looks like a new one on what the app has, and not like one on another choice.
+        /// At rest the ring looks exactly like a new one on what the app has, down to its keyboard outline.
         func isOnTheApps(_ step: String) async throws {
             try await wait(3)
             let same = try await difference(from: app.value)
+            #expect(same < 200, "\(step): \(same) of its bytes differ from a ring on \(app.value); it asked for \(app.asked)")
             let other = try await difference(from: try #require(app.values.first { $0 != app.value }))
-            #expect(same * 10 < other, "\(step): \(same) of its bytes differ from a ring on \(app.value), and \(other) from one on another choice; it asked for \(app.asked)")
+            #expect(other > 200, "a ring on another choice looks the same, so this proves nothing")
         }
     }
 
@@ -191,13 +192,26 @@ import Testing
     @Test(.enabled(if: RingWindowTests.takesClicks), arguments: [true, false]) func aTapTurnsTheRingFrameByFrame(_ animates: Bool) async throws {
         let stage = try await Stage { $0.animates = animates }
         defer { stage.window.close() }
-        try await stage.tap(0, 90)
-        var pictures: Set<[UInt8]> = []
-        for _ in 0..<20 {
-            pictures.insert(try stage.pixels(stage.window))
-            try await stage.wait(0.02)
+        // A busy Mac can take its first picture after the ring has stopped, so only a turn it kept up with is judged.
+        for turn in 1...6 {
+            stage.app.asked = []
+            try await stage.tap(0, 90)
+            let lifted = ContinuousClock.now
+            var pictures: Set<[UInt8]> = [], early = 0
+            for _ in 0..<20 {
+                pictures.insert(try stage.pixels(stage.window))
+                if lifted.duration(to: .now) < .seconds(0.4) { early += 1 }
+                try await stage.wait(0.02)
+            }
+            print("RINGFRAMES animates \(animates), turn \(turn): \(early) early pictures, \(pictures.count) places, asked for \(stage.app.asked)")
+            try #require(stage.app.asked.count == 1, "the tap asked for \(stage.app.asked)")
+            if early >= 8 {
+                #expect(pictures.count >= 5, "it was drawn in \(pictures.count) places")
+                return
+            }
+            try await stage.wait(2)
         }
-        #expect(pictures.count >= 5, "it was drawn in \(pictures.count) places")
+        Issue.record("this Mac was too busy to see any of six turns, so this proves nothing")
     }
 
     /// Pictures from the flick on, so a ring that stopped, swung back to the old choice and came again is seen doing it.
@@ -424,6 +438,9 @@ import Testing
         stage.app.tab = 1
         try await stage.wait(0.3)
         stage.app.tab = 0
+        try await stage.wait(0.3)
+        // The click gave the ring the keyboard, and a new ring has no outline to match.
+        stage.window.makeFirstResponder(nil)
         try await stage.isOnTheApps("back on screen")
     }
 }

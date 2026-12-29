@@ -2,7 +2,7 @@ import Foundation
 
 // Port of ouro-ui-core's src/turn.mts. Turn is a preview; its cases are pinned in core-provenance.json.
 enum OuroTurn {
-    struct Turning {
+    struct Turning: Equatable {
         var rotation: Double
         var speed: Double
         var angle: Double
@@ -84,6 +84,11 @@ enum OuroTurn {
         let omega = 2 * Double.pi / springResponse
         let damped = omega * (1 - springDamping * springDamping).squareRoot()
         return 1 - exp(-springDamping * omega * time) * (cos(damped * time) + springDamping * omega / damped * sin(damped * time))
+    }
+
+    /// The most Turn's spring can still be from its stop, as a share of where it began.
+    static func swing(_ time: Double) -> Double {
+        exp(-springDamping * 2 * Double.pi / springResponse * time) / (1 - springDamping * springDamping).squareRoot()
     }
 
     /// How far along the reduced-motion ease is, from 0 to 1.

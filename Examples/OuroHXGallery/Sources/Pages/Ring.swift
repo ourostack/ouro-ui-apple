@@ -30,20 +30,22 @@ struct RingPage: View {
 }
 
 #if os(iOS)
-/// Asks the ring's real accessibility element to increment, as VoiceOver does.
+/// Asks the ring's real accessibility element to increment or decrement, as VoiceOver's swipe up and down do.
 @MainActor private final class RingAccessibilityProbe {
     static let shared = RingAccessibilityProbe()
     static let increment = "bot.ouro.hx.gallery.ring.increment"
+    static let decrement = "bot.ouro.hx.gallery.ring.decrement"
 
     private init() {
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, ringIncrementPosted,
-                                        Self.increment as CFString, nil, .deliverImmediately)
+        for (name, posted) in [(Self.increment, ringIncrementPosted), (Self.decrement, ringDecrementPosted)] {
+            CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, posted, name as CFString, nil, .deliverImmediately)
+        }
     }
 
-    func increment() async {
+    func step(up: Bool) async {
         for _ in 0..<20 {
             if let element = ActionsRecord.roots.lazy.compactMap({ ActionsRecord.element("ring.size", in: $0) }).first {
-                element.accessibilityIncrement()
+                if up { element.accessibilityIncrement() } else { element.accessibilityDecrement() }
                 return
             }
             try? await Task.sleep(for: .milliseconds(250))
@@ -52,6 +54,9 @@ struct RingPage: View {
 }
 
 private let ringIncrementPosted: CFNotificationCallback = { _, _, _, _, _ in
-    Task { @MainActor in await RingAccessibilityProbe.shared.increment() }
+    Task { @MainActor in await RingAccessibilityProbe.shared.step(up: true) }
+}
+private let ringDecrementPosted: CFNotificationCallback = { _, _, _, _, _ in
+    Task { @MainActor in await RingAccessibilityProbe.shared.step(up: false) }
 }
 #endif

@@ -47,19 +47,23 @@ final class RingInteractionTests: XCTestCase {
         // Small is one on from Extra large, so it's at the right now.
         spot(90, 0).tap()
         waitForValue("Small", on: ring)
-        // The middle turns nothing.
-        spot(0, 0).tap()
-        waitForValue("Small", on: ring)
+        // The middle turns nothing: just under the centre, a ring that listened there would choose Large. The value is read a
+        // second later, when a turn would be over.
+        sleep(1)
+        spot(0, 10).tap()
+        sleep(1)
+        XCTAssertEqual(ring.value as? String, "Small", "a tap in the middle turned the ring")
     }
 
     #if os(iOS)
-    func testAccessibilityIncrementChoosesAValue() {
+    func testVoiceOversSwipesChooseTheNextAndThePreviousValue() {
         let (app, ring) = launch()
         defer { app.terminate() }
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                                             CFNotificationName("bot.ouro.hx.gallery.ring.increment" as CFString),
-                                             nil, nil, true)
-        waitForValue("Medium", on: ring)
+        for (swipe, value) in [("increment", "Medium"), ("decrement", "Small"), ("decrement", "Extra large"), ("increment", "Small")] {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                                 CFNotificationName("bot.ouro.hx.gallery.ring.\(swipe)" as CFString), nil, nil, true)
+            waitForValue(value, on: ring)
+        }
     }
     #endif
 }

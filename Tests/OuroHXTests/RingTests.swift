@@ -80,6 +80,37 @@ import Testing
         #expect(turn.lift(at: 0.4, reduced: false) == top)
     }
 
+    /// The spring runs on for a while after the ring looks still. A tap then is a tap.
+    @Test(arguments: [0.6, 0.7, 0.8]) func aTapOnARingThatLooksStillChooses(_ after: Double) {
+        var turn = OuroRingTurn(at: 0, count: 4)
+        turn.go(to: 2, at: 0, reduced: false)
+        turn.grab(angle: -90, at: after)
+        #expect(turn.lift(at: after + 0.05, reduced: false) == 1)
+        turn = OuroRingTurn(at: 0, count: 4)
+        turn.go(to: 2, at: 0, reduced: false)
+        turn.grab(angle: 135, at: 0.1)
+        #expect(turn.lift(at: 0.15, reduced: false) == turn.top(at: 0.1))
+    }
+
+    /// Caught on its way to another thing, the ring leads from the moment the finger drags, with no boundary crossed.
+    @Test func aDragLeadsFromTheMomentItIsOne() {
+        var turn = OuroRingTurn(at: 0, count: 4)
+        turn.go(to: 2, at: 0, reduced: false)
+        turn.grab(angle: 0, at: 0.1)
+        turn.follow(angle: 1, at: 0.15, moved: 5)
+        #expect(!turn.leads)
+        turn.follow(angle: 2, at: 0.2, moved: 10)
+        #expect(turn.leads)
+    }
+
+    @Test func aRingThatGoesAwayUnderAFingerRestsOnAThing() {
+        var turn = OuroRingTurn(at: 0, count: 4)
+        turn.grab(angle: 0, at: 0)
+        turn.follow(angle: 100, at: 1, moved: 90)
+        turn.rest()
+        #expect(turn.isAtRest && turn.rotation == 90 && turn.top(at: 2) == 3)
+    }
+
     /// A finger that goes out and comes back to where it landed has turned the ring, not tapped it.
     @Test func aDragThatComesBackIsNotATap() {
         var turn = OuroRingTurn(at: 0, count: 4)
@@ -120,6 +151,20 @@ import Testing
                 }
             }
         }
+    }
+
+    /// Six wide marks: the inner corner of one is nearer, by angle, to the thing at the top, and still belongs to its own mark.
+    @Test func aTapOnAnyPartOfAMarkIsOnThatMark() {
+        let sizes = Array(repeating: CGSize(width: 112, height: 44), count: 6)
+        func mark(_ x: Double, _ y: Double, rotation: Double = 0) -> Int? {
+            OuroRingMetrics.mark(x: x, y: y, rotation: rotation, sizes: sizes, diameter: 280)
+        }
+        #expect(OuroTurn.under(angle: OuroTurn.angleOf(x: 20, y: -60), rotation: 0, count: 6) == 0)
+        #expect(mark(20, -60) == 1)
+        #expect(mark(0, -84) == 0)
+        #expect(mark(0, -84, rotation: -60) == 1)
+        #expect(mark(0, 0) == nil)
+        #expect(OuroRingMetrics.mark(x: 0, y: 0, rotation: 0, sizes: [], diameter: 280) == nil)
     }
 
     @Test func aMarkIsNeverTooSmallToTouch() {

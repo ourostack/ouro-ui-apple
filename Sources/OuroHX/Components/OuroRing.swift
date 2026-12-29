@@ -64,6 +64,20 @@ public enum OuroRingMetrics {
     static func radius(diameter: CGFloat, largest: CGFloat) -> CGFloat {
         max(0, (diameter - max(target, largest)) / 2)
     }
+
+    /// The thing whose mark is under a point, given as its offset from the centre, on a ring turned this far. A wide mark
+    /// near the middle reaches past its own share of the turn, so its own shape is asked before its angle.
+    static func mark(x: Double, y: Double, rotation: Double, sizes: [CGSize], diameter: CGFloat) -> Int? {
+        let radius = radius(diameter: diameter, largest: sizes.map { max($0.width, $0.height) }.max() ?? 0)
+        func holds(_ index: Int) -> Bool {
+            let angle = (OuroTurn.place(index: index, count: sizes.count).angle + rotation) * .pi / 180
+            return abs(x - radius * sin(angle)) <= sizes[index].width / 2 && abs(y + radius * cos(angle)) <= sizes[index].height / 2
+        }
+        guard !sizes.isEmpty else { return nil }
+        // The one at the top is drawn over the rest.
+        let top = OuroTurn.onTop(rotation: rotation, count: sizes.count)
+        return holds(top) ? top : sizes.indices.last(where: holds)
+    }
 }
 
 /// Things laid out round a centre and turned until one clicks into place at the top, such as a picker wheel. The one at
@@ -85,7 +99,8 @@ public enum OuroRingMetrics {
 /// where the device has one. The arrow keys move to the next or previous thing, as VoiceOver's swipe up and down do, and
 /// VoiceOver hears one adjustable control: its label and the chosen thing. Under Reduce Motion it never coasts, and eases
 /// to its stop. The selection follows the top while a finger or a flick turns the ring, and is set at once by a tap, a key
-/// or VoiceOver. Setting it from outside turns the ring there.
+/// or VoiceOver. Setting it from outside turns the ring there, once a finger on it has lifted, and an app that turns a choice
+/// down gets the ring back on what it kept.
 ///
 /// Give each option a value of its own. A selection that is no option's shows nothing chosen. Keep what shows on the ring
 /// short, or give a `mark`: the marks stop growing at the largest ordinary text size, and the chosen name above the ring
@@ -95,8 +110,12 @@ public struct OuroRing<Value: Hashable>: View {
     @Binding private var selection: Value
     private let options: [OuroRingOption<Value>]
     @State private var turn: OuroRingTurn
-    /// The value this ring last set or turned to, which tells its own changes from the app's.
-    @State private var known: Value
+    /// What this turn of the ring has asked the app to choose, in order, which tells its own changes from the app's.
+    @State private var asked: [Value] = []
+    /// The ring changed under a finger, so that touch does nothing more.
+    @State private var spent = false
+    @State private var across = OuroRingMetrics.diameter
+    @State private var sizes: [Value: CGSize] = [:]
     @GestureState private var touching = false
     @FocusState private var focused: Bool
     @Environment(\.ouroTheme) private var theme
@@ -112,7 +131,6 @@ public struct OuroRing<Value: Hashable>: View {
         self.options = options
         let index = options.firstIndex { $0.value == selection.wrappedValue }
         _turn = State(initialValue: OuroRingTurn(at: index ?? 0, count: options.count))
-        _known = State(initialValue: selection.wrappedValue)
     }
 
     private var chosen: Int? { options.firstIndex { $0.value == selection } }
@@ -130,8 +148,8 @@ public struct OuroRing<Value: Hashable>: View {
             TimelineView(.animation(paused: turn.move == nil)) { frame in
                 let now = frame.date.timeIntervalSinceReferenceDate
                 let top = turn.top(at: now)
-                circle(rotation: turn.rotation(at: now), top: chosen == nil && turn.isAtRest ? nil : top, palette)
-                    .ouroHaptic(.selected, trigger: top)
+                circle(rotation: turn.rotation(at: now), top: top, filled: chosen != nil || !turn.isAtRest, palette)
+                    .ouroHaptic(.selected, trigger: [turn.layout, top]) { $0[0] == $1[0] }
                     .onChange(of: top) { _, index in if turn.leads { choose(index) } }
             }
             .frame(maxWidth: OuroRingMetrics.diameter)
@@ -162,29 +180,49 @@ public struct OuroRing<Value: Hashable>: View {
             return .handled
         }
         .onChange(of: selection) { _, value in
-            guard value != known else { return }
-            known = value
-            if let chosen { turn.go(to: chosen, at: Self.now, reduced: reduceMotion) }
+            // A finger keeps the ring until it lifts, and a flick's own choices come back here as it passes them.
+            guard turn.finger == nil, !(turn.leads && asked.contains(value)) else { return }
+            follow()
         }
-        .onChange(of: options.map(\.value)) { turn = OuroRingTurn(at: chosen ?? 0, count: options.count) }
+        .onChange(of: options.map(\.value)) {
+            spent = turn.finger != nil
+            asked = []
+            turn = OuroRingTurn(at: chosen ?? 0, count: options.count, layout: turn.layout + 1)
+        }
+        .onChange(of: isEnabled) { _, enabled in
+            guard !enabled else { return }
+            spent = turn.finger != nil
+            asked = []
+            turn.go(to: chosen ?? turn.destination, at: Self.now, reduced: reduceMotion)
+        }
         .onChange(of: touching) { _, touching in
+            guard !touching else { return }
+            spent = false
             // The system took the touch away, which isn't a person letting go: it settles where it is.
-            if !touching, turn.finger != nil { choose(turn.lose(at: Self.now, reduced: reduceMotion)) }
+            if turn.finger != nil { choose(turn.lose(at: Self.now, reduced: reduceMotion)) }
         }
         .task(id: turn.move) {
             guard let move = turn.move else { return }
             try? await Task.sleep(for: .seconds(max(0, move.ends - Self.now)))
-            guard !Task.isCancelled else { return }
-            finish()
+            // Only the ring's own state here: this task holds the binding as it was when the move began.
+            if !Task.isCancelled { turn.rest() }
         }
-        .onDisappear { if turn.move != nil { finish() } }
+        .onChange(of: turn.isAtRest) { _, atRest in if atRest { settled() } }
+        .onDisappear {
+            guard !turn.isAtRest else { return }
+            let led = turn.leads
+            turn.rest()
+            if led { choose(turn.destination) }
+            asked = []
+        }
     }
 
-    private func circle(rotation: Double, top: Int?, _ palette: OuroRingPalette) -> some View {
+    private func circle(rotation: Double, top: Int, filled: Bool, _ palette: OuroRingPalette) -> some View {
         OuroRingLayout(rotation: rotation) {
             Circle().stroke(Color(palette.track), lineWidth: 1)
+            Color.clear.contentShape(OuroRingBand(), eoFill: true)
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
-                let isTop = index == top
+                let isTop = index == top && filled
                 Text(option.mark ?? option.label)
                     .font(.body.weight(.medium))
                     .multilineTextAlignment(.center)
@@ -195,40 +233,41 @@ public struct OuroRing<Value: Hashable>: View {
                     .background(Color(isTop ? palette.topFill : palette.markFill), in: .capsule)
                     .overlay { if !isTop { Capsule().strokeBorder(Color(palette.markEdge), lineWidth: 1) } }
                     .overlay {
-                        if isTop, focused { Capsule().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
+                        if index == top, focused { Capsule().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
                     }
-                    .zIndex(isTop ? 1 : 0)
+                    .contentShape(.rect)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { sizes[option.value] = $0 }
+                    .zIndex(index == top ? 1 : 0)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .overlay {
-            GeometryReader { space in
-                Color.clear
-                    .contentShape(OuroRingBand(), eoFill: true)
-                    .gesture(drag(across: space.size.width), including: usable ? .all : .none)
-            }
-        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { across = $0 }
+        .gesture(drag, including: usable ? .all : .none)
         // Clockwise is clockwise in every language, and a finger is read where it is on the glass.
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private func drag(across diameter: CGFloat) -> some Gesture {
+    private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
             .updating($touching) { _, touching, _ in touching = true }
             .onChanged { value in
-                let angle = OuroTurn.angleOf(x: value.location.x - diameter / 2, y: value.location.y - diameter / 2)
+                guard !spent else { return }
+                let x = Double(value.location.x - across / 2), y = Double(value.location.y - across / 2)
                 let at = value.time.timeIntervalSinceReferenceDate
                 if turn.finger == nil {
-                    turn.grab(angle: angle, at: at)
+                    asked = []
+                    let marks = options.map { sizes[$0.value] ?? .zero }
+                    let on = OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: at), sizes: marks, diameter: across)
+                    turn.grab(angle: OuroTurn.angleOf(x: x, y: y), at: at, on: on)
                 } else {
-                    turn.follow(angle: angle, at: at, moved: hypot(value.translation.width, value.translation.height))
+                    turn.follow(angle: OuroTurn.angleOf(x: x, y: y), at: at, moved: hypot(value.translation.width, value.translation.height))
+                    if turn.leads { choose(turn.top(at: at)) }
                 }
             }
             .onEnded { value in
-                guard turn.finger != nil else { return }
-                let index = turn.lift(at: value.time.timeIntervalSinceReferenceDate, reduced: reduceMotion)
+                guard !spent, turn.finger != nil else { return }
                 // A coast sets the selection as each thing passes the top.
-                if let index { choose(index) }
+                if let index = turn.lift(at: value.time.timeIntervalSinceReferenceDate, reduced: reduceMotion) { choose(index) }
             }
     }
 
@@ -241,26 +280,39 @@ public struct OuroRing<Value: Hashable>: View {
 
     private func go(to index: Int) {
         guard turn.finger == nil else { return }
+        asked = []
         turn.go(to: index, at: Self.now, reduced: reduceMotion)
         choose(index)
     }
 
+    /// Asks the app for a choice, once for each thing in turn.
     private func choose(_ index: Int) {
-        guard options.indices.contains(index) else { return }
-        known = options[index].value
-        if selection != known { selection = known }
+        guard options.indices.contains(index), asked.last != options[index].value else { return }
+        let value = options[index].value
+        let isNew = !asked.isEmpty || selection != value
+        asked.append(value)
+        if isNew { selection = value }
     }
 
-    /// The ring has come to rest. An app that turned the choice down gets the ring back on what it kept.
-    private func finish() {
-        let led = turn.leads
-        turn.rest()
-        if led { choose(turn.destination) }
+    /// Turns to what the app has chosen, when the ring is somewhere else.
+    private func follow() {
+        asked = []
         if let chosen, chosen != turn.destination { turn.go(to: chosen, at: Self.now, reduced: reduceMotion) }
+    }
+
+    /// The ring has come to rest. An app that turned the choice down, or hasn't taken it yet, gets the ring back on what it has.
+    private func settled() {
+        // A coast that ended between two frames never showed its last thing at the top.
+        if turn.coasted, options.indices.contains(turn.destination), asked.last != options[turn.destination].value {
+            choose(turn.destination)
+            asked = []
+        } else {
+            follow()
+        }
     }
 }
 
-/// Where a finger turns the ring: all of it but the middle.
+/// Where a finger turns the ring, beside the marks themselves: all of it but the middle.
 private struct OuroRingBand: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path(ellipseIn: rect)
@@ -270,7 +322,7 @@ private struct OuroRingBand: Shape {
     }
 }
 
-/// Lays the track and then each thing round a circle, clockwise from the top, turned by `rotation`. The things stay upright.
+/// Lays the track, the band a finger turns, and then each thing round a circle, clockwise from the top, turned by `rotation`. The things stay upright.
 private struct OuroRingLayout: Layout {
     var rotation: Double
 
@@ -280,12 +332,14 @@ private struct OuroRingLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        guard let track = subviews.first else { return }
-        let things = subviews.dropFirst()
+        guard subviews.count >= 2 else { return }
+        let things = subviews.dropFirst(2)
         let room = ProposedViewSize(width: bounds.width * OuroRingMetrics.widestMark, height: nil)
         let largest = things.map { $0.sizeThatFits(room) }.map { max($0.width, $0.height) }.max() ?? 0
         let radius = OuroRingMetrics.radius(diameter: bounds.width, largest: largest)
-        track.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: ProposedViewSize(width: radius * 2, height: radius * 2))
+        let centre = CGPoint(x: bounds.midX, y: bounds.midY)
+        subviews[0].place(at: centre, anchor: .center, proposal: ProposedViewSize(width: radius * 2, height: radius * 2))
+        subviews[1].place(at: centre, anchor: .center, proposal: ProposedViewSize(bounds.size))
         for (index, thing) in things.enumerated() {
             let angle = (OuroTurn.place(index: index, count: things.count).angle + rotation) * .pi / 180
             thing.place(at: CGPoint(x: bounds.midX + radius * sin(angle), y: bounds.midY - radius * cos(angle)), anchor: .center, proposal: room)
@@ -321,7 +375,12 @@ struct OuroRingTurn: Equatable {
     /// After this long the spring is within a tenth of a degree of its stop, even from half a turn away.
     static let springFor = 0.9
 
+    /// A ring this near its stop looks still, in degrees, so a touch on it is a tap and not a catch.
+    static let still = 1.5
+
     let count: Int
+    /// Which set of things this is a ring of. A new set puts another index at the top without anything turning.
+    let layout: Int
     /// Where the ring is when nothing moves it.
     private(set) var rotation: Double
     private(set) var finger: OuroTurn.Turning?
@@ -330,9 +389,14 @@ struct OuroRingTurn: Equatable {
     private var dragged = false
     /// The finger landed on a turning ring, so lifting it chooses nothing new.
     private var caught = false
+    /// The thing whose mark the finger landed on.
+    private var landed: Int?
+    /// The last move was a flick's.
+    private(set) var coasted = false
 
-    init(at index: Int, count: Int) {
+    init(at index: Int, count: Int, layout: Int = 0) {
         self.count = count
+        self.layout = layout
         rotation = count > 0 ? OuroTurn.stopFor(index: index, rotation: 0, count: count) : 0
     }
 
@@ -356,8 +420,19 @@ struct OuroRingTurn: Equatable {
         return OuroTurn.onTop(rotation: shown, count: count)
     }
 
-    mutating func grab(angle: Double, at now: Double) {
-        caught = move != nil
+    /// Whether the ring looks as if it is turning. The spring passes its stop at speed, so its swing is asked, not its place.
+    private func isTurning(at now: Double) -> Bool {
+        guard let move else { return false }
+        let elapsed = now - move.began - move.coastFor
+        guard elapsed >= 0 else { return true }
+        let left = move.reduced ? 1 - OuroTurn.ease(elapsed) : OuroTurn.swing(elapsed)
+        return abs(move.to - move.stopsAt) * left > Self.still
+    }
+
+    mutating func grab(angle: Double, at now: Double, on mark: Int? = nil) {
+        caught = isTurning(at: now)
+        landed = mark
+        coasted = false
         dragged = false
         rotation = rotation(at: now)
         move = nil
@@ -377,13 +452,14 @@ struct OuroRingTurn: Equatable {
         guard dragged else {
             if caught { return lose(at: now, reduced: reduced) }
             rotation = turning.rotation
-            let index = OuroTurn.under(angle: turning.angle, rotation: rotation, count: count)
+            let index = landed ?? OuroTurn.under(angle: turning.angle, rotation: rotation, count: count)
             go(to: index, at: now, reduced: reduced)
             return index
         }
         let release = OuroTurn.release(turning, at: now, count: count, reduced: reduced)
         rotation = turning.rotation
         finger = nil
+        coasted = release.coastFor > 0
         move = Move(from: rotation, speed: turning.speed, coastFor: release.coastFor, stopsAt: release.stopsAt, to: release.rest, began: now, reduced: reduced)
         return release.coastFor > 0 ? nil : destination
     }
@@ -403,12 +479,14 @@ struct OuroRingTurn: Equatable {
         let from = rotation(at: now)
         let to = OuroTurn.stopFor(index: index, rotation: from, count: count)
         finger = nil
+        coasted = false
         rotation = from
         move = from == to ? nil : Move(from: from, stopsAt: from, to: to, began: now, reduced: reduced)
     }
 
     mutating func rest() {
-        rotation = move?.to ?? rotation
+        rotation = OuroTurn.nearestStop(rotation: move?.to ?? finger?.rotation ?? rotation, count: max(count, 1))
+        finger = nil
         move = nil
     }
 }

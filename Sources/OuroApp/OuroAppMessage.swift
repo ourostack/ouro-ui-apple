@@ -17,7 +17,8 @@ public struct OuroAppMessage: Sendable, Equatable {
     }
 
     public enum Content: Sendable, Equatable {
-        /// The first message. Everything known from before is out of date: read what was saved.
+        /// The first message, and again when another copy of the app has changed the store. What you read before is out of date: read it again,
+        /// and keep only what a person did that isn't saved yet.
         case start(Start)
         /// A person did something.
         case event(OuroAppEvent)

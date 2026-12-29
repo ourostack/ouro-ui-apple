@@ -38,7 +38,8 @@ struct ListScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 OuroPageHeader("Shopping list")
                 if screen.tree.component == "App.Unreadable" {
-                    OuroBanner("Your list can't be opened", description: "It's still on this iPhone. Close the app and open it again.", tone: .destructive)
+                    OuroBanner("Your list can't be opened", description: "It's still on this iPhone. Close the app and open it again."
+                        + (screen.tree.props["mayLose"] == .bool(true) ? " What you just changed may not be saved, so look for it then." : ""), tone: .destructive)
                 }
                 ForEach(screen.tree.children, id: \.id) { part in
                     switch part.component {

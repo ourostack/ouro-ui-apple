@@ -10,6 +10,13 @@ actor ListBrain {
         var name: String
     }
 
+    /// Something a person did to the list, and the first save it went into.
+    private struct Change {
+        enum What { case add(Item), delete(id: String) }
+        var what: What
+        var save: Int
+    }
+
     private enum Phase { case opening, ready, unreadable }
 
     static let path = "list.json"
@@ -18,27 +25,38 @@ actor ListBrain {
     /// What a person did before the list was read. It waits, so a save can't replace a list nobody has read.
     private var early: [OuroAppEvent] = []
     private var items: [Item] = []
-    private var made: Int64 = 0
-    /// The item the question on the screen is about.
+    /// What no save is known to hold yet. A new start reads the list again, and these go on top of it.
+    private var unsaved: [Change] = []
+    /// New at each start, so no two copies of the app give an item the same id.
+    private var seed = ""
+    private var made = 0
+    /// The id of the item the question on the screen is about.
     private var asking: String?
     private var notSaved = false
-    private var jobs = 0
-    private var newestSave = ""
+    private var saves = 0
 
     func reply(to message: OuroAppMessage) -> OuroAppReply {
         switch message.content {
-        case .start:
-            (phase, early, items, made, asking, notSaved, newestSave) = (.opening, [], [], 0, nil, false, "")
+        case .start(let start):
+            (phase, items, made) = (.opening, [], 0)
+            seed = start.seed.map { String(format: "%02x", $0) }.joined()
             return OuroAppReply(jobs: [OuroAppJob(id: "read", .fileRead(path: Self.path))])
         case .answer("read", let answer):
             read(answer)
-            let jobs = early.flatMap { self.reply(to: $0).jobs }
+            guard phase == .ready else { return OuroAppReply(tree: tree) }
+            for change in unsaved { put(change.what) }
+            var jobs = unsaved.isEmpty ? [] : save().jobs
+            jobs += early.flatMap { self.reply(to: $0).jobs }
             early = []
             return OuroAppReply(tree: tree, jobs: jobs)
-        case .answer(newestSave, let answer):
-            guard notSaved != (answer.failure != nil) else { return OuroAppReply() }
-            notSaved.toggle()
-            return OuroAppReply(tree: tree)
+        case .answer(let id, let answer) where id.hasPrefix("save-"):
+            guard let number = Int(id.dropFirst(5)) else { return OuroAppReply() }
+            // Saves land in order, so this one holds everything the ones before it held.
+            if answer.failure == nil { unsaved.removeAll { $0.save <= number } }
+            let before = notSaved
+            if number == saves { notSaved = answer.failure != nil }
+            if unsaved.isEmpty { notSaved = false }
+            return OuroAppReply(tree: notSaved == before ? nil : tree)
         case .event(let event):
             return reply(to: event)
         case .errand(let id, _):
@@ -50,20 +68,15 @@ actor ListBrain {
     }
 
     private func reply(to event: OuroAppEvent) -> OuroAppReply {
-        switch phase {
-        case .opening:
+        guard phase == .ready else {
             early.append(event)
-            return OuroAppReply()
-        case .unreadable: return OuroAppReply(tree: tree)
-        case .ready: break
+            return OuroAppReply(tree: phase == .unreadable ? tree : nil)
         }
         switch event.name {
         case "add":
-            let name = event.value?["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !name.isEmpty else { return OuroAppReply() }
+            guard let name = Self.name(in: event) else { return OuroAppReply() }
             made += 1
-            items.append(Item(id: "item-\(made)", name: name))
-            return save()
+            return change(.add(Item(id: "item-\(seed)-\(made)", name: name)))
         case "delete":
             asking = event.id
             return OuroAppReply(tree: tree)
@@ -72,14 +85,18 @@ actor ListBrain {
             return OuroAppReply(tree: tree)
         case "confirm":
             guard let item = items.first(where: { $0.id == asking }) else { return OuroAppReply() }
-            items.removeAll { $0.id == item.id }
             asking = nil
-            return save(say: "\(item.name) deleted")
+            return change(.delete(id: item.id), say: "\(item.name) deleted")
         case "retry":
             return save()
         default:
             return OuroAppReply()
         }
+    }
+
+    private static func name(in event: OuroAppEvent) -> String? {
+        let name = event.value?["name"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? nil : name
     }
 
     private func read(_ answer: OuroAppAnswer) {
@@ -90,20 +107,36 @@ actor ListBrain {
             guard let id = entry["id"]?.string, let name = entry["name"]?.string else { return nil }
             return Item(id: id, name: name)
         }
-        made = saved["made"]?.integer ?? Int64(items.count)
         phase = .ready
     }
 
+    private func put(_ what: Change.What) {
+        switch what {
+        // A save can have landed unheard, so the item may be there already.
+        case .add(let item): if !items.contains(where: { $0.id == item.id }) { items.append(item) }
+        case .delete(let id): items.removeAll { $0.id == id }
+        }
+    }
+
+    private func change(_ what: Change.What, say: String? = nil) -> OuroAppReply {
+        put(what)
+        unsaved.append(Change(what: what, save: saves + 1))
+        return save(say: say)
+    }
+
     private func save(say: String? = nil) -> OuroAppReply {
-        jobs += 1
-        newestSave = "save-\(jobs)"
-        let list: OuroAppValue = ["made": .integer(made), "items": .array(items.map { ["id": .string($0.id), "name": .string($0.name)] })]
+        saves += 1
+        let list: OuroAppValue = ["items": .array(items.map { ["id": .string($0.id), "name": .string($0.name)] })]
         let data = (try? list.json()) ?? Data()
-        return OuroAppReply(tree: tree, jobs: [OuroAppJob(id: newestSave, .fileWrite(path: Self.path, data))], say: say)
+        return OuroAppReply(tree: tree, jobs: [OuroAppJob(id: "save-\(saves)", .fileWrite(path: Self.path, data))], say: say)
     }
 
     private var tree: ComposedNode {
-        guard phase == .ready else { return ComposedNode(id: "list", component: "App.Unreadable", props: [:]) }
+        guard phase == .ready else {
+            // Closing the app can lose these, so the page says so.
+            let mayLose = !unsaved.isEmpty || early.contains { $0.name == "confirm" || $0.name == "add" && Self.name(in: $0) != nil }
+            return ComposedNode(id: "list", component: "App.Unreadable", props: ["mayLose": .bool(mayLose)])
+        }
         var children = [ComposedNode(id: "add", component: "App.Add", props: [:])]
         if notSaved { children.append(ComposedNode(id: "not-saved", component: "App.NotSaved", props: [:])) }
         children += items.map { ComposedNode(id: $0.id, component: "App.Item", props: ["name": .string($0.name)]) }

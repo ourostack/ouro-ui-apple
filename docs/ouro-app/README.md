@@ -81,15 +81,16 @@ actor CountBrain {
 }
 ```
 
-It leaves out three things yours needs, and the example does them all:
+It leaves out four things yours needs, and the example does them all:
 
 - A press can come before the `read` answer. After a later `.start` the last screen is still up, and at the first one you may have shown a screen that says it's loading. Keep it until then, or it saves over a count nobody has read.
-- When the saved value can't be read, for any reason but `missing`, don't save over it.
+- When the saved value can't be read, for any reason but `missing`, don't save over it, and tell the person if what they just did isn't saved.
 - Tell the person when a save fails. The host doesn't try it again: your code does, with a new job.
+- A later `.start` can come before a change is saved. Keep the change, add it to what you read, and save that. Make each item's id from `start.seed.base64EncodedString()` and a count of your own. The seed is new at every `.start`, so no other copy of the app has the same id, and an item that did get saved isn't added twice. One case is left. If the save landed without your hearing, and another copy has deleted the item since, it comes back.
 
 | Message | When it comes |
 |---|---|
-| `.start` | First, and again when another copy of the app has changed the store. Forget what you read and read it again. If something a person gave you isn't saved yet, add it to what you read and save that. |
+| `.start` | First, and again when another copy of the app has changed the store. What you read before is out of date: read it again, and keep only what a person did that isn't saved yet. |
 | `.event` | A person did something to a part of the screen. |
 | `.answer` | A job ended. |
 | `.wake` | The time you asked for in `wakeAt` came. |
@@ -101,7 +102,7 @@ What they hold:
 
 ```swift
 switch message.content {
-case .start(let start): start.link                      // String?
+case .start(let start): start.link                      // String?; also start.seed, as Data
 case .event(let event): event.value?["text"]?.string    // what the screen sent, by name
 case .answer(let id, .ok(let value)): value.bytes       // a file, as Data?
 case .answer(let id, .ok(let value)): value["status"]?.integer   // a request's; also value["body"]?.bytes
@@ -178,7 +179,7 @@ A part that's more than a press sends what it holds by name: `OuroAppEvent(id: "
 
 A tree with a problem isn't drawn, and the screen before it stays. An event with one never reaches the shared code. `tree` is the screen as it is now and `drawn` is the one the person was looking at, so your rules can compare them: then a "Delete" pressed for one question can't answer the next. `ListRules` in the example does.
 
-`screen.refusals` counts each part's refused events, as an `Int` by the part's id: when a field's number changes, put the person's words back. It changes after `send` returns. `screen.focus` is where the shared code wants focus.
+`screen.refusals` counts each part's refused events, as an `Int` by the part's id: when a field's number changes, put the person's words back. It changes after `send` returns. If iOS suspended the app while your shared code was answering, a refused event may have taken effect all the same. `screen.focus` is where the shared code wants focus.
 
 A tree's `props` are `A2UIJSON`, from `OuroA2UI`. Everything in a message is `OuroAppValue`, which keeps whole numbers exact.
 
@@ -188,7 +189,7 @@ Your fallback page gets an `OuroAppFallbackPage`, whose `reason` is one of these
 
 | Reason | What to say |
 |---|---|
-| `.storeInUse` | The app is open somewhere else. `page.carryOn` is a `(() -> Void)?`. When there is one, offer a button that calls it: the app then carries on here instead. The page stays until a screen is drawn. The same page shows when the store can't be opened at all, and `report` says why. |
+| `.storeInUse` | The app is open somewhere else. `page.carryOn` is a `(@MainActor () -> Void)?`. When there is one, offer a button that calls it: the app then carries on here instead. The page stays until a screen is drawn. The same page shows when the store can't be opened at all, and `report` says why. |
 | `.version` | The app needs an update. |
 | `.brainStopped` | Something went wrong. Close the app fully and open it again. |
 | `.badStarts` | It went wrong twice in a row, soon after starting. Say the same, and how to get help. |
@@ -207,7 +208,7 @@ func application(_ application: UIApplication, didReceiveRemoteNotification info
 }
 ```
 
-`push` opens the host if no screen has. Call `done` once it returns: by then the host has asked iOS for the time it needs. For a notification a person taps, set the app delegate as `UNUserNotificationCenter.current().delegate` in `application(_:didFinishLaunchingWithOptions:)`. Its `userNotificationCenter(_:didReceive:)` can then call `push` the same way, with `response.notification.request.content.userInfo`. To let your shared code tell a tap from an arrival, add a value of your own to the push, such as `"tapped": true`. A push that also wakes the app can reach both, so have your shared code ignore a repeat. Apple's own setup comes first: [the push capability and registering](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns), and [what a push needs to wake an app](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app). iOS doesn't wake an app that a person has force-quit.
+`push` opens the host if no screen has. Call `done` once it returns: by then the host has asked iOS for the time it needs. For a notification a person taps, set the app delegate as `UNUserNotificationCenter.current().delegate` in `application(_:didFinishLaunchingWithOptions:)`. Its `userNotificationCenter(_:didReceive:)` can then call `push` the same way, with `response.notification.request.content.userInfo`. There, add a value of your own to that `userInfo` before you pass it on, such as `info["tapped"] = true`, so your shared code can tell a tap from an arrival. One push can reach it both ways: do what an arrival needs once, and open what the push is about when it's tapped, even if it arrived before. Apple's own setup comes first: [the push capability and registering](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns), and [what a push needs to wake an app](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app). iOS doesn't wake an app that a person has force-quit.
 
 Your shared code can meet the same thing in more than one shape, so send them all to one function:
 

@@ -23,7 +23,7 @@ import AppKit
 /// ```
 ///
 /// The function gets one message at a time, away from the main thread. An ``OuroAppMessage/Content/start(_:)`` can come more than once:
-/// forget everything then, and read what was saved.
+/// read what was saved again then, and keep only what a person did that isn't saved yet.
 @MainActor @Observable
 public final class OuroAppHost {
     private(set) var tree: ComposedNode?

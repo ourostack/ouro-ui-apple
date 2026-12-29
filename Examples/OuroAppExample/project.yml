@@ -61,13 +61,14 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.app-example.uitests
         TEST_TARGET_NAME: OuroAppExample
-  # The package's own host tests, on iOS, where it runs. They run in the example app's process.
+  # The package's own host tests, on iOS, where it runs, and the example's shared code. They run in the example app's process.
   OuroAppHostTests:
     type: bundle.unit-test
     platform: iOS
     sources:
       - path: ../../Tests/OuroAppTests
         excludes: [ReferenceCaseTests.swift, Resources]
+      - Tests
     dependencies:
       - target: OuroAppExample
       - package: OuroUIApple

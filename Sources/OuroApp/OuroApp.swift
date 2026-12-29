@@ -18,7 +18,6 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
     private let host: OuroAppHost
     private let screen: (OuroAppScreen) -> Screen
     private let fallback: (OuroAppFallbackPage) -> Fallback
-    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @ScaledMetric(relativeTo: .body) private var textSize = 100.0
 
@@ -37,7 +36,7 @@ public struct OuroApp<Screen: View, Fallback: View>: View {
             .onChange(of: look, initial: true) { _, now in
                 host.update(textSize: now.textSize, reducedMotion: now.reducedMotion)
             }
-            .onAppear { host.appeared(inBack: scenePhase == .background) }
+            .onAppear { host.appeared() }
             .onOpenURL { host.open($0) }
     }
 

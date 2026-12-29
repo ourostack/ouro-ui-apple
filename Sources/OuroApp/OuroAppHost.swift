@@ -99,7 +99,13 @@ public final class OuroAppHost {
         await withCheckedContinuation { done in engine.close { done.resume() } }
     }
 
-    func appeared(inBack: Bool) {
+    func appeared() {
+        // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
+        #if canImport(UIKit)
+        let inBack = UIApplication.shared.applicationState == .background
+        #else
+        let inBack = false
+        #endif
         open(inBack: inBack)
         if !inBack { engine.comeToFront() }
     }

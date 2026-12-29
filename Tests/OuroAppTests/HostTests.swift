@@ -35,7 +35,9 @@ import Testing
         try await until("the page, in the first host") { first.fallbacks == [.storeInUse] }
         try await until("the screen, in the second host") { second.words == "app://note" }
         #expect(second.errands.isEmpty, "the first host had finished with the link")
+        let closing = ContinuousClock.now
         await first.close()
+        #expect(ContinuousClock.now - closing < .seconds(15), "it waited for a store the second host has")
         await second.close()
     }
 

@@ -24,7 +24,7 @@ final class OuroAppEngine: @unchecked Sendable {
         /// How long to try before the page that says so.
         var lockBusy = Duration.seconds(1)
         var tick = Duration.milliseconds(500)
-        /// How long a closed host may still wait for a lock.
+        /// How long a closing host may take.
         var giveUp = Duration.seconds(30)
     }
 
@@ -203,6 +203,7 @@ extension OuroAppEngine {
     private func finishClosing(now giveUp: Bool = false) {
         guard untilClosed != nil else { return }
         guard giveUp || decisions.phase == .stopped || (decisions.phase == .fallback && decisions.lock == .released) else { return }
+        lockSince = nil
         whenClosed.forEach { $0() }
         whenClosed = []
         // The last of it may go with this, so it's the last thing here.
@@ -405,6 +406,10 @@ extension OuroAppEngine {
             lockSince = nil
             step(.lockAcquired(now: Self.now(), store: read, start: start()))
             return
+        }
+        if untilClosed != nil, DispatchTime.now() >= since + pace.lockBusy.interval {
+            // Another copy of the app has the store now, and this one's shared code was told to save before it let go.
+            return finishClosing(now: true)
         }
         if !saidLockIsBusy, DispatchTime.now() >= since + pace.lockBusy.interval {
             saidLockIsBusy = true

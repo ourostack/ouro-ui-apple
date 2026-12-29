@@ -89,6 +89,12 @@ final class OuroAppStorage: Sendable {
     func read() throws(OuroAppFailure) -> OuroAppDecisions.Store {
         // Whatever is here is from a save that never happened.
         for left in (try? FileManager.default.contentsOfDirectory(at: partial, includingPropertiesForKeys: nil)) ?? [] { unlink(left.path) }
+        // Any process may be writing here now, so only what one left long ago goes.
+        let arriving = store.hostFolder.appending(path: "arriving", directoryHint: .isDirectory)
+        for left in (try? FileManager.default.contentsOfDirectory(at: arriving, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+            let changed = try? left.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            if let changed, changed < Date(timeIntervalSinceNow: -3600) { unlink(left.path) }
+        }
         return try OuroAppDecisions.Store(revision: number(in: revisionFile), unprovedStarts: number(in: startsFile), inbox: OuroAppInbox(store).all())
     }
 

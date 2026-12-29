@@ -115,9 +115,8 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var touch: CGPoint?
     /// The ring changed under a touch, which does nothing more until it lifts.
     @State private var spent = false
-    /// Grows with every move, and animates for as long as the move takes.
-    @State private var moves = 0.0
-    @State private var frames: Animation?
+    /// What to add to a touch's time to get the ring's. SwiftUI's touches carry times that are years from the clock's (#772).
+    @State private var behind = 0.0
     /// The last move that ran its course.
     @State private var ended: OuroRingTurn.Move?
     @State private var across = OuroRingMetrics.diameter
@@ -151,28 +150,20 @@ public struct OuroRing<Value: Hashable>: View {
                 Text(chosen.map { options[$0].label } ?? " ").foregroundStyle(Color(palette.chosen))
             }
             .multilineTextAlignment(.center)
-            OuroRingFrames(moves: moves) { now in
+            TimelineView(.animation(paused: turn.move == nil)) { _ in
+                let now = Self.now
                 let top = turn.top(at: now)
                 circle(rotation: turn.rotation(at: now), top: top, filled: chosen != nil || !turn.isAtRest, palette)
                     .ouroHaptic(.selected, trigger: [turn.layout, top]) { $0[0] == $1[0] }
                     .onChange(of: top) { _, index in send(choices.passed(index, app: selection)) }
+                    // Each frame is already where the ring is, so an app's own animation adds nothing to it.
+                    .transaction { $0.animation = nil }
             }
-            // Set here, so an app that turns its own animations off, or changes them, still gets a ring that turns.
-            .transaction(value: moves) { $0.animation = frames }
             .frame(maxWidth: OuroRingMetrics.diameter)
         }
         .frame(maxWidth: .infinity)
         .opacity(isEnabled ? 1 : 0.5)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(label))
-        .accessibilityValue(Text(chosen.map { options[$0].label } ?? ""))
-        .accessibilityAdjustableAction { direction in
-            switch direction {
-            case .increment: step(1)
-            case .decrement: step(-1)
-            @unknown default: break
-            }
-        }
+        .modifier(OuroRingSpoken(label: label, names: options.map(\.label), chosen: chosen, step: step, go: { go(to: $0) }))
         .focusable(usable)
         .focused($focused)
         .focusEffectDisabled()
@@ -201,11 +192,6 @@ public struct OuroRing<Value: Hashable>: View {
             spent = false
             // The system took the touch away, which isn't a person letting go.
             send(choices.lose(app: selection, at: Self.now, reduced: reduceMotion))
-        }
-        .onChange(of: turn.move) { _, move in
-            guard let move else { return }
-            frames = .linear(duration: max(0, move.ends - Self.now))
-            moves += 1
         }
         .task(id: turn.move) {
             guard let move = turn.move else { return }
@@ -260,9 +246,11 @@ public struct OuroRing<Value: Hashable>: View {
                 if isNew { spent = false }
                 guard !spent else { return }
                 let x = Double(value.location.x - across / 2), y = Double(value.location.y - across / 2)
-                let at = value.time.timeIntervalSinceReferenceDate
+                let begins = turn.finger == nil || isNew
+                if begins { behind = Self.now - value.time.timeIntervalSinceReferenceDate }
+                let at = value.time.timeIntervalSinceReferenceDate + behind
                 let angle = OuroTurn.angleOf(x: x, y: y)
-                if turn.finger == nil || isNew {
+                if begins {
                     touch = value.startLocation
                     let marks = options.map { sizes[$0.value] ?? .zero }
                     choices.land(angle: angle, at: at, on: OuroRingMetrics.mark(x: x, y: y, rotation: turn.rotation(at: at), sizes: marks, diameter: across))
@@ -273,7 +261,7 @@ public struct OuroRing<Value: Hashable>: View {
             }
             .onEnded { value in
                 guard !spent else { return }
-                send(choices.lift(app: selection, at: value.time.timeIntervalSinceReferenceDate, reduced: reduceMotion))
+                send(choices.lift(app: selection, at: value.time.timeIntervalSinceReferenceDate + behind, reduced: reduceMotion))
             }
     }
 
@@ -296,20 +284,41 @@ public struct OuroRing<Value: Hashable>: View {
     }
 }
 
-/// Draws its content again on every frame while `moves` animates, with the time it is now. A `TimelineView` that starts paused
-/// drew none of a move's frames on iOS 26, so the ring stood still and then jumped (#772).
-private struct OuroRingFrames<Content: View>: View, Animatable {
-    var moves: Double
-    @ViewBuilder let content: (Double) -> Content
+/// One adjustable control: the ring's label and the chosen thing. SwiftUI gives an adjustable element no role on a Mac, so
+/// there it is a slider, which VoiceOver says can be moved.
+private struct OuroRingSpoken: ViewModifier {
+    let label: String
+    let names: [String]
+    let chosen: Int?
+    let step: (Int) -> Void
+    let go: (Int) -> Void
 
-    nonisolated var animatableData: Double {
-        get { moves }
-        set { moves = newValue }
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.accessibilityRepresentation {
+            Slider(value: Binding(get: { Double(chosen ?? 0) }, set: { go(Int($0.rounded())) }), in: 0...Double(max(names.count - 1, 1)), step: 1) {
+                Text(label)
+            }
+            .accessibilityValue(value)
+            .accessibilityAdjustableAction(adjust)
+        }
+        #else
+        content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(value)
+            .accessibilityAdjustableAction(adjust)
+        #endif
     }
 
-    var body: some View {
-        // Each frame is already where the ring is, so nothing in it animates as well.
-        content(Date.now.timeIntervalSinceReferenceDate).transaction { $0.animation = nil }
+    private var value: Text { Text(chosen.map { names[$0] } ?? "") }
+
+    private func adjust(_ direction: AccessibilityAdjustmentDirection) {
+        switch direction {
+        case .increment: step(1)
+        case .decrement: step(-1)
+        @unknown default: break
+        }
     }
 }
 

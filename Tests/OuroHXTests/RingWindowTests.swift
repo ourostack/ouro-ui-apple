@@ -57,6 +57,13 @@ import Testing
         }
     }
 
+    /// macOS 26 gives a click to nothing in a window that isn't key.
+    private final class KeyWindow: NSWindow {
+        override var canBecomeKey: Bool { true }
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+    }
+
     @MainActor private final class Stage {
         let app = App()
         let window: NSWindow
@@ -68,7 +75,7 @@ import Testing
         }
 
         static func window(_ app: App) -> NSWindow {
-            let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
+            let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: Page(app: app))
             window.alphaValue = 0
@@ -228,6 +235,27 @@ import Testing
         try await stage.tap(turnsOff ? 90 : 78, turnsOff ? 0 : 45)
         try await stage.isOnTheApps("touched again")
         #expect(stage.app.asked == ["Extra small"])
+    }
+
+    /// A Mac's VoiceOver hears a slider with the chosen thing's name, and its up and down go round the ring.
+    @Test func voiceOverMovesASliderThatSaysWhatIsChosen() async throws {
+        let app = NSApplication.shared, ask = NSSelectorFromString("accessibilitySetValue:forAttribute:")
+        _ = app.perform(ask, with: true, with: "AXEnhancedUserInterface")
+        defer { _ = app.perform(ask, with: false, with: "AXEnhancedUserInterface") }
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        func slider() throws -> ReplayWindow.Node {
+            let nodes = ReplayWindow.Node(object: try #require(stage.window.contentView)).all()
+            return try #require(nodes.first { $0.role == "AXSlider" }, "\(nodes.map { "\($0.role) \($0.name)" })")
+        }
+        #expect(try slider().name == "Size")
+        #expect(try slider().answer("accessibilityValueDescription") as? String == "Extra large")
+        for (action, value) in [("Increment", "Extra small"), ("Decrement", "Extra large"), ("Decrement", "Extra short"), ("Increment", "Extra large")] {
+            #expect(try slider().perform("accessibilityPerform\(action)"))
+            try await stage.wait(0.5)
+            #expect(stage.app.value == value, "\(action); it asked for \(stage.app.asked)")
+            #expect(try slider().answer("accessibilityValueDescription") as? String == value)
+        }
     }
 
     @Test func aRingThatComesBackIsOnTheAppsChoice() async throws {

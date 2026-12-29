@@ -34,7 +34,11 @@ final class RingKeyboardTests: XCTestCase {
     }
 
     private func expect(_ size: String, _ ring: XCUIElement, _ app: XCUIApplication, after what: String) {
-        let chosen = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", size), object: ring)
+        // On a Mac the ring is a slider, whose value XCUITest gives as a number: the size's place in the list. Its name is the
+        // value's description, which XCUITest doesn't give; RingWindowTests reads that.
+        let place = ["Small", "Medium", "Large", "Extra large"].firstIndex(of: size).map(Double.init)
+        let says = NSPredicate { ring, _ in (ring as? XCUIElement)?.value.flatMap { Double("\($0)") } == place }
+        let chosen = XCTNSPredicateExpectation(predicate: says, object: ring)
         guard XCTWaiter.wait(for: [chosen], timeout: 5) != .completed else { return }
         let focus = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).allElementsBoundByIndex
         XCTFail("after \(what) the ring says \(String(describing: ring.value)), not \(size); the focus is on \(focus.map { "\($0.elementType.rawValue) \($0.identifier) \($0.label)" })")

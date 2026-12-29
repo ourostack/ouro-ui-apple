@@ -68,8 +68,8 @@ final class FoldPostureTests: XCTestCase {
     /// that way. It does whether the page runs under the safe area, starts below it or inside the app's own insets, is zoomed, or sits to one
     /// side in a right-to-left app.
     func testAWebPageDrawsItsFoldWhereTheAppsIs() throws {
+        try hinge.set(.open)
         for fit in ["cover", "auto", "zoomed", "rtl", "inset"] {
-            try hinge.set(.open)
             var app = launch("buttons", ["-webFold", fit])
             var line: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Page's fold")).firstMatch }
             func check(_ name: String, hinge kind: String) {
@@ -98,7 +98,7 @@ final class FoldPostureTests: XCTestCase {
             check("tabletop", hinge: "partiallyOpen")
             app.terminate()
             try hinge.set(.open)
-            for _ in 0..<3 { try hinge.rotateRight() }
+            try hinge.rotateLeft()
         }
     }
 
@@ -178,11 +178,17 @@ final class FoldPostureTests: XCTestCase {
                 let app = launch("colors", ["-foldPages", kind]), feel = OuroFeel(app), name = "\(pose.rawValue), \(kind)"
                 try hinge.shot("pages-\(pose.rawValue)-\(kind)")
                 // What Feel once failed: a row under a button too narrow to run across the window.
-                let rows = app.staticTexts.allElementsBoundByIndex.map { ($0.label, $0.frame) }.filter { $0.0.contains(" row ") }
+                // Read in one go: asking each of a page's words for its label and frame took half a minute (#793).
+                var rows: [CGRect] = []
+                func walk(_ e: any XCUIElementSnapshot) {
+                    if e.elementType == .staticText, e.label.contains(" row ") { rows.append(e.frame) }
+                    e.children.forEach(walk)
+                }
+                walk(try app.snapshot())
                 for button in ["Ask about the house", "Restart the Mac"] {
                     let frame = app.buttons[button].frame
                     XCTAssertLessThan(frame.width, app.windows.firstMatch.frame.width * FeelClear.across, "\(name): \(button) runs across the window")
-                    XCTAssertTrue(rows.contains { $0.1.intersection(frame).height > 1 }, "\(name): no row is under \(button), \(frame)")
+                    XCTAssertTrue(rows.contains { $0.intersection(frame).height > 1 }, "\(name): no row is under \(button), \(frame)")
                 }
                 let clear = feel.record(feel.clearOfChrome(), name: "\(name) chrome")
                 let clock = feel.record(feel.clockStaysReadable(swipes: 1), name: "\(name) clock")
@@ -229,7 +235,7 @@ final class FoldPostureTests: XCTestCase {
             XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
         }
         app.terminate()
-        for _ in 0..<3 { try hinge.rotateRight() }
+        try hinge.rotateLeft()
     }
     #endif
 
@@ -469,9 +475,9 @@ final class FoldPostureTests: XCTestCase {
             app.terminate()
         }
 
-        // Back as it was: flat, then three more quarter turns.
+        // Back as it was: flat, then turned back.
         try hinge.set(.open)
-        for _ in 0..<3 { try hinge.rotateRight() }
+        try hinge.rotateLeft()
     }
 
     /// With `-foldLayouts 1` the gallery draws tabs when shut, a split view in a book and a plain page between, so the
@@ -510,7 +516,7 @@ final class FoldPostureTests: XCTestCase {
             }
             let focused = app.textFields.matching(NSPredicate(format: "identifier == 'fold.sheet.own.name' AND hasKeyboardFocus == true")).firstMatch
             XCTAssertTrue(focused.waitForExistence(timeout: 10), "\(posture): the field should still have the keyboard")
-            focused.typeText(letter)
+            withoutTheLongWait(app) { focused.typeText(letter) }
             typed = then
             _ = ComponentClaimTests.waitUntil(5) { focused.value as? String == typed }
             XCTAssertEqual(focused.value as? String, typed, "\(posture): the caret should be where it was")
@@ -520,13 +526,24 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertLessThanOrEqual(field.frame.maxX, book.from + 0.5, "opened with the sheet up, it should rest on one page (\(field.frame), fold from \(book.from))")
         // Shut again, the sheet closes and another opens: no sheet a layout left behind is in the way.
         try hinge.set(.closed)
-        app.buttons["Done"].firstMatch.tap()
+        let feel = OuroFeel(app)
+        feel.tap(app.buttons["Done"].firstMatch)
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "shut again, the sheet should close")
-        app.buttons["sheet.open"].firstMatch.tap()
+        feel.tap(app.buttons["sheet.open"].firstMatch)
         XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "after the folds, the next sheet should open")
         app.terminate()
         try hinge.set(.open)
         return true
+    }
+
+    /// After a fold that builds a screen with tabs, XCTest can wait 60 seconds before each key press and 60 after it, for
+    /// animations that never end (#793). A Release build, where Feel's internals are shut to tests, keeps the wait.
+    private func withoutTheLongWait(_ app: XCUIApplication, _ act: () -> Void) {
+        #if DEBUG
+        OuroFeel(app).withoutAnimationWait(act)
+        #else
+        act()
+        #endif
     }
 
     /// Every word of `controls` that shows whole and isn't off reads at 4.5:1 or more in the window's picture.

@@ -41,6 +41,7 @@ extension OuroFeel {
         }
     }
 
+    /// The same wait runs out after a fold or a turn that leaves a screen with tabs, at each tap and key press (#793).
     /// XCTest still waits for the app's main thread to be free. The switch isn't in XCTest's headers, so where a later
     /// Xcode drops it, the tap only goes back to being slow.
     func withoutAnimationWait(_ act: () -> Void) {

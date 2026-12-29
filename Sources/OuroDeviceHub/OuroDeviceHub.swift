@@ -77,20 +77,20 @@ public enum OuroDeviceHub {
     }
 
     #if os(macOS)
-    /// Device Hub, ready to be read. Needs the calling process trusted for accessibility.
+    /// Device Hub, asked to be readable. Needs the calling process trusted for accessibility.
     static func application() throws(Failure) -> AXUIElement {
         guard AXIsProcessTrusted() else { throw .notTrusted }
         guard let pid = deviceHubPID() else { throw .noProcess }
         let root = AXUIElementCreateApplication(pid)
         // SwiftUI and Catalyst apps build their accessibility tree only once an assistive client asks.
         AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        usleep(1_500_000)
         return root
     }
 
     /// Device Hub's elements, read live.
     public static func elements() throws(Failure) -> (root: AXUIElement, all: [(element: AXUIElement, info: Element)]) {
         let root = try application()
+        usleep(treeBuilds)
         var all: [(AXUIElement, Element)] = []
         func walk(_ e: AXUIElement, _ depth: Int) {
             all.append((e, Element(role: string(e, kAXRoleAttribute), description: string(e, kAXDescriptionAttribute), help: string(e, kAXHelpAttribute), frame: frame(e))))
@@ -105,14 +105,24 @@ public enum OuroDeviceHub {
 
     /// The same, telling `log` each step as it ends.
     package static func press(_ query: String, log: (String) -> Void) throws(Failure) {
-        let found = first(from: try application(), children: children) {
-            string($0, kAXDescriptionAttribute) == query || string($0, kAXHelpAttribute) == query
+        let root = try application()
+        func find() -> (hit: AXUIElement?, read: Int) {
+            first(from: root, children: children) { string($0, kAXDescriptionAttribute) == query || string($0, kAXHelpAttribute) == query }
+        }
+        var found = find()
+        // Only the first press finds the tree not built yet (#793).
+        if found.hit == nil {
+            usleep(treeBuilds)
+            found = find()
         }
         log("\(found.hit == nil ? "no" : "found the") button \(query), \(found.read) elements read")
         guard let hit = found.hit else { throw .notFound(query) }
         let result = AXUIElementPerformAction(hit, kAXPressAction as CFString)
         guard result == .success else { throw .pressFailed(query, code: result.rawValue) }
     }
+
+    /// How long Device Hub gets to build its accessibility tree, in microseconds.
+    private static let treeBuilds: UInt32 = 1_500_000
 
     static func attribute(_ e: AXUIElement, _ name: String) -> AnyObject? {
         var value: AnyObject?

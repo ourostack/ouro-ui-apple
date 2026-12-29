@@ -405,9 +405,10 @@ private struct OuroRingLayout: Layout {
         subviews[0].place(at: centre, anchor: .center, proposal: ProposedViewSize(width: radius * 2, height: radius * 2))
         subviews[1].place(at: centre, anchor: .center, proposal: ProposedViewSize(bounds.size))
         for (index, thing) in things.enumerated() {
-            // Within half a turn, because further round the sine's error is enough to move a mark by a pixel.
-            let angle = OuroTurn.short(OuroTurn.place(index: index, count: things.count).angle + rotation) * .pi / 180
-            thing.place(at: CGPoint(x: bounds.midX + radius * sin(angle), y: bounds.midY - radius * cos(angle)), anchor: .center, proposal: room)
+            let angle = (OuroTurn.place(index: index, count: things.count).angle + rotation) * .pi / 180
+            // To a thousandth of a point, so a mark that ends halfway between two pixels always goes to the same one.
+            func even(_ length: CGFloat) -> CGFloat { (length * 1000).rounded() / 1000 }
+            thing.place(at: CGPoint(x: bounds.midX + even(radius * sin(angle)), y: bounds.midY - even(radius * cos(angle))), anchor: .center, proposal: room)
         }
     }
 }

@@ -22,6 +22,7 @@ import Testing
         /// Draws the marks itself, on a smaller ring.
         var drawsItsOwn = false
         var lit = true
+        var grown = false
         var asked: [String] = []
     }
 
@@ -31,6 +32,7 @@ import Testing
         let values: [String]
         let drawsItsOwn: Bool
         let lit: Bool
+        let grown: Bool
         let pick: (String) -> Void
         var body: some View {
             let selection = Binding(get: { value }, set: pick), options = values.map { OuroRingOption($0, value: $0) }
@@ -41,7 +43,8 @@ import Testing
                     case "Extra small": .init(.sRGB, red: 0, green: 0.8, blue: 0)
                     default: .init(.sRGB, red: 0, green: 0, blue: 1)
                     }
-                    Circle().fill(colour).opacity(lit ? 1 : 0.2).frame(width: isTop ? 50 : 30, height: isTop ? 50 : 30)
+                    let small: CGFloat = isTop ? 50 : 30, wide: CGFloat = grown ? small + 30 : small
+                    Circle().fill(colour).opacity(lit ? 1 : 0.2).frame(width: wide, height: wide)
                 }
             } else {
                 OuroRing("Size", selection: selection, options: options)
@@ -76,7 +79,7 @@ import Testing
         }
 
         private var ring: some View {
-            Field(value: app.value, values: app.values, drawsItsOwn: app.drawsItsOwn, lit: app.lit) { value in
+            Field(value: app.value, values: app.values, drawsItsOwn: app.drawsItsOwn, lit: app.lit, grown: app.grown) { value in
                 app.asked.append(value)
                 if app.takes { app.value = value }
             }
@@ -273,6 +276,30 @@ import Testing
             seen.append(try stage.colour(160, 175)[3])
         }
         #expect(seen.contains { (80...220).contains($0) }, "it jumped: \(seen)")
+    }
+
+    /// Red is only on the top mark, whose centre is on the middle of the window.
+    @Test func anAppsOwnMarkGrowsFromItsMiddle() async throws {
+        let stage = try await Stage { $0.drawsItsOwn = true }
+        defer { stage.window.close() }
+        func edges() throws -> (left: Int, right: Int) {
+            let view = try #require(stage.window.contentView), bytes = try stage.pixels(stage.window)
+            let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            let each = image.bitsPerPixel / 8, scale = image.pixelsHigh / Int(view.bounds.height)
+            let row = (Int(view.bounds.height) - 175) * scale * image.bytesPerRow
+            let red = (0..<image.pixelsWide).filter { bytes[row + $0 * each] > 150 && bytes[row + $0 * each + 2] < 100 }
+            return (try #require(red.first) / scale, try #require(red.last) / scale)
+        }
+        let still = try edges()
+        withAnimation(.linear(duration: 0.6)) { stage.app.grown = true }
+        var between = 0
+        for _ in 0..<30 {
+            try await stage.wait(0.02)
+            let now = try edges(), wide = now.right - now.left
+            if wide > still.right - still.left + 5, wide < still.right - still.left + 20 { between += 1 }
+            #expect(abs(now.left + now.right - 319) <= 3, "it is drawn from \(now.left) to \(now.right)")
+        }
+        #expect(between > 0, "nothing was seen on its way, so this proves nothing")
     }
 
     @Test(.enabled(if: RingWindowTests.takesClicks)) func theRingGoesWhereTheAppSetsItAndBackWhenRefused() async throws {

@@ -644,6 +644,8 @@ From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search
 quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
 and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
 The gallery's Duo job runs it through real folds.
+The fixture's page can also lose the first text typed, or quit on it: the report blames iOS only when `appHasKeys` says iOS had
+the keys (`testAFirstTextThatNeverShowsSaysWhoHadTheKeys`).
 
 ## The content is the canvas
 

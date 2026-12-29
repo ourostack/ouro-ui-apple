@@ -1001,6 +1001,7 @@ final class FeelCatchesTests: XCTestCase {
     /// another build still fails the test above.
     func testAnAppThatQuitsAsYouTypeIsCaught() {
         let reported = expectation(description: "XCTest reported the crash")
+        reported.expectedFulfillmentCount = 2
         reported.assertForOverFulfill = false
         let crash = XCTExpectedFailure.Options()
         crash.isStrict = false
@@ -1011,13 +1012,27 @@ final class FeelCatchesTests: XCTestCase {
         }
         XCTExpectFailure("the app quits on purpose", options: crash)
         typingLoses("app", "made the app quit")
+        // An app that quits on the first text it's given has no keys either, and that is never put down to iOS (#797).
+        typingLoses("appAsTyped", "made the app quit", appHasKeys: { false })
         // No report at all is fine: the check has already said that the app quit.
         _ = XCTWaiter().wait(for: [reported], timeout: 60)
     }
 
-    private func typingLoses(_ loses: String, _ said: String) {
+    /// A first text that never shows is put down to iOS only when iOS had the keys (#797). On a Duo that earns another go.
+    func testAFirstTextThatNeverShowsSaysWhoHadTheKeys() {
+        for appHasKeys in [false, true] {
+            both("typing", ["-loses", "first"], builds: [true]) { app, feel in
+                let result = feel.typingSurvives(in: "typing.field", appHasKeys: { appHasKeys })
+                XCTAssertTrue(result.summary.contains("never showed what was typed"), result.text)
+                XCTAssertEqual(result.text.contains("iOS kept the keys"), !appHasKeys, result.text)
+                return (result, nil)
+            }
+        }
+    }
+
+    private func typingLoses(_ loses: String, _ said: String, appHasKeys: (() -> Bool?)? = nil) {
         both("typing", ["-loses", loses], builds: [true]) { app, feel in
-            let result = feel.typingSurvives(in: "typing.field")
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: appHasKeys)
             XCTAssertTrue(result.detections.contains { $0.what.contains(said) }, "\(loses):\n\(result.text)")
             return (result, nil)
         }

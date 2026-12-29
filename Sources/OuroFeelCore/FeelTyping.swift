@@ -124,12 +124,13 @@ public enum FeelTyping {
         }
         if read.inAnotherField { return findings + [found("moved the caret to another field")] }
         guard holder.words == read.before else { return kept ? findings + [found("moved the caret to another field")] : findings }
-        guard let caret = read.caret, let typed = read.typed else { return findings }
+        // A caret whose place isn't known can still be judged by whether it takes typing.
+        guard let typed = read.typed, read.caret != nil || read.after != nil else { return findings }
         guard let after = read.after else { return findings + [missing("lost the caret as typing went on")] }
         if after == read.before {
             findings.append(missing("left a caret that takes no typing"))
         } else if let now = Self.caret(before: read.before, after: after, typed: typed) {
-            if now != caret { findings.append(found("moved the caret from \(caret) characters in to \(now), of \(read.before.count)")) }
+            if let caret = read.caret, now != caret { findings.append(found("moved the caret from \(caret) characters in to \(now), of \(read.before.count)")) }
         } else {
             findings.append(found("changed the words as typing went on: \(read.before.count) characters before, \(after.count) after one more"))
         }

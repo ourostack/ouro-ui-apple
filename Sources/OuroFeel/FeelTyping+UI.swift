@@ -85,11 +85,12 @@ extension OuroFeel {
                     } else if caretField(field)?.words != start.words {
                         undeleted = !erase(field, to: start.words) || undeleted
                     } else if let last = reads.last {
-                        reads.append(FeelTypingRead(change: last.change, before: start.words, caret: start.words.count,
+                        // Where the tap put the caret in words isn't known, so the next change isn't judged by its place.
+                        caret = start.words.isEmpty ? 0 : nil
+                        reads.append(FeelTypingRead(change: last.change, before: start.words, caret: caret,
                                                     fields: [FeelTypingField(words: start.words, hasCaret: true)],
                                                     typed: FeelTyping.character(notIn: start.words), after: start.words, keys: keys()))
                         if typed, i == 0 { break rounds }
-                        caret = start.words.count
                     }
                 }
                 if typed, i == 0 {

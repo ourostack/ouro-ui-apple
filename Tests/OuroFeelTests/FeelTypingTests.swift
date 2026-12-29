@@ -37,6 +37,13 @@ struct FeelTypingTests {
         }
     }
 
+    @Test func aCaretWhosePlaceIsUnknownIsJudgedOnlyByWhetherItTakesTyping() {
+        #expect(read(caret: nil, after: "324168").passed)
+        #expect(read(caret: nil, after: "24168", keys: .app).detections.count == 1)
+        let kept = read(caret: nil, after: "24168", keys: .iOS)
+        #expect(!kept.passed && kept.detections.isEmpty, "\(kept.text)")
+    }
+
     @Test func wordsAndCaretLostTogetherAreBothSaid() {
         #expect(read(fields: [FeelTypingField(words: "", hasCaret: false)]).detections.count == 2)
     }

@@ -259,15 +259,10 @@
     }
   },
   "assets": {
-    "Packages/OuroAppDecision/Tests/OuroAppDecisionTests/Resources/app-host.cases.json": {
+    "Tests/OuroAppTests/Resources/app-host.cases.json": {
       "coreTag": "v1.17.25",
       "asset": "app-host.cases.json",
       "sha256": "cffbbfd057e7b88e3195a24da7fa06176ec5a27571461564078a26dc7dc6b5f0"
-    },
-    "Packages/OuroAppDecision/Tests/OuroAppDecisionTests/Resources/ouro-app-host.mts": {
-      "coreTag": "v1.17.25",
-      "asset": "ouro-app-host.mts",
-      "sha256": "ecf8d12e48c0da7693680664e53acaf993cf6773230103d0dbcad13076e99f45"
     },
     "Sources/OuroA2UI/Resources/ouro-fluid.js": {
       "coreTag": "v1.17.25",

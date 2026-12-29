@@ -1,0 +1,11 @@
+/// Why the app's own screen can't show. The app gives a page for each; ``storeInUse`` is the only one with a way to carry on.
+public enum OuroAppFallback: String, Sendable, CaseIterable {
+    /// Another copy of the app has the store. Offer to carry on here.
+    case storeInUse = "store-in-use"
+    /// The shared code and the host don't speak the same version: the app needs an update.
+    case version
+    /// The shared code stopped. Opening the app again tries again.
+    case brainStopped = "brain-stopped"
+    /// The shared code has stopped soon after its start, twice in a row.
+    case badStarts = "bad-starts"
+}

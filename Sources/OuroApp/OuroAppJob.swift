@@ -1,0 +1,149 @@
+import Foundation
+
+/// Work an app's shared code asks the host to do. Each is answered once, with an ``OuroAppAnswer``. Core's `Job`.
+public struct OuroAppJob: Sendable, Equatable {
+    /// Never used twice while the brain lives.
+    public var id: String
+    public var work: Work
+    /// It still runs to its end when the app closes. A save does without asking.
+    public var finish: Bool
+
+    public init(id: String, _ work: Work, finish: Bool = false) {
+        self.id = id
+        self.work = work
+        self.finish = finish
+    }
+
+    public enum Work: Sendable, Equatable {
+        case request(OuroAppRequest)
+        /// A path inside the store's files, such as `lists/today.json`.
+        case fileRead(path: String)
+        /// Replaces the whole file, or leaves the old one.
+        case fileWrite(path: String, Data)
+        case fileDelete(path: String)
+        case settingRead(key: String)
+        case settingWrite(key: String, OuroAppValue)
+        /// A secret in the Keychain.
+        case keyRead(key: String)
+        case keyWrite(key: String, Data)
+        case random(count: Int)
+        /// One of the actions the app gave ``OuroAppJobs``.
+        case action(name: String, OuroAppValue)
+        /// The app's own kind of job, named `App.` and then a word, which the app gave ``OuroAppJobs``.
+        case app(kind: String, OuroAppValue)
+    }
+}
+
+/// An HTTP request. The host sends it once.
+public struct OuroAppRequest: Sendable, Equatable {
+    public var url: String
+    public var method: String
+    public var headers: [String: String]
+    public var body: Data?
+    /// An id for a request that may be sent again, so the server drops the repeat. It goes in the `Idempotency-Key` header.
+    public var idempotencyKey: String?
+    /// Whether it may be sent again. One that may has an ``idempotencyKey``.
+    public var retryable: Bool
+
+    /// A request to send once only.
+    public init(_ method: String = "GET", _ url: String, headers: [String: String] = [:], body: Data? = nil) {
+        self.url = url
+        self.method = method
+        self.headers = headers
+        self.body = body
+        retryable = false
+    }
+
+    /// A request that may be sent again, which the server knows by its key.
+    public init(_ method: String = "GET", _ url: String, headers: [String: String] = [:], body: Data? = nil, retryableAs idempotencyKey: String) {
+        self.init(method, url, headers: headers, body: body)
+        self.idempotencyKey = idempotencyKey
+        retryable = true
+    }
+}
+
+// MARK: What each kind may do
+
+extension OuroAppJob.Work {
+    var kind: String {
+        switch self {
+        case .request: "request"
+        case .fileRead: "file-read"
+        case .fileWrite: "file-write"
+        case .fileDelete: "file-delete"
+        case .settingRead: "setting-read"
+        case .settingWrite: "setting-write"
+        case .keyRead: "key-read"
+        case .keyWrite: "key-write"
+        case .random: "random"
+        case .action: "action"
+        case .app(let kind, _): kind
+        }
+    }
+
+    /// The kinds core names, in its order.
+    static let kinds = ["request", "file-read", "file-write", "file-delete", "setting-read", "setting-write", "key-read", "key-write", "random", "action"]
+
+    /// Whether it changes the store. The host keeps the lock while one runs. Core's `STORE_JOBS`.
+    var isSave: Bool {
+        switch self {
+        case .fileWrite, .fileDelete, .settingWrite, .keyWrite: true
+        default: false
+        }
+    }
+
+    /// The failures core lists for this kind. Core's `JOB_ERRORS_BY_KIND`.
+    var failures: Set<OuroAppFailure> {
+        switch self {
+        case .request: [.damaged, .offline, .refused, .timedOut, .cancelled, .unsupported]
+        case .fileDelete: [.missing, .locked, .refused, .timedOut, .cancelled, .unsupported]
+        case .fileRead, .fileWrite, .settingRead, .settingWrite, .keyRead, .keyWrite:
+            [.missing, .damaged, .locked, .refused, .timedOut, .cancelled, .unsupported]
+        case .random: [.refused, .timedOut, .cancelled, .unsupported]
+        case .action, .app: Set(OuroAppFailure.allCases)
+        }
+    }
+
+    /// Why this can't be asked for, or nil when it can.
+    var problem: String? {
+        func text(_ value: String, _ name: String) -> String? { value.isBlank ? "\(name): expected a non-empty string" : nil }
+        switch self {
+        case .request(let request):
+            if request.retryable, request.idempotencyKey == nil { return "idempotencyKey: required for a retryable request" }
+            return text(request.url, "url") ?? text(request.method, "method") ?? request.idempotencyKey.flatMap { text($0, "idempotencyKey") }
+                ?? request.headers.keys.lazy.compactMap { text($0, "headers key") }.first
+        case .fileRead(let path), .fileWrite(let path, _), .fileDelete(let path): return text(path, "path")
+        case .settingRead(let key), .keyRead(let key), .keyWrite(let key, _): return text(key, "key")
+        case .settingWrite(let key, let value): return text(key, "key") ?? value.problem
+        case .random(let count): return count > 0 ? nil : "count: expected a positive whole number"
+        case .action(let name, let input): return text(name, "name") ?? input.problem
+        case .app(let kind, let input):
+            if Self.kinds.contains(kind) { return "kind: \(kind) has its own case" }
+            return text(kind, "kind") ?? input.problem
+        }
+    }
+
+    /// Why this kind of job can't have ended this way, or nil when it can.
+    func problem(with answer: OuroAppAnswer) -> String? {
+        switch answer {
+        case .failed(let failure):
+            return failures.contains(failure) ? nil : "\(failure.rawValue) isn't a failure for \(kind)"
+        case .ok(let value):
+            if let problem = value.problem { return problem }
+            let fits: Bool = switch self {
+            case .request: value.object.map(Self.isResponse) ?? false
+            case .fileRead, .keyRead: value.bytes != nil
+            case .fileWrite, .fileDelete, .settingWrite, .keyWrite: value == .null
+            case .random(let count): value.bytes?.count == count
+            case .settingRead, .action, .app: true
+            }
+            return fits ? nil : "\(kind) can't give that back"
+        }
+    }
+
+    private static func isResponse(_ response: [String: OuroAppValue]) -> Bool {
+        guard response.count == 3, response["body"]?.bytes != nil, let status = response["status"]?.integer, (100...599).contains(status),
+              let headers = response["headers"]?.object else { return false }
+        return headers.allSatisfy { !$0.key.isBlank && $0.value.string != nil }
+    }
+}

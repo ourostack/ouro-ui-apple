@@ -60,6 +60,36 @@ import Testing
         #expect(p.bottom == CGRect(x: 16, y: 1376 - 13 - 44, width: 1000, height: 44))
     }
 
+    @Test("a landscape iPad's far half keeps its top bar below the window's status bar")
+    func farHalfKeepsClearOfStatusBar() {
+        let half = CGSize(width: 688, height: 1032)
+        // The scene's 1376-point-wide bar, converted to each half's coordinates.
+        for statusBar in [CGRect(x: 0, y: 0, width: 1376, height: 32),
+                          CGRect(x: -688, y: 0, width: 1376, height: 32)] {
+            let regions = OuroImmersiveStatusBar.regions([], safeArea: EdgeInsets(), statusBar: statusBar)
+            let p = Placement.resolve(size: half, safeArea: EdgeInsets(), occlusions: regions, topHeight: 44, bottomHeight: 44)
+            #expect(p.top.minY >= statusBar.maxY)
+            #expect(p.top.minX == 16 && p.top.maxX == half.width - 16)
+        }
+    }
+
+    @Test("a top safe area is not enlarged by the status-bar fallback")
+    func statusBarDoesNotEnlargeSafeArea() {
+        let safe = EdgeInsets(top: 32, leading: 0, bottom: 0, trailing: 0)
+        let statusBar = CGRect(x: -688, y: 0, width: 1376, height: 32)
+        let regions = OuroImmersiveStatusBar.regions([], safeArea: safe, statusBar: statusBar)
+        let p = Placement.resolve(size: CGSize(width: 688, height: 1032), safeArea: safe, occlusions: regions,
+                                  topHeight: 44, bottomHeight: 44)
+        #expect(regions.isEmpty)
+        #expect(p.top.minY == safe.top)
+    }
+
+    @Test("without a scene status bar the system's reports are unchanged")
+    func missingStatusBarLeavesReportsAlone() {
+        let camera = CGRect(x: 382, y: 0, width: 84, height: 82)
+        #expect(OuroImmersiveStatusBar.regions([camera], safeArea: EdgeInsets(), statusBar: nil) == [camera])
+    }
+
     @Test("the bottom bar rests on the home indicator, in the band it takes, never above the safe area's whole foot")
     func bottomBarOnTheHomeIndicator() {
         let phone = Placement.resolve(size: CGSize(width: 466, height: 678), safeArea: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 0),

@@ -36,6 +36,27 @@ struct ImmersiveControlsPage: View {
                             .labelStyle(.iconOnly)
                             .accessibilityIdentifier("immersive.glass.share")
                     }
+
+                    struct ImmersiveControlsHalves: View {
+                        var body: some View {
+                            HStack(spacing: 0) {
+                                half("left")
+                                half("right")
+                            }
+                            .ignoresSafeArea()
+                        }
+
+                        private func half(_ side: String) -> some View {
+                            Color.gray
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .ouroImmersiveControls(isPresented: true) {
+                                    Button(side) {}
+                                        .accessibilityIdentifier("immersive.half.\(side)")
+                                } bottom: {
+                                    EmptyView()
+                                }
+                        }
+                    }
                 } bottom: {
                     HStack {
                         Spacer(minLength: 0)

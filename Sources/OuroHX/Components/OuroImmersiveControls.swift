@@ -106,20 +106,32 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
     let bottom: Bottom
     @State private var topHeight: CGFloat = 44
     @State private var bottomHeight: CGFloat = 44
+    @State private var statusBar: CGRect?
+    @State private var statusBarReady = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         // An overlay never changes the content's layout: it is sized to the content and drawn over it.
         content.overlay {
             GeometryReader { proxy in
+                let insets = safeArea ?? proxy.safeAreaInsets
                 let placement = OuroImmersiveControlsPlacement.resolve(
-                    size: proxy.size, safeArea: safeArea ?? proxy.safeAreaInsets, occlusions: occlusions ?? proxy.ouroOcclusions ?? [],
+                    size: proxy.size, safeArea: insets,
+                    occlusions: OuroImmersiveStatusBar.regions(occlusions ?? proxy.ouroOcclusions ?? [], safeArea: insets, statusBar: statusBar),
                     topHeight: topHeight, bottomHeight: bottomHeight)
                 ZStack(alignment: .topLeading) {
                     if isPresented {
+                        #if os(iOS)
+                        if insets.top > 0 || statusBarReady {
+                            bar(top, width: placement.top.width, height: $topHeight)
+                                .offset(x: placement.top.minX, y: placement.top.minY)
+                                .transition(OuroImmersiveControlsMetrics.appearance(.top, reduceMotion: reduceMotion).transition)
+                        }
+                        #else
                         bar(top, width: placement.top.width, height: $topHeight)
                             .offset(x: placement.top.minX, y: placement.top.minY)
                             .transition(OuroImmersiveControlsMetrics.appearance(.top, reduceMotion: reduceMotion).transition)
+                        #endif
                         // Placed by its foot, not by its top and its height: until it is first measured `bottomHeight`
                         // is a guess, and a taller bar placed by it stood low and then stepped up (gatefold#614).
                         bar(bottom, width: placement.bottom.width, height: $bottomHeight)
@@ -129,6 +141,9 @@ private struct OuroImmersiveControlsModifier<Top: View, Bottom: View>: ViewModif
                     }
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+                #if os(iOS)
+                .background(OuroImmersiveStatusBarReader(frame: $statusBar, isReady: $statusBarReady))
+                #endif
                 .animation(OuroImmersiveControlsMetrics.appearance(.top, reduceMotion: reduceMotion).step(reduceMotion: reduceMotion).animation,
                            value: isPresented)
             }
@@ -189,7 +204,8 @@ extension View {
     /// - Parameters:
     ///   - safeArea: The screen's safe area around this view; nil reads this view's own. Pass it when a view above
     ///     this one ignores the safe area, as an edge-to-edge page does: below that, a view reads no insets at all.
-    ///   - occlusions: What covers the screen, in this view's points; nil reads the system's report.
+    ///   - occlusions: What covers the screen, in this view's points; nil reads the system's report. On a landscape
+    ///     iPad, the window's status bar is also used when this view has no top safe area.
     public func ouroImmersiveControls<Top: View, Bottom: View>(
         isPresented: Bool, safeArea: EdgeInsets? = nil, occlusions: [CGRect]? = nil, @ViewBuilder top: () -> Top,
         @ViewBuilder bottom: () -> Bottom

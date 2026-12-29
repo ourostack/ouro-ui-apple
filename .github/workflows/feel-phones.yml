@@ -73,6 +73,14 @@ jobs:
           ref: ${{ inputs.tooling-ref }}
           path: tooling
           persist-credentials: false
+      # Only in this repository's own CI. Main's next run waits for this one's last job (#779).
+      - &halt
+        name: Stop here if this main run has already failed
+        if: github.repository == 'ourostack/ouro-ui-apple' && github.event_name == 'push'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: if [ -f tooling/scripts/ci-stop-failed-run.py ]; then python3 -I tooling/scripts/ci-stop-failed-run.py; fi
       - &xcode
         name: The newest Xcode on this runner
         run: sh tooling/scripts/select-xcode.sh 26.0
@@ -178,6 +186,7 @@ jobs:
     # was wrong with the app (2026-12-23, poopalz run 51251322036).
     steps: &phone-steps
       - *tooling
+      - *halt
       - *xcode
       - *app
       - *pushes

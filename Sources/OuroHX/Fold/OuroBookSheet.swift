@@ -381,10 +381,11 @@ private struct OuroEvenSides: ViewModifier {
             .background {
                 GeometryReader { sheet in
                     let insets = sheet.safeAreaInsets
+                    let iPad = UIDevice.current.userInterfaceIdiom == .pad
                     Color.clear
                         .onGeometryChange(for: OuroSheetMetrics.Sides.self) {
                             OuroSheetMetrics.Sides(insets, height: $0.size.height, bottom: $0.frame(in: .global).maxY,
-                                                    occlusions: $0.ouroOcclusions)
+                                                    occlusions: $0.ouroOcclusions(iPad: iPad))
                         } action: { sides = $0; judge() }
                         .ignoresSafeArea()
                 }

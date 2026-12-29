@@ -49,13 +49,14 @@ private struct IdeasBoardList: View {
     let ideas: Ideas
 
     var body: some View {
-        let sections = ideas.sections.showing(ideas.draft)
+        let sections = ideas.sections
         if ideas.isOpen {
             IdeasWriter(ideas: ideas)
         } else {
             Text("We're behind, so this is shut for now.")
         }
-        if ideas.needsLoad {
+        // A Send that didn't go says so by itself. Sending again loads the page too.
+        if ideas.needsLoad, ideas.failure != .send, !ideas.isSending {
             if ideas.didNotLoad, !ideas.isLoading {
                 VStack(alignment: .leading, spacing: 8) {
                     IdeasProblem(text: IdeasText.didNotLoad)
@@ -81,6 +82,11 @@ private struct IdeasBoardList: View {
         // Everything above has been on screen once somebody opens the page.
         Color.clear.frame(height: 0).accessibilityHidden(true)
             .task(id: ideas.unseen) { await ideas.sawBoard() }
+            .task(id: ideas.draft) {
+                // Once the person pauses, so it isn't asked for every letter.
+                guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
+                await ideas.find()
+            }
     }
 
     /// "Tell me on my phone" is one switch for the whole app, so it's under the newest idea that's waiting and no other.
@@ -122,6 +128,7 @@ private struct IdeasMineRow: View {
             IdeasPinned(ideas: ideas, words: mine.words, drawing: ideas.drawing(mine.drawing), sticks: ideas.justSent == mine.id) {
                 ideas.stuck(mine.id)
             }
+            .padding(.bottom, IdeasPaper.clearance - 8)
             if let line = ideas.line(mine.line, mine.drawing) { Text(line).font(.subheadline).ideasQuiet() }
             if let says = IdeasText.back(mine, sent: ideas.sentHere.contains(mine.id) && ideas.isOpen ? ideas.words.sent : nil) { Text(says).fixedSize(horizontal: false, vertical: true) }
             if mine.state == .asked {
@@ -151,7 +158,7 @@ private struct IdeasFlow<Content: View>: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 4) { content }
+            HStack(spacing: 20) { content }
             VStack(alignment: .leading, spacing: 4) { content }
         }
     }
@@ -183,6 +190,7 @@ private struct IdeasOtherRow: View {
                     .frame(maxHeight: 110)
                     .padding(10)
                     .ideasPaper()
+                    .padding(.bottom, IdeasPaper.clearance - 8)
             }
             if let says = IdeasText.status(other) { Text(says).font(.subheadline).ideasQuiet().fixedSize(horizontal: false, vertical: true) }
             if isOpen {
@@ -213,7 +221,7 @@ private struct IdeasOtherRow: View {
             Button { isOpen.toggle() } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     text
-                    Image(systemName: "ellipsis").ideasQuiet().accessibilityHidden(true)
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).ideasQuiet().accessibilityHidden(true)
                 }
                 .contentShape(.rect)
             }

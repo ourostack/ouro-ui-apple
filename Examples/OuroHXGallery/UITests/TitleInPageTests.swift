@@ -38,6 +38,19 @@ final class TitleInPageTests: XCTestCase {
         XCTAssertTrue(heading(app).isHittable, "back at the top, the heading isn't on screen")
     }
 
+    /// A heading that scrolled away while this was off reports no change when it comes on, and the bar must still have
+    /// the title.
+    func testItTurnsOnOverAHeadingThatScrolledAwayWhileItWasOff() {
+        let app = launch(["-keepsHeading", "1"])
+        app.buttons["Title in bar"].tap()
+        expect(barTitle(app), exists: true, "turned off, the bar has no title")
+        app.swipeUp()
+        app.buttons["Title in page"].tap()
+        XCTAssertTrue(app.buttons["Title in bar"].waitForExistence(timeout: 10), app.debugDescription)
+        // Long enough for the bar to drop a title it shouldn't.
+        XCTAssertFalse(barTitle(app).waitForNonExistence(timeout: 3), "turned on over a scrolled page, no title shows")
+    }
+
     /// A sheet's own header is not the page's title, though the sheet inherits the page's environment.
     func testASheetsHeaderLeavesTheTitleAlone() {
         let app = launch()

@@ -2,7 +2,7 @@
 """Is the app getting to be too much for somebody new? A report for whoever is building it. It blocks nothing.
 
     python3 -I scripts/feel-too-much.py now/ [before/] [--read] [--source <the app's folder>] [--grew <file>]
-        [--small <folder> [--small-before <folder>]] > report.md
+        [--small <folder> [--small-before <folder>]...] > report.md
     python3 -I scripts/feel-too-much.py --selftest
 
 `now/` and `before/` are what `xcrun xcresulttool export attachments --path <run>.xcresult --output-path <folder>` saved
@@ -195,11 +195,13 @@ def even(tops):
 
 
 def fit(trees):
-    """Whether a page fits its screen: how much of it is past the end, whether it is a list or only has rows like one, and
+    """Whether a page fits its screen: how much of it is past the end, whether it is a list or how many rows it has like one, and
     what is on it."""
-    kept, read, listed, rowed, edges, whole = {}, {}, False, False, [], (0, 0, 1, 1)
+    kept, read, listed, rowed, edges, whole = {}, {}, False, set(), [], (0, 0, 1, 1)
+    likes, looks = defaultdict(set), []
     for tree in trees:
         nodes, whole = parse(tree)
+        looks.append(nodes)  # kept, so that id() below names one box only
         wide, high = whole[2:]
         rows, lines, here = defaultdict(dict), defaultdict(set), {}
         for n in nodes:
@@ -214,8 +216,10 @@ def fit(trees):
             if n["kind"] == "StaticText" and not PRESS & n["up"]:
                 read[plain(n["name"])] = len(n["name"].split())
                 lines[round(x), round(h)].add(y)
+                likes[round(x), round(h)].add(n["name"])
             if n["kind"] in PRESS | {"Cell", "Other"} and w * 4 >= wide and h >= 30:
                 rows[n["kind"], round(x), round(w)][round(y)] = n["name"]
+                likes[n["kind"], round(x), round(w)].add(n["name"])
             if any(o["name"] or o["kind"] in PRESS for o in within) or n["kind"] == "Image":
                 continue
             if 0 <= x and x + w <= wide and w < wide:
@@ -226,12 +230,12 @@ def fit(trees):
             if here.setdefault(key, n["name"]) != n["name"]:
                 key += (n["name"],)  # "Room 1" and "Room 2" are two things
             kept.setdefault(key, {"name": n["name"], "kind": n["kind"], "id": n["id"], "frame": n["frame"], "groups": groups})
-        rowed = rowed or any(len(set(names.values())) > 3 for names in rows.values()) or any(map(even, lines.values()))
+        rowed |= {k for k, names in rows.items() if len(set(names.values())) > 3} | {k for k, tops in lines.items() if even(tops)}
     # iOS keeps a strip of a shut Duo's screen for the clock and the tabs, so how wide the page is shows in where its things end.
     page = min(edges) + max(edges) if edges else whole[2]
     for t in kept.values():
         t["share"] = t["frame"][2] / page
-    return {"past": count(trees)["down"], "high": whole[3], "things": kept, "listed": listed, "rows": rowed or sum(read.values()) > 150}
+    return {"past": count(trees)["down"], "high": whole[3], "things": kept, "listed": listed, "rows": max([len(likes[k]) for k in rowed] + [sum(read.values()) if sum(read.values()) > 150 else 0])}
 
 
 JUST_NOW = re.compile(r"\b(?:just now|(?:[1-5]|a|one) min(?:ute)?s? ago)\b", re.I)
@@ -332,12 +336,14 @@ def main_screen(small, before, big=None):
         # More than half a screen too long may be how it was built, as Spoonjoy's Kitchen is, unless something shows it was
         # meant to fit: it does on a bigger phone, it did when the app opened, or it nearly did in the last build.
         meant = other and other["past"] < 8 or page == AFTER and small[opening]["past"] < 8 or was and was["past"] * 2 <= was["high"]
-        # Rows could be a list or a menu, and nothing on the page says which. A page that fitted before it had them grew.
-        fitted = any(one and one["past"] < 8 and not one["rows"] for one in (was, page == AFTER and small[opening]))
+        # Rows could be a list or a menu, and nothing on the page says which. A page that fitted without them, or with as
+        # many, grew some other way than a list does.
+        fitted = any(one and one["past"] < 8 and (not one["rows"] or one["rows"] >= now["rows"]) for one in (was, page == AFTER and small[opening]))
         if now["listed"] or now["rows"] and not fitted:
-            said.append(f"- {name} {'is a list' if now['listed'] else 'looks like a list'}{'' if page == opening else ' after its main job'}, so it wasn't judged.")
-            if not now["listed"]:
-                said.append(holds)
+            if now["listed"]:
+                said.append(f"- {name} is a list{'' if page == opening else ' after its main job'}, so it wasn't judged.")
+            else:
+                said += [f"- {name} doesn't fit {phone} {when(page)}: {cut_off(now['past'], now['high'])[0].lower()}{cut_off(now['past'], now['high'])[1:]} cut off. It looks like a list, which is meant to scroll, so this isn't counted as news.", holds]
             if page == opening and (now["listed"] or small.get(AFTER, now)["rows"]):
                 return said, []
             continue
@@ -779,7 +785,7 @@ def selftest():
     # Its own words: the card says "just now" where the question gives the time.
     asks = lambda by=0.0: [at("Button", 400.0 - by, 30.0, "How was the 08:54 one?", "wheel.howWasIt", 120.0, 200.0), at("Button", 500.0 - by, 340.0, "You, dropped a splash · just now", "cover.newest", 20.0, 250.0)]
     begun, done = fit([look(*wheel(300.0))]), fit([look(*wheel(244.0), *asks()), look(*wheel(244.0, 140.0), *asks(140.0))])
-    assert (begun["past"], begun["rows"], done["past"], done["rows"]) == (0, False, 140, False), (begun, done)
+    assert (begun["past"], begun["rows"], done["past"], done["rows"]) == (0, 0, 140, 0), (begun, done)
     duo = {"Main job 1: The wheel": begun, "Main job 2: Sent": begun, AFTER: done}
     said, new = main_screen(duo, {}, {"Main job 1: The wheel": begun})
     assert new == ["- **`The wheel` doesn't fit a shut iPhone Duo after its main job.** About a fifth of a screen is cut off.",
@@ -795,9 +801,12 @@ def selftest():
     assert "wasn't saved on a shut iPhone Duo" in main_screen({"Settings": done}, {}, duo)[0][0], "the next screen isn't judged in its place"
     listed = [look(*(at("Button", 100.0 + 90 * n - by, 80.0, f"Recipe {'abcdefghij'[n]}") for n in range(10))) for by in (0, 250.0)]
     said, new = main_screen({"Feed": fit(listed)}, {})
-    assert not new and said[0] == "- `Feed` looks like a list, so it wasn't judged." and "`Recipe a`" in said[1], said
+    assert not new and "It looks like a list" in said[0] and "`Recipe a`" in said[1], said
     assert "**`Feed` doesn't fit" in str(main_screen({"Feed": fit(listed)}, {"Feed": begun})[1]), "rows on a page that fitted without them are no list"
     assert "after its main job" in str(main_screen({"Main job 1: The wheel": begun, "Main job 2: Sent": begun, AFTER: fit(listed)}, {})[1]), "nor when the main job put them there"
+    home = lambda n, *card: fit([look(*(at("Button", 100.0 + 60 * i - by, 50.0, f"Room {'abcdefgh'[i]}") for i in range(n)), *(at("Other", 700.0 - by, 200.0, c, w=200.0) for c in card)) for by in ((0, 100.0) if card or n > 5 else (0,))])
+    assert "**`Home` doesn't fit" in str(main_screen({"Main job 1: Home": home(4), "Main job 2: Sent": begun, AFTER: home(4, "You sent it")}, {})[1]), "the same rows, and a card"
+    assert not main_screen({"Main job 1: Home": home(4), "Main job 2: Sent": begun, AFTER: home(8)}, {})[1], "a list got longer"
     table = fit([look(at("Table", 100.0, 700.0, "", x=0.0, w=400.0), *(at("StaticText", 100.0 + 90 * n - by, 80.0, f"Pal {'abcdefghij'[n]}", depth=10) for n in range(10))) for by in (0, 250.0)])
     assert main_screen({"Pals": table}, {"Pals": begun}) == (["- `Pals` is a list, so it wasn't judged."], [])
     lines = lambda *tops: fit([look(*(at("StaticText", top - by, 20.0, f"Line {'abcdefgh'[n]}") for n, top in enumerate(tops))) for by in (0, 60.0)])
@@ -815,7 +824,7 @@ def selftest():
     assert "wasn't checked after its main job" in main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][0] + main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][1]
     steps = {"Main job 1: The wheel": begun, "Main job 2: Sent": begun}
     assert "wasn't checked after its main job" in "".join(main_screen({"Main job 1: The wheel": begun}, {}, steps)[0]), "the Duo's run stopped at step 1"
-    assert "doesn't fit" in str(main_screen(steps | {"Main job 1: The wheel": begun | {"rows": True, "past": 100}, AFTER: done}, {})[1]), "a list at first, too much after"
+    assert "doesn't fit" in str(main_screen(steps | {"Main job 1: The wheel": begun | {"rows": 9, "past": 100}, AFTER: done}, {})[1]), "a list at first, too much after"
     assert main_screen({"First run 1: Hello": done}, {}) == ([], []) and AFTER not in grew({AFTER: c, "Me": c}, {"Me": c})
     pair = lambda a, b, depth=8, w=300.0: same_thing(fit([look(*(["        Other, 0x2, {{20.0, 90.0}, {300.0, 100.0}}"] if depth > 8 else []), at("StaticText", 100.0, 30.0, a, depth=depth), at("StaticText", 140.0, 30.0, b, w=w, depth=depth))])["things"])
     assert pair("Your pals are here now", "So your pals are here", w=200.0) == [("the same thing", "Your pals are here now", "So your pals are here")]
@@ -874,8 +883,11 @@ def main(words):
         return
     if words == ["--selftest"]:
         return selftest()
-    named = {}
-    for option in ("--source", "--grew", "--small", "--small-before"):
+    named, small_before = {}, []
+    while "--small-before" in words[:-1]:
+        at = words.index("--small-before")
+        small_before, words = [*small_before, words[at + 1]], words[:at] + words[at + 2:]
+    for option in ("--source", "--grew", "--small"):
         if option in words[:-1]:
             at = words.index(option)
             named[option], words = words[at + 1], words[:at] + words[at + 2:]
@@ -902,7 +914,9 @@ def main(words):
     def fits(folder_pages):
         return {page: fit([t.read_text(errors="replace") for t in trees]) for page, (trees, _) in folder_pages.items() if trees and (page == AFTER or not page.lower().startswith("first run"))}
     if "--small" in named:
-        screen = main_screen(fits(load(named["--small"])), fits(load(named["--small-before"])) if "--small-before" in named else {}, fits(pages[0]))
+        # Newest first: each page is compared with the last run that saved it, as a run that failed may lack some.
+        earlier = {page: one for folder in reversed(small_before) for page, one in load(folder).items()}
+        screen = main_screen(fits(load(named["--small"])), fits(earlier), fits(pages[0]))
     else:
         screen = main_screen(fits(pages[0]), fits(pages[1]) if len(pages) > 1 else {})
     if "--grew" in named:

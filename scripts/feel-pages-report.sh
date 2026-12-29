@@ -24,17 +24,16 @@ earlier() {
   earlier="$(printf '%s' "$listed" | jq -r --arg branch "$BRANCH" --arg main "$MAIN" --argjson run "$RUN_ID" \
     '[.artifacts[] | select(.expired | not) | select(.workflow_run.id < $run and .workflow_run.head_repository_id == .workflow_run.repository_id) | select(.workflow_run.head_branch == $branch or .workflow_run.head_branch == $main)] | sort_by(.workflow_run.id) | reverse | .[:5][] | .workflow_run.id')" || earlier=""
 }
-# last_whole <artifact> [any]: the newest of them whose tests all passed, in `last`: half a run would make a page look new, or the main job look longer.
-# With `any`, the newest half run when none is whole, or an app whose tests always fail on this phone hears the same thing after every build.
+# last_whole <artifact>: the newest of them whose tests all passed, in `last`: half a run would make a page look new, or the main job look longer.
+# `seen` holds that one and the half runs since, or an app whose tests always fail on this phone hears the same thing after every build.
 last_whole() {
-  earlier "$1"; last=""; half=""
+  earlier "$1"; last=""; seen=""
   for run in $earlier; do
     if gh run download "$run" --name "$1" --dir "$before/$1/$run" >&2 && [ -f "$before/$1/$run/manifest.json" ]; then
+      seen="$seen $run"
       if [ ! -e "$before/$1/$run/partial" ]; then last="$run"; break; fi
-      half="${half:-$run}"
     fi
   done
-  if [ -z "$last" ] && [ "${2:-}" = any ]; then last="$half"; fi
 }
 last=""
 if [ -e "$now/partial" ]; then
@@ -48,9 +47,9 @@ fi
 echo
 if [ -n "$last" ]; then set -- "$before/$artifact/$last"; else set --; fi
 if [ -n "$small" ]; then
-  last_whole "$(basename "$small")" any
+  last_whole "$(basename "$small")"
   set -- "$@" --small "$small"
-  if [ -n "$last" ]; then set -- "$@" --small-before "$before/$(basename "$small")/$last"; fi
+  for run in $seen; do set -- "$@" --small-before "$before/$(basename "$small")/$run"; done
 elif [ "${artifact##*--}" != iPhone-Duo ]; then
   echo "**No pages from a shut iPhone Duo**, so nothing here says whether the main screen fits one. Look at that phone's job."
   echo

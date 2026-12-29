@@ -88,7 +88,8 @@ struct StatusButtonPage: View {
             VStack(alignment: .leading) {
                 Button("Close") {}
                     .frame(width: 100, height: 44)
-                    .background(.blue)
+                    // In a shape: a plain colour runs on under the status bar, and the button's frame with it.
+                    .background(.blue, in: .rect)
                     .accessibilityIdentifier("status-button.close")
                     .offset(y: bug ? -proxy.safeAreaInsets.top : 0)
                 Spacer()

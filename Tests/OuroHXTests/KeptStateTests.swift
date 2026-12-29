@@ -234,16 +234,16 @@ import Testing
     /// so its view isn't told, and has its sheet again (#741).
     @Test(arguments: [false, true]) func aLayoutThatComesBackReportsItsSheet(throughAnother: Bool) async {
         let (kept, old, between, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
-        old.arrives(in: kept.places)
+        old.arrives(in: kept.places.swaps)
         old.opens(after: kept.hold("sheet", old))
         if throughAnother {
             kept.places.swap()
-            between.arrives(in: kept.places)
+            between.arrives(in: kept.places.swaps)
             between.opens(after: kept.hold("sheet", between))
             await nextTurn()
         }
         kept.places.swap()
-        new.arrives(in: kept.places)
+        new.arrives(in: kept.places.swaps)
         new.opens(after: kept.hold("sheet", new))
         await nextTurn()
         #expect(!between.ownerWent(open: true) && between.handsBack() == nil)

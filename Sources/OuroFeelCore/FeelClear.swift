@@ -164,13 +164,14 @@ public enum FeelClear {
                                  findings: findings)
     }
 
-    /// Which of a Mac window's own children is the title macOS draws in its title bar; nil when none is. It is given beside
-    /// the toolbar, not in it, with a frame that lies over the toolbar's, so it read as the app's words under the bar (Ouro
-    /// MD run 52610724932). It says what the window is called and shares a row with the window's `controls`. macOS gives it after
-    /// the app's own content, so of two that fit, the last is the title and the other is the app's.
-    public static func windowTitle(_ title: String, among texts: [(words: String, frame: CGRect)], controls: CGRect) -> Int? {
-        guard !title.isEmpty else { return nil }
-        return texts.lastIndex { $0.words == title && $0.frame.minY <= controls.midY && $0.frame.maxY >= controls.midY }
+    /// Whether a text that is a Mac window's own child is the title macOS draws there. It lies over the toolbar and beside it in
+    /// the tree, not in it, so it read as the app's words under the bar (Ouro MD run 52610724932). It says what the window is
+    /// called, and is as tall as the toolbar and level with it, where a label of the app's is as tall as its words.
+    public static func isWindowTitle(_ words: String, at frame: CGRect, of title: String, bars: [CGRect]) -> Bool {
+        !title.isEmpty && words == title && bars.contains { bar in
+            abs(bar.minY - frame.minY) <= tolerance && abs(bar.maxY - frame.maxY) <= tolerance
+                && bar.minX - tolerance <= frame.minX && frame.maxX <= bar.maxX + tolerance
+        }
     }
 
     /// Whether a bar's frame is thin enough to be one: a real bar is thin one way, across or down.

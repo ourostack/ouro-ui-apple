@@ -39,19 +39,24 @@ final class ActionPressTests: XCTestCase {
     }
 
     /// macOS draws a window's title over the toolbar and gives it beside the toolbar, not in it (#826). It isn't the app's
-    /// words, and the app's own words under the same toolbar still fail, even when they say the same.
+    /// words, whatever else the title bar shows, and the app's own words there still fail, even when they say the same.
     func testTheWindowsOwnTitleIsNotTheAppsWords() {
-        for (kind, passes) in [("plain", true), ("covered", false)] {
-            let app = XCUIApplication()
-            app.launchArguments = ["-titledWindow", kind]
-            app.launch()
-            XCTAssertTrue(app.staticTexts["titled.body"].waitForExistence(timeout: 30), "the titled window never opened")
-            XCTAssertTrue(app.windows.firstMatch.staticTexts.matching(NSPredicate(format: "value == 'Kitchen' AND identifier == ''")).firstMatch.exists,
-                          "the window shows no title, so this proves nothing: \(app.debugDescription)")
-            let result = OuroFeel(app).clearOfChrome()
-            XCTAssertEqual(result.passed, passes, "\(kind): \(result.text)")
-            if !passes { XCTAssertTrue(result.detections.contains { $0.what.contains("titled.covered") }, result.text) }
-            app.terminate()
+        continueAfterFailure = true
+        for kind in ["plain", "subtitle", "untitled", "buttonless", "full"] {
+            for covered in [false, true] {
+                let app = XCUIApplication(), name = covered ? "\(kind)-covered" : kind
+                app.launchArguments = ["-titledWindow", name]
+                app.launch()
+                XCTAssertTrue(app.staticTexts["titled.body"].waitForExistence(timeout: 30), "\(name): the window never opened")
+                // Full screen slides in.
+                if kind == "full" { _ = app.buttons["none"].waitForExistence(timeout: 3) }
+                let window = app.windows.containing(.staticText, identifier: "titled.body").firstMatch.debugDescription
+                print("TREE \(name)\n\(window)")
+                let result = OuroFeel(app).clearOfChrome()
+                XCTAssertEqual(result.passed, !covered, "\(name): \(result.text)\n\(window)")
+                XCTAssertEqual(result.detections.map { $0.what.contains("titled.covered") }, covered ? [true] : [], "\(name): \(result.text)")
+                app.terminate()
+            }
         }
     }
     #endif

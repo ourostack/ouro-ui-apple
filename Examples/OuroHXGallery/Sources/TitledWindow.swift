@@ -1,21 +1,51 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 
-/// `-titledWindow plain`: a Mac window with a title and a toolbar, whose title Ouro Feel must not take for the app's words.
-/// `-titledWindow covered` also puts the app's own words, the same as the title's, under the toolbar, which it must catch.
+/// `-titledWindow plain`: an AppKit window with a title and a toolbar, whose title Ouro Feel must not take for the app's
+/// words. More words in the argument change it: `subtitle`, `untitled` (the title hidden), `buttonless` (no close, minimize
+/// or zoom button), `full` (full screen), and `covered`, which puts the app's own words, the same as the title's, under
+/// the toolbar, where Ouro Feel must catch them. AppKit, so those words are the window's own child, as its title is.
 struct TitledWindow: View {
-    static var kind: String? { UserDefaults.standard.string(forKey: "titledWindow") }
+    static let kind = UserDefaults.standard.string(forKey: "titledWindow")
+    @State private var window: NSWindow?
 
     var body: some View {
-        ZStack(alignment: .top) {
-            Text("What is cooking").accessibilityIdentifier("titled.body").frame(maxWidth: .infinity, maxHeight: .infinity)
-            if Self.kind == "covered" {
-                Text("Kitchen").accessibilityIdentifier("titled.covered").padding(.top, 20).ignoresSafeArea()
-            }
+        Color.clear.frame(width: 100, height: 100).onAppear {
+            guard window == nil else { return }
+            let window = Self.make(Set((Self.kind ?? "").split(separator: "-").map(String.init)))
+            self.window = window
+            for other in NSApp.windows where other !== window { other.orderOut(nil) }
+            window.makeKeyAndOrderFront(nil)
+            if Self.kind?.contains("full") == true { window.toggleFullScreen(nil) }
         }
-        .frame(width: 700, height: 400)
-        .navigationTitle("Kitchen")
-        .toolbar { Button("Add", systemImage: "plus") {} }
+    }
+
+    private static func make(_ kinds: Set<String>) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 700, height: 400),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.title = "Kitchen"
+        window.toolbar = NSToolbar(identifier: "titled")
+        window.toolbarStyle = .unified
+        let page = NSView()
+        window.contentView = page
+        func add(_ words: String, _ identifier: String, down: CGFloat) {
+            let label = NSTextField(labelWithString: words)
+            label.setAccessibilityIdentifier(identifier)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            page.addSubview(label)
+            NSLayoutConstraint.activate([label.topAnchor.constraint(equalTo: page.topAnchor, constant: down),
+                                         label.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 300)])
+        }
+        add("What is cooking", "titled.body", down: 200)
+        if kinds.contains("covered") { add("Kitchen", "titled.covered", down: 18) }
+        if kinds.contains("subtitle") { window.subtitle = "Garlic noodles" }
+        if kinds.contains("untitled") { window.titleVisibility = .hidden }
+        if kinds.contains("buttonless") {
+            for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { window.standardWindowButton(button)?.isHidden = true }
+        }
+        return window
     }
 }
 #endif

@@ -4,6 +4,7 @@ DerivedData/
 *.xcodeproj/xcuserdata/
 Examples/OuroHXGallery/OuroHXGallery.xcodeproj/
 .DS_Store
+__pycache__/
 Examples/OuroAXXrayFixture/OuroAXXrayFixture.xcodeproj/
 Templates/XrayProbe/XrayProbe.xcodeproj/
 *.actual.png

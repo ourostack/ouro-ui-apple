@@ -26,23 +26,29 @@ final class RingInteractionTests: XCTestCase {
 
     private func waitForValue(_ value: String, on ring: XCUIElement) {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: ring)
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, "ring did not choose \(value)")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, "the ring says \(String(describing: ring.value)), not \(value)")
     }
 
     func testTapAndDragChooseAValue() {
         let (app, ring) = launch()
         defer { app.terminate() }
-        // The bottom stop is opposite the initial top choice.
-        let origin = ring.coordinate(withNormalizedOffset: .zero)
-        let bottom = origin.withOffset(CGVector(dx: ring.frame.width / 2, dy: 245))
-        bottom.tap()
+        // The ring is a square at the bottom of the control, 280 points across, or as wide as the screen gives it.
+        let side = min(ring.frame.width, 280)
+        func spot(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            ring.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: ring.frame.width / 2 + x, dy: ring.frame.height - side / 2 + y))
+        }
+        // Large is opposite Small, at the bottom.
+        spot(0, 90).tap()
         waitForValue("Large", on: ring)
-        // Turn the bottom stop to the right, holding before lifting so it does not coast.
-        let right = origin.withOffset(CGVector(dx: ring.frame.width / 2 + 98, dy: 147))
-        bottom.press(forDuration: 0.1, thenDragTo: right, withVelocity: .slow, thenHoldForDuration: 0.3)
+        // A quarter turn, from the bottom to the right, held before lifting so it doesn't coast.
+        spot(0, 90).press(forDuration: 0.1, thenDragTo: spot(90, 0), withVelocity: .slow, thenHoldForDuration: 0.3)
         waitForValue("Extra large", on: ring)
-        // The first numbered choice below the ring can be tapped as well.
-        origin.withOffset(CGVector(dx: 20, dy: 300)).tap()
+        // Small is one on from Extra large, so it's at the right now.
+        spot(90, 0).tap()
+        waitForValue("Small", on: ring)
+        // The middle turns nothing.
+        spot(0, 0).tap()
         waitForValue("Small", on: ring)
     }
 
@@ -56,5 +62,4 @@ final class RingInteractionTests: XCTestCase {
         waitForValue("Medium", on: ring)
     }
     #endif
-
 }

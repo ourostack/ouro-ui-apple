@@ -78,4 +78,17 @@ enum OuroTurn {
         let stopsAt = coast(turning, time: coastFor)
         return (nearestStop(rotation: stopsAt, count: count), stopsAt, coastFor)
     }
+
+    /// How far along Turn's spring is, from 0 to 1 and a little past it, this long after it left at rest.
+    static func spring(_ time: Double) -> Double {
+        let omega = 2 * Double.pi / springResponse
+        let damped = omega * (1 - springDamping * springDamping).squareRoot()
+        return 1 - exp(-springDamping * omega * time) * (cos(damped * time) + springDamping * omega / damped * sin(damped * time))
+    }
+
+    /// How far along the reduced-motion ease is, from 0 to 1.
+    static func ease(_ time: Double) -> Double {
+        let share = min(max(time / reducedFor, 0), 1)
+        return 1 - (1 - share) * (1 - share)
+    }
 }

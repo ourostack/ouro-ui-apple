@@ -83,9 +83,9 @@ actor CountBrain {
 
 It leaves out three things yours needs, and the example does them all:
 
-- A press can come before the `read` answer. Keep it until then, or it saves over a count nobody has read.
+- A press can come before the `read` answer, after any `.start`, because the screen before it stays up. Keep it until then, or it saves over a count nobody has read.
 - When the saved value can't be read, for any reason but `missing`, don't save over it.
-- Tell the person when a save fails.
+- Tell the person when a save fails. The host doesn't try it again: your code does, with a new job.
 
 | Message | When it comes |
 |---|---|
@@ -97,11 +97,28 @@ It leaves out three things yours needs, and the example does them all:
 | `.device` | A link, a push, or a change of network, time zone, language, text size or motion. |
 | `.life` | The app came to the front, went to the background, or is closing. |
 
+What they hold:
+
+```swift
+switch message.content {
+case .start(let start): start.link                      // String?
+case .event(let event): event.value?["text"]?.string    // what the screen sent, by name
+case .answer(let id, .ok(let value)): value.bytes       // a file's Data; a setting's answer is the value you saved
+case .answer(let id, .failed(let why)): why == .missing
+case .device(.link(let link)): link                     // String
+case .device(.push(let push)): push["aps"]?["alert"]     // a value inside a value
+case .errand(let id, let left): left["link"]?.string
+default: break
+}
+```
+
+An answer is an `OuroAppAnswer`. Once you've answered a `start`, its link doesn't come again.
+
 A reply holds only what changed: a new screen, jobs, a part to focus, words for a screen reader. Three things to know:
 
 - **The screen is blank until the first `tree`.** If reading what you saved can take long, answer `.start` with one that says so.
 - **`wakeAt` is the exception to "only what changed".** A reply without it cancels the wake, so give it in every reply until it comes. It comes only while the app runs: for a reminder, schedule a local notification.
-- **A job's id is never used twice** before the next `.start`.
+- **A job's id is never used twice** before the next `.start`. After it, no job from before answers, so ids can begin again.
 
 Shared code in another language reads `message.json()` and answers with `OuroAppReply(json:)`. Both are core's JSON.
 
@@ -110,7 +127,7 @@ Shared code in another language reads `message.json()` and answers with `OuroApp
 | Job | What it does | It fails with `timed-out` after |
 |---|---|---|
 | `.request` | Calls a server | 30 seconds |
-| `.fileRead`, `.fileWrite`, `.fileDelete` | A file in the store | 10 seconds |
+| `.fileRead(path:)`, `.fileWrite(path:, data)`, `.fileDelete(path:)` | A file in the store, as `Data` | 10 seconds |
 | `.settingRead`, `.settingWrite` | A small value | 5 seconds |
 | `.keyRead`, `.keyWrite` | A secret in the Keychain | 5 seconds |
 | `.random` | Random bytes, up to 65,536 | 1 second |
@@ -119,6 +136,7 @@ Shared code in another language reads `message.json()` and answers with `OuroApp
 
 Every job is answered once, except one that uses an id again. A failed one says why (`OuroAppFailure`).
 
+- **Saves land in the order you ask for them,** and a read sees the saves before it.
 - **When a file can't be read, don't save over it.** Only `missing` means there is none.
 - **A request answers with `status`, `headers` and `body`, whatever the status.** A 500 is `.ok` with `status` 500. `.failed` means there's no whole answer, or the address can't be used.
 - **The host sends a request once.** To try again, your shared code asks again with the same `retryableAs:` id, so that the server can drop a repeat.
@@ -154,19 +172,21 @@ struct CountScreen: View {
 }
 ```
 
+A part that's more than a press sends what it holds by name: `OuroAppEvent(id: "new", "add", value: ["text": .string(text)])`. The event's `id` is that of any part in the tree, a child included.
+
 A tree with a problem isn't drawn, and the screen before it stays. An event with one never reaches the shared code. `tree` is the screen as it is now and `drawn` is the one the person was looking at, so your rules can compare them: then a "Delete" pressed for one question can't answer the next. `ListRules` in the example does.
 
-`screen.refusals` counts each part's refused events: when a field's number changes, put the person's words back. `screen.focus` is where the shared code wants focus.
+`screen.refusals` counts each part's refused events, as an `Int` by the part's id: when a field's number changes, put the person's words back. `screen.focus` is where the shared code wants focus.
 
 A tree's `props` are `A2UIJSON`, from `OuroA2UI`. Everything in a message is `OuroAppValue`, which keeps whole numbers exact.
 
 ## When the screen can't show
 
-Your fallback page gets the reason:
+Your fallback page gets an `OuroAppFallbackPage`, whose `reason` is one of these:
 
 | Reason | What to say |
 |---|---|
-| `.storeInUse` | The app is open somewhere else. When `page.carryOn` is there, offer it: it carries on here instead. The same page shows when the store can't be opened at all, and `report` says why. |
+| `.storeInUse` | The app is open somewhere else. When `page.carryOn` isn't `nil`, offer a button that calls it: the app then carries on here instead. The same page shows when the store can't be opened at all, and `report` says why. |
 | `.version` | The app needs an update. |
 | `.brainStopped` | Something went wrong. Close the app fully and open it again. |
 | `.badStarts` | It went wrong twice in a row, soon after starting. Say the same, and how to get help. |
@@ -185,7 +205,7 @@ func application(_ application: UIApplication, didReceiveRemoteNotification info
 }
 ```
 
-`push` opens the host if no screen has. Call `done` once it returns: by then the host has asked iOS for the time it needs. When a person taps a notification, `userNotificationCenter(_:didReceive:)` can call `push` the same way.
+`push` opens the host if no screen has. Call `done` once it returns: by then the host has asked iOS for the time it needs. When a person taps a notification, `userNotificationCenter(_:didReceive:)` can call `push` the same way. A push that also wakes the app can reach both, so have your shared code ignore a repeat. Apple's own setup comes first: [the push capability and registering](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns), and [what a push needs to wake an app](https://developer.apple.com/documentation/usernotifications/pushing-background-updates-to-your-app). iOS doesn't wake an app that a person has force-quit.
 
 Your shared code can meet the same thing in more than one shape, so send them all to one function:
 
@@ -194,17 +214,22 @@ Your shared code can meet the same thing in more than one shape, so send them al
 | A link | `.device(.link(url))` | `start.link` or `.device(.link(url))` | `.errand`, holding `{"link": url}` |
 | A push | `.device(.push(payload))` | `.device(.push(payload))` | `.errand`, holding `{"push": payload}` |
 
-It comes later when the shared code couldn't take it: another copy had the store, or the app closed, was suspended or lost its shared code first. An errand can come twice, with the same id. If the shared code stops twice with the same errand, that errand waits for an update of the app.
+It comes later when the shared code couldn't take it: another copy had the store, or the app closed, was suspended or lost its shared code first.
 
 **A crash can lose a link or a push** that came while the app ran, if the shared code hadn't answered it. For a push that must arrive, fetch what it was about at `.start`, or leave it as an errand, which is on disk at once:
 
 ```swift
 try store.leaveErrand(["push": push])
+ListApp.host.open(inBackground: true)
 ```
 
-That's also what a push extension does. It needs no host, and the app gets the errand at once if it's running, or when it opens. Give both the same folder, in an app group they share (`FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)`). `leaveErrand` keeps the value as you give it, so wrap it as above if you want one shape. [The example's extension](../../Examples/OuroAppExample/PushExtension/PushExtension.swift) is all the code. The app group is yours to add to both.
+`leaveErrand` throws when it can't be written, as on a full disk or before the first unlock after a restart. Then give it to `push`.
 
-For other work iOS wakes the app for, such as a background refresh, call `host.open(inBackground: true)` and then leave an errand. Opening does nothing when the host is open already, and an errand always arrives.
+The same two lines, in that order, are for other work iOS wakes the app for, such as a background refresh.
+
+**Name an errand in the reply that saves what it held.** It stays if that save fails, and then you name it again with the next one. One that needs no save, or repeats something you have, can be named at once. You aren't given it twice before the next `.start`, but you can be after it, with the same id. If the shared code stops twice with the same errand, that errand waits for an update of the app.
+
+A push extension needs only the first line. It has no host, and the app gets the errand at once if it's running, or when it opens. Give both the same folder, in an app group they share (`FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:)`). `leaveErrand` keeps the value as you give it, so wrap it as above if you want one shape. [The example's extension](../../Examples/OuroAppExample/PushExtension/PushExtension.swift) is all the code. The app group is yours to add to both.
 
 ## What's safe
 

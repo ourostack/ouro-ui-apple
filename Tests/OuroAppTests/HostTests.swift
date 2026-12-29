@@ -107,7 +107,7 @@ import Testing
         host.engine.comeToFront()
         try await until("the front") { host.messages.contains { $0.content == .life(.foreground) } }
         host.press("after")
-        try await until("the save") { try OuroAppStorage(place.store).fileData("words.txt") == Data("after".utf8) }
+        try await until("the save") { (try? OuroAppStorage(place.store).fileData("words.txt")) == Data("after".utf8) }
         #expect(host.messages.filter { if case .start = $0.content { true } else { false } }.count == 1, "nothing changed the store, so it carries on")
         #expect(host.messages.contains { $0.content == .device(.textSize(2)) })
         #expect(host.reports.isEmpty)

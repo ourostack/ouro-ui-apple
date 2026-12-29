@@ -209,7 +209,7 @@ private final class EchoServer: URLProtocol {
             guard other.messages.isEmpty else { exit(1) }
         }
         try await until("the link") { host.words == "app://from-the-other-process" }
-        try await until("the save") { try OuroAppStorage(store).fileData("words.txt") == Data("app://from-the-other-process".utf8) }
+        try await until("the save") { (try? OuroAppStorage(store).fileData("words.txt")) == Data("app://from-the-other-process".utf8) }
         #expect(host.errands == [["link": "app://from-the-other-process"]])
         await host.close()
     }

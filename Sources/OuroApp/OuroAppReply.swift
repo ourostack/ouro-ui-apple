@@ -42,13 +42,6 @@ public struct OuroAppReply: Sendable, Equatable {
         asked = jobs.map(Asked.job)
     }
 
-    /// The reply of shared code that doesn't know ``OuroAppMessage/version``: the app says it needs an update.
-    static var unsupportedVersion: OuroAppReply {
-        var reply = OuroAppReply()
-        reply.kind = .otherVersion
-        return reply
-    }
-
     enum Asked: Sendable, Equatable {
         case job(OuroAppJob)
         case bad(id: String?, String)

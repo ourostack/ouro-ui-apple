@@ -62,14 +62,14 @@ public final class OuroAppHost {
     // goes to the background or ends.
     deinit { engine.close { [watching] in _ = watching } }
 
-    /// Opens the host where no screen shows, as for work the system wakes the app for. It does nothing when the host is open already.
+    /// Opens the host where no screen shows, as for work the system wakes the app for. Leave that work with ``OuroAppStore/leaveErrand(_:)``
+    /// first. In the background it returns once the system has been asked for time.
     ///
-    /// ``OuroApp`` opens it when it appears.
+    /// ``OuroApp`` opens it when it appears. A host that is open already only looks for errands.
     /// - Parameter inBackground: The system opened the app in the background.
     public func open(inBackground: Bool = false) { start(link: nil, inBackground: inBackground) }
 
     private func start(link: URL?, inBackground: Bool) {
-        guard !isOpen else { return }
         isOpen = true
         engine.open(link: link?.absoluteString, inBack: inBackground)
     }

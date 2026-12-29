@@ -78,7 +78,7 @@ public struct OuroAppMessage: Sendable, Equatable {
     public enum DeviceChange: Sendable, Equatable {
         case link(String)
         case push(OuroAppValue)
-        /// The system's own way back.
+        /// The system's own way back. Apple's host never sends it, because Apple's systems have none outside an app's own screen.
         case back
         case timeZone(String)
         case language(String)

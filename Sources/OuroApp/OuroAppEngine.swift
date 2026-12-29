@@ -98,6 +98,12 @@ extension OuroAppEngine {
     /// In the back, it returns once the system has been asked for time.
     func open(link: String?, inBack: Bool) {
         queue.sync {
+            if isOpen, inBack, !decisions.inForeground {
+                // An errand left just before this shouldn't wait for the folder's own news, because the app may sleep first.
+                askToStay()
+                lookInInbox()
+                if decisions.lock == .released { stay.end() }
+            }
             guard !isOpen, opening == nil else { return }
             opening = (link, inBack, .now(), [])
             if inBack { askToStay() }
@@ -118,7 +124,7 @@ extension OuroAppEngine {
         }
     }
 
-    /// A link, or the system's way back. Changes of the device go through `update`.
+    /// Changes of the device go through `update`, and a push through `push`.
     func tell(_ change: OuroAppMessage.DeviceChange) {
         let now = Self.now()
         whenOpen { $0.message(OuroAppMessage(now: now, .device(change))) }
@@ -510,13 +516,16 @@ final class OuroAppStay: Sendable {
             // The system calls this again, on another thread, when the time runs out.
             guard expired else { return new.wait() }
             timeUp()
-            self?.end()
+            self?.end(only: new)
         }
         #endif
     }
 
-    func end() {
+    /// One that has run out never ends the next, which may have begun meanwhile.
+    func end(only: DispatchSemaphore? = nil) {
+        only?.signal()
         done.withLock { done in
+            guard only == nil || only === done else { return }
             done?.signal()
             done = nil
         }

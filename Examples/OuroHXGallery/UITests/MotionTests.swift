@@ -150,7 +150,7 @@ final class MotionTests: XCTestCase {
 
     /// Probe #738, never merge: the sheet with each part taken out, beside the system's.
     func testParts() {
-        let variants = ["twin", "twinscroll", "sheet"]
+        let variants = ["twinscroll", "sheet"]
         for round in 0..<2 {
             for i in variants.indices {
                 let parts = variants[(i + round) % variants.count]

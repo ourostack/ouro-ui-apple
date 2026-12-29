@@ -394,7 +394,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     /// The bottom safe area: the home indicator's, or the keyboard's while it is up.
     @State private var bottomInset: CGFloat = 0
     /// How much of the sheet the keyboard really covers, measured with UIKit's keyboard layout guide.
-    @State private var keyboardCover: CGFloat?
+    @State private var keyboardCover: CGFloat = 0
     /// The bottom inset with the keyboard down: the home indicator's safe area.
     @State private var restingBottom: CGFloat = 0
     private var keyboardUp: Bool { bottomInset > OuroSheetMetrics.keyboardInset }
@@ -402,7 +402,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     /// clear of it yet still insets the sheet by the keyboard's whole height (333 points over a 379-point sheet, which
     /// squeezed the body to nothing), so it is at most what the keyboard covers.
     private var keyboardRoom: CGFloat {
-        keyboardUp ? max(0, min(bottomInset, keyboardCover ?? bottomInset) - restingBottom) : 0
+        keyboardUp ? min(max(0, bottomInset - restingBottom), keyboardCover) : 0
     }
     /// Whether, with the keyboard up at the accessibility sizes, the whole-sheet scroll keeps the focused field (and
     /// the actions, when they fit) in view as sizes change: from the keyboard's arrival until someone scrolls.
@@ -540,7 +540,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         }
         .background {
             OuroSheetKeyboardEdge { cover in
-                keyboardCover = cover
+                keyboardCover = max(0, cover - restingBottom)
                 scrollHost.keyboardCover = cover
                 // The keyboard's real cover can settle after its inset does: place the sheet again by it.
                 if followsKeyboard, wholeSheetScrolls { scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }

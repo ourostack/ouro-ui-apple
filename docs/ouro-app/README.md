@@ -192,7 +192,7 @@ Your fallback page gets an `OuroAppFallbackPage`, whose `reason` is one of these
 | `.storeInUse` | The app is open somewhere else. `page.carryOn` is a `(@MainActor () -> Void)?`. When there is one, offer a button that calls it: the app then carries on here instead. The page stays until a screen is drawn. The same page shows when the store can't be opened at all, and `report` says why. |
 | `.version` | The app needs an update. |
 | `.brainStopped` | Something went wrong. Close the app fully and open it again. |
-| `.badStarts` | It went wrong twice in a row, soon after starting. Say the same, and how to get help. |
+| `.badStarts` | It went wrong twice in a row, soon after starting. Say the same, and how to get help. Pressing Stop in Xcode twice within a minute of starting does this too; run the app once more and it opens. |
 
 Shared code that hasn't answered in 10 seconds has stopped. A crash in it is a crash of the app. The host notices at the next launch, because it counts each start in the store beforehand.
 

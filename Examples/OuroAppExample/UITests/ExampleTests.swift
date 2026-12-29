@@ -36,7 +36,8 @@ import XCTest
         keep("4 opened again")
     }
 
-    /// The app is killed as it saves. The list then has the new item or doesn't, and every earlier one is there.
+    /// The app is killed as it saves. The list then has the new item or doesn't, and every earlier one is there. Killed
+    /// twice within a minute of starting, the app shows its own page once, and opening it again brings the list back.
     func testAListSurvivesTheAppEndingAsItSaves() {
         var saved: [String] = []
         app.launch()
@@ -49,6 +50,14 @@ import XCTest
             app.buttons["Add"].tap()
             app.terminate()
             app.launch()
+            let page = app.staticTexts["Something went wrong"]
+            let shown = NSPredicate { _, _ in field.exists || page.exists }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: 30), .completed)
+            if page.exists {
+                XCTAssertGreaterThan(round, 1, "one bad start is not enough for the app's own page")
+                app.terminate()
+                app.launch()
+            }
             XCTAssertTrue(field.waitForExistence(timeout: 30), "the list can't be opened after round \(round)")
             for name in saved { XCTAssertTrue(app.staticTexts[name].exists, "\(name) is gone after round \(round)") }
             if app.staticTexts[name].exists { saved.append(name) }

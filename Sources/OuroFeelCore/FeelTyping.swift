@@ -12,6 +12,11 @@ public struct FeelTypingField: Equatable, Sendable {
 /// Who iOS sent the keys to after a change of shape: the app, or iOS itself (ouro-ui-apple#460).
 public enum FeelTypingKeys: Sendable {
     case notAsked, app, iOS, unknown
+
+    package init(asking appHasKeys: (() -> Bool?)?) {
+        guard let appHasKeys else { self = .notAsked; return }
+        self = appHasKeys().map { $0 ? .app : .iOS } ?? .unknown
+    }
 }
 
 /// What ``FeelTyping`` read around one change of the window's shape.
@@ -64,6 +69,22 @@ public enum FeelTyping {
         return now.indices.first { now[$0] == typed && Array(now[..<$0]) + Array(now[($0 + 1)...]) == was }
     }
 
+    private static let iOSKeptTheKeys = "iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)"
+
+    /// The problem when the field never showed the first text typed in it. The changes tried with the field empty come before
+    /// that text, so iOS may have kept its keys too (ouro-ui-apple#797). Words that changed at all did get keys, so what became
+    /// of them is the app's doing.
+    package static func neverShowed(before: String?, after: String?, appHasKeys: (() -> Bool?)?) -> String {
+        let changed = before != nil && after != nil && after != before
+        let keys = changed ? .app : FeelTypingKeys(asking: appHasKeys)
+        let what = "the field never showed what was typed in it, so what it keeps can't be read"
+        return switch keys {
+        case .iOS: "\(what): \(iOSKeptTheKeys)"
+        case .unknown: "\(what), and who had the keys couldn't be read either (ouro-ui-apple#460)"
+        case .app, .notAsked: what
+        }
+    }
+
     /// `problems` are what kept a change from being tried.
     public static func judge(_ reads: [FeelTypingRead], problems: [String] = []) -> FeelResult {
         var findings = reads.flatMap(judge) + problems.map { FeelFinding.couldNotCheck($0) }
@@ -84,7 +105,7 @@ public enum FeelTyping {
         func missing(_ what: String) -> FeelFinding {
             switch read.keys {
             case .app: found(what)
-            case .iOS: unknown("iOS kept the keys from the app, which an app can't change (ouro-ui-apple#460)")
+            case .iOS: unknown(iOSKeptTheKeys)
             case .unknown: unknown("it \(what), and whether iOS kept the keys for itself couldn't be read (ouro-ui-apple#460)")
             case .notAsked: found(what + "; if this was a fold, pass appHasKeys: to tell the app's doing from iOS's (ouro-ui-apple#460)")
             }

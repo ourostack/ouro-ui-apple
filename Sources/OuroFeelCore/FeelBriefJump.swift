@@ -8,8 +8,12 @@ import CoreGraphics
 extension FeelFilm {
     /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
     /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
-    /// more higher or lower in between. Fewer than two could be the thing you pressed; at different distances, or all
-    /// scaled, something swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
+    /// more higher or lower in between, or when one alone, at rest and keeping its width, was put 20 points or more away
+    /// from one frame to the next. One alone passes when it moves less, glides there or goes on by a quarter or more
+    /// within the next 0.1 s, gets wider or narrower, changes height first or keeps its top or bottom within 20 points, or had
+    /// moved a little already: it could be the thing you pressed. If the app drew nothing for over 0.06 s
+    /// before it was found elsewhere, it could have glided there, so that says "could not check". At different distances, or all scaled, something
+    /// swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
     /// stay put when a tap opens another page, so neither they nor what `ignoring` names show that the page is still there.
     public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = [], tabs: [String] = []) -> FeelResult {
         let check = FeelCheck.nothingJumpsAndComesBack.name
@@ -37,7 +41,7 @@ extension FeelFilm {
         let apart = Set(tabs + ignoring)
         let page = first.filter { one in !apart.contains(one.key) && !one.value.contains { apart.contains($0.label) } }
         let kept = page.keys.count(where: { last[$0] != nil })
-        guard Self.apart(home.filter { page[$0.key] != nil }.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 >= page.count else {
+        guard Self.apart(home.filter { page[$0.key] != nil }.map { FeelSeen(key: $0.key, frame: $0.value) }), kept * 2 > page.count else {
             return judged([.couldNotCheck("too little of the page was in the same place before and after; "
                 + "call it for a tap that leaves the page open")])
         }
@@ -47,7 +51,7 @@ extension FeelFilm {
             let out = home.compactMap { key, rest -> (by: Double, edges: [Double], scaled: Bool, seen: FeelSeen)? in
                 // SwiftUI stretches a thing's frame while it animates, from where it's drawn to where it's going: bigger
                 // passes, and how far it has moved is the edge that moved less. One still edge is a thing that only grew.
-                guard let now = look[key]?.first else { return nil }
+                guard let now = look[key]?.first, now.hidden != true else { return nil }
                 let wider = Double(now.frame.width - rest.width), taller = Double(now.frame.height - rest.height)
                 guard wider >= -0.5, taller >= -0.5 else { return nil }
                 let top = Double(now.frame.minY - rest.minY), bottom = Double(now.frame.maxY - rest.maxY)
@@ -66,8 +70,47 @@ extension FeelFilm {
             guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
             return (most[0].by, Self.names(most.map(\.seen)))
         }
+        /// One thing put somewhere else from one frame to the next. A glide seen on its way goes on by much the same again.
+        /// When the app drew nothing meanwhile, a quick glide looks the same as a jump.
+        func alone() -> FeelFinding? {
+            var unsure: FeelFinding?
+            for (key, seen) in first.sorted(by: { $0.key < $1.key }) where !twice.contains(key) && !ignoring.contains(key) {
+                guard let start = seen.first, !ignoring.contains(start.label), let end = last[key]?.first?.frame,
+                      case let rest = start.frame, abs(end.minY - rest.minY) <= 1, abs(end.minX - rest.minX) <= 1 else { continue }
+                let places = looks.map { look in look[key]?.first.flatMap { $0.hidden == true ? nil : $0.frame } }
+                for i in places.indices.dropFirst() {
+                    guard let before = places[i - 1], Self.distance(before, rest) < limit, let now = places[i] else { continue }
+                    // Both edges the same way, no wider: what grows keeps an edge or its middle, and what's on a card that scales
+                    // scales with it. Its height can change, as what's in it does.
+                    let top = Double(now.minY - rest.minY), bottom = Double(now.maxY - rest.maxY)
+                    let by = abs(top) < abs(bottom) ? top : bottom
+                    guard top * bottom > 0, abs(by) >= 20, abs(now.width - rest.width) <= 0.5 else { continue }
+                    // SwiftUI's frame reaches to where a thing is going, so one edge can be there already: the other still moves.
+                    let onward = places.indices.dropFirst(i + 1).prefix { $0 == i + 1 || frames[$0].t - frames[i].t <= 0.1 }.compactMap { places[$0] }
+                        .map { Double(max(($0.minY - now.minY) * (by > 0 ? 1 : -1), ($0.maxY - now.maxY) * (by > 0 ? 1 : -1))) }.max() ?? 0
+                    guard onward < abs(by) / 4 else { continue }
+                    let name = start.label.isEmpty ? key : start.label, gap = frames[i].t - frames[i - 1].t
+                    if gap > 0.06 {
+                        unsure = unsure ?? .couldNotCheck("\"\(name)\" was \(FeelResult.number(round3(abs(by)))) pt away after the app drew nothing for "
+                            + "\(FeelResult.number(round3(gap))) s, long enough to have glided there; rerun on a less busy machine")
+                        continue
+                    }
+                    let back = places[i...].firstIndex { $0.map { Self.distance($0, rest) < limit } ?? true } ?? places.count - 1
+                    return FeelFinding(what: jumped([name], by: by, from: i, to: back))
+                }
+            }
+            return unsure
+        }
+        func quoted(_ names: [String]) -> String {
+            names.prefix(4).map { "\"\($0)\"" }.joined(separator: ", ") + (names.count > 4 ? " and \(names.count - 4) more" : "")
+        }
+        func jumped(_ names: [String], by: Double, from start: Int, to back: Int) -> String {
+            "\(quoted(names)) jumped \(by > 0 ? "down" : "up") \(FeelResult.number(round3(abs(by)))) pt at "
+                + "\(FeelResult.number(round3(frames[start].t))) s and came back \(FeelResult.number(round3(frames[back].t - frames[start].t))) s later"
+        }
         let moves = looks.map(moved)
         guard let start = moves.firstIndex(where: { !$0.names.isEmpty }) else {
+            if let finding = alone() { return judged([finding]) }
             guard let (at, gap) = widestGap, gap > 0.3 else { return judged([], still: home.count) }
             return judged([.couldNotCheck("nothing was seen to jump, but the app was held for \(FeelResult.number(round3(gap))) s "
                 + "(from \(FeelResult.number(round3(at))) s), long enough to miss one; rerun on a less busy machine")])
@@ -77,11 +120,7 @@ extension FeelFilm {
         let (by, names) = moves[worst]
         // What was there only while it was out of place is most likely why.
         let guests = Self.names(looks[worst].values.compactMap(\.first).filter { first[$0.key] == nil && last[$0.key] == nil })
-        func quoted(_ names: [String]) -> String {
-            names.prefix(4).map { "\"\($0)\"" }.joined(separator: ", ") + (names.count > 4 ? " and \(names.count - 4) more" : "")
-        }
-        return judged([FeelFinding(what: "\(quoted(names)) jumped \(by > 0 ? "down" : "up") \(FeelResult.number(round3(abs(by)))) pt at "
-            + "\(FeelResult.number(round3(frames[start].t))) s and came back \(FeelResult.number(round3(frames[back].t - frames[start].t))) s later"
+        return judged([FeelFinding(what: jumped(names, by: by, from: start, to: back)
             + (guests.isEmpty ? "" : ", while \(quoted(guests)) came and went"))])
     }
 

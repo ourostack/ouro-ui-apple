@@ -1,3 +1,4 @@
+import CoreGraphics
 @testable import OuroHX
 import Testing
 
@@ -64,5 +65,39 @@ import Testing
         #expect(OuroUpdateSnapshot(state: .installing, progress: 1.4).progress == 1)
         #expect(OuroUpdateSnapshot(state: .installing).progress == nil)
         #expect(OuroUpdateSnapshot(state: .checking, progress: 0.4).progress == nil)
+    }
+
+    @Test func emptyWordsCountAsLeftOut() {
+        let update = OuroUpdateSnapshot(state: .updateAvailable, current: "", version: "", message: "", whatsNew: .init(version: "1.4", text: ""), back: "")
+        #expect(update == OuroUpdateSnapshot(state: .updateAvailable))
+        #expect(update.actions == [.download])
+        #expect(OuroUpdateSnapshot(state: .installed, whatsNew: .init(version: "", text: "Faster.")).whatsNew == .init(text: "Faster."))
+        #expect(OuroUpdateState.updateAvailable.statusLine(appName: "Example", version: "") == "An update is available.")
+    }
+
+    /// The row a flow asks for comes back rounded to the screen's pixels, up to half a point short at one pixel a point.
+    /// It must still hold what fitted in it.
+    @Test(arguments: [8, 20] as [CGFloat]) func aRowRoundedToPixelsKeepsItsParts(_ spacing: CGFloat) {
+        for scale in [1, 2, 3] as [CGFloat] {
+            for first in 0..<30 {
+                for second in 0..<30 {
+                    let sizes = [CGSize(width: 60 + CGFloat(first) / 10, height: 20), CGSize(width: 80 + CGFloat(second) / 10, height: 20)]
+                    let own = sizes[0].width + spacing + sizes[1].width
+                    let given = (own * scale).rounded() / scale
+                    let flow = OuroUpdateFlow.arrange(sizes, width: given, spacing: spacing, lineSpacing: 4) { sizes[$0] }
+                    #expect(flow.size.height == 20, "\(sizes) in \(given)")
+                    #expect(flow.frames[1].minX - flow.frames[0].maxX == spacing)
+                }
+            }
+        }
+    }
+
+    @Test func aFlowStartsARowWhenOneIsFullAndWrapsWhatIsWiderThanIt() {
+        let sizes = [CGSize(width: 60, height: 20), CGSize(width: 60, height: 20), CGSize(width: 200, height: 20)]
+        let flow = OuroUpdateFlow.arrange(sizes, width: 100, spacing: 8, lineSpacing: 4) { _ in CGSize(width: 100, height: 40) }
+        #expect(flow.frames == [
+            CGRect(x: 0, y: 0, width: 60, height: 20), CGRect(x: 0, y: 24, width: 60, height: 20), CGRect(x: 0, y: 48, width: 100, height: 40),
+        ])
+        #expect(flow.size == CGSize(width: 100, height: 88))
     }
 }

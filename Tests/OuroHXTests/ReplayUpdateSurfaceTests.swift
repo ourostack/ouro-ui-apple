@@ -1,0 +1,220 @@
+#if os(macOS)
+import AppKit
+@testable import OuroHX
+import SwiftUI
+import Testing
+
+/// ``OuroUpdateSurface`` in the replay's window: core's cases read from the drawn view, and where focus goes when the
+/// state changes under it. They print no behaviour line, because core's spec for it has none.
+extension ReplayKitTests {
+    struct UpdateCase: Decodable, CustomTestStringConvertible, Sendable {
+        struct Node: Decodable, Equatable, CustomStringConvertible, Sendable {
+            var role: String
+            var name: String
+            var description: String { "\(role) \(name)" }
+        }
+        struct Agent: Decodable, Sendable { var name: String; var children: [Node] }
+        struct Props: Decodable, Sendable {
+            var state, appName: String
+            var before, presentation, current, version, channel, message, checkedAt, whatsNew, whatsNewVersion, backVersion: String?
+            var progress: Double?
+            var onCheck, onDownload, onRelaunch, onGoBack, onOpenRelease: String?
+        }
+        var id: String
+        var props: Props
+        var agent: Agent
+        var focusOrder: [Node]
+        var testDescription: String { id }
+    }
+
+    nonisolated static let updateCases: [UpdateCase] = {
+        struct Spec: Decodable { var cases: [UpdateCase] }
+        return try! JSONDecoder().decode(Spec.self, from: Data(contentsOf: ComponentSpecTests.root.appending(path: "update-surface.spec.json"))).cases
+    }()
+
+    @Test(arguments: ReplayKitTests.updateCases) func updateSurfaceReadsAsTheSpecSays(_ one: UpdateCase) async throws {
+        let p = one.props
+        let app = UpdateApp(try #require(OuroUpdateState(rawValue: p.before ?? p.state)))
+        let stage = try await UpdateStage(app) { app in
+            OuroUpdateSurface(
+                app.state, appName: p.appName, current: p.current, version: p.version, channel: p.channel, progress: p.progress,
+                message: p.message, checkedAt: p.checkedAt, whatsNew: p.whatsNew.map { .init(version: p.whatsNewVersion, text: $0) },
+                back: p.backVersion, presentation: p.presentation == "prominent" ? .prominent : .inline,
+                onCheck: p.onCheck.map { _ in {} }, onDownload: p.onDownload.map { _ in {} }, onRelaunch: p.onRelaunch.map { _ in {} },
+                onGoBack: p.onGoBack.map { _ in {} }, onOpenRelease: p.onOpenRelease.map { _ in {} })
+        }
+        if p.before != nil { app.state = try #require(OuroUpdateState(rawValue: p.state)) }
+        await stage.settles { stage.reading == one.agent.children }
+        #expect(stage.group?.name == one.agent.name)
+        #expect(stage.reading == one.agent.children)
+        #expect(stage.reading.filter { $0.role == "button" } == one.focusOrder)
+        await stage.close()
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func updateSurfaceKeepsFocusWhileChecking() async throws {
+        let app = UpdateApp(.notChecked)
+        let stage = try await UpdateStage(app) { app in
+            OuroUpdateSurface(app.state, appName: "Cookbook", onCheck: { app.pressed.append("check") })
+        }
+        try await stage.tab(to: "Check for updates")
+        try stage.window.key("Space")
+        await stage.settles { app.pressed == ["check"] }
+        #expect(app.pressed == ["check"])
+
+        app.state = .checking
+        await stage.settles { stage.heard == ["Checking for updates…"] }
+        #expect(stage.focus == "Check for updates")
+        try stage.window.key("Space")
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(app.pressed == ["check"], "a press while checking does nothing")
+
+        app.state = .failed
+        await stage.settles { stage.focus == "Try again" }
+        #expect(stage.focus == "Try again")
+        try stage.window.key("Space")
+        await stage.settles { app.pressed.count == 2 }
+        #expect(app.pressed == ["check", "check"])
+        #expect(stage.heard == ["Checking for updates…", "Couldn't check for updates."])
+        await stage.close()
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func updateSurfaceMovesFocusWhenItsButtonGoes() async throws {
+        let app = UpdateApp(.current)
+        app.back = "1.2"
+        let stage = try await UpdateStage(app) { app in
+            OuroUpdateSurface(app.state, appName: "Cookbook", back: app.back, onCheck: {}, onDownload: {}, onGoBack: {})
+        }
+        try await stage.tab(to: "Go back to 1.2")
+        app.back = nil
+        await stage.settles { stage.focus == "Check for updates" }
+        #expect(stage.focus == "Check for updates", "to the first button left")
+
+        app.state = .updateAvailable
+        await stage.settles { stage.focus == "Download update" }
+        app.state = .installing
+        await stage.settles { stage.focus == "Update status" }
+        #expect(stage.focus == "Update status", "to the surface when no button is left")
+
+        app.state = .failed
+        await stage.settles { stage.reading.contains { $0.name == "Try again" } }
+        try await stage.tab(to: "Try again", from: "Update status")
+        await stage.close()
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func updateSurfaceNeverTakesFocus() async throws {
+        let app = UpdateApp(.updateAvailable)
+        let stage = try await UpdateStage(app) { app in
+            VStack {
+                OuroUpdateSurface(app.state, appName: "Cookbook", onCheck: {}, onDownload: {})
+                OuroButton("Save") {}
+            }
+        }
+        try await stage.tab(to: "Save")
+        for state in [OuroUpdateState.installing, .failed, .checking, .current] {
+            app.state = state
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(stage.focus == "Save", "\(state)")
+        }
+        await stage.close()
+    }
+
+    /// A notice narrowed until its button goes under the words, read at an accessibility size, then drawn inline.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func updateSurfaceKeepsFocusInANewShape() async throws {
+        let app = UpdateApp(.updateAvailable)
+        app.presentation = .prominent
+        let stage = try await UpdateStage(app) { app in
+            OuroUpdateSurface(app.state, appName: "Cookbook", version: "1.4", detail: "About 40 MB.", presentation: app.presentation, onDownload: {})
+                .frame(width: app.width)
+                .dynamicTypeSize(app.typeSize)
+        }
+        try await stage.tab(to: "Download update")
+        app.width = 240
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(stage.focus == "Download update", "narrowed")
+        app.typeSize = .accessibility3
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(stage.focus == "Download update", "at an accessibility size")
+        app.presentation = .inline
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(stage.focus == "Download update", "inline")
+        await stage.close()
+    }
+}
+
+@MainActor @Observable private final class UpdateApp {
+    var state: OuroUpdateState
+    var back: String?
+    var presentation = OuroUpdatePresentation.inline
+    var width: CGFloat = 560
+    var typeSize = DynamicTypeSize.large
+    @ObservationIgnored var pressed: [String] = []
+
+    init(_ state: OuroUpdateState) { self.state = state }
+}
+
+@MainActor private final class UpdateStage {
+    private struct Page<Content: View>: View {
+        let app: UpdateApp
+        @ViewBuilder let content: (UpdateApp) -> Content
+        var body: some View { content(app).padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+    }
+
+    let window: ReplayWindow
+    private(set) var heard: [String] = []
+
+    init(_ app: UpdateApp, @ViewBuilder content: @escaping (UpdateApp) -> some View) async throws {
+        try await ReplayWindow.runEvents()
+        window = ReplayWindow(Page(app: app, content: content), size: CGSize(width: 640, height: 520))
+        OuroAnnounce.heard = { [weak self] in self?.heard.append($0) }
+        await settles { self.group != nil }
+    }
+
+    func close() async {
+        OuroAnnounce.heard = nil
+        await window.close()
+    }
+
+    var group: ReplayWindow.Node? { window.nodes.first { $0.role == "AXGroup" && $0.name == "Update status" } }
+
+    /// The surface's words, bars and buttons in the order they are read, by core's names for their roles.
+    var reading: [ReplayKitTests.UpdateCase.Node] {
+        (group?.all().dropFirst() ?? []).compactMap { node in
+            let words = node.name.isEmpty ? node.value as? String ?? "" : node.name
+            switch node.role {
+            case "AXStaticText": return .init(role: "text", name: words)
+            case "AXButton": return .init(role: "button", name: words)
+            case "AXProgressIndicator", "AXBusyIndicator": return .init(role: "progressbar", name: words)
+            default: return nil
+            }
+        }
+    }
+
+    /// The button with the keyboard's focus, or the surface when it holds the focus itself.
+    var focus: String? {
+        guard let focused = window.focused else { return nil }
+        let centre = CGPoint(x: focused.midX, y: focused.midY)
+        // The surface's own frame can have a button at its middle, so its size decides.
+        if let group, abs(group.frame.width - focused.width) < 4, abs(group.frame.height - focused.height) < 4 { return group.name }
+        return window.nodes.first { $0.role == "AXButton" && $0.frame.contains(centre) }?.name
+    }
+
+    /// Up to eight seconds, then a moment more for anything that shouldn't follow.
+    func settles(_ done: () -> Bool) async {
+        for _ in 0..<160 where !done() { try? await Task.sleep(for: .milliseconds(50)) }
+        try? await Task.sleep(for: .milliseconds(300))
+    }
+
+    /// By a real Tab, always at least one: SwiftUI drops the first key after focus that code alone moved.
+    func tab(to name: String, from start: String? = nil) async throws {
+        if start == nil { window.window.makeFirstResponder(nil) }
+        for tab in 0..<12 where tab == 0 || focus != name {
+            if window.window.firstResponder === window.window.contentView { window.window.makeFirstResponder(nil) }
+            let before = window.window.firstResponder
+            try window.key("Tab")
+            for _ in 0..<60 where window.window.firstResponder === before { try await Task.sleep(for: .milliseconds(50)) }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        guard focus == name else { throw ReplayError("Tab never reached \(name); focus is on \(focus ?? "nothing")") }
+    }
+}
+#endif

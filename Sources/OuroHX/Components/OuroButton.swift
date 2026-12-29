@@ -263,9 +263,10 @@ public struct OuroButtonStyle: ButtonStyle {
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var environmentEnabled
         @Environment(\.ouroButtonLoading) private var loading
+        @Environment(\.ouroButtonUnavailable) private var unavailable
         @Environment(\.ouroTouchTarget) private var touchTarget
         /// A loading button is disabled but keeps its tone: it is busy, not unavailable.
-        private var isEnabled: Bool { environmentEnabled || loading }
+        private var isEnabled: Bool { (environmentEnabled || loading) && !unavailable }
         @Environment(\.ouroButtonFillsWidth) private var fillsWidth
         @Environment(\.ouroButtonOwnsLabel) private var ownsLabel
         @Environment(\.ouroAction) private var action
@@ -281,7 +282,7 @@ public struct OuroButtonStyle: ButtonStyle {
             let look = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
             let palette = OuroButtonPalette(tone: style.resolvedTone(for: configuration.role), variant: style.variant, style: look, isEnabled: isEnabled, action: (action ?? theme.action)?.colors(for: scheme))
                 .on(row: rowFill, look)
-            let pressed = heldPress ?? configuration.isPressed
+            let pressed = !unavailable && (heldPress ?? configuration.isPressed)
             let visual = style.size.visualHeight(on: .current, target: touchTarget)
             let pressable = style.size.minimumHeight(on: .current, target: touchTarget)
             // The narrowest the target may be: 44 points on a touch screen (46 inside a sheet), 24 with a pointer.
@@ -458,6 +459,9 @@ extension View {
 extension EnvironmentValues {
     /// Set by ``OuroButton`` while `loading`, so its style keeps the tone rather than the disabled look.
     @Entry var ouroButtonLoading = false
+    /// Draws a button as disabled while it keeps its focus and its place in the tab order; whoever sets it makes the
+    /// action do nothing and says why.
+    @Entry var ouroButtonUnavailable = false
     /// Set by ``OuroButton``, whose label takes Ouro's icon spacing; a plain `Button` keeps the label style around it.
     @Entry var ouroButtonOwnsLabel = false
 }

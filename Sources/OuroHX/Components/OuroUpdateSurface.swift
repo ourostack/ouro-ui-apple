@@ -29,6 +29,7 @@ public enum OuroUpdateState: String, CaseIterable, Sendable {
 
     /// The status sentence. Pass the preceding state when available to describe a failure accurately.
     public func statusLine(before: OuroUpdateState? = nil, appName: String, version: String? = nil) -> String {
+        let version = version.filled
         switch self {
         case .notChecked: "Updates have not been checked yet."
         case .checking: "Checking for updates…"
@@ -85,7 +86,8 @@ public enum OuroUpdateAction: String, CaseIterable, Sendable {
     }
 }
 
-/// The update as data, for an agent: what the person sees, and the actions the state allows.
+/// The update as data, for an agent, and the actions the state allows. The surface shows one of `warning`, `message` and
+/// `detail` under its line: pass the one it shows as `message`, so an agent reads it too.
 public struct OuroUpdateSnapshot: Sendable, Equatable {
     public let state: OuroUpdateState
     public let current: String?
@@ -105,12 +107,23 @@ public struct OuroUpdateSnapshot: Sendable, Equatable {
         message: String? = nil, whatsNew: OuroUpdateWhatsNew? = nil, back: String? = nil
     ) {
         self.state = state
-        self.current = current
-        self.version = version
+        self.current = current.filled
+        self.version = version.filled
         self.progress = state == .installing ? OuroLoadingMetrics.fraction(progress, min: 0, max: 1) : nil
-        self.message = message
-        self.whatsNew = whatsNew
-        self.back = back
+        self.message = message.filled
+        self.whatsNew = whatsNew.filled
+        self.back = back.filled
+    }
+}
+
+extension String? {
+    /// Nil for an empty string, which says nothing.
+    fileprivate var filled: String? { self?.isEmpty == false ? self : nil }
+}
+
+extension OuroUpdateWhatsNew? {
+    fileprivate var filled: OuroUpdateWhatsNew? {
+        flatMap { $0.text.isEmpty ? nil : OuroUpdateWhatsNew(version: $0.version.filled, text: $0.text) }
     }
 }
 
@@ -171,13 +184,25 @@ public struct OuroUpdateLabels: Sendable, Equatable {
     }
 }
 
-/// The resolved colours of an update: its words on the page inline, or on a raised card when prominent, washed in the
-/// tone when there is something to do. Every one reads at 5:1 on what is behind it (7:1 under increased contrast).
+/// Core's numbers for an update's notice.
+enum OuroUpdateSurfaceMetrics {
+    static let gap: CGFloat = 12
+    static let noticePaddingX: CGFloat = 16
+    static let noticePaddingY: CGFloat = 12
+    static let noticeRowGap: CGFloat = 8
+    /// How much of the state's colour is in the notice's dot and line; the rest is the text colour.
+    static let noticeTone = 0.8
+    static let wash = 0.08
+}
+
+/// The resolved colours of an update: its words on the page inline, or on a raised card when prominent, where the dot
+/// and the line take the state's colour and the card is washed with it when there is something to do. Every one reads
+/// at 5:1 on what is behind it (7:1 under increased contrast).
 public struct OuroUpdateSurfacePalette: Sendable {
     public let surface: Color.Resolved
     public let edge: Color.Resolved
-    public let icon: Color.Resolved
-    public let text: Color.Resolved
+    /// The line, and the notice's dot.
+    public let line: Color.Resolved
     public let quiet: Color.Resolved
     public let warning: Color.Resolved
 
@@ -186,16 +211,14 @@ public struct OuroUpdateSurfacePalette: Sendable {
         let card = OuroInk.r(c.card)
         let toneColour = OuroInk.r(state.tone.fill(c).fill)
         let washed = state == .updateAvailable || state == .readyToRelaunch || state == .failed
-        surface = !prominent ? OuroInk.r(c.background) : washed ? OuroInk.tint(toneColour, over: card, 0.08) : card
-        let foreground = OuroInk.r(c.foreground)
-        text = OuroInk.readable(foreground, on: surface, style)
+        surface = !prominent ? OuroInk.r(c.background) : washed ? OuroInk.tint(toneColour, over: card, OuroUpdateSurfaceMetrics.wash) : card
+        let foreground = OuroInk.r(prominent ? c.cardForeground : c.foreground)
+        let words = prominent && state.tone != .secondary ? OuroInk.tint(toneColour, over: foreground, OuroUpdateSurfaceMetrics.noticeTone) : foreground
+        line = OuroInk.readable(words, on: surface, style)
         quiet = OuroInk.readable(OuroInk.tint(foreground, over: OuroInk.r(c.mutedForeground), 0.2), on: surface, style)
         warning = OuroInk.readable(OuroInk.tint(foreground, over: OuroInk.r(c.warning), 0.25), on: surface, style)
-        icon = state.tone == .secondary ? quiet : OuroInk.readable(toneColour, on: surface, style)
-        let line = washed ? toneColour : OuroInk.r(c.border)
-        edge = style.contrast == .increased
-            ? OuroColor.push(line, against: surface, to: OuroColor.increasedLineContrast)
-            : washed ? OuroInk.tint(toneColour, over: card, OuroBannerMetrics.edgeTint(scheme: style.scheme)) : line
+        let border = OuroInk.r(c.border)
+        edge = style.contrast == .increased ? OuroColor.push(border, against: surface, to: OuroColor.increasedLineContrast) : border
     }
 }
 
@@ -208,10 +231,13 @@ public struct OuroUpdateSurfacePalette: Sendable {
 ///
 /// Inline, it is a row for About or settings: a badge names the state, one line says it, and the versions, what's new
 /// and the buttons follow. `.prominent` is a notice in the page with the line, its detail and the one action to take;
-/// an installed update is always inline. A button shows only when the state allows it and the app passes its callback,
-/// so leave `onRelaunch` out where the app can't restart itself.
+/// an installed update is always inline. Text that is empty counts as left out. A button shows only when the state allows
+/// it and the app passes its callback, so leave `onRelaunch` out where the app can't restart itself.
 ///
-/// VoiceOver hears a change of state once, but not `installed`: the app says that itself after a relaunch, in a toast.
+/// While checking, Check for updates keeps its place and its focus, does nothing, and says why. When a change takes away
+/// the button that has focus, focus goes to the first button that can be pressed, or to the surface.
+///
+/// VoiceOver hears a change of state, but not `installed`: the app says that itself after a relaunch, in a toast.
 /// Keep the surface out of a sheet, and never cover the app with it or ask for it to be acknowledged.
 public struct OuroUpdateSurface: View {
     let state: OuroUpdateState
@@ -234,14 +260,27 @@ public struct OuroUpdateSurface: View {
     let onGoBack: (() -> Void)?
     let onOpenRelease: (() -> Void)?
     @State private var before: OuroUpdateState?
-    @AccessibilityFocusState private var focus: Part?
+    /// Where the keyboard's focus and VoiceOver's are, and where each was when a change took its place away.
+    @FocusState private var keyboard: Part?
+    @State private var keyboardHeld: Part?
+    @AccessibilityFocusState private var voice: Part?
+    @State private var voiceHeld: Part?
+    /// Whether the surface itself can take the keyboard's focus, because no button was left to.
+    @State private var takesFocus = false
+    /// The dot grows with the line.
+    @ScaledMetric(relativeTo: .subheadline) private var dotSide: CGFloat = 8
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.ouroRowFill) private var rowFill
 
-    /// The parts VoiceOver can be on when a press changes the state.
-    private enum Part: Hashable { case line, primary, goBack }
+    private enum Part: Hashable { case surface, line, primary, goBack, release }
+
+    private struct Shown: Equatable {
+        let state: OuroUpdateState
+        let parts: [Part]
+    }
 
     /// `version` is the one on offer or just installed, `progress` a fraction from 0 to 1 (nil while unknown), and
     /// `checkedAt` already written for the reader ("Checked 9:41 AM"). Of the three lines about the state, `warning`
@@ -260,20 +299,20 @@ public struct OuroUpdateSurface: View {
         }
         if onDownload != nil { OuroAccessibleName.check(labels.download, as: "OuroUpdateSurface's download label") }
         if onRelaunch != nil { OuroAccessibleName.check(labels.relaunch, as: "OuroUpdateSurface's relaunch label") }
-        if onGoBack != nil, let back { OuroAccessibleName.check("\(labels.goBack) to \(back)", as: "OuroUpdateSurface's go back label") }
+        if onGoBack != nil, let back = back.filled { OuroAccessibleName.check("\(labels.goBack) to \(back)", as: "OuroUpdateSurface's go back label") }
         if onOpenRelease != nil { OuroAccessibleName.check(labels.releaseNotes, as: "OuroUpdateSurface's release notes label") }
         self.state = state
         self.appName = appName
-        self.current = current
-        self.version = version
-        self.channel = channel
+        self.current = current.filled
+        self.version = version.filled
+        self.channel = channel.filled
         self.progress = progress
-        self.message = message
-        self.detail = detail
-        self.warning = warning
-        self.checkedAt = checkedAt
-        self.whatsNew = whatsNew
-        self.back = back
+        self.message = message.filled
+        self.detail = detail.filled
+        self.warning = warning.filled
+        self.checkedAt = checkedAt.filled
+        self.whatsNew = whatsNew.filled
+        self.back = back.filled
         self.presentation = presentation
         self.labels = labels
         self.onCheck = onCheck
@@ -291,8 +330,7 @@ public struct OuroUpdateSurface: View {
         let action: () -> Void
     }
 
-    /// The state's one main action. It is one button in every state, so a person on it stays there as it changes from
-    /// Download to Relaunch.
+    /// The state's one main action, drawn as one button whatever the state and the layout, so a person on it stays on it.
     private var primary: Primary? {
         switch state {
         case .notChecked, .checking, .current, .installed: onCheck.map { Primary(title: labels.check, variant: .outline, action: $0) }
@@ -305,134 +343,109 @@ public struct OuroUpdateSurface: View {
 
     private var goesBack: Bool { !prominent && onGoBack != nil && back != nil && state != .installing }
 
+    /// What can hold focus now, in reading order.
+    private var parts: [Part] {
+        var parts: [Part] = [.surface, .line]
+        if primary != nil { parts.append(.primary) }
+        if goesBack { parts.append(.goBack) }
+        if onOpenRelease != nil && !prominent { parts.append(.release) }
+        return parts
+    }
+
     private var facts: [(name: String, value: String)] {
-        [
-            current.map { ("Current", $0) },
-            state == .current || state == .notChecked ? nil : version.map { ("Latest", $0) },
-            channel.map { ("Channel", $0) },
-        ].compactMap { $0 }
+        var facts: [(name: String, value: String)] = []
+        if let current { facts.append((name: "Current", value: current)) }
+        if let version, state != .current, state != .notChecked { facts.append((name: "Latest", value: version)) }
+        if let channel { facts.append((name: "Channel", value: channel)) }
+        return facts
     }
 
     public var body: some View {
         let palette = OuroUpdateSurfacePalette(state: state, prominent: prominent, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
-        Group {
-            if prominent { band(palette) } else { row(palette) }
+        let shape = RoundedRectangle(cornerRadius: OuroBannerMetrics.cornerRadius, style: .continuous)
+        // One layout for both presentations: an installed notice turns inline, and its button must not be a new one.
+        OuroUpdateLayout(prominent: prominent, stacked: typeSize.isAccessibilitySize) {
+            if prominent {
+                Circle().fill(Color(palette.line)).frame(width: dotSide, height: dotSide)
+                    .accessibilityHidden(true)
+                    .layoutValue(key: OuroUpdateLayout.Role.self, value: .mark)
+            } else {
+                OuroBadge(state.label, tone: state.tone, variant: .soft)
+                    .layoutValue(key: OuroUpdateLayout.Role.self, value: .mark)
+            }
+            line
+            detailText(palette)
+            if !prominent {
+                bar
+                about(palette)
+            }
+            buttons
+            if prominent { bar }
         }
+        .environment(\.ouroRowFill, prominent ? palette.surface : rowFill)
         .font(.subheadline)
-        .foregroundStyle(Color(palette.text))
+        .foregroundStyle(Color(palette.line))
         .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, prominent ? OuroUpdateSurfaceMetrics.noticePaddingX : 0)
+        .padding(.vertical, prominent ? OuroUpdateSurfaceMetrics.noticePaddingY : 0)
+        .background {
+            if prominent {
+                shape.fill(Color(palette.surface))
+                    .overlay { shape.strokeBorder(Color(palette.edge), lineWidth: contrast == .increased ? 2 : 1) }
+            }
+        }
+        .background {
+            if takesFocus {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .focusable()
+                    .focused($keyboard, equals: .surface)
+                    .accessibilityHidden(true)
+                    .task { keyboard = .surface }
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Update status")
-        .onChange(of: state) { old, new in
-            before = old
-            // A press can take away the button VoiceOver was on; the line that says what happened is the next thing to hear.
-            if (focus == .primary && primary == nil) || (focus == .goBack && !goesBack) { focus = .line }
-            if let announcement = new.announcement(from: old, appName: appName, version: version) {
-                OuroAnnounce.post(announcement, priority: .default)
-            }
+        .onChange(of: keyboard) { old, new in
+            // Focus that left by itself is let go; focus whose button went is still held, for the change below.
+            if new != nil || old.map(parts.contains) == true { keyboardHeld = new }
+            if old == .surface, new != .surface { takesFocus = false }
         }
+        .onChange(of: voice) { old, new in
+            if new != nil || old.map(parts.contains) == true { voiceHeld = new }
+        }
+        .onChange(of: Shown(state: state, parts: parts)) { old, new in changed(from: old.state) }
     }
 
-    private func row(_ palette: OuroUpdateSurfacePalette) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            let header = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-            header {
-                OuroBadge(state.label, tone: state.tone, variant: .soft)
-                line
-            }
-            detailText(palette)
-            bar
-            if !facts.isEmpty {
-                OuroUpdateFlow(spacing: 20, lineSpacing: 4) {
-                    ForEach(facts, id: \.name) { fact in
-                        HStack(alignment: .firstTextBaseline, spacing: 6) {
-                            Text(fact.name).foregroundStyle(Color(palette.quiet))
-                            Text(fact.value).fontWeight(.medium).monospacedDigit()
-                        }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(Text("\(fact.name), \(fact.value)"))
-                        .accessibilityAddTraits(.isStaticText)
-                    }
-                }
-                .font(.caption)
-            }
-            if let checkedAt {
-                Text(checkedAt).font(.caption).foregroundStyle(Color(palette.quiet)).fixedSize(horizontal: false, vertical: true)
-            }
-            if let whatsNew, state == .updateAvailable || state == .readyToRelaunch || state == .installed {
-                OuroSeparator()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(whatsNew.version.map { "What's new in \($0)" } ?? "What's new").fontWeight(.medium)
-                    Text(whatsNew.text).foregroundStyle(Color(palette.quiet))
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            if primary != nil || goesBack || onOpenRelease != nil {
-                OuroUpdateFlow(spacing: 8, lineSpacing: 8) {
-                    primaryButton
-                    if goesBack, let onGoBack, let back {
-                        OuroButton("\(labels.goBack) to \(back)", variant: .outline, size: .sm, action: onGoBack)
-                            .accessibilityFocused($focus, equals: .goBack)
-                    }
-                    if let onOpenRelease {
-                        OuroButton(labels.releaseNotes, variant: .outline, size: .sm, action: onOpenRelease)
-                    }
-                }
-            }
+    /// Keeps focus in the surface and says the new state. Focus the surface doesn't hold is never taken.
+    private func changed(from old: OuroUpdateState) {
+        let parts = parts
+        let next = parts.first { ($0 == .primary && state != .checking) || $0 == .goBack || $0 == .release }
+        if let held = keyboard ?? keyboardHeld, !parts.contains(held) {
+            keyboardHeld = nil
+            // After this update, which is still taking the focused button away.
+            if let next { Task { keyboard = next } } else { takesFocus = true }
         }
-    }
-
-    private func band(_ palette: OuroUpdateSurfacePalette) -> some View {
-        let shape = RoundedRectangle(cornerRadius: OuroBannerMetrics.cornerRadius, style: .continuous)
-        return VStack(alignment: .leading, spacing: 10) {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    icon(palette)
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        line
-                        detailText(palette)
-                    }
-                    Spacer(minLength: 6)
-                    primaryButton
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    icon(palette)
-                    VStack(alignment: .leading, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            line
-                            detailText(palette)
-                        }
-                        primaryButton
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            bar
+        var readsLine = false
+        if let held = voice ?? voiceHeld, !parts.contains(held) {
+            voiceHeld = nil
+            readsLine = next == nil
+            Task { voice = next ?? .line }
         }
-        .environment(\.ouroRowFill, palette.surface)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(palette.surface), in: shape)
-        .overlay {
-            shape.strokeBorder(Color(palette.edge), lineWidth: contrast == .increased ? 2 : 1).allowsHitTesting(false)
+        guard old != state else { return }
+        before = old
+        // VoiceOver reads the line when it lands on it, so announcing it too would say it twice.
+        if !readsLine, let words = state.announcement(from: old, appName: appName, version: version) {
+            OuroAnnounce.post(words, priority: .default)
         }
-    }
-
-    private func icon(_ palette: OuroUpdateSurfacePalette) -> some View {
-        Image(systemName: state.tone.systemImage(for: .banner) ?? "info.circle.fill")
-            .foregroundStyle(Color(palette.icon))
-            .accessibilityHidden(true)
     }
 
     private var line: some View {
         Text(state.statusLine(before: before, appName: appName, version: version))
             .fontWeight(.medium)
             .fixedSize(horizontal: false, vertical: true)
-            .accessibilityFocused($focus, equals: .line)
+            .accessibilityFocused($voice, equals: .line)
+            .layoutValue(key: OuroUpdateLayout.Role.self, value: .line)
     }
 
     @ViewBuilder private func detailText(_ palette: OuroUpdateSurfacePalette) -> some View {
@@ -440,6 +453,7 @@ public struct OuroUpdateSurface: View {
             Text(words)
                 .foregroundStyle(Color(warning == nil ? palette.quiet : palette.warning))
                 .fixedSize(horizontal: false, vertical: true)
+                .layoutValue(key: OuroUpdateLayout.Role.self, value: .detail)
         }
     }
 
@@ -450,20 +464,180 @@ public struct OuroUpdateSurface: View {
         }
     }
 
-    @ViewBuilder private var primaryButton: some View {
+    /// The versions, the last check and what's new.
+    @ViewBuilder private func about(_ palette: OuroUpdateSurfacePalette) -> some View {
+        if !facts.isEmpty {
+            OuroUpdateFlow(spacing: 20, lineSpacing: 4) {
+                ForEach(facts, id: \.name) { fact in
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(fact.name).foregroundStyle(Color(palette.quiet))
+                        Text(fact.value).fontWeight(.medium).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("\(fact.name), \(fact.value)"))
+                    .accessibilityAddTraits(.isStaticText)
+                }
+            }
+            .font(.caption)
+        }
+        if let checkedAt {
+            Text(checkedAt).font(.caption).foregroundStyle(Color(palette.quiet)).fixedSize(horizontal: false, vertical: true)
+        }
+        if let whatsNew, state == .updateAvailable || state == .readyToRelaunch || state == .installed {
+            VStack(alignment: .leading, spacing: OuroUpdateSurfaceMetrics.gap) {
+                OuroSeparator()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(whatsNew.version.map { "What's new in \($0)" } ?? "What's new").fontWeight(.medium)
+                    Text(whatsNew.text).foregroundStyle(Color(palette.quiet))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
         if let primary {
             let reason = state == .checking ? state.statusLine(appName: appName) : ""
-            OuroButton(primary.title, variant: primary.variant, size: .sm, action: primary.action)
-                .disabled(state == .checking)
-                .help(reason)
-                .accessibilityHint(Text(reason))
-                .accessibilityFocused($focus, equals: .primary)
+            // Not `.disabled`, which would take it out of the tab order and drop its focus.
+            OuroButton(primary.title, variant: primary.variant, size: .sm) {
+                if state != .checking { primary.action() }
+            }
+            .environment(\.ouroButtonUnavailable, state == .checking)
+            .help(reason)
+            .accessibilityHint(Text(reason))
+            .focused($keyboard, equals: .primary)
+            .accessibilityFocused($voice, equals: .primary)
+            .layoutValue(key: OuroUpdateLayout.Role.self, value: .button)
+        }
+        if goesBack, let onGoBack, let back {
+            OuroButton("\(labels.goBack) to \(back)", variant: .outline, size: .sm, action: onGoBack)
+                .focused($keyboard, equals: .goBack)
+                .accessibilityFocused($voice, equals: .goBack)
+                .layoutValue(key: OuroUpdateLayout.Role.self, value: .button)
+        }
+        if !prominent, let onOpenRelease {
+            OuroButton(labels.releaseNotes, variant: .outline, size: .sm, action: onOpenRelease)
+                .focused($keyboard, equals: .release)
+                .accessibilityFocused($voice, equals: .release)
+                .layoutValue(key: OuroUpdateLayout.Role.self, value: .button)
         }
     }
 }
 
+/// Places an update's parts for both presentations. Inline, they stack, with the badge beside the line and the buttons in
+/// rows. A notice puts its dot, line, detail and button in one row where they fit, then the detail under the line, then
+/// the button under both. `stacked`, for the accessibility text sizes, gives the badge or dot a row of its own, so the
+/// words get the whole width.
+private struct OuroUpdateLayout: Layout {
+    enum Part { case mark, line, detail, button, block }
+    struct Role: LayoutValueKey { static let defaultValue = Part.block }
+
+    var prominent: Bool
+    var stacked: Bool
+
+    private struct Place {
+        var origin = CGPoint.zero
+        var width: CGFloat?
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = room(proposal.width, subviews)
+        return CGSize(width: width, height: arrange(width: width, subviews).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, place) in zip(subviews, arrange(width: bounds.width, subviews).places) {
+            subview.place(at: CGPoint(x: bounds.minX + place.origin.x, y: bounds.minY + place.origin.y),
+                          proposal: ProposedViewSize(width: place.width, height: nil))
+        }
+    }
+
+    /// The width it is given, or room for every part in one row when nothing bounds it.
+    private func room(_ width: CGFloat?, _ subviews: Subviews) -> CGFloat {
+        if let width, width.isFinite { return max(0, width) }
+        return subviews.map { $0.sizeThatFits(.unspecified).width + OuroUpdateSurfaceMetrics.gap }.reduce(0, +)
+    }
+
+    private func arrange(width: CGFloat, _ subviews: Subviews) -> (places: [Place], height: CGFloat) {
+        var places = Array(repeating: Place(), count: subviews.count)
+        func all(_ part: Part) -> [Int] { subviews.indices.filter { subviews[$0][Role.self] == part } }
+        func size(_ index: Int, _ width: CGFloat? = nil) -> CGSize { subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+        guard let mark = all(.mark).first, let line = all(.line).first else { return (places, 0) }
+        let detail = all(.detail).first, buttons = all(.button)
+        let gap = prominent ? OuroUpdateSurfaceMetrics.noticeRowGap : OuroUpdateSurfaceMetrics.gap
+        var y: CGFloat = 0
+        /// Puts a part on a row of its own, `gap` under what is above it.
+        func stack(_ index: Int, x: CGFloat = 0, gap: CGFloat) {
+            if y > 0 { y += gap }
+            places[index] = Place(origin: CGPoint(x: x, y: y), width: width - x)
+            y += size(index, width - x).height
+        }
+
+        if stacked {
+            stack(mark, gap: 0)
+            stack(line, gap: 8)
+            if let detail { stack(detail, gap: prominent ? 4 : gap) }
+        } else if prominent {
+            let markSize = size(mark), oneLine = size(line)
+            let start = markSize.width + gap
+            let button = buttons.first.map { size($0) }
+            let trailing = button.map { $0.width + gap } ?? 0
+            let beside = detail.map { gap + size($0).width } ?? 0
+            let fits = width + 0.5 - start - oneLine.width - trailing
+            let inRow = button != nil && beside <= fits
+            let buttonBeside = inRow || (button != nil && fits >= 0)
+            let words = max(0, width - start - (buttonBeside ? trailing : 0))
+            let lineHeight = size(line, words).height
+            let detailHeight = detail.map { size($0, words).height } ?? 0
+            let column = inRow || detail == nil ? max(lineHeight, inRow ? detailHeight : 0) : lineHeight + 4 + detailHeight
+            let row = max(column, buttonBeside ? button?.height ?? 0 : 0)
+            let top = (row - column) / 2
+            places[mark] = Place(origin: CGPoint(x: 0, y: top + (oneLine.height - markSize.height) / 2), width: nil)
+            places[line] = Place(origin: CGPoint(x: start, y: top), width: inRow ? nil : words)
+            if let detail {
+                places[detail] = inRow
+                    ? Place(origin: CGPoint(x: start + oneLine.width + gap, y: top), width: nil)
+                    : Place(origin: CGPoint(x: start, y: top + lineHeight + 4), width: words)
+            }
+            y = row
+            if let first = buttons.first, let button {
+                if buttonBeside {
+                    places[first] = Place(origin: CGPoint(x: width - button.width, y: (row - button.height) / 2), width: nil)
+                } else {
+                    stack(first, x: start, gap: gap)
+                }
+            }
+        } else {
+            let badge = subviews[mark].dimensions(in: .unspecified)
+            let start = badge.width + gap
+            let words = subviews[line].dimensions(in: ProposedViewSize(width: max(0, width - start), height: nil))
+            let baseline = max(badge[.firstTextBaseline], words[.firstTextBaseline])
+            places[mark] = Place(origin: CGPoint(x: 0, y: baseline - badge[.firstTextBaseline]), width: nil)
+            places[line] = Place(origin: CGPoint(x: start, y: baseline - words[.firstTextBaseline]), width: max(0, width - start))
+            y = max(places[mark].origin.y + badge.height, places[line].origin.y + words.height)
+            if let detail { stack(detail, gap: gap) }
+        }
+
+        if prominent {
+            if stacked, let first = buttons.first { stack(first, gap: gap) }
+            for block in all(.block) { stack(block, gap: gap) }
+        } else {
+            for block in all(.block) { stack(block, gap: gap) }
+            if !buttons.isEmpty {
+                let flow = OuroUpdateFlow.arrange(buttons.map { size($0) }, width: width, spacing: 8, lineSpacing: 8) { size(buttons[$0], width) }
+                y += gap
+                for (index, frame) in zip(buttons, flow.frames) {
+                    places[index] = Place(origin: CGPoint(x: frame.minX, y: y + frame.minY), width: frame.width)
+                }
+                y += flow.size.height
+            }
+        }
+        return (places, y)
+    }
+}
+
 /// Lays its views in a row and starts another when one doesn't fit; one wider than the row wraps inside it.
-private struct OuroUpdateFlow: Layout {
+struct OuroUpdateFlow: Layout {
     var spacing: CGFloat
     var lineSpacing: CGFloat
 
@@ -478,12 +652,21 @@ private struct OuroUpdateFlow: Layout {
     }
 
     private func arrange(width: CGFloat, _ subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
+        Self.arrange(subviews.map { $0.sizeThatFits(.unspecified) }, width: width, spacing: spacing, lineSpacing: lineSpacing) {
+            subviews[$0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        }
+    }
+
+    /// Frames for views of `sizes` in rows `width` wide. `wrapped` is a view's size when it is given only the row's width.
+    static func arrange(_ sizes: [CGSize], width: CGFloat, spacing: CGFloat, lineSpacing: CGFloat, wrapped: (Int) -> CGSize) -> (size: CGSize, frames: [CGRect]) {
+        // SwiftUI rounds the size this asks for to the screen's pixels, so the row it is then given can be up to half a
+        // point narrower than what fitted in it.
+        let room = width + 0.5
         var frames: [CGRect] = []
         var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
-        for subview in subviews {
-            var size = subview.sizeThatFits(.unspecified)
-            if size.width > width { size = subview.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
-            if x > 0 && x + size.width > width {
+        for (index, own) in sizes.enumerated() {
+            let size = own.width > room ? wrapped(index) : own
+            if x > 0 && x + size.width > room {
                 x = 0
                 y += rowHeight + lineSpacing
                 rowHeight = 0

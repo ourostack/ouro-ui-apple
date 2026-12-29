@@ -200,6 +200,10 @@
         "from": "standard/hx/components/text-field.spec.json",
         "sha256": "a8648e2e7ea8efbd1eb79191b77915ac9f15e84a63623ec49cfc3515c2016caa"
       },
+      "Tests/OuroHXTests/Specs/update-surface.spec.json": {
+        "from": "standard/hx/components/update-surface.spec.json",
+        "sha256": "1f295b060a0a80a626bf8274444e5905b37085cd9502f430eac66944b0b54f88"
+      },
       "Tests/OuroHXTests/Specs/same-tree.cases.json": {
         "from": "standard/hx/same-tree.cases.json",
         "sha256": "da47122747da45caab6d093aa7971713c0097c4b30d2ff4a76ce7265a2e44bc4"

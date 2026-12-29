@@ -59,13 +59,14 @@ struct FeelTypingTests {
     /// `testTypingSurvivesTheFold` has another go on the words "iOS kept the keys", so only a first text iOS is known to have
     /// kept may say them (#797).
     @Test func aFirstTextThatNeverShowedNamesIOSOnlyWhenIOSHadTheKeys() {
-        func namesIOS(after: String?, _ appHasKeys: (() -> Bool?)?) -> Bool {
-            let result = FeelTyping.judge([], problems: [FeelTyping.neverShowed(before: "", after: after, appHasKeys: appHasKeys)])
+        func namesIOS(before: String? = "", after: String?, _ appHasKeys: (() -> Bool?)?) -> Bool {
+            let result = FeelTyping.judge([], problems: [FeelTyping.neverShowed(before: before, after: after, appHasKeys: appHasKeys)])
             #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
             return result.findings.contains { $0.what.contains("iOS kept the keys") }
         }
         #expect(namesIOS(after: "") { false })
         #expect(namesIOS(after: nil) { false })
+        #expect(namesIOS(before: nil, after: "") { false })
         #expect(!namesIOS(after: "") { true })
         #expect(!namesIOS(after: "") { nil })
         #expect(!namesIOS(after: "", nil))

@@ -75,7 +75,8 @@ public enum FeelTyping {
     /// that text, so iOS may have kept its keys too (ouro-ui-apple#797). Words that changed at all did get keys, so what became
     /// of them is the app's doing.
     package static func neverShowed(before: String?, after: String?, appHasKeys: (() -> Bool?)?) -> String {
-        let keys = after == nil || after == before ? FeelTypingKeys(asking: appHasKeys) : .app
+        let changed = before != nil && after != nil && after != before
+        let keys = changed ? .app : FeelTypingKeys(asking: appHasKeys)
         let what = "the field never showed what was typed in it, so what it keeps can't be read"
         return switch keys {
         case .iOS: "\(what): \(iOSKeptTheKeys)"

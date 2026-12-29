@@ -806,7 +806,7 @@ jobs:
           if [ "$PATHS" != success ]; then echo "::error::The paths job ended $PATHS"; exit 1; fi
           if [ "$GALLERY" = false ]; then echo "Nothing to run: a pull request, a part nobody asked for, or inputs that passed already (the paths job's summary says which)."; exit 0; fi
           # Red, and titled so red-main blames no merge for it: the job that failed first says why (scripts/ci-stop-failed-run.py).
-          if [ "$STOPPED" = true ]; then echo "::error title=infra::Not judged: this main run had already failed, so some of this never ran."; exit 1; fi
+          if [ "$STOPPED" = true ] && [ "$BUILD $SHARDS $REQUEUE" != "${BUILD%failure} ${SHARDS%failure} ${REQUEUE%failure}" ]; then echo "::error title=infra::Not judged: this main run had already failed, so some of this never ran."; exit 1; fi
           if [ "$BUILD" != success ] || [ "$SHARDS" != success ]; then echo "::error::Build $BUILD, shards $SHARDS"; exit 1; fi
           if [ "$PLAN" != success ]; then echo "::error::Could not tell which shards a broken runner stopped (plan $PLAN)"; exit 1; fi
           if [ "$REQUEUED" = "[]" ]; then echo "The build and every shard this run asked for passed."; exit 0; fi
@@ -1338,7 +1338,7 @@ jobs:
           if [ "$PATHS" != success ]; then echo "::error::The paths job ended $PATHS"; exit 1; fi
           if [ "$FEEL" = false ]; then echo "Nothing to run: a pull request, a part nobody asked for, or inputs that passed already (the paths job's summary says which)."; exit 0; fi
           # Red, and titled so red-main blames no merge for it: the job that failed first says why (scripts/ci-stop-failed-run.py).
-          if [ "$STOPPED" = true ]; then echo "::error title=infra::Not judged: this main run had already failed, so some of this never ran."; exit 1; fi
+          if [ "$STOPPED" = true ] && [ "$BUILD $SHARDS $REQUEUE" != "${BUILD%failure} ${SHARDS%failure} ${REQUEUE%failure}" ]; then echo "::error title=infra::Not judged: this main run had already failed, so some of this never ran."; exit 1; fi
           if [ "$BUILD" != success ] || [ "$SHARDS" != success ]; then echo "::error::Build $BUILD, shards $SHARDS"; exit 1; fi
           if [ "$PLAN" != success ]; then echo "::error::Could not tell which shards a broken runner stopped (plan $PLAN)"; exit 1; fi
           if [ "$REQUEUED" = "[]" ]; then echo "The build and every shard this run asked for passed."; exit 0; fi

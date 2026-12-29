@@ -10,7 +10,8 @@ started 19 more Mac jobs while the fix waited. From ourostack/anyhoo#1540, which
 
 A failed job is final here: a shard on a broken runner ends green and its requeue job decides (#74). A job that starts
 after one fails with STOPPED's line: never a pass, so nothing is proven or released; and titled `infra`, so red-main
-blames no merge for it. Jobs already past this step finish. When GitHub can't be read, the job runs.
+blames no merge for it, unless a job ran out of time (see `title`). Jobs already past this step finish. When GitHub can't
+be read, the job runs.
 """
 import json
 import os
@@ -29,6 +30,13 @@ def failed_jobs(jobs, started):
     return sorted({job["name"] for job in jobs if job["conclusion"] in ENDED_BADLY and (job["completed_at"] or "") >= started})
 
 
+def title(jobs, failed):
+    """red-main reads a run's failed jobs, and its cancelled ones only when none failed. So when one ran out of time, this
+    job's own failure is all that tells it that main is red, and it goes without the title that says nobody's merge did it."""
+    hung = any(job["name"] in failed and job["conclusion"] != "failure" and job["ran"] for job in jobs)
+    return "" if hung else " title=infra"
+
+
 def gh(*args):
     return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True, timeout=50).stdout
 
@@ -39,7 +47,8 @@ def read_run():
     started = gh(run, "--jq", ".run_started_at").strip()
     if not started.startswith("20"):
         raise ValueError(f"no start time: {started!r}")
-    out = gh("--paginate", f"{run}/jobs?filter=latest&per_page=100", "--jq", ".jobs[]|{name, conclusion, completed_at}|tojson")
+    out = gh("--paginate", f"{run}/jobs?filter=latest&per_page=100", "--jq",
+             ".jobs[]|{name, conclusion, completed_at, ran: ((.runner_id // 0) != 0 and (.steps | length) > 0)}|tojson")
     return started, [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
@@ -56,7 +65,7 @@ def main(read=read_run):
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a") as out:
             out.write("stopped=true\n")
-    print(f"::error title=infra::{STOPPED} ({'; '.join(failed)}), so it can't be released. Main's next run tests this.")
+    print(f"::error{title(jobs, failed)}::{STOPPED} ({'; '.join(failed)}), so it can't be released. Main's next run tests this.")
     return 1
 
 
@@ -83,8 +92,8 @@ def selftest():
 
     began, rerun = "2026-12-29T03:50:00Z", "2026-12-29T09:00:00Z"
 
-    def job(name, conclusion):
-        return {"name": name, "conclusion": conclusion, "completed_at": "2026-12-29T04:39:00Z" if conclusion else None}
+    def job(name, conclusion, ran=True):
+        return {"name": name, "conclusion": conclusion, "completed_at": "2026-12-29T04:39:00Z" if conclusion else None, "ran": ran}
 
     shard = "Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)"
     assert failed_jobs([job(shard, "failure"), job("Core provenance", "success")], began) == [shard]
@@ -110,6 +119,10 @@ def selftest():
             code, said = ran(lambda: (began, [job(shard, "failure")]))
             assert code == 1 and said.startswith(f"::error title=infra::{STOPPED}"), said
             assert output.read() == "stopped=true\n"
+            hung = ran(lambda: (began, [job(shard, "cancelled"), job("stopped before this", "failure")]))[1]
+            assert hung.startswith(f"::error::{STOPPED}"), "red-main must see that a job ran out of time"
+            unstarted = ran(lambda: (began, [job(shard, "cancelled", ran=False)]))[1]
+            assert unstarted.startswith("::error title=infra::"), "GitHub found it no machine: no merge did that"
         finally:
             os.environ.pop("GITHUB_OUTPUT")
             if kept is not None:

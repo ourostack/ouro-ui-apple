@@ -67,8 +67,11 @@ import Testing
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testEscapeClosesTheSheetTheDialogsAndTheSelect",
             "Tests/OuroHXTests/ReplayKitTests.swift: doesWhatTheSpecSays",
             "Examples/OuroHXGallery/UITests/JumpFocusTests.swift: testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation",
+            "Tests/OuroHXTests/ReplayKeyboardTests.swift: keysPressTheFocusedControl",
         ],
         "focus.order": [
+            "Tests/OuroHXTests/ReplayKeyboardTests.swift: tabReachesEveryControlInOrderAndBack",
+            "Examples/OuroHXGallery/UITests/TabWalkTests.swift: testTabWalksAPagesControlsInOrderAndBack",
             "Tests/OuroHXTests/ReplayKitTests.swift: doesWhatTheSpecSays",
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testTheSheetAndTheDialogsReadTheirSpecsFocusOrder",
             "Examples/OuroHXGallery/UITests/KeyboardAndFocusTests.swift: testTabAndShiftTabWalkTheFieldsInReadingOrder",

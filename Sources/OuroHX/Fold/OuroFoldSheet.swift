@@ -130,7 +130,11 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
                 if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
                 placeBookSheet()
             }
-            .onDisappear { bookSheets?.hide(bookSheet); if bookSheet.ownerWent(open: isPresented) { onDismiss?() } }
+            .onDisappear {
+                bookSheets?.hide(bookSheet)
+                if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
+                if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
+            }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }

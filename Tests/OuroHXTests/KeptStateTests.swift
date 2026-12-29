@@ -245,6 +245,24 @@ import Testing
         #expect(first.takeDismissal() && second.takeDismissal())
     }
 
+    /// A fade that turns back half way: the old layout never left, so its view isn't told, and has its sheet again (#741).
+    @Test func aLayoutThatComesBackReportsItsSheet() async {
+        let (kept, old, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        old.arrives(in: kept.places)
+        old.opens(after: kept.hold("sheet", old))
+        kept.places.swap()
+        new.arrives(in: kept.places)
+        new.opens(after: kept.hold("sheet", new))
+        await nextTurn()
+        #expect(!new.ownerWent(open: true))
+        #expect(new.handsBack() === old)
+        _ = kept.hold("sheet", old)
+        #expect(!old.replaced && new.handsBack() == nil)
+        old.closes()
+        #expect(old.takeDismissal())
+        #expect(!old.takeDismissal() && !new.takeDismissal())
+    }
+
     private func nextTurn() async { for _ in 0..<5 { await Task.yield() } }
 
     /// One that closed in the same update as its view went is reported as the view goes (#741).

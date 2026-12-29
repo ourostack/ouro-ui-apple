@@ -29,6 +29,8 @@ import os
     @ObservationIgnored var isPresented: @MainActor () -> Bool = { true }
     /// The sheet last open in the same scope, until the update that opened this one is over.
     @ObservationIgnored private var last: OuroBookSheetItem?
+    /// The sheet last open in the same scope, for as long as its view is there: a layout that is fading out can come back.
+    @ObservationIgnored private weak var before: OuroBookSheetItem?
     /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
     @ObservationIgnored private weak var places: OuroKeptPlaces?
     @ObservationIgnored private var layout = 0
@@ -144,11 +146,26 @@ import os
         return takeDismissal()
     }
 
+    /// This one's view has gone with its sheet open while the one before is still on screen, as when a fade turns back half
+    /// way: that sheet has it again, with the report this one took. SwiftUI doesn't tell its view, which never left. Returns
+    /// it, for the caller to hold (#741).
+    func handsBack() -> OuroBookSheetItem? {
+        guard gone, !replaced, let before, !before.gone, before.next === self, before.isPresented() else { return nil }
+        last = nil
+        if inherited {
+            before.owesDismissal = takeDismissal()
+            before.isOpen = true
+            inherited = false
+        }
+        return before
+    }
+
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. While that one is up
     /// this one waits, and asks iOS for nothing: iOS refuses a second sheet, then may show it once the first has gone, by
     /// when it may have been closed here, and nothing takes it away (#741).
     func opens(after last: OuroBookSheetItem?) {
         self.last = last
+        before = last
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
         if let last {
             Task { @MainActor in

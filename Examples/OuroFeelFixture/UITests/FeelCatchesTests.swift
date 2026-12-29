@@ -1462,7 +1462,7 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 30))
                 let turned = feel.picturesMoveOn()
                 if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("picture") && $0.what.contains("hard cut") }, turned.text) } else { feel.expect(turned) }
-                let tapped = feel.picturesMoveOn { app.buttons["Next"].tap() }
+                let tapped = feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() }
                 // Caught for what it is, not because it could not be checked.
                 if isBugBuild(app) { XCTAssertFalse(tapped.detections.isEmpty, tapped.text) }
                 print("[picture-cadence] \(page) \(turned.measures) \(tapped.measures)")

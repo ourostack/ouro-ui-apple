@@ -370,7 +370,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let picturesMoveOn = FeelCheck(
         name: "one picture moves on to the next",
         good: "Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next.",
-        principle: .motion, calls: ["feel.picturesMoveOn(during:)", "feel.picturesMoveOn()"])
+        principle: .motion, calls: ["feel.picturesMoveOn(for:takes:during:)", "feel.picturesMoveOn()"])
 
     /// What you're typing survives a new shape. From Spoonjoy, 2026-12-28 (ouro-ui-apple#694): opening an iPhone Duo with the
     /// caret in Search quit the app.

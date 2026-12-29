@@ -12,20 +12,21 @@ extension OuroFeel {
     /// feel.expect(feel.picturesMoveOn())
     /// ```
     ///
-    /// With nothing to turn it passes, and says so. ``picturesMoveOn(for:during:)`` watches a tap instead.
+    /// With nothing to turn it passes, and says so. ``picturesMoveOn(for:takes:during:)`` watches a tap instead.
     /// Launch the app with ``injectedRecorderEnvironment``. ``FeelPictures/picturesMoveOn()`` says what passes.
     public func picturesMoveOn() -> FeelResult {
-        judgePictures(turns: true, for: 0) {}
+        judgePictures(turns: true, for: 0, takes: 3) {}
     }
 
     /// The same, while `action` changes what a picture shows: a tap on another kind, a swipe to the next photo. For
     /// `seconds` after it, since a picture can change once something else has come to rest. Call it for a step that stays on
-    /// the page. `action` can run up to three times, when the Mac was too busy to tell.
-    public func picturesMoveOn(for seconds: TimeInterval = 1.5, during action: () -> Void) -> FeelResult {
-        judgePictures(turns: false, for: seconds, action)
+    /// the page. When the Mac was too busy to tell, it runs `action` again, up to `takes` times in all: give more than one where it can
+    /// be done over, such as a tap on Next.
+    public func picturesMoveOn(for seconds: TimeInterval = 1.5, takes: Int = 1, during action: () -> Void) -> FeelResult {
+        judgePictures(turns: false, for: seconds, takes: takes, action)
     }
 
-    private func judgePictures(turns: Bool, for seconds: TimeInterval, _ action: () -> Void) -> FeelResult {
+    private func judgePictures(turns: Bool, for seconds: TimeInterval, takes most: Int, _ action: () -> Void) -> FeelResult {
         var result: FeelResult, film: FeelPictures?, takes = 0
         repeat {
             film = recordedPictures(turns: turns) {
@@ -41,7 +42,7 @@ extension OuroFeel {
                 return FeelResult.judged(check: FeelCheck.picturesMoveOn.name, passing: "nothing on this screen can be turned", failing: { _ in "" }, findings: [])
             }
             result = film.picturesMoveOn()
-        } while result.measures["too slow to tell", default: 0] > 0 && result.detections.isEmpty && takes < 3
+        } while result.measures["too slow to tell", default: 0] > 0 && result.detections.isEmpty && takes < most
         result.measures["takes"] = Double(takes)
         // The pictures it was judged from, for whoever wants to know why.
         if let film, !result.passed || !result.findings.isEmpty { keep(film) }

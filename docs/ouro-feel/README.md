@@ -1215,7 +1215,7 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
 | nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:tabs:)` |
-| one picture moves on to the next | Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next. | `feel.picturesMoveOn(during:)`, `feel.picturesMoveOn()` |
+| one picture moves on to the next | Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next. | `feel.picturesMoveOn(for:takes:during:)`, `feel.picturesMoveOn()` |
 
 ### The clock stays readable
 
@@ -1268,7 +1268,7 @@ Poopalz's wheel was another one from one frame to the next in build 76 (2026-12-
 if let recorder = OuroFeel.injectedRecorderEnvironment { app.launchEnvironment.merge(recorder) { $1 } }
 app.launch()
 feel.expect(feel.picturesMoveOn())                                   // on every main screen: turns what can be turned
-feel.expect(feel.picturesMoveOn { app.buttons["Next"].tap() })       // for a tap or a swipe that changes a picture
+feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() })   // for a tap or a swipe that changes a picture
 ```
 
 The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
@@ -1285,8 +1285,8 @@ that held one picture for 0.1 s, held another in the very next picture taken, an
 - what goes back to how it was within 0.6 s: a press, or a flicker, which has its own check;
 - the edge of something on its way across, since two frames or more close by uncover what is beside it.
 
-It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s around the change. It looks again, three times in all, and
-then notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s around the change. It turns things again, three times in all, or
+repeats your step as often as `takes` says (once, unless you know it can be done over). Then it notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
 Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
 
 It misses a picture smaller than that, one that moves or shimmers all over as it cuts (a slow zoom, falling snow), one that bounces in after the cut,

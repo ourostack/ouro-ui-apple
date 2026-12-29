@@ -80,6 +80,8 @@ struct FeelInterruptionTests {
         #expect(!judged([19.16, 10.2, 19.16, 10.18, 10, 10]).detections.isEmpty)
         #expect(!judged([90, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
         #expect(!judged([0, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
+        // So is one far enough back to see.
+        #expect(!judged([60, 10.2, 10.18, 10, 10, 10]).detections.isEmpty)
         // So is one it makes on its way, before it is all but there.
         #expect(!film(Array(out.prefix(36)) + [30] + out[36...], interruptedAt: 6).keepsMoving("card").detections.isEmpty)
     }

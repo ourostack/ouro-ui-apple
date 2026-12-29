@@ -38,6 +38,14 @@ extension FeelFilm {
         return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(from, to) >= 8 && !pressed
     }
 
+    /// Whether something going from `start` to `end` passes `place` on its way.
+    private static func passes(_ place: CGRect, from start: CGRect, to end: CGRect) -> Bool {
+        [\CGRect.minX, \.minY, \.maxX, \.maxY].allSatisfy {
+            let (a, b) = (start[keyPath: $0], end[keyPath: $0])
+            return place[keyPath: $0] >= min(a, b) - 0.1 && place[keyPath: $0] <= max(a, b) + 0.1
+        }
+    }
+
     /// Judges a film the app recorded while something interrupted `key` (``interruptedAt``). A frame may move it half as
     /// far again as its speed that way just before or after explains, over a frame more than it took, and `limit` points
     /// besides: further is a jump. Going on the same way, it never falls below a third of its speed only to pick it up again.
@@ -60,6 +68,16 @@ extension FeelFilm {
                    && Self.distance(track[i + 1].frame, turned) > 0.1 && track[i + 1].t - track[i].t < 0.05
                    && track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
            }) { track.remove(at: old) }
+
+        // As a movement comes to rest, the simulator can report a place it has just passed for one frame that the screen
+        // never shows, 7 to 10 pt back. Once only, within 1 pt of rest, no further than twice `limit`: any more can be seen.
+        if let end = track.last?.frame,
+           let stray = track.indices.dropFirst().dropLast().first(where: { i in
+               track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
+                   && Self.distance(track[i].frame, end) > 1 && Self.distance(track[i].frame, end) <= 2 * limit
+                   && track[i + 1].t - track[i - 1].t < 0.1
+                   && zip(track[..<i], track[1..<i]).contains { $0.t > cut && Self.passes(track[i].frame, from: $0.frame, to: $1.frame) }
+           }) { track.remove(at: stray) }
 
         // From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so
         // a step lasts from when its place was first drawn.

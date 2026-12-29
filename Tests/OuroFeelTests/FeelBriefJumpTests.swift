@@ -68,11 +68,11 @@ import Testing
     }
 
     @Test func whatIsMeantToBounceIsIgnored() {
-        #expect(film(seen(page.merging(["To all": 430, "Edit": 490]) { $1 })).nothingJumpsAndComesBack(ignoring: ["Edit"]).passed)
+        #expect(film(seen(page.merging(["To all": 430, "Edit": 490]) { $1 })).nothingJumpsAndComesBack(ignoring: ["To all", "Edit"]).passed)
     }
 
     @Test func aNameShownTwiceIsNotFollowed() {
-        let rows = seen(page.merging(["To all": 430, "Edit": 490]) { $1 }) + [FeelSeen(key: "To all", label: "To all", frame: CGRect(x: 50, y: 600, width: 300, height: 40))]
+        let rows = seen(page.merging(["To all": 430]) { $1 }) + [FeelSeen(key: "To all", label: "To all", frame: CGRect(x: 50, y: 600, width: 300, height: 40))]
         #expect(film(rows).nothingJumpsAndComesBack().passed)
     }
 

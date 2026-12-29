@@ -3,9 +3,10 @@ import UIKit
 
 /// A field that keeps its words and its caret when the window's shape changes. The bug build loses what `-loses` names:
 /// `app` quits, as Spoonjoy did when an iPhone Duo was opened in Search (#694), `words` empties the field, `caret` puts the
-/// keyboard away, and `place` builds the field again with the caret at the end. With `typed` it quits at the first letter.
-/// `keys` keeps the caret and takes no more typing (#802), `caretAndKeys` loses the caret too, and
-/// `everything` never takes any.
+/// keyboard away, and `place` builds the field again with the caret at the end. Two lose the first text typed instead, not at
+/// a change of shape: `first` never shows it, and `appAsTyped` quits on it.
+/// Three use a field that stops taking typing (#802): `keys` keeps the caret, `caretAndKeys` loses that too, and `everything`
+/// never takes any.
 struct TypingPage: View {
     @State private var words = ""
     @State private var made = 0
@@ -32,7 +33,14 @@ struct TypingPage: View {
                 deaf = true
                 if bug, typing { lose() }
             }
-            .onChange(of: words) { if bug, loses == "typed" { abort() } }
+            .onChange(of: words) {
+                guard bug, !words.isEmpty else { return }
+                switch loses {
+                case "first": words = ""
+                case "appAsTyped": abort()
+                default: break
+                }
+            }
         }
     }
 
@@ -40,10 +48,10 @@ struct TypingPage: View {
 
     private func lose() {
         switch loses {
-        case "typed": break
         case "app": abort()
         case "words": words = ""
         case "caret": typing = false
+        case "first", "appAsTyped": break
         default:
             made += 1
             Task {

@@ -23,7 +23,7 @@ check() { # what, wanted, the pushed commit, the runs
   [ "$got" = "$2" ] || { echo "FAIL: $1: got $got, wanted $2"; failures=$((failures + 1)); }
 }
 check "a replaced commit is skipped" "$a" "$c" "$(runs "$b" cancelled "$a" success)"
-check "a red run still tested its commit" "$b" "$c" "$(runs "$b" failure "$a" success)"
+check "a red run may have stopped before some jobs ran" "$a" "$c" "$(runs "$b" failure "$a" success)"
 check "a rerun of an older commit ignores newer ones and itself" "$a" "$b" "$(runs "$d" success "$b" failure "$a" success)"
 check "a commit that is not here is skipped" "$a" "$c" "$(runs 0123456789012345678901234567890123456789 success "$a" success)"
 check "nothing finished" none "$c" "$(runs "$b" cancelled)"

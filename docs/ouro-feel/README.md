@@ -646,6 +646,8 @@ quits, empties its field, drops the caret or moves it to the end in its bug buil
 and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit), or stops taking typing
 (`testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing`).
 The gallery's Duo job runs it through real folds.
+The fixture's page can also lose the first text typed, or quit on it: the report blames iOS only when `appHasKeys` says iOS had
+the keys (`testAFirstTextThatNeverShowsSaysWhoHadTheKeys`).
 
 ## The content is the canvas
 
@@ -1231,8 +1233,8 @@ simulator (iOS 27.2) the clock then never changed, and with the effect left on i
 ### Nothing jumps and comes back
 
 Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
-together by 4 points or more in between. The app films each frame it draws, because a picture before and after shows
-nothing; one held for over 0.3 s could hide a jump, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it:
+together by 4 points or more in between, and that nothing on its own, at rest and keeping its width, went 20 points or more away in a single frame. The app films each frame it draws, because a picture before and after shows
+nothing; one held for over 0.3 s could hide a jump, and one thing found elsewhere after nothing was drawn for over 0.06 s could have glided there, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it, or one that another page slides over, as what is still drawn behind that counts too:
 
 ```swift
 feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
@@ -1240,11 +1242,12 @@ feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
 
 The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
 injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
-put in for good), one thing moving alone (the button you pressed), a move only sideways, or a name shown in two places at once.
+put in for good), one thing alone that moves less than that, glides there or goes on by a quarter or more within the next 0.1 s, gets wider or narrower, changes height first or keeps its top or bottom within 20 points, or had moved a little already (the button you pressed), a move only sideways, or a name shown in two places at once.
 Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
 under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
 rides the keyboard. Name the buttons of a tab bar you drew yourself there too: they stay put when a page is replaced, and the
-check knows only the system's tab bar.
+check knows only the system's tab bar. And name there what moves on a page that something opaque already covered
+before the tap: the check can take it for something you can see.
 
 From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
 ([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).
@@ -1338,7 +1341,7 @@ feel.expect(feel.keepsMoving("drawer", whenPressing: "drawer.close") { app.butto
 
 The recorder presses the control itself as soon as the movement is under way, so a slow test runner can't press too late. The check fails when a frame moves the thing further than its speed that way explains (it allows half as far again, over one more frame, and 8 pt), and when it goes on the same way but nearly stops first. A film in which the app froze or nothing could be interrupted is taken again, up to five times, and then says it could not be checked. It follows the layer that draws the element, so it sees SwiftUI's offsets and transitions too.
 
-Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
+Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. So can one frame back where it was when it was interrupted, which a busy simulator draws by itself, and one frame up to 16 pt back as it comes to rest, which the simulator reports without showing it. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
 
 Prior art: borrowed from [Smooth](https://github.com/fursonek/smooth)'s `interrupting_does_not_jump` test (the rule; no code), and beside Ouro UI for the web's `motionInterruption`, which measures a finger catching a drag as it settles.
 

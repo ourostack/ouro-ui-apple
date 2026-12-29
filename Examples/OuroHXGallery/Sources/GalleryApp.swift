@@ -18,16 +18,22 @@ struct GalleryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            #if os(iOS)
-            if CrowdedBar.isOn { CrowdedBar() } else { screen }
-            #else
-            screen
-            #endif
+            Group {
+                #if os(iOS)
+                if CrowdedBar.isOn { CrowdedBar() } else { screen }
+                #else
+                screen
+                #endif
+            }
+            // `-reduceMotion 1` draws the gallery as Reduce Motion does, which a UI test can't turn on in Settings.
+            .transformEnvironment(\._accessibilityReduceMotion) { if UserDefaults.standard.bool(forKey: "reduceMotion") { $0 = true } }
         }
     }
 
     @ViewBuilder private var screen: some View {
-        if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
+        if UserDefaults.standard.bool(forKey: "immersiveQuarters") {
+            ImmersiveControlsQuarters()
+        } else if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
             GalleryJourneyScreen(journey: journey)
                 .ouroTheme(GalleryLook.shared.theme)
                 .preferredColorScheme(GalleryLook.shared.scheme)
@@ -37,6 +43,8 @@ struct GalleryApp: App {
                 .preferredColorScheme(GalleryLook.shared.scheme)
         } else if FoldPages.kind != nil {
             FoldPages()
+        } else if FoldTyping.isOn {
+            FoldTyping()
         } else {
             GalleryScreen(
                 look: GalleryLook.shared,

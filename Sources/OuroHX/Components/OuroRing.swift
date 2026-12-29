@@ -257,7 +257,7 @@ public struct OuroRing<Value: Hashable>: View {
                 thing(option, isTop: isTop, palette)
                     .frame(minWidth: OuroRingMetrics.target, minHeight: OuroRingMetrics.target)
                     .overlay {
-                        if index == top, focused { Capsule().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
+                        if index == top, focused, usable { Capsule().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
                     }
                     .contentShape(.rect)
                     // Each frame is already where the ring is, so no animation moves a thing as well. One inside it still plays.

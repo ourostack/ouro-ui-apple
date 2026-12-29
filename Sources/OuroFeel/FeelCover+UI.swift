@@ -21,7 +21,7 @@ extension OuroFeel {
     /// you name as chrome, a row passing under it would count as covered. There, name the content or use `within`.
     ///
     /// The status bar is read from the system (on iOS) only when it lies along the top of the app's window, as it does
-    /// whenever it shows; when it is hidden or turned with the device, the report notes it was not checked.
+    /// whenever it shows, an iPad's however it is held; when it is hidden, the report notes it was not checked.
     public func uncovered(by chrome: [String], content: [String] = [], within: String? = nil,
                           poses: [FeelPose] = [.current]) -> FeelResult {
         var results: [FeelResult] = []
@@ -109,8 +109,9 @@ extension OuroFeel {
         let candidates = [app.statusBars.firstMatch, XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch]
         for bar in candidates where bar.exists {
             let f = bar.frame
-            // A status bar reported in another orientation's coordinates (SpringBoard's, with the app turned) is not
-            // along this window's top, and judging against it would be wrong.
+            // An iPad's, given as if the iPad were upright, is turned to where it is drawn. Any other in another orientation's
+            // coordinates is not along this window's top, and judging against it would be wrong.
+            if let top = FeelClear.alongTheTop(f, parts: [], in: window) { return top.bar }
             if f.height > 0, f.height < window.height * 0.2, abs(f.minY - window.minY) <= 1, abs(f.width - window.width) <= 1 {
                 return f
             }

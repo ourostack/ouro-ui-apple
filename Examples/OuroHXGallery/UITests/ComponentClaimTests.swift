@@ -210,6 +210,50 @@ final class ComponentClaimTests: XCTestCase {
         return lines.map(contrast).min() ?? 0
     }
 
+    /// The faintest letter in `rect` against what is right behind it: the fill the words sit on, not the page past a
+    /// badge's round corners. Whatever runs in from the edge (corners, a border) isn't a letter, and each letter or
+    /// other separate mark is measured on its own, so darker ink beside faint words can't carry them. 1 when nothing shows.
+    static func faintestInkContrast(_ image: UIImage, in rect: CGRect) -> Double {
+        faintestInk(luminanceRows(image, in: rect), scale: image.scale)
+    }
+
+    static func faintestInk(_ rows: [[Double]], scale: CGFloat) -> Double {
+        guard let width = rows.first?.count, width > 2, rows.count > 2 else { return 1 }
+        let height = rows.count, lum = rows.flatMap { $0 }
+        var counts: [Int: [Double]] = [:]
+        for l in lum { counts[Int((log(l + 0.05) * 40).rounded()), default: []].append(l) }
+        let commonest = counts.max { $0.value.count < $1.value.count }!.value
+        let behind = commonest.reduce(0, +) / Double(commonest.count)
+        func ratio(_ l: Double) -> Double { (max(l, behind) + 0.05) / (min(l, behind) + 0.05) }
+        var left = lum.map { ratio($0) > 1.25 }
+        func take(from start: Int) -> [Int] {
+            guard left[start] else { return [] }
+            left[start] = false
+            var mark = [start], next = 0
+            while next < mark.count {
+                let x = mark[next] % width, y = mark[next] / width
+                next += 1
+                for ny in max(0, y - 1)...min(height - 1, y + 1) {
+                    for nx in max(0, x - 1)...min(width - 1, x + 1) where left[ny * width + nx] {
+                        left[ny * width + nx] = false
+                        mark.append(ny * width + nx)
+                    }
+                }
+            }
+            return mark
+        }
+        for i in lum.indices where i < width || i >= lum.count - width || i % width == 0 || i % width == width - 1 { _ = take(from: i) }
+        // A dot or a comma is too small to hold its full colour: a letter is at least 4 points tall and 3 square points.
+        let letters = lum.indices.map(take).filter { mark in
+            guard let first = mark.min(), let last = mark.max() else { return false }
+            return CGFloat(last / width - first / width + 1) >= 4 * scale && CGFloat(mark.count) >= 3 * scale * scale
+        }
+        return letters.map { mark in
+            let ink = mark.map { ratio(lum[$0]) }.sorted()
+            return ink[ink.count * 95 / 100]
+        }.min() ?? 1
+    }
+
     private static func luminanceRows(_ image: UIImage, in rect: CGRect) -> [[Double]] {
         guard let cg = image.cgImage else { return [] }
         let scale = image.scale

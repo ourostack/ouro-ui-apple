@@ -532,28 +532,47 @@ final class FoldPostureTests: XCTestCase {
     /// Every word of `controls` that shows whole and isn't off reads at 4.5:1 or more in the window's picture.
     private func checkContrast(_ app: XCUIApplication, page: String, of controls: [any XCUIElementSnapshot]) {
         #if DEBUG
-        // The measure itself first: words too faint to read must fail it, and legible ones pass.
-        func sample(_ gray: CGFloat) -> Double {
-            let box = CGRect(x: 0, y: 0, width: 40, height: 20)
+        // The measure itself first. Words too faint to read must fail it and legible ones pass, on the page and on a
+        // badge's own fill, where the white past its corners or darker words beside them must not carry them.
+        func sample(_ words: UIColor, on fill: UIColor = .white, border: UIColor? = nil, beside: String = "") -> Double {
+            let box = CGRect(x: 0, y: 0, width: beside.isEmpty ? 45 : 90, height: 24)
             let image = UIGraphicsImageRenderer(bounds: box).image { drawn in
                 UIColor.white.setFill()
                 drawn.fill(box)
-                ("1 kg" as NSString).draw(at: .zero, withAttributes: [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor(white: gray, alpha: 1)])
+                fill.setFill()
+                UIBezierPath(roundedRect: box, cornerRadius: 12).fill()
+                border?.setStroke()
+                if border != nil { UIBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 11.5).stroke() }
+                let font = UIFont.systemFont(ofSize: 12, weight: .medium)
+                ("New" as NSString).draw(at: CGPoint(x: 9, y: 5), withAttributes: [.font: font, .foregroundColor: words])
+                (beside as NSString).draw(at: CGPoint(x: 45, y: 5), withAttributes: [.font: font, .foregroundColor: UIColor.black])
             }
-            return ComponentClaimTests.inkContrast(image, in: box)
+            return ComponentClaimTests.faintestInkContrast(image, in: box)
         }
-        XCTAssertLessThan(sample(0.6), 4.5, "faint words pass, so this shows nothing")
-        XCTAssertGreaterThanOrEqual(sample(0.3), 4.5, "legible words fail, so this shows nothing")
+        let tint = UIColor(red: 0xdb / 255, green: 0xea / 255, blue: 0xf8 / 255, alpha: 1)
+        let faint = UIColor(red: 0x12 / 255, green: 0x71 / 255, blue: 0xd0 / 255, alpha: 1)
+        let legible = UIColor(red: 0, green: 0x5a / 255, blue: 0xb4 / 255, alpha: 1)
+        for (what, ratio) in [("on the page", sample(UIColor(white: 0.6, alpha: 1))), ("on a badge", sample(faint, on: tint)),
+                              ("in a border", sample(UIColor(white: 0.6, alpha: 1), border: .black)),
+                              ("beside darker words", sample(faint, on: tint, beside: "Mine"))] {
+            XCTAssertLessThan(ratio, 4.5, "faint words \(what) pass, so this shows nothing")
+        }
+        XCTAssertGreaterThanOrEqual(sample(UIColor(white: 0.3, alpha: 1)), 4.5, "legible words fail, so this shows nothing")
+        XCTAssertGreaterThanOrEqual(sample(legible, on: tint), 4.5, "a legible badge fails, so this shows nothing")
 
         let window = app.windows.firstMatch.frame
         guard let picture = OuroFeel(app).picture(), window.width > 0 else {
             return XCTFail("\(page): the Duo's window gave no picture, so contrast is not checked")
         }
         let image = UIImage(cgImage: picture, scale: CGFloat(picture.width) / window.width, orientation: .up)
+        let measured = XCTAttachment(image: image)
+        measured.name = "\(page), the picture its contrast is measured on"
+        measured.lifetime = .keepAlways
+        add(measured)
         let words = controls.filter { !$0.label.isEmpty && $0.isEnabled && [.button, .staticText].contains($0.elementType) && !$0.frame.isEmpty && window.contains($0.frame) }
         XCTAssertGreaterThan(words.count, 3, "\(page): too few words to check")
         for word in words {
-            let contrast = ComponentClaimTests.inkContrast(image, in: word.frame)
+            let contrast = ComponentClaimTests.faintestInkContrast(image, in: word.frame)
             print("[duo-contrast] \(page): \"\(word.label)\" \((contrast * 10).rounded() / 10):1")
             XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(page) in a book: \"\(word.label)\" is hard to read at \(contrast):1 (\(word.frame))")
         }

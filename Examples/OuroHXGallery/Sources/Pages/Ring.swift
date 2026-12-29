@@ -12,8 +12,20 @@ final class RingGalleryPage: GalleryComponentPage {
 
 struct RingPage: View {
     @State private var size = "Small"
+    @State private var day = "Wednesday"
 
     var body: some View {
+        VStack(spacing: 32) {
+            sizes
+            // Letters on the ring, and the whole name above it.
+            OuroRing("Day", selection: $day, options: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map {
+                OuroRingOption($0, mark: String($0.prefix(2)), value: $0)
+            })
+            .accessibilityIdentifier("ring.day")
+        }
+    }
+
+    private var sizes: some View {
         OuroRing("Size", selection: $size, options: [
             OuroRingOption("Small", value: "Small"),
             OuroRingOption("Medium", value: "Medium"),

@@ -21,15 +21,22 @@ public struct OuroRingOption<Value: Hashable>: Identifiable {
 /// The resolved colours of an ``OuroRing``: the names and marks read at 5:1 (7:1 under increased contrast), core claim
 /// `contrast.text`; the focus ring reads at 3:1.
 public struct OuroRingPalette: Sendable {
+    /// Behind the ring.
     public var surface: Color.Resolved
+    /// The ring's label, above it.
     public var label: Color.Resolved
+    /// The chosen thing's name, under the label.
     public var chosen: Color.Resolved
+    /// The circle the things sit on.
     public var track: Color.Resolved
+    /// A thing's words, and what is behind and round them.
     public var mark: Color.Resolved
     public var markFill: Color.Resolved
     public var markEdge: Color.Resolved
+    /// The words of the thing at the top, and what is behind them.
     public var topMark: Color.Resolved
     public var topFill: Color.Resolved
+    /// The keyboard's focus ring, as in every component's palette.
     public var ring: Color.Resolved
 
     public init(style: OuroHXStyle) {
@@ -52,7 +59,7 @@ public struct OuroRingPalette: Sendable {
 public enum OuroRingMetrics {
     /// A thing's least size: a target a finger can hit (core claim `target.touch`).
     public static let target: CGFloat = 44
-    /// How far across the ring is, where there is room.
+    /// How far across a ring is with its marks, where there is room. The circle itself is smaller by one mark.
     public static let diameter: CGFloat = 280
     /// The widest a mark may be, as a share of the ring, so facing marks never meet.
     static let widestMark: CGFloat = 0.4
@@ -100,16 +107,32 @@ public enum OuroRingMetrics {
 /// where the device has one. The arrow keys move to the next or previous thing, as VoiceOver's swipe up and down do, and
 /// VoiceOver hears one adjustable control: its label and the chosen thing. Under Reduce Motion it never coasts, and eases
 /// to its stop. The selection follows the top while a finger or a flick turns the ring, and is set at once by a tap, a key
-/// or VoiceOver. Setting it from outside turns the ring there, once a finger on it has lifted, and an app that turns a choice
+/// or VoiceOver. An app that saves on every change hears of each thing a flick passes. Setting it from outside turns the ring there, once a finger on it has lifted, and an app that turns a choice
 /// down gets the ring back on what it kept.
 ///
-/// Give each option a value of its own. A selection that is no option's shows nothing chosen. Keep what shows on the ring
-/// short, or give a `mark`: the marks stop growing at the largest ordinary text size, and the chosen name above the ring
-/// grows all the way.
+/// The middle turns nothing, so a page can scroll from there. Home and End go to the first and last thing.
+///
+/// Give each option a value of its own. A selection that is no option's shows nothing chosen, and VoiceOver says "No
+/// selection". Keep what shows on the ring short, or give a `mark`, and count on about eight things: nothing stops
+/// neighbours on a fuller ring from overlapping. The marks stop growing at the largest ordinary text size. When they are not
+/// the whole name, or the text is larger than that, the chosen name shows above the ring too and grows all the way.
+///
+/// An app with a wheel of its own look draws each thing itself, and says how far across the wheel is. Everything else stays:
+/// how it turns and settles, its ticks, its keys and what VoiceOver hears.
+///
+/// ```swift
+/// OuroRing("Reaction", selection: $reaction, options: reactions, hideLabel: true, diameter: 340) { option, isTop in
+///     ReactionBadge(option.value, isLit: isTop)
+/// }
+/// ```
 public struct OuroRing<Value: Hashable>: View {
     private let label: String
     @Binding private var selection: Value
     private let options: [OuroRingOption<Value>]
+    private let hideLabel: Bool
+    private let diameter: CGFloat
+    /// The app's own look for a thing, given whether it is the chosen one at the top.
+    private let look: ((OuroRingOption<Value>, Bool) -> AnyView)?
     @State private var choices: OuroRingChoices<Value>
     /// Where the touch the ring is following began.
     @State private var touch: CGPoint?
@@ -117,7 +140,7 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var spent = false
     /// The last move that ran its course.
     @State private var ended: OuroRingTurn.Move?
-    @State private var across = OuroRingMetrics.diameter
+    @State private var across: CGFloat
     @State private var sizes: [Value: CGSize] = [:]
     @GestureState private var touching = false
     @FocusState private var focused: Bool
@@ -126,28 +149,52 @@ public struct OuroRing<Value: Hashable>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.dynamicTypeSize) private var textSize
 
-    public init(_ label: String, selection: Binding<Value>, options: [OuroRingOption<Value>]) {
+    public init(_ label: String, selection: Binding<Value>, options: [OuroRingOption<Value>], hideLabel: Bool = false, diameter: CGFloat = OuroRingMetrics.diameter) {
+        self.init(label, selection, options, hideLabel, diameter, look: nil)
+    }
+
+    /// A ring whose things the app draws. `mark` is given each option and whether it is the chosen one at the top.
+    public init<Mark: View>(
+        _ label: String, selection: Binding<Value>, options: [OuroRingOption<Value>], hideLabel: Bool = false,
+        diameter: CGFloat = OuroRingMetrics.diameter, @ViewBuilder mark: @escaping (OuroRingOption<Value>, Bool) -> Mark
+    ) {
+        self.init(label, selection, options, hideLabel, diameter, look: { AnyView(mark($0, $1)) })
+    }
+
+    private init(
+        _ label: String, _ selection: Binding<Value>, _ options: [OuroRingOption<Value>], _ hideLabel: Bool, _ diameter: CGFloat,
+        look: ((OuroRingOption<Value>, Bool) -> AnyView)?
+    ) {
         OuroAccessibleName.check(label, as: "OuroRing's label")
         self.label = label
         self._selection = selection
         self.options = options
+        self.hideLabel = hideLabel
+        self.diameter = diameter
+        self.look = look
+        _across = State(initialValue: diameter)
         _choices = State(initialValue: OuroRingChoices(options.map(\.value), app: selection.wrappedValue))
     }
 
     private var turn: OuroRingTurn { choices.turn }
     private var chosen: Int? { options.firstIndex { $0.value == selection } }
+    /// Whether the ring can't show the chosen name in full: it shows something else, or the text is larger than it grows.
+    private var namesTheChosen: Bool { look != nil || textSize > .xxxLarge || options.contains { $0.mark != nil } }
     private var usable: Bool { isEnabled && !options.isEmpty }
     private static var now: Double { Date.now.timeIntervalSinceReferenceDate }
 
     public var body: some View {
         let palette = OuroRingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         VStack(spacing: 12) {
-            VStack(spacing: 2) {
-                Text(label).font(.headline).foregroundStyle(Color(palette.label))
-                Text(chosen.map { options[$0].label } ?? " ").foregroundStyle(Color(palette.chosen))
+            if !hideLabel || namesTheChosen {
+                VStack(spacing: 2) {
+                    if !hideLabel { Text(label).font(.headline).foregroundStyle(Color(palette.label)) }
+                    if namesTheChosen { Text(chosen.map { options[$0].label } ?? " ").foregroundStyle(Color(palette.chosen)) }
+                }
+                .multilineTextAlignment(.center)
             }
-            .multilineTextAlignment(.center)
             TimelineView(.animation(paused: turn.move == nil)) { _ in
                 let now = Self.now
                 let top = turn.top(at: now)
@@ -157,7 +204,7 @@ public struct OuroRing<Value: Hashable>: View {
                     // Each frame is already where the ring is, so an app's own animation adds nothing to it.
                     .transaction { $0.animation = nil }
             }
-            .frame(maxWidth: OuroRingMetrics.diameter)
+            .frame(maxWidth: diameter)
             // When a page moves the ring with an animation, the circle goes with its name.
             .geometryGroup()
         }
@@ -208,20 +255,13 @@ public struct OuroRing<Value: Hashable>: View {
     }
 
     private func circle(rotation: Double, top: Int, filled: Bool, _ palette: OuroRingPalette) -> some View {
-        OuroRingLayout(rotation: rotation) {
+        OuroRingLayout(rotation: rotation, diameter: diameter) {
             Circle().stroke(Color(palette.track), lineWidth: 1)
             Color.clear.contentShape(OuroRingBand(), eoFill: true)
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                 let isTop = index == top && filled
-                Text(option.mark ?? option.label)
-                    .font(.body.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(Color(isTop ? palette.topMark : palette.mark))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                thing(option, isTop: isTop, palette)
                     .frame(minWidth: OuroRingMetrics.target, minHeight: OuroRingMetrics.target)
-                    .background(Color(isTop ? palette.topFill : palette.markFill), in: .capsule)
-                    .overlay { if !isTop { Capsule().strokeBorder(Color(palette.markEdge), lineWidth: 1) } }
                     .overlay {
                         if index == top, focused { Capsule().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
                     }
@@ -235,6 +275,22 @@ public struct OuroRing<Value: Hashable>: View {
         .gesture(drag, including: usable ? .all : .none)
         // Clockwise is clockwise in every language, and a finger is read where it is on the glass.
         .environment(\.layoutDirection, .leftToRight)
+    }
+
+    @ViewBuilder private func thing(_ option: OuroRingOption<Value>, isTop: Bool, _ palette: OuroRingPalette) -> some View {
+        if let look {
+            look(option, isTop)
+        } else {
+            Text(option.mark ?? option.label)
+                .font(.body.weight(.medium))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Color(isTop ? palette.topMark : palette.mark))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(minWidth: OuroRingMetrics.target, minHeight: OuroRingMetrics.target)
+                .background(Color(isTop ? palette.topFill : palette.markFill), in: .capsule)
+                .overlay { if !isTop { Capsule().strokeBorder(Color(palette.markEdge), lineWidth: 1) } }
+        }
     }
 
     private var drag: some Gesture {
@@ -312,7 +368,7 @@ private struct OuroRingSpoken: ViewModifier {
         #endif
     }
 
-    private var value: Text { Text(chosen.map { names[$0] } ?? "") }
+    private var value: Text { Text(chosen.map { names[$0] } ?? OuroSelectMetrics.emptyValue) }
 
     private func adjust(_ direction: AccessibilityAdjustmentDirection) {
         switch direction {
@@ -336,9 +392,10 @@ private struct OuroRingBand: Shape {
 /// Lays the track, the band a finger turns, and then each thing round a circle, clockwise from the top, turned by `rotation`. The things stay upright.
 private struct OuroRingLayout: Layout {
     var rotation: Double
+    var diameter: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
-        let side = min(proposal.width ?? OuroRingMetrics.diameter, proposal.height ?? .infinity, OuroRingMetrics.diameter)
+        let side = min(proposal.width ?? diameter, proposal.height ?? .infinity, diameter)
         return CGSize(width: side, height: side)
     }
 

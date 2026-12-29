@@ -17,6 +17,8 @@ import Testing
         var scale = 1.0
         var animates = true
         var above = 0.0
+        /// Draws the marks itself, on a smaller ring.
+        var drawsItsOwn = false
         var asked: [String] = []
     }
 
@@ -24,9 +26,17 @@ import Testing
     private struct Field: View {
         let value: String
         let values: [String]
+        let drawsItsOwn: Bool
         let pick: (String) -> Void
         var body: some View {
-            OuroRing("Size", selection: Binding(get: { value }, set: pick), options: values.map { OuroRingOption($0, value: $0) })
+            let selection = Binding(get: { value }, set: pick), options = values.map { OuroRingOption($0, value: $0) }
+            if drawsItsOwn {
+                OuroRing("Size", selection: selection, options: options, hideLabel: true, diameter: 200) { _, isTop in
+                    Circle().fill(isTop ? .red : .gray).frame(width: 50, height: 50)
+                }
+            } else {
+                OuroRing("Size", selection: selection, options: options)
+            }
         }
     }
 
@@ -56,7 +66,7 @@ import Testing
         }
 
         private var ring: some View {
-            Field(value: app.value, values: app.values) { value in
+            Field(value: app.value, values: app.values, drawsItsOwn: app.drawsItsOwn) { value in
                 app.asked.append(value)
                 if app.takes { app.value = value }
             }
@@ -127,7 +137,7 @@ import Testing
         /// How many pixels differ between this ring and a new one on `value`.
         func difference(from value: String) async throws -> Int {
             let fresh = App()
-            (fresh.value, fresh.values, fresh.isOn, fresh.tab, fresh.scale) = (value, app.values, app.isOn, app.tab, app.scale)
+            (fresh.value, fresh.values, fresh.isOn, fresh.tab, fresh.scale, fresh.drawsItsOwn) = (value, app.values, app.isOn, app.tab, app.scale, app.drawsItsOwn)
             let other = Self.window(fresh)
             defer { other.close() }
             try await wait(0.5)
@@ -206,6 +216,15 @@ import Testing
         defer { stage.window.close() }
         try await stage.tap(45, 70)
         try await stage.isOnTheApps("half the size")
+        #expect(stage.app.asked == ["Extra small"])
+    }
+
+    /// The centre is 100 points up on this ring, and its things' centres 75 from it.
+    @Test func anAppsOwnMarksTurnAndChooseAsTheRingsDo() async throws {
+        let stage = try await Stage { $0.drawsItsOwn = true }
+        defer { stage.window.close() }
+        try await stage.tap(75, 40)
+        try await stage.isOnTheApps("an app's own marks")
         #expect(stage.app.asked == ["Extra small"])
     }
 

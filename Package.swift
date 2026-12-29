@@ -36,6 +36,8 @@ let package = Package(
         .library(name: "OuroReins", targets: ["OuroReins"]),
         // Ouro HX for agent-composed UI: renders Ouro HX's A2UI catalog with the action model's consent.
         .library(name: "OuroA2UI", targets: ["OuroA2UI"]),
+        // The host for an app whose behaviour is shared code. A preview: docs/ouro-app/README.md.
+        .library(name: "OuroApp", targets: ["OuroApp"]),
         // "Got an idea?": the idea board any app can put in, over the app's own store.
         .library(name: "OuroIdeas", targets: ["OuroIdeas"]),
         // The store that connects the board to Ouro's own idea service, for an app that keeps its board there.

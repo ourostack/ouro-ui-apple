@@ -1,0 +1,90 @@
+name: App host
+# OuroApp on the real thing (#788): core's 116 host cases, a process killed in the middle of a save, two processes on one
+# store, 50 hosts and 200 screens with nothing left in memory, and the example app on an iPhone simulator. It isn't a
+# required check, so it runs only when something it reads changes.
+on:
+  pull_request:
+    paths: &inputs
+      - "Sources/OuroApp/**"
+      - "Sources/OuroA2UI/**"
+      - "Tests/OuroAppTests/**"
+      - "Examples/OuroAppExample/**"
+      - "Package.swift"
+      - ".github/workflows/app-host.yml"
+  push:
+    branches: [main]
+    paths: *inputs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-host-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mac:
+    name: OuroApp's tests on a Mac (free macos-26)
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: swift build --build-tests
+      - name: Test
+        run: |
+          set -euo pipefail
+          swift test --skip-build --filter OuroAppTests 2>&1 | tee "$RUNNER_TEMP/tests.txt"
+          # A test process that never runs its tests can still exit 0.
+          grep -qE 'Test run with [1-9][0-9]* tests' "$RUNNER_TEMP/tests.txt"
+
+  iphone:
+    name: OuroApp's tests and its example app on an iPhone (free macos-26)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
+      - name: Start a simulator
+        run: python3 -I scripts/ci-simulator.py start app-host --no-first-boot-jobs
+      - name: Build
+        run: |
+          set -o pipefail
+          (cd Examples/OuroAppExample && xcodegen generate)
+          mkdir -p .build
+          xcodebuild build-for-testing -project Examples/OuroAppExample/OuroAppExample.xcodeproj -scheme OuroAppExample \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/app-host > .build/app-host-build.log 2>&1 \
+            || { grep -E "error:" .build/app-host-build.log | sort -u | head -40; exit 1; }
+      - name: Wait for the simulator
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait app-host 240 --no-first-boot-jobs
+      - name: Test
+        run: |
+          set -u
+          status=0
+          xcodebuild test-without-building -project Examples/OuroAppExample/OuroAppExample.xcodeproj -scheme OuroAppExample \
+            -destination "id=$UDID" -derivedDataPath .build/app-host -parallel-testing-enabled NO \
+            -resultBundlePath .build/app-host.xcresult > .build/app-host-test.log 2>&1 || status=$?
+          grep -E "error:|failed|passed|Expectation|saved [0-9]|TEST (EXECUTE )?(SUCCEEDED|FAILED)" .build/app-host-test.log | tail -60
+          exit "$status"
+      - name: The example's pictures
+        if: always()
+        run: xcrun xcresulttool export attachments --path .build/app-host.xcresult --output-path .build/app-host-pictures || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: app-host-pictures
+          path: .build/app-host-pictures
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        continue-on-error: true
+        with:
+          name: app-host-failed
+          path: |
+            .build/app-host.xcresult
+            .build/app-host-test.log
+          retention-days: 7

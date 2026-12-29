@@ -173,3 +173,189 @@ import Testing
         #expect(OuroRingMetrics.radius(diameter: 20, largest: 100) == 0)
     }
 }
+
+/// What the app is asked for, whether it takes a choice at once, late or never.
+struct RingChoiceTests {
+    /// An app and its ring. `takes` says whether the app stores a choice when asked.
+    private struct Desk {
+        var ring = OuroRingChoices(["S", "M", "L", "XL"], app: "S")
+        var app = "S"
+        var takes = true
+        var asked: [String] = []
+
+        mutating func hear(_ value: String?) {
+            guard let value else { return }
+            asked.append(value)
+            if takes { set(value, at: 0) }
+        }
+        mutating func set(_ value: String, at now: Double) {
+            guard value != app else { return }
+            app = value
+            ring.appChose(value, at: now, reduced: false)
+        }
+        mutating func press(_ by: Int, at now: Double) { hear(ring.step(by, app: app, at: now, reduced: false)) }
+        mutating func tap(_ index: Int, at now: Double) {
+            ring.land(angle: 0, at: now, on: index)
+            hear(ring.lift(app: app, at: now, reduced: false))
+        }
+        /// A quarter turn back in 0.1 s, which coasts on past more things.
+        mutating func flick(at now: Double) {
+            ring.land(angle: 0, at: now)
+            for step in 1...5 { hear(ring.drag(angle: Double(step) * -18, at: now + Double(step) * 0.02, moved: 50, app: app)) }
+            hear(ring.lift(app: app, at: now + 0.1, reduced: false))
+        }
+        /// Runs moves to their end, and draws each thing that passes the top unless the screen is off.
+        mutating func finish(drawing: Bool = true) {
+            for _ in 0..<5 {
+                guard let move = ring.turn.move else { return }
+                if drawing {
+                    for time in stride(from: move.began, to: move.ends, by: 1.0 / 60) where ring.turn.move == move {
+                        hear(ring.passed(ring.turn.top(at: time), app: app))
+                    }
+                }
+                guard ring.turn.move == move else { continue }
+                hear(ring.ended(app: app, at: move.ends, reduced: false))
+            }
+        }
+        var shown: String { ring.values[ring.turn.destination] }
+    }
+
+    @Test func aFlickChoosesWhereItStopsOnce() {
+        var desk = Desk()
+        desk.flick(at: 0)
+        #expect(desk.ring.turn.coasted)
+        desk.finish()
+        #expect(desk.ring.turn.isAtRest && desk.shown == desk.app)
+        #expect(zip(desk.asked, desk.asked.dropFirst()).allSatisfy { $0 != $1 })
+        #expect(desk.asked.last == desk.app)
+    }
+
+    @Test(arguments: [true, false]) func aRefusedFlickGoesBack(_ drawing: Bool) {
+        var desk = Desk()
+        desk.takes = false
+        desk.flick(at: 0)
+        desk.finish(drawing: drawing)
+        #expect(!desk.asked.isEmpty && desk.ring.turn.isAtRest && desk.shown == "S")
+    }
+
+    @Test func aFlickNobodyDrewStillChooses() {
+        var desk = Desk()
+        desk.flick(at: 0)
+        let stop = desk.shown
+        desk.finish(drawing: false)
+        #expect(desk.app == stop && desk.shown == stop)
+    }
+
+    @Test func aLateChoiceIsShownWhenItComes() {
+        var desk = Desk()
+        desk.takes = false
+        desk.tap(2, at: 0)
+        desk.finish()
+        #expect(desk.shown == "S")
+        desk.set("L", at: 1.5)
+        #expect(desk.shown == "L")
+    }
+
+    @Test func aRefusedChoiceCanBeAskedForAgainOrSetByTheApp() {
+        var desk = Desk()
+        desk.takes = false
+        desk.tap(2, at: 0)
+        desk.finish()
+        desk.tap(2, at: 3)
+        #expect(desk.asked == ["L", "L"])
+        desk.finish()
+        desk.set("L", at: 6)
+        #expect(desk.shown == "L")
+    }
+
+    @Test(arguments: [0.5, 1.95]) func changingYourMindReachesASlowApp(_ again: Double) {
+        var desk = Desk()
+        desk.takes = false
+        desk.tap(2, at: 0)
+        if again > 0.9 { desk.finish() }
+        desk.tap(0, at: again)
+        #expect(desk.asked == ["L", "S"])
+        desk.set("L", at: 2)
+        desk.set("S", at: 2.5)
+        desk.finish()
+        #expect(desk.shown == "S")
+    }
+
+    @Test(arguments: [true, false]) func eachStepCountsFromTheOneBefore(_ takes: Bool) {
+        var desk = Desk()
+        desk.takes = takes
+        desk.press(1, at: 0)
+        desk.press(1, at: 0.1)
+        #expect(desk.asked == ["M", "L"])
+        desk.press(-1, at: 0.2)
+        #expect(desk.asked.last == "M")
+    }
+
+    @Test(arguments: ["none", "XL", "S"]) func whatTheAppSetsDuringAFlickStands(_ value: String) {
+        var desk = Desk()
+        desk.flick(at: 0)
+        #expect(desk.app != value)
+        desk.set(value, at: 0.12)
+        let asked = desk.asked
+        desk.finish()
+        #expect(desk.app == value && desk.asked == asked && desk.ring.turn.isAtRest)
+        if value != "none" { #expect(desk.shown == value) }
+        desk.press(1, at: 9)
+        #expect(desk.asked.count == asked.count + 1)
+    }
+
+    @Test func whatTheAppSetsUnderAFingerWaitsForIt() {
+        var desk = Desk()
+        desk.ring.land(angle: 0, at: 0)
+        desk.hear(desk.ring.drag(angle: -90, at: 1, moved: 90, app: desk.app))
+        #expect(desk.app == "M")
+        desk.set("XL", at: 1.1)
+        #expect(desk.ring.turn.finger != nil)
+        desk.hear(desk.ring.drag(angle: -90, at: 2, moved: 90, app: desk.app))
+        desk.hear(desk.ring.lift(app: desk.app, at: 2, reduced: false))
+        desk.finish()
+        #expect(desk.app == "XL" && desk.shown == "XL" && desk.asked == ["M"])
+    }
+
+    @Test func aDragCaughtOnTheWayChoosesWhatIsAtTheTop() {
+        var desk = Desk()
+        desk.tap(2, at: 0)
+        let caught = desk.ring.turn.top(at: 0.05)
+        desk.ring.land(angle: 0, at: 0.05)
+        desk.hear(desk.ring.drag(angle: 1, at: 0.1, moved: 10, app: desk.app))
+        #expect(desk.app == desk.ring.values[caught])
+    }
+
+    @Test func aRingTurnedOffStopsChoosing() {
+        var desk = Desk()
+        desk.flick(at: 0)
+        let app = desk.app, asked = desk.asked
+        desk.ring.disable(app: app, at: 0.12, reduced: false)
+        desk.finish()
+        #expect(desk.asked == asked && desk.shown == app)
+        desk.ring.land(angle: 0, at: 5)
+        desk.ring.disable(app: app, at: 5.1, reduced: false)
+        desk.hear(desk.ring.lose(app: app, at: 5.2, reduced: false))
+        #expect(desk.asked == asked && desk.ring.turn.finger == nil)
+    }
+
+    @Test func newOptionsNeverChoose() {
+        var desk = Desk()
+        desk.flick(at: 0)
+        let app = desk.app, asked = desk.asked
+        desk.ring.replace(["XS", "S", "M", "L", "XL"], app: app)
+        desk.finish()
+        #expect(desk.asked == asked && desk.shown == app && desk.ring.turn.layout == 1)
+    }
+
+    @Test func aRingThatLeavesMidFlickIsOnWhatTheAppHasWhenItComesBack() {
+        var desk = Desk()
+        desk.takes = false
+        desk.flick(at: 0)
+        desk.hear(desk.ring.leave(app: desk.app))
+        let asked = desk.asked
+        desk.ring.appChose(desk.app, at: 5, reduced: false)
+        desk.finish()
+        #expect(desk.shown == "S" && desk.asked == asked)
+    }
+}

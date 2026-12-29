@@ -98,4 +98,82 @@ tell "$work/grew.md" "a shorter main job"
 [ ! -s "$work/told" ] || fail "a shorter main job: it told somebody"
 tell "$work/no-such-file" "a report that stopped"
 [ ! -s "$work/told" ] || fail "a report that stopped: it told somebody"
+
+# The words nobody has read are read by a fresh reader, and a line that stops it is told once (#744).
+spoken() {  # spoken <folder> <page>=<line>...: a page that says one line
+  rm -rf "$1"; mkdir -p "$1"; folder="$1"; shift; n=0; list=""
+  for page in "$@"; do
+    n=$((n + 1))
+    printf 'Window (Main), 0x1, {{0.0, 0.0}, {400.0, 800.0}}\n  StaticText, 0x2, {{20.0, 90.0}, {300.0, 20.0}}, label: '"'%s'"'\n' "${page#*=}" > "$folder/$n.txt"; printf '%s' "${page#*=}" > "$folder/$n.png"
+    for kind in txt png; do list="$list,{\"suggestedHumanReadableName\":\"feel-page ${page%%=*} 0.$kind\",\"exportedFileName\":\"$n.$kind\",\"timestamp\":$n}"; done
+  done
+  printf '[{"attachments":[%s]}]' "${list#,}" > "$folder/manifest.json"
+}
+cat > "$work/bin/gh" <<'GH'
+#!/bin/sh
+if [ "$1" = api ]; then [ -f "$WORK/records.json" ] || exit 1; cat "$WORK/records.json"; exit; fi
+if [ "$1 $2 $3" = "run download 7" ]; then while [ "$1" != --dir ]; do shift; done; cp "$WORK/last.json" "$2/read.json"; exit; fi
+exit 1
+GH
+# The critic: it can't make sense of any line with "owner" in it, and reads no picture that says "unreadable".
+cat > "$work/critic.mjs" <<'JS'
+import fs from 'node:fs';
+const [flow, ...rest] = process.argv.slice(2), flag = (name) => rest[rest.indexOf(`--${name}`) + 1];
+fs.writeFileSync(`${process.env.WORK}/asked`, JSON.stringify(process.argv.slice(3)));
+const frames = fs.readdirSync(flow).sort().map((file, i) => ({ id: `s1-f${i + 1}`, says: fs.readFileSync(`${flow}/${file}`, 'utf8') }));
+const read = frames.filter((f) => f.says !== 'unreadable');
+const confusing = read.filter((f) => /owner|soon/.test(f.says)).map((f) => ({ quote: f.says, why: 'Who is @that?', stopped: f.says.includes('owner'), frames: [f.id] }));
+fs.mkdirSync(flag('out'), { recursive: true });
+fs.writeFileSync(`${flag('out')}/reader-report.json`, JSON.stringify({ frames, errors: read.length < frames.length ? [{ error: 'no answer' }] : [], reader: read.length ? [{ frames: read.map((f) => f.id), confusing, unnecessary: [], forNow: [], questions: ['Whose is it?'] }] : [] }));
+process.exit(1);
+JS
+read_words() { rm -f "$work/asked" "$work/new.json"; : > "$work/grew.md"; WORK="$work" PATH="$work/bin:$PATH" GH_REPO=o/shop BRANCH=main MAIN=main RUN_ID=9 NAME="Shop pages" PURPOSE="sells hats" READER="You like hats." COPILOT_GITHUB_TOKEN="${KEY-key}" \
+  python3 -I "$here/feel-pages-read.py" "$work/said" --critic "$work/critic.mjs" --record "$work/new.json" --grew "$work/grew.md" > "$work/out" 2>"$work/err" || fail "$1: it stopped with an error: $(cat "$work/err")"; }
+next() { cp "$work/new.json" "$work/last.json"; printf '{"artifacts":[%s]}' "$(one false 2026-12-02T00:00:00Z 7 main)" > "$work/records.json"; }
+told() { [ "$(grep -c "^- On" "$work/grew.md")" = "$2" ] || { cat "$work/grew.md"; fail "$1: it didn't tell $2 lines"; }; }
+said="$work/said/$name"
+spoken "$said" "Home=Hats, 3 left" "Slow=Only the owner can see it" "Sent=Coming soon"
+
+read_words "a record it cannot list"
+says "a record it cannot list" "**Nobody read this build's words**"
+[ ! -e "$work/asked" ] && [ ! -e "$work/new.json" ] || fail "a record it cannot list: it read, or forgot what had been read"
+
+echo '{"artifacts":[]}' > "$work/records.json"
+KEY=''; read_words "no key"; unset KEY
+says "no key" "**Nobody read the words on these pages**: \`Home\`, \`Slow\`, \`Sent\`"
+says "no key" 'passes no `COPILOT_GITHUB_TOKEN`'
+told "no key" 0; next
+
+read_words "the first read, after a build nobody could read"
+told "the first read" 1
+says "the first read" "- On \`Slow\`: \`Only the owner can see it\` Who is that?"
+says "the first read" "Coming soon"
+grep -q '"--purpose","sells hats","--reader","You like hats."' "$work/asked" && grep -q '"--app","Shop"' "$work/asked" || fail "the first read: the reader wasn't told what the app is and who holds the phone"
+next
+
+spoken "$said" "Home=Hats, 2 left" "Slow=Only the owner can see it" "Sent=Coming soon"
+read_words "only a number changed"
+says "only a number changed" "nobody read them again"
+[ ! -e "$work/asked" ] || fail "only a number changed: it asked a reader"
+
+spoken "$said" "Home=Caps" "Slow=Only the owner can see it" "Sent=Ask the owner"
+read_words "two pages changed"
+told "two pages changed" 1
+grep -q "Ask the owner" "$work/grew.md" || fail "two pages changed: it told the wrong line"
+next
+
+spoken "$said" "Home=Caps" "Slow=Wait a moment" "Sent=Ask the owner"
+read_words "a line taken out"; told "a line taken out" 0; next
+spoken "$said" "Home=Caps" "Slow=Only the owner can see it" "Sent=Ask the owner"
+read_words "the line comes back"; told "the line comes back" 1; next
+
+spoken "$said" "Home=Gloves for an owner" "Slow=unreadable"; : > "$said/partial"
+read_words "half a read of half a run"
+told "half a read of half a run" 1
+says "half a read of half a run" "**Nobody read the words on this page**: \`Slow\`"
+next; spoken "$said" "Home=Gloves for an owner" "Slow=unreadable" "Sent=Ask the owner"
+read_words "the rest of it"
+says "the rest of it" "**Nobody read the words on this page**: \`Slow\`"
+told "the rest of it" 0
+
 echo "The report of an app's pages compares with the last build and never fails: passed"

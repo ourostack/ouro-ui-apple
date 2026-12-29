@@ -41,7 +41,12 @@ on:
       # The app's pages for whoever ships it (#578), not a check: a test that fails is a warning, and no job is named "on" a
       # phone, since apple-distribution-kit takes a failure under such a name as a reason not to send the build.
       pages-only: { description: "Only save the app's pages (feel.savePages(), feel.savePage(_:)) and show the review of them in the run's summary. Never fails. Give it a name of its own, such as Poopalz pages: the artifacts are kept by name.", type: boolean, default: false }
+      # With the pages saved, a fresh reader reads the ones whose words nobody has read (#744). It needs the secret below.
+      purpose: { description: "With pages-only: what the app is for, in one line, as the reader of its words is told it, such as: shows how the Macs at home are doing.", type: string, default: "" }
+      reader: { description: "With pages-only: who holds the phone, in plain facts, as that reader is told it, such as: You have a few Macs at home. Never what to look for, and nothing about a real person.", type: string, default: "" }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
+    secrets:
+      COPILOT_GITHUB_TOKEN: { description: "With pages-only: a token that may only make Copilot requests, for the fresh reader of the app's words. Without it the review says nobody read them. The pages it reads hold made-up content only.", required: false }
     # A phone GitHub never gave a Mac leaves this workflow cancelled for good, though phone-again then passed it, so a job
     # that ships after a passing check goes by this. phone also succeeds when a broken runner tested nothing, so what
     # phone-again did counts too. With several phones, phone's failure may be another phone's tests, so it stays a failure.
@@ -480,7 +485,9 @@ jobs:
     if: always() && inputs.pages-only && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 5
+    timeout-minutes: 25  # the reader has 14 of them
+    env:
+      CAN_READ: ${{ secrets.COPILOT_GITHUB_TOKEN != '' }}
     steps:
       - *tooling
       - uses: actions/download-artifact@v4
@@ -493,6 +500,37 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           GREW: ${{ runner.temp }}/grew.md
         run: sh tooling/scripts/feel-pages-report.sh "$RUNNER_TEMP/pages" | tee -a "$GITHUB_STEP_SUMMARY"  # in the log too, which an agent can read
+      # Then a fresh reader reads the words nobody has read (#744). Whatever can't be fetched for it, the script says that nobody
+      # read them, and the next build tries again.
+      - if: env.CAN_READ == 'true'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with: { repository: ourostack/ouro-ui, path: ouro-ui, sparse-checkout: feel/critic, persist-credentials: false }
+      - if: env.CAN_READ == 'true'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - if: env.CAN_READ == 'true'
+        continue-on-error: true
+        run: npm install --prefix "$RUNNER_TEMP/copilot" --no-save --no-audit --no-fund @github/copilot@1.0.129
+      - continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          OURO_FEEL_COPILOT: ${{ runner.temp }}/copilot/node_modules/.bin/copilot
+          NAME: ${{ inputs.name }}
+          PURPOSE: ${{ inputs.purpose }}
+          READER: ${{ inputs.reader }}
+        run: |
+          if [ -f tooling/scripts/feel-pages-read.py ]; then
+            python3 -I tooling/scripts/feel-pages-read.py "$RUNNER_TEMP/pages" --critic ouro-ui/feel/critic/critic.mts --record "$RUNNER_TEMP/read/read.json" --grew "$RUNNER_TEMP/grew.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          saved="$(find "$RUNNER_TEMP/pages" -mindepth 1 -maxdepth 1 -name 'feel-pages-*' | sort | head -1)"
+          echo "RECORD=feel-read-$(basename "$saved" | sed 's/^feel-pages-//')" >> "$GITHUB_ENV"
       # Nobody opens a green run's summary, so what asks more of people goes on an issue too. Not for a branch being tried.
       - if: github.ref_name == github.event.repository.default_branch
         env:
@@ -502,6 +540,10 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           APP_REF: ${{ inputs.app-ref || github.sha }}
         run: sh tooling/scripts/feel-pages-tell.sh "$RUNNER_TEMP/grew.md"
+      # Last, so a line counts as told only once the step that tells it has run.
+      - if: env.RECORD != ''
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ env.RECORD }}", path: "${{ runner.temp }}/read/read.json", if-no-files-found: ignore, overwrite: true }
 
   # Each stall goes on one open issue of the app's, so a check that keeps needing a second go is seen (#558). It has the
   # calling job's permissions, and only writes when the app grants `issues: write` there.

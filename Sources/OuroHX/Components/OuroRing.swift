@@ -115,6 +115,8 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var touch: CGPoint?
     /// Where a touch began that the ring changed under. It does nothing more until it lifts.
     @State private var spent: CGPoint?
+    /// Grows with every move, and animates for as long as the move takes.
+    @State private var moves = 0.0
     /// The last move that ran its course.
     @State private var ended: OuroRingTurn.Move?
     /// Where the ring is in the window. A touch is read there too, so a ring that moves under a finger is still under one touch.
@@ -149,8 +151,7 @@ public struct OuroRing<Value: Hashable>: View {
                 Text(chosen.map { options[$0].label } ?? " ").foregroundStyle(Color(palette.chosen))
             }
             .multilineTextAlignment(.center)
-            TimelineView(.animation(paused: turn.move == nil)) { frame in
-                let now = frame.date.timeIntervalSinceReferenceDate
+            OuroRingFrames(moves: moves) { now in
                 let top = turn.top(at: now)
                 circle(rotation: turn.rotation(at: now), top: top, filled: chosen != nil || !turn.isAtRest, palette)
                     .ouroHaptic(.selected, trigger: [turn.layout, top]) { $0[0] == $1[0] }
@@ -198,6 +199,10 @@ public struct OuroRing<Value: Hashable>: View {
             spent = nil
             // The system took the touch away, which isn't a person letting go.
             send(choices.lose(app: selection, at: Self.now, reduced: reduceMotion))
+        }
+        .onChange(of: turn.move) { _, move in
+            guard let move else { return }
+            withAnimation(.linear(duration: max(0, move.ends - Self.now))) { moves += 1 }
         }
         .task(id: turn.move) {
             guard let move = turn.move else { return }
@@ -282,6 +287,23 @@ public struct OuroRing<Value: Hashable>: View {
 
     private func send(_ value: Value?) {
         if let value { selection = value }
+    }
+}
+
+/// Draws its content again on every frame while `moves` animates, with the time it is now. A `TimelineView` that starts paused
+/// drew none of a move's frames on iOS 26, so the ring stood still and then jumped (#772).
+private struct OuroRingFrames<Content: View>: View, Animatable {
+    var moves: Double
+    @ViewBuilder let content: (Double) -> Content
+
+    nonisolated var animatableData: Double {
+        get { moves }
+        set { moves = newValue }
+    }
+
+    var body: some View {
+        // Each frame is already where the ring is, so nothing in it animates as well.
+        content(Date.now.timeIntervalSinceReferenceDate).transaction { $0.animation = nil }
     }
 }
 

@@ -102,7 +102,7 @@ import Testing
             return zip(one, two).count { abs(Int($0) - Int($1)) > 60 }
         }
 
-        private func pixels(_ window: NSWindow) throws -> [UInt8] {
+        func pixels(_ window: NSWindow) throws -> [UInt8] {
             let view = try #require(window.contentView)
             let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: image)
@@ -117,6 +117,19 @@ import Testing
             let other = try await difference(from: try #require(app.values.first { $0 != app.value }))
             #expect(same * 10 < other, "\(step): \(same) of its bytes differ from a ring on \(app.value), and \(other) from one on another choice; it asked for \(app.asked)")
         }
+    }
+
+    /// A ring that only jumped to its stop would show two pictures: where it was, and where it went.
+    @Test func aTapTurnsTheRingFrameByFrame() async throws {
+        let stage = try await Stage()
+        defer { stage.window.close() }
+        try await stage.tap(0, 90)
+        var pictures: Set<[UInt8]> = []
+        for _ in 0..<20 {
+            pictures.insert(try stage.pixels(stage.window))
+            try await stage.wait(0.02)
+        }
+        #expect(pictures.count >= 5, "it was drawn in \(pictures.count) places")
     }
 
     @Test func aFlickStaysWhereItStops() async throws {

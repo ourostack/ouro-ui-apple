@@ -30,7 +30,7 @@ public enum OuroUpdateState: String, CaseIterable, Sendable {
     /// The status sentence. Pass the preceding state when available to describe a failure accurately.
     public func statusLine(before: OuroUpdateState? = nil, appName: String, version: String? = nil) -> String {
         let version = version.filled
-        switch self {
+        return switch self {
         case .notChecked: "Updates have not been checked yet."
         case .checking: "Checking for updates…"
         case .current: "\(appName) is up to date."
@@ -40,10 +40,13 @@ public enum OuroUpdateState: String, CaseIterable, Sendable {
         case .installed: version.map { "Updated to \($0) on this launch." } ?? "Updated on this launch."
         case .unavailable: "Updates are unavailable."
         case .failed:
-            if before == .checking { "Couldn't check for updates." }
-            else if before == .installing || before == .readyToRelaunch {
+            if before == .checking {
+                "Couldn't check for updates."
+            } else if before == .installing || before == .readyToRelaunch {
                 version.map { "Update \($0) failed." } ?? "The update failed."
-            } else { "The update check or install failed." }
+            } else {
+                "The update check or install failed."
+            }
         }
     }
 
@@ -235,7 +238,8 @@ public struct OuroUpdateSurfacePalette: Sendable {
 /// it and the app passes its callback, so leave `onRelaunch` out where the app can't restart itself.
 ///
 /// While checking, Check for updates keeps its place and its focus, does nothing, and says why. When a change takes away
-/// the button that has focus, focus goes to the first button that can be pressed, or to the surface.
+/// the button that has focus, the keyboard's focus goes to the first button that can be pressed, or to the surface, and
+/// VoiceOver goes to the line, which reads the news.
 ///
 /// VoiceOver hears a change of state, but not `installed`: the app says that itself after a relaunch, in a toast.
 /// Keep the surface out of a sheet, and never cover the app with it or ask for it to be acknowledged.
@@ -429,8 +433,8 @@ public struct OuroUpdateSurface: View {
         var readsLine = false
         if let held = voice ?? voiceHeld, !parts.contains(held) {
             voiceHeld = nil
-            readsLine = next == nil
-            Task { voice = next ?? .line }
+            readsLine = true
+            Task { voice = .line }
         }
         guard old != state else { return }
         before = old
@@ -504,6 +508,7 @@ public struct OuroUpdateSurface: View {
             }
             .environment(\.ouroButtonUnavailable, state == .checking)
             .help(reason)
+            .accessibilityValue(Text(state == .checking ? "Unavailable" : ""))
             .accessibilityHint(Text(reason))
             .focused($keyboard, equals: .primary)
             .accessibilityFocused($voice, equals: .primary)
@@ -586,7 +591,8 @@ private struct OuroUpdateLayout: Layout {
             let fits = width + 0.5 - start - oneLine.width - trailing
             let inRow = button != nil && beside <= fits
             let buttonBeside = inRow || (button != nil && fits >= 0)
-            let words = max(0, width - start - (buttonBeside ? trailing : 0))
+            // Never narrower than the line it was judged to hold, or the half point would wrap it.
+            let words = max(buttonBeside ? oneLine.width : 0, width - start - (buttonBeside ? trailing : 0))
             let lineHeight = size(line, words).height
             let detailHeight = detail.map { size($0, words).height } ?? 0
             let column = inRow || detail == nil ? max(lineHeight, inRow ? detailHeight : 0) : lineHeight + 4 + detailHeight

@@ -51,6 +51,44 @@ extension ReplayKitTests {
         await stage.close()
     }
 
+    /// An installed notice is drawn inline, and says no news of its own.
+    @Test func updateSurfaceDrawsAnInstalledNoticeInline() async throws {
+        let app = UpdateApp(.readyToRelaunch)
+        app.presentation = .prominent
+        let stage = try await UpdateStage(app) { app in
+            OuroUpdateSurface(app.state, appName: "Cookbook", current: "1.4", presentation: app.presentation, onCheck: {}, onRelaunch: {})
+        }
+        #expect(stage.reading.map(\.description) == ["text The update is downloaded and ready to install.", "button Relaunch to update"])
+        app.state = .installed
+        await stage.settles { stage.reading.count == 4 }
+        #expect(stage.reading.map(\.description) == ["text Installed", "text Updated on this launch.", "text Current, 1.4", "button Check for updates"])
+        #expect(stage.heard == [])
+        await stage.close()
+    }
+
+    @Test func updateSurfaceButtonsEachDoTheirOwn() async throws {
+        let app = UpdateApp(.current)
+        let stage = try await UpdateStage(app) { app in
+            OuroUpdateSurface(
+                app.state, appName: "Cookbook", back: "1.2", onCheck: { app.pressed.append("check") }, onDownload: { app.pressed.append("download") },
+                onRelaunch: { app.pressed.append("relaunch") }, onGoBack: { app.pressed.append("back") }, onOpenRelease: { app.pressed.append("release") })
+        }
+        for (state, title, action) in [
+            (OuroUpdateState.current, "Check for updates", "check"), (.updateAvailable, "Download update", "download"),
+            (.readyToRelaunch, "Relaunch to update", "relaunch"), (.failed, "Try again", "check"),
+            (.failed, "Go back to 1.2", "back"), (.failed, "View release notes", "release"),
+        ] {
+            app.state = state
+            app.pressed = []
+            await stage.settles { stage.button(title) != nil }
+            let button = try #require(stage.button(title))
+            ReplayWindow.act { _ = button.perform("accessibilityPerformPress") }
+            await stage.settles { !app.pressed.isEmpty }
+            #expect(app.pressed == [action], "\(state) \(title)")
+        }
+        await stage.close()
+    }
+
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func updateSurfaceKeepsFocusWhileChecking() async throws {
         let app = UpdateApp(.notChecked)
         let stage = try await UpdateStage(app) { app in
@@ -64,6 +102,7 @@ extension ReplayKitTests {
         app.state = .checking
         await stage.settles { stage.heard == ["Checking for updates…"] }
         #expect(stage.focus == "Check for updates")
+        #expect(stage.button("Check for updates")?.value as? String == "Unavailable")
         try stage.window.key("Space")
         try await Task.sleep(for: .milliseconds(600))
         #expect(app.pressed == ["check"], "a press while checking does nothing")
@@ -175,6 +214,8 @@ extension ReplayKitTests {
     }
 
     var group: ReplayWindow.Node? { window.nodes.first { $0.role == "AXGroup" && $0.name == "Update status" } }
+
+    func button(_ name: String) -> ReplayWindow.Node? { group?.all().first { $0.role == "AXButton" && $0.name == name } }
 
     /// The surface's words, bars and buttons in the order they are read, by core's names for their roles.
     var reading: [ReplayKitTests.UpdateCase.Node] {

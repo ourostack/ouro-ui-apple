@@ -1190,7 +1190,7 @@ simulator (iOS 27.2) the clock then never changed, and with the effect left on i
 ### Nothing jumps and comes back
 
 Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
-together by 4 points or more in between. The app films each frame it draws, because a picture before and after shows
+together by 4 points or more in between, and that nothing on its own went 20 points or more at once and stayed there for a moment. The app films each frame it draws, because a picture before and after shows
 nothing; one held for over 0.3 s could hide a jump, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it, or one that another page slides over, as what is still drawn behind that counts too:
 
 ```swift
@@ -1199,7 +1199,7 @@ feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
 
 The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
 injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
-put in for good), one thing moving alone (the button you pressed), a move only sideways, or a name shown in two places at once.
+put in for good), one thing alone that moves less than that or keeps moving (the button you pressed), a move only sideways, or a name shown in two places at once.
 Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
 under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
 rides the keyboard. Name the buttons of a tab bar you drew yourself there too: they stay put when a page is replaced, and the

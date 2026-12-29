@@ -156,8 +156,7 @@ final class Recorder: NSObject {
                     .max { $0.place.width * $0.place.height < $1.place.width * $1.place.height }
                 guard let own else { continue }
                 let shown = Drawn(seen: one, place: own.place, layer: own.layer, window: own.window)
-                // A page kept in place at no opacity isn't over it yet.
-                for layer in layers where layer.place.intersects(own.place) && (opacity(of: layer.layer) ?? 0) >= 0.02 { shown.over.add(layer.layer) }
+                for layer in layers where layer.place.intersects(own.place) { shown.over.add(layer.layer) }
                 first?[one.key] = shown
             }
         }

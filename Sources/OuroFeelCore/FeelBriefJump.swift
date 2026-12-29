@@ -8,8 +8,9 @@ import CoreGraphics
 extension FeelFilm {
     /// Judges a film of the whole page, recorded inside the app (``OuroFeel/nothingJumpsAndComesBack(for:ignoring:during:)``
     /// makes one). It fails when two things or more that start and end at the same place were together `limit` points or
-    /// more higher or lower in between. Fewer than two could be the thing you pressed; at different distances, or all
-    /// scaled, something swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
+    /// more higher or lower in between, or when one alone went 20 points or more between two frames and stayed there for 0.1 s.
+    /// One that moves less, or never stops, could be the thing you pressed; at different distances, or all scaled, something
+    /// swelled or shrank, as a card does under a finger. `tabs` are the names in the tab bar. They
     /// stay put when a tap opens another page, so neither they nor what `ignoring` names show that the page is still there.
     public func nothingJumpsAndComesBack(limit: Double = 4, ignoring: [String] = [], tabs: [String] = []) -> FeelResult {
         let check = FeelCheck.nothingJumpsAndComesBack.name
@@ -66,8 +67,33 @@ extension FeelFilm {
             guard let most = groups.max(by: { $0.count < $1.count }) else { return (0, []) }
             return (most[0].by, Self.names(most.map(\.seen)))
         }
+        /// One thing that went somewhere else between two frames and stayed there, by its top edge, as what's in it can change
+        /// meanwhile. What you press moves little, or keeps moving.
+        func alone() -> FeelFinding? {
+            for (key, seen) in first.sorted(by: { $0.key < $1.key }) where !twice.contains(key) && !ignoring.contains(key) {
+                guard let rest = seen.first, !ignoring.contains(rest.label), let end = last[key]?.first?.frame,
+                      abs(end.minY - rest.frame.minY) <= 1, abs(end.minX - rest.frame.minX) <= 1 else { continue }
+                let off = looks.map { look in look[key]?.first.flatMap { $0.hidden == true ? nil : Double($0.frame.minY - rest.frame.minY) } }
+                for i in off.indices.dropFirst() where abs(off[i] ?? 0) >= 20 && abs(off[i - 1] ?? 20) < limit {
+                    guard let by = off[i] else { continue }
+                    let held = off[i...].prefix { abs(($0 ?? by + 2) - by) <= 1 }
+                    guard held.count >= 3, frames[held.endIndex - 1].t - frames[i].t >= 0.1 else { continue }
+                    let back = off[i...].firstIndex { abs($0 ?? 0) < limit } ?? off.count - 1
+                    return FeelFinding(what: jumped([rest.label.isEmpty ? key : rest.label], by: by, from: i, to: back))
+                }
+            }
+            return nil
+        }
+        func quoted(_ names: [String]) -> String {
+            names.prefix(4).map { "\"\($0)\"" }.joined(separator: ", ") + (names.count > 4 ? " and \(names.count - 4) more" : "")
+        }
+        func jumped(_ names: [String], by: Double, from start: Int, to back: Int) -> String {
+            "\(quoted(names)) jumped \(by > 0 ? "down" : "up") \(FeelResult.number(round3(abs(by)))) pt at "
+                + "\(FeelResult.number(round3(frames[start].t))) s and came back \(FeelResult.number(round3(frames[back].t - frames[start].t))) s later"
+        }
         let moves = looks.map(moved)
         guard let start = moves.firstIndex(where: { !$0.names.isEmpty }) else {
+            if let finding = alone() { return judged([finding]) }
             guard let (at, gap) = widestGap, gap > 0.3 else { return judged([], still: home.count) }
             return judged([.couldNotCheck("nothing was seen to jump, but the app was held for \(FeelResult.number(round3(gap))) s "
                 + "(from \(FeelResult.number(round3(at))) s), long enough to miss one; rerun on a less busy machine")])
@@ -77,11 +103,7 @@ extension FeelFilm {
         let (by, names) = moves[worst]
         // What was there only while it was out of place is most likely why.
         let guests = Self.names(looks[worst].values.compactMap(\.first).filter { first[$0.key] == nil && last[$0.key] == nil })
-        func quoted(_ names: [String]) -> String {
-            names.prefix(4).map { "\"\($0)\"" }.joined(separator: ", ") + (names.count > 4 ? " and \(names.count - 4) more" : "")
-        }
-        return judged([FeelFinding(what: "\(quoted(names)) jumped \(by > 0 ? "down" : "up") \(FeelResult.number(round3(abs(by)))) pt at "
-            + "\(FeelResult.number(round3(frames[start].t))) s and came back \(FeelResult.number(round3(frames[back].t - frames[start].t))) s later"
+        return judged([FeelFinding(what: jumped(names, by: by, from: start, to: back)
             + (guests.isEmpty ? "" : ", while \(quoted(guests)) came and went"))])
     }
 

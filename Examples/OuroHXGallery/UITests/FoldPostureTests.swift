@@ -389,15 +389,12 @@ final class FoldPostureTests: XCTestCase {
                 // ComponentClaimTests.
                 let excused = GalleryPageClaims.named(page)?.excuse(app)
                 let excuse: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier == "fold.posture" || excused?($0) == true }
-                // On the Duo (Xcode 27.1), XCUITest's screenshots come back black while Device Hub shows the app
-                // (run 43730530316): contrast measured on a black picture means nothing, so it is left out here and
-                // said so. The gallery's own audit checks contrast on every page, on iPhone and iPad.
+                // On the open Duo (Xcode 27.1), the audit judges contrast on a picture of the front screen, which is black
+                // (#178). The window's own picture shows the inner screen, so the words' contrast is measured on that.
                 var types = XCUIAccessibilityAuditType.all
                 if Self.screenshotIsBlack() {
                     types.remove(.contrast)
-                    let note = XCTAttachment(string: "\(page): XCUITest's screenshot of the Duo is black, so this audit leaves out contrast")
-                    note.lifetime = .keepAlways
-                    add(note)
+                    checkContrast(app, page: page, of: controls)
                 }
                 do { try app.ouroAccessibilityAudit(for: types, excuse: excuse) } catch { XCTFail("\(page) in a book: \(error)") }
             }
@@ -530,6 +527,39 @@ final class FoldPostureTests: XCTestCase {
         app.terminate()
         try hinge.set(.open)
         return true
+    }
+
+    /// Every word of `controls` that shows whole and isn't off reads at 4.5:1 or more in the window's picture.
+    private func checkContrast(_ app: XCUIApplication, page: String, of controls: [any XCUIElementSnapshot]) {
+        #if DEBUG
+        // The measure itself first: words too faint to read must fail it, and legible ones pass.
+        func sample(_ gray: CGFloat) -> Double {
+            let box = CGRect(x: 0, y: 0, width: 40, height: 20)
+            let image = UIGraphicsImageRenderer(bounds: box).image { drawn in
+                UIColor.white.setFill()
+                drawn.fill(box)
+                ("1 kg" as NSString).draw(at: .zero, withAttributes: [.font: UIFont.systemFont(ofSize: 15), .foregroundColor: UIColor(white: gray, alpha: 1)])
+            }
+            return ComponentClaimTests.inkContrast(image, in: box)
+        }
+        XCTAssertLessThan(sample(0.6), 4.5, "faint words pass, so this shows nothing")
+        XCTAssertGreaterThanOrEqual(sample(0.3), 4.5, "legible words fail, so this shows nothing")
+
+        let window = app.windows.firstMatch.frame
+        guard let picture = OuroFeel(app).picture(), window.width > 0 else {
+            return XCTFail("\(page): the Duo's window gave no picture, so contrast is not checked")
+        }
+        let image = UIImage(cgImage: picture, scale: CGFloat(picture.width) / window.width, orientation: .up)
+        let words = controls.filter { !$0.label.isEmpty && $0.isEnabled && [.button, .staticText].contains($0.elementType) && !$0.frame.isEmpty && window.contains($0.frame) }
+        XCTAssertGreaterThan(words.count, 3, "\(page): too few words to check")
+        for word in words {
+            let contrast = ComponentClaimTests.inkContrast(image, in: word.frame)
+            print("[duo-contrast] \(page): \"\(word.label)\" \((contrast * 10).rounded() / 10):1")
+            XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(page) in a book: \"\(word.label)\" is hard to read at \(contrast):1 (\(word.frame))")
+        }
+        #else
+        XCTFail("\(page): contrast on the Duo is checked only in a Debug build")
+        #endif
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

@@ -14,6 +14,12 @@ enum IdeasPaper {
 
     /// Handwriting, on every iPhone, iPad and Mac. It grows with the person's text size.
     static let writing = Font.custom("BradleyHandITCTT-Bold", size: 24, relativeTo: .title2)
+
+    /// Pinned a little crooked. A wide paper turns less, so its low corner drops no further than a phone's does and
+    /// keeps off the words under it.
+    static func tilt(width: CGFloat) -> Angle {
+        .radians(-min(0.7 * .pi / 180, 2.2 / max(width / 2, 1)))
+    }
 }
 
 extension View {
@@ -88,7 +94,9 @@ struct IdeasPinned: View {
                 .offset(y: -4)
                 .accessibilityHidden(true)
         }
-        .rotationEffect(.degrees(sticks && !isUp && !reduceMotion ? -7 : -0.7), anchor: .top)
+        .visualEffect { [tossed = sticks && !isUp && !reduceMotion] paper, place in
+            paper.rotationEffect(tossed ? .degrees(-7) : IdeasPaper.tilt(width: place.size.width), anchor: .top)
+        }
         .scaleEffect(sticks && !isUp && !reduceMotion ? 1.06 : 1, anchor: .top)
         .accessibilityElement(children: .combine)
         .onAppear {

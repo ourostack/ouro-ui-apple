@@ -258,9 +258,10 @@ final class IdeasSceneTests: XCTestCase {
     }
 
     /// On an iPad the audit takes the row's near-black words, a few letters in 992 points of white, for faint ones. They
-    /// are let off only when their own picture measures 4.5:1 or more.
+    /// are let off only when their own picture measures 4.5:1 or more, and only at the default text size: at the largest,
+    /// the light bulb would fall in the part measured.
     private static func isLegibleRow(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
-        guard issue.auditType == .contrast, let row = issue.element, row.label == "Got an idea?", row.frame.width > 600 else { return false }
+        guard issue.auditType == .contrast, let row = issue.element, row.label == "Got an idea?", row.frame.width > 600, row.frame.height <= 50 else { return false }
         let picture = row.screenshot().image
         // Past the light bulb and short of the chevron, which are grey: what's left is the words.
         let contrast = ComponentClaimTests.inkContrast(picture, in: CGRect(x: 24, y: 0, width: 160, height: picture.size.height))

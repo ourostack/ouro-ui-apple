@@ -230,15 +230,23 @@ import Testing
         #expect(first.takeDismissal() && second.takeDismissal())
     }
 
-    /// A fade that turns back half way: the old layout never left, so its view isn't told, and has its sheet again (#741).
-    @Test func aLayoutThatComesBackReportsItsSheet() async {
-        let (kept, old, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+    /// A fade that turns back half way, from the next layout or from a third with the second gone: the old layout never left,
+    /// so its view isn't told, and has its sheet again (#741).
+    @Test(arguments: [false, true]) func aLayoutThatComesBackReportsItsSheet(throughAnother: Bool) async {
+        let (kept, old, between, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
         old.arrives(in: kept.places)
         old.opens(after: kept.hold("sheet", old))
+        if throughAnother {
+            kept.places.swap()
+            between.arrives(in: kept.places)
+            between.opens(after: kept.hold("sheet", between))
+            await nextTurn()
+        }
         kept.places.swap()
         new.arrives(in: kept.places)
         new.opens(after: kept.hold("sheet", new))
         await nextTurn()
+        #expect(!between.ownerWent(open: true) && between.handsBack() == nil)
         #expect(!new.ownerWent(open: true))
         #expect(new.handsBack() === old)
         _ = kept.hold("sheet", old)

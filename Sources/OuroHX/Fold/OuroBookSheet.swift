@@ -136,18 +136,20 @@ import os
         return takeDismissal()
     }
 
-    /// This one's view has gone with its sheet open while the one before is still on screen, as when a fade turns back half
-    /// way: that sheet has it again, with the report this one took. SwiftUI doesn't tell its view, which never left. Returns
-    /// it, for the caller to hold (#741).
+    /// This one's view has gone with its sheet open while one before is still on screen, as when a fade turns back half
+    /// way, or goes on to a third layout and back to the first: that sheet has it again, with the report this one took.
+    /// SwiftUI doesn't tell its view, which never left. Returns it, for the caller to hold (#741).
     func handsBack() -> OuroBookSheetItem? {
-        guard gone, !replaced, let before, !before.gone, before.next === self, before.isPresented() else { return nil }
+        var back = before
+        while let earlier = back, earlier.gone { back = earlier.before }
+        guard gone, !replaced, let back, back.newest === self, back.isPresented() else { return nil }
         last = nil
         if inherited {
-            before.owesDismissal = takeDismissal()
-            before.isOpen = true
+            back.owesDismissal = takeDismissal()
+            back.isOpen = true
             inherited = false
         }
-        return before
+        return back
     }
 
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. While that one is up

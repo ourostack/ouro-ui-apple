@@ -34,12 +34,12 @@ public enum XrayProbe {
 
     /// Whether App Intents knows the app. The system registers an app some time after its install, and until then
     /// every query throws "<bundle id> is not present" (`unknownApplication`), which says nothing about the app.
-    static func isRegistered(_ query: () async throws -> Void) async -> Bool {
+    static func isRegistered(_ bundleIdentifier: String, _ query: () async throws -> Void) async -> Bool {
         do {
             try await query()
             return true
         } catch {
-            return !(describe(error).contains("is not present") || "\(error)".contains("unknownApplication"))
+            return !(describe(error).contains("\(bundleIdentifier) is not present") || "\(error)".contains("unknownApplication"))
         }
     }
 
@@ -50,16 +50,16 @@ public enum XrayProbe {
     /// `OURO-AX-PROBE-UNREGISTERED` and returns a result with no steps: every answer would be about the device (#823).
     public static func run(_ plan: AXXray.ProbePlan, ranOn: String, refusalsAllowed: Bool) async -> AXXray.ProbeResult {
         let defs = IntentDefinitions(bundleIdentifier: plan.bundleIdentifier)
-        var steps: [AXXray.ProbeResult.Step] = []
-        if let first = plan.entities.first {
-            let registered = await AXXray.waitForRegistration(upTo: registrationPatience) {
-                await isRegistered { _ = try await defs.entities[first.typeName].suggestedEntities() }
-            }
-            guard registered else {
-                print("\(AXXray.unregisteredMarker) App Intents on this device never registered \(plan.bundleIdentifier) in \(registrationPatience) s, so the probe asked the app nothing")
-                return .init(bundleIdentifier: plan.bundleIdentifier, ranOn: ranOn, refusalsAllowed: refusalsAllowed, steps: [])
-            }
+        let steps = await plan.stepsOnceRegistered(refusalsAllowed: refusalsAllowed, upTo: registrationPatience) { entity in
+            await isRegistered(plan.bundleIdentifier) { _ = try await defs.entities[entity].suggestedEntities() }
+        } steps: {
+            await self.steps(plan, defs, refusalsAllowed: refusalsAllowed)
         }
+        return .init(bundleIdentifier: plan.bundleIdentifier, ranOn: ranOn, refusalsAllowed: refusalsAllowed, steps: steps)
+    }
+
+    static func steps(_ plan: AXXray.ProbePlan, _ defs: IntentDefinitions, refusalsAllowed: Bool) async -> [AXXray.ProbeResult.Step] {
+        var steps: [AXXray.ProbeResult.Step] = []
         for e in plan.entities {
             let def = defs.entities[e.typeName]
             var seen: [AnyAppEntity] = []
@@ -141,7 +141,7 @@ public enum XrayProbe {
                 }
             }
         }
-        return .init(bundleIdentifier: plan.bundleIdentifier, ranOn: ranOn, refusalsAllowed: refusalsAllowed, steps: steps)
+        return steps
     }
 }
 #endif

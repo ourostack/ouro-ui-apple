@@ -20,3 +20,30 @@ extension AXXray {
         return true
     }
 }
+
+extension AXXray.ProbePlan {
+    /// The entity type to ask about first, to learn whether App Intents knows the app: one the plan reads, or else one a
+    /// refusal is given, since a plan leaves out transient entities. Nil when there is nothing to ask the app.
+    package func registrationEntity(refusalsAllowed: Bool) -> String? {
+        if let first = entities.first { return first.typeName }
+        return refusalsAllowed ? refusals.lazy.compactMap { $0.entityParameters.values.min() }.first : nil
+    }
+
+    /// The probe's steps, once App Intents knows the app. When it never does, prints the unregistered line and returns no
+    /// steps, because every answer would be about the device and not the app (#823).
+    package func stepsOnceRegistered(
+        refusalsAllowed: Bool,
+        upTo seconds: Int,
+        pause: (Int) async -> Void = { try? await Task.sleep(for: .seconds($0)) },
+        isRegistered: (_ entity: String) async -> Bool,
+        steps: () async -> [AXXray.ProbeResult.Step]
+    ) async -> [AXXray.ProbeResult.Step] {
+        if let entity = registrationEntity(refusalsAllowed: refusalsAllowed) {
+            guard await AXXray.waitForRegistration(upTo: seconds, pause: pause, isRegistered: { await isRegistered(entity) }) else {
+                print("\(AXXray.unregisteredMarker) App Intents on this device never registered \(bundleIdentifier) in \(seconds) s, so the probe asked the app nothing")
+                return []
+            }
+        }
+        return await steps()
+    }
+}

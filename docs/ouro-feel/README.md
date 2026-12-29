@@ -512,7 +512,8 @@ handles notifications and never runs this check, and names each `async` method n
 
 It needs a simulator, and `python3 -I scripts/simulator-push.py` from this repository running on the Mac: a test can't reach the
 Mac's simulator service from inside a simulator, so that sends its notification with `simctl push`. `feel-phones.yml` and
-`duo-tour.yml` start it. It says nothing about whether a real push arrives; the
+`duo-tour.yml` start it. Home does nothing on a simulated iPhone Duo (iOS 27.1), so there the check opens
+Settings to put your app in the background. It says nothing about whether a real push arrives; the
 [two-phone walk](../../README.md#apps-walk-their-first-run-on-two-phones) does that. On the Lock Screen and in Notification Center, taps opened no app on an iOS 27.2
 simulator (the same write-up), so only banners are checked.
 

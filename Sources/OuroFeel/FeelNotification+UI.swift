@@ -54,11 +54,7 @@ extension OuroFeel {
             app.terminate()
             guard app.wait(for: .notRunning, timeout: 20) else { tap.problem = "the app could not be closed"; return tap }
         case .background:
-            XCUIDevice.shared.press(.home)
-            guard wait(30, until: { app.state == .runningBackground || app.state == .runningBackgroundSuspended }) else {
-                tap.problem = "iOS didn't put the app away"
-                return tap
-            }
+            if let problem = leaveTheApp() { tap.problem = problem; return tap }
         }
         // A banner is up for about five seconds, which a busy Mac can miss, so it is sent again.
         var tapped = false

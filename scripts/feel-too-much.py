@@ -188,13 +188,20 @@ def covered(trees):
 AFTER = "After the main job"
 
 
+def even(tops):
+    """Whether four lines of text come one after another with the same space between them, as a list's do."""
+    gaps = [b - a for a, b in zip(sorted(tops), sorted(tops)[1:])]
+    return any(max(some) - min(some) <= 1 for some in zip(gaps, gaps[1:], gaps[2:]))
+
+
 def fit(trees):
-    """Whether a page fits its screen: how much of it is past the end, whether it was made to scroll, and what is on it."""
-    kept, read, listed, edges, whole = {}, {}, False, [], (0, 0, 1, 1)
+    """Whether a page fits its screen: how much of it is past the end, whether it is a list or only has rows like one, and
+    what is on it."""
+    kept, read, listed, rowed, edges, whole = {}, {}, False, False, [], (0, 0, 1, 1)
     for tree in trees:
         nodes, whole = parse(tree)
         wide, high = whole[2:]
-        rows, here = defaultdict(dict), {}
+        rows, lines, here = defaultdict(dict), defaultdict(set), {}
         for n in nodes:
             (x, y, w, h), over = n["frame"], n["over"]
             if n["kind"] in SCROLL - {"ScrollView"} and w * 2 > wide and h * 2 > high:
@@ -206,6 +213,7 @@ def fit(trees):
             within = over[inside + 1:]
             if n["kind"] == "StaticText" and not PRESS & n["up"]:
                 read[plain(n["name"])] = len(n["name"].split())
+                lines[round(x), round(h)].add(y)
             if n["kind"] in PRESS | {"Cell", "Other"} and w * 4 >= wide and h >= 30:
                 rows[n["kind"], round(x), round(w)][round(y)] = n["name"]
             if any(o["name"] or o["kind"] in PRESS for o in within) or n["kind"] == "Image":
@@ -218,12 +226,12 @@ def fit(trees):
             if here.setdefault(key, n["name"]) != n["name"]:
                 key += (n["name"],)  # "Room 1" and "Room 2" are two things
             kept.setdefault(key, {"name": n["name"], "kind": n["kind"], "id": n["id"], "frame": n["frame"], "groups": groups})
-        listed = listed or any(len(set(names.values())) > 3 for names in rows.values())
+        rowed = rowed or any(len(set(names.values())) > 3 for names in rows.values()) or any(map(even, lines.values()))
     # iOS keeps a strip of a shut Duo's screen for the clock and the tabs, so how wide the page is shows in where its things end.
     page = min(edges) + max(edges) if edges else whole[2]
     for t in kept.values():
         t["share"] = t["frame"][2] / page
-    return {"past": count(trees)["down"], "high": whole[3], "things": kept, "scrolls": listed or sum(read.values()) > 150}
+    return {"past": count(trees)["down"], "high": whole[3], "things": kept, "listed": listed, "rows": rowed or sum(read.values()) > 150}
 
 
 JUST_NOW = re.compile(r"\b(?:just now|(?:[1-5]|a|one) min(?:ute)?s? ago)\b", re.I)
@@ -312,7 +320,7 @@ def main_screen(small, before, big=None):
     for page in (opening, AFTER):
         if page not in small:
             if max(len(main_job(small)), len(main_job(big or {}))) > 1:
-                said.append(f"- **{name} wasn't checked after its main job.** If its tests failed there, start with that. If not, update Ouro UI, or end the test there with `feel.savePage(\"{AFTER}\")`.")
+                said.append(f"- **{name} wasn't checked after its main job.** Save the main job last in its test, since that is where the test has to end. If it is last, look for a failed test, or update Ouro UI.")
             continue
         now, was = small[page], before.get(page) or (before.get(first(before)) if page == opening else None)
         if now["past"] < 8:
@@ -324,13 +332,17 @@ def main_screen(small, before, big=None):
         # More than half a screen too long may be how it was built, as Spoonjoy's Kitchen is, unless something shows it was
         # meant to fit: it does on a bigger phone, it did when the app opened, or it nearly did in the last build.
         meant = other and other["past"] < 8 or page == AFTER and small[opening]["past"] < 8 or was and was["past"] * 2 <= was["high"]
-        if not now["scrolls"] and now["past"] * 2 > now["high"] and not meant:
-            said += [f"- {name} runs more than half a screen past the end {when(page)}. That may be how it was built, so it wasn't judged.", holds]
-            continue
-        if now["scrolls"]:
-            said.append(f"- {name} is made to scroll{'' if page == opening else ' after its main job'}, so it wasn't checked{'' if page == opening else ' then'}.")
-            if page == opening and small.get(AFTER, now)["scrolls"]:
+        # Rows could be a list or a menu, and nothing on the page says which. A page that fitted before it had them grew.
+        fitted = any(one and one["past"] < 8 and not one["rows"] for one in (was, page == AFTER and small[opening]))
+        if now["listed"] or now["rows"] and not fitted:
+            said.append(f"- {name} {'is a list' if now['listed'] else 'looks like a list'}{'' if page == opening else ' after its main job'}, so it wasn't judged.")
+            if not now["listed"]:
+                said.append(holds)
+            if page == opening and (now["listed"] or small.get(AFTER, now)["rows"]):
                 return said, []
+            continue
+        if now["past"] * 2 > now["high"] and not meant:
+            said += [f"- {name} runs more than half a screen past the end {when(page)}. That may be how it was built, so it wasn't judged.", holds]
             continue
         last = ("" if was is None else " It fitted in the last build." if was["past"] < 8
                 else " It was like this in the last build too." if now["past"] < was["past"] + 8 else " It's worse than in the last build.")
@@ -482,6 +494,13 @@ def numbered(pages, name):
 def main_job(pages):
     """The pages saved as "Main job 1: …", in the order of their numbers."""
     return numbered(pages, "main job")
+
+
+def asked_apart(pages):
+    """The pages a newcomer's readers aren't shown with the rest. The job's steps are asked about by themselves, in order;
+    among the main screens they would be the same page twice. With nothing else saved, the steps are all they can see."""
+    job = main_job(pages)
+    return [*job, AFTER] if 1 < len(job) < len(pages.keys() - {AFTER}) else [AFTER]
 
 
 def more_to_press(now, before):
@@ -760,7 +779,7 @@ def selftest():
     # Its own words: the card says "just now" where the question gives the time.
     asks = lambda by=0.0: [at("Button", 400.0 - by, 30.0, "How was the 08:54 one?", "wheel.howWasIt", 120.0, 200.0), at("Button", 500.0 - by, 340.0, "You, dropped a splash · just now", "cover.newest", 20.0, 250.0)]
     begun, done = fit([look(*wheel(300.0))]), fit([look(*wheel(244.0), *asks()), look(*wheel(244.0, 140.0), *asks(140.0))])
-    assert (begun["past"], begun["scrolls"], done["past"], done["scrolls"]) == (0, False, 140, False), (begun, done)
+    assert (begun["past"], begun["rows"], done["past"], done["rows"]) == (0, False, 140, False), (begun, done)
     duo = {"Main job 1: The wheel": begun, "Main job 2: Sent": begun, AFTER: done}
     said, new = main_screen(duo, {}, {"Main job 1: The wheel": begun})
     assert new == ["- **`The wheel` doesn't fit a shut iPhone Duo after its main job.** About a fifth of a screen is cut off.",
@@ -776,9 +795,15 @@ def selftest():
     assert "wasn't saved on a shut iPhone Duo" in main_screen({"Settings": done}, {}, duo)[0][0], "the next screen isn't judged in its place"
     listed = [look(*(at("Button", 100.0 + 90 * n - by, 80.0, f"Recipe {'abcdefghij'[n]}") for n in range(10))) for by in (0, 250.0)]
     said, new = main_screen({"Feed": fit(listed)}, {})
-    assert not new and said == ["- `Feed` is made to scroll, so it wasn't checked."], said
-    article = lambda words: fit([look(*(at("StaticText", 100.0 + 220 * n - by, 200.0, " ".join([f"Part {'abcd'[n]}"] * (words // 2))) for n in range(4))) for by in (0, 250.0)])
-    assert article(60)["scrolls"] and not article(2)["scrolls"], "one tall letter is no article"
+    assert not new and said[0] == "- `Feed` looks like a list, so it wasn't judged." and "`Recipe a`" in said[1], said
+    assert "**`Feed` doesn't fit" in str(main_screen({"Feed": fit(listed)}, {"Feed": begun})[1]), "rows on a page that fitted without them are no list"
+    assert "after its main job" in str(main_screen({"Main job 1: The wheel": begun, "Main job 2: Sent": begun, AFTER: fit(listed)}, {})[1]), "nor when the main job put them there"
+    table = fit([look(at("Table", 100.0, 700.0, "", x=0.0, w=400.0), *(at("StaticText", 100.0 + 90 * n - by, 80.0, f"Pal {'abcdefghij'[n]}", depth=10) for n in range(10))) for by in (0, 250.0)])
+    assert main_screen({"Pals": table}, {"Pals": begun}) == (["- `Pals` is a list, so it wasn't judged."], [])
+    lines = lambda *tops: fit([look(*(at("StaticText", top - by, 20.0, f"Line {'abcdefgh'[n]}") for n, top in enumerate(tops))) for by in (0, 60.0)])
+    assert lines(*range(100, 900, 100))["rows"] and not lines(100, 130, 300, 340, 600, 850)["rows"], "text evenly spaced is a list"
+    article = lambda words: fit([look(*(at("StaticText", 100.0 + 205 * n + 9 * n * n - by, 200.0, " ".join([f"Part {'abcd'[n]}"] * (words // 2))) for n in range(4))) for by in (0, 250.0)])
+    assert article(60)["rows"] and not article(2)["rows"], "one tall letter is no article"
     home = begun | {"past": begun["high"] * 0.6}
     said, new = main_screen({"Kitchen": home}, {})
     assert not new and "more than half a screen past the end when the app opens" in said[0] and "On it" in said[1], said
@@ -790,7 +815,7 @@ def selftest():
     assert "wasn't checked after its main job" in main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][0] + main_screen({k: v for k, v in duo.items() if k != AFTER}, {})[0][1]
     steps = {"Main job 1: The wheel": begun, "Main job 2: Sent": begun}
     assert "wasn't checked after its main job" in "".join(main_screen({"Main job 1: The wheel": begun}, {}, steps)[0]), "the Duo's run stopped at step 1"
-    assert "doesn't fit" in str(main_screen(steps | {"Main job 1: The wheel": begun | {"scrolls": True, "past": 100}, AFTER: done}, {})[1]), "a list at first, too much after"
+    assert "doesn't fit" in str(main_screen(steps | {"Main job 1: The wheel": begun | {"rows": True, "past": 100}, AFTER: done}, {})[1]), "a list at first, too much after"
     assert main_screen({"First run 1: Hello": done}, {}) == ([], []) and AFTER not in grew({AFTER: c, "Me": c}, {"Me": c})
     pair = lambda a, b, depth=8, w=300.0: same_thing(fit([look(*(["        Other, 0x2, {{20.0, 90.0}, {300.0, 100.0}}"] if depth > 8 else []), at("StaticText", 100.0, 30.0, a, depth=depth), at("StaticText", 140.0, 30.0, b, w=w, depth=depth))])["things"])
     assert pair("Your pals are here now", "So your pals are here", w=200.0) == [("the same thing", "Your pals are here now", "So your pals are here")]
@@ -803,6 +828,7 @@ def selftest():
     earlier = fit([look(at("Button", 400.0, 30.0, "How was the 07:10 one?", "wheel.howWasIt", 120.0, 200.0))])["things"]
     assert same_thing(done["things"], earlier)[0][0] == "what was just done", "the question was there, about another"
     assert len(fit([look(at("Button", 100.0, 40.0, "Room 1", "room"), at("Button", 200.0, 40.0, "Room 2", "room"))])["things"]) == 2
+    assert asked_apart(steps | {AFTER: done}) == [AFTER] and len(asked_apart(steps | {AFTER: done, "Me": c})) == 3, "with only the job saved, its steps are shown"
     named = lambda *screens: lambda *_: {"tapped_through": [{"step": s, "what": "w", "why": "All set.", "instead": "On the wheel."} for s in screens]}
     steps = [(page, ["a.png"]) for page in main_job(walk)]
     passed = tapped_through(steps, named(0, 1, 2, "2", 3, 9, None))
@@ -866,7 +892,7 @@ def main(words):
         ask, job = sibling("feel-say-back").ask, main_job(pages[0])
         # The job's steps are asked about by themselves, in order; among the main screens they would be the same page twice.
         # A lone step has no job to be read in, and with nothing else saved the steps are all a newcomer's reader can see.
-        apart = [*job, AFTER] if 1 < len(job) < len(pages[0]) else [AFTER]
+        apart = asked_apart(pages[0])
         said = readers([p for page, (_, pictures) in pages[0].items() if page not in apart for p in pictures], ask)
         if len(job) > 1:
             passed = tapped_through([(page, pages[0][page][1]) for page in job], ask)

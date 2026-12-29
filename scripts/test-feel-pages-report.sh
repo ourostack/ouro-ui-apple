@@ -57,6 +57,22 @@ printf '{"artifacts":[%s,%s]}' "$(one false 2026-12-03T00:00:00Z 8 main)" "$(one
 report "$work/now" "half an earlier run"
 says "half an earlier run" "https://github.com/o/shop/actions/runs/7"
 says "half an earlier run" "**2 → 1**"
+
+# A shut Duo has only half runs when its tests always fail there: the newest is used, or each build says the same again.
+duo="$work/now/feel-pages-Shop--iPhone-Duo"
+for seen in "$duo" "$work/half"; do
+  pages "$seen" Wheel
+  for by in 0 100; do
+    printf 'Window (Main), 0x1, {{0.0, 0.0}, {400.0, 800.0}}\n  ScrollView, 0x2, {{0.0, 0.0}, {400.0, 800.0}}\n    Button, 0x3, {{20.0, %s.0}, {300.0, 50.0}}, label: '"'Send'"'\n    Button, 0x4, {{20.0, %s.0}, {300.0, 50.0}}, label: '"'Undo'"'\n' $((500 - by)) $((840 - by)) > "$seen/$by.txt"
+  done
+  printf '[{"attachments":[{"suggestedHumanReadableName":"feel-page Main job 1: Wheel 0.txt","exportedFileName":"0.txt"},{"suggestedHumanReadableName":"feel-page Main job 1: Wheel 1.txt","exportedFileName":"100.txt"}]}]' > "$seen/manifest.json"
+done
+printf '{"artifacts":[%s]}' "$(one false 2026-12-03T00:00:00Z 8 main)" > "$work/artifacts.json"
+report "$work/now" "only half runs on a shut Duo"
+says "only half runs on a shut Duo" "It was like this in the last build too."
+says "only half runs on a shut Duo" "No earlier build's pages to compare with"
+rm -r "$duo"
+printf '{"artifacts":[%s]}' "$(one false 2026-12-02T00:00:00Z 7 main)" > "$work/artifacts.json"
 : > "$work/now/$name/partial"
 report "$work/now" "half of this run"
 says "half of this run" "**Not every page was saved**"

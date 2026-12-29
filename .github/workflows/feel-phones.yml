@@ -150,8 +150,9 @@ jobs:
           sh tooling/scripts/tested-packages.sh save "app/$PROJECT" "$RUNNER_TEMP/packages" > "$RUNNER_TEMP/versions.txt"
           cat "$RUNNER_TEMP/versions.txt"
           { echo '```'; cat "$RUNNER_TEMP/versions.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # A pages-only run comes after publishing, and two of its jobs build, which can't both save these under one name.
       - &packages
-        if: env.BUILD_HERE == '1'
+        if: env.BUILD_HERE == '1' && env.PAGES_ONLY != '1'
         uses: actions/upload-artifact@v4
         with: { name: "feel-packages-${{ inputs.name }}", path: "${{ runner.temp }}/packages", retention-days: 7, overwrite: true }
       - run: tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products

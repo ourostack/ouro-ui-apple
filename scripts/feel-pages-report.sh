@@ -24,12 +24,17 @@ earlier() {
   earlier="$(printf '%s' "$listed" | jq -r --arg branch "$BRANCH" --arg main "$MAIN" --argjson run "$RUN_ID" \
     '[.artifacts[] | select(.expired | not) | select(.workflow_run.id < $run and .workflow_run.head_repository_id == .workflow_run.repository_id) | select(.workflow_run.head_branch == $branch or .workflow_run.head_branch == $main)] | sort_by(.workflow_run.id) | reverse | .[:5][] | .workflow_run.id')" || earlier=""
 }
-# last_whole <artifact>: the newest of them whose tests all passed, in `last`: half a run would make a page look new, or the main job look longer.
+# last_whole <artifact> [any]: the newest of them whose tests all passed, in `last`: half a run would make a page look new, or the main job look longer.
+# With `any`, the newest half run when none is whole, or an app whose tests always fail on this phone hears the same thing after every build.
 last_whole() {
-  earlier "$1"; last=""
+  earlier "$1"; last=""; half=""
   for run in $earlier; do
-    if gh run download "$run" --name "$1" --dir "$before/$1/$run" >&2 && [ -f "$before/$1/$run/manifest.json" ] && [ ! -e "$before/$1/$run/partial" ]; then last="$run"; break; fi
+    if gh run download "$run" --name "$1" --dir "$before/$1/$run" >&2 && [ -f "$before/$1/$run/manifest.json" ]; then
+      if [ ! -e "$before/$1/$run/partial" ]; then last="$run"; break; fi
+      half="${half:-$run}"
+    fi
   done
+  if [ -z "$last" ] && [ "${2:-}" = any ]; then last="$half"; fi
 }
 last=""
 if [ -e "$now/partial" ]; then
@@ -43,7 +48,7 @@ fi
 echo
 if [ -n "$last" ]; then set -- "$before/$artifact/$last"; else set --; fi
 if [ -n "$small" ]; then
-  last_whole "$(basename "$small")"
+  last_whole "$(basename "$small")" any
   set -- "$@" --small "$small"
   if [ -n "$last" ]; then set -- "$@" --small-before "$before/$(basename "$small")/$last"; fi
 elif [ "${artifact##*--}" != iPhone-Duo ]; then

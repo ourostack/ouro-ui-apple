@@ -75,9 +75,9 @@ and goes while the tap is handled isn't in them.
 
 The report also says whether the screen the app opens on fits a shut iPhone Duo without scrolling, before the main job and
 after it, when it often holds more (#736). A test that ends on the last step of the main job goes back to that screen by itself, by
-the button that says so (Done, Close, Back), and saves it as "After the main job". When it can't get back, the test's log says why and the report says the screen wasn't checked then: go back in the
+the button that says so (Done, Close, Back), and saves it as "After the main job". So save the main job last in its test: a page saved after it, and the way back is no longer looked for. When it can't get back, the test's log says why and the report says the screen wasn't checked then: go back in the
 test and save it under that name. A shut Duo has no tab bar, so `savePages()` saves only the page that is open there. When the screen doesn't fit, the report lists what is on it, what got smaller to make
-room, and two things on it about the same thing. A list, or something to read, is meant to scroll and isn't judged. A page more than half a screen too long isn't either, unless it fits a bigger phone, fits before the main job, or came closer in the last build. Then
+room, and two things on it about the same thing. A list, or something to read, is meant to scroll and isn't judged. What only looks like a list is judged once the page is known to have fitted without it. A page more than half a screen too long isn't either, unless it fits a bigger phone, fits before the main job, or came closer in the last build. Then
 `python3 -I scripts/feel-too-much.py now/ before/ --read --source <the app's folder>` writes the report ([taste
 rubric](taste-rubric.md), "Before the build goes out"). `--source` lists the pages whose titles are in the code and on no
 saved page, such as one you reach by a tap inside a tab.

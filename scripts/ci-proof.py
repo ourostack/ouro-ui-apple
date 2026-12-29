@@ -62,7 +62,8 @@ SUITES = {
 NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "LICENSE",
               ".gitignore", "scripts/test-*", "scripts/feel-*", "scripts/next-release.py", "scripts/release-gate.sh",
               "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/docc.sh", "scripts/readme-app.sh",
-              "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py"]
+              "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py",
+              "scripts/copilot-branch-ci.py"]
 # Folders with one suite's files each, so the others don't read them.
 APPS = ["Examples/*", "Templates/*"]
 
@@ -292,7 +293,7 @@ def selftest():
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
                             "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/",
                             "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py"],
-         ["Sources/OuroA2UI/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
+         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
         ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAXTesting/"]),
         ("feel", ["Sources/OuroHX/", "Sources/OuroFeel/", "Sources/OuroFeelCore/", "Sources/OuroFeelRecorder/", "Examples/OuroFeelFixture/"],
          ["Sources/OuroHXTesting/", "Examples/OuroHXGallery/"]),

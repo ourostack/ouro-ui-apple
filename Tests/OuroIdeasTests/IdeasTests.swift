@@ -153,6 +153,17 @@ import Testing
         #expect(ideas.landing == nil)
     }
 
+    @Test func aNewThingsLineIsMetOnceAndGoesWhenYouLeave() async {
+        let new = IdeasNew(id: "gold", spot: "wheel.gold", name: "the gold one")
+        let service = Service(IdeasPage(new: new))
+        let ideas = await board(service)
+        await ideas.met(new)
+        #expect(await service.seen == [IdeasSeen(id: "gold", state: "in")])
+        #expect(ideas.page?.new == new)
+        ideas.left(new)
+        #expect(ideas.page?.new == nil)
+    }
+
     @Test func aFailedSendKeepsTheWordsAndIsTheSameIdeaNextTime() async {
         let service = Service(IdeasPage())
         let ideas = await board(service)

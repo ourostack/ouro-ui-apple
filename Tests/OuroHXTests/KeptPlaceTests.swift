@@ -832,13 +832,8 @@ import AppKit
             try await swap(window, shell, wide: false)
             #expect(abs(read(frames) - line) < 0.03, "at \(read(frames)), was at \(line)")
         }
-        // Down to the twelfth row, by way of the words that are left.
-        let row = CGFloat(80 + 40 * 12)
-        let words = 30 + frames.words.height
-        for y in [words * 0.7, words * 0.9, words + 20, words + row] {
-            try scroll(window, pane: 0, to: y)
-            try await settle(window, for: 10)
-        }
+        // Down to the twelfth row in one go: a stop on the way would count as reading there on a machine that stalls.
+        try scroll(window, pane: 0, to: 30 + frames.words.height + 80 + 40 * 12)
         try await settle(window)
         let before = frames.rows.minY
         #expect(frames.words.maxY < 0 && before < -400, "the page is not at the rows")
@@ -860,9 +855,13 @@ import AppKit
         }
         keeper.hold("page", inAPage: false, in: places)
         keeper.shows(true)
+        // How long each stop counts for is set here, whatever the machine's own stalls.
+        keeper.reading = .seconds(600)
         for y in [0, 300, 600] as [CGFloat] { try await lay(y) }
-        try await Task.sleep(for: OuroScrollKeeper.reading + .milliseconds(100))
-        for y in [800, 950, 1050, 1200] as [CGFloat] { try await lay(y) }
+        keeper.reading = .zero
+        try await lay(800)
+        keeper.reading = .seconds(600)
+        for y in [950, 1050, 1200] as [CGFloat] { try await lay(y) }
         #expect(places.scrolls["line/step"]?.line?.read == 0.6)
         #expect(places.scrolls["page"]?.mark == AnyHashable("row"))
         // Back in the text, it is where the page is.

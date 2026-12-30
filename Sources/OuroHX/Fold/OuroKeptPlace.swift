@@ -553,7 +553,7 @@ struct OuroScrollPlace: Equatable {
     /// How long a page may take to grow long enough for its place, unless the person scrolls first.
     nonisolated static let patience: Duration = .seconds(10)
     /// How long a page rests at a line the person reads: longer than between two swipes.
-    nonisolated static let reading: Duration = .seconds(2)
+    var reading: Duration = .seconds(2)
 
     func hold(_ name: String, inAPage: Bool, in places: OuroKeptPlaces) {
         hasGoneOn = lease != nil
@@ -702,7 +702,7 @@ struct OuroScrollPlace: Equatable {
         if let rested, abs(rested.length - now.length) <= 1, rested.width == now.width {
             guard abs(rested.top - now.top) > 1 else { return }
             // Before this scroll is saved: where the texts were until now.
-            if scrolled.map({ $0.duration(to: .now) >= Self.reading }) ?? true {
+            if scrolled.map({ $0.duration(to: .now) >= reading }) ?? true {
                 for name in textLeases.keys { linesRead[name] = places?.scrolls[name] }
             }
             scrolled = .now

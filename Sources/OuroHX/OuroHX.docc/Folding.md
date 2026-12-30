@@ -94,7 +94,7 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
 - ``SwiftUICore/View/ouroKeepsLine(_:)`` keeps the line in a long text when one page becomes two panes, such as a step
   above its ingredients on a shut Duo and beside them on an open one. The scroll views need `.ouroKeepsScroll` too. Back
   on one page, it is where the person last scrolled of the two panes. Scrolling on to the marked rows below the text
-  leaves the line where they last stopped to read. Not for a text in a lazy stack.
+  leaves the line where they last stopped to read, once none of the text shows; until then it is the line at the top. Not for a text in a lazy stack.
 - `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
   ``OuroTextField`` does this itself.
   A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout would leave it

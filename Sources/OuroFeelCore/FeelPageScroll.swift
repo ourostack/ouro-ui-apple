@@ -1,7 +1,17 @@
+public import CoreGraphics
 import Foundation
 
 /// Where a page is, for ``OuroFeel`` to know when it has saved one to its end.
 public enum FeelPageScroll {
+    /// How far across to put a finger to scroll `page`: down its side, where a drag lands on nothing it could turn or slide.
+    /// On a phone on its side that is clear of the strip beside the camera, where a drag moves nothing (ouro-ui-apple#562).
+    public static func side(of page: CGRect, in window: CGRect) -> CGFloat {
+        let side = page.minX + page.width * 0.03
+        // Wider than it is tall, and too short to be an iPad or an open Duo. The strip is 62 of an iPhone 17's 874 points.
+        guard window.width > window.height, window.height < 500 else { return side }
+        return max(side, min(window.minX + window.width * 0.1, page.midX))
+    }
+
     /// Where everything with a name is in `tree` (`app.debugDescription`), a line each, without what it says: a time that
     /// ticks is not a page that scrolls. The tab bar and what's in it are each "tab bar", for ``isSame(_:_:)`` to leave out.
     package static func things(_ tree: String) -> String {

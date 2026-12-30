@@ -147,8 +147,8 @@ struct FeelInterruptionTests {
         }
         // A slower machine that makes it up as well.
         #expect(after(0.0624, 6.4, 33.92, every: 0.0336).passed)
-        // Not a pass, and not a fault either: going on from where it was, making up too little, and a wait too long to tell.
-        for unclear in [after(0.0624, 1, 8.4), after(0.0624, 1, 13), after(0.2, 1, 35), after(0.12, 1, 38)] {
+        // Not a pass, and not a fault either: going on from where it was, only getting its speed back, making up too little, and a wait too long to tell.
+        for unclear in [after(0.0624, 1, 8.4), after(0.0624, 6.4, 14.112, every: 0.0336), after(0.0624, 1, 13), after(0.2, 1, 35), after(0.12, 1, 38)] {
             #expect(!unclear.passed && unclear.detections.isEmpty, "\(unclear.text)")
         }
     }

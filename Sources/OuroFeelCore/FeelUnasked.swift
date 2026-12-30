@@ -41,17 +41,20 @@ public enum FeelUnasked {
     }
 
     /// Nothing opened over a screen between two looks at it, `seconds` apart. What was open already is the screen being
-    /// looked at. It goes by how many are open: a sheet whose first words change, or that had
-    /// none yet (nil), is the same sheet.
+    /// looked at. It goes by how many are open, worded or not: a sheet whose first words change, or that had none yet
+    /// (nil), is the same sheet, and one with another sheet over it can lose its words while it stays open (#869). Only
+    /// what has words is reported.
     public static func check(before: [String?], now: [String?], seconds: Double) -> FeelResult {
-        var names = now.compactMap { $0 }
-        let more = max(0, names.count - before.count)
-        for case let name? in before { if let i = names.firstIndex(of: name) { names.remove(at: i) } }
+        let more = max(0, now.count - before.count)
+        var new = now.compactMap { $0 }
+        for case let name? in before { if let i = new.firstIndex(of: name) { new.remove(at: i) } }
+        // With no new words, what opened says what was open already: the front ones are the new ones.
+        let opened = new.isEmpty ? now.suffix(more).compactMap { $0 } : Array(new.suffix(more))
         return FeelResult.judged(check: FeelCheck.nothingOpensUnasked.name,
                                  passing: "no sheet, alert or question opened by itself while this screen was looked at",
                                  failing: { "\($0) \($0 == 1 ? "thing" : "things") opened with nothing tapped" },
                                  measures: ["looks": 2, "seconds": round3(seconds)],
-                                 findings: names.suffix(more).map { FeelFinding(what: "\"\($0)\" opened over the screen while it was looked at, with nothing tapped") })
+                                 findings: opened.map { FeelFinding(what: "\"\($0)\" opened over the screen while it was looked at, with nothing tapped") })
     }
 
     /// Whether a button's name says it puts something away. English only.

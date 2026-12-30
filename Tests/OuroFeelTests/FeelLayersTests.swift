@@ -76,6 +76,20 @@ import Testing
         #expect(FeelLayers.overPage("") == nil)
     }
 
+    /// Run 52780371244: a UIKit sheet that opened over a sheet with the same words.
+    @Test func aCoveredSheetIsStillOpenWithoutItsWords() {
+        let stacked = """
+              Other, 0x10a039400, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a039540, {{-402.0, -874.0}, {1206.0, 2622.0}}, identifier: 'PopoverDismissRegion', label: 'dismiss popup'
+              Other, 0x10a039680, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a0397c0, {{-402.0, -874.0}, {1206.0, 2622.0}}, identifier: 'PopoverDismissRegion', label: 'dismiss popup'
+                Other, 0x10a039900, {{8.0, 545.3}, {386.0, 320.7}}
+                  StaticText, 0x10a039f40, {{105.0, 660.2}, {192.0, 19.5}}, identifier: 'unasked.news', label: 'You might meet a pal's pal'
+
+        """
+        #expect(FeelLayers.overPage(page + stacked + end) == [nil, "You might meet a pal's pal"])
+    }
+
     @Test func anythingElseIsNotAReading() {
         #expect(FeelLayers.titles("") == nil)
         #expect(FeelLayers.titles("Application 'x' is not running") == nil)

@@ -46,6 +46,20 @@ import Testing
         #expect(FeelUnasked.check(before: ["Saved"], now: ["Saved", "Saved"], seconds: 4).detections.count == 1)
     }
 
+    /// iOS empties a sheet's layer once another covers it, and puts an empty layer under an alert (#869).
+    @Test func aSheetOverASheetFailsWhateverItSays() {
+        #expect(FeelUnasked.check(before: ["News"], now: [nil, "News"], seconds: 4).detections.count == 1)
+        #expect(FeelUnasked.check(before: ["Moby-Dick"], now: [nil, "News"], seconds: 4).detections.map(\.what)
+            == ["\"News\" opened over the screen while it was looked at, with nothing tapped"])
+        #expect(FeelUnasked.check(before: [], now: [nil, "News"], seconds: 4).detections.count == 1)
+        #expect(FeelUnasked.check(before: ["Moby-Dick"], now: ["Moby-Dick", nil, "News"], seconds: 4).detections.count == 1)
+        // The one on top closed, and the sheet under it has its words back.
+        #expect(FeelUnasked.check(before: [nil, "News"], now: ["Moby-Dick"], seconds: 4).passed)
+        // A question that was up already isn't the new one.
+        let result = FeelUnasked.check(before: ["Allow?"], now: ["News", "Allow?"], seconds: 4)
+        #expect(result.detections.map(\.what) == ["\"News\" opened over the screen while it was looked at, with nothing tapped"], "\(result.text)")
+    }
+
     @Test func aPutAwayButtonIsKnownByItsWholeName() {
         #expect(["Not now", "Got it!", "Close", "No thanks"].allSatisfy(FeelUnasked.putsAway))
         #expect(["Close account", "Skip to step 2", "Later today", "Open"].allSatisfy { !FeelUnasked.putsAway($0) })

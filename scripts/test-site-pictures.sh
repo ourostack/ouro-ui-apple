@@ -76,6 +76,15 @@ echo '<a style="background: url(&quot;/img/app/wheel.webp&quot;)">' > astro/inde
 rm astro/src/pages/index.astro
 OURO_SITE_SHARED=shared sh "$script" fetch app-pictures astro/public > /dev/null || no "index.html or a shared page wasn't read"
 [ "$(echo $(ls astro/public/img/app))" = "wheel-night.webp wheel.webp" ] || no "with index.html and a shared page, the site got: $(ls astro/public/img/app)"
+echo '<img src="/img/app/wheel.webp">' > astro/about.html
+echo '<p>The wheel is at /img/app/wheel.webp.</p>' > astro/index.html
+printf '/img/app/*\n  Cache-Control: no-cache\n' > astro/public/_headers
+OURO_SITE_SHARED=shared sh "$script" fetch app-pictures astro/public > /dev/null || no "a host's rule or a full stop was read as a picture's name"
+echo '<img src="/img/app/nope.webp">' > astro/about.html
+! OURO_SITE_SHARED=shared sh "$script" fetch app-pictures astro/public 2> /dev/null || no "a missing picture on a second page beside public passed"
+rm astro/about.html
+echo '<img src="/img/app/nope.webp">' > extra.txt
+! OURO_SITE_SHARED="shared extra.txt" sh "$script" fetch app-pictures astro/public 2> /dev/null || no "a file named in OURO_SITE_SHARED wasn't read"
 ! OURO_SITE_SHARED=nowhere sh "$script" fetch app-pictures astro/public 2> /dev/null || no "a shared folder that isn't there passed"
 # A name put together from a folder can't be read, so it's an error and not a hole.
 echo 'const from = "/img/app"; const wheel = `${from}/wheel.webp`' > astro/src/pages/wheel.js

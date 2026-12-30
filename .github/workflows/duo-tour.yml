@@ -136,12 +136,24 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO \
             "$@" > "$RUNNER_TEMP/duo-out/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/duo-out/build.log"; exit 1; }
           tail -5 "$RUNNER_TEMP/duo-out/build.log"
+      # Building it takes over a minute of every job and its source seldom changes, so the last job's is used while it is the same.
+      - name: The ouro-devicehub an earlier job built
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/devicehub/ouro-devicehub
+          key: ouro-devicehub-${{ runner.os }}-${{ runner.arch }}-xcode-${{ inputs.xcode }}-${{ hashFiles('tooling/Package.swift', 'tooling/Sources/OuroDeviceHub/**', 'tooling/Sources/ouro-devicehub/**') }}
       - name: Build ouro-devicehub
         working-directory: tooling
         run: |
           set -eo pipefail
-          swift build -c release --product ouro-devicehub
-          echo "HUB=$(swift build -c release --show-bin-path)/ouro-devicehub" >> "$GITHUB_ENV"
+          hub="$RUNNER_TEMP/devicehub/ouro-devicehub"
+          if [ ! -x "$hub" ]; then
+            swift build -c release --product ouro-devicehub
+            mkdir -p "$RUNNER_TEMP/devicehub"
+            cp "$(swift build -c release --show-bin-path)/ouro-devicehub" "$hub"
+          fi
+          echo "HUB=$hub" >> "$GITHUB_ENV"
       # After both builds: a new simulator's first boot takes the runner's 3 cores, and the app's build beside it took 173
       # to 310 s against 46 to 64 s alone (drift-remote#44).
       - name: An iPhone Duo starts booting

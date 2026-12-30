@@ -43,6 +43,8 @@ import Testing
             _ = OuroSelect("", selection: .constant(1), options: [OuroSelectOption("Fan", value: 1)])
             _ = OuroTab("•", value: 1)
             _ = OuroTabs("", selection: .constant(1), tabs: [OuroTab("Fan", value: 1)]) { _ in EmptyView() }
+            _ = OuroRingOption("👌", value: 1)
+            _ = OuroRing("", selection: .constant(1), options: [OuroRingOption("Fan", mark: "🌀", value: 1)])
             _ = OuroSidebarItem("→", id: 1)
             _ = OuroSidebarSection("", items: [OuroSidebarItem("Inbox", id: 1)])
             _ = OuroSidebar("", selection: Binding<Int?>.constant(nil), sections: [])
@@ -71,7 +73,7 @@ import Testing
             #"OuroSegment's label "·""#, #"OuroSegmentedControl's label """#, #"OuroCheckbox's label "✓""#,
             #"OuroField's label "Name\n(full)""#, #"OuroSwitch's label "…""#,
             #"OuroTextField's label "Order 3f2504e0-4f89-11d3-9a0c-0305e82c3301""#, #"OuroOtpField's label "······""#, #"OuroSelectOption's label "—""#,
-            #"OuroSelect's label """#, #"OuroTab's label "•""#, #"OuroTabs' label """#, #"OuroSidebarItem's label "→""#,
+            #"OuroSelect's label """#, #"OuroTab's label "•""#, #"OuroTabs' label """#, #"OuroRingOption's label "👌""#, #"OuroRing's label """#, #"OuroSidebarItem's label "→""#,
             #"OuroSidebarSection's label """#, #"OuroSidebar's label """#, #"OuroItem's title "…""#, #"OuroItemGroup's label """#,
             #"OuroConversation's title "🎉""#, #"OuroConversationSection's title """#, #"OuroConversationList's label """#,
             #"OuroMessageList's label """#, #"OuroMessageList's jumpLabel "↓""#, #"OuroReaction's name "👍""#,

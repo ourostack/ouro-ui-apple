@@ -78,6 +78,8 @@ public final class Ideas {
     /// About how long the service takes to read an idea.
     @ObservationIgnored var readTime: Duration = .seconds(12)
     @ObservationIgnored private var reload: Task<Void, Never>?
+    /// Goes up as each drawing comes, or doesn't.
+    var picturesDone = 0
     /// Whether "Tell me on my phone" can be offered.
     private(set) var canAskPhone = false
 
@@ -130,7 +132,8 @@ public final class Ideas {
     var isRewording: Bool { if case .rewording = screen { true } else { false } }
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private func mine(_ id: String) -> IdeasMine? { yours.first { $0.id == id } }
-    private var asked: IdeasMine? { yours.first { $0.state == .asked } }
+    /// The question waiting for them, and one they haven't met before one they said "Not now" to.
+    private var asked: IdeasMine? { yours.first { $0.state == .asked && $0.unseen } ?? yours.first { $0.state == .asked } }
     private var arrived: (id: String, words: String?)? {
         if let mine = yours.first(where: { $0.state == .in && $0.unseen }) { return (mine.id, mine.words) }
         if let other = others.first(where: { $0.place == .in && $0.wanted && $0.unseen }) { return (other.id, other.words) }
@@ -323,6 +326,16 @@ public final class Ideas {
             + others.filter(\.unseen).map { IdeasSeen(id: $0.id, state: $0.place.rawValue) }
     }
 
+    /// Whether an idea they wanted has news on this visit, read by now or not. Its answer is on the row, because news
+    /// behind a tap would be missed.
+    func isNews(_ other: IdeasOther) -> Bool { other.wanted && (other.unseen || read.contains(other.id)) }
+
+    /// Tells the service about something the person did themselves, which is no news to them.
+    private func met(_ id: String, _ state: String) async {
+        // Lost, it only lights the row once more.
+        try? await store.saw([IdeasSeen(id: id, state: state)])
+    }
+
     // MARK: Writing
 
     /// Sends what's on the paper: a new idea, or the new words for one that's been handed back.
@@ -339,7 +352,7 @@ public final class Ideas {
                 keep(try await store.changeWords(changing, text))
                 draft = keptDraft
                 keptDraft = ""
-                screen = .board
+                toBoard(from: changing)
                 justSent = changing
             } else {
                 let sent = try await deliver(IdeasDraft(id: draftID, words: text, photo: photo))
@@ -434,10 +447,17 @@ public final class Ideas {
 
     /// "Yes, that!"
     public func yes(_ id: String) async {
+        let answer = mine(id)?.answer
+        var isOwn = false
         await change(id) {
-            self.keep(try await self.store.yes(id))
+            var mine = try await self.store.yes(id)
+            // Their own yes is no news to them. Anything that came back with it is.
+            isOwn = mine.unseen && mine.state == .yes && (mine.answer == nil || mine.answer == answer)
+            if isOwn { mine.unseen = false }
+            self.keep(mine)
             if self.screen == .question(id) { self.toBoard(from: id) }
         }
+        if isOwn, let mine = mine(id) { await met(id, mine.stateAsSent) }
     }
 
     /// Hands the person's paper back to them, with their words on it.
@@ -513,15 +533,23 @@ public final class Ideas {
     /// "I want this", or not any more.
     public func want(_ id: String, _ wanted: Bool) async {
         guard let other = others.first(where: { $0.id == id }), other.wanted != wanted, other.canWant else { return }
+        var isOwn = false
         await change(id) {
-            self.replace(other.wanting(wanted))
+            // What they were looking at when they pressed isn't news to them. An answer that comes after it is.
+            var pressed = other.wanting(wanted)
+            pressed.unseen = false
+            self.replace(pressed)
             do {
-                self.replace(try await self.store.want(id, wanted))
+                var now = try await self.store.want(id, wanted)
+                isOwn = wanted && now.unseen && now.place == other.place && now.answer == other.answer
+                if isOwn { now.unseen = false }
+                self.replace(now)
             } catch {
                 self.replace(other)
                 throw error
             }
         }
+        if isOwn { await met(id, other.place.rawValue) }
     }
 
     /// Reports an idea, and hides it from this person at once.

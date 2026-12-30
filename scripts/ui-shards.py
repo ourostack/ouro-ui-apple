@@ -93,7 +93,7 @@ SUITES = {
                           "IdeasSceneTests/testAFinishedIdeaDoesNotColourInUnderReduceMotion": 30.0,
                           "IdeasSceneTests/testAnAnswerBehindAQuestionIsReadAfterIt": 15.0,
                           "IdeasSceneTests/testAnAnswerThatComesLateIsNewsUntilItIsRead": 20.0,
-                          "IdeasSceneTests/testDrawingsThatComeLateLeaveTheAnswerOnScreen": 30.0,
+                          "IdeasSceneTests/testDrawingsThatComeLateLeaveTheAnswerOnScreen": 45.0,
                           "IdeasSceneTests/testYourIdeaIsFramedOnlyWhenYouAreTakenToIt": 15.0,
                           "IdeasSceneTests/testTakingEverythingBackAsksOnceMoreAndEmptiesIt": 12.0,
                           "IdeasSceneTests/testEveryPagePassesTheAccessibilityAudit": 124.0},

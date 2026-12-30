@@ -133,6 +133,10 @@ import Testing
         #expect(ideas.opensAt == "no", "reading it moves the page")
         ideas.leftBoard()
         #expect(await ideas.open())
+        #expect(ideas.opensAt == "league", "the other answer hasn't been read")
+        await ideas.saw(["league"])
+        ideas.leftBoard()
+        #expect(await ideas.open())
         #expect(ideas.opensAt == nil, "with no news it starts at the top")
 
         // Half-written words that don't find it don't hide it either.
@@ -172,10 +176,83 @@ import Testing
             let ideas = await board(Service(IdeasPage(yours: [question, no])))
             #expect(await ideas.open())
             #expect(ideas.opensAt == nil)
+            await ideas.saw(["q"])
             if leaves == "yes" { await ideas.yes("q") } else { ideas.backToBoard() }
             #expect(ideas.screen == .board)
             #expect(ideas.opensAt == "no", "after \(leaves) the board doesn't start at the other answer")
+            #expect(ideas.yours.filter(\.unseen).map(\.id) == ["no"], "after \(leaves)")
         }
+
+        let reworded = await board(Service(IdeasPage(yours: [question, no])))
+        reworded.changeWords("q")
+        #expect(reworded.opensAt == nil)
+        reworded.draft = "a red hat"
+        await reworded.send()
+        #expect(reworded.screen == .board)
+        #expect(reworded.opensAt == "no", "after new words the board doesn't start at the other answer")
+    }
+
+    /// What somebody does themselves is no news to them. What comes back with it is.
+    @Test func onlyAnAnswerIsNewsAfterAYesOrAWant() async {
+        let question = IdeasMine(id: "q", words: "a hat", state: .asked, answer: "A tall one.", unseen: true)
+        let yes = Service(IdeasPage(yours: [question]))
+        let said = await board(yes)
+        await said.yes("q")
+        #expect(!said.hasUnseen)
+        #expect(await yes.seen == [IdeasSeen(id: "q", state: "yes")])
+        await said.refresh()
+        #expect(!said.hasUnseen, "their own yes is news once the page loads again")
+
+        let more = Service(IdeasPage(yours: [question]))
+        let told = await board(more)
+        await more.replyNext("It's on its way already.")
+        await told.yes("q")
+        #expect(told.hasUnseen)
+
+        let gold = IdeasOther(id: "gold", words: "a gold one", answer: "We like it.", unseen: true)
+        let want = Service(IdeasPage(others: [gold]))
+        let wants = await board(want)
+        await wants.want("gold", true)
+        #expect(!wants.hasUnseen, "wanting one is news")
+        #expect(await want.seen == [IdeasSeen(id: "gold", state: "idea")])
+        await wants.refresh()
+        #expect(!wants.hasUnseen, "wanting one is news once the page loads again")
+
+        let later = Service(IdeasPage(others: [gold]))
+        let hears = await board(later)
+        await later.replyNext("It's being built.")
+        await hears.want("gold", true)
+        #expect(hears.hasUnseen, "an answer that came with the want is lost")
+
+        let down = Service(IdeasPage(others: [gold]))
+        let fails = await board(down)
+        await down.set(down: true)
+        await fails.want("gold", true)
+        #expect(!fails.hasUnseen)
+        #expect(fails.others == [gold], "a want that didn't go through left something behind")
+    }
+
+    /// The answer to one they wanted is on its row until they leave, not behind a tap.
+    @Test func anAnswerToOneTheyWantedIsOnItsRow() async {
+        let ideas = await board(Service(IdeasPage(others: [IdeasOther(id: "o", words: "a hat", answer: "It's next.", wanted: true, unseen: true)])))
+        #expect(await ideas.open())
+        #expect(ideas.isNews(ideas.others[0]))
+        await ideas.saw(["o"])
+        #expect(ideas.isNews(ideas.others[0]), "it went while they read it")
+        ideas.leftBoard()
+        #expect(!ideas.isNews(ideas.others[0]))
+    }
+
+    /// Two questions: the one they said "Not now" to doesn't keep the other from opening.
+    @Test func aQuestionTheyHaventMetOpensFirst() async {
+        let ideas = await board(Service(IdeasPage(yours: ["a", "b"].map { IdeasMine(id: $0, words: "a hat", state: .asked, unseen: true) })))
+        #expect(await ideas.open())
+        #expect(ideas.screen == .question("a"))
+        await ideas.saw(["a"])
+        ideas.backToBoard()
+        #expect(ideas.opensAt == "b")
+        #expect(await ideas.open())
+        #expect(ideas.screen == .question("b"))
     }
 
     @Test func aFinishedIdeaOpensWhereItIsAndIsFramedOnce() async {

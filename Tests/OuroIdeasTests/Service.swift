@@ -24,6 +24,10 @@ actor Service {
     private(set) var sent: [IdeasDraft] = []
     private(set) var seen: [IdeasSeen] = []
     private(set) var calls = 0
+    /// What comes back with the next yes or want, which the person hasn't read.
+    private var reply: String?
+    /// How long a "seen" takes to arrive. One that's stopped on its way never does.
+    private var seesAfter: Duration = .zero
 
     init(_ page: IdeasPage) { self.page = page }
 
@@ -51,6 +55,8 @@ actor Service {
         return try answer { IdeasPage(others: others, more: true) }
     }
     func set(down: Bool) { isDown = down }
+    func replyNext(_ says: String) { reply = says }
+    func see(after: Duration) { seesAfter = after }
     func refuse(_ says: String?) { refusal = says.map(IdeasRefusal.init) }
     func set(_ page: IdeasPage) { self.page = page }
 
@@ -93,7 +99,13 @@ actor Service {
             return mine
         }
     }
-    func yes(_ id: String) throws -> IdeasMine { try mine(id) { $0.state = .yes } }
+    func yes(_ id: String) throws -> IdeasMine {
+        defer { reply = nil }
+        return try mine(id) { [reply] in
+            $0.state = .yes
+            if let reply { $0.answer = reply; $0.unseen = true }
+        }
+    }
     func change(_ id: String, _ words: String) throws -> IdeasMine {
         if let refusal { throw refusal }
         if words.count > 2000 { throw IdeasRefusal("That's too long.") }
@@ -118,7 +130,9 @@ actor Service {
         guard let index = page.others.firstIndex(where: { $0.id == id }) else { throw Down() }
         return try answer {
             let old = page.others[index]
-            page.others[index] = IdeasOther(id: id, words: old.words, place: old.place, wanted: wanted, count: 2, canReport: old.canReport)
+            page.others[index] = IdeasOther(id: id, words: old.words, place: old.place, answer: reply ?? old.answer, wanted: wanted, count: 2,
+                                            canReport: old.canReport, unseen: old.unseen || reply != nil)
+            reply = nil
             return page.others[index]
         }
     }
@@ -127,7 +141,14 @@ actor Service {
         for _ in 0..<50 where holdsReport && searches.count == before { try? await Task.sleep(for: .milliseconds(20)) }
         try answer { rest.removeAll { $0.id == id }; page.others.removeAll { $0.id == id } }
     }
-    func see(_ ideas: [IdeasSeen]) throws { try answer { seen += ideas } }
+    func see(_ ideas: [IdeasSeen]) async throws {
+        if seesAfter > .zero { try await Task.sleep(for: seesAfter) }
+        try answer { seen += ideas }
+        for idea in ideas {
+            if let index = page.yours.firstIndex(where: { $0.id == idea.id && $0.stateAsSent == idea.state }) { page.yours[index].unseen = false }
+            if let index = page.others.firstIndex(where: { $0.id == idea.id && $0.place.rawValue == idea.state }) { page.others[index].unseen = false }
+        }
+    }
 
     nonisolated var store: IdeasStore {
         IdeasStore(

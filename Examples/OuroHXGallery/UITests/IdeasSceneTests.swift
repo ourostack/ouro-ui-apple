@@ -284,17 +284,23 @@ final class IdeasSceneTests: XCTestCase {
         XCTAssertEqual(row(app).label, "Got an idea?", "the row still has news")
     }
 
-    /// The drawings above it come two seconds after the board opens.
+    /// The drawings above it come two seconds after the board opens. One is wide and one never comes.
     func testDrawingsThatComeLateLeaveTheAnswerOnScreen() {
-        for size in [nil, "UICTContentSizeCategoryAccessibilityXXXL"] as [String?] {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (size, side) in [(nil, .portrait), ("UICTContentSizeCategoryAccessibilityXXXL", .portrait), (nil, .landscapeLeft)] as [(String?, UIDeviceOrientation)] {
+            XCUIDevice.shared.orientation = side
+            let which = size != nil ? "largest" : side == .portrait ? "default" : "sideways"
             let app = launch("under-drawings", size: size)
             for _ in 0..<6 where !row(app).isHittable { app.swipeUp(velocity: .slow) }
             row(app).tap()
             let answer = app.staticTexts["It's in the newest version. Update the app to get it."]
             XCTAssertTrue(answer.waitForExistence(timeout: 10))
-            sleep(5)
-            XCTAssertTrue(isOnScreen(app, answer), "\(size ?? "default"): the answer is off the screen, at \(answer.frame)")
-            keep(app, "under-drawings-\(size == nil ? "default" : "largest")")
+            sleep(1)
+            let before = answer.frame
+            sleep(4)
+            XCTAssertTrue(isOnScreen(app, answer), "\(which): the answer is off the screen, at \(answer.frame)")
+            if size == nil { XCTAssertEqual(answer.frame.minY, before.minY, accuracy: 1, "\(which): the answer moved as the drawings came") }
+            keep(app, "under-drawings-\(which)")
         }
     }
 

@@ -71,7 +71,10 @@ struct IdeasScene {
                 page.yours.insert(IdeasMine(id: "asked", words: Self.mine, state: .asked, line: "Every step with a time gets a timer.", drawing: Self.drawing, unseen: true), at: 0)
             }
         case .underDrawings:
-            page.yours = ["a timer for the oven", "a timer for the rice", "a timer for the eggs"].enumerated().map { IdeasMine(id: "yes-\($0)", words: $1, state: .yes, drawing: Self.drawing) }
+            // One drawing is wide and one never comes.
+            page.yours = [("a timer for the oven", "timer.wide"), ("a timer for the rice", "timer.gone"), ("a timer for the eggs", "timer.alone")].enumerated().map {
+                IdeasMine(id: "yes-\($0)", words: $1.0, state: .yes, drawing: IdeasDrawing(screen: "timer.screen", alone: $1.1, says: Self.drawing.says))
+            }
                 + [IdeasMine(id: "mine", words: Self.mine, state: .in, unseen: true, update: true)]
         case .wanted:
             page.others.insert(IdeasOther(id: "timer", words: "can the steps have a timer", place: .in, drawing: Self.drawing, wanted: true,

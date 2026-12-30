@@ -60,24 +60,31 @@ extension FeelFilm {
         if track.isEmpty { return result([.couldNotCheck("nothing that draws \"\(key)\" was seen moving")]) }
         guard let cut = interruptedAt else { return result([.couldNotCheck("\"\(key)\" was never interrupted while it moved")]) }
 
-        // A busy simulator can show an old frame once more, exactly where it was when it was interrupted, and then carry on.
+        // A busy simulator can show an old frame once more, exactly where it was as it turned, and then carry on. It can drift
+        // on a point or so after it is interrupted, so that is anywhere it was drawn within `limit` of its place then.
         // Once only, for one frame: any more is a flicker, and one back where the movement set off from is a jump.
         if let turned = track.last(where: { $0.t <= cut })?.frame,
            let old = track.indices.dropFirst(2).dropLast().first(where: { i in
-               track[i].t > cut && Self.distance(track[i].frame, turned) < 0.1 && Self.distance(track[i - 1].frame, turned) > 0.1
-                   && Self.distance(track[i + 1].frame, turned) > 0.1 && track[i + 1].t - track[i].t < 0.05
-                   && track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
+               let old = track[i].frame
+               return track[i].t > cut && Self.distance(old, turned) <= limit && Self.distance(track[i - 1].frame, old) > 0.1
+                   && Self.distance(track[i + 1].frame, old) > 0.1 && track[i + 1].t - track[i].t < 0.05
+                   && track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && $0.t <= cut + 0.05 && Self.distance($0.frame, old) < 0.1 }
            }) { track.remove(at: old) }
 
-        // As a movement comes to rest, the simulator can report a place it has just passed for one frame that the screen
-        // never shows, 7 to 10 pt back. Once only, within 1 pt of rest, no further than twice `limit`: any more can be seen,
-        // so if it happens twice neither is excused.
+        // As a movement comes to rest, the simulator can report a place late, for one frame that the screen never shows: the
+        // place it skipped on its way, 6 to 21 pt back. Once only, within 1 pt of rest, and only where the movement skipped one:
+        // a step half as long again as those around it, in no more than a frame's time. Anywhere else is a jump.
         if let end = track.last?.frame {
             let strays = track.indices.dropFirst().dropLast().filter { i in
                 track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
-                    && Self.distance(track[i].frame, end) > 1 && Self.distance(track[i].frame, end) <= 2 * limit
-                    && track[i + 1].t - track[i - 1].t < 0.1
-                    && zip(track[..<i], track[1..<i]).contains { $0.t > cut && Self.passes(track[i].frame, from: $0.frame, to: $1.frame) }
+                    && Self.distance(track[i].frame, end) > 1 && track[i + 1].t - track[i - 1].t < 0.1
+                    && track[..<i].indices.dropFirst(2).dropLast().contains { j in
+                        let skipped = Self.distance(track[j - 1].frame, track[j].frame)
+                        return track[j - 1].t > cut && track[j].t - track[j - 1].t < 0.03
+                            && skipped >= 1.5 * Self.distance(track[j - 2].frame, track[j - 1].frame)
+                            && skipped >= 1.5 * Self.distance(track[j].frame, track[j + 1].frame)
+                            && Self.passes(track[i].frame, from: track[j - 1].frame, to: track[j].frame)
+                    }
             }
             if strays.count == 1 { track.remove(at: strays[0]) }
         }

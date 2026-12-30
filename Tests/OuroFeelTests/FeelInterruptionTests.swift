@@ -86,6 +86,37 @@ struct FeelInterruptionTests {
         #expect(!film(Array(out.prefix(36)) + [30] + out[36...], interruptedAt: 6).keepsMoving("card").detections.isEmpty)
     }
 
+    /// Read off CI's iOS 26.5: 21 pt back for one frame, all but shut. It is the place the drawer skipped on its way.
+    @Test func aPlaceItSkippedReadLateIsNotAJump() {
+        let out = [21.89, 34.71, 34.71, 66.36, 83.25, 103.3, 116.21, 116.21, 128.65, 128.65, 134.39, 131.83, 126.59, 119.86, 110.69, 104.28,
+                   96.23, 88.34, 79.31, 73.64, 66.98, 59.68, 55.23, 50.12, 45.5, 40.57, 37.63, 34.3, 28.24, 26.41, 24.36, 22.55, 20.66, 19.56,
+                   18.34, 17.06, 16.32, 15.5, 14.78, 14.04, 13.61, 13.14, 12.72, 12.3, 12.05, 11.78, 11.54, 11.3, 11.16, 11, 10.84, 10.73,
+                   10.65, 10.56, 10.47, 10.42, 10.36, 10.31, 10.26, 10.24]
+        let end = [10.2, 10.18, 10, 10, 10]
+        func judged(_ old: [Double], times: [Double]? = nil) -> FeelResult { film(out + old + end, interruptedAt: 5, times: times).keepsMoving("card") }
+        #expect(judged([31.35]).passed, "\(judged([31.35]).text)")
+        // A place it was drawn at on its way, or between two it was, is a jump, and so is the skipped one if it stays there.
+        #expect(!judged([37.63]).detections.isEmpty)
+        #expect(!judged([42]).detections.isEmpty)
+        #expect(!judged([31.35, 31.35]).detections.isEmpty)
+        // So is one it missed only because the machine was slow.
+        let slow = (0..<(out.count + 1 + end.count)).map { Double($0) / 60 + ($0 > 27 ? 1.0 / 60 : 0) }
+        #expect(!judged([31.35], times: slow).detections.isEmpty)
+    }
+
+    /// Read off two runs of CI's iOS 26.5: a drawer that had drifted on after it was interrupted, drawn once more where it
+    /// turned. The first run's screen recording shows it shutting without that frame.
+    @Test(arguments: [
+        [217.85, 217.85, 224.4, 235.37, 243.96, 243.96, 243.96, 243.8, 226.26, 243.8, 213.06, 198.51, 183.39, 168.28, 153.57, 139.54],
+        [210.49, 219.22, 219.22, 224.4, 239.93, 239.93, 239.93, 240.98, 223.59, 240.98, 213.44, 199.39, 184.59, 166.72, 155.07, 141.06],
+    ])
+    func whereItTurnedShownOnceMoreIsNotAJump(_ xs: [Double]) {
+        let result = film(xs, interruptedAt: 5).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+        // Going back there a second time is a jump.
+        #expect(!film(Array(xs[...10]) + [xs[9]] + xs[11...], interruptedAt: 5).keepsMoving("card").detections.isEmpty)
+    }
+
     /// The first movement's completion puts it in place once the second has arrived.
     @Test func aLateJumpIsCaught() {
         let back = ease(from: 83, to: 40, frames: 20)

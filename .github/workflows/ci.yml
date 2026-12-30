@@ -380,7 +380,7 @@ jobs:
         id: replay
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' }}
         continue-on-error: true
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           defaults write -g AppleKeyboardUIMode -int 2

@@ -18,6 +18,7 @@ import AppKit
             let isKey = event.type == .keyDown
             if isKey, !event.modifierFlags.isDisjoint(with: [.command, .control]) { return event }
             MainActor.assumeIsolated {
+                if isKey, event.keyCode == 48, let content = event.window?.contentView { OuroTabOrder.link(content) }
                 let last = OuroLastInput.shared
                 if !isKey, last.skipsClick { last.skipsClick = false } else { last.note(isKey: isKey) }
             }
@@ -27,6 +28,27 @@ import AppKit
 
     func note(isKey: Bool) {
         if self.isKey != isKey { self.isKey = isKey }
+    }
+}
+#endif
+
+#if os(macOS)
+/// Tab's order in a window with kit controls: the order the page declares, as on the web. AppKit's own order goes by where each
+/// view is, so it takes two columns row by row, and leaves a list for what is under it before the rows scrolled out of sight.
+@MainActor enum OuroTabOrder {
+    /// Links the window's stops just before a Tab, since a list builds its rows as it scrolls.
+    static func link(_ content: NSView) {
+        let stops = stops(in: content)
+        guard stops.contains(where: { $0 is OuroStopView.Stop }) else { return }
+        for (stop, next) in zip(stops, stops.dropFirst() + stops.prefix(1)) where stop.nextKeyView !== next { stop.nextKeyView = next }
+    }
+
+    /// SwiftUI keeps its views in the order they are drawn, which is the order they are declared.
+    private static func stops(in view: NSView) -> [NSView] {
+        if view.isHidden { return [] }
+        let own = view.canBecomeKeyView ? [view] : []
+        // The parts of a text field aren't stops of their own.
+        return view is NSControl || view is NSText ? own : own + view.subviews.flatMap { stops(in: $0) }
     }
 }
 #endif

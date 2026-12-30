@@ -14,6 +14,7 @@ A Mac comes with keyboard navigation off (System Settings, Keyboard), and then T
 4. **The stop names the control in front as the focused element,** so VoiceOver goes to the button, or to the chosen segment or tab, and never to the stop. A choice an arrow makes is announced the same way.
 5. **A row with nothing chosen** shows the ring on its first choice that is available, and Space chooses it. A row whose choices are all unavailable is no stop. A tab that the keyboard chooses scrolls into sight.
 6. **A select opens from its stop by a click the kit sends to its box.** SwiftUI's `Menu` has no way to open from code. That is how an assistive press already opened it before macOS 27.
+7. **Tab goes in the order the page declares,** as on the web and as #305 asks. AppKit orders a window's stops by where they are: it took two columns row by row, and went from a list's last visible row to the button under the list before the rows scrolled out of sight ([run 52805342781](https://github.com/ourostack/ouro-ui-apple/actions/runs/52805342781)). So just before each Tab, `OuroTabOrder` links the window's stops, text fields among them, in the order SwiftUI holds their views. A window with no kit control keeps AppKit's order.
 
 ## What else was tried
 
@@ -32,7 +33,7 @@ Checked 2026-12-29.
 | Prior art | Verdict | What we take |
 |---|---|---|
 | Core's [component specs](https://github.com/ourostack/ouro-ui-core/tree/main/standard/hx/components) and web's components | adopt | Which keys press what, one stop for a row of choices, and the ring's width and distance |
-| AppKit's [`canBecomeKeyView`](https://developer.apple.com/documentation/appkit/nsview/canbecomekeyview) | adopt | A view of ours can be a Tab stop without the setting, and the window keeps the order |
+| AppKit's [`canBecomeKeyView`](https://developer.apple.com/documentation/appkit/nsview/canbecomekeyview) | adopt | A view of ours can be a Tab stop without the setting |
 | SwiftUI's [`focusable(_:interactions:)`](https://developer.apple.com/documentation/swiftui/view/focusable(_:interactions:)) | ignore | Above: a click takes the focus |
 | CSS [`:focus-visible`](https://www.w3.org/TR/selectors-4/#the-focus-visible-pseudo) | adopt | A ring after a key, none after a click |
 | ARIA's [radio group pattern](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) | adopt | Tab goes to the chosen one; arrows move the choice and wrap |

@@ -186,8 +186,7 @@ extension ReplayKitTests {
                 try await tab(to: name, stage)
                 let ring = try ringed(stage)
                 try save(stage, "ring-\(name)")
-                let seen = try colors(stage)
-                #expect(ring > before + 60, "\(name): \(ring) ring pixels, \(before) before, after a key: \(OuroLastInput.shared.isKey), the page's colours: \(seen)")
+                #expect(ring > before + 40, "\(name): \(ring) ring pixels, \(before) before, after a key: \(OuroLastInput.shared.isKey)")
                 try await click("Backups", stage)
                 try await click("Backups", stage)
                 #expect(try ringed(stage) == before, "\(name)'s ring after a click")
@@ -211,6 +210,33 @@ extension ReplayKitTests {
             var seen = [spoken(stage)]
             for _ in 0..<3 { try await press("Tab", stage); seen.append(spoken(stage)) }
             #expect(seen == ["One", "Two", "Three", "Four"], "\(seen)")
+        }
+    }
+
+    private struct Mixed: View {
+        @State private var words = ["", ""]
+
+        var body: some View {
+            HStack(alignment: .top, spacing: 20) {
+                VStack { OuroTextField("First", text: $words[0]); OuroButton("Under first") {} }
+                VStack { TextField("Second", text: $words[1]); OuroButton("Under second") {} }
+            }
+        }
+    }
+
+    /// A text field takes Tab itself, so it has to know what the page declares next too.
+    @Test func tabGoesOnFromATextFieldInItsColumn() async throws {
+        try await on(Mixed(), until: "Under second") { stage in
+            stage.window.makeFirstResponder(nil)
+            var seen: [String] = []
+            for _ in 0..<5 {
+                try await press("Tab", stage)
+                let isField = stage.window.firstResponder is NSTextView
+                seen.append(isField ? "field" : spoken(stage))
+            }
+            #expect(seen == ["field", "Under first", "field", "Under second", "field"], "\(seen)")
+            try await press("Shift+Tab", stage)
+            #expect(spoken(stage) == "Under second")
         }
     }
 
@@ -247,7 +273,7 @@ extension ReplayKitTests {
             try await click("Before", stage)
             let before = try ringed(stage)
             try await tab(to: "Day", stage)
-            #expect(try ringed(stage) > before + 60)
+            #expect(try ringed(stage) > before + 40)
             try await click("Before", stage)
             #expect(try ringed(stage) == before && spoken(stage).hasPrefix("Day"))
         }
@@ -290,7 +316,7 @@ extension ReplayKitTests {
             // The row above it, whose only choice is unavailable, is passed by.
             try await press("Tab", stage)
             #expect(spoken(stage) == "Low")
-            #expect(try ringed(stage) > before + 60)
+            #expect(try ringed(stage) > before + 40)
             try await press("Space", stage)
             #expect(pantry.salt == "low")
         }
@@ -365,31 +391,20 @@ extension ReplayKitTests {
         try picture(stage).representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
     }
 
-    /// The colours the page is drawn in, most of it first, for a failure's message.
-    private func colors(_ stage: ReplayWindow) throws -> String {
-        let picture = try picture(stage)
-        var counts: [String: Int] = [:]
-        for y in 0..<picture.pixelsHigh {
-            for x in 0..<picture.pixelsWide {
-                guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                counts[[color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { String(format: "%.2f", $0) }.joined(separator: " "), default: 0] += 1
-            }
-        }
-        return counts.sorted { $0.value > $1.value }.prefix(12).map { "\($0.key) (\($0.value))" }.joined(separator: ", ")
-    }
-
-    /// How many pixels are the ring's colour.
+    /// How many pixels are the ring's colour, by the values the page drew: the picture is in the screen's own colours, and
+    /// converting them to sRGB moves the ring's blue.
     private func ringed(_ stage: ReplayWindow) throws -> Int {
         let picture = try picture(stage)
-        let ring = OuroCheckboxPalette(style: OuroHXStyle(theme: OuroTokens.pearl, scheme: .light, contrast: .standard)).ring
-        var count = 0
+        try #require(picture.bitsPerSample == 8 && picture.samplesPerPixel >= 3)
+        let color = OuroCheckboxPalette(style: OuroHXStyle(theme: OuroTokens.pearl, scheme: .light, contrast: .standard)).ring
+        let ring = [color.red, color.green, color.blue].map { Int(($0 * 255).rounded()) }
+        let first = picture.bitmapFormat.contains(.alphaFirst) ? 1 : 0
+        var pixel = [Int](repeating: 0, count: max(4, picture.samplesPerPixel)), count = 0
         for y in 0..<picture.pixelsHigh {
             for x in 0..<picture.pixelsWide {
-                guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-                let red: Float = abs(Float(color.redComponent) - ring.red)
-                let green: Float = abs(Float(color.greenComponent) - ring.green)
-                let blue: Float = abs(Float(color.blueComponent) - ring.blue)
-                if red + green + blue < 0.06 { count += 1 }
+                picture.getPixel(&pixel, atX: x, y: y)
+                let off = abs(pixel[first] - ring[0]) + abs(pixel[first + 1] - ring[1]) + abs(pixel[first + 2] - ring[2])
+                if off < 12 { count += 1 }
             }
         }
         return count

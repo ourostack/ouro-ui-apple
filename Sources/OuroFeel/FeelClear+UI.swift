@@ -324,7 +324,10 @@ extension OuroFeel {
             node.children.forEach(walk)
         }
         walk(root)
-        return docked ? nil : floating
+        // Its suggestions can be drawn over its keys, in an element of their own.
+        guard !docked, let keys = floating else { return nil }
+        guard let bar = named("SystemInputAssistantView", in: root)?.frame, bar.width <= window.width * 0.7, bar.insetBy(dx: -8, dy: -8).intersects(keys) else { return keys }
+        return keys.union(bar)
     }
 
     enum TypedField { case none, unread, unfound, at(CGRect, scrolls: Bool, moves: Bool, manyLines: Bool) }

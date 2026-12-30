@@ -210,6 +210,8 @@ struct OuroKeyboardRoom: UIViewRepresentable {
         var animated = true
         weak var sheet: OuroSheetScrollHost?
         private var scrolledByPerson = false
+        /// Whether the keyboard was up when it last moved.
+        private var hadKeys = false
         private var typedAt: ContinuousClock.Instant?
         /// The field as it was when last looked at.
         private var laid: Laid?
@@ -246,6 +248,7 @@ struct OuroKeyboardRoom: UIViewRepresentable {
                 return
             }
             Self.current = self
+            hadKeys = hasKeys
             follow()
         }
 
@@ -272,11 +275,22 @@ struct OuroKeyboardRoom: UIViewRepresentable {
             }
         }
 
-        @objc private func keyboardMoved() { follow() }
+        /// Whether a keyboard is up, and not only the bar of shortcuts an iPad has with keys of its own.
+        private var hasKeys: Bool {
+            guard let window, let top = OuroKeyboardPlace.shared.top(in: window) else { return false }
+            return window.bounds.maxY - top > OuroSheetMetrics.keyboardInset
+        }
 
-        /// One before the keyboard is up doesn't count: its arrival shows the field.
+        /// Its arrival shows the field, whatever was scrolled before.
+        @objc private func keyboardMoved() {
+            let keys = hasKeys
+            if keys, !hadKeys { scrolledByPerson = false }
+            hadKeys = keys
+            follow()
+        }
+
         @objc private func panned() {
-            guard let window, OuroKeyboardPlace.shared.top(in: window) != nil else { return }
+            guard hasKeys else { return }
             scrolledByPerson = true
             if let host, host.follows { host.onScroll() }
         }
@@ -346,15 +360,17 @@ struct OuroKeyboardRoom: UIViewRepresentable {
         }
 
         /// From the nearest out, each counting on where those before it are going (``UIScrollView/ouroLeft``).
-        /// Each goes only as far as its own edges ask when those around it can lift it clear of the keyboard: one that went
-        /// by the sliver of it that shows now would cut off the top of the field. `lift` is how far what is around them all goes.
+        /// One that can show the whole field above the keyboard does. Any other goes only as far as its own edges ask when those
+        /// around it can lift it clear: by the sliver of it that shows now, it would cut off the top of the field. `lift` is how far what is around them all goes.
         private func scroll(_ ours: [UIScrollView], in window: UIWindow, lift: CGFloat) {
             guard let keys = OuroKeyboardPlace.shared.top(in: window), let input = window.ouroFirstResponder, holds(input) else { return }
             for (index, found) in ours.enumerated() where !found.isTracking && !found.isDragging {
                 let around = ours[(index + 1)...].reduce(lift) { $0 + max(0, Self.end(of: $1) - $1.contentOffset.y - $1.ouroLeft) }
-                let room = Self.room(of: found), rise = found.ouroRise()
-                let under = shown(in: nil).hidden(top: room.lowerBound - rise, bottom: min(keys - Self.gap + around, room.upperBound - rise))
+                let room = Self.room(of: found), rise = found.ouroRise(), shown = self.shown(in: nil)
                 let from = found.contentOffset.y + found.ouroLeft
+                let top = room.lowerBound - rise, foot = min(keys - Self.gap, room.upperBound - rise), alone = shown.hidden(top: top, bottom: foot)
+                let isEnough = shown.field.upperBound - shown.field.lowerBound <= foot - top && from + alone <= Self.end(of: found)
+                let under = isEnough ? alone : shown.hidden(top: top, bottom: min(keys - Self.gap + around, room.upperBound - rise))
                 let y = under > 0 ? max(from, min(from + under, Self.end(of: found))) : min(from, max(from + under, -found.adjustedContentInset.top))
                 if abs(y - from) > 0.5 { found.ouroScroll(toY: y, animated: animated) }
             }

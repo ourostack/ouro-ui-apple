@@ -599,11 +599,13 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         // had focus, so the sheet places itself.
         .onScrollGeometryChange(for: KeyboardRoom.self) { g in
             KeyboardRoom(up: g.contentInsets.bottom > OuroSheetMetrics.keyboardInset,
-                         content: g.contentSize.height.rounded(), width: g.containerSize.width.rounded(), room: (g.containerSize.height - g.contentInsets.bottom).rounded())
+                         content: g.contentSize.height.rounded(), width: g.containerSize.width.rounded(),
+                         keys: g.contentInsets.bottom.rounded(), room: (g.containerSize.height - g.contentInsets.bottom).rounded())
         } action: { was, now in
             guard now.up, wholeSheetScrolls else { return stopFollowingKeyboard() }
             if !was.up { followsKeyboard = true }
-            let hasNewRoom = !was.up || was.room != now.room || was.width != now.width
+            let hasNewRoom = scrollHost.hasNewRoom(arrived: !was.up, resized: was.width != now.width || was.keys != now.keys,
+                                                   room: was.room != now.room, content: was.content != now.content)
             guard followsKeyboard, hasNewRoom || scrollHost.resizedByPerson else { return }
             Task { @MainActor in scrollHost.keepFocusedFieldInView(animated: !reduceMotion, onlyIfHidden: !hasNewRoom) }
         }
@@ -707,6 +709,7 @@ private struct KeyboardRoom: Equatable {
     var up: Bool
     var content: CGFloat
     var width: CGFloat
+    var keys: CGFloat
     var room: CGFloat
 }
 
@@ -781,6 +784,20 @@ import UIKit
     var changed: ContinuousClock.Instant?
     /// Whether a new height of the content comes from that, and not from the app.
     var resizedByPerson: Bool { changed.map { ContinuousClock.now - $0 < .seconds(1) } ?? false }
+    /// When the keyboard arrived, or the window or the keyboard changed size; and when the content did.
+    private var placedAt: ContinuousClock.Instant?
+    private var grewAt: ContinuousClock.Instant?
+
+    /// Whether the sheet has a new room to be placed in. A sheet without detents is as tall as its content, so lines the app
+    /// adds give it another room too, at once or as it grows: they leave it where it is.
+    func hasNewRoom(arrived: Bool, resized: Bool, room: Bool, content: Bool, at now: ContinuousClock.Instant = .now) -> Bool {
+        if arrived || resized { placedAt = now }
+        if content { grewAt = now }
+        func lately(_ time: ContinuousClock.Instant?) -> Bool { time.map { $0.duration(to: now) < .seconds(1) } ?? false }
+        // The sheet takes its height for the keyboard, and the room after its actions, a moment after it arrives.
+        return arrived || resized || room && (lately(placedAt) || !lately(grewAt))
+    }
+
     /// Whether they have scrolled it since, with the keyboard up.
     var scrolledByPerson = false
     /// Whether the whole sheet scrolls, so this has a scroll view to place.

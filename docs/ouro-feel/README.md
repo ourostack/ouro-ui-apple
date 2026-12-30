@@ -941,7 +941,8 @@ Name in `ignoring:` a control meant to float over what scrolls, such as a reader
 
 With the keyboard up, the whole of the Ouro HX text field you are typing in is above it: its box and its error or
 description, which the field's accessible frame leaves out. A field of your own is judged the same way once, while it has
-the focus, it draws an accessibility element the size of what it paints, identified `ouro.painted.field`. If that element
+the focus, it draws an accessibility element the size of what it paints, identified `ouro.painted.field`. That form can't say that you
+scrolled the field away since you typed, so type before you look, or use the next one. If that element
 would get in the way of a press, make it one point and give it the value `ouro.painted.field x y width height`, in screen
 points. After them it can say where iOS told the app the keyboard starts, which can be above the keys a test can see (`-` when
 it doesn't know), then the top and height of the line with the caret and of the box, then where the room it can be shown in

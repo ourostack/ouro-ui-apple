@@ -104,7 +104,7 @@ let package = Package(
         // cases (vendored in Tests/OuroA2UITests/Conformance, pinned in core-provenance.json). Ouro Fluid runs core's own
         // engine, the plain script Resources/ouro-fluid.js, in JavaScriptCore (its cases are in Tests/OuroA2UITests/Fluid).
         .target(name: "OuroA2UI", dependencies: ["OuroHX"], resources: [.copy("Resources/ouro-fluid.js")], swiftSettings: strict),
-        .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance"), .copy("Fluid")], swiftSettings: strict),
+        .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance"), .copy("Fluid"), .copy("Screen")], swiftSettings: strict),
 
         // The host for an app's shared code: what core's app-host.md says a host does, checked against core's own cases.
         .target(name: "OuroApp", dependencies: ["OuroA2UI"], swiftSettings: strict),

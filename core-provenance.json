@@ -240,6 +240,10 @@
         "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
         "sha256": "2e59cfac47a1d036b93122681c578f27959f7e1fb41e182c4e870270057908e8"
       },
+      "Tests/OuroA2UITests/Screen/screens.cases.json": {
+        "from": "standard/hx/composed/screens/screens.cases.json",
+        "sha256": "42d29a330df1ef8a86fd1f202a6f2a975c571fee0b9143aa9234348a0dc1738c"
+      },
       "Tests/OuroHXTests/Specs/dialog.spec.json": {
         "from": "standard/hx/components/dialog.spec.json",
         "sha256": "8716ae0c8a9404a6fa65885d2301361c6c174410e067ce1fd6fc842d8a17eed5"

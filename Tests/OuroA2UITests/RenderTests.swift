@@ -92,7 +92,7 @@ import Testing
 
 extension RenderTests {
     /// core's `confirm-names.json`: the button whose id has a name (`named`), resolved with the app's own names when
-    /// `label` is given.
+    /// `label` is given. It is a case about names, so a test that uses it waits with them (``NameRule``).
     static func namedShare(label: (@Sendable (A2UILabelContext) -> String?)? = nil) throws -> A2UINode {
         let c = try ConformanceTests.load("cases/confirm-names.json")
         let catalog = try A2UICatalog(json: ConformanceTests.load(c["catalog"]!.string!))
@@ -120,10 +120,10 @@ extension RenderTests {
         try capture(view, "named-confirm-share-\(dark ? "dark" : "light")", appearance: dark ? .dark : .light)
     }
 
-    @Test func namedConfirmationLight() throws { try confirmSheet(Self.namedShare(), dark: false) }
-    @Test func namedConfirmationDark() throws { try confirmSheet(Self.namedShare(), dark: true) }
+    @Test(.enabled(if: NameRule.isHere, NameRule.waits)) func namedConfirmationLight() throws { try confirmSheet(Self.namedShare(), dark: false) }
+    @Test(.enabled(if: NameRule.isHere, NameRule.waits)) func namedConfirmationDark() throws { try confirmSheet(Self.namedShare(), dark: true) }
 
-    @Test func aConfirmRowShowsTheNameWithTheIdBesideIt() throws {
+    @Test(.enabled(if: NameRule.isHere, NameRule.waits)) func aConfirmRowShowsTheNameWithTheIdBesideIt() throws {
         let fields = try #require(Self.namedShare().props["confirm"]?["fields"]?.array)
         #expect(fields.first?["value"]?.string == "Lemon orzo")
         #expect(fields.first?["raw"]?.string == "rcp_lemon_orzo")
@@ -133,7 +133,7 @@ extension RenderTests {
         #expect(A2UIConfirmFields.spoken(fields[1]) == "Send to, sam@example.com")
     }
 
-    @Test func theAppsOwnNameWinsOverTheAgents() throws {
+    @Test(.enabled(if: NameRule.isHere, NameRule.waits)) func theAppsOwnNameWinsOverTheAgents() throws {
         let share = try Self.namedShare(label: { $0.field == "recipe" ? "Mine: \($0.value)" : nil })
         let first = try #require(share.props["confirm"]?["fields"]?.array?.first)
         #expect(first["value"]?.string == "Mine: rcp_lemon_orzo")
@@ -141,7 +141,7 @@ extension RenderTests {
     }
 
     /// The app's resolver names ids only: a row that is no id shows exactly what will be sent, whatever it answers.
-    @Test func theAppsResolverIsAskedOnlyForIdFields() throws {
+    @Test(.enabled(if: NameRule.isHere, NameRule.waits)) func theAppsResolverIsAskedOnlyForIdFields() throws {
         let fields = try #require(Self.namedShare(label: { _ in "Mine" }).props["confirm"]?["fields"]?.array)
         #expect(fields.map(\.serialized) == [#"{"label":"Recipe","value":"Mine","raw":"rcp_lemon_orzo"}"#, #"{"label":"Send to","value":"sam@example.com"}"#])
     }

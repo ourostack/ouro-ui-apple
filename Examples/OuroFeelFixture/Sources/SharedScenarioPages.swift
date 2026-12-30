@@ -51,6 +51,7 @@ struct LaunchPage: View {
         .feelMark(.firstLayout)
         .task {
             try? await Task.sleep(for: .seconds(0.3))
+            FeelLaunch.mark(FeelMark(rawValue: "fixture.rowsGiven"))
             messages = FeelMessage.conversation(seed: 1, count: 20)
         }
     }

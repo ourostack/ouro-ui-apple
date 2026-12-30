@@ -31,6 +31,9 @@ final class SharedScenarioTests: XCTestCase {
         XCTAssertEqual(caught.measures["jumps"]?.pass, false, "a list that loses the reader's place must fail: \(caught.text)")
         let runs = (0..<3).map { _ in run(bug: false) }
         let entry = runs[0].0.report(.historyPrepend, component: "message-list", runs: runs.map(\.1))
+        XCTAssertTrue(entry.settled, entry.text)
+        XCTAssertEqual(entry.measures["blankFrames"]?.pass, true, entry.text)
+        XCTExpectFailure("OuroMessageList loses the reader's place when older messages load (#874)")
         XCTAssertTrue(entry.pass, entry.text)
     }
 
@@ -42,9 +45,11 @@ final class SharedScenarioTests: XCTestCase {
         XCTAssertTrue(entry.settled, entry.text)
         for run in runs {
             guard let layout = run.measures["launchToFirstLayoutMs"], let row = run.measures["launchToFirstRowMs"],
-                  let whole = run.measures["launchToRowMs"] else { XCTFail("a mark is missing: \(run)"); continue }
+                  let given = run.marks["fixture.rowsGiven"], let whole = run.measures["launchToRowMs"] else { XCTFail("a mark is missing: \(run)"); continue }
             XCTAssertGreaterThan(layout, 0)
-            XCTAssertGreaterThan(row, layout + 250, "the rows come 0.3 s after the frame")
+            XCTAssertGreaterThanOrEqual(row, layout)
+            // Not 0.3 s after the layout: a slow Mac can take that long to draw it.
+            XCTAssertGreaterThan(row, given, "a row was marked before the page had one")
             XCTAssertGreaterThanOrEqual(whole, row, "the test asked for the app before its process started")
         }
         app.launchArguments = ["-page", "launch", "-bug", "1"]

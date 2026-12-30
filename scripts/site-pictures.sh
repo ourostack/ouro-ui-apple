@@ -11,8 +11,9 @@
 #   pictures don't pile up in the repository. It prints changed=true, or changed=false when the branch already holds these, or
 #   holds a newer app's: run an old job again and it can't put old pictures back. That needs the checkout's whole history.
 # - `fetch` puts the pictures a site's files name, as /img/app/<name>.webp, in <public folder>/img/app, and no others. It
-#   fails when the branch lacks one or a name isn't in that form, so a page never goes out with a hole in it. Have git ignore
-#   those folders.
+#   reads the public folder and the src folder beside it, where Astro and Vite keep pages. It fails when they name none, when
+#   the branch lacks one or when a name isn't in that form, so a page never goes out with a hole in it. Have git ignore those
+#   folders.
 #
 # A picture only changes when the app does if the test holds the clock, the people in it, the status bar and anything that
 # moves or lands at random. Poopalz is the example: .github/workflows/site-pictures.yml and PoopalzUITests/SitePicturesUITests.swift in
@@ -84,8 +85,10 @@ fetch() {
     [ -d "$public" ] || fail "there's no folder $public"
     rm -rf "$public/img/app"
     # Anything after img/app/, so a name in the wrong form is an error here and not a hole in the page.
-    names="$(grep -rhoIE "img/app/[^][:space:]\"'\`()<>,;?#\\\\]*" "$public" | sed 's|^img/app/||; s|^$|(nothing)|' | sort -u)"
-    [ -n "$names" ] || continue
+    src="$(dirname "$public")/src"
+    [ -d "$src" ] || src="$public"
+    names="$(grep -rhoIE "img/app/[^][:space:]\"'\`()<>,;?#\\\\]*" "$public" "$src" | sed 's|^img/app/||; s|^$|(nothing)|' | sort -u)"
+    [ -n "$names" ] || fail "nothing in $public or a src folder beside it names a picture as /img/app/<name>.webp"
     mkdir -p "$public/img/app"
     set -f
     for name in $names; do

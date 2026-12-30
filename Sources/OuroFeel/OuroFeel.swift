@@ -640,12 +640,20 @@ public struct OuroFeel {
     }
 
     func recordedFilm(_ request: FeelRecording.Request, timeout: TimeInterval = 30, during action: () -> Void) -> FeelFilm {
-        let timedBy = FeelRecording.timedBy
+        let filmURL = Self.recordDirectory.appendingPathComponent(FeelRecording.filmFile(request.id))
+        guard record(request, into: filmURL, timeout: timeout, during: action), let data = try? Data(contentsOf: filmURL),
+              let film = try? JSONDecoder().decode(FeelFilm.self, from: data) else {
+            return FeelFilm(window: .zero, frames: [], stalledAt: 0, timedBy: FeelRecording.timedBy)
+        }
+        return film
+    }
+
+    /// Has the app record while `action` runs, and waits for the film it writes to `film`. False when it never started, or wrote none.
+    func record(_ request: FeelRecording.Request, into film: URL, timeout: TimeInterval, during action: () -> Void) -> Bool {
         let files = FileManager.default
         let dir = Self.recordDirectory
         try? files.createDirectory(at: dir, withIntermediateDirectories: true)
         let recording = dir.appendingPathComponent(FeelRecording.recordingFile(request.id))
-        let filmURL = dir.appendingPathComponent(FeelRecording.filmFile(request.id))
         try? JSONEncoder().encode(request).write(to: dir.appendingPathComponent(FeelRecording.requestFile), options: .atomic)
         func waitFor(_ url: URL) -> Bool {
             let deadline = Date().addingTimeInterval(timeout)
@@ -656,14 +664,10 @@ public struct OuroFeel {
             return true
         }
         FeelClock.darwinNotification(FeelRecording.startNotification)()
-        guard waitFor(recording) else { return FeelFilm(window: .zero, frames: [], stalledAt: 0, timedBy: timedBy) }
+        guard waitFor(recording) else { return false }
         action()
         FeelClock.darwinNotification(FeelRecording.stopNotification)()
-        guard waitFor(filmURL), let data = try? Data(contentsOf: filmURL),
-              let film = try? JSONDecoder().decode(FeelFilm.self, from: data) else {
-            return FeelFilm(window: .zero, frames: [], stalledAt: 0, timedBy: timedBy)
-        }
-        return film
+        return waitFor(film)
     }
 
     #if !os(visionOS)

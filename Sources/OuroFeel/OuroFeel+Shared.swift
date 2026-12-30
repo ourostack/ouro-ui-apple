@@ -4,11 +4,15 @@ public import XCTest
 
 extension OuroFeel {
     /// Starts `app` from nothing and reads the launch marks it made (``FeelLaunch``), as one run of
-    /// ``FeelScenario/launchCold``. Waits up to `timeout` seconds for its ``FeelMark/firstRow``. The app is ended first if
-    /// it was running, before the clock starts. On a simulator: a device's app can't reach the test's folder.
+    /// ``FeelScenario/launchCold``. The app is ended first if it was running, before the clock starts. On a simulator: a
+    /// device's app can't reach the test's folder.
+    ///
+    /// Waits up to `timeout` seconds for ``FeelMark/firstRow`` and every mark in `marks`, then until a second passes with
+    /// no new mark. Name the marks your launch makes later than that, such as ``FeelMark/authReturn``: one that never
+    /// comes leaves the run unsettled, and the report names it.
     ///
     /// The app's process is new each time; the system may still hold its files from the launch before.
-    public static func launchRun(_ app: XCUIApplication, timeout: TimeInterval = 30) -> FeelRun {
+    public static func launchRun(_ app: XCUIApplication, waitingFor awaited: [FeelMark] = [], timeout: TimeInterval = 30) -> FeelRun {
         app.terminate()
         app.launchEnvironment.merge(recorderEnvironment) { _, new in new }
         let file = recordDirectory.appendingPathComponent(FeelLaunch.file)
@@ -17,12 +21,16 @@ extension OuroFeel {
         app.launch()
         let deadline = Date().addingTimeInterval(timeout)
         var marks = FeelLaunch.Marks(startedAt: launchedAt, marks: [:])
+        var changedAt = Date()
         repeat {
-            if let read = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(FeelLaunch.Marks.self, from: $0) }) { marks = read }
-            if marks.marks[FeelMark.firstRow.rawValue] != nil { break }
+            if let read = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(FeelLaunch.Marks.self, from: $0) }), read != marks {
+                marks = read
+                changedAt = Date()
+            }
+            if marks.missing(awaited).isEmpty, Date().timeIntervalSince(changedAt) >= 1 { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         } while Date() < deadline
-        return marks.run(launchedAt: launchedAt)
+        return marks.run(launchedAt: launchedAt, awaited: awaited)
     }
 
     /// Judges a shared scenario's runs and records them as ``record(_:name:film:)`` does a check: printed, attached, and

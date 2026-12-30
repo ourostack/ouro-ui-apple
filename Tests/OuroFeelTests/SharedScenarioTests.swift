@@ -11,6 +11,10 @@ import Testing
     @Test func everyScenarioAndMarkIsTheSpecs() throws {
         let scenarios = try #require(Self.spec["scenarios"] as? [[String: Any]])
         #expect(Set(FeelScenario.all.map(\.rawValue)) == Set(scenarios.compactMap { $0["id"] as? String }))
+        for scenario in scenarios {
+            let id = try #require(scenario["id"] as? String), measures = try #require(scenario["measures"] as? [String])
+            #expect(FeelScenario(rawValue: id).measures == measures.filter { $0 != "layoutReads" }, "\(id)")
+        }
         let launch = try #require(Self.spec["launch"] as? [String: Any])
         #expect(FeelMark.shared.map(\.rawValue) == (launch["stages"] as? [[String: Any]])?.compactMap { $0["name"] as? String })
         let namespaces = try #require(launch["namespaces"] as? [String: Any])
@@ -84,6 +88,18 @@ import Testing
         #expect(run.measures["blankFrames"] == 5)
     }
 
+    /// The list is there with no row at all in the film for five frames, as one that takes its rows away has.
+    @Test(arguments: [0, 20, 40]) func aListThatLostItsRowsIsBlank(from start: Int) {
+        let whole = film(Array(repeating: 0, count: 45))
+        func run(_ change: (FeelFrame) -> FeelFrame) -> FeelRun {
+            FeelFilm(window: whole.window, frames: whole.frames.enumerated().map { (start..<start + 5).contains($0) ? change($1) : $1 })
+                .readersPlace(in: "list", rows: rows)
+        }
+        #expect(run { FeelFrame(t: $0.t, seen: [$0.seen[0]]) }.measures["blankFrames"] == 5)
+        let gone = run { FeelFrame(t: $0.t, seen: []) }
+        #expect(gone.measures["blankFrames"] == nil && gone.unmeasured["blankFrames"] != nil, "a list that was not on screen is not one with its rows in view")
+    }
+
     @Test func aFilmThatStallsMovesToTheEndOrHoldsNothingIsNotSettled() {
         #expect(!film(Array(repeating: 0, count: 60), stalledAt: 1).readersPlace(in: "list", rows: rows).settled)
         #expect(!film((0..<60).map(Double.init)).readersPlace(in: "list", rows: rows).settled)
@@ -119,6 +135,19 @@ import Testing
         #expect(!entry([good, FeelRun(settled: false, measures: ["jumps": 0])], limits: ["jumps": 0]).pass)
     }
 
+    /// What the spec has a scenario measure and Apple can't is in the entry with why, and fails nothing by itself.
+    @Test(arguments: [FeelScenario.historyPrepend, .launchCold]) func everyMeasureTheSpecNamesHasAValueOrAReason(_ scenario: FeelScenario) {
+        let run = scenario == .historyPrepend
+            ? film(Array(repeating: -200, count: 60)).readersPlace(in: "list", rows: rows)
+            : FeelLaunch.Marks(startedAt: 100, marks: ["firstFrame": 1, "firstLayout": 2, "firstRow": 3]).run(launchedAt: 99)
+        let entry = FeelReportEntry(scenario, engineVersion: "7", os: "iOS 27", runs: [run, run, run], limits: scenario.limits)
+        for name in scenario.measures {
+            let measure = entry.measures[name]
+            #expect(measure?.runs.count == 3 || measure?.unmeasured == FeelScenario.notOnApple[name] ?? "", "\(name): \(entry.text)")
+        }
+        #expect(entry.pass, "\(entry.text)")
+    }
+
     @Test func theFileHoldsTheSpecsFieldsAndOneEntryPerScenario() throws {
         let report = try #require(Self.spec["report"] as? [String: Any])
         let fields = Set(try #require(report["entry"] as? [String])), measureFields = Set(try #require(report["measure"] as? [String]))
@@ -139,6 +168,11 @@ import Testing
         #expect(run.measures == ["launchToFirstFrameMs": 200, "launchToFirstRowMs": 450.5, "launchToRowMs": 550.5])
         #expect(Set(run.unmeasured.keys) == ["launchToFirstLayoutMs"])
         #expect(run.marks["app.ready"] == 500)
+        let waited = marks.run(launchedAt: 99.9, awaited: [.authReturn, FeelMark(rawValue: "app.ready"), FeelMark(rawValue: "app.synced")])
+        #expect(!waited.settled)
+        #expect(waited.missingMarks == ["authReturn", "app.synced"])
+        #expect(waited.unmeasured["launchToAuthReturnMs"] != nil)
+        #expect(FeelReportEntry(.launchCold, engineVersion: "7", os: "iOS 27", runs: [waited]).text.contains("never marked: app.synced, authReturn"))
         let started = FeelLaunch.processStart()
         #expect(started != nil && started! <= Date().timeIntervalSince1970)
     }

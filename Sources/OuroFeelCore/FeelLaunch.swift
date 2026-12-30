@@ -53,19 +53,27 @@ public enum FeelLaunch {
             self.marks = marks
         }
 
-        /// The launch as one run of a scenario. `launchedAt` is when the test asked for the app.
-        public func run(launchedAt: Double? = nil) -> FeelRun {
-            var run = FeelRun(settled: marks[FeelMark.firstRow.rawValue] != nil, marks: marks)
+        /// The launch as one run of a scenario. `launchedAt` is when the test asked for the app, and `awaited` the marks
+        /// it waited for besides ``FeelMark/firstRow``. The run is settled when every one of them came.
+        public func run(launchedAt: Double? = nil, awaited: [FeelMark] = []) -> FeelRun {
+            let missing = missing(awaited)
+            var run = FeelRun(settled: missing.isEmpty, marks: marks, missingMarks: missing.map(\.rawValue))
             for mark in FeelMark.shared {
                 if let name = mark.measure, let ms = marks[mark.rawValue] { run.measures[name] = ms }
             }
             if let launchedAt, let row = marks[FeelMark.firstRow.rawValue] {
                 run.measures["launchToRowMs"] = round1((startedAt - launchedAt) * 1000 + row)
             }
-            for mark in [FeelMark.firstFrame, .firstLayout, .firstRow] where marks[mark.rawValue] == nil {
+            for mark in [FeelMark.firstFrame, .firstLayout, .firstRow] + awaited.filter({ $0.measure != nil }) where marks[mark.rawValue] == nil {
                 run.unmeasured[mark.measure ?? mark.rawValue] = "the app never marked \(mark.rawValue)"
             }
+            if run.measures["launchToRowMs"] == nil { run.unmeasured["launchToRowMs"] = launchedAt == nil ? "when the app was asked for is unknown" : "the app never marked firstRow" }
             return run
+        }
+
+        /// Those of ``FeelMark/firstRow`` and `awaited` that the app hasn't made.
+        public func missing(_ awaited: [FeelMark]) -> [FeelMark] {
+            ([.firstRow] + awaited.filter { $0 != .firstRow }).filter { marks[$0.rawValue] == nil }
         }
     }
 

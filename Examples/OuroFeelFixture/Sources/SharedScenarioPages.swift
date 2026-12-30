@@ -36,7 +36,7 @@ struct HistoryPrependPage: View {
     }
 }
 
-/// The shared spec's `launch-cold`: a frame first, then rows. `-bug 1` never marks its first row.
+/// The shared spec's `launch-cold`: a frame first, then rows, then what an app may still mark after them. `-bug 1` never marks its first row.
 struct LaunchPage: View {
     @State private var messages: [FeelMessage] = []
 
@@ -53,6 +53,11 @@ struct LaunchPage: View {
             try? await Task.sleep(for: .seconds(0.3))
             FeelLaunch.mark(FeelMark(rawValue: "fixture.rowsGiven"))
             messages = FeelMessage.conversation(seed: 1, count: 20)
+            // Well after the row is drawn, even on a slow Mac.
+            try? await Task.sleep(for: .seconds(2))
+            FeelLaunch.mark(.authReturn)
+            try? await Task.sleep(for: .seconds(0.5))
+            FeelLaunch.mark(FeelMark(rawValue: "fixture.synced"))
         }
     }
 }

@@ -29,5 +29,27 @@ public struct FeelScenario: RawRepresentable, Hashable, Codable, Sendable {
         self == .historyPrepend ? ["anchorMovePx": 1, "shifts": 0, "jumps": 0, "blankFrames": 0] : [:]
     }
 
+    /// What the spec has every run of it measure, but for `layoutReads`, which is the web's alone. The report has each one,
+    /// with a value or with why it has none.
+    var measures: [String] {
+        switch self {
+        case .historyPrepend: ["jumps", "shifts", "anchorShiftPx", "anchorMovePx", "blankFrames", "forcedLayouts", "rowsMounted", "longestFrameMs"]
+        case .launchCold: ["launchToFirstFrameMs", "launchToFirstLayoutMs", "launchToFirstRowMs", "firstRowMs", "launchToRowMs"]
+        case .launchWarm: ["launchToFirstFrameMs", "launchToFirstLayoutMs", "launchToFirstRowMs", "firstRowMs"]
+        case .switch, .wake: ["blankFrames", "jumps", "longestFrameMs"]
+        case .scroll: ["blankFrames", "jumps", "shifts", "anchorShiftPx", "deadInput", "inputToMotionP95Ms", "longestFrameMs"]
+        case .typing, .typing120wpm: ["keyToPaintP95Ms", "longestFrameMs"]
+        case .networkDrop: ["blankFrames", "jumps"]
+        default: []
+        }
+    }
+
+    /// The spec's measures Ouro Feel can't take on Apple, and why.
+    static let notOnApple = [
+        "forcedLayouts": "Ouro Feel doesn't count layout passes on Apple",
+        "longestFrameMs": "the recorder reads every row in every frame, and its own work would count as the app's",
+        "firstRowMs": "it counts from a page's navigation, which an app doesn't have",
+    ]
+
     public static let all: [FeelScenario] = [.historyPrepend, .launchCold, .launchWarm, .switch, .scroll, .typing, .typing120wpm, .networkDrop, .wake]
 }

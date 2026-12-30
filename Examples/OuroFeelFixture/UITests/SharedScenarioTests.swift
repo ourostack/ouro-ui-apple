@@ -28,19 +28,25 @@ final class SharedScenarioTests: XCTestCase {
         let broken = run(bug: true)
         let caught = broken.0.report(.historyPrepend, component: "message-list", variant: "bug", runs: [broken.1])
         XCTAssertTrue(caught.settled, caught.text)
+        XCTAssertNil(caught.measures["jumps"]?.unmeasured, "the jump was not measured: \(caught.text)")
         XCTAssertEqual(caught.measures["jumps"]?.pass, false, "a list that loses the reader's place must fail: \(caught.text)")
         let runs = (0..<3).map { _ in run(bug: false) }
         let entry = runs[0].0.report(.historyPrepend, component: "message-list", runs: runs.map(\.1))
         XCTAssertTrue(entry.settled, entry.text)
         XCTAssertEqual(entry.measures["blankFrames"]?.pass, true, entry.text)
-        XCTExpectFailure("OuroMessageList loses the reader's place when older messages load (#874)")
-        XCTAssertTrue(entry.pass, entry.text)
+        let place = ["anchorMovePx", "shifts", "jumps"]
+        for name in place { XCTAssertNil(entry.measures[name]?.unmeasured, "\(name) was not measured: \(entry.text)") }
+        XCTAssertEqual(entry.measures.filter { $0.value.pass == false && !place.contains($0.key) }.keys.sorted(), [], entry.text)
+        // Only the lost place is expected. Once it's fixed this fails, and the expectation goes.
+        XCTExpectFailure("OuroMessageList loses the reader's place when older messages load (#874)") {
+            XCTAssertTrue(place.allSatisfy { entry.measures[$0]?.pass == true }, entry.text)
+        }
     }
 
     func testALaunchReportsItsMarks() {
         let app = XCUIApplication()
         app.launchArguments = ["-page", "launch"]
-        let runs = (0..<3).map { _ in OuroFeel.launchRun(app) }
+        let runs = (0..<3).map { _ in OuroFeel.launchRun(app, waitingFor: [.authReturn]) }
         let entry = OuroFeel(app).report(.launchCold, runs: runs)
         XCTAssertTrue(entry.settled, entry.text)
         for run in runs {
@@ -51,10 +57,13 @@ final class SharedScenarioTests: XCTestCase {
             // Not 0.3 s after the layout: a slow Mac can take that long to draw it.
             XCTAssertGreaterThan(row, given, "a row was marked before the page had one")
             XCTAssertGreaterThanOrEqual(whole, row, "the test asked for the app before its process started")
+            XCTAssertGreaterThan(run.measures["launchToAuthReturnMs"] ?? 0, row, "the mark after the first row is missing: \(run)")
+            XCTAssertNotNil(run.marks["fixture.synced"], "a mark nobody waited for, soon after the last, is missing: \(run)")
         }
         app.launchArguments = ["-page", "launch", "-bug", "1"]
         let missing = OuroFeel.launchRun(app, timeout: 5)
         XCTAssertFalse(missing.settled)
         XCTAssertNotNil(missing.unmeasured["launchToFirstRowMs"])
+        XCTAssertEqual(missing.missingMarks, ["firstRow"])
     }
 }

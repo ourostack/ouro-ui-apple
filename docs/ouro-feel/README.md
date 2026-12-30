@@ -1649,7 +1649,7 @@ let entry = OuroFeel(app).report(.launchCold, runs: runs, limits: ["launchToFirs
 XCTAssertTrue(entry.pass, entry.text)
 ```
 
-Times start at the kernel's record of the process's start. `launchToRowMs` starts when the test asked for the app. A time is judged on the median of at least 3 runs, and a count or a distance on every run. With no `limits` a launch only reports: the spec sets none. Each mark is also a signpost in Instruments, in your app's subsystem and the category `feel`.
+Times start at the kernel's record of the process's start. `launchToRowMs` starts when the test asked for the app. A time is judged on the median of at least 3 runs, and a count or a distance on every run. With no `limits` a launch only reports: the spec sets none. A run waits for `firstRow` and then until a second passes with no new mark; name any you make later than that (`launchRun(app, waitingFor: [.authReturn])`), and the report says which never came. Each mark is also a signpost in Instruments, in your app's subsystem and the category `feel`.
 
 **Older messages above a reader.** Film the list and every row, those that arrive too, then judge the row being read:
 
@@ -1658,7 +1658,7 @@ let film = feel.recordedFilm(["chat.list"] + ids) { app.buttons["Load older"].ta
 let entry = feel.report(.historyPrepend, component: "message-list", runs: [film.readersPlace(in: "chat.list", rows: Set(ids))])
 ```
 
-`history-prepend` and `launch-cold` run today, in the fixture's `SharedScenarioTests`. The other ids are named for apps to report under. `longestFrameMs` isn't measured in a film: the recorder reads every row in every frame, and that work would count as the app's.
+`history-prepend` and `launch-cold` run today, in the fixture's `SharedScenarioTests`. The other ids are named for apps to report under. A measure the spec names and Apple can't take (`longestFrameMs`, `forcedLayouts`, `firstRowMs`) is in the report with why.
 
 ## Reading a report
 

@@ -10,12 +10,16 @@ public struct FeelRun: Equatable, Sendable {
     public var marks: [String: Double]
     /// What could not be measured, and why. Never read as 0: a limit on one fails.
     public var unmeasured: [String: String]
+    /// Launch marks the test waited for and the app never made.
+    public var missingMarks: [String]
 
-    public init(settled: Bool, measures: [String: Double] = [:], marks: [String: Double] = [:], unmeasured: [String: String] = [:]) {
+    public init(settled: Bool, measures: [String: Double] = [:], marks: [String: Double] = [:], unmeasured: [String: String] = [:],
+                missingMarks: [String] = []) {
         self.settled = settled
         self.measures = measures
         self.marks = marks
         self.unmeasured = unmeasured
+        self.missingMarks = missingMarks
     }
 }
 
@@ -50,9 +54,17 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
     public var pass: Bool
     /// The names of the pictures beside the report.
     public var shots: [String]
+    /// The marks a run waited for and never got, for ``text``. Not in the file, whose fields are the spec's: there `settled`
+    /// is false and the mark is absent.
+    public private(set) var missingMarks: [String] = []
+
+    private enum CodingKeys: String, CodingKey {
+        case `case`, variant, component, engine, engineVersion, os, t0, settled, measures, marks, pass, shots
+    }
 
     /// Judges `runs` as the spec does: a count or a distance on every run, a time on the median, of at least 3 runs.
-    /// A limit on what a run could not measure fails.
+    /// A limit on what a run could not measure fails. Every measure the spec gives the scenario is in the entry, with a
+    /// value or with why it has none.
     public init(_ scenario: FeelScenario, component: String? = nil, variant: String? = nil, engine: String = "swiftui", engineVersion: String,
                 os: String, runs: [FeelRun], limits: [String: Double] = [:], shots: [String] = []) {
         self.case = scenario.rawValue
@@ -66,8 +78,9 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
         settled = !runs.isEmpty && runs.allSatisfy(\.settled)
         marks = runs.contains { !$0.marks.isEmpty } ? runs.map(\.marks) : nil
         t0 = marks == nil ? nil : "kernel"
+        missingMarks = Set(runs.flatMap(\.missingMarks)).sorted()
         measures = [:]
-        for name in Set(runs.flatMap { Array($0.measures.keys) + Array($0.unmeasured.keys) }).union(limits.keys) {
+        for name in Set(runs.flatMap { Array($0.measures.keys) + Array($0.unmeasured.keys) }).union(limits.keys).union(scenario.measures) {
             let values = runs.compactMap { $0.measures[name] }
             let isTime = name.hasSuffix("Ms")
             var measure = Measure(unit: isTime ? "ms" : name.hasSuffix("Px") ? "px" : "count", runs: values)
@@ -76,7 +89,8 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
                 measure.spread = [low, high]
             }
             if values.count < runs.count || runs.isEmpty {
-                measure.unmeasured = runs.lazy.compactMap { $0.unmeasured[name] }.first ?? "\(runs.count - values.count) of \(runs.count) runs did not measure it"
+                measure.unmeasured = runs.lazy.compactMap { $0.unmeasured[name] }.first
+                    ?? FeelScenario.notOnApple[name] ?? "\(runs.count - values.count) of \(runs.count) runs did not measure it"
             } else if isTime, limits[name] != nil, runs.count < 3 {
                 measure.unmeasured = "a time is judged on at least 3 runs, and there were \(runs.count)"
             }
@@ -104,6 +118,7 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
         if let variant { verdict += " (\(variant))" }
         verdict += " in \(engine) \(engineVersion), \(os), \(count) \(count == 1 ? "run" : "runs")"
         if !settled { verdict += "; it never came to rest" }
+        if !missingMarks.isEmpty { verdict += "; never marked: " + missingMarks.joined(separator: ", ") }
         if !failed.isEmpty { verdict += "; failed: " + failed.joined(separator: ", ") }
         var lines = [verdict]
         for (name, measure) in measures.sorted(by: { $0.key < $1.key }) {

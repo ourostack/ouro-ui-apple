@@ -151,6 +151,11 @@ private func verdicts(_ results: [AXXray.CheckResult], _ claim: String) -> [Stri
     }
 }
 
+private let readPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [.init(typeName: "NoteEntity", indexed: false, transferable: false, stringSearchable: false, enumerable: false)], refusals: [])
+private let refusalPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], refusals: [.init(intent: "StopIntent", entityParameters: ["draft": "DraftEntity"])])
+private let skippedPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], refusals: [.init(intent: "MixIntent", entityParameters: ["a": "A", "b": "B", "c": "C"])])
+private let mixedPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], refusals: skippedPlan.refusals + refusalPlan.refusals)
+
 @Suite struct BehaviourCheckTests {
     func probe(_ steps: [AXXray.ProbeResult.Step], refusals: Bool = true) -> AXXray.ProbeResult {
         .init(bundleIdentifier: "bot.ouro.ax.xray-fixture", ranOn: "iOS 27.1 Simulator", refusalsAllowed: refusals, steps: steps)
@@ -251,6 +256,37 @@ private func verdicts(_ results: [AXXray.CheckResult], _ claim: String) -> [Stri
     @Test func refusalsAreOffUnlessTheDeviceIsDisposable() throws {
         let results = AXXray.check(try .bundled(), .init(inventory: try fixtureInventory(), probe: probe([], refusals: false)))
         #expect(results.first { $0.claim == "intent.error-names-fix" }?.note.contains("disposable") == true)
+    }
+
+    @Test(arguments: [(knownAfter: 0, registered: true), (180, true), (185, false)])
+    func theWaitForRegistrationEndsAfterItsLastAsk(knownAfter: Int, registered: Bool) async {
+        var waited = 0
+        let known = await AXXray.waitForRegistration(upTo: 180, pause: { waited += $0 }, isRegistered: { waited >= knownAfter })
+        #expect(known == registered)
+        #expect(waited == min(knownAfter, 180))
+    }
+
+    // #823: these answers were held against the app.
+    @Test(arguments: [(readPlan, "NoteEntity"), (refusalPlan, "DraftEntity"), (mixedPlan, "DraftEntity")])
+    func anAppTheDeviceNeverRegistersIsAskedNothing(plan: AXXray.ProbePlan, entity: String) async {
+        var asked: Set<String> = [], waited = 0, probed = false
+        let steps = await plan.stepsOnceRegistered(refusalsAllowed: true, upTo: 180, pause: { waited += $0 }, isRegistered: { asked.insert($0); return false }, steps: { probed = true; return [.init(subject: "x", probe: "all", error: "b is not present")] })
+        #expect(steps.isEmpty && !probed && asked == [entity] && waited == 180)
+    }
+
+    @Test(arguments: [readPlan, refusalPlan])
+    func anAppRegisteredLateIsProbed(plan: AXXray.ProbePlan) async {
+        var waited = 0
+        let step = AXXray.ProbeResult.Step(subject: "x", probe: "all", count: 1)
+        let steps = await plan.stepsOnceRegistered(refusalsAllowed: true, upTo: 180, pause: { waited += $0 }, isRegistered: { _ in waited >= 10 }, steps: { [step] })
+        #expect(steps == [step] && waited == 10)
+    }
+
+    @Test(arguments: [(refusalPlan, false), (skippedPlan, true)])
+    func aPlanWithNothingToAskDoesNotWait(plan: AXXray.ProbePlan, refusalsAllowed: Bool) async {
+        var waited = 0
+        _ = await plan.stepsOnceRegistered(refusalsAllowed: refusalsAllowed, upTo: 180, pause: { waited += $0 }, isRegistered: { _ in false }, steps: { [] })
+        #expect(waited == 0)
     }
 
     @Test func aProbeResultSurvivesATestLog() throws {
@@ -398,6 +434,19 @@ private func verdicts(_ results: [AXXray.CheckResult], _ claim: String) -> [Stri
         #expect(plan.refusals.count == 3)
         let log = a.deletingLastPathComponent().appendingPathComponent("probe.log")
         try AXXray.ProbeResult(bundleIdentifier: "elsewhere", ranOn: "x", refusalsAllowed: false, steps: []).logLines().write(to: log, atomically: true, encoding: .utf8)
+        #expect(XrayCLI.run(["--app", a.path, "--probe", log.path]).stderr.contains("the probe ran against elsewhere"))
+    }
+
+    @Test func aLogFromADeviceThatNeverRegisteredTheAppSaysSo() throws {
+        let a = try app(metadata: true)
+        let log = a.deletingLastPathComponent().appendingPathComponent("unregistered.log")
+        let line = "\(AXXray.unregisteredMarker) never registered it\n"
+        try line.write(to: log, atomically: true, encoding: .utf8)
+        let never = XrayCLI.run(["--app", a.path, "--probe", log.path])
+        #expect(never.code == 2 && never.stderr.contains("asked the app nothing"))
+        // A second try that answered is the one that counts.
+        let answer = try AXXray.ProbeResult(bundleIdentifier: "elsewhere", ranOn: "x", refusalsAllowed: false, steps: []).logLines()
+        try (line + answer).write(to: log, atomically: true, encoding: .utf8)
         #expect(XrayCLI.run(["--app", a.path, "--probe", log.path]).stderr.contains("the probe ran against elsewhere"))
     }
 }

@@ -38,6 +38,15 @@ the review which device or simulator you used, cold or warm, and which observati
       on. A face in a logo, an avatar or an emoji is a picture, and stays one.
 - [ ] Each symbol means one thing in the whole app, and a control does what it says when you press it.
 
+The item about characters was tried on fresh reviewers before it was added (2026-12-29): two made-up scenes, two models, four
+tries each. When the frozen character simply ignored them, the rubric without the item named it in
+[6 of 16 reviews](https://github.com/ourostack/ouro-ui/actions/runs/52495041364), never as a finding of its own. With the item
+it was named in [16 of 16](https://github.com/ourostack/ouro-ui/actions/runs/52531355459), each time as its own finding, and
+in 16 of 16 when poking it moved the other character instead. In 48 reviews of scenes with nothing frozen, none complained.
+An [earlier wording](https://github.com/ourostack/ouro-ui/actions/runs/52516983015) drew false complaints on these same
+scenes. Before the last run the wording was shortened and a fault in where the scenes took a touch was fixed, so they are a
+friendly test. When a real screen gets past it, add what happened here.
+
 ## Before you start
 
 - [ ] The Feel checks for this build ran and passed, cold (`scripts/ouro-feel-cold.sh`), and you have their reports.

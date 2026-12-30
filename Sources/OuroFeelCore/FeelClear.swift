@@ -117,37 +117,37 @@ public enum FeelClear {
     /// scroll view beneath, less the clock's column where the clock is at the side.
     public static let across: CGFloat = 0.8
 
-    /// The field you're typing in is above the keyboard, all of it: its box, and its error or description. Each of
-    /// `painted` is what a focused field draws, which reaches past its accessible frame. One wholly below the keyboard's
-    /// top is left alone: the system keeps the line being typed in sight, so only a scroll of your own puts it there.
-    public static func underKeyboard(_ painted: [CGRect], keyboardTop: CGFloat, pose: String) -> [FeelFinding] {
-        painted.filter { $0.minY < keyboardTop && $0.maxY > keyboardTop + tolerance }.map { frame in
-            FeelFinding(what: "the field you're typing in is under the keyboard by "
-                + "\(Int((frame.maxY - keyboardTop).rounded())) pt, counting its box, error and description, in \(pose)")
+    /// The field you're typing in is above the keyboard, all of it: its box, and its error or description. Where it is too
+    /// tall for the room, what is judged is the line being typed with the most that fits under it. One the person has
+    /// scrolled away from since they typed is left alone.
+    public static func underKeyboard(_ fields: [FeelPaintedField], keyboardTop: CGFloat, pose: String) -> [FeelFinding] {
+        fields.filter { !$0.scrolled }.compactMap { field in
+            let room = keyboardTop - field.roomTop
+            guard let kept = field.kept(in: room) else {
+                guard field.frame.maxY > keyboardTop + tolerance else { return nil }
+                return .couldNotCheck("the field you're typing in is taller than the room above the keyboard and doesn't say where its line is, in \(pose)")
+            }
+            let under = kept.upperBound - keyboardTop
+            guard under > tolerance else { return nil }
+            if kept.lowerBound >= keyboardTop { return FeelFinding(what: "the field you're typing in is wholly under the keyboard in \(pose)") }
+            let fits = kept.lowerBound <= field.frame.minY && kept.upperBound >= field.frame.maxY
+            return FeelFinding(what: "the field you're typing in is under the keyboard by \(Int(under.rounded())) pt, "
+                + (fits ? "counting its box, error and description" : "counting what fits of it with the line you're typing") + ", in \(pose)")
         }
     }
 
-    /// The identifier of the element that says what a focused field paints: all of its frame, or the four numbers after
-    /// this name in its value (x, y, width and height on the screen), as Ouro HX's does. A fifth is where the keyboard
-    /// starts.
-    public static let paintedField = "ouro.painted.field"
+    /// How close to the keyboard a field in a page that scrolls can be before a box or words it doesn't speak of may be
+    /// under the keys. iOS leaves the line it scrolls clear right above them.
+    public static let unsaid: CGFloat = 120
 
-    /// What an element with this identifier, value and frame says a focused field paints; nil for any other.
-    public static func painted(identifier: String, value: String?, frame: CGRect) -> CGRect? {
-        if let n = numbers(value) { return CGRect(x: n[0], y: n[1], width: n[2], height: n[3]) }
-        return identifier == paintedField ? frame : nil
-    }
-
-    /// Where a focused field with this value says the keyboard starts; nil when it doesn't say.
-    public static func saidKeyboardTop(value: String?) -> CGFloat? {
-        numbers(value).flatMap { $0.count == 5 ? CGFloat($0[4]) : nil }
-    }
-
-    private static func numbers(_ value: String?) -> [Double]? {
-        let words = (value ?? "").split(separator: " ")
-        guard words.count == 5 || words.count == 6, words[0] == paintedField else { return nil }
-        let n = words.dropFirst().compactMap { Double($0) }
-        return n.count == words.count - 1 ? n : nil
+    /// A field in a page that scrolls has the keyboard and doesn't say what it draws: an app's own, or Ouro HX's in an app
+    /// that wasn't started with `launch()`. Its line under the keys is a fault, and one just above them can't be judged.
+    public static func unsaidUnderKeyboard(_ line: CGRect, keyboardTop: CGFloat, pose: String) -> FeelFinding? {
+        if line.maxY > keyboardTop + tolerance {
+            return FeelFinding(what: "the field you're typing in is under the keyboard by \(Int((line.maxY - keyboardTop).rounded())) pt in \(pose)")
+        }
+        guard line.maxY > keyboardTop - unsaid else { return nil }
+        return .couldNotCheck("the field you're typing in is just above the keyboard and doesn't say what it draws, so its box, error and description weren't judged in \(pose): start the app with launch(), or draw an element for a field of your own (the guide's \"content keeps clear of the chrome\")")
     }
 
     /// - Parameters:
@@ -566,5 +566,69 @@ public enum FeelClear {
 
     static func size(_ rect: CGRect) -> String {
         "\(FeelResult.number(rect.width.rounded()))×\(FeelResult.number(rect.height.rounded()))"
+    }
+}
+
+/// What a field being typed in draws, as the element that says so tells it (``FeelPaintedField/init(identifier:value:frame:roomTop:)``).
+public struct FeelPaintedField: Sendable, Equatable {
+    /// The identifier of that element, or the word its value starts with.
+    public static let name = "ouro.painted.field"
+    /// The room a component leaves around the field, which a field has to fit in too before all of it is asked for.
+    static let slack: CGFloat = 24
+
+    /// All it draws, on the screen: label, description, box and error.
+    public var frame: CGRect
+    /// The top and foot of the line with the caret, and of the box around it; nil when it doesn't say.
+    public var line: ClosedRange<CGFloat>?
+    public var box: ClosedRange<CGFloat>?
+    /// Where iOS told the app the keyboard starts; nil when it doesn't say.
+    public var keyboardTop: CGFloat?
+    /// Whether the person has scrolled the page since they last typed.
+    public var scrolled: Bool
+    /// Where the room above the keyboard starts: under the bars, in the scroll view.
+    public var roomTop: CGFloat
+
+    public init(frame: CGRect, line: ClosedRange<CGFloat>? = nil, box: ClosedRange<CGFloat>? = nil, keyboardTop: CGFloat? = nil,
+                scrolled: Bool = false, roomTop: CGFloat = 0) {
+        self.frame = frame
+        self.line = line
+        self.box = box
+        self.keyboardTop = keyboardTop
+        self.scrolled = scrolled
+        self.roomTop = roomTop
+    }
+
+    /// An element identified ``name`` says it by its frame. One whose value starts with that name says it in words:
+    /// `x y width height`, then, if it can, where the keyboard starts (`-` when it doesn't know), the line's top and
+    /// height with the box's, and `scrolled`. Nil for any other element.
+    public init?(identifier: String, value: String?, frame: CGRect, roomTop: CGFloat = 0) {
+        var words = (value ?? "").split(separator: " ")
+        guard words.first == Substring(Self.name) else {
+            guard identifier == Self.name else { return nil }
+            self.init(frame: frame, roomTop: roomTop)
+            return
+        }
+        words.removeFirst()
+        let scrolled = words.last == "scrolled"
+        if scrolled { words.removeLast() }
+        guard [4, 5, 9].contains(words.count) else { return nil }
+        let n = words.enumerated().map { $0 == 4 && $1 == "-" ? Double.nan : Double($1) }
+        guard !n.contains(nil) else { return nil }
+        let at = n.compactMap { $0.map { CGFloat($0) } }
+        func heights(_ i: Int) -> ClosedRange<CGFloat> { at[i]...(at[i] + max(0, at[i + 1])) }
+        self.init(frame: CGRect(x: at[0], y: at[1], width: at[2], height: at[3]), line: at.count == 9 ? heights(5) : nil,
+                  box: at.count == 9 ? heights(7) : nil, keyboardTop: at.count > 4 && !at[4].isNaN ? at[4] : nil,
+                  scrolled: scrolled, roomTop: roomTop)
+    }
+
+    /// What has to be in view in this much room: all of it where it fits, else the most that does with the line being
+    /// typed, what is under the line first. Nil when it doesn't fit and doesn't say where the line is.
+    public func kept(in room: CGFloat) -> ClosedRange<CGFloat>? {
+        let all = frame.minY...frame.maxY
+        if frame.height + Self.slack <= room { return all }
+        guard let line, let box else { return nil }
+        let choices = [box.lowerBound...max(box.upperBound, all.upperBound), line.lowerBound...max(line.upperBound, all.upperBound),
+                       box, line.lowerBound...max(line.upperBound, box.upperBound)]
+        return choices.first { $0.upperBound - $0.lowerBound + Self.slack <= room } ?? line
     }
 }

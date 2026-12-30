@@ -21,7 +21,8 @@ extension OuroFeel {
     ///
     /// With the keyboard up, the whole of an ``OuroTextField`` being typed in is above it: its box, and its error or
     /// description, not only the line of text. A field of your own is judged so once it draws an element the size of
-    /// what it paints, identified `ouro.painted.field`, while it has the focus.
+    /// what it paints, identified `ouro.painted.field`, while it has the focus. Without one, a field that ends just above
+    /// the keyboard in a page that scrolls is "could not check".
     ///
     /// Over a panel that is meant to cover the page, use ``clearOfChrome(on:ignoring:poses:)``.
     public func clearOfChrome(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
@@ -118,9 +119,19 @@ extension OuroFeel {
         if let note { result.findings.append(note) }
         #if os(iOS)
         if let keys = Self.keyboardTop(root) {
+            let bars = chrome.filter { $0.kind != .floating && $0.frame.midY < window.midY && $0.frame.width > window.width / 2 }.map(\.frame.maxY).max() ?? window.minY
+            let fields = Self.painted(root, on: panel, ignoring: ignoring, below: bars)
             // The suggestions over the keys are part of the keyboard, and it is drawn from above the keys' own element.
-            let top = ([keys, Self.named("SystemInputAssistantView", in: root)?.frame.minY].compactMap { $0 } + Self.saidKeyboardTops(root)).min() ?? keys
-            result.findings += FeelClear.underKeyboard(Self.painted(root), keyboardTop: top, pose: pose)
+            let top = ([keys, Self.named("SystemInputAssistantView", in: root)?.frame.minY].compactMap { $0 } + fields.compactMap(\.keyboardTop)).min() ?? keys
+            if !Self.keyboardIsDocked(root, window: window) {
+                result.findings.append(.note("the keyboard floated in \(pose), so nothing was judged against it"))
+            } else if fields.isEmpty {
+                if let line = typedLine(in: root, on: panel, ignoring: ignoring) {
+                    result.findings += [FeelClear.unsaidUnderKeyboard(line, keyboardTop: top, pose: pose)].compactMap { $0 }
+                }
+            } else {
+                result.findings += FeelClear.underKeyboard(fields, keyboardTop: top, pose: pose)
+            }
         }
         if unpulled > 0 { result.findings.append(.note("the keyboard was up in \(pose), so what a page's own bar hides (\(unpulled)) was not judged")) }
         if !pulled { result.findings.append(.couldNotCheck("a page was pulled to see what its bar hides and did not go back in \(pose), so what is checked after this may start elsewhere")) }
@@ -262,14 +273,50 @@ extension OuroFeel {
         return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
     }
 
-    /// What each focused field says it paints.
-    static func painted(_ node: any XCUIElementSnapshot) -> [CGRect] {
-        [FeelClear.painted(identifier: node.identifier, value: node.value as? String, frame: node.frame)].compactMap { $0 } + node.children.flatMap(painted)
+    static let fieldTypes: Set<XCUIElement.ElementType> = [.textField, .secureTextField, .textView]
+
+    /// What each focused field says it paints, on `panel` when there is one, less those a test ignores by the field's
+    /// identifier or label. Each one's room starts at the foot of the bars, or at the top of the scroll view it is in.
+    static func painted(_ root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>, below bars: CGFloat) -> [FeelPaintedField] {
+        var found: [FeelPaintedField] = [], ignored: [CGRect] = []
+        func walk(_ node: any XCUIElementSnapshot, top: CGFloat) {
+            if ignoring.contains(node.identifier) || ignoring.contains(said(node)) { ignored.append(node.frame); return }
+            if let field = FeelPaintedField(identifier: node.identifier, value: node.value as? String, frame: node.frame, roomTop: top) { found.append(field) }
+            let top = scrollTypes.contains(node.elementType) ? max(top, node.frame.minY) : top
+            for child in node.children { walk(child, top: top) }
+        }
+        guard let start = panel == nil ? root : panel.flatMap({ named($0, in: root) }) else { return [] }
+        walk(start, top: bars)
+        return found.filter { field in !ignored.contains { field.frame.contains(CGPoint(x: $0.midX, y: $0.midY)) } }
     }
 
-    /// Where each focused field that knows says the keyboard starts.
-    static func saidKeyboardTops(_ node: any XCUIElementSnapshot) -> [CGFloat] {
-        [FeelClear.saidKeyboardTop(value: node.value as? String)].compactMap { $0 } + node.children.flatMap(saidKeyboardTops)
+    /// Whether the keyboard is along the foot of the window: an iPad's floating one covers what you put it over.
+    static func keyboardIsDocked(_ root: any XCUIElementSnapshot, window: CGRect) -> Bool {
+        var docked = false
+        func walk(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .keyboard, node.frame.width > 0 { docked = docked || node.frame.width > window.width * 0.7; return }
+            node.children.forEach(walk)
+        }
+        walk(root)
+        return docked
+    }
+
+    /// The field with the keyboard, when it is in a scroll view: a composer pinned over the keys is where it belongs.
+    func typedLine(in root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>) -> CGRect? {
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        guard focused.exists, Self.fieldTypes.contains(focused.elementType) else { return nil }
+        let frame = focused.frame
+        var line: CGRect?
+        func walk(_ node: any XCUIElementSnapshot, scrolls: Bool) {
+            // A web page's own fields are the web view's to scroll.
+            if node.elementType == .webView || ignoring.contains(node.identifier) || ignoring.contains(Self.said(node)) { return }
+            if scrolls, Self.fieldTypes.contains(node.elementType), node.frame == frame { line = node.frame; return }
+            let inside = scrolls || (Self.scrollTypes.contains(node.elementType) && node.elementType != .textView)
+            for child in node.children { walk(child, scrolls: inside) }
+        }
+        guard let start = panel == nil ? root : panel.flatMap({ Self.named($0, in: root) }) else { return nil }
+        walk(start, scrolls: false)
+        return line
     }
 
     /// The first element with this identifier.

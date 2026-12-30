@@ -1481,6 +1481,34 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
     }
 }
 
+/// What of a field stays above the keyboard (#765).
+@Suite struct FieldShownTests {
+    // A label and description, a 60-point box with a 24-point line in it, and an error under it.
+    let field = OuroFieldShown(line: 218...242, box: 200...260, field: 0...300)
+
+    @Test func allOfItWhereItFits() {
+        #expect(field.kept(in: 300) == 0...300)
+    }
+
+    @Test func theErrorComesBeforeTheLabel() {
+        #expect(field.kept(in: 299) == 200...300)
+        #expect(field.kept(in: 90) == 218...300)
+    }
+
+    @Test func theLineIsAlwaysKept() {
+        #expect(field.kept(in: 70) == 200...260)
+        #expect(field.kept(in: 50) == 218...260)
+        #expect(field.kept(in: 10) == 218...242)
+    }
+
+    @Test func itScrollsNoFurtherThanItHasTo() {
+        #expect(field.hidden(top: -50, bottom: 270) == 30)
+        #expect(field.hidden(top: 0, bottom: 320) == 0)
+        // Its box and error, not its top: the label leaves the view.
+        #expect(field.hidden(top: 0, bottom: 200) == 100)
+    }
+}
+
 /// Where a whole-sheet scroll goes as the keyboard comes up at the accessibility sizes: as far toward its end (the
 /// actions) as keeps the focused field wholly in view, its top first when it can't all fit.
 @Suite struct SheetKeyboardScrollTests {

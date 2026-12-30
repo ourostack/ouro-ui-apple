@@ -18,24 +18,47 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
 @Suite struct ClearTests {
     /// #765: iOS scrolls only the line of text clear of the keyboard, and the field's box ends 11 pt below it.
     @Test func aFocusedFieldIsAllAboveTheKeyboard() {
-        let covered = FeelClear.underKeyboard([CGRect(x: 16, y: 450, width: 370, height: 66)], keyboardTop: 505, pose: "p")
-        #expect(covered.count == 1)
-        #expect(covered.first?.what.contains("under the keyboard by 11 pt") == true)
-        #expect(FeelClear.underKeyboard([CGRect(x: 16, y: 438, width: 370, height: 67.5)], keyboardTop: 505, pose: "p").isEmpty, "a shared edge")
-        #expect(FeelClear.underKeyboard([CGRect(x: 16, y: 700, width: 370, height: 66)], keyboardTop: 505, pose: "p").isEmpty, "scrolled away by hand")
+        func judge(_ y: CGFloat, _ height: CGFloat = 66, scrolled: Bool = false) -> [FeelFinding] {
+            FeelClear.underKeyboard([FeelPaintedField(frame: CGRect(x: 16, y: y, width: 370, height: height), scrolled: scrolled)], keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(450).map(\.what) == ["the field you're typing in is under the keyboard by 11 pt, counting its box, error and description, in p"])
+        #expect(judge(438, 67.5).isEmpty, "a shared edge")
+        #expect(judge(700).map(\.what) == ["the field you're typing in is wholly under the keyboard in p"], "a page that can't scroll it clear")
+        #expect(judge(450, scrolled: true).isEmpty && judge(700, scrolled: true).isEmpty, "scrolled away by hand")
+    }
+
+    /// At the largest sizes a field with a long description is taller than the room above the keyboard.
+    @Test func aFieldTooTallForTheRoomIsJudgedByItsLine() {
+        func judge(line: ClosedRange<CGFloat>?, box: ClosedRange<CGFloat>?) -> [FeelFinding] {
+            FeelClear.underKeyboard([FeelPaintedField(frame: CGRect(x: 16, y: 80, width: 370, height: 600), line: line, box: box, roomTop: 60)], keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(line: 400...440, box: 380...460).count == 1, "the error under it fits too, and is covered")
+        #expect(judge(line: 100...140, box: 80...160).isEmpty, "the error is too long to fit")
+        #expect(judge(line: 470...530, box: 450...550).count == 1, "the line itself is covered")
+        #expect(judge(line: nil, box: nil).map(\.unchecked) == [true])
+    }
+
+    @Test func aFieldThatSaysNothingIsNotPassed() {
+        func judge(_ y: CGFloat) -> FeelFinding? {
+            FeelClear.unsaidUnderKeyboard(CGRect(x: 16, y: y, width: 370, height: 22), keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(490)?.unchecked == false)
+        #expect(judge(470)?.unchecked == true)
+        #expect(judge(200) == nil)
     }
 
     /// Ouro HX's says it in its value, which an app's own identifier on the field leaves alone; an app's own field by its frame.
     @Test func aFocusedFieldSaysWhatItPaints() {
         let (dot, field) = (CGRect(x: 16, y: 450, width: 1, height: 1), CGRect(x: 16, y: 450.5, width: 370, height: 66))
-        #expect(FeelClear.painted(identifier: "app.field", value: "ouro.painted.field 16.0 450.5 370.0 66.0", frame: dot) == field)
-        #expect(FeelClear.painted(identifier: "ouro.painted.field", value: nil, frame: field) == field)
-        #expect(FeelClear.painted(identifier: "app.field", value: "16 450.5 370 66", frame: field) == nil)
-        // With where the keyboard starts, which only the app is told.
-        let said = "ouro.painted.field 16.0 450.5 370.0 66.0 566.0"
-        #expect(FeelClear.painted(identifier: "app.field", value: said, frame: dot) == field)
-        #expect(FeelClear.saidKeyboardTop(value: said) == 566)
-        #expect(FeelClear.saidKeyboardTop(value: "ouro.painted.field 16.0 450.5 370.0 66.0") == nil)
+        func read(_ value: String?, _ identifier: String = "app.field", _ frame: CGRect? = nil) -> FeelPaintedField? {
+            FeelPaintedField(identifier: identifier, value: value, frame: frame ?? dot)
+        }
+        let said = "ouro.painted.field 16.0 450.5 370.0 66.0"
+        #expect(read(said) == FeelPaintedField(frame: field))
+        #expect(read(nil, "ouro.painted.field", field) == FeelPaintedField(frame: field))
+        #expect(read("16 450.5 370 66") == nil && read(nil) == nil && read(said + " here") == nil)
+        #expect(read(said + " 566.0")?.keyboardTop == 566)
+        #expect(read(said + " - 470 20 455 50 scrolled") == FeelPaintedField(frame: field, line: 470...490, box: 455...505, scrolled: true))
     }
 
     @Test func rowsUnderTheRailFailEvenInAScrollView() {

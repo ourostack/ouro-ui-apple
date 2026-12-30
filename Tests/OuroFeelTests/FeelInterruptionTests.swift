@@ -95,13 +95,29 @@ struct FeelInterruptionTests {
         let end = [10.2, 10.18, 10, 10, 10]
         func judged(_ old: [Double], times: [Double]? = nil) -> FeelResult { film(out + old + end, interruptedAt: 5, times: times).keepsMoving("card") }
         #expect(judged([31.35]).passed, "\(judged([31.35]).text)")
-        // A place it was drawn at on its way, or between two it was, is a jump, and so is the skipped one if it stays there.
-        #expect(!judged([37.63]).detections.isEmpty)
-        #expect(!judged([42]).detections.isEmpty)
+        // A place it was drawn at on its way is a jump, on either side of the skipped one or held for a frame. So is one between
+        // two it drew at its usual pace, and the skipped one if it stays there.
+        for old in [28.24, 34.3, 37.63, 42, 116.21, 120] { #expect(!judged([old]).detections.isEmpty, "\(old)") }
         #expect(!judged([31.35, 31.35]).detections.isEmpty)
         // So is one it missed only because the machine was slow.
         let slow = (0..<(out.count + 1 + end.count)).map { Double($0) / 60 + ($0 > 27 ? 1.0 / 60 : 0) }
         #expect(!judged([31.35], times: slow).detections.isEmpty)
+    }
+
+    /// Read off CI's iOS 26.5: the place it skipped, where the next was drawn for two frames.
+    @Test func aPlaceItSkippedBeforeOneItHeldIsNotAJump() {
+        let result = film([15.95, 26.64, 40.57, 56.39, 70.13, 78.11, 81.86, 82.58, 81.16, 78.29, 73.65, 70.14, 65.52, 60.83, 55.32, 51.8, 47.61,
+                           43.7, 40.08, 36.77, 33.76, 31.03, 28.58, 26.38, 24.41, 22.34, 21.11, 17.25, 17.25, 16.5, 15.68, 14.95, 14.31, 13.76,
+                           13.27, 12.84, 12.47, 12.15, 11.86, 11.57, 11.4, 11.22, 11.06, 10.89, 10.79, 10.69, 10.6, 10.5, 10.45, 10.39, 10.33,
+                           10.29, 10.25, 10.22, 19.73, 10.18, 10, 10, 10], interruptedAt: 2).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
+    }
+
+    /// Something that goes on the same way never turned, so a frame back where it was is a jump.
+    @Test func goingBackAFrameWithoutTurningIsAJump() {
+        for old in [76.0, 90] {
+            #expect(!film(going + [90, 97, 104, old, 111, 118, 125, 132]).keepsMoving("card").detections.isEmpty, "\(old)")
+        }
     }
 
     /// Read off two runs of CI's iOS 26.5: a drawer that had drifted on after it was interrupted, drawn once more where it

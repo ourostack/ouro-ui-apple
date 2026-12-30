@@ -38,6 +38,18 @@ extension FeelFilm {
         return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(from, to) >= 8 && !pressed
     }
 
+    /// From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so a step
+    /// lasts from when its place was first drawn.
+    private static func steps(_ track: ArraySlice<(t: Double, frame: CGRect)>) -> [Step] {
+        guard var since = track.first else { return [] }
+        var steps: [Step] = []
+        for next in track.dropFirst() where distance(since.frame, next.frame) > 0.1 {
+            steps.append(Step(start: since.t, end: next.t, from: since.frame, to: next.frame))
+            since = next
+        }
+        return steps
+    }
+
     /// Whether something going from `start` to `end` passes `place` on its way.
     private static func passes(_ place: CGRect, from start: CGRect, to end: CGRect) -> Bool {
         [\CGRect.minX, \.minY, \.maxX, \.maxY].allSatisfy {
@@ -60,43 +72,46 @@ extension FeelFilm {
         if track.isEmpty { return result([.couldNotCheck("nothing that draws \"\(key)\" was seen moving")]) }
         guard let cut = interruptedAt else { return result([.couldNotCheck("\"\(key)\" was never interrupted while it moved")]) }
 
-        // A busy simulator can show an old frame once more, exactly where it was as it turned, and then carry on. It can drift
-        // on a point or so after it is interrupted, so that is anywhere it was drawn within `limit` of its place then.
+        // A busy simulator can show an old frame once more, exactly where it was as it turned, and then carry on. That is where
+        // it was interrupted, or a place within `limit` of it that it drifted on to before it went back.
         // Once only, for one frame: any more is a flicker, and one back where the movement set off from is a jump.
-        if let turned = track.last(where: { $0.t <= cut })?.frame,
-           let old = track.indices.dropFirst(2).dropLast().first(where: { i in
-               let old = track[i].frame
-               return track[i].t > cut && Self.distance(old, turned) <= limit && Self.distance(track[i - 1].frame, old) > 0.1
-                   && Self.distance(track[i + 1].frame, old) > 0.1 && track[i + 1].t - track[i].t < 0.05
-                   && track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && $0.t <= cut + 0.05 && Self.distance($0.frame, old) < 0.1 }
-           }) { track.remove(at: old) }
+        if let turned = track.last(where: { $0.t <= cut })?.frame {
+            let before = track.last { $0.t < cut && Self.distance($0.frame, turned) > 0.1 }?.frame
+            func turnedBack(from old: CGRect, to next: CGRect) -> Bool {
+                before.map { Step(start: 0, end: 1, from: $0, to: turned).along(Step(start: 0, end: 1, from: old, to: next)) < 0 } ?? false
+            }
+            if let again = track.indices.dropFirst(2).dropLast().first(where: { i in
+                let (old, last, next) = (track[i].frame, track[i - 1].frame, track[i + 1].frame)
+                guard track[i].t > cut, track[i + 1].t - track[i].t < 0.05, Self.distance(last, old) > 0.1, Self.distance(next, old) > 0.1 else { return false }
+                if Self.distance(old, turned) < 0.1 {
+                    return track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
+                }
+                return Self.distance(old, turned) <= limit && turnedBack(from: old, to: last) && turnedBack(from: old, to: next)
+                    && track[i - 2].t > cut && track[i].t - track[i - 2].t <= 0.1 && Self.distance(track[i - 2].frame, old) < 0.1
+            }) { track.remove(at: again) }
+        }
 
-        // As a movement comes to rest, the simulator can report a place late, for one frame that the screen never shows: the
-        // place it skipped on its way, 6 to 21 pt back. Once only, within 1 pt of rest, and only where the movement skipped one:
-        // a step half as long again as those around it, in no more than a frame's time. Anywhere else is a jump.
+        // As a movement comes to rest, the simulator can report a place late, for one frame that the screen never shows: one it
+        // skipped on its way, 6 to 21 pt back. Once only, within 1 pt of rest, no further than three times `limit`, and only
+        // between two places a frame apart, in a step half as long again as those around it. Anywhere else is a jump.
         if let end = track.last?.frame {
             let strays = track.indices.dropFirst().dropLast().filter { i in
-                track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
-                    && Self.distance(track[i].frame, end) > 1 && track[i + 1].t - track[i - 1].t < 0.1
-                    && track[..<i].indices.dropFirst(2).dropLast().contains { j in
-                        let skipped = Self.distance(track[j - 1].frame, track[j].frame)
-                        return track[j - 1].t > cut && track[j].t - track[j - 1].t < 0.03
-                            && skipped >= 1.5 * Self.distance(track[j - 2].frame, track[j - 1].frame)
-                            && skipped >= 1.5 * Self.distance(track[j].frame, track[j + 1].frame)
-                            && Self.passes(track[i].frame, from: track[j - 1].frame, to: track[j].frame)
-                    }
+                let place = track[i].frame
+                guard track[i].t > cut, Self.distance(track[i - 1].frame, end) < 1, Self.distance(track[i + 1].frame, end) < 1,
+                      Self.distance(place, end) > 1, Self.distance(place, end) <= 3 * limit, track[i + 1].t - track[i - 1].t < 0.1 else { return false }
+                let way = Self.steps(track[..<i])
+                return way.indices.dropFirst().dropLast().contains { j in
+                    let skipping = way[j]
+                    return skipping.start > cut && skipping.time < 0.03
+                        && skipping.length >= 1.5 * max(way[j - 1].length, way[j + 1].length)
+                        && Self.passes(place, from: skipping.from, to: skipping.to)
+                        && Self.distance(place, skipping.from) > 0.1 && Self.distance(place, skipping.to) > 0.1
+                }
             }
             if strays.count == 1 { track.remove(at: strays[0]) }
         }
 
-        // From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so
-        // a step lasts from when its place was first drawn.
-        var steps: [Step] = []
-        var since = track[0]
-        for next in track.dropFirst() where Self.distance(since.frame, next.frame) > 0.1 {
-            steps.append(Step(start: since.t, end: next.t, from: since.frame, to: next.frame))
-            since = next
-        }
+        let steps = Self.steps(track[...])
         guard let first = steps.firstIndex(where: { $0.end > cut }), first > 0, steps[first - 1].end >= cut - 0.1 else {
             return result([.couldNotCheck("\"\(key)\" was not seen moving both before and after it was interrupted: it didn't move, or it was gone at once")])
         }

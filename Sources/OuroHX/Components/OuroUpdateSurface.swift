@@ -263,6 +263,8 @@ public struct OuroUpdateSurface: View {
     let onRelaunch: (() -> Void)?
     let onGoBack: (() -> Void)?
     let onOpenRelease: (() -> Void)?
+    /// Off only in snapshot tests: `ImageRenderer` draws nothing inside a view with `accessibilityFocused`.
+    var tracksFocus = true
     @State private var before: OuroUpdateState?
     /// Where the keyboard's focus and VoiceOver's are, and where each was when a change took its place away.
     @FocusState private var keyboard: Part?
@@ -280,6 +282,25 @@ public struct OuroUpdateSurface: View {
     @Environment(\.ouroRowFill) private var rowFill
 
     private enum Part: Hashable { case surface, line, primary, goBack, release }
+
+    private struct Held: ViewModifier {
+        let keyboard: FocusState<Part?>.Binding
+        let voice: AccessibilityFocusState<Part?>.Binding
+        let part: Part
+        let on: Bool
+        func body(content: Content) -> some View {
+            if on { content.focused(keyboard, equals: part).accessibilityFocused(voice, equals: part) } else { content }
+        }
+    }
+
+    private struct VoiceHeld: ViewModifier {
+        let voice: AccessibilityFocusState<Part?>.Binding
+        let part: Part
+        let on: Bool
+        func body(content: Content) -> some View {
+            if on { content.accessibilityFocused(voice, equals: part) } else { content }
+        }
+    }
 
     private struct Shown: Equatable {
         let state: OuroUpdateState
@@ -439,17 +460,17 @@ public struct OuroUpdateSurface: View {
             .fontWeight(.medium)
             .fixedSize(horizontal: false, vertical: true)
             .background {
-                // Here, and not behind the whole surface, so the next Tab goes to the surface's own first button.
-                if takesFocus {
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .focusable()
-                        .focused($keyboard, equals: .surface)
-                        .accessibilityHidden(true)
-                        .task { keyboard = .surface }
-                }
+                // Behind the line, so the next Tab goes to the surface's own first button. Always there, because focus
+                // has already gone to the page's next control by the time a view added for it is drawn.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .focusable(takesFocus)
+                    .focused($keyboard, equals: .surface)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
+                    .task(id: takesFocus) { if takesFocus { keyboard = .surface } }
             }
-            .accessibilityFocused($voice, equals: .line)
+            .modifier(VoiceHeld(voice: $voice, part: .line, on: tracksFocus))
             .layoutValue(key: OuroUpdateLayout.Role.self, value: .line)
     }
 
@@ -511,20 +532,17 @@ public struct OuroUpdateSurface: View {
             .help(reason)
             .accessibilityValue(Text(state == .checking ? "Unavailable" : ""))
             .accessibilityHint(Text(reason))
-            .focused($keyboard, equals: .primary)
-            .accessibilityFocused($voice, equals: .primary)
+            .modifier(Held(keyboard: $keyboard, voice: $voice, part: .primary, on: tracksFocus))
             .layoutValue(key: OuroUpdateLayout.Role.self, value: .button)
         }
         if goesBack, let onGoBack, let back {
             OuroButton("\(labels.goBack) to \(back)", variant: .outline, size: .sm, action: onGoBack)
-                .focused($keyboard, equals: .goBack)
-                .accessibilityFocused($voice, equals: .goBack)
+                .modifier(Held(keyboard: $keyboard, voice: $voice, part: .goBack, on: tracksFocus))
                 .layoutValue(key: OuroUpdateLayout.Role.self, value: .button)
         }
         if !prominent, let onOpenRelease {
             OuroButton(labels.releaseNotes, variant: .outline, size: .sm, action: onOpenRelease)
-                .focused($keyboard, equals: .release)
-                .accessibilityFocused($voice, equals: .release)
+                .modifier(Held(keyboard: $keyboard, voice: $voice, part: .release, on: tracksFocus))
                 .layoutValue(key: OuroUpdateLayout.Role.self, value: .button)
         }
     }

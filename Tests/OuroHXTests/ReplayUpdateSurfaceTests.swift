@@ -121,8 +121,9 @@ extension ReplayKitTests {
         app.back = "1.2"
         let stage = try await UpdateStage(app) { app in
             VStack(alignment: .leading) {
-                OuroButton("Before") {}
-                OuroUpdateSurface(app.state, appName: "Cookbook", back: app.back, onCheck: {}, onDownload: {}, onGoBack: {})
+                OuroButton("Before") { app.pressed.append("before") }
+                OuroUpdateSurface(app.state, appName: "Cookbook", back: app.back, onCheck: { app.pressed.append("check") }, onDownload: {}, onGoBack: {})
+                OuroButton("After") { app.pressed.append("after") }
             }
         }
         try await stage.tab(to: "Go back to 1.2")
@@ -135,15 +136,25 @@ extension ReplayKitTests {
         app.state = .installing
         await stage.settles { stage.button("Download update") == nil }
 
-        // Tab goes on from the line. Had focus left the surface, it would start from the top of the page.
+        // Tab goes on from the line. Space says where it is, because `stage.focus` can't see the line's focus or where it goes.
         app.state = .failed
         await stage.settles { stage.button("Try again") != nil }
-        let held = stage.window.window.firstResponder
-        for _ in 0..<4 where stage.focus != "Try again" && stage.focus != "Before" {
+        app.pressed = []
+        try stage.window.key("Tab")
+        try await Task.sleep(for: .milliseconds(500))
+        try stage.window.key("Space")
+        await stage.settles { !app.pressed.isEmpty }
+        #expect(app.pressed == ["check"], "one Tab from the line is its first button")
+
+        // The line is no stop of its own once focus has left it.
+        for next in ["after", "before", "check"] {
+            app.pressed = []
             try stage.window.key("Tab")
             try await Task.sleep(for: .milliseconds(500))
+            try stage.window.key("Space")
+            await stage.settles { !app.pressed.isEmpty }
+            #expect(app.pressed == [next])
         }
-        #expect(stage.focus == "Try again", "after \(String(describing: held))")
         await stage.close()
     }
 

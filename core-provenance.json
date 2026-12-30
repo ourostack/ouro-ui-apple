@@ -1,12 +1,12 @@
 {
-  "coreTag": "v1.18.7",
+  "coreTag": "v1.18.8",
   "files": {
-    "Sources/OuroHX/Tokens/OuroTokens.swift": "fdbd03e94f289f0e8fb21da06a4fc457cb6c7fb02c9afdf8d73f747cb23590aa",
+    "Sources/OuroHX/Tokens/OuroTokens.swift": "3ff2ac245af9c7ec9e80555858b2f43161f5ace10a3f0be2ab41b9a44d439aeb",
     "Sources/OuroAXTesting/Resources/apple.claims.json": "4216bfdce2983fb95a722b208cdb944315e87d5b8b5b7d0056b8edcb2208254d",
     "Sources/OuroHXTesting/Resources/components.claims.json": "9f33c5083c367f9a7d9833a2455d3f790787c31f045d9b389c7c75fec5b7aa87"
   },
   "tree": {
-    "coreTag": "v1.18.7",
+    "coreTag": "v1.18.8",
     "files": {
       "Tests/OuroA2UITests/Conformance/cases/action-buttons.json": {
         "from": "standard/hx/a2ui/conformance/cases/action-buttons.json",
@@ -126,11 +126,11 @@
       },
       "Tests/OuroA2UITests/Conformance/catalog.json": {
         "from": "standard/hx/a2ui/catalog.json",
-        "sha256": "498faf943a982d0daa2c64030411e5c9fc6916c978432da61ca32bfa772daa9d"
+        "sha256": "9eb59aca5951b14e34d855410b2a96e59490682c263d02044429cdcfa9088cec"
       },
       "Tests/OuroA2UITests/Conformance/recipe.catalog.json": {
         "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-        "sha256": "2e59cfac47a1d036b93122681c578f27959f7e1fb41e182c4e870270057908e8"
+        "sha256": "ef26c098d7e599be7054cd2a60997b797029e0b3207dc993d07187b2bb8e9113"
       },
       "Tests/OuroHXTests/Specs/accessible-names.cases.json": {
         "from": "standard/hx/accessible-names.cases.json",
@@ -151,7 +151,7 @@
       },
       "Examples/OuroHXGallery/Sources/Actions/OuroActions.swift": {
         "from": "test/fixtures/actions/generated/OuroActions.swift",
-        "sha256": "482a9c2e5acbbadb1af256598587a2e4d0861d16220d559ab7f798bfb90aca41"
+        "sha256": "8fa2a78463947855528c335b7e8275244163d194812fe698419dfcec0245f1aa"
       },
       "Tests/OuroHXTests/Specs/card.spec.json": {
         "from": "standard/hx/components/card.spec.json",
@@ -243,7 +243,7 @@
       },
       "Tests/OuroA2UITests/Fluid/recipe.catalog.json": {
         "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-        "sha256": "2e59cfac47a1d036b93122681c578f27959f7e1fb41e182c4e870270057908e8"
+        "sha256": "ef26c098d7e599be7054cd2a60997b797029e0b3207dc993d07187b2bb8e9113"
       },
       "Tests/OuroHXTests/Specs/dialog.spec.json": {
         "from": "standard/hx/components/dialog.spec.json",
@@ -271,14 +271,14 @@
   },
   "assets": {
     "Tests/OuroAppTests/Resources/app-host.cases.json": {
-      "coreTag": "v1.18.7",
+      "coreTag": "v1.18.8",
       "asset": "app-host.cases.json",
       "sha256": "0ddaed334f68d0442697d6c7481790350072701f6e4beaec8c83266622089385"
     },
     "Sources/OuroA2UI/Resources/ouro-fluid.js": {
-      "coreTag": "v1.18.7",
+      "coreTag": "v1.18.8",
       "asset": "ouro-fluid.js",
-      "sha256": "0d8c6654f50220b83232dd558e32d767a4ee384c79a1b248bef0ea25afbe2a64"
+      "sha256": "87d755d097c7736728053de497b6167743c3efe8731a307806001618b10135c8"
     }
   }
 }

@@ -2,6 +2,7 @@
 import CoreGraphics
 public import Foundation
 public import OuroFeelCore
+import UIKit
 public import XCTest
 
 extension OuroFeel {
@@ -49,9 +50,14 @@ extension OuroFeel {
     @MainActor private final class StatusWatch {
         let feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect, frame: CGRect, start = Date()
         var looks: [FeelStatusLook] = [], looking = false
+        /// What the last picture at rest found out, so that one during a gesture needn't (#799).
+        var openDuo = false, lost = false
+        /// Works out which way up an open Duo's picture is once.
+        let camera: () -> UIImage
 
         init(feel: OuroFeel, parts: [(name: String, frame: CGRect)], ring: CGRect?, window: CGRect) {
             (self.feel, self.parts, self.ring, self.window, frame) = (feel, parts, ring, window, feel.appFrame() ?? .zero)
+            camera = feel.camera(open: true, readings: 1)
         }
 
         func look(moving: Bool) {
@@ -59,8 +65,15 @@ extension OuroFeel {
             guard !looking else { return }
             looking = true
             defer { looking = false }
+            // The picture that couldn't be taken at rest has been reported.
+            if moving, lost { return }
             let t = Date().timeIntervalSince(start)
-            guard let picture = feel.picture(frame: frame) else { return }
+            let picture = moving && openDuo ? OuroFeel.upright(camera()) : feel.picture(frame: frame) {
+                self.openDuo = true
+                return OuroFeel.upright(self.camera())
+            }
+            if !moving { lost = picture == nil }
+            guard let picture else { return }
             for part in parts {
                 let rgba = OuroFeel.rgba(in: part.frame, of: picture, window: window)
                 if let seen = FeelStatusLook(t: t, part: "\"\(part.name)\"", rgba: rgba, moving: moving) { looks.append(seen) }
@@ -74,7 +87,8 @@ extension OuroFeel {
         }
 
         /// XCUITest waits up to 60 s for the app to settle before a gesture and again after it. When a wait runs out, it
-        /// cuts off a read of the app made inside it and fails the test (#568), so a picture here asks the app nothing.
+        /// cuts off a read of the app made inside it and fails the test (#568), so a picture here asks the app nothing. (On
+        /// an open Duo that holds once the picture at rest has found the inner screen: `camera`.)
         func during(_ gesture: () -> Void) {
             let timer = Timer(timeInterval: 0.1, repeats: true) { _ in
                 MainActor.assumeIsolated { self.look(moving: true) }

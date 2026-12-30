@@ -25,7 +25,8 @@ An iPhone simulator can't do them all. Its Tab moves only between text fields un
    - An assistive press on a switch did nothing, nor on a checkbox, which is built the same way.
    - On macOS 26 an option that can't be chosen could be, from the keyboard. Now the menu passes it by.
    - A dialog with no description opened with focus on Close. It now starts on the content.
-6. **What this kit must do that no core case says has its own tests beside the cases:** a closed option, a select scrolled away or covered, an assistive press on a plain button and on a checkbox, Tab with text fields behind a dialog, and Tab with keyboard navigation off, as a Mac comes. They print no line, so the grid counts only core's cases, and CI fails when one of them never ran.
+   - Since 2026-12-29 (#821, #822): focus went back to a text field with all of its text selected, so the next key replaced what the person had typed. `OuroFocusReturn` now puts the caret or selection back where it was, or the caret at the end if the text changed length meanwhile. And Escape closed the dialog underneath another; whichever surface hears it, `OuroOpenSurface` now closes the one opened last in that window, on every platform.
+6. **What this kit must do that no core case says has its own tests beside the cases:** a closed option, a select scrolled away or covered, an assistive press on a plain button and on a checkbox, Tab with text fields behind a dialog, Tab with keyboard navigation off, as a Mac comes, typing on after a dialog closes, and Escape with one dialog over another. They print no line, so the grid counts only core's cases, and CI fails when one of them never ran.
 
 ## Prior art
 
@@ -44,5 +45,5 @@ Checked 2026-12-27.
 - The lines say what a Mac does, not an iPhone, except a sheet's drag ([2026-12-29](2026-12-29-sheet-behaviour-replay.md)). The gallery's UI tests still cover Escape, reading order and VoiceOver's return there.
 - A component that loses one of these behaviours turns `main` red, and the grid shows which case.
 - A new behaviour case in core fails here until `ReplayStage` has its page.
-- The confirm dialog and a dialog inside a dialog have no case, so nothing checks Tab in them.
+- The confirm dialog and a dialog inside a dialog have no case, so nothing checks Tab in them; `DialogTypingTests` checks Escape there.
 - CI runs the cases on macOS 26 only. On macOS 15.8 the three dialog cases that press Tab can't start: Tab there sticks on the page's first button, before any dialog is open ([run 52283342765](https://github.com/ourostack/ouro-ui-apple/actions/runs/52283342765)). In that run the other 12 passed, and Tab never reached a field behind the dialog.

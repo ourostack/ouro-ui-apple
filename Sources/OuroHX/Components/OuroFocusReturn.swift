@@ -26,6 +26,14 @@ import AppKit
     private weak var leaving: NSResponder?
     private weak var window: NSWindow?
     private var opener: NSResponder? { window.flatMap(focused.object(forKey:)) }
+    /// Where the person was in each text field being edited: its selection, and how long its text was.
+    private let places = NSMapTable<NSResponder, Place>.weakToStrongObjects()
+
+    @MainActor private final class Place {
+        let selected: [NSValue]
+        let length: Int
+        init(_ editor: NSTextView) { (selected, length) = (editor.selectedRanges, editor.string.utf16.count) }
+    }
     let edges = OuroFocusEdges()
     #endif
 
@@ -41,8 +49,12 @@ import AppKit
         window = opener.flatMap(Self.window(of:))
         #elseif os(macOS)
         focused.removeAllObjects()
+        places.removeAllObjects()
         window = nil
-        for window in NSApp?.windows ?? [] { focused.setObject(Self.focused(in: window), forKey: window) }
+        for window in NSApp?.windows ?? [] {
+            focused.setObject(Self.focused(in: window), forKey: window)
+            rememberPlace(in: window)
+        }
         #endif
     }
 
@@ -62,6 +74,12 @@ import AppKit
         let around = (now as? NSView).map { (opener as? NSView)?.isDescendant(of: $0) == true } ?? false
         guard now === leaving || now === window || now === window.contentView || around || (now as? OuroFocusEdges.Edge)?.edges === edges else { return }
         window.makeFirstResponder(opener)
+        // AppKit selects all of a text field's text as it gives it focus, and the next key would replace it (#821).
+        if let place = places.object(forKey: opener), let editor = Self.fieldEditor(in: window), editor.delegate === opener {
+            let length = editor.string.utf16.count
+            editor.selectedRanges = length == place.length ? place.selected : [NSValue(range: NSRange(location: length, length: 0))]
+        }
+        places.removeAllObjects()
         #endif
     }
 
@@ -78,6 +96,8 @@ import AppKit
                 if let first = edges.content, let window = first.window {
                     self.window = window
                     guard !edges.holdControl(besides: opener, belowHeader: pastHeader) else { return }
+                    // Keys pressed since the dialog was asked for still went to the field.
+                    if let opener, Self.focused(in: window) === opener { rememberPlace(in: window) }
                     window.makeFirstResponder(first)
                 }
                 try? await Task.sleep(for: .milliseconds(50))
@@ -87,8 +107,18 @@ import AppKit
 
     /// What has the keyboard's focus in `window`: for a text field being edited, the field and not the editor AppKit lends it.
     static func focused(in window: NSWindow) -> NSResponder? {
-        if let editor = window.firstResponder as? NSTextView, editor.isFieldEditor { return editor.delegate as? NSResponder }
+        if let editor = fieldEditor(in: window) { return editor.delegate as? NSResponder }
         return window.firstResponder
+    }
+
+    /// The editor AppKit lends the text field being edited in `window`.
+    private static func fieldEditor(in window: NSWindow) -> NSTextView? {
+        (window.firstResponder as? NSTextView).flatMap { $0.isFieldEditor ? $0 : nil }
+    }
+
+    private func rememberPlace(in window: NSWindow) {
+        guard let editor = Self.fieldEditor(in: window), let field = editor.delegate as? NSResponder else { return }
+        places.setObject(Place(editor), forKey: field)
     }
     #endif
 

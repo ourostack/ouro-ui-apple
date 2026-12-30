@@ -229,7 +229,9 @@
           "input": {
             "origin": "pointer",
             "drag": {
-              "target": { "slot": "content" },
+              "target": {
+                "slot": "content"
+              },
               "direction": "down",
               "distance": 0.8,
               "durationMs": 200,
@@ -237,8 +239,15 @@
             }
           },
           "then": {
-            "state": { "open": false },
-            "fires": [{ "event": "close", "reason": "drag" }],
+            "state": {
+              "open": false
+            },
+            "fires": [
+              {
+                "event": "close",
+                "reason": "drag"
+              }
+            ],
             "announce": []
           }
         }
@@ -248,26 +257,56 @@
       "id": "escape-closes-it",
       "start": {
         "case": "scrolling-cookbooks",
-        "opener": { "role": "button", "name": "Open cookbook" },
-        "state": { "open": false },
-        "focus": { "role": "button", "name": "Open cookbook" }
+        "opener": {
+          "role": "button",
+          "name": "Open cookbook"
+        },
+        "state": {
+          "open": false
+        },
+        "focus": {
+          "role": "button",
+          "name": "Open cookbook"
+        }
       },
       "steps": [
         {
-          "input": { "origin": "keyboard", "key": "Enter" },
+          "input": {
+            "origin": "keyboard",
+            "key": "Enter"
+          },
           "then": {
-            "state": { "open": true },
+            "state": {
+              "open": true
+            },
             "fires": [],
-            "focus": { "slot": "content" },
-            "announce": ["Choose a cookbook"]
+            "focus": {
+              "slot": "content"
+            },
+            "announce": [
+              "Choose a cookbook"
+            ]
           }
         },
         {
-          "input": { "origin": "keyboard", "key": "Escape" },
+          "input": {
+            "origin": "keyboard",
+            "key": "Escape"
+          },
           "then": {
-            "state": { "open": false },
-            "fires": [{ "event": "close", "reason": "escape" }],
-            "focus": { "role": "button", "name": "Open cookbook" },
+            "state": {
+              "open": false
+            },
+            "fires": [
+              {
+                "event": "close",
+                "reason": "escape"
+              }
+            ],
+            "focus": {
+              "role": "button",
+              "name": "Open cookbook"
+            },
             "announce": []
           }
         }
@@ -275,13 +314,25 @@
     },
     {
       "id": "assistive-technology-dismisses-it",
-      "start": { "case": "scrolling-cookbooks" },
+      "start": {
+        "case": "scrolling-cookbooks"
+      },
       "steps": [
         {
-          "input": { "origin": "assistive-technology", "dismiss": true },
+          "input": {
+            "origin": "assistive-technology",
+            "dismiss": true
+          },
           "then": {
-            "state": { "open": false },
-            "fires": [{ "event": "close", "reason": "escape" }],
+            "state": {
+              "open": false
+            },
+            "fires": [
+              {
+                "event": "close",
+                "reason": "escape"
+              }
+            ],
             "announce": []
           }
         }

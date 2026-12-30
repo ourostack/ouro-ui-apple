@@ -1,6 +1,6 @@
 # Ouro UI for Apple
 
-This repository is the Swift package for Ouro HX for Apple (`OuroHX`, `OuroHXTesting`) and Ouro AX for Apple (`OuroAX`, `OuroAXTesting`, the `ouro-ax-xray` X-ray and its probe, the `ouro-ax-skills` linter and its build-tool plugin). What is true on every platform lives in core, not here.
+This repository is the Swift package for Ouro HX for Apple (`OuroHX`, `OuroHXTesting`, `OuroApp`) and Ouro AX for Apple (`OuroAX`, `OuroAXTesting`, the `ouro-ax-xray` X-ray and its probe, the `ouro-ax-skills` linter and its build-tool plugin). What is true on every platform lives in core, not here.
 
 **"Ouro UI" means the whole family:** `ouro-ui-core`, `ouro-ui` (web), `ouro-ui-apple`, `ouro-ui-windows`, `ouro-ui-android` and `flow-review`, never one repository of it. When an Ouro UI requirement belongs in a different one of these repositories than the one you are in, route it there and ship it there (open the pull request or issue in that repository and link it); never mark it skipped, dropped or out of scope because it doesn't fit here.
 
@@ -63,7 +63,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
   (README, "The gallery"), and adds its page to the gallery: one file in `Examples/OuroHXGallery/Sources/Pages/`
   (a `GalleryComponentPage` subclass) and one in `UITests/Pages/` (a `GalleryPageClaims` subclass with its VoiceOver
   checks and any audit excuse). Both register themselves; don't add the page to a shared list.
-- Pull requests run none of the macOS tests in their ordinary PR run. For a same-repository `copilot/` branch targeting `main`, a person with write access marking it ready starts `ci.yml` automatically when tested inputs changed, unless that commit already has a branch dispatch or a run on `main` (`.github/workflows/copilot-branch-ci.yml`, `scripts/test-copilot-branch-ci.py`, #746); cloud agents needn't start it. Other branches still start CI before merging Swift code, its tests included (`gh workflow run ci.yml --ref <branch>`). Read the branch run's result, and only then turn auto-merge on: green Linux PR checks don't mean it builds. A failed or cancelled run is not automatically dispatched again; use the same command when another run is needed. #436 and #663 merged without a passing one, and nothing merged after them could be released until their fixes. That runs the package's checks and the suites your change touches; `main` adds the iPad, the hitch probe and the two-phone walk after the merge. To check one fix, name the part: `-f only=gallery-2-iPhone` (a shard), `-f only=duo`, `-f only='swift feel'`. For a change to how something lays out on an iPad, also start `-f only=gallery-iPad -f keep=true`. `-f only=everything` runs every part a run by hand can, except suites whose inputs passed in the last 24 hours. A newer run replaces an older one on the branch, unless the newer one has `-f keep=true`.
+- Pull requests run none of the macOS tests in their ordinary PR run. For a same-repository `copilot/` branch targeting `main`, a person with write access marking it ready starts `ci.yml` automatically when tested inputs changed, unless that commit already has a branch dispatch or a run on `main` (`.github/workflows/copilot-branch-ci.yml`, `scripts/test-copilot-branch-ci.py`, #746); cloud agents needn't start it. Other branches still start CI before merging Swift code, its tests included (`gh workflow run ci.yml --ref <branch>`). Read the branch run's result, and only then turn auto-merge on: green Linux PR checks don't mean it builds. A failed or cancelled run is not automatically dispatched again; use the same command when another run is needed. #436 and #663 merged without a passing one, and nothing merged after them could be released until their fixes. That runs the package's checks and the suites your change touches, and builds the gallery for the Mac when it touches the gallery; `main` adds the iPad, the hitch probe and the two-phone walk after the merge. To check one fix, name the part: `-f only=gallery-2-iPhone` (a shard), `-f only=duo`, `-f only='swift feel'`. For a change to how something lays out on an iPad, also start `-f only=gallery-iPad -f keep=true`. `-f only=everything` runs every part a run by hand can, except suites whose inputs passed in the last 24 hours. A newer run replaces an older one on the branch, unless the newer one has `-f keep=true`.
 - The gallery's Actions page draws core's generated `OuroActions.swift` (core's shopping fixture, vendored in `Examples/OuroHXGallery/Sources/Actions/` and pinned in `core-provenance.json`'s `tree`): re-vendor it, never edit it. `ActionPressTests` presses its button by pointer, keyboard and the accessibility tree and fails unless every press makes one identical call. The Mac gallery runs it in `.github/workflows/gallery-mac-presses.yml`, which turns on keyboard navigation (`AppleKeyboardUIMode`) for the Space press: do that only on a throwaway runner, never on a shared Mac.
 - Spacing follows web's metrics until core has spacing tokens. Decisions: `docs/decisions/2026-11-04-hx-components.md`.
 
@@ -118,6 +118,15 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - A component joins only when core's catalog has it and web renders it too.
 - A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
 
+## The host for shared code
+
+`Sources/OuroApp` runs an app whose behaviour is shared code. It's a preview. Guide: [docs/ouro-app/README.md](docs/ouro-app/README.md); decision: `docs/decisions/2026-12-29-ouro-app.md`.
+
+- What happens next is `OuroAppDecisions`, a port of core's `src/app-host-reference.mts`, with no clock, files or screen. A change to it starts in core; then vendor `app-host.cases.json` into `Tests/OuroAppTests/Resources` and its hash into `core-provenance.json`. Every case must pass: name one that can't in `ReferenceCaseTests.pending`, with why.
+- `OuroAppEngine` never waits for the main thread, because the main thread waits for it.
+- It knows no language or script engine, and touches the store only through `OuroAppStorage`, `OuroAppInbox` and `asks/`, where another copy of the app asks for the store.
+- `.github/workflows/app-host.yml` runs its tests on a Mac and an iPhone simulator, and the example app, on pull requests too.
+
 ## The idea board
 
 `Sources/OuroIdeas` is "Got an idea?" for every app. Decision: `docs/decisions/2026-12-28-ouro-ideas.md`.
@@ -165,14 +174,15 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
 - **A jank report is first a missing check.** Write the Feel check that would have caught it and see it fail; then the
   app's fix makes it pass. If no check covers the report, add one here, named for the invariant it holds rather than
   the bug, under the principle it serves (the guide's "Add a check": a `FeelCheck`, a judge in `OuroFeelCore` with a
-  unit test, a fixture page, and `checks.json` rewritten). Never add a case to `FeelGenre`: that breaks apps' code.
+  unit test, a fixture page, and `checks.json` rewritten). A check every app needs joins `feel.look()`, or sets `everyApp`,
+  which Ouro UI's daily sweep reads: the check is done when the apps run it. Never add a case to `FeelGenre`: that breaks apps' code.
 - **Before a taste review, run the checks.** A reviewer never re-tests by hand a genre Feel covers; what is left for a
   person is [docs/ouro-feel/taste-rubric.md](docs/ouro-feel/taste-rubric.md).
 - **Principles and their checks** (the guide's tables, and `docs/ouro-feel/checks.json`, which ui.ouroboros.bot reads):
   - *your intent is the unit:* the way back (`feel.wayBack`), overlay dismissal (`feel.overlays`), tap landing
     (`feel.tapLanding`, `feel.osBaseline`), one action finishes the intent (`feel.finishesIntent`), a jump lands on
     its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`), nothing opens unasked
-    (`feel.nothingOpensUnasked`, straight after each launch), a page stays until you close it (`feel.staysOpen`), a tapped notification opens what it is
+    (`feel.nothingOpensUnasked`, straight after each launch, and `feel.look()` while it looks), a page stays until you close it (`feel.staysOpen`), a tapped notification opens what it is
     about (`feel.notificationOpens`, on iOS 27), a sheet shows a way out
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with

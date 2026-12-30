@@ -1,6 +1,6 @@
 #if os(macOS)
 import AppKit
-@testable import OuroHX
+@_spi(OuroReplay) @testable import OuroHX
 import SwiftUI
 
 /// Runs core's `behaviour` cases on this kit's own components in a ``ReplayWindow``: sends each step's real input, then reads

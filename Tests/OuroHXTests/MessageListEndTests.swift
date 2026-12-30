@@ -48,8 +48,8 @@ import Testing
 
     /// A wheel, as a person scrolls: a list may take back what is only set.
     private func scrollUp(_ scroll: NSScrollView, _ points: Int32, in window: NSWindow) async throws {
-        for _ in 0..<points / 75 {
-            let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 75, wheel2: 0, wheel3: 0))
+        for _ in 0..<abs(points) / 75 {
+            let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points < 0 ? -75 : 75, wheel2: 0, wheel3: 0))
             scroll.scrollWheel(with: try #require(NSEvent(cgEvent: turn)))
             try await settle(window, 0.02)
         }
@@ -315,6 +315,8 @@ import Testing
     @MainActor @Observable final class History {
         var rows = (100..<160).map { Row($0) }
         var hit: Int?
+        /// How many rows go in each container of the app's, if it uses any.
+        var group: Int?
         @ObservationIgnored var views: [Int: NSView] = [:]
     }
 
@@ -335,18 +337,29 @@ import Testing
         var body: some View {
             ScrollViewReader { page in
                 OuroMessageList("Chat") {
-                    ForEach(history.rows) { row in
-                        Group {
-                            if let card = row.card { Color.blue.frame(height: card) } else {
-                                OuroMessage(role: row.id % 2 == 0 ? .user : .assistant) { Text("\(row.id): " + String(repeating: "a few more words ", count: row.id % 7 * 6 + 1)) }
+                    if let group = history.group {
+                        ForEach(Set(history.rows.map { $0.id / group }).sorted(), id: \.self) { day in
+                            VStack(spacing: 0) {
+                                Text("Day \(day)")
+                                ForEach(history.rows.filter { $0.id / group == day }) { drawn($0) }
                             }
                         }
-                        .background { Mark(id: row.id, history: history) }
+                    } else {
+                        ForEach(history.rows) { drawn($0) }
                     }
                 }
                 .onChange(of: history.hit) { if let hit = history.hit { page.scrollTo(hit, anchor: .top) } }
             }
             .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: bar) }
+        }
+
+        private func drawn(_ row: Row) -> some View {
+            Group {
+                if let card = row.card { Color.blue.frame(height: card) } else {
+                    OuroMessage(role: row.id % 2 == 0 ? .user : .assistant) { Text("\(row.id): " + String(repeating: "a few more words ", count: row.id % 7 * 6 + 1)) }
+                }
+            }
+            .background { Mark(id: row.id, history: history) }
         }
     }
 
@@ -432,17 +445,70 @@ import Testing
         #expect(abs(top) < 1, "message 20 is \(top) points from the top")
     }
 
-    /// The row at the top of the view goes: the next one that stays takes its place.
+    /// Messages in a container for each day, or all in one: older ones come into the day being read, then as a day of their own.
+    @Test(arguments: [80, 1000]) func messagesInTheAppsOwnContainersStay(group: Int) async throws {
+        let history = History()
+        history.group = group
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        #expect(left(scroll) > 1000)
+        let read = try reading(history, 0, window)
+        for older in [80..<100, 0..<80] {
+            let most = try await strays(read, history, 0, window) { history.rows = older.map { Row($0) } + history.rows }
+            #expect(most < 1, "\(older) loaded: row \(read) was drawn \(most) points away")
+        }
+    }
+
+    /// The tall row someone is far into goes, or comes back under a new id: what they could see under it stays.
+    @Test(arguments: [false, true], [false, true]) func theRowUnderATallOneThatGoesStays(older: Bool, renamed: Bool) async throws {
+        let history = History()
+        history.rows.insert(Row(1000, card: 2000), at: 40)
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        let next = history.rows[41].id
+        for _ in 0..<40 {
+            guard let under = drawn(next, history, 0, window), abs(under - 200) > 75 else { break }
+            try await scrollUp(scroll, under < 200 ? 75 : -75, in: window)
+        }
+        try await settle(window, 0.5)
+        #expect(try reading(history, 0, window) == 1000)
+        let under = try #require(drawn(next, history, 0, window))
+        #expect((50..<400).contains(under), "it is \(under) points down")
+        let most = try await strays(next, history, 0, window) {
+            if renamed { history.rows[40] = Row(1001, card: 2000) } else { history.rows.remove(at: 40) }
+            if older { history.rows = (0..<100).map { Row($0) } + history.rows }
+        }
+        #expect(most < 1, "row \(next) was drawn \(most) points away")
+    }
+
     @Test func whichRowTheListFollows() {
-        func rows(_ rows: (String, CGFloat)...) -> [OuroReadersPlace.Row] { rows.map { .init(id: $0.0, top: $0.1) } }
+        func rows(_ rows: (String, CGFloat)...) -> [OuroReadersPlace.Row] { rows.map { .init(id: $0.0, top: $0.1, bottom: $0.1 + 100) } }
         let old = rows(("a", 0), ("b", 100), ("c", 200))
-        func move(_ new: [OuroReadersPlace.Row], _ line: CGFloat = 150) -> CGFloat { OuroReadersPlace.move(from: old, to: new, line: line) }
+        func move(_ new: [OuroReadersPlace.Row], _ line: CGFloat = 150) -> CGFloat { OuroReadersPlace.move(from: old, to: new, line: line, pixel: 0.5) }
         #expect(move(rows(("z", 0), ("a", 50), ("b", 150), ("c", 250))) == 50)
         #expect(move(rows(("a", 0), ("b", 100), ("c", 900))) == 0)
-        #expect(move(rows(("a", 0), ("c", 100))) == 0)
-        #expect(move(rows(("z", 0), ("a", 50), ("c", 150))) == 50)
+        #expect(move(rows(("a", 0), ("c", 100))) == -100)
+        #expect(move(rows(("z", 0), ("a", 50), ("c", 150))) == -50)
         #expect(move(rows(("z", 0), ("a", 50), ("b", 150)), -30) == 50)
+        #expect(move(rows(("z", 0), ("a", 50)), 250) == 50)
         #expect(move([]) == 0)
+    }
+
+    /// On a 3x screen heights are thirds of a point, and their sum can come out a hair past the pixel the list rests on.
+    @Test func aRowAtTheTopIsTheOneFollowedAtThreeTimes() {
+        var over = 0
+        for count in 2...300 {
+            var top: CGFloat = 0
+            let old = (0..<count).map { id in
+                defer { top += CGFloat(40 + id * 37 % 101) / 3 }
+                return OuroReadersPlace.Row(id: id, top: top, bottom: top + CGFloat(40 + id * 37 % 101) / 3)
+            }
+            let line = (old[count - 1].top * 3).rounded() / 3
+            if old[count - 1].top > line { over += 1 }
+            var new = old
+            new[count - 2].bottom += 200
+            new[count - 1].top += 200
+            #expect(OuroReadersPlace.move(from: old, to: new, line: line, pixel: 1 / 3) == new[count - 1].top - old[count - 1].top)
+        }
+        #expect(over > 0, "no sum came out past its pixel, so this shows nothing")
     }
 }
 #endif

@@ -88,7 +88,7 @@ def decide(newest, main, green, now, tags=(), failures=lambda sha: 0):
     if tag:
         why = f"the tag {tag} has no release. Publish it, or delete the tag"
     elif not ready or not shipped(newest, ready):
-        why = "no commit with it has passed CI on main. A failure is a bug to fix. If somebody cancelled a run, start it again with `gh run rerun <run id>`"
+        why = "no commit with it has passed CI on main. A failure is a bug to fix. If somebody cancelled a run that hadn't failed, start it again with `gh run rerun <run id>`"
     elif failures(ready) >= TRIES:
         why = f"the claims failed {TRIES} times on {ready}, the newest commit that passed CI. Fix the claim on main. If the Mac or the network failed, `gh workflow run release.yml` tries that commit again"
     else:

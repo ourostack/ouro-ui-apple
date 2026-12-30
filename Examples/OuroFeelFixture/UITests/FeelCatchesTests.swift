@@ -69,6 +69,15 @@ final class FeelCatchesTests: XCTestCase {
         #endif
     }
 
+    /// XCTest can end a test early for an app that crashed, and still pass it when the crash was expected. A test that sets how
+    /// many builds it judges fails when one was never judged.
+    private var buildsToJudge = 0
+
+    override func tearDown() {
+        XCTAssertEqual(buildsToJudge, 0, "this many builds were never judged")
+        super.tearDown()
+    }
+
     private func launch(_ page: String, bug: Bool, _ extra: [String] = []) -> (XCUIApplication, OuroFeel) {
         let app = XCUIApplication()
         app.launchArguments = ["-page", page, "-bug", bug ? "1" : "0"] + extra
@@ -86,6 +95,7 @@ final class FeelCatchesTests: XCTestCase {
             let (raw, film) = check(app, feel)
             let result = feel.record(raw, name: "\(page)-\(bug ? "bug" : "fixed")", film: film)
             XCTAssertEqual(result.passed, !bug, "\(page) with bug=\(bug):\n\(result.text)", file: file, line: line)
+            if buildsToJudge > 0 { buildsToJudge -= 1 }
             app.terminate()
         }
     }
@@ -1005,6 +1015,29 @@ final class FeelCatchesTests: XCTestCase {
         both("typing", builds: [false]) { _, feel in (feel.typingSurvives(in: "typing.field"), nil) }
     }
 
+    /// A field that takes no more typing after a change is the app's doing while it's still empty too, but not when iOS had
+    /// the keys, when nobody could tell, or when the field never took any (#802).
+    func testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing() {
+        typingLoses("keys", "an empty field left a caret that takes no typing", appHasKeys: { true })
+        // iOS has the keys at the change that loses the caret, and the app has them once the caret is back.
+        var asked = 0
+        both("typing", ["-loses", "caretAndKeys"], builds: [true]) { _, feel in
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: { asked += 1; return asked > 1 })
+            XCTAssertTrue(result.detections.contains { $0.what.contains("an empty field left a caret that takes no typing") }, result.text)
+            return (result, nil)
+        }
+        let unchecked: [(String, String, () -> Bool?)] = [
+            ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }), ("everything", "never showed what was typed", { true }),
+        ]
+        for (loses, said, appHasKeys) in unchecked {
+            both("typing", ["-loses", loses], builds: [true]) { _, feel in
+                let result = feel.typingSurvives(in: "typing.field", appHasKeys: appHasKeys)
+                XCTAssertTrue(result.detections.isEmpty && result.text.contains(said), "\(loses):\n\(result.text)")
+                return (result, nil)
+            }
+        }
+    }
+
     /// The same check on an app that quits. XCTest fails a test whose app crashed, beside what the check says, and its report
     /// can come half a minute later (#761). So this crash has a test of its own, which waits for the report: a crash in
     /// another build still fails the test above.
@@ -1089,6 +1122,10 @@ final class FeelCatchesTests: XCTestCase {
             let result = feel.noticeGivesWay("notice.banner", within: "notice.page", after: 3)
             if isBugBuild(app) {
                 XCTAssertTrue(result.detections.contains { $0.what.contains("still covers") }, result.text)
+            } else {
+                let undone = feel.noticeGivesWay("notice.banner", within: "notice.page",
+                                                 then: .sheetDismissed("a sheet", sheet: "no such sheet") { _ in })
+                XCTAssertTrue(!undone.passed && undone.detections.isEmpty, "a step that didn't happen says nothing about the notice: \(undone.text)")
             }
             return (result, nil)
         }
@@ -1377,30 +1414,71 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
-    /// A tapped notification that loses its message or stops the app, and one that opens it. iOS 27 stops the app by itself
-    /// for a delegate method that is `async`; before it that form opens as it should.
-    func testATappedNotificationOpensWhatItIsAbout() {
-        func tapped(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
-            let result = feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"])
-            // Caught for what it is, not because it could not be checked.
-            if isBugBuild(app) { XCTAssertFalse(result.detections.isEmpty, result.text) }
-            return (result, nil)
-        }
-        var kinds = ["lost", "crash"]
-        if #available(iOS 27, *) { kinds.append("async") }
-        // XCTest fails a test whose app crashed, which is what these builds do, and can say so long after the crash. A build
-        // that should pass and crashes still fails: the check sees the app close.
+    private nonisolated static func saysItClosed(_ finding: FeelFinding) -> Bool {
+        finding.what.contains("it closed again") || finding.what.contains("made the app close")
+    }
+
+    /// XCTest fails a test whose app crashed, beside what the check says. A build that should pass and crashes still fails:
+    /// the check sees the app close.
+    private func expectTheAppToStop() {
         let crashes = XCTExpectedFailure.Options()
         crashes.isStrict = false
         crashes.issueMatcher = { $0.compactDescription.contains("bot.ouro.feel.fixture crashed") }
-        XCTExpectFailure("the bug builds stop on the tap", options: crashes)
-        for kind in kinds { both("tapped", ["-kind", kind], builds: [true], tapped) }
-        both("tapped", builds: [false], tapped)
+        XCTExpectFailure("the bug builds stop", options: crashes)
+    }
+
+    private func tapped(_ kind: String? = nil, leave: ((XCUIApplication) -> Void)? = nil, bug: Bool, _ judge: (FeelResult) -> Void = { _ in }) {
+        both("tapped", kind.map { ["-kind", $0] } ?? [], builds: [bug]) { app, feel in
+            let result = feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"],
+                                                landing: app.staticTexts["tapped.message"]) { leave?(app) }
+            judge(result)
+            return (result, nil)
+        }
+    }
+
+    /// A tapped notification that loses its message or stops the app, and one that opens it.
+    func testATappedNotificationOpensWhatItIsAbout() {
+        buildsToJudge = 4
+        expectTheAppToStop()
+        tapped("lost", bug: true) { XCTAssertEqual($0.detections.filter { $0.what.contains("never showed") }.count, 2, $0.text) }
+        tapped("crash", bug: true) { XCTAssertEqual($0.detections.filter(Self.saysItClosed).count, 2, $0.text) }
+        tapped(bug: false)
         // An app that opens where you left it is on the message again after the first tap.
-        both("tapped", ["-kind", "remembers"], builds: [false]) { app, feel in
-            (feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"]) {
-                app.navigationBars.buttons.firstMatch.tap()
-            }, nil)
+        tapped("remembers", leave: { $0.navigationBars.buttons.firstMatch.tap() }, bug: false)
+    }
+
+    /// iOS 27 stops the app by itself for a delegate method that is `async`; before it that form opens as it should. The app
+    /// really crashes, which XCTest reports beside what the check says, so it has a test of its own.
+    func testATappedNotificationThatIOSClosesTheAppForIsCaught() throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("iOS closes the app from iOS 27") }
+        buildsToJudge = 1
+        expectTheAppToStop()
+        tapped("async", bug: true) { XCTAssertFalse($0.detections.isEmpty, $0.text) }
+    }
+
+    /// An app that closes while the check still looks, that closes for one of the two taps, or that is gone before its tap is
+    /// told as that, and never fails the test another way.
+    func testAnAppThatClosesAroundATapIsToldAsThat() {
+        buildsToJudge = 4
+        expectTheAppToStop()
+        for (kind, closed, unchecked) in [("late", 2, 0), ("brief", 2, 0), ("woken", 1, 0), ("quits", 0, 1)] {
+            tapped(kind, bug: true) { result in
+                XCTAssertEqual(result.detections.filter(Self.saysItClosed).count, closed, "\(kind): \(result.text)")
+                XCTAssertEqual(result.detections.count, closed, "\(kind): \(result.text)")
+                XCTAssertEqual(result.findings.filter(\.unchecked).count, unchecked, "\(kind): \(result.text)")
+                // Both were in front for a while, however long the tap took to come back.
+                if closed == 2 { XCTAssertTrue(result.detections.allSatisfy { $0.what.contains("it closed again") }, "\(kind): \(result.text)") }
+                if closed < 2 { XCTAssertTrue(result.findings.contains { $0.what.contains("in the background") }, "\(kind): \(result.text)") }
+            }
+        }
+    }
+
+    /// A message that is there twice can't be read, which is never told as one that didn't show.
+    func testAMessageThatCannotBeReadIsNotCalledMissing() {
+        buildsToJudge = 1
+        tapped("twice", bug: true) { result in
+            XCTAssertTrue(result.detections.isEmpty, result.text)
+            XCTAssertEqual(result.findings.filter { $0.unchecked && $0.what.localizedCaseInsensitiveContains("multiple") }.count, 2, result.text)
         }
     }
 

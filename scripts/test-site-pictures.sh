@@ -69,6 +69,23 @@ mkdir -p astro/public astro/src/pages
 echo '<img src="/img/app/wheel.webp">' > astro/src/pages/index.astro
 sh "$script" fetch app-pictures astro/public > /dev/null || no "a page in src wasn't read"
 [ "$(ls astro/public/img/app)" = wheel.webp ] || no "the site with its pages in src got: $(ls astro/public/img/app)"
+# Vite keeps index.html beside the public folder, and a page several sites share is in neither.
+mkdir -p shared
+echo '<img src="/img/app/wheel-night.webp">' > shared/header.astro
+echo '<a style="background: url(&quot;/img/app/wheel.webp&quot;)">' > astro/index.html
+rm astro/src/pages/index.astro
+OURO_SITE_SHARED=shared sh "$script" fetch app-pictures astro/public > /dev/null || no "index.html or a shared page wasn't read"
+[ "$(echo $(ls astro/public/img/app))" = "wheel-night.webp wheel.webp" ] || no "with index.html and a shared page, the site got: $(ls astro/public/img/app)"
+! OURO_SITE_SHARED=nowhere sh "$script" fetch app-pictures astro/public 2> /dev/null || no "a shared folder that isn't there passed"
+# A name put together from a folder can't be read, so it's an error and not a hole.
+echo 'const from = "/img/app"; const wheel = `${from}/wheel.webp`' > astro/src/pages/wheel.js
+! sh "$script" fetch app-pictures astro/public 2> /dev/null || no "a name put together from a folder passed"
+# The src folder beside a site that isn't called public is somebody else's.
+mkdir -p plain src
+echo '<img src="/img/app/wheel.webp"><img src="/img/app-icon.webp">' > plain/index.html
+echo '/img/app/old.webp' > src/notes.md
+sh "$script" fetch app-pictures plain > /dev/null || no "the repository's own src folder was read as the site's"
+rm -r src
 
 echo '<img src="/img/app/pals.webp">' >> com/index.html
 if sh "$script" fetch app-pictures com > /dev/null 2> ../why; then no "a page went out with a picture missing"; fi

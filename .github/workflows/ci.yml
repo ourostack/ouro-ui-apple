@@ -525,6 +525,17 @@ jobs:
           retention-days: 2
           compression-level: 1
           if-no-files-found: error
+      # A pull request never waits for a Mac, so an author reads this on the branch before merging (#718). On main, gallery-mac-presses.yml
+      # builds it and presses its buttons.
+      - name: The gallery builds for the Mac too
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          mkdir -p .build
+          status=0
+          xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
+            -destination 'platform=macOS' -derivedDataPath .build/gallery-mac CODE_SIGN_IDENTITY=- > .build/gallery-mac.log 2>&1 || status=$?
+          grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" .build/gallery-mac.log | sort -u | head -40
+          exit "$status"
 
   gallery-motion:
     name: Gallery Release build, and its hitch probe (main, probe report only)

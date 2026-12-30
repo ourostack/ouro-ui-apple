@@ -44,3 +44,4 @@ Checked 2026-12-29.
 - `.focusable(false)` around a kit control doesn't take its stop away, and `.focusEffectDisabled()` doesn't hide its ring. `.disabled(true)` takes the stop away.
 - A new pressable component draws its button with the kit's own `.styled(_:)`, puts `ouroKeyStop` right after it and joins the page in `Tests/OuroHXTests/ReplayKeyboardTests.swift`, whose Tab walk runs with the setting on and off.
 - A gallery UI test reads the focus from `-focusReadout 1`, which asks the app what has the keyboard, as VoiceOver does. XCUITest's `hasKeyboardFocus` reads each element's own flag, and SwiftUI leaves that off for some buttons in front of a stop while the app names them as focused ([run 52657476193](https://github.com/ourostack/ouro-ui-apple/actions/runs/52657476193)).
+- Links inside `OuroMarkdown` have no kit stop. Whether Tab reaches them with the setting off is untested ([#877](https://github.com/ourostack/ouro-ui-apple/issues/877)).

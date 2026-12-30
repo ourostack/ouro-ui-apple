@@ -1153,7 +1153,10 @@ final class FeelCatchesTests: XCTestCase {
             let results = feel.look(on: "panel")
             for result in results { XCTAssertFalse(result.text.contains("of the page behind the panel"), result.text) }
             if !isBugBuild(app) {
-                for result in feel.look(on: "no such panel") { XCTAssertFalse(result.passed, result.text) }
+                // What opened by itself is judged over the whole screen, so a missing panel leaves it passing.
+                for result in feel.look(on: "no such panel") where result.check != FeelCheck.nothingOpensUnasked.name {
+                    XCTAssertFalse(result.passed, result.text)
+                }
             }
             return (results[0], nil)
         }

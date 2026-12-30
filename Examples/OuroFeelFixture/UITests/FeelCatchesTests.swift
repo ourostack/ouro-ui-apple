@@ -1318,20 +1318,38 @@ final class FeelCatchesTests: XCTestCase {
     /// One look at a screen also catches what opens over it meanwhile, on a page and over a sheet the test opened itself.
     func testOneLookCatchesWhatOpensMeanwhile() {
         for (kind, asked) in [("sheet", false), ("alert", false), ("uikit", true)] {
-            let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
-            XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
-            if asked { app.buttons["unasked.ask"].tap() }
-            func looked() -> FeelResult? { feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name } }
-            // A quiet look passes, with the asked-for sheet still opening, and says when in the next one to open something.
-            let start = Date(), quiet = looked(), took = Date().timeIntervalSince(start)
-            XCTAssertEqual(quiet?.passed, true, "\(kind): \(quiet?.text ?? "look() didn't check it")")
-            DispatchQueue.global().asyncAfter(deadline: .now() + took - (quiet?.measures["seconds"] ?? 0) / 2) {
-                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+            // It opens partway through the next look's watch, timed by the last. A slow Mac can miss, and that try says nothing.
+            let judged = (0..<3).contains { _ in
+                let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
+                defer { app.terminate() }
+                XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
+                func looked() -> FeelResult? { feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name } }
+                func quietly() -> TimeInterval {
+                    let start = Date(), quiet = looked(), took = Date().timeIntervalSince(start)
+                    XCTAssertEqual(quiet?.passed, true, "\(kind): \(quiet?.text ?? "look() didn't check it")")
+                    return took - (quiet?.measures["seconds"] ?? 0) * 0.6
+                }
+                if asked {
+                    // Quiet with the asked-for sheet still opening, which takes longer than a look at one that's open.
+                    app.buttons["unasked.ask"].tap()
+                    _ = quietly()
+                }
+                let wait = quietly(), opens = Date(timeIntervalSinceNow: wait)
+                DispatchQueue.global().asyncAfter(deadline: .now() + wait) {
+                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+                }
+                let caught = looked(), end = Date()
+                guard let caught, let seconds = caught.measures["seconds"] else {
+                    XCTFail("\(kind): look() didn't check it")
+                    return true
+                }
+                // Up by the last read, with a second to finish opening.
+                guard opens > end - seconds, opens < end - 1 else { return false }
+                feel.record(caught, name: "unasked-look-\(kind)")
+                XCTAssertEqual(caught.detections.count, 1, "\(kind): \(caught.text)")
+                return true
             }
-            let caught = looked()
-            if let caught { feel.record(caught, name: "unasked-look-\(kind)") }
-            XCTAssertEqual(caught?.detections.count, 1, "\(kind): \(caught?.text ?? "look() didn't check it")")
-            app.terminate()
+            XCTAssertTrue(judged, "\(kind): nothing opened during a look in 3 tries")
         }
     }
 

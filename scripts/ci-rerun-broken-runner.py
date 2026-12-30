@@ -38,7 +38,7 @@ def decide(failed):
     if not failed:
         return False, "no failed jobs"
     broken = [name for name, log in failed if MARK.search(log)]
-    other = [name for name, log in failed if not MARK.search(log) and not STOPPED.search(log) and name not in SUMMARIES]
+    other = [name for name, log in failed if not MARK.search(log) and not STOPPED.search(log) and name not in SUMMARIES and not name.startswith(WATCH)]
     if not broken:
         return False, "no job failed on a broken or lost runner"
     if other:
@@ -114,6 +114,7 @@ def selftest():
     assert decide([(shard, hung), (feel, halted), (summary, "")])[0], "jobs a broken runner's failure stopped run again with it (#779)"
     assert not decide([(shard, "error: -[G testA] : failed"), (feel, halted)])[0], "jobs a real failure stopped are left"
     assert not decide([(summary, "")])[0], "a summary alone is left"
+    assert decide([(shard, hung), (WATCH, "")])[0], "the watching job tests nothing"
     assert not decide([])[0]
 
     # #357: the run-wide retry included a cancelled X-ray alongside the broken iPad runner.

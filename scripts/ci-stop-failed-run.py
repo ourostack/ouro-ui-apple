@@ -32,6 +32,7 @@ STOPPED = "Not run: this main run had already failed"  # ci-rerun-broken-runner.
 ENDED = "Ended this failed main run for the newer one waiting"  # ci-rerun-broken-runner.py reads it back.
 WATCH = "End this main run once it has failed (#779)"  # The watching jobs' names in ci.yml start with this.
 EVERY = 90  # seconds between two looks. The repository's workflows share one hourly allowance of GitHub's API.
+UNREAD = 20  # looks in a row that GitHub didn't answer, about half an hour, before the watch gives up and lets the run be.
 LONGEST = 340 * 60  # A GitHub-hosted job ends at 6 hours; a second watching job then carries on.
 # A job that ran out of time is listed as cancelled. The run can't pass after any of these.
 ENDED_BADLY = ("failure", "timed_out", "cancelled")
@@ -39,8 +40,8 @@ ENDED_BADLY = ("failure", "timed_out", "cancelled")
 
 def failed_jobs(jobs, started):
     """The jobs that ended badly since `started`, when this attempt began. GitHub copies a job a rerun leaves out into the
-    new attempt, so only its times tell an old failure."""
-    return sorted({job["name"] for job in jobs if job["conclusion"] in ENDED_BADLY and (job["completed_at"] or "") >= started})
+    new attempt, so only its times tell an old failure. The watching jobs test nothing, so theirs says nothing of the run."""
+    return sorted({job["name"] for job in jobs if not job["name"].startswith(WATCH) and job["conclusion"] in ENDED_BADLY and (job["completed_at"] or "") >= started})
 
 
 def title(jobs, failed):
@@ -121,27 +122,42 @@ def cancel():
 
 
 def watch(read=read_run, waits=newer_waits, stop=cancel, sleep=time.sleep, clock=time.monotonic):
-    until, seen_over = clock() + LONGEST, False
+    until, seen_over, asked, unread = clock() + LONGEST, False, False, 0
+
+    def ended(failed):
+        print(f"::notice::{ENDED}: nothing in it was testing any more. It failed in {'; '.join(failed)}.")
+        # Without a job that says main is red, a run whose only failure ran out of time would read as cancelled by hand.
+        if title(jobs, failed):
+            return 0
+        print(f"::error::{STOPPED} ({'; '.join(failed)}), so it can't be released. Main's next run tests this.")
+        return 1
+
     while clock() < until:
         try:
             started, jobs = read()
             state, failed = look(started, jobs)
+            unread = 0
             if state == "end" and waits():
-                stop()
-                print(f"::notice::{ENDED}: nothing in it was testing any more. It failed in {'; '.join(failed)}.")
-                # Without a job that says main is red, a run whose only failure ran out of time would read as cancelled by hand.
-                if not title(jobs, failed):
-                    print(f"::error::{STOPPED} ({'; '.join(failed)}), so it can't be released. Main's next run tests this.")
-                    return 1
-                return 0
+                started, jobs = read()  # A queued job may have got its Mac meanwhile.
+                state, failed = look(started, jobs)
+                if state == "end":
+                    asked = True  # GitHub may do it and its answer get lost.
+                    stop()
+                    return ended(failed)
+            if state == "over" and asked:
+                return ended(failed)
             # A job that waits for another is listed only once that one ends, so a passing run is over at the second look.
             if state == "over" and (failed or seen_over):
                 print("Every other job has ended, so the run ends by itself.")
                 return 0
             seen_over = state == "over"
         except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+            unread += 1
+            if unread == UNREAD:
+                print(f"::warning::GitHub couldn't be asked {UNREAD} times in a row ({error}), so nothing ends this run early.")
+                return 0
             print(f"GitHub couldn't be asked ({error}); looking again in {EVERY} s.", flush=True)
-        sleep(EVERY)
+        sleep(20 if seen_over else EVERY)
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a") as out:
             out.write("again=true\n")
@@ -217,7 +233,9 @@ def selftest():
     red, waiting, testing = job(shard, "failure"), job("queued for a Mac", None, ran=False), job("testing", None, status="in_progress")
     passed, me = job("passed", "success"), job(WATCH, None, status="in_progress")
 
-    def watched(*looks, waits=lambda: True):
+    assert failed_jobs([job(WATCH, "failure"), job("a", "success")], began) == [], "a broken watching job stops nothing"
+
+    def watched(*looks, waits=lambda: True, stop=lambda: None):
         """Runs the watch over these job lists in turn: (exit code, what it said, cancels, looks taken)."""
         left, cancels, slept, said = list(looks), [], [], io.StringIO()
 
@@ -228,17 +246,26 @@ def selftest():
             return began, [me, *now]
 
         with contextlib.redirect_stdout(said):
-            code = watch(read, waits, lambda: cancels.append(1), slept.append, lambda: sum(slept))
+            code = watch(read, waits, lambda: cancels.append(1) or stop(), slept.append, lambda: sum(slept))
         return code, said.getvalue(), len(cancels), len(looks) - len(left)
 
-    code, said, cancels, looks = watched([passed, waiting], [red, testing, waiting], [red, waiting])
-    assert (code, cancels, looks) == (0, 1, 3) and ENDED in said and "::error" not in said, "it lets the test finish, then ends the run"
+    code, said, cancels, looks = watched([passed, waiting], [red, testing, waiting], [red, waiting], [red, waiting])
+    assert (code, cancels, looks) == (0, 1, 4) and ENDED in said and "::error" not in said, "it lets the test finish, then ends the run"
     answers = iter([False, True])
-    assert watched([red, waiting], [red, waiting], waits=lambda: next(answers))[2:] == (1, 2), "nobody is held up until a newer run waits"
+    assert watched([red, waiting], [red, waiting], [red, waiting], waits=lambda: next(answers))[2:] == (1, 3), "nobody is held up until a newer run waits"
     assert watched([red, waiting], [red], waits=lambda: False)[2:] == (0, 2), "a run that ends by itself keeps its own end"
     assert watched([passed], [passed, waiting], [passed], [passed])[2:] == (0, 4), "a job listed late isn't missed"
-    assert watched(subprocess.TimeoutExpired("gh", 50), [red, waiting])[2:] == (1, 2), "GitHub unreadable: it looks again"
-    code, said, cancels, _ = watched([job(shard, "cancelled"), waiting])
+    late = subprocess.TimeoutExpired("gh", 50)
+    assert watched(late, [red, waiting], [red, waiting])[2:] == (1, 3), "GitHub unreadable: it looks again"
+    assert watched(*[late] * (UNREAD + 1))[2:] == (0, UNREAD), "GitHub down: the run isn't held for hours"
+    assert watched([red, waiting], [red, testing], [red], [red])[2:] == (0, 3), "a job that got its Mac just then finishes"
+
+    def lost():
+        raise late
+
+    code, said, cancels, _ = watched([red, waiting], [red, waiting], [red, job("queued for a Mac", "cancelled", ran=False)], stop=lost)
+    assert (code, cancels) == (0, 1) and ENDED in said, "the cancel went through and only its answer was lost"
+    code, said, cancels, _ = watched(*[[job(shard, "cancelled"), waiting]] * 2)
     assert (code, cancels) == (1, 1) and f"::error::{STOPPED}" in said, "red-main must see that a job ran out of time"
     with tempfile.NamedTemporaryFile("r") as output:
         kept, os.environ["GITHUB_OUTPUT"] = os.environ.get("GITHUB_OUTPUT"), output.name

@@ -176,8 +176,8 @@ import SwiftUI
             observed.append(observe())
         }
         let problems = BehaviourReplay.problems(replayed.steps, observed)
-        let menuDiffers = BehaviourReplay.differences(replayed.steps, observed).contains { $0.key == "expanded" }
-        return menuDiffers ? problems + [stage.menuStory] : problems
+        let isSelect = observed.contains { $0.state["expanded"] != nil }
+        return problems.isEmpty || !isSelect ? problems : problems + [stage.menuStory]
     }
 
     /// Opens a select with Space and chooses with Enter this long after its menu shows a highlighted option, as a quick typist

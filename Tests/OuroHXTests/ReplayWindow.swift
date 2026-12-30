@@ -16,14 +16,33 @@ import SwiftUI
     private static var openMenu: NSMenu?
     let window: NSWindow = ReplayWindow.shared
     var menu: NSMenu? { Self.openMenu }
-    /// Each menu that opened or closed and each key the window got since the page came, in order. A key an open menu takes never
-    /// reaches the window.
+    /// Each menu that opened or closed, what it highlighted and each key the window got since the page came, in
+    /// order. A key an open menu takes never reaches the window.
     private static var happened: [String] = []
     private static var began = ContinuousClock.now
     private static var menus: [ObjectIdentifier: Int] = [:]
 
     private static func note(_ words: String) {
         happened.append("\(Int(began.duration(to: .now) / .milliseconds(1))) ms \(words)")
+    }
+
+    private static var follower: Timer?
+
+    /// Notes what an open menu highlights each time it changes (#873). It leaves the event queue alone, since even a look there
+    /// could change how the menu gets its keys.
+    private static func follow(_ menu: NSMenu) {
+        nonisolated(unsafe) let menu = menu
+        nonisolated(unsafe) var last = ""
+        follower?.invalidate()
+        let timer = Timer(timeInterval: 0.01, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let now = menu.highlightedItem?.title ?? "nothing"
+                if now != last { note("\(number(menu)) highlights \(now)") }
+                last = now
+            }
+        }
+        follower = timer
+        RunLoop.main.add(timer, forMode: .eventTracking)
     }
 
     /// Which menu, by the order they first opened in.
@@ -37,7 +56,9 @@ import SwiftUI
     /// Whether a menu is really open, and how it came to be, for a failure to say.
     var menuStory: String {
         let shown = NSApp.windows.filter { $0 !== window && $0.isVisible && $0.level.rawValue >= NSWindow.Level.popUpMenu.rawValue }
-        return "The menu: \(shown.isEmpty ? "no menu window is" : "\(shown.count) menu window\(shown.count == 1 ? " is" : "s are")") on screen. In order: \(Self.happened.joined(separator: ", "))."
+        let key = NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false)
+        let unread = key.map { " Key \($0.keyCode) is waiting, unread." } ?? ""
+        return "The menu: \(shown.isEmpty ? "no menu window is" : "\(shown.count) menu window\(shown.count == 1 ? " is" : "s are")") on screen. In order: \(Self.happened.joined(separator: ", ")).\(unread)"
     }
 
     /// Whether this process has the Mac's keyboard navigation on, without which SwiftUI's buttons take no focus. CI's job turns
@@ -226,11 +247,13 @@ import SwiftUI
             MainActor.assumeIsolated {
                 ReplayWindow.note("\(ReplayWindow.number(menu)) opened")
                 ReplayWindow.openMenu = menu
+                if let menu { ReplayWindow.follow(menu) }
             }
         }
         _ = center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { note in
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
+                ReplayWindow.follower?.invalidate()
                 ReplayWindow.note("\(ReplayWindow.number(menu)) closed")
                 ReplayWindow.openMenu = nil
             }

@@ -99,8 +99,11 @@ final class FoldPostureTests: XCTestCase {
             check("tabletop", hinge: "partiallyOpen")
             app.terminate()
             try hinge.set(.open)
-            for _ in 0..<3 { try hinge.rotateRight() }
+            // Wide again, the other way up: one turn, where going back takes three, at eleven seconds each (#793).
+            try hinge.rotateRight()
         }
+        // Ten turns so far; two more hold the Duo as it was.
+        for _ in 0..<2 { try hinge.rotateRight() }
     }
 
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.

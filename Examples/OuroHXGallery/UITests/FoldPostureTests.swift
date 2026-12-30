@@ -24,14 +24,45 @@ import XCTest
 /// page) and bent (a tabletop). Device Hub shots of each posture are kept in the request directory's `shots/`.
 @MainActor
 final class FoldPostureTests: XCTestCase {
-    private var hinge: OuroDuoHinge!
+    private var hinge: Hinge!
 
     override func setUp() async throws {
         continueAfterFailure = true
         guard ProcessInfo.processInfo.environment["OURO_DUO_POSTURE_DIR"] != nil else {
             throw XCTSkip("Needs an iPhone Duo and ouro-devicehub serve; CI's Duo job runs it.")
         }
-        hinge = try OuroDuoHinge()
+        hinge = Hinge(duo: try OuroDuoHinge())
+    }
+
+    override func tearDown() async throws {
+        // After a failure nobody knows how the Duo is held, so the next test presses whatever it asks for.
+        if (testRun?.totalFailureCount ?? 0) > 0 { Hinge.held = nil }
+    }
+
+    /// The Duo's hinge, without the press that asks for the posture an earlier one left: each takes nine seconds, and one
+    /// test ends as the next begins (#793).
+    @MainActor private struct Hinge {
+        static var held: OuroDuoHinge.Posture?
+        let duo: OuroDuoHinge
+
+        func set(_ posture: OuroDuoHinge.Posture, file: StaticString = #filePath, line: UInt = #line) throws {
+            guard Self.held != posture else { return }
+            Self.held = nil
+            try duo.set(posture, file: file, line: line)
+            Self.held = posture
+        }
+
+        func set(_ posture: OuroDuoHinge.Posture, file: StaticString = #filePath, line: UInt = #line, whileMoving look: @escaping () -> Void) throws {
+            Self.held = nil
+            try duo.set(posture, file: file, line: line, whileMoving: look)
+            Self.held = posture
+        }
+
+        func rotateRight(file: StaticString = #filePath, line: UInt = #line) throws { try duo.rotateRight(file: file, line: line) }
+        func shot(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws { try duo.shot(name, file: file, line: line) }
+        func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
+            try duo.appHasKeys(bundleID, file: file, line: line)
+        }
     }
 
     private func launch(_ page: String, _ extra: [String] = []) -> XCUIApplication {

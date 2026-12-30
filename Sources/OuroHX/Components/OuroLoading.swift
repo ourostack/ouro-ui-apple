@@ -348,12 +348,14 @@ public struct OuroProgress: View {
             .frame(height: OuroLoadingMetrics.barHeight)
         }
         // A bar with no words above it is 8 points tall, too thin to find by touch with VoiceOver, so its element reaches
-        // past it to the 32 points of a labelled one. What is drawn, and where, stays the same.
+        // past it to the 32 points of a labelled one. The shape says so, because padding alone leaves the element at what is
+        // drawn. What is drawn, and where, stays the same.
         .padding(.vertical, reach)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
         .accessibilityValue(Text(text))
         .accessibilityAddTraits(.updatesFrequently)
+        .contentShape(.accessibility, Rectangle())
         .padding(.vertical, -reach)
         .task(id: fraction == nil && !reduceMotion) {
             guard fraction == nil, !reduceMotion else { return }

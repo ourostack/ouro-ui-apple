@@ -135,6 +135,24 @@ import Testing
         #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
+    /// The same on a Mac too busy to draw: each turn waits for the last, so frames come late. The list took the place SwiftUI put
+    /// back for a person's scroll, and left the newest message out of view by the room it lost and "Jump to latest" (#843).
+    @Test(arguments: [0, 0.25, 0.5], [0.1, 0.3, 0.6])
+    func theNewestMessageStaysAsTheRoomShrinksOnABusyMac(seconds: Double, held: Double) async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Card(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        withAnimation(seconds == 0 ? nil : .spring(duration: seconds)) { room.height -= 250 }
+        for _ in 0..<6 {
+            Thread.sleep(forTimeInterval: held)
+            try await settle(window, 0.02)
+        }
+        try await settle(window, 1.5)
+        let scroll = try #require(scroller(window.contentView!))
+        #expect(abs(left(scroll)) < 40, "held up \(held) s at a time, it rests \(left(scroll)) points from the end")
+    }
+
     struct Sending: View {
         let chat: Chat, room: Room
         var body: some View {

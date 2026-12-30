@@ -671,7 +671,9 @@ struct OuroScrollPlace: Equatable {
             }
             // A new visit starts at the top of the text, here and in the next layout.
             guard !hasGoneOn else {
-                places.scrolls[name] = OuroScrollPlace(mark: nil, toNext: 0, overall: 0, line: .init(text: name, read: 0), scrolled: .now)
+                var top = OuroScrollPlace(toNext: 0, overall: 0)
+                (top.line, top.scrolled) = (.init(text: name, read: 0), .now)
+                places.scrolls[name] = top
                 continue
             }
             guard scrolled == nil, let read = places.scrolls[name], reads(read, before: place) else { continue }

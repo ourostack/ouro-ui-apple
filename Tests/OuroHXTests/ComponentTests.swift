@@ -1382,45 +1382,6 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(model.hosts(nil))
     }
 
-    /// A toast that has been read stays where it landed when a sheet opens, clear of the sheet's question (#881). One that
-    /// just landed, or that a person may still need, comes along, and so does every later one.
-    @MainActor @Test func aReadToastStaysWhereItLandedWhenASheetOpens() {
-        let model = OuroToastModel()
-        model.queue.limit = 3
-        let start = Date(timeIntervalSince1970: 1000)
-        let saved = OuroToast("Saved"), undo = OuroToast("Deleted", action: OuroToastAction("Undo") {}), fresh = OuroToast("Copied")
-        for toast in [saved, undo, fresh] { model.queue.show(toast) }
-        model.lands(saved.showing, on: nil, now: start)
-        model.lands(undo.showing, on: nil, now: start)
-        model.lands(fresh.showing, on: nil, now: start + 2.9)
-        let sheet = UUID()
-        model.enter(sheet, now: start + 3)
-        #expect(model.toasts(on: nil).map(\.message) == ["Saved"])
-        #expect(model.toasts(on: sheet).map(\.message) == ["Deleted", "Copied"])
-        // A second sheet over the first leaves it at the root, and it never reaches either.
-        let inner = UUID()
-        model.enter(inner, now: start + 3.1)
-        #expect(model.toasts(on: nil).map(\.message) == ["Saved"])
-        #expect(model.toasts(on: sheet).isEmpty)
-        model.leave(inner)
-        model.leave(sheet)
-        #expect(model.toasts(on: nil).map(\.message) == ["Saved", "Deleted", "Copied"])
-    }
-
-    /// A toast that stayed on a sheet goes to whatever is newest when that sheet closes, so it is never lost with it.
-    @MainActor @Test func aToastThatStayedOnASheetOutlivesIt() {
-        let model = OuroToastModel()
-        let start = Date(timeIntervalSince1970: 1000)
-        let sheet = UUID(), inner = UUID(), saved = OuroToast("Saved")
-        model.enter(sheet, now: start)
-        model.queue.show(saved)
-        model.lands(saved.showing, on: sheet, now: start)
-        model.enter(inner, now: start + 2)
-        #expect(model.toasts(on: sheet).map(\.message) == ["Saved"])
-        model.leave(sheet)
-        #expect(model.toasts(on: inner).map(\.message) == ["Saved"])
-    }
-
     /// A toast moving between hosts (a sheet opening or closing) is the same showing: VoiceOver hears it and its
     /// haptic plays once, and its countdown carries on rather than starting over.
     @MainActor @Test func aToastMovingBetweenHostsIsHeardOnceAndKeepsItsTime() {

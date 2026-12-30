@@ -132,6 +132,9 @@ struct SheetsPage: View {
     @State private var notes = ""
     private static var withNotes: Bool { UserDefaults.standard.bool(forKey: "sheetNotes") }
     @State private var picked = "Weeknights"
+    // `-sheetAsks 1` sends a toast, then two seconds later opens a sheet that only asks a question, for #881's test.
+    // Nothing on the page opens it.
+    @State private var asks = false
     // `-foldSheet 1` opens a sheet of the app's own design at launch (`.ouroFoldSheet`), for FoldPostureTests on an
     // iPhone Duo. Nothing on the page opens it, so the page reads the same without the flag. Kept: with `-foldLayouts 1`
     // the gallery builds this page again as the Duo opens and shuts, and the sheet stays open. `-foldSheet chat` opens
@@ -179,6 +182,17 @@ struct SheetsPage: View {
             }
         }
         .task { if Self.opensLate { open = true } }
+        .task {
+            guard UserDefaults.standard.bool(forKey: "sheetAsks") else { return }
+            toast("Recipe moved", action: OuroToastAction("Undo") {})
+            try? await Task.sleep(for: .seconds(2))
+            asks = true
+        }
+        .ouroSheet(isPresented: $asks, title: "Delete this cookbook?", description: "Its recipes stay in your library.") {
+            EmptyView()
+        } footer: {
+            OuroButton("Delete", tone: .destructive, fullWidth: true) { asks = false }
+        }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
         .ouroFoldSheet(isPresented: $own) {
             if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents(saveDetents ?? [.medium]).task { await grow() } }

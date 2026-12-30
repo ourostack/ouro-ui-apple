@@ -548,6 +548,35 @@ final class ComponentClaimTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Filters remembered"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
     }
 
+    /// A toast that is up when a sheet opens, or sent on it, covers none of what the sheet asks or how to answer (#881).
+    func testAToastCoversNoneOfASheetsQuestion() {
+        for size in [nil, Self.largest] {
+            let app = launch("sheet", size: size, open: false, extra: ["-sheetAsks", "1"])
+            let name = size ?? "default"
+            let title = app.staticTexts["Delete this cookbook?"], toast = app.staticTexts["Recipe moved"]
+            XCTAssertTrue(title.waitForExistence(timeout: 30), "\(name): the sheet never opened")
+            XCTAssertTrue(toast.waitForExistence(timeout: 10), "\(name): the toast is not on the sheet")
+            let region = app.descendants(matching: .any).matching(identifier: OuroToastMetrics.regionIdentifier).firstMatch
+            let asked = [("title", title), ("description", app.staticTexts["Its recipes stay in your library."]),
+                         ("Close", app.buttons["Close"].firstMatch), ("Delete", app.buttons["Delete"].firstMatch)]
+            func covered() -> [String] {
+                asked.compactMap { what, element in
+                    // The region starts at the header's edge, a point of rounding aside.
+                    element.frame.intersection(region.frame.insetBy(dx: 0, dy: 1)).isEmpty ? nil : "\(what) at \(element.frame)"
+                }
+            }
+            _ = Self.waitUntil(10) { covered().isEmpty && toast.isHittable }
+            let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            shot.name = "toast-on-question-\(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            XCTAssertEqual(covered(), [], "\(name): the toast at \(region.frame) covers part of the question")
+            app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+            XCTAssertTrue(toast.waitForNonExistence(timeout: Self.closeBudget), "\(name): its Dismiss closes it")
+            app.terminate()
+        }
+    }
+
     /// Claim text.reflows: at the accessibility sizes an empty state's action spans the width, so its words have room.
     func testAnEmptyStatesActionSpansTheWidthAtAccessibilitySizes() {
         let app = launch("empty", size: Self.largest)

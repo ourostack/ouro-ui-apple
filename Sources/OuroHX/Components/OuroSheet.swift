@@ -407,6 +407,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @State private var header: CGFloat = 60
     @State private var bodyHeight: CGFloat = 200
     @State private var footerHeight: CGFloat = 0
+    /// The room the sheet's toasts take under the header, 0 when none shows.
+    @State private var toastRoom: CGFloat = 0
     /// The whole-sheet scroll's height and the insets on it, as the scroll view reports them.
     @State private var room = SheetRoom()
     /// How much of the sheet the keyboard really covers, measured with UIKit's keyboard layout guide.
@@ -432,7 +434,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
 
     /// Header, body and actions row, measured as laid out, and the home indicator's room under them: the sheet's height
     /// holds its safe area too, so without it the body was squeezed by the difference and a field in it was cut (#621).
-    private var fittedHeight: CGFloat { max(160, header + bodyHeight + footerHeight + max(16, restingBottom)) }
+    /// With little or no body, a toast makes the sheet taller, so it doesn't cover the actions: they stay at the bottom.
+    private var fittedHeight: CGFloat { max(160, header + max(bodyHeight, toastRoom) + footerHeight + max(16, restingBottom)) }
     private var restingDetents: Set<PresentationDetent> { OuroSheetMetrics.detents(detents, fitted: fittedHeight, posture: posture) }
     /// At the accessibility sizes the whole sheet scrolls, title and actions too, not only its body.
     private var wholeSheetScrolls: Bool { typeSize.isAccessibilitySize }
@@ -552,6 +555,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     // At its full height when the whole sheet scrolls.
                     .scrollDisabled(wholeSheetScrolls)
                     .fixedSize(horizontal: false, vertical: wholeSheetScrolls)
+                    .frame(minHeight: wholeSheetScrolls ? toastRoom : nil, alignment: .top)
                     // With no actions under it, the body is drawn on down to the sheet's own bottom edge, as in Apple's
                     // sheets: words being scrolled leave past the home indicator instead of being cut above a bare strip.
                     // It still comes to rest above the indicator, and is still cut under the title.
@@ -632,8 +636,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         // macOS has no detents and sizes a sheet to its content's ideal size, which a ScrollView doesn't give.
         .frame(minWidth: 360, minHeight: min(fittedHeight, 640))
         #endif
-        // Toasts sent while the sheet is open show above it, not behind it.
-        .modifier(OuroToastHost())
+        // Toasts sent while the sheet is open show above it, not behind it, and under its header while they fit there.
+        .modifier(OuroToastHost(below: shown == 0 ? header : max(0, min(header, shown - toastRoom)), onRoom: { toastRoom = $0 }))
         .modifier(SheetPlacement(bookHeight: bookPage.map { OuroSheetMetrics.bookHeight(detents, fitted: fittedHeight, page: $0) },
                                  detents: restingDetents, surface: Color(p.surface),
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))

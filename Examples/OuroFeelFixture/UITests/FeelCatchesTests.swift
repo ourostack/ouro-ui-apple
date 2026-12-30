@@ -1385,7 +1385,7 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
-    private func saysItClosed(_ finding: FeelFinding) -> Bool {
+    private nonisolated static func saysItClosed(_ finding: FeelFinding) -> Bool {
         finding.what.contains("it closed again") || finding.what.contains("made the app close")
     }
 
@@ -1398,7 +1398,7 @@ final class FeelCatchesTests: XCTestCase {
         XCTExpectFailure("the bug builds stop", options: crashes)
     }
 
-    private func tapped(_ kind: String? = nil, leave: ((XCUIApplication) -> Void)? = nil, bug: Bool, _ judge: @escaping (FeelResult) -> Void = { _ in }) {
+    private func tapped(_ kind: String? = nil, leave: ((XCUIApplication) -> Void)? = nil, bug: Bool, _ judge: (FeelResult) -> Void = { _ in }) {
         both("tapped", kind.map { ["-kind", $0] } ?? [], builds: [bug]) { app, feel in
             let result = feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"],
                                                 landing: app.staticTexts["tapped.message"]) { leave?(app) }
@@ -1412,7 +1412,7 @@ final class FeelCatchesTests: XCTestCase {
         buildsToJudge = 4
         expectTheAppToStop()
         tapped("lost", bug: true) { XCTAssertEqual($0.detections.filter { $0.what.contains("never showed") }.count, 2, $0.text) }
-        tapped("crash", bug: true) { XCTAssertEqual($0.detections.filter(saysItClosed).count, 2, $0.text) }
+        tapped("crash", bug: true) { XCTAssertEqual($0.detections.filter(Self.saysItClosed).count, 2, $0.text) }
         tapped(bug: false)
         // An app that opens where you left it is on the message again after the first tap.
         tapped("remembers", leave: { $0.navigationBars.buttons.firstMatch.tap() }, bug: false)
@@ -1434,7 +1434,7 @@ final class FeelCatchesTests: XCTestCase {
         expectTheAppToStop()
         for (kind, closed, unchecked) in [("late", 2, 0), ("woken", 1, 0), ("quits", 0, 1)] {
             tapped(kind, bug: true) { result in
-                XCTAssertEqual(result.detections.filter(saysItClosed).count, closed, "\(kind): \(result.text)")
+                XCTAssertEqual(result.detections.filter(Self.saysItClosed).count, closed, "\(kind): \(result.text)")
                 XCTAssertEqual(result.detections.count, closed, "\(kind): \(result.text)")
                 XCTAssertEqual(result.findings.filter(\.unchecked).count, unchecked, "\(kind): \(result.text)")
                 if kind != "late" { XCTAssertTrue(result.findings.contains { $0.what.contains("in the background") }, "\(kind): \(result.text)") }

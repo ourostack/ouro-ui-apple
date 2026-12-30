@@ -107,9 +107,9 @@ jobs:
 
 A fresh reader then reads the words: a model that has never seen the app gets every saved page in order, `purpose` and `reader`,
 and nothing about what to look for. The first time it answers for every page, and after that for the ones whose words no reader
-has read, with every page in front of it (or half of them, when it can't answer for all at once), so a build nobody could read
+has read, with every page in front of it (or fewer, down to one, when it can't answer for all at once), so a build nobody could read
 is read with the next one. A change of a time, a date or a number isn't new words, and nothing sees a change in words that are
-only in the picture, with no label. The lines it couldn't make sense of go on the same issue, each with its page, and once; the
+only in the picture, with no label. The lines it couldn't make sense of go on the same issue, each with its page, and once (twice when it first quoted only a word or two that several lines share); the
 run's summary holds the rest of what it said. It blocks nothing, and when no reader could run, the summary says nobody read the
 words. So save the pages people see before an answer comes and when none does, wherever the app has them: loading, slow,
 offline, empty and not allowed. Those are the ones nobody opens by hand. `COPILOT_GITHUB_TOKEN` is a token whose only permission

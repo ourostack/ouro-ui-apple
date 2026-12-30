@@ -194,6 +194,9 @@ spoken "$said" "Home=Ask the owner of the relay for its key|Ask the owner … it
 read_words "a quote that skips the middle"; told "a quote that skips the middle" 0
 spoken "$said" "Home=Ask the owner of the relay for its key|Ask an owner of the relay for its key"
 read_words "a quote with a slip in it"; told "a quote with a slip in it" 0
+for line in "Ask the owner of the relay not for its key" "Ask the owner of the relay for its key Relay"; do
+  spoken "$said" "Home=Ask the owner of the relay for its key|$line"; read_words "$line"; told "$line" 1
+done
 
 spoken "$said" "Home=Boots" "Sent=The owner"
 read_words "an issue nobody can write to"; told "an issue nobody can write to" 1
@@ -238,7 +241,9 @@ if grep -q "nobody read them again" "$work/out"; then fail "a line on a page rea
 
 # Half of a long page without its picture isn't a page somebody read.
 spoken "$said" "Long=Gloves" "Long=Mittens"; sed 's/,{"suggestedHumanReadableName":"feel-page Long 1.png","exportedFileName":"2.png","timestamp":2}//' "$said/manifest.json" > "$work/m" && mv "$work/m" "$said/manifest.json"
-read_words "half a page"; says "half a page" "**Nobody could read \`Long\`**"; next
+read_words "half a page"; says "half a page" "**Nobody could read \`Long\` (only a part of it was read)**"; says "half a page" "read one page: part of \`Long\`"
+spoken "$said" "Long=Gloves" "Long=unreadable"; read_words "half an answer"; next
+says "half an answer" "this page**: \`Long\` (only a part of it was read)."; says "half an answer" "read one page: part of \`Long\`"
 spoken "$said" "Long=Gloves" "Long=Mittens"; read_words "all of the page"; says "all of the page" "had never seen the app read one page: \`Long\`"
 
 spoken "$said" "Home=Hats"; read_words "a field"; next

@@ -69,9 +69,11 @@ def lines(quote, said, told):
         if len(s) > 3 and s in rest:
             within.add(s)
             rest = rest.replace(s, " ")
-    if within and len(rest.replace(" ", "")) <= 0.15 * len(q):
+    if within and len(rest.replace(" ", "")) <= 2:
         return within
-    return set(difflib.get_close_matches(q, sorted(said), 1, 0.85)) or {q}
+    # A slip in copying swaps or drops a letter or two. More letters, or a "not" more or less, is another line.
+    nots = lambda text: len(re.findall("not|nt", text))
+    return {s for s in difflib.get_close_matches(q, sorted(said), 1, 0.85) if len(q) <= len(s) and nots(q) == nots(s)} or {q}
 
 
 def gh(*args):
@@ -177,6 +179,8 @@ def main(argv):
     blank = [page for page, (trees, pictures) in every.items() if len(pictures) < max(1, len(trees))]
     done = [page for page in unread if report and page not in blank and all(f in seen for f, of in shows.items() if of == page)]
     left = [page for page in unread if page not in done and page not in blank]
+    some = {of for f, of in shows.items() if f in seen}  # with a page in both this and `blank` or `left`, only a part of it was read
+    whose = lambda pages: ", ".join(too_much.quote(page) + (" (only a part of it was read)" if page in some else "") for page in pages)
 
     said, told = {page: {letters(line) for line in says[page]} for page in pages}, set(record["told"])
     new = []
@@ -190,9 +194,9 @@ def main(argv):
     a.record.write_text(json.dumps({"read": sorted({*record["read"], *(key(page, says[page]) for page in done)}), "told": sorted(told)}, indent=1))
 
     if blank:
-        print("**Nobody could read " + ", ".join(map(too_much.quote, blank)) + "**: a picture of it is missing.\n")
+        print("**Nobody could read " + whose(blank) + "**: a picture of it is missing.\n")
     if left:
-        print(f"**Nobody read the words on {'these pages' if len(left) > 1 else 'this page'}**: " + ", ".join(map(too_much.quote, left)) + f". The reader couldn't run: {why}. The next build tries again.\n")
+        print(f"**Nobody read the words on {'these pages' if len(left) > 1 else 'this page'}**: " + whose(left) + f". The reader couldn't run: {why}. The next build tries again.\n")
         print(f"::warning title=Nobody read this build's words::{len(left)} pages: {why}", file=sys.stderr)
     if pages and not unread:
         print("Every label on " + ("the other pages" if blank else "these pages") + " is as a fresh reader last read it, so nobody read them again. Nothing here can tell whether words that are only in a picture changed.")
@@ -200,7 +204,7 @@ def main(argv):
         # A read that failed was halved, so nobody may have had every page in front of them.
         for answer in report["reader"]:
             had = list(dict.fromkeys(shows[f] for f in answer["frames"]))
-            print(f"A model that had never seen the app read {'one page' if len(had) == 1 else f'these {len(had)} pages in order'}: " + ", ".join(map(too_much.quote, had)) + ".\n")
+            print(f"A model that had never seen the app read {'one page' if len(had) == 1 else f'these {len(had)} pages in order'}: " + ", ".join(("part of " if page in blank or page in left else "") + too_much.quote(page) for page in had) + ".\n")
         print("**These lines stopped it,** and weren't told before:\n\n" + listed(new, shows) if new else "No line that wasn't told before stopped it.")
         for title, name in (("Everything else that was unclear, on any page", "confusing"), ("What it would take out", "unnecessary"), ("What is only true for now", "forNow"), ("What it still wanted to know", "questions")):
             rest = [q for answer in report["reader"] for q in answer[name] if q not in new]

@@ -110,7 +110,8 @@ extension FeelFilm {
         // Its speed the same way until it gets there, over at least 50 ms at a time.
         let before = steps[first - 1], had = before.speed, end = steps[steps.count - 1]
         // The app can draw nothing for a moment, then a place from before the wait, and get to where it should be only a frame
-        // later. So the two are measured together where the second was a catch-up and they kept more than half its speed. A longer wait proves nothing.
+        // later. So the two are measured together where the second was a catch-up and they kept more than half its speed. Being
+        // slow before the wait still counts, and a longer wait proves nothing.
         func caughtUp(after i: Int) -> Step? {
             guard i + 1 < steps.count, steps[i].time > 0.049, steps[i].time < 0.1, steps[i + 1].time < 0.049,
                   before.along(steps[i + 1]) / steps[i + 1].time > had * 1.5,
@@ -122,7 +123,7 @@ extension FeelFilm {
         for i in first..<steps.count where findings.isEmpty {
             guard before.along(Step(start: 0, end: 1, from: steps[i].from, to: end.to)) > limit,
                   let last = steps[i...].firstIndex(where: { $0.end - steps[i].start >= 0.05 }) else { break }
-            let to = caughtUp(after: last) ?? steps[last]
+            let to = (last == i ? caughtUp(after: i) : nil) ?? steps[last]
             let whole = Step(start: steps[i].start, end: to.end, from: steps[i].from, to: to.to)
             let speed = before.along(whole) / whole.time
             slowest = min(slowest, speed)

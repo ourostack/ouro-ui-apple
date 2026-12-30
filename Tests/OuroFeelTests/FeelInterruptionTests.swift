@@ -151,6 +151,10 @@ struct FeelInterruptionTests {
         for unclear in [after(0.0624, 1, 8.4), after(0.0624, 6.4, 14.112, every: 0.0336), after(0.0624, 1, 13), after(0.2, 1, 35), after(0.12, 1, 38)] {
             #expect(!unclear.passed && unclear.detections.isEmpty, "\(unclear.text)")
         }
+        // It was already slow before the wait.
+        let slow = judged([20, 28.4, 36.8, 45.2, 45.5, 45.8, 46.2, 47.2] + (0..<8).map { 72.2 + Double($0) * 8.4 },
+                          [0, 0.02, 0.04, 0.06, 0.075, 0.09, 0.1, 0.16] + (0..<8).map { 0.18 + Double($0) * 0.02 })
+        #expect(!slow.passed, "\(slow.text)")
     }
 
     @Test func aFilmThatStoppedIsNotAPass() {

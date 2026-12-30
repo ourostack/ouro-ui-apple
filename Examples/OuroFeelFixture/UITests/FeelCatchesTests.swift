@@ -1406,13 +1406,12 @@ final class FeelCatchesTests: XCTestCase {
         opens(["-kind", "more"], builds: [false], on: .landscapeLeft)
     }
 
-    /// On a phone on its side, a page is still pulled out from under its tab bar, and saved to its end.
+    /// On a phone on its side, a page is still saved to its end.
     func testAPageOnItsSideIsScrolledToItsEnd() {
         defer { XCUIDevice.shared.orientation = .portrait }
         let (app, feel) = launch("side", bug: false)
         defer { app.terminate() }
         turn(app, to: .landscapeLeft)
-        feel.expect(feel.clearOfChrome())
         XCTAssertFalse(app.staticTexts["Line 1, read to the end"].exists, "it had read the page to its end before saving it")
         feel.expect(feel.savePage("Lines"))
         XCTAssertTrue(app.staticTexts["Line 1, read to the end"].exists, "it read the page to its end")

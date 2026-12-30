@@ -11,7 +11,7 @@ struct FeelPageScrollTests {
 
     @Test("a finger goes down the side of a page, clear of the strip beside the camera on a phone on its side")
     func side() {
-        func side(_ page: CGRect? = nil, _ width: CGFloat, _ height: CGFloat) -> CGFloat {
+        func side(_ width: CGFloat, _ height: CGFloat, page: CGRect? = nil) -> CGFloat {
             let window = CGRect(x: 0, y: 0, width: width, height: height)
             return FeelPageScroll.side(of: page ?? window, in: window).rounded()
         }
@@ -20,8 +20,8 @@ struct FeelPageScrollTests {
         #expect(side(1210, 834) == 36, "an iPad has no strip")
         #expect(side(667, 375) == 20, "nor has an iPhone SE")
         #expect(side(678, 466) == 20, "nor a shut Duo")
-        #expect(side(CGRect(x: 437, y: 0, width: 437, height: 402), 874, 402) == 450, "a page that starts past the strip")
-        #expect(side(CGRect(x: 0, y: 0, width: 120, height: 402), 874, 402) == 60, "never off a narrow page")
+        #expect(side(874, 402, page: CGRect(x: 437, y: 0, width: 437, height: 402)) == 450, "a page that starts past the strip")
+        #expect(side(874, 402, page: CGRect(x: 0, y: 0, width: 120, height: 402)) == 60, "never off a narrow page")
     }
 
     @Test("a mascot that bobs on a page that has ended leaves it in one place")

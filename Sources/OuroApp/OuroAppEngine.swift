@@ -23,6 +23,8 @@ final class OuroAppEngine: @unchecked Sendable {
         var lockTry = Duration.milliseconds(250)
         /// How long to try before the page that says so.
         var lockBusy = Duration.seconds(1)
+        /// How long to leave the lock to another host in which a person chose to carry on.
+        var lockLeft = Duration.seconds(4)
         var tick = Duration.milliseconds(500)
         /// How long a closing host may take.
         var giveUp = Duration.seconds(30)
@@ -57,6 +59,10 @@ final class OuroAppEngine: @unchecked Sendable {
     private var lockSince: DispatchTime?
     private var saidLockIsBusy = false
     private var lockProblem: OuroAppFailure?
+    /// Until then the lock is another host's to take.
+    private var lockLeftUntil: DispatchTime?
+    /// What is in `asks` and isn't news. The files stay until somebody gets the lock, so that every open host hears them.
+    private var heard: Set<String> = []
     /// Inbox entries that aren't news.
     private var known: Set<String> = []
     /// Links and pushes written to the inbox before the host had opened. They're never written again, because another process may have
@@ -180,7 +186,10 @@ extension OuroAppEngine {
 
     func carryOn() {
         let now = Self.now()
-        whenOpen { $0.step(.carryOn(now: now)) }
+        whenOpen { engine in
+            engine.lockLeftUntil = nil
+            engine.step(.carryOn(now: now))
+        }
     }
 
     /// Lets go of the lock before it returns.
@@ -289,10 +298,11 @@ extension OuroAppEngine {
         switch effect {
         case .lock(.acquire), .lock(.wait):
             guard !lock.isHeld else { return }
-            lockSince = .now()
+            let since = DispatchTime.now()
+            lockSince = since
             // The page is up already when the app opened and found the lock taken.
             saidLockIsBusy = effect == .lock(.wait)
-            later { $0.tryLock() }
+            later { if $0.lockSince == since { $0.tryLock() } }
         case .lock(.release):
             lockSince = nil
             writeAgain()
@@ -312,9 +322,13 @@ extension OuroAppEngine {
         case .fallback(let reason): show(.fallback(reason))
         case .offerTakeover: show(.offerTakeover)
         case .askTakeover:
+            let name = UUID().uuidString
+            heard.insert(name)
             attempt("asking for the store") { () throws(OuroAppFailure) in
-                try OuroAppFiles.replace(asks.appending(path: UUID().uuidString), with: Data(), by: store.hostFolder.appending(path: "arriving"))
+                try OuroAppFiles.replace(asks.appending(path: name), with: Data(), by: store.hostFolder.appending(path: "arriving"))
             }
+        // Apple's systems have no back outside an app's own screen.
+        case .backGoesTo, .platformBack: break
         case .dropBrain: call?.cancel()
         case .persistStarts(let count):
             attempt("the count of starts") { () throws(OuroAppFailure) in try storage.setUnprovedStarts(count) }
@@ -456,6 +470,7 @@ extension OuroAppEngine {
         let errand = opening.link.map { OuroAppErrand(id: OuroAppInbox.newID(), value: ["link": .string($0)]) }
         step(.openBusy(now: Self.now(), start: started(opening.link), errand: errand, inBack: opening.inBack))
         opening.early.forEach { $0(self) }
+        lookAtAsks()
     }
 
     private func started(_ link: String?) -> OuroAppMessage.Start {
@@ -467,7 +482,8 @@ extension OuroAppEngine {
     private func tryLock() {
         guard let since = lockSince, decisions.lock == .waiting else { return }
         if !decisions.inForeground { askToStay() }
-        if let read = takeLock() {
+        lookAtAsks()
+        if lockLeftUntil.map({ $0 <= .now() }) ?? true, let read = takeLock() {
             lockSince = nil
             step(.lockAcquired(now: Self.now(), store: read, start: start()))
             return
@@ -513,9 +529,27 @@ extension OuroAppEngine {
     }
 
     private func lookAtAsks() {
-        guard isOpen, lock.isHeld, let left = try? FileManager.default.contentsOfDirectory(at: asks, includingPropertiesForKeys: nil), !left.isEmpty else { return }
-        for ask in left { unlink(ask.path) }
+        guard isOpen, let left = try? FileManager.default.contentsOfDirectory(atPath: asks.path) else { return }
+        let isNews = !heard.isSuperset(of: left)
+        heard = Set(left)
+        guard isNews else { return }
+        lockLeftUntil = .now() + pace.lockLeft.interval
+        let since = lockSince, said = saidLockIsBusy, wasAsked = decisions.takeoverAskedAt != nil
         step(.takeoverAsked(now: Self.now()))
+        // A request that was taken back and made again still counts from when the wait began.
+        if let since, lockSince != nil { (lockSince, saidLockIsBusy) = (since, said) }
+        if !wasAsked { letGoInTime() }
+    }
+
+    /// Two seconds after another host asked, by the clock the decisions read, this one has let go.
+    private func letGoInTime() {
+        guard let asked = decisions.takeoverAskedAt else { return }
+        let left = min(max(asked + OuroAppDecisions.takeoverTimeout - Self.now(), 1), OuroAppDecisions.takeoverTimeout)
+        queue.asyncAfter(deadline: .now() + Double(left) / 1000) { [weak self] in
+            guard let self, decisions.takeoverAskedAt == asked else { return }
+            tick()
+            letGoInTime()
+        }
     }
 }
 

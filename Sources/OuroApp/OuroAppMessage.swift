@@ -5,7 +5,7 @@ import Foundation
 /// Every message gets one ``OuroAppReply``, and the next one waits for it. Core's `Message`, in `app-host.mts`.
 public struct OuroAppMessage: Sendable, Equatable {
     /// The version of these shapes.
-    static let version = 1
+    static let version = 2
 
     /// When it happened, in whole milliseconds since 1970.
     public var now: Int64
@@ -133,9 +133,45 @@ public enum OuroAppFailure: String, Error, Sendable, CaseIterable {
 
 // MARK: JSON
 
+/// A message or a reply on its way to or from shared code that isn't Swift. Core's `AppHostPacket`.
+///
+/// In the JSON, a field that holds bytes has a number: which of `bytes` it is, from 0. No two fields have the same one.
+public struct OuroAppPacket: Sendable, Equatable {
+    public var json: Data
+    public var bytes: [Data]
+
+    public init(json: Data, bytes: [Data] = []) {
+        self.json = json
+        self.bytes = bytes
+    }
+}
+
 extension OuroAppMessage {
-    /// The message as core's JSON, for shared code that isn't Swift.
-    public func json() throws -> Data { try value.json() }
+    /// The message for shared code that isn't Swift: core's JSON, with its bytes beside it.
+    public func packed() throws -> OuroAppPacket {
+        let (value, bytes) = halves
+        return OuroAppPacket(json: try value.json(), bytes: bytes)
+    }
+
+    /// The JSON, where each field that may hold bytes has their place in the list instead.
+    private var halves: (value: OuroAppValue, bytes: [Data]) {
+        guard case .object(var out) = value else { return (value, []) }
+        switch content {
+        case .start(let start):
+            out["seed"] = 0
+            return (.object(out), [start.seed])
+        case .answer(_, .ok(.bytes(let bytes))):
+            out["result"] = ["ok": true, "value": 0]
+            return (.object(out), [bytes])
+        case .answer(_, .ok(.object(var response))):
+            guard let body = response["body"]?.bytes else { break }
+            response["body"] = 0
+            out["result"] = ["ok": true, "value": .object(response)]
+            return (.object(out), [body])
+        default: break
+        }
+        return (value, [])
+    }
 
     var value: OuroAppValue {
         var out: [String: OuroAppValue] = ["v": .integer(Int64(Self.version)), "now": .integer(now)]
@@ -181,7 +217,7 @@ extension OuroAppMessage {
         case .device(.textSize(let size)): size > 0 ? nil : "textSize: expected a positive number"
         case .answer, .wake, .errand, .life, .device: nil
         }
-        return blank ?? value.problem
+        return blank ?? halves.value.problem
     }
 
     /// A link or a push: what a person or a server sent the app for, which is worth waking for. A changed text size isn't.

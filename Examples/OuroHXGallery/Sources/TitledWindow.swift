@@ -47,10 +47,11 @@ struct TitledWindow: View {
             page.addSubview(label)
             NSLayoutConstraint.activate([label.topAnchor.constraint(equalTo: page.topAnchor, constant: down),
                                          label.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 300)])
-            if tall { label.bottomAnchor.constraint(equalTo: page.safeAreaLayoutGuide.topAnchor).isActive = true }
+            // Accessibility gives a label 1 pt more than its layout on every side.
+            if tall { label.bottomAnchor.constraint(equalTo: page.safeAreaLayoutGuide.topAnchor, constant: -1).isActive = true }
         }
         add("What is cooking", "titled.body", down: 200)
-        if kinds.contains("covered") { add("Kitchen", kinds.contains("tall") ? "" : "titled.covered", down: kinds.contains("tall") ? 0 : 18, tall: kinds.contains("tall")) }
+        if kinds.contains("covered") { add("Kitchen", kinds.contains("tall") ? "" : "titled.covered", down: kinds.contains("tall") ? 1 : 18, tall: kinds.contains("tall")) }
         if kinds.contains("edited") { window.isDocumentEdited = true }
         if kinds.contains("subtitle") { window.subtitle = "Garlic noodles" }
         if kinds.contains("untitled") { window.titleVisibility = .hidden }

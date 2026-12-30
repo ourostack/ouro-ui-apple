@@ -33,7 +33,7 @@ extension IdeasStore {
     }
 
     static func service(_ service: IdeasService) -> IdeasStore {
-        IdeasStore(
+        var store = IdeasStore(
             load: { try await service.call("GET", id: .ifThere) },
             send: { draft in
                 try await service.call("POST", "ideas", body: IdeasService.Send(id: draft.id, words: draft.words, photo: draft.photo))
@@ -48,6 +48,8 @@ extension IdeasStore {
             picture: { try await service.picture($0) },
             find: { try await service.call("POST", "find", id: .ifThere, body: ["find": $0]) }
         )
+        store.news = { try await service.news($0) }
+        return store
     }
 }
 
@@ -94,6 +96,18 @@ final class IdeasService: Sendable {
         var photo: Data?
     }
 
+    struct News: Encodable {
+        var to: String?
+
+        /// Nowhere is a null, which the service tells apart from nothing said.
+        func encode(to encoder: any Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(to, forKey: .to)
+        }
+
+        private enum CodingKeys: CodingKey { case to }
+    }
+
     /// An answer with nothing in it to show.
     struct Done: Decodable {}
 
@@ -126,6 +140,15 @@ final class IdeasService: Sendable {
     func takeBack(_ path: String...) async throws {
         guard try phoneID.read() != nil else { return }
         let _: Done = try await call("DELETE", path, id: .ifThere, body: nil)
+    }
+
+    /// Says where the phone's notifications go. One with no id has nothing to be told about.
+    func news(_ address: String?) async throws {
+        if let address {
+            assert(address.wholeMatch(of: /[A-Za-z0-9_-]{32,200}/) != nil, "The service takes 32 to 200 letters, digits, - or _.")
+        }
+        guard try phoneID.read() != nil else { return }
+        let _: Done = try await call("PUT", "news", id: .ifThere, body: News(to: address))
     }
 
     /// A picture's name is its whole address, which nobody can guess, so it's fetched without the phone's id. One

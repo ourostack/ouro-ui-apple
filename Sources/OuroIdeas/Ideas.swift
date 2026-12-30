@@ -76,6 +76,16 @@ public final class Ideas {
     @ObservationIgnored private var reload: Task<Void, Never>?
     /// Whether "Tell me on my phone" can be offered.
     private(set) var canAskPhone = false
+    /// The board is open, so what's on it is about to be seen.
+    @ObservationIgnored var isBoardOpen = false
+    /// How many "seen"s are on their way.
+    @ObservationIgnored private var seeing = 0
+    /// Telling the service where this person's notifications go, and whether to look again after.
+    @ObservationIgnored private(set) var telling: Task<Void, Never>?
+    @ObservationIgnored private var tellsAgain = false
+    @ObservationIgnored private var isGivingAddress = false
+    /// What the service was last told since the app opened: an address, or nil inside for nowhere.
+    @ObservationIgnored private var told: String??
 
     private let store: IdeasStore
     private let phone: IdeasPhone?
@@ -183,6 +193,7 @@ public final class Ideas {
                 guard before == changes, isQuiet else { continue }
                 show(looked, on: loaded)
                 isPartial = false
+                tellPhone()
                 break
             }
             didNotLoad = needsLoad
@@ -276,6 +287,8 @@ public final class Ideas {
 
     /// The person has met the newest thing in the app. Its line stays until they leave it, and never comes back.
     func met(_ new: IdeasNew) async {
+        seeing += 1
+        defer { seeing -= 1 }
         // Lost, it only shows the line once more.
         try? await store.saw([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
     }
@@ -293,6 +306,8 @@ public final class Ideas {
         for index in page!.yours.indices where ids.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
+        seeing += 1
+        defer { seeing -= 1 }
         // Lost, it only lights the row once more.
         try? await store.saw(fresh)
     }
@@ -333,6 +348,7 @@ public final class Ideas {
                 draftID = UUID().uuidString
                 tried = nil
                 justSent = sent.id
+                tellPhone()
             }
             isSending = false
             reloadOnceRead()
@@ -397,6 +413,7 @@ public final class Ideas {
     func sendApart(_ text: String) async throws {
         let id = UUID().uuidString
         try await apart(id) { self.keepNew(try await self.store.send(IdeasDraft(id: id, words: text))) }
+        tellPhone()
         if isPartial { await refresh() }
     }
 
@@ -465,6 +482,7 @@ public final class Ideas {
         // Something still going through would arrive after everything was deleted.
         await quiet()
         isTakingBack = true
+        while isGivingAddress, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         do {
             try await store.takeAllBack()
             failure = nil
@@ -490,6 +508,7 @@ public final class Ideas {
             self.replace(other.wanting(wanted))
             do {
                 self.replace(try await self.store.want(id, wanted))
+                self.tellPhone()
             } catch {
                 self.replace(other)
                 throw error
@@ -522,6 +541,48 @@ public final class Ideas {
         guard let phone else { return }
         _ = await phone.ask()
         canAskPhone = await phone.canAsk()
+        tellPhone()
+    }
+
+    /// Tells the service where this person's notifications go, when that isn't what it last heard. Nobody waits for it.
+    private func tellPhone() {
+        guard let news = store.news, let address = phone?.address else { return }
+        guard telling == nil else {
+            tellsAgain = true
+            return
+        }
+        telling = Task {
+            repeat {
+                tellsAgain = false
+                await tell(news, address)
+            } while tellsAgain
+            telling = nil
+        }
+    }
+
+    private func tell(_ news: @Sendable (String?) async throws -> Void, _ find: @Sendable () async throws -> String?) async {
+        let address: String?
+        do { address = try await find() } catch { return }
+        // The service sends what they haven't seen, so what's in front of them now is marked first.
+        if isBoardOpen, !unseen.isEmpty { try? await Task.sleep(for: .seconds(1)) }
+        while seeing > 0, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
+        // Its own refresh looks again.
+        guard !isTakingBack else { return }
+        // The service keeps an address only for somebody with something on the board, and none after they take it all back.
+        guard address == nil || !yours.isEmpty || others.contains(where: \.wanted) else {
+            told = nil
+            return
+        }
+        guard told != .some(address) else { return }
+        isGivingAddress = true
+        defer { isGivingAddress = false }
+        do {
+            try await news(address)
+            told = .some(address)
+        } catch is IdeasRefusal {
+            // The app's server doesn't take news yet, so there's nothing to try again until the app next opens.
+            told = .some(address)
+        } catch {}
     }
 
     /// A drawing's picture, fetched once.

@@ -39,6 +39,8 @@ private struct IdeasBoardBody: View {
         .foregroundStyle(colors.foreground)
         .background(colors.background)
         .navigationTitle(asked == nil && !ideas.isRewording ? "Got an idea?" : "Your idea")
+        .onAppear { ideas.isBoardOpen = true }
+        .onDisappear { ideas.isBoardOpen = false }
         // An answer comes in minutes, so every visit looks again.
         .task { await ideas.refresh() }
         .refreshable { await ideas.refresh() }

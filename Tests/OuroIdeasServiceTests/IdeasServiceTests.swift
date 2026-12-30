@@ -117,6 +117,23 @@ import OuroIdeas
         #expect(line.last == nil)
     }
 
+    /// Nowhere is a null the service can see. Left out, it would be refused.
+    @Test func whereNotificationsGoIsSaidOnlyOnceThereIsAnID() async throws {
+        let line = Line(#"{"ok": true}"#)
+        let news = try #require(line.store.news)
+        let address = String(repeating: "a", count: 32)
+        try await news(address)
+        #expect(line.last == nil)
+        #expect(line.made.withLock { $0 } == 0)
+        line.id.withLock { $0 = "secret" }
+        try await news(address)
+        #expect(line.call == "PUT /v1/boards/poopalz/news?version=2.1")
+        #expect(line.last?.value(forHTTPHeaderField: "Authorization") == "Bearer secret")
+        #expect(line.body as? [String: String] == ["to": address])
+        try await news(nil)
+        #expect(line.body?["to"] is NSNull)
+    }
+
     @Test func aNoFromTheServiceSaysWhy() async {
         let line = Line(#"{"ok": false, "code": "stopped", "error": "you can't send ideas here any more"}"#, status: 403)
         await #expect(throws: IdeasRefusal("You can't send ideas any more, because of something you sent.")) {

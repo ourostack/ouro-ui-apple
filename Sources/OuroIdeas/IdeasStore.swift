@@ -61,6 +61,9 @@ public struct IdeasStore: Sendable {
     /// Searches the whole board for what the person is writing, and gives back a page with only what it finds. It's
     /// called only when ``IdeasPage/more`` says some weren't sent. Without it, writing finds only the ones that were.
     public var find: (@Sendable (_ words: String) async throws -> IdeasPage)?
+    /// Says where this person's notifications go: an address from ``IdeasPhone/address``, or nil for nowhere. Without
+    /// it, the service never hears about the phone. Set it on the store once it's made.
+    public var news: (@Sendable (_ address: String?) async throws -> Void)?
 
     public init(
         load: @escaping @Sendable () async throws -> IdeasPage,
@@ -192,14 +195,42 @@ public struct IdeasParts: OptionSet, Sendable {
 }
 
 /// The app's own notifications, for "Tell me on my phone". The iPhone's question comes only from a tap on it.
+///
+/// Your server sends the notifications. It makes a random address for each installed copy of the app and remembers which
+/// phone it's for, and the board gives that address to the service that keeps the ideas:
+///
+/// ```swift
+/// let phone = IdeasPhone(
+///     canAsk: { await notifications.areUndecided },
+///     ask: { await notifications.ask() },
+///     address: { try await notifications.areOn(for: .ideas) ? server.addressForThisCopy() : nil }
+/// )
+/// ```
+///
+/// Somebody can turn these off by themselves, so give them a switch beside your other notifications, and call
+/// ``Ideas/refresh()`` when it changes. When a notification is tapped, call ``Ideas/refresh()``, then do what
+/// ``IdeasRow`` does: call ``Ideas/open()``, and show the ``IdeasBoard`` if it returns true.
 public struct IdeasPhone: Sendable {
     /// Whether the app could still ask: its notifications are off, and the iPhone would show its question.
     public var canAsk: @Sendable () async -> Bool
     /// Asks. True when the app can now tell the person.
     public var ask: @Sendable () async -> Bool
+    /// Where to send this copy's notifications about ideas, or nil when the person doesn't get them: the app's are off,
+    /// or they turned these off. Throw when you can't find out just now, or they'd be turned off. It's asked for only
+    /// when the board has something to say to the service, and never shows the iPhone's question. Anybody who has the
+    /// address can make the phone buzz, so keep it out of logs.
+    public var address: (@Sendable () async throws -> String?)?
 
+    /// For an app that sends no notifications about ideas.
     public init(canAsk: @escaping @Sendable () async -> Bool, ask: @escaping @Sendable () async -> Bool) {
         self.canAsk = canAsk
         self.ask = ask
+    }
+
+    public init(canAsk: @escaping @Sendable () async -> Bool, ask: @escaping @Sendable () async -> Bool,
+                address: @escaping @Sendable () async throws -> String?) {
+        self.canAsk = canAsk
+        self.ask = ask
+        self.address = address
     }
 }

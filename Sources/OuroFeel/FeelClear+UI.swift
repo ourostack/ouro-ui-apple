@@ -319,7 +319,7 @@ extension OuroFeel {
             }
             break
         }
-        return FeelClear.windowTitles(among: texts, of: title, bars: bars, window: main)
+        return FeelClear.windowTitles(among: texts, of: title, bars: bars, window: main, hasButtons: windowCorner(root).controls != nil)
     }
     #else
     static let windowControls: Set<String> = []

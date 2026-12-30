@@ -169,12 +169,12 @@ public enum FeelClear {
     /// They lie over the toolbar and beside it in the tree, not in it, so they read as the app's words under the bar (Ouro MD
     /// run 52610724932). Nothing marks them, so they are known by what they say and where they are. A window with a subtitle
     /// is called "Kitchen – Garlic noodles", and each half is a text of its own. Each is as tall as the toolbar and level with
-    /// it, or, in full screen, given as far from the window's foot as the toolbar is from its top (run 52635160508).
+    /// it. In full screen, which hides the window's buttons (`hasButtons`), it is given at the window's foot (run 52635160508).
     ///
-    /// A label of the app's usually is as tall as its words, so it is still judged. One stretched to the toolbar's height that
-    /// says the same is judged when macOS draws the title too, which comes later in the tree, and can't be told from it when
-    /// the title is hidden.
-    public static func windowTitles(among texts: [FeelElement], of title: String, bars: [CGRect], window: CGRect) -> [FeelElement] {
+    /// The app's own label that says the same is still judged when it has an identifier, when it isn't as tall as the
+    /// toolbar, or when macOS draws the title too, which came later in the tree in every window tried. With the title hidden,
+    /// one with no identifier and as tall as the toolbar is taken for the title.
+    public static func windowTitles(among texts: [FeelElement], of title: String, bars: [CGRect], window: CGRect, hasButtons: Bool) -> [FeelElement] {
         func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= tolerance }
         var drawn: [String: FeelElement] = [:]
         for text in texts {
@@ -182,7 +182,7 @@ public enum FeelClear {
             guard !words.isEmpty, words == title || title.hasPrefix(words + " – ") || title.hasSuffix(" – " + words) else { continue }
             let placed = bars.contains { bar in
                 near(frame.height, bar.height) && bar.minX - tolerance <= frame.minX && frame.maxX <= bar.maxX + tolerance
-                    && (near(frame.minY, bar.minY) || near(window.maxY - frame.maxY, bar.minY - window.minY))
+                    && (near(frame.minY, bar.minY) || (!hasButtons && near(frame.maxY, window.maxY)))
             }
             if placed { drawn[words] = text }
         }

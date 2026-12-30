@@ -515,8 +515,8 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
     /// Ouro MD's window as XCUITest gives it (ourostack/ouro-ui-apple#826): the title lies over the toolbar, outside it.
     @Test func onlyTheTitleMacOSDrawsIsTheWindowsOwn() {
         func text(_ words: String, _ frame: CGRect) -> FeelElement { FeelElement(key: words, type: "text", frame: frame) }
-        func titles(_ texts: [FeelElement], of title: String = "Kitchen", bars: [CGRect]? = nil) -> [FeelElement] {
-            FeelClear.windowTitles(among: texts, of: title, bars: bars ?? [toolbar.frame], window: mac)
+        func titles(_ texts: [FeelElement], of title: String = "Kitchen", bars: [CGRect]? = nil, hasButtons: Bool = true) -> [FeelElement] {
+            FeelClear.windowTitles(among: texts, of: title, bars: bars ?? [toolbar.frame], window: mac, hasButtons: hasButtons)
         }
         let drawn = CGRect(x: 140, y: 0, width: 754, height: 52), title = text("Kitchen", drawn)
         #expect(titles([title]) == [title])
@@ -527,9 +527,11 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         let both = "Kitchen – Garlic noodles", subtitle = text("Garlic noodles", drawn)
         #expect(Set(titles([title, subtitle], of: both).map(\.key)) == ["Kitchen", "Garlic noodles"])
         #expect(titles([text("Garlic", drawn), text("noodles", drawn)], of: both).isEmpty)
-        // Full screen gives it at the window's foot.
+        #expect(titles([title], hasButtons: false) == [title])
+        // Full screen, which hides the window's buttons, gives it at the window's foot.
         let foot = text("Kitchen", CGRect(x: 6, y: mac.maxY - 52, width: 990, height: 52))
-        #expect(titles([foot]) == [foot])
+        #expect(titles([foot], hasButtons: false) == [foot])
+        #expect(titles([foot]).isEmpty)
         // The app's own words are judged when they say the same: level with either edge of the bar alone, past its side, or
         // stretched to its height beside the title.
         for frame in [CGRect(x: 140, y: 0, width: 60, height: 16), CGRect(x: 140, y: 18, width: 60, height: 16),
@@ -537,7 +539,11 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
                       CGRect(x: -20, y: 0, width: 200, height: 52), CGRect(x: 900, y: 0, width: 200, height: 52)] {
             #expect(titles([text("Kitchen", frame)]).isEmpty, "\(frame)")
         }
-        #expect(titles([text("Kitchen", CGRect(x: 300, y: 0, width: 60, height: 52)), title]) == [title])
+        let stretched = CGRect(x: 300, y: 0, width: 60, height: 52)
+        #expect(titles([text("Kitchen", stretched), title]) == [title])
+        // With the title hidden, an identifier is what gets a stretched one judged.
+        #expect(titles([text("Kitchen", stretched)]) == [text("Kitchen", stretched)])
+        #expect(titles([text("header.name", stretched)]).isEmpty)
     }
 
     @Test func aWindowsTitleIsNotHeldToTheMargin() {

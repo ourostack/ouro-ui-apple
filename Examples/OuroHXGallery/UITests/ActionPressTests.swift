@@ -56,8 +56,14 @@ final class ActionPressTests: XCTestCase {
                 if own.isEmpty {
                     XCTAssertTrue(results.allSatisfy(\.passed), said)
                 } else {
-                    // The tall one has no identifier, as the title has none, so it is told from it by its place alone.
-                    let words = own == "-covered" ? "\"titled.covered\"" : "\"Kitchen\""
+                    // The tall one has no identifier, as the title has none, so its size says which of the two was found.
+                    var words = "\"titled.covered\""
+                    if own == "-covered-tall" {
+                        let bar = app.toolbars.firstMatch.frame
+                        let label = app.staticTexts.allElementsBoundByIndex.map(\.frame).first { $0.width < 100 && abs($0.height - bar.height) <= 1 }
+                        XCTAssertNotNil(label, "\(name): no label as tall as the toolbar\n\(window)")
+                        words = "\"Kitchen\" is under the bar by \(Int((label?.width ?? 0).rounded()))×"
+                    }
                     XCTAssertEqual(found.map { $0.contains(words) }, [true], said)
                 }
                 app.terminate()

@@ -27,6 +27,16 @@ public enum FeelNotification {
 
     /// `landing` is what the notification was about, as a finding calls it; `ios` is the major version the taps ran on.
     public static func check(_ taps: [Tap], landing: String, ios: Int) -> FeelResult {
+        judge(taps, landing: landing, blind: ios < 27 ? "\(ios)" : nil)
+    }
+
+    /// `minor` is what follows the major version: 1 in iOS 27.1, which can miss an app that iOS 27.2 closes.
+    public static func check(_ taps: [Tap], landing: String, ios: Int, minor: Int) -> FeelResult {
+        judge(taps, landing: landing, blind: (ios, minor) < (27, 2) ? "\(ios).\(minor)" : nil)
+    }
+
+    /// `blind` is the version the taps ran on, when it can keep an app open that iOS 27.2 closes.
+    private static func judge(_ taps: [Tap], landing: String, blind: String?) -> FeelResult {
         var findings: [FeelFinding] = []
         for start in [Start.closed, .background] {
             guard let tap = taps.first(where: { $0.start == start }) else {
@@ -43,8 +53,8 @@ public enum FeelNotification {
                 findings.append(FeelFinding(what: "\(start.rawValue), a tapped notification opened the app, but \"\(landing)\" never showed"))
             }
         }
-        if ios < 27 {
-            findings.append(.note("iOS \(ios) keeps an app open that iOS 27 closes when its notification code answers off the main thread, so run this on iOS 27 too"))
+        if let blind {
+            findings.append(.note("iOS \(blind) can keep an app open that iOS 27.2 closes when its notification code answers off the main thread, so run this on iOS 27.2 too"))
         }
         return FeelResult.judged(check: FeelCheck.notificationOpens.name,
                                  passing: "a tapped notification opened \"\(landing)\", with the app closed and in the background",

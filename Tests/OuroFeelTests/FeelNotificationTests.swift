@@ -35,6 +35,14 @@ import Testing
         #expect(old.findings.map(\.note) == [true])
     }
 
+    /// On a shut iPhone Duo, iOS 27.1 kept an app open that iOS 27.2 closes (ouro-ui-apple#803).
+    @Test func aPassBeforeIOS27Point2SaysWhatItCanMiss() {
+        for (major, minor, notes) in [(26, 5, 1), (27, 0, 1), (27, 1, 1), (27, 2, 0), (28, 0, 0)] {
+            let result = FeelNotification.check([good(.closed), good(.background)], landing: "Chat", ios: major, minor: minor)
+            #expect(result.passed && result.findings.filter(\.note).count == notes, "iOS \(major).\(minor)")
+        }
+    }
+
     @Test func thePayloadKeepsTheAppsKeys() throws {
         let data = try FeelNotification.request(["kind": "answer", "aps": ["thread-id": "a", "alert": "old"]], title: "Find me", to: "a.b", on: "phone")
         let request = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])

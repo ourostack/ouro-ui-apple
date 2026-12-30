@@ -11,7 +11,7 @@ extension OuroFeel {
     ///
     /// Call it once the app may send notifications: have the test do what makes the app ask, and this presses Allow.
     /// iOS starts a closed app with none of the test's launch arguments, so `landing` must be there without them.
-    /// It needs a simulator, iOS 27 to see an app that iOS 27 closes, and `scripts/simulator-push.py` running on the Mac,
+    /// It needs a simulator, iOS 27.2 to see every app that iOS closes on the tap, and `scripts/simulator-push.py` running on the Mac,
     /// which `feel-phones.yml` and `duo-tour.yml` start.
     ///
     /// - Parameters:
@@ -28,7 +28,8 @@ extension OuroFeel {
             tapNotification(start, in: bundleID, payload: payload, landing: landing, leave: leave, springboard: springboard)
         }
         let name = taps.contains(where: \.landed) && landing.exists && !landing.label.isEmpty ? landing.label : "\(landing)"
-        var result = FeelNotification.check(taps, landing: name, ios: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+        let ios = ProcessInfo.processInfo.operatingSystemVersion
+        var result = FeelNotification.check(taps, landing: name, ios: ios.majorVersion, minor: ios.minorVersion)
         result.environment = environment
         return result
     }

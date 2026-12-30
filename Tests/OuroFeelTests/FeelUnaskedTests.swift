@@ -46,35 +46,52 @@ import Testing
         #expect(FeelUnasked.check(before: ["Saved"], now: ["Saved", "Saved"], seconds: 4).detections.count == 1)
     }
 
-    private func opened(_ before: [FeelOpen], _ now: [FeelOpen]) -> [String] {
-        FeelUnasked.check(before: before, now: now, seconds: 4).detections.map {
-            $0.what.replacingOccurrences(of: " opened over the screen while it was looked at, with nothing tapped", with: "")
-        }
+    private func named(_ result: FeelResult) -> [String] {
+        result.detections.map { $0.what.replacingOccurrences(of: " opened over the screen while it was looked at, with nothing tapped", with: "") }
     }
 
-    /// iOS takes the words out of a sheet once another covers it (#869).
+    private func opened(_ before: [FeelOpen], _ now: [FeelOpen]) -> [String] {
+        named(FeelUnasked.check(before: before, now: now, seconds: 4))
+    }
+
+    /// One that something covers, emptied by iOS (#869).
+    private let covered = FeelOpen(nil, nil)
+
     @Test func whatOpensOverASheetIsNamedAndTheSheetIsNot() {
-        #expect(opened([.init(.sheet, "News")], [.init(.sheet, nil), .init(.sheet, "News")]) == ["\"News\""])
-        #expect(opened([.init(.sheet, "Moby-Dick")], [.init(.sheet, nil), .init(.sheet, "News")]) == ["\"News\""])
+        #expect(opened([.init(.sheet, "News")], [covered, .init(.sheet, "News")]) == ["\"News\""])
+        #expect(opened([.init(.sheet, "Moby-Dick")], [covered, .init(.sheet, "News")]) == ["\"News\""])
         #expect(opened([.init(.sheet, "Loading")], [.init(.sheet, "Moby-Dick"), .init(.alert, "News")]) == ["\"News\""])
         #expect(opened([.init(.sheet, "News"), .init(.question, "Allow?")],
-                       [.init(.sheet, nil), .init(.sheet, "News"), .init(.question, "Allow?")]) == ["\"News\""])
-        #expect(opened([.init(.sheet, "News")], [.init(.sheet, nil), .init(.sheet, "News"), .init(.question, "Allow?")]) == ["\"News\"", "\"Allow?\""])
+                       [covered, .init(.sheet, "News"), .init(.question, "Allow?")]) == ["\"News\""])
+        #expect(opened([.init(.sheet, "News")], [covered, .init(.sheet, "News"), .init(.question, "Allow?")]) == ["\"News\"", "\"Allow?\""])
         #expect(opened([.init(.question, "Allow?")], [.init(.question, "Track?"), .init(.question, "Allow?")]) == ["\"Track?\""])
+    }
+
+    @Test func aCoverIsTheSameOneCoveredAndUncovered() {
+        #expect(opened([covered, .init(.sheet, "Edit")], [.init(.cover, "Reader")]).isEmpty)
+        #expect(opened([.init(.cover, "Reader")], [covered, .init(.sheet, "News")]) == ["\"News\""])
+        #expect(opened([.init(.cover, "Reader")], [covered, .init(.cover, "News")]) == ["\"News\""])
     }
 
     @Test func whatOpensWithNoWordsYetIsStillReported() {
         #expect(opened([], [.init(.sheet, nil)]) == ["something with no words yet"])
-        #expect(opened([.init(.sheet, "Moby-Dick")], [.init(.sheet, nil), .init(.sheet, nil)]) == ["something with no words yet"])
+        #expect(opened([.init(.sheet, "Moby-Dick")], [covered, .init(.sheet, nil)]) == ["something with no words yet"])
         #expect(opened([.init(.sheet, "Loading")], [.init(.sheet, "Moby-Dick"), .init(.sheet, nil)]) == ["something with no words yet"])
         #expect(opened([.init(.sheet, nil)], [.init(.sheet, nil)]).isEmpty)
     }
 
     @Test func whatOpensAsSomethingElseClosesIsReported() {
-        #expect(opened([.init(.sheet, nil), .init(.sheet, "Edit")], [.init(.sheet, "Moby-Dick"), .init(.question, "Allow?")]) == ["\"Allow?\""])
+        #expect(opened([covered, .init(.sheet, "Edit")], [.init(.sheet, "Moby-Dick"), .init(.question, "Allow?")]) == ["\"Allow?\""])
         #expect(opened([.init(.sheet, "Moby-Dick")], [.init(.cover, "Moby-Dick")]) == ["\"Moby-Dick\""])
         // The one on top closed, and the sheet under it has its words back.
-        #expect(opened([.init(.sheet, nil), .init(.sheet, "Edit")], [.init(.sheet, "Moby-Dick")]).isEmpty)
+        #expect(opened([covered, .init(.sheet, "Edit")], [.init(.sheet, "Moby-Dick")]).isEmpty)
+    }
+
+    @Test func wordsAloneNameWhatIsNew() {
+        func opened(_ before: [String?], _ now: [String?]) -> [String] { named(FeelUnasked.check(before: before, now: now, seconds: 4)) }
+        #expect(opened(["Allow?"], ["News", "Allow?"]) == ["\"News\""])
+        #expect(opened(["News"], [nil, "News"]) == ["\"News\""])
+        #expect(opened(["Moby-Dick"], [nil, nil]) == ["something with no words yet"])
     }
 
     @Test func aPutAwayButtonIsKnownByItsWholeName() {

@@ -1317,20 +1317,30 @@ final class FeelCatchesTests: XCTestCase {
 
     /// One look at a screen also catches what opens over it meanwhile, on a page and over a sheet the test opened itself.
     func testOneLookCatchesWhatOpensMeanwhile() {
-        for (kind, asked) in [("sheet", false), ("alert", false), ("uikit", true), ("loading", true), ("cover", true)] {
-            let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
+        for (kind, asked) in [("sheet", ""), ("alert", ""), ("uikit", "sheet"), ("loading", "sheet"), ("cover", "sheet"), ("uikit", "cover")] {
+            let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1", "-asks", asked])
             XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
-            if asked { app.buttons["unasked.ask"].tap() }
+            if !asked.isEmpty { app.buttons["unasked.ask"].tap() }
             func looked() -> FeelResult? { feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name } }
             // A quiet look passes, with the asked-for sheet still opening, and says when in the next one to open something.
             let start = Date(), quiet = looked(), took = Date().timeIntervalSince(start)
             XCTAssertEqual(quiet?.passed, true, "\(kind): \(quiet?.text ?? "look() didn't check it")")
-            DispatchQueue.global().asyncAfter(deadline: .now() + took - (quiet?.measures["seconds"] ?? 0) / 2) {
-                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+            func postDuringTheNextLook() {
+                DispatchQueue.global().asyncAfter(deadline: .now() + took - (quiet?.measures["seconds"] ?? 0) / 2) {
+                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+                }
             }
+            postDuringTheNextLook()
             let caught = looked()
             if let caught { feel.record(caught, name: "unasked-look-\(kind)") }
-            XCTAssertEqual(caught?.detections.count, 1, "\(kind): \(caught?.text ?? "look() didn't check it")")
+            XCTAssertEqual(caught?.detections.count, 1, "\(kind) over \(asked): \(caught?.text ?? "look() didn't check it")\n\(app.debugDescription)")
+            if asked == "cover" {
+                // What was under it is the same cover when it closes.
+                postDuringTheNextLook()
+                let closed = looked()
+                XCTAssertEqual(closed?.passed, true, "a \(kind) over a \(asked) closed: \(closed?.text ?? "look() didn't check it")\n\(app.debugDescription)")
+                XCTAssertEqual(app.staticTexts.matching(identifier: "unasked.news").count, 1, "the sheet is still open")
+            }
             app.terminate()
         }
     }

@@ -87,7 +87,7 @@ import Testing
                   StaticText, 0x10a039f40, {{105.0, 660.2}, {192.0, 19.5}}, identifier: 'unasked.news', label: 'You might meet a pal's pal'
 
         """
-        #expect(FeelLayers.overPage(page + stacked + end) == [FeelOpen(.sheet, nil), FeelOpen(.sheet, "You might meet a pal's pal")])
+        #expect(FeelLayers.overPage(page + stacked + end) == [FeelOpen(nil, nil), FeelOpen(.sheet, "You might meet a pal's pal")])
     }
 
     /// The same run: a full-screen cover that took the place of the sheet the person had open.

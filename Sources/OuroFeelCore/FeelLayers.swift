@@ -1,13 +1,13 @@
 /// One thing open over an app's page.
 package struct FeelOpen: Equatable, Sendable {
-    package enum Kind: CaseIterable, Sendable { case sheet, cover, alert, question }
-    /// A cover's content fills the window, a sheet's doesn't, and a question is iOS's own. A dialog, a popover and what
-    /// another sheet has emptied read as sheets.
-    package var kind: Kind
+    package enum Kind: Sendable { case sheet, cover, alert, question }
+    /// A cover's content fills the window, a sheet's, a dialog's or a popover's doesn't, and a question is iOS's own. Nil for
+    /// one that something else covers and iOS has emptied, which could be any of them.
+    package var kind: Kind?
     /// Its title or first words; nil for one with no words yet.
     package var title: String?
 
-    package init(_ kind: Kind, _ title: String?) { (self.kind, self.title) = (kind, title) }
+    package init(_ kind: Kind?, _ title: String?) { (self.kind, self.title) = (kind, title) }
 }
 
 /// What is open over an app's page, read from the tree XCTest prints (`app.debugDescription`): the main window holds the
@@ -23,9 +23,9 @@ package enum FeelLayers {
         read(tree)?.dropFirst().filter { $0.holds }.map { FeelOpen($0.kind, $0.title) }
     }
 
-    private static func read(_ tree: String) -> [(title: String?, holds: Bool, kind: FeelOpen.Kind)]? {
+    private static func read(_ tree: String) -> [(title: String?, holds: Bool, kind: FeelOpen.Kind?)]? {
         var window: Int?, whole: Substring?, layer: Int?, inner: Int?
-        var layers: [(title: String?, holds: Bool, kind: FeelOpen.Kind)] = []
+        var layers: [(title: String?, holds: Bool, kind: FeelOpen.Kind?)] = []
         for line in tree.split(separator: "\n") {
             if line.hasPrefix("Path to element") { break }
             let indent = line.prefix { $0 == " " }.count, node = line.dropFirst(indent)
@@ -38,15 +38,19 @@ package enum FeelLayers {
             if indent <= inside { break }
             if layer == nil { layer = indent }
             if indent == layer {
-                layers.append((nil, false, .sheet))
+                layers.append((nil, false, nil))
                 inner = nil
             } else {
                 layers[layers.count - 1].holds = true
                 if inner == nil { inner = indent }
                 if node.hasPrefix("Alert,") {
                     layers[layers.count - 1].kind = .alert
-                } else if indent == inner, let whole, frame(node) == whole, layers[layers.count - 1].kind == .sheet {
-                    layers[layers.count - 1].kind = .cover
+                } else if indent == inner, layers[layers.count - 1].kind != .alert, !node.contains("identifier: 'PopoverDismissRegion'") {
+                    if let whole, frame(node) == whole {
+                        layers[layers.count - 1].kind = .cover
+                    } else if layers[layers.count - 1].kind == nil {
+                        layers[layers.count - 1].kind = .sheet
+                    }
                 }
             }
             if layers[layers.count - 1].title == nil, let words = words(node) { layers[layers.count - 1].title = words }

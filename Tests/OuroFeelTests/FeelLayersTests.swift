@@ -63,7 +63,7 @@ import Testing
 
         """
         #expect(FeelLayers.overPage(page + end) == [])
-        #expect(FeelLayers.overPage(page + loading + end) == [nil])
+        #expect(FeelLayers.overPage(page + loading + end) == [FeelOpen(.sheet, nil)])
         let wordless = """
              →Application, 0x105001, pid: 7624, label: 'Feel Fixture'
                 Window (Main), 0x108834640, {{0.0, 0.0}, {402.0, 874.0}}
@@ -72,7 +72,7 @@ import Testing
                     Alert, 0x108013, {{41.0, 388.0}, {320.0, 126.0}}, label: 'What's new'
 
         """
-        #expect(FeelLayers.overPage(wordless + end) == ["What's new"])
+        #expect(FeelLayers.overPage(wordless + end) == [FeelOpen(.alert, "What's new")])
         #expect(FeelLayers.overPage("") == nil)
     }
 
@@ -87,7 +87,28 @@ import Testing
                   StaticText, 0x10a039f40, {{105.0, 660.2}, {192.0, 19.5}}, identifier: 'unasked.news', label: 'You might meet a pal's pal'
 
         """
-        #expect(FeelLayers.overPage(page + stacked + end) == [nil, "You might meet a pal's pal"])
+        #expect(FeelLayers.overPage(page + stacked + end) == [FeelOpen(.sheet, nil), FeelOpen(.sheet, "You might meet a pal's pal")])
+    }
+
+    /// The same run: a full-screen cover that took the place of the sheet the person had open.
+    @Test func aCoverIsNotTheSheetItReplaced() {
+        let sheet = """
+              Other, 0x10a1eaa80, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a1eabc0, {{-402.0, -874.0}, {1206.0, 2622.0}}, identifier: 'PopoverDismissRegion', label: 'dismiss popup'
+                Other, 0x10a1ead00, {{8.0, 415.0}, {386.0, 451.0}}
+                  StaticText, 0x10a1eb340, {{105.0, 595.1}, {192.0, 19.5}}, identifier: 'unasked.news', label: 'You might meet a pal's pal'
+
+        """
+        let cover = """
+              Other, 0x10a141680, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x10a141180, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x10a141400, {{0.0, 0.0}, {402.0, 874.0}}
+                    StaticText, 0x10a1412c0, {{101.0, 420.7}, {200.0, 20.3}}, identifier: 'unasked.news', label: 'You might meet a pal's pal'
+
+        """
+        let before = FeelLayers.overPage(page + sheet + end) ?? [], now = FeelLayers.overPage(page + cover + end) ?? []
+        #expect(before.map(\.kind) == [.sheet] && now.map(\.kind) == [.cover])
+        #expect(FeelUnasked.check(before: before, now: now, seconds: 4).detections.count == 1)
     }
 
     @Test func anythingElseIsNotAReading() {

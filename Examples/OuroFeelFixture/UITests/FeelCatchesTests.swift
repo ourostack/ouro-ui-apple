@@ -1317,7 +1317,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// One look at a screen also catches what opens over it meanwhile, on a page and over a sheet the test opened itself.
     func testOneLookCatchesWhatOpensMeanwhile() {
-        for (kind, asked) in [("sheet", false), ("alert", false), ("uikit", true)] {
+        for (kind, asked) in [("sheet", false), ("alert", false), ("uikit", true), ("loading", true), ("cover", true)] {
             let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
             XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
             if asked { app.buttons["unasked.ask"].tap() }

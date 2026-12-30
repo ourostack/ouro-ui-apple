@@ -1,3 +1,15 @@
+/// One thing open over an app's page.
+package struct FeelOpen: Equatable, Sendable {
+    package enum Kind: CaseIterable, Sendable { case sheet, cover, alert, question }
+    /// A cover's content fills the window, a sheet's doesn't, and a question is iOS's own. A dialog, a popover and what
+    /// another sheet has emptied read as sheets.
+    package var kind: Kind
+    /// Its title or first words; nil for one with no words yet.
+    package var title: String?
+
+    package init(_ kind: Kind, _ title: String?) { (self.kind, self.title) = (kind, title) }
+}
+
 /// What is open over an app's page, read from the tree XCTest prints (`app.debugDescription`): the main window holds the
 /// page first, then one more layer for each sheet, cover, alert, dialog or popover. `app.snapshot()` can't tell: a
 /// simulator run with something open gave it one layer (2026-12-25).
@@ -5,27 +17,46 @@ package enum FeelLayers {
     /// The title, or the first words, of each layer with words in it, the page first. Nil when the tree has no window.
     package static func titles(_ tree: String) -> [String]? { read(tree)?.compactMap { $0.title } }
 
-    /// Each layer over the page that holds anything, by its title or first words, and nil for one with no words yet: a
-    /// sheet that is still loading is open. The first layer is the page, with words or without. Nil when the tree has no window.
-    package static func overPage(_ tree: String) -> [String?]? { read(tree)?.dropFirst().filter { $0.holds }.map { $0.title } }
+    /// Each layer over the page that holds anything, the front one last: a sheet that is still loading is open. The first
+    /// layer is the page, with words or without. Nil when the tree has no window.
+    package static func overPage(_ tree: String) -> [FeelOpen]? {
+        read(tree)?.dropFirst().filter { $0.holds }.map { FeelOpen($0.kind, $0.title) }
+    }
 
-    private static func read(_ tree: String) -> [(title: String?, holds: Bool)]? {
-        var window: Int?, layer: Int?, layers: [(title: String?, holds: Bool)] = []
+    private static func read(_ tree: String) -> [(title: String?, holds: Bool, kind: FeelOpen.Kind)]? {
+        var window: Int?, whole: Substring?, layer: Int?, inner: Int?
+        var layers: [(title: String?, holds: Bool, kind: FeelOpen.Kind)] = []
         for line in tree.split(separator: "\n") {
             if line.hasPrefix("Path to element") { break }
             let indent = line.prefix { $0 == " " }.count, node = line.dropFirst(indent)
             // A label can run over several lines; only an element's first line has its address.
             guard node.contains(", 0x") else { continue }
             guard let inside = window else {
-                if node.hasPrefix("Window") { window = indent }
+                if node.hasPrefix("Window") { (window, whole) = (indent, frame(node)) }
                 continue
             }
             if indent <= inside { break }
             if layer == nil { layer = indent }
-            if indent == layer { layers.append((nil, false)) } else { layers[layers.count - 1].holds = true }
+            if indent == layer {
+                layers.append((nil, false, .sheet))
+                inner = nil
+            } else {
+                layers[layers.count - 1].holds = true
+                if inner == nil { inner = indent }
+                if node.hasPrefix("Alert,") {
+                    layers[layers.count - 1].kind = .alert
+                } else if indent == inner, let whole, frame(node) == whole, layers[layers.count - 1].kind == .sheet {
+                    layers[layers.count - 1].kind = .cover
+                }
+            }
             if layers[layers.count - 1].title == nil, let words = words(node) { layers[layers.count - 1].title = words }
         }
         return window == nil ? nil : layers
+    }
+
+    private static func frame(_ node: Substring) -> Substring? {
+        guard let start = node.firstRange(of: "{{"), let end = node[start.upperBound...].firstRange(of: "}}") else { return nil }
+        return node[start.lowerBound..<end.upperBound]
     }
 
     private static let worded: Set<Substring> = ["Alert", "Sheet", "StaticText", "Button", "Image", "TextField", "TextView"]

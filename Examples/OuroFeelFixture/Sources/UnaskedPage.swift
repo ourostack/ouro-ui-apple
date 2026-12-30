@@ -38,8 +38,8 @@ struct UnaskedPage: View {
                 try? await Task.sleep(for: .seconds(1))
             }
             switch Self.kind {
-            case "uikit":
-                let sheet = UIHostingController(rootView: news)
+            case "uikit", "loading":
+                let sheet = UIHostingController(rootView: Self.kind == "loading" ? AnyView(ProgressView()) : AnyView(news))
                 sheet.sheetPresentationController?.detents = [.custom { _ in 300 }]
                 var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
                 while let over = front?.presentedViewController { front = over }

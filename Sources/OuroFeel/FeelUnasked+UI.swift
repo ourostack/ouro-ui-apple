@@ -30,9 +30,10 @@ extension OuroFeel {
         return (titles.dropFirst() + system, page.map(Self.cards) ?? [])
     }
 
-    /// The sheets, covers, alerts, dialogs, popovers and iOS questions open now, nil for one with no words yet; nil while the
-    /// screen can't be read.
-    func popups() -> [String?]? { FeelLayers.overPage(app.debugDescription).map { $0 + (systemQuestions() as [String?]) } }
+    /// The sheets, covers, alerts, dialogs, popovers and iOS questions open now; nil while the screen can't be read.
+    func popups() -> [FeelOpen]? {
+        FeelLayers.overPage(app.debugDescription).map { $0 + systemQuestions().map { FeelOpen(.question, $0) } }
+    }
 
     private func layersOpen() -> (titles: [String], system: [String])? {
         guard let titles = FeelLayers.titles(app.debugDescription), !titles.isEmpty else { return nil }

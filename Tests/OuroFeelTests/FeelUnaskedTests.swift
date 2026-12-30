@@ -46,18 +46,35 @@ import Testing
         #expect(FeelUnasked.check(before: ["Saved"], now: ["Saved", "Saved"], seconds: 4).detections.count == 1)
     }
 
-    /// iOS empties a sheet's layer once another covers it, and puts an empty layer under an alert (#869).
-    @Test func aSheetOverASheetFailsWhateverItSays() {
-        #expect(FeelUnasked.check(before: ["News"], now: [nil, "News"], seconds: 4).detections.count == 1)
-        #expect(FeelUnasked.check(before: ["Moby-Dick"], now: [nil, "News"], seconds: 4).detections.map(\.what)
-            == ["\"News\" opened over the screen while it was looked at, with nothing tapped"])
-        #expect(FeelUnasked.check(before: [], now: [nil, "News"], seconds: 4).detections.count == 1)
-        #expect(FeelUnasked.check(before: ["Moby-Dick"], now: ["Moby-Dick", nil, "News"], seconds: 4).detections.count == 1)
+    private func opened(_ before: [FeelOpen], _ now: [FeelOpen]) -> [String] {
+        FeelUnasked.check(before: before, now: now, seconds: 4).detections.map {
+            $0.what.replacingOccurrences(of: " opened over the screen while it was looked at, with nothing tapped", with: "")
+        }
+    }
+
+    /// iOS takes the words out of a sheet once another covers it (#869).
+    @Test func whatOpensOverASheetIsNamedAndTheSheetIsNot() {
+        #expect(opened([.init(.sheet, "News")], [.init(.sheet, nil), .init(.sheet, "News")]) == ["\"News\""])
+        #expect(opened([.init(.sheet, "Moby-Dick")], [.init(.sheet, nil), .init(.sheet, "News")]) == ["\"News\""])
+        #expect(opened([.init(.sheet, "Loading")], [.init(.sheet, "Moby-Dick"), .init(.alert, "News")]) == ["\"News\""])
+        #expect(opened([.init(.sheet, "News"), .init(.question, "Allow?")],
+                       [.init(.sheet, nil), .init(.sheet, "News"), .init(.question, "Allow?")]) == ["\"News\""])
+        #expect(opened([.init(.sheet, "News")], [.init(.sheet, nil), .init(.sheet, "News"), .init(.question, "Allow?")]) == ["\"News\"", "\"Allow?\""])
+        #expect(opened([.init(.question, "Allow?")], [.init(.question, "Track?"), .init(.question, "Allow?")]) == ["\"Track?\""])
+    }
+
+    @Test func whatOpensWithNoWordsYetIsStillReported() {
+        #expect(opened([], [.init(.sheet, nil)]) == ["something with no words yet"])
+        #expect(opened([.init(.sheet, "Moby-Dick")], [.init(.sheet, nil), .init(.sheet, nil)]) == ["something with no words yet"])
+        #expect(opened([.init(.sheet, "Loading")], [.init(.sheet, "Moby-Dick"), .init(.sheet, nil)]) == ["something with no words yet"])
+        #expect(opened([.init(.sheet, nil)], [.init(.sheet, nil)]).isEmpty)
+    }
+
+    @Test func whatOpensAsSomethingElseClosesIsReported() {
+        #expect(opened([.init(.sheet, nil), .init(.sheet, "Edit")], [.init(.sheet, "Moby-Dick"), .init(.question, "Allow?")]) == ["\"Allow?\""])
+        #expect(opened([.init(.sheet, "Moby-Dick")], [.init(.cover, "Moby-Dick")]) == ["\"Moby-Dick\""])
         // The one on top closed, and the sheet under it has its words back.
-        #expect(FeelUnasked.check(before: [nil, "News"], now: ["Moby-Dick"], seconds: 4).passed)
-        // A question that was up already isn't the new one.
-        let result = FeelUnasked.check(before: ["Allow?"], now: ["News", "Allow?"], seconds: 4)
-        #expect(result.detections.map(\.what) == ["\"News\" opened over the screen while it was looked at, with nothing tapped"], "\(result.text)")
+        #expect(opened([.init(.sheet, nil), .init(.sheet, "Edit")], [.init(.sheet, "Moby-Dick")]).isEmpty)
     }
 
     @Test func aPutAwayButtonIsKnownByItsWholeName() {

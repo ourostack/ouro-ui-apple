@@ -40,21 +40,32 @@ public enum FeelUnasked {
                                  measures: ["looks": Double(looks.count), "seconds": round3(watched)], findings: findings)
     }
 
-    /// Nothing opened over a screen between two looks at it, `seconds` apart. What was open already is the screen being
-    /// looked at. It goes by how many are open, worded or not: a sheet whose first words change, or that had none yet
-    /// (nil), is the same sheet, and one with another sheet over it can lose its words while it stays open (#869). Only
-    /// what has words is reported.
+    /// Nothing opened over a screen between two looks at it, `seconds` apart: each thing open over it by its title or
+    /// first words, nil for one with no words yet, the front one last.
     public static func check(before: [String?], now: [String?], seconds: Double) -> FeelResult {
-        let more = max(0, now.count - before.count)
-        var new = now.compactMap { $0 }
-        for case let name? in before { if let i = new.firstIndex(of: name) { new.remove(at: i) } }
-        // With no new words, what opened says what was open already: the front ones are the new ones.
-        let opened = new.isEmpty ? now.suffix(more).compactMap { $0 } : Array(new.suffix(more))
+        check(before: before.map { FeelOpen(.sheet, $0) }, now: now.map { FeelOpen(.sheet, $0) }, seconds: seconds)
+    }
+
+    /// What was open already is the screen being looked at. It goes by how many of each kind are open: a sheet whose first
+    /// words change is the same sheet, and one with another sheet over it can lose its words while it stays open (#869).
+    /// A sheet that another sheet replaces reads as the first one with new words, so a pass doesn't say none opened.
+    package static func check(before: [FeelOpen], now: [FeelOpen], seconds: Double) -> FeelResult {
+        let opened = FeelOpen.Kind.allCases.flatMap { kind -> ArraySlice<FeelOpen> in
+            let was = before.filter { $0.kind == kind }
+            var new = now.filter { $0.kind == kind }
+            let more = max(0, new.count - was.count)
+            // iOS lists its questions in no order it promises, and their words stay. Anything else opens in front.
+            if kind == .question { for open in was { if let i = new.firstIndex(of: open) { new.remove(at: i) } } }
+            return new.suffix(more)
+        }
         return FeelResult.judged(check: FeelCheck.nothingOpensUnasked.name,
-                                 passing: "no sheet, alert or question opened by itself while this screen was looked at",
+                                 passing: "nothing more was open over this screen after it was looked at than before",
                                  failing: { "\($0) \($0 == 1 ? "thing" : "things") opened with nothing tapped" },
                                  measures: ["looks": 2, "seconds": round3(seconds)],
-                                 findings: opened.map { FeelFinding(what: "\"\($0)\" opened over the screen while it was looked at, with nothing tapped") })
+                                 findings: opened.map { open in
+                                     let what = open.title.map { "\"\($0)\"" } ?? "something with no words yet"
+                                     return FeelFinding(what: "\(what) opened over the screen while it was looked at, with nothing tapped")
+                                 })
     }
 
     /// Whether a button's name says it puts something away. English only.

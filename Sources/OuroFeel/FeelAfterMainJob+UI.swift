@@ -64,7 +64,7 @@ extension OuroFeel {
                 guard isBackAtTheStart(within: timeout) else {
                     return gaveUp("it couldn't get back to the screen with \(Self.mainJob.opening.joined(separator: ", "))")
                 }
-                guard goesToItsTop() else { return gaveUp("the job left it scrolled and it couldn't be brought back to its top, so scroll it there at the end of the test") }
+                guard goesToItsTop() else { return gaveUp("the job left it scrolled and it couldn't be brought back to where it opens, so scroll it there at the end of the test") }
                 _ = savePage(Self.afterMainJob)
             }
         }

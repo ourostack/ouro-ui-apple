@@ -174,7 +174,8 @@ Status: accepted (W8 of the HX and AX native program).
       with the quick one, the stack of three becoming one left words the audit read as clipped, though none showed.
       On CI's hosted VM, which has no GPU, MotionTests are reported against the same 5 ms/s limit but not gated:
       for the same components, sheet, toast and stack passed in one run and failed all three tries in the next, and
-      the press stalled 49 ms on release in every try (#25). They gate on a Mac's simulator and on device, and the
+      the press stalled 49 ms on release in every try (#25). Since 2026-12-30 the press and the toast swipe gate there
+      too: timed from the touch (#728), both passed in six full runs in a row. All of them gate on a Mac's simulator and on device, and the
       host-video captures time them at 60 fps. A Feel film sampled too sparsely to judge is filmed once more. On the buttons page, contrast on a glass button is excused and
       measured instead from the screen's pixels (`glassMisreadings`, `inkContrast`). The gallery shows the components over real content (a recipe list)
       rather than on grouped card backgrounds, which would box every section.
@@ -505,7 +506,7 @@ hand-drawn states `OuroEmptyState` doesn't cover, and six progress bars and time
   `indeterminateText`. It is drawn, not the system's linear bar, so the filled part reaches 3:1 on its track and the
   page in every tone and theme (WCAG 1.4.11, `loadingReadsInEveryThemeAndMode`), which the system's tinted bar does
   not promise. VoiceOver hears the label and a whole percentage (`aBarSaysHowFarAlong`). An unknown value slides a
-  segment, or pulses under Reduce Motion.
+  segment, or pulses under Reduce Motion (`testAnUnknownProgressBarPulsesInPlaceUnderReduceMotion`).
 - **Not yet:** web's `format` (a value in units, not a percentage) and Spoonjoy's ring timer, which is a `timer`, not
   in 1.0.
 

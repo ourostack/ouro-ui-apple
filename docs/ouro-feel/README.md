@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.26.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.27.0")
 ```
 
 ```swift
@@ -98,8 +98,23 @@ jobs:
       only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
       prepare: xcodegen generate
       phones: '["iPhone 17"]'
+      purpose: an app that sends a small poop picture to your friends   # what the reader of its words is told, and all of it
+      reader: somebody with this app on their iPhone, and two friends who have it too
+    secrets:
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
     permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
+
+A fresh reader then reads the words: a model that has never seen the app gets every saved page in order, `purpose` and `reader`,
+and nothing about what to look for. The first time it answers for every page, and after that for the ones whose words no reader
+has read, with every page in front of it (or fewer, down to one, when it can't answer for all at once), so a build nobody could read
+is read with the next one. A change of a time, a date or a number isn't new words, and nothing sees a change in words that are
+only in the picture, with no label. The lines it couldn't make sense of go on the same issue, each with its page, and once (now and then twice, when it first quoted only a word or two that several lines share, or copied a line wrongly); the
+run's summary holds the rest of what it said. It blocks nothing, and when no reader could run, the summary says nobody read the
+words. So save the pages people see before an answer comes and when none does, wherever the app has them: loading, slow,
+offline, empty and not allowed. Those are the ones nobody opens by hand. `COPILOT_GITHUB_TOKEN` is a token whose only permission
+is "Copilot Requests". The pictures go to that model, so the pages hold made-up people and words only, and so do `purpose` and
+`reader`.
 
 The workflow that sends the build starts it once the build is out, in a job with `actions: write`:
 
@@ -170,7 +185,10 @@ A jank report no check caught is the usual start, and adding a check should take
 5. **Prove it on the fixture:** a page in `Examples/OuroFeelFixture` with the bug behind `-bug 1`, and a test in
    `FeelCatchesTests` that sees it fail with the bug and pass without it. CI's last Feel shard runs any test the shard
    plan doesn't name, so a new test needs no plan edit.
-6. **Write it down:** run `OURO_FEEL_WRITE_CATALOG=1 swift test --filter CatalogTests` to update `checks.json`, add its
+6. **Get it to every app.** A check that needs only a look at the screen joins `look()`, and apps have it when they upgrade.
+   One that needs a step of the app's own sets `everyApp`: where the call goes, and the line. Ouro UI's daily sweep then opens an
+   issue in each app that lacks it. The check is done when the apps run it, not when it merges.
+7. **Write it down:** run `OURO_FEEL_WRITE_CATALOG=1 swift test --filter CatalogTests` to update `checks.json`, add its
    row
    to the principle's table above and its section below, and say where it came from.
 
@@ -454,14 +472,19 @@ app.launch()
 feel.expect(feel.nothingOpensUnasked())
 ```
 
-It can't see a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
+`feel.look()` watches too, on iPhone and iPad: it fails when a sheet, cover, alert, dialog, popover or iOS question opens over the
+screen between its first check and its last, a few seconds with nothing tapped. So a walk that looks at every screen catches a
+pop-up on a timer with no line of its own. It can't tell a pop-up at launch from one the test asked for, nor does it look for cards, so the line above stays.
+
+Neither sees a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
 draws in a window of its own. A button that is there because the person asked, such as Close over the book they left open, goes
 in `ignoring:`.
 
 From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "popups just answer a question nobody had asked
 yet." The rule for every platform is core's
 [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
-`unasked` page opens each kind by itself (`testNothingOpensUnasked`).
+`unasked` page opens each kind by itself (`testNothingOpensUnasked`), or while
+it is looked at (`testOneLookCatchesWhatOpensMeanwhile`).
 
 ### A page stays until you close it
 
@@ -645,6 +668,8 @@ From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search
 quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
 and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
 The gallery's Duo job runs it through real folds.
+The fixture's page can also lose the first text typed, or quit on it: the report blames iOS only when `appHasKeys` says iOS had
+the keys (`testAFirstTextThatNeverShowsSaysWhoHadTheKeys`).
 
 ## The content is the canvas
 
@@ -1230,8 +1255,8 @@ simulator (iOS 27.2) the clock then never changed, and with the effect left on i
 ### Nothing jumps and comes back
 
 Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
-together by 4 points or more in between. The app films each frame it draws, because a picture before and after shows
-nothing; one held for over 0.3 s could hide a jump, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it:
+together by 4 points or more in between, and that nothing on its own, at rest and keeping its width, went 20 points or more away in a single frame. The app films each frame it draws, because a picture before and after shows
+nothing; one held for over 0.3 s could hide a jump, and one thing found elsewhere after nothing was drawn for over 0.06 s could have glided there, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it, or one that another page slides over, as what is still drawn behind that counts too:
 
 ```swift
 feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
@@ -1239,11 +1264,12 @@ feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
 
 The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
 injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
-put in for good), one thing moving alone (the button you pressed), a move only sideways, or a name shown in two places at once.
+put in for good), one thing alone that moves less than that, glides there or goes on by a quarter or more within the next 0.1 s, gets wider or narrower, changes height first or keeps its top or bottom within 20 points, or had moved a little already (the button you pressed), a move only sideways, or a name shown in two places at once.
 Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
 under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
 rides the keyboard. Name the buttons of a tab bar you drew yourself there too: they stay put when a page is replaced, and the
-check knows only the system's tab bar.
+check knows only the system's tab bar. And name there what moves on a page that something opaque already covered
+before the tap: the check can take it for something you can see.
 
 From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
 ([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).
@@ -1337,7 +1363,7 @@ feel.expect(feel.keepsMoving("drawer", whenPressing: "drawer.close") { app.butto
 
 The recorder presses the control itself as soon as the movement is under way, so a slow test runner can't press too late. The check fails when a frame moves the thing further than its speed that way explains (it allows half as far again, over one more frame, and 8 pt), and when it goes on the same way but nearly stops first. A film in which the app froze or nothing could be interrupted is taken again, up to five times, and then says it could not be checked. It follows the layer that draws the element, so it sees SwiftUI's offsets and transitions too.
 
-Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
+Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. So can one frame back where it was when it was interrupted, which a busy simulator draws by itself, and one frame up to 16 pt back as it comes to rest, which the simulator reports without showing it. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
 
 Prior art: borrowed from [Smooth](https://github.com/fursonek/smooth)'s `interrupting_does_not_jump` test (the rule; no code), and beside Ouro UI for the web's `motionInterruption`, which measures a finger catching a drag as it settles.
 

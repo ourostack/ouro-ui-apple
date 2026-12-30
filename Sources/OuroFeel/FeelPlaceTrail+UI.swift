@@ -109,7 +109,12 @@ extension FeelPlaceStep {
     public static func topEdgeTap(x: CGFloat = 0.2) -> FeelPlaceStep {
         FeelPlaceStep("tap at the top edge (the status bar)") { feel in
             let w = feel.windowFrame
+            let sent = Date()
             feel.point(w.minX + w.width * x, w.minY + min(8, w.height * 0.01)).tap()
+            // iOS passes this tap on to the app. When it's stalled, sending the tap takes seconds too, and the app gets it
+            // later still (#273: 5.5 s to send, 2 s more to arrive).
+            let took = Date().timeIntervalSince(sent)
+            if took > 1 { feel.pause(took) }
         }
     }
 

@@ -54,4 +54,156 @@ final class KeyboardFieldTests: XCTestCase {
             }
         }
     }
+
+    private static let largest = "UICTContentSizeCategoryAccessibilityXXXL"
+
+    private func open(_ name: String, size: String? = nil, painted: String? = nil) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["-theme", "pearl", "-page", "keyboardfields", "-scheme", "light", "-keyboardFields", name]
+        if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        if let painted { app.launchEnvironment["OURO_FEEL_PAINTED"] = painted }
+        app.launch()
+        return app
+    }
+
+    private func field(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        app.textFields.matching(NSPredicate(format: "label == %@", name)).firstMatch
+    }
+
+    /// The numbers the focused field says, once they stay the same: x, y, width and height, where the keyboard starts,
+    /// then its line and its box. The keyboard's edge is iOS's own; the line is checked by the field's accessible frame.
+    private func said(_ app: XCUIApplication, _ what: String) -> [CGFloat] {
+        let mark = app.descendants(matching: .any).matching(NSPredicate(format: "value BEGINSWITH %@", "ouro.painted.field ")).firstMatch
+        guard mark.waitForExistence(timeout: 10) else { XCTFail("\(what): no field says it has the keyboard"); return [] }
+        var last = "", still = 0
+        for _ in 0..<20 where still < 3 {
+            let now = mark.value as? String ?? ""
+            still = now == last ? still + 1 : 0
+            last = now
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        let numbers = last.split(separator: " ").compactMap { Double($0).map { CGFloat($0) } }
+        guard numbers.count == 9 else { XCTFail("\(what): the field doesn't say where the keyboard and its line are: \(last)"); return [] }
+        return numbers
+    }
+
+    /// The line being typed is above the keyboard and on the screen, by the frame iOS gives the field; its box is too with `box`.
+    @discardableResult
+    private func expectLine(of field: XCUIElement, in app: XCUIApplication, box: Bool = false, _ what: String) -> CGRect {
+        let numbers = said(app, what)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "keyboard, \(what)"
+        shot.lifetime = .keepAlways
+        add(shot)
+        guard numbers.count == 9 else { return .zero }
+        let frame = field.frame
+        XCTAssertLessThanOrEqual(frame.maxY, numbers[4] + 1, "\(what): the line you're typing is under the keyboard")
+        XCTAssertGreaterThanOrEqual(frame.minY, app.frame.minY + 20, "\(what): the line you're typing is off the top")
+        if box { XCTAssertLessThanOrEqual(numbers[7] + numbers[8], numbers[4] + 1, "\(what): its box is under the keyboard") }
+        return frame
+    }
+
+    private func scrollDown(_ app: XCUIApplication, from: CGFloat = 0.25, to: CGFloat = 0.45) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// A field that can't fit above the keyboard keeps the line being typed and its box there, and Feel doesn't fail it.
+    func testAFieldTooTallForTheRoomKeepsItsLineInView() {
+        let app = open("tall", size: Self.largest)
+        let first = field("First", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
+        first.tap()
+        expectLine(of: first, in: app, box: true, "tall")
+        let feel = OuroFeel(app)
+        feel.expect(feel.clearOfChrome())
+    }
+
+    /// In a sheet at the largest text size the line stays in view, nothing moves as you type, and after a scroll by hand
+    /// typing, or going to another field, shows what you type again.
+    func testASheetsFieldStaysInViewAsYouType() {
+        let app = open("sheet", size: Self.largest)
+        let first = field("First", in: app), second = field("Second", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
+        first.tap()
+        let start = expectLine(of: first, in: app, "sheet, focused")
+        for letter in ["P", "i", "e"] {
+            first.typeText(letter)
+            XCTAssertEqual(expectLine(of: first, in: app, "sheet, typing \(letter)").minY, start.minY, accuracy: 2, "the sheet moved as \(letter) was typed")
+        }
+        scrollDown(app)
+        XCTAssertGreaterThan(first.frame.minY, start.minY + 20, "the sheet didn't scroll by hand, so this shows nothing")
+        app.typeText("s")
+        XCTAssertEqual(first.value as? String, "Pies")
+        expectLine(of: first, in: app, "sheet, typing after a scroll")
+        scrollDown(app, from: 0.45, to: 0.15)
+        XCTAssertTrue(second.exists, "no second field")
+        second.tap()
+        app.typeText("x")
+        XCTAssertEqual(second.value as? String, "x")
+        expectLine(of: second, in: app, "sheet, the second field")
+    }
+
+    /// A scroll view of the app's own, in one of our sheets or in a sheet opened from it, shows its field's whole box.
+    func testAFieldInAScrollViewInsideASheetIsAboveTheKeyboard() {
+        for size in [nil, Self.largest] as [String?] {
+            for name in ["nested", "inner"] {
+                let what = "\(name) at \(size ?? "the default size")"
+                let app = open(name, size: size)
+                if name == "inner" {
+                    let button = app.buttons["Open"].firstMatch
+                    XCTAssertTrue(button.waitForExistence(timeout: 20), "\(what): no button")
+                    button.tap()
+                }
+                let first = field("First", in: app)
+                XCTAssertTrue(first.waitForExistence(timeout: 20), "\(what): no field")
+                first.tap()
+                first.typeText("Pie")
+                expectLine(of: first, in: app, box: true, what)
+            }
+        }
+    }
+
+    /// Only what the person does brings the field back: text the app changes leaves the page where they scrolled it, and
+    /// Feel doesn't fail a field they scrolled away themselves.
+    func testTextTheAppChangesLeavesThePageWhereItIs() {
+        let app = open("app")
+        let first = field("First", in: app)
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
+        first.tap()
+        first.typeText("Pie")
+        let start = expectLine(of: first, in: app, box: true, "app, typed").minY
+        scrollDown(app)
+        let scrolled = first.frame.minY, before = first.value as? String ?? ""
+        XCTAssertGreaterThan(scrolled, start + 20, "the page didn't scroll by hand, so this shows nothing")
+        let changed = NSPredicate { _, _ in first.value as? String != before }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: nil)], timeout: 20), .completed, "the app didn't change the text")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(first.frame.minY, scrolled, accuracy: 2, "the page moved when the app changed the text")
+        let feel = OuroFeel(app)
+        feel.expect(feel.clearOfChrome())
+        app.typeText("s")
+        expectLine(of: first, in: app, box: true, "app, typing after a scroll")
+    }
+
+    /// An app's identifier on a field finds that field alone, and a field that doesn't say what it draws isn't passed.
+    func testTheElementForFeelTakesNoNameAndIsMissedWhenAbsent() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-theme", "pearl", "-page", "keyboardfields", "-scheme", "light"]
+        app.launch()
+        XCTAssertTrue(field("Servings", in: app).waitForExistence(timeout: 20), "no field")
+        field("Servings", in: app).tap()
+        _ = said(app, "named by the app")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "keyboard.servings").count, 1)
+        app.terminate()
+
+        let quiet = open("tall", painted: "0")
+        XCTAssertTrue(field("First", in: quiet).waitForExistence(timeout: 20), "no field")
+        field("First", in: quiet).tap()
+        XCTAssertTrue(quiet.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard is not up")
+        Thread.sleep(forTimeInterval: 2)
+        let result = OuroFeel(quiet).clearOfChrome()
+        XCTAssertTrue(result.findings.contains { $0.unchecked && $0.what.contains("doesn't say what it draws") }, result.text)
+    }
 }

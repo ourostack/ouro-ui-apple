@@ -5,7 +5,10 @@ final class KeyboardFieldsGalleryPage: GalleryComponentPage {
     override class var page: String { "keyboardfields" }
     override class var title: String { "Fields and the keyboard" }
     override class var aliases: [String] { ["keyboardfield", "keyboard-fields"] }
-    @MainActor override class var content: AnyView { AnyView(KeyboardFieldsPage()) }
+    @MainActor override class var content: AnyView {
+        // `-keyboardFields <case>` shows one of the harder cases instead, for KeyboardFieldTests.
+        UserDefaults.standard.string(forKey: "keyboardFields").map { AnyView(KeyboardFieldsCase(name: $0)) } ?? AnyView(KeyboardFieldsPage())
+    }
 }
 
 /// Fields low on a page that scrolls, where the keyboard comes up over them: a medium one with a description and a
@@ -23,6 +26,58 @@ struct KeyboardFieldsPage: View {
                 .accessibilityIdentifier("keyboard.servings")
             // Room to scroll the last field clear.
             Color.clear.frame(height: 320)
+        }
+    }
+}
+
+/// A field in the places where it can't simply all be shown: too tall for the room above the keyboard (`tall`), in a sheet
+/// (`sheet`), in a scroll view inside a sheet (`nested`), in a sheet opened from that sheet (`inner`), and in a page whose
+/// app changes the text by itself (`app`).
+private struct KeyboardFieldsCase: View {
+    let name: String
+    @OuroKeptState private var first = ""
+    @OuroKeptState private var second = ""
+    @OuroKeptState private var open = true
+    @OuroKeptState private var inner = false
+    private let long = "Say what it is in a few words, the way you would to a friend who has never cooked it before."
+
+    var body: some View {
+        switch name {
+        case "tall": page { OuroTextField("First", text: $first, description: long, error: "Say a little more.") }
+        case "app":
+            page {
+                OuroTextField("First", text: $first)
+                    .task {
+                        while !Task.isCancelled {
+                            try? await Task.sleep(for: .seconds(5))
+                            if !first.isEmpty { first += "." }
+                        }
+                    }
+            }
+        default:
+            Color.clear.frame(height: 200).ouroSheet(isPresented: $open, title: "Recipe") {
+                switch name {
+                case "nested": ScrollView { page { OuroTextField("First", text: $first, description: "In a list of its own.") } }.frame(height: 300)
+                case "inner":
+                    OuroButton("Open") { inner = true }
+                        .sheet(isPresented: $inner) {
+                            ScrollView { page { OuroTextField("First", text: $first, description: "In a sheet of its own.") }.padding() }
+                        }
+                default:
+                    page {
+                        OuroTextField("First", text: $first, description: long)
+                        OuroTextField("Second", text: $second, description: long)
+                    }
+                }
+            }
+        }
+    }
+
+    private func page(@ViewBuilder _ fields: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Color.clear.frame(height: 320)
+            fields()
+            Color.clear.frame(height: 480)
         }
     }
 }

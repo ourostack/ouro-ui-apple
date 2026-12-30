@@ -693,6 +693,39 @@ import Testing
         #expect(move(carded, left, 2050) == -2000)
         #expect(move(carded, left, 200) == -100)
 
+        // It goes with the question over it, which leaves the next message at the top and the card where it is.
+        let asked = [row("a", 0, 100), row("question", 100, 300), row("answer", 300, 2300), row("n", 2300, 2400)]
+        #expect(move(asked, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 400) == -300)
+        #expect(move(asked, [row("a", 0, 100), row("question 2", 100, 300), row("answer 2", 300, 2300), row("n", 2300, 2400)], 400) == 0)
+        let both = [row("day", 0, 4400, .group), row("a", 0, 100), row("question", 100, 300), row("answer", 300, 2300), row("c", 4300, 4400)]
+        #expect(move(both, left, 2250) == -2200)
+        #expect(move(both, left, 400) == -300)
+
+        // The message over an unseen card goes, or comes back taller, with a message after the card and without.
+        for ends in [false, true] {
+            func card(_ over: (String, CGFloat)?) -> [Row] {
+                let top = 100 + (over?.1 ?? 0)
+                return [row("day", 0, top + (ends ? 2000 : 2100), .group), row("z", 0, 100)] + (over.map { [row($0.0, 100, top)] } ?? []) + (ends ? [] : [row("n", top + 2000, top + 2100)])
+            }
+            for line in [1000, 2100] as [CGFloat] {
+                #expect(move(card(("a", 200)), card(nil), line) == -200)
+                #expect(move(card(("a", 200)), card(("b", 240)), line) == 40)
+            }
+        }
+
+        // A long draft ends as a short message.
+        let failed = [row("day", 0, 1060, .group), row("a", 0, 100), row("failed", 100, 160), row("c", 160, 1060)]
+        #expect(move(long, failed, 1000) == -900)
+        #expect(move(long, failed, 1900) == -1940)
+        // A message comes in after a card that is still there.
+        #expect(move(ends, [row("day", 0, 2160, .group), row("a", 0, 100), row("new", 2100, 2160)], 200) == 0)
+
+        // The last older messages load as "Load earlier" goes: under a note, and over a day that opens with an unseen card.
+        #expect(move([row("load", 0, 44, .other), row("today", 44, 64, .other), row("m", 64, 164)], [row("today", 0, 20, .other), row("older", 20, 5020), row("m", 5020, 5120)], 0) == 4956)
+        #expect(move([row("load", 0, 44, .other), row("day", 44, 2144, .group), row("m", 2044, 2144)], [row("earlier", 0, 5000, .group), row("e", 20, 5000), row("day", 5000, 7100, .group), row("m", 7000, 7100)], 0) == 4956)
+        // The first message of a new chat comes in under what introduces it.
+        #expect(move([row("intro", 0, 600, .other), row("ideas", 600, 800, .other)], [row("intro", 0, 600, .other), row("hello", 600, 900), row("ideas", 900, 1100, .other)], 350) == 0)
+
         // An earlier day loads over one that opens with an unseen card.
         let opens = [row("load", 0, 40, .other), row("day", 40, 2140, .group), row("m", 2040, 2140)]
         #expect(move(opens, [row("load", 0, 40, .other), row("earlier", 40, 5040, .group), row("e", 60, 5040), row("day", 5040, 7140, .group), row("m", 7040, 7140)], 0) == 5000)

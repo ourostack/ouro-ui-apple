@@ -265,6 +265,11 @@ public enum FeelClear {
     /// the width of the page with its only words under the control is still taken for a line that would have shown, and so is one that has scrolled out of
     /// a smaller scroll view inside the page's.
     ///
+    /// The top and bottom of a line are often blank, so a line that only just reaches behind the control is looked for over
+    /// the half of it nearest the control: a see-through row shows its letters there, and a solid one hides them.
+    /// Where a solid row ends before that half does, or only a tall item is behind it, nothing proves the row, and the item
+    /// still counts as covered.
+    ///
     /// - Parameters:
     ///   - lines: the words that scroll (``linesOnScreen(_:window:)``).
     ///   - row: the words that don't scroll.
@@ -274,37 +279,55 @@ public enum FeelClear {
                              colour: (CGPoint) -> [UInt8]?) -> [CGRect] {
         guard covers(control, item) else { return [item] }
         let top = max(item.minY, control.minY), bottom = min(item.maxY, control.maxY)
-        guard row.contains(where: { $0.minY < bottom && $0.maxY > top }) else { return [item] }
-        let drawnOver = ([control] + row + others).map { $0.insetBy(dx: -4, dy: -4) }.filter { $0.minY < bottom && $0.maxY > top }
-        guard lines.contains(where: { wouldShow($0, from: top, to: bottom, beside: drawnOver) }) else { return [item] }
-        var first: [UInt8]?
-        for y in stride(from: top + 0.5, to: bottom, by: 1) {
-            for x in stride(from: window.minX + 0.5, to: window.maxX, by: 1) {
-                let point = CGPoint(x: x, y: y)
-                if drawnOver.contains(where: { $0.contains(point) }) { continue }
-                guard let seen = colour(point) else { return [item] }
-                if FeelStrip.apart(first ?? seen, seen) > FeelStrip.step { return [item] }
-                first = first ?? seen
-            }
-        }
+        guard row.contains(where: { $0.minY < control.maxY && $0.maxY > control.minY }) else { return [item] }
+        let fixed = ([control] + row + others).map { $0.insetBy(dx: -4, dy: -4) }
+        guard lines.contains(where: { line in
+            guard let heights = band(of: line, from: top, to: bottom) else { return false }
+            let drawnOver = fixed.filter { $0.minY < heights.upperBound && $0.maxY > heights.lowerBound }
+            return wouldShow(line, beside: drawnOver) && oneColour(heights, beside: drawnOver, window: window, colour: colour)
+        }) else { return [item] }
         return [CGRect(x: item.minX, y: item.minY, width: item.width, height: top - item.minY),
                 CGRect(x: item.minX, y: bottom, width: item.width, height: item.maxY - bottom)].filter { $0.height > 0 }
     }
 
+    /// Whether the window is one colour from side to side over these heights, but for what is drawn over the page.
+    static func oneColour(_ heights: ClosedRange<CGFloat>, beside drawnOver: [CGRect], window: CGRect, colour: (CGPoint) -> [UInt8]?) -> Bool {
+        var first: [UInt8]?
+        for y in stride(from: heights.lowerBound + 0.5, to: heights.upperBound, by: 1) {
+            for x in stride(from: window.minX + 0.5, to: window.maxX, by: 1) {
+                let point = CGPoint(x: x, y: y)
+                if drawnOver.contains(where: { $0.contains(point) }) { continue }
+                guard let seen = colour(point), FeelStrip.apart(first ?? seen, seen) <= FeelStrip.step else { return false }
+                first = first ?? seen
+            }
+        }
+        return true
+    }
+
     /// The single lines of words that their scroll view and the window show at least half of. A shelf's next card is off
-    /// the side of the screen, and says nothing about what shows here.
+    /// the side of the screen, and says nothing about what shows here. A line keeps its full height where its foot or its
+    /// top is cut off: the part that shows can be the blank part, and prove nothing.
     public static func linesOnScreen(_ content: [FeelElement], window: CGRect) -> [CGRect] {
         content.compactMap { item in
             guard item.type == "text", let scroll = item.scroll, item.frame.height > unreadable, item.frame.height <= oneLine else { return nil }
             let shown = item.frame.intersection(scroll).intersection(window)
-            return shown.height >= item.frame.height / 2 ? shown : nil
+            return shown.height >= item.frame.height / 2
+                ? CGRect(x: shown.minX, y: item.frame.minY, width: shown.width, height: item.frame.height) : nil
         }
     }
 
-    /// Whether one line of words would be seen between two heights: most of its height is there, with a piece as wide as the
-    /// line is tall clear of what is drawn over it. A taller item can be blank anywhere, so it proves nothing.
-    static func wouldShow(_ line: CGRect, from top: CGFloat, to bottom: CGFloat, beside drawnOver: [CGRect]) -> Bool {
-        guard line.height <= oneLine, min(line.maxY, bottom) - max(line.minY, top) >= line.height / 2 else { return false }
+    /// The heights to look over for one line of words that reaches between two others: those two, and as much more of the
+    /// line as makes half of it. Nil for a line that isn't there, and for a taller item, which can be blank anywhere.
+    static func band(of line: CGRect, from top: CGFloat, to bottom: CGFloat) -> ClosedRange<CGFloat>? {
+        let from = max(line.minY, top), to = min(line.maxY, bottom), half = line.height / 2
+        guard line.height <= oneLine, to - from > tolerance else { return nil }
+        guard to - from < half else { return top...bottom }
+        let start = min(max(line.minY, (from + to - half) / 2), line.maxY - half)
+        return min(top, start)...max(bottom, start + half)
+    }
+
+    /// Whether one line of words has a piece as wide as it is tall clear of what is drawn over it.
+    static func wouldShow(_ line: CGRect, beside drawnOver: [CGRect]) -> Bool {
         var from = line.minX, widest: CGFloat = 0
         for piece in drawnOver.sorted(by: { $0.minX < $1.minX }) {
             widest = max(widest, min(piece.minX, line.maxX) - from)

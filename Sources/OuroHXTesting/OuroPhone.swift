@@ -111,7 +111,8 @@ public final class OuroPhone {
     }
 
     private func holdsStill(_ element: XCUIElement, _ timeout: TimeInterval) -> Bool {
-        OuroPhoneTaps.holdsStill(within: timeout, place: { element.exists && element.isHittable ? element.frame : nil },
+        OuroPhoneTaps.holdsStill(within: timeout, place: { element.exists && !element.frame.isEmpty ? element.frame : nil },
+                                 canTap: { element.exists && element.isHittable },
                                  pause: { RunLoop.current.run(until: Date().addingTimeInterval($0)) })
     }
 

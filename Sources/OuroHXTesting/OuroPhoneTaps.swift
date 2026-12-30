@@ -6,14 +6,15 @@ package enum OuroPhoneTaps {
     /// How long between two looks at where something is.
     package static let look: TimeInterval = 0.5
 
-    /// Waits until two looks in a row find something at the same place. `place` is nil while it can't be tapped.
-    package static func holdsStill(within timeout: TimeInterval, place: () -> CGRect?, clock: () -> Date = Date.init,
-                                   pause: (TimeInterval) -> Void) -> Bool {
+    /// Waits until two looks in a row find something at the same place and it can be tapped. `place` is nil while it isn't
+    /// there. `canTap` is asked only once it is still: XCUITest fails a test that asks about something on its way in (#194).
+    package static func holdsStill(within timeout: TimeInterval, place: () -> CGRect?, canTap: () -> Bool = { true },
+                                   clock: () -> Date = Date.init, pause: (TimeInterval) -> Void) -> Bool {
         let end = clock().addingTimeInterval(timeout)
         var last: CGRect?
         while true {
             let now = place()
-            if let now, now == last { return true }
+            if let now, now == last, canTap() { return true }
             last = now
             if clock() >= end { return false }
             pause(look)

@@ -8,8 +8,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: iphone-17, pattern: "^iPhone 17$" }
-          - { name: iphone-se, pattern: "^iPhone SE" }
+          - { name: iphone-se-a, pattern: "^iPhone SE" }
+          - { name: iphone-se-b, pattern: "^iPhone SE" }
+          - { name: iphone-se-c, pattern: "^iPhone SE" }
     runs-on: xcode-27
     timeout-minutes: 150
     continue-on-error: true
@@ -29,7 +30,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -only-testing:SpoonjoyShoppingUITests -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tail -20
       - name: Kitchen
-        timeout-minutes: 80
+        timeout-minutes: 110
         env: { PATTERN: "${{ matrix.pattern }}", NAME: "${{ matrix.name }}" }
         run: |
           mkdir -p "$RUNNER_TEMP/out"
@@ -37,11 +38,34 @@ jobs:
           read -r udid < "$RUNNER_TEMP/$NAME"
           read -r booted < "$RUNNER_TEMP/$NAME.booted-at"
           python3 .github/scripts/wait-for-simulator-settle.py "$udid" --booted-at "$booted" || true
-          for try in 1 2 3; do
+          # The first text request in a new simulator loads the reader's model, which outlasted the test (run 52636036447).
+          cat > "$RUNNER_TEMP/warm.swift" <<'SWIFT'
+          import CoreGraphics
+          import CoreText
+          import Foundation
+          import Vision
+          let context = CGContext(data: nil, width: 750, height: 1334, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+          context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+          context.fill(CGRect(x: 0, y: 0, width: 750, height: 1334))
+          let font = CTFontCreateWithName("Helvetica" as CFString, 60, nil)
+          let line = CTLineCreateWithAttributedString(NSAttributedString(string: "My Kitchen", attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]))
+          context.textPosition = CGPoint(x: 60, y: 700)
+          CTLineDraw(line, context)
+          let start = Date()
+          let request = VNRecognizeTextRequest()
+          try VNImageRequestHandler(cgImage: context.makeImage()!).perform([request])
+          print("warm: read", request.results?.compactMap { $0.topCandidates(1).first?.string } ?? [], "in", Date().timeIntervalSince(start))
+          SWIFT
+          xcrun -sdk iphonesimulator swiftc -target arm64-apple-ios18.0-simulator "$RUNNER_TEMP/warm.swift" -o "$RUNNER_TEMP/warm" 2>&1 | tail -5
+          for warm in 1 2; do
+            perl -e 'alarm 1200; exec @ARGV' xcrun simctl spawn "$udid" "$RUNNER_TEMP/warm" 2>&1 | tail -5 | sed "s/^/SEE| $NAME /" || true
+          done
+          uptime | sed 's/^/SEE| /'
+          for try in 1 2; do
             export FEEL_REPORT_DIR="$RUNNER_TEMP/out/$NAME-$try"
             log="$RUNNER_TEMP/out/$NAME-$try.log"
             result=PASSED
-            perl -e 'alarm 1300; exec @ARGV' scripts/check-feel.sh "$udid" "$RUNNER_TEMP/dd" testEveryScreenIsClearAndWhole > "$log" 2>&1 || result=FAILED
+            perl -e 'alarm 2100; exec @ARGV' scripts/check-feel.sh "$udid" "$RUNNER_TEMP/dd" testEveryScreenIsClearAndWhole > "$log" 2>&1 || result=FAILED
             echo "SEE| $NAME try $try: $result" | tee -a "$GITHUB_STEP_SUMMARY"
             grep -aE "error:|Test Case .*(passed|failed)|Executed|encountered an error" "$log" | cut -c1-1500 | sed 's/^/SEE| /' || true
             # Only a finished test is a verdict; a hung runner is tried again.

@@ -38,11 +38,19 @@ extension OuroFeel {
     /// The words once two looks in a row find the same ones, or the last look when they never stop changing.
     private func settledLines(apart: TimeInterval, within: TimeInterval) -> [FeelKnown.Line]? {
         let start = Date()
+        // Where they are doesn't count: something may never stop moving.
+        func words(_ lines: [FeelKnown.Line]?) -> [FeelKnown.Line]? {
+            lines?.map { line in
+                var line = line
+                line.middle = nil
+                return line
+            }
+        }
         var last = lines()
         while Date().timeIntervalSince(start) < within {
             pause(apart)
             let now = lines()
-            if let now, !now.isEmpty, now == last { return now }
+            if let now, !now.isEmpty, words(now) == words(last) { return now }
             last = now
         }
         return last
@@ -76,7 +84,23 @@ extension OuroFeel {
         guard let root = readScreen() else { return nil }
         let window = Self.mainWindow(root)
         var found: [FeelKnown.Line] = []
-        func walk(_ node: any XCUIElementSnapshot, within: CGRect) {
+        func add(_ line: FeelKnown.Line, _ frame: CGRect) {
+            var line = line
+            line.middle = Double(frame.midY.rounded())
+            found.append(line)
+        }
+        /// A control is read by its own name, but a spinner or a loading line drawn inside it still says that the app is finding out.
+        func signs(in node: any XCUIElementSnapshot, within: CGRect) {
+            for child in node.children {
+                let frame = child.frame, words = Self.said(child)
+                if child.elementType == .activityIndicator || FeelKnown.isWaiting(words) {
+                    add(FeelKnown.Line("Loading…", onScreen: FeelCover.visible(frame.intersection(within), in: window)), frame)
+                } else {
+                    signs(in: child, within: within)
+                }
+            }
+        }
+        func walk(_ node: any XCUIElementSnapshot, within: CGRect, picker: String? = nil) {
             let type = node.elementType, frame = node.frame, words = Self.said(node)
             if [.keyboard, .statusBar, .textField, .secureTextField, .searchField, .textView].contains(type) { return }
             // Read before the `&&` and `||` below: they capture `node` in a closure, which a Release build refuses.
@@ -86,18 +110,34 @@ extension OuroFeel {
             if type == .other, FeelWholeLines.scrollBar(value: value, label: label) != nil { return }
             let onScreen = FeelCover.visible(frame.intersection(within), in: window)
             // A spinner says the app is still finding out, though its own name is iOS's.
-            if type == .activityIndicator { found.append(FeelKnown.Line("Loading…", onScreen: onScreen)); return }
+            if type == .activityIndicator { add(FeelKnown.Line("Loading…", onScreen: onScreen), frame); return }
+            // A wheel seldom has a name of its own.
+            if type == .pickerWheel {
+                let name = [words, picker ?? ""].first { !$0.isEmpty } ?? "Picker"
+                add(FeelKnown.Line(name, isControl: true, onScreen: onScreen, value: Self.value(type, raw, words: name, selected: selected), isPicked: nil, isEnabled: enabled), frame)
+                return
+            }
+            // A picker is read by its wheels, or its date and time buttons, and by its own name when it has none.
+            if type == .picker || type == .datePicker {
+                let count = found.count
+                for child in node.children { walk(child, within: within, picker: words) }
+                if found.count > count { return }
+            }
             // A cell, a tab bar and a segmented control hold their own words and buttons.
             let isControl = Self.controlTypes.contains(type) && type != .cell && type != .segmentedControl
             // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
             if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
                 if !words.isEmpty {
-                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled))
+                    let words = isControl && !enabled ? FeelKnown.namingSpinner(in: words) : words
+                    add(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled), frame)
                 }
+                if isControl { signs(in: node, within: within) }
                 return
             }
+            // A progress bar, a picture or a group can carry the loading line.
+            if FeelKnown.isWaiting(words) || FeelKnown.trailsOff(words) { add(FeelKnown.Line(words, onScreen: onScreen), frame) }
             let inside = Self.scrollTypes.contains(type) ? within.intersection(frame) : within
-            for child in node.children { walk(child, within: inside) }
+            for child in node.children { walk(child, within: inside, picker: picker) }
         }
         walk(root, within: window)
         return found

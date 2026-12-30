@@ -148,9 +148,45 @@ struct FeelKnownTests {
         let milk = ("Milk", false), eggs = ("Eggs", true), jam = ("Jam", false)
         for title in [[], [FeelKnown.Line("Shopping")]] {
             #expect(said(title + ticks([milk, eggs]), title + ticks([eggs, milk])).passed, "only sorted")
-            #expect(said(title + ticks([milk, eggs, jam]), title + ticks([eggs, milk, jam])).passed, "only sorted, and the last stayed last")
+            let sorted = said(title + ticks([milk, eggs, jam]), title + ticks([eggs, milk, jam]))
+            #expect(sorted.passed == title.isEmpty && sorted.detections.isEmpty, "only sorted; under a title it reads just as rows that turned over a footer")
             #expect(said(title + ticks([milk, eggs]), title + ticks([eggs, ("Milk", true)])).findings.count == 1)
         }
+    }
+
+    @Test func aTurnIsNeverPassedWhenRowsCanBeReadTwoWays() {
+        let off = control("Favorite", picked: false), on = control("Favorite", picked: true), foot = FeelKnown.Line("Shared with Sam")
+        let cases: [([FeelKnown.Line], [FeelKnown.Line])] = [
+            ([.init("Milk"), off, .init("Eggs"), on, foot], [.init("Milk"), on, .init("Jam"), off, .init("Eggs"), on, foot]),
+            ([.init("Shopping"), off, .init("Milk"), on, .init("Eggs")], [.init("Shopping"), off, .init("Jam"), on, .init("Milk"), on, .init("Eggs")]),
+            ([.init("Milk"), off, .init("Eggs"), on, .init("Jam"), off, foot], [.init("Milk"), on, .init("Jam"), off, .init("Eggs"), off, foot]),
+        ]
+        for (before, after) in cases {
+            let result = said(before, after)
+            #expect(!result.passed && result.detections.isEmpty, "it can't be told, and that is said: \(result.text)")
+        }
+    }
+
+    /// Where the words and controls are on screen says which side of its control a row's words are on.
+    @Test func whereARowIsTellsWhichWordsAreIts() {
+        func placed(_ rows: [[FeelKnown.Line]]) -> [FeelKnown.Line] {
+            rows.enumerated().flatMap { row, lines in
+                lines.map { line in
+                    var line = line
+                    line.middle = Double(row * 44)
+                    return line
+                }
+            }
+        }
+        let off = control("Favorite", picked: false), on = control("Favorite", picked: true)
+        let title = [FeelKnown.Line("Shopping")], foot = [FeelKnown.Line("Shared with Sam")]
+        let milk = FeelKnown.Line("Milk"), eggs = FeelKnown.Line("Eggs"), jam = FeelKnown.Line("Jam")
+        #expect(said(placed([title, [off, milk], [on, eggs], [off, jam]]), placed([title, [on, eggs], [off, milk], [off, jam]])).passed, "only sorted, under a title")
+        #expect(said(placed([[milk, off], [eggs, on], [jam, off], foot]), placed([[milk, on], [jam, off], [eggs, off], foot])).detections.count == 2, "two turned, over a footer")
+        #expect(said(placed([[milk, off], [eggs, on], foot]), placed([[milk, on], [jam, off], [eggs, on], foot])).detections.count == 1, "one turned, and a row came in below it")
+        #expect(said(placed([[milk, off], [eggs, on], foot]), placed([[milk, off], [jam, off], [eggs, on], foot])).passed, "a row came in, and nothing turned")
+        // The footer finds one more row on the wrong side, where nothing turned.
+        #expect(said(placed([[FeelKnown.Line("Oat milk"), off], [eggs, on], foot]), placed([[milk, off], [eggs, off], [jam, on], foot])).detections.contains { $0.what.contains("\"Favorite\" said selected") }, "the eggs' own turned")
     }
 
     @Test func aControlTheAnswerTakesAwayIsNamed() {
@@ -173,6 +209,13 @@ struct FeelKnownTests {
         #expect(!said([.init("Looking forward to Saturday"), dimmed], [.init("Up"), works]).passed, "words about something else")
         #expect(!said([.init("Checking your spelling"), dimmed], [.init("Checking your spelling"), works]).passed, "it still stands, so it was about something else")
         #expect(said([.init("Loading…"), dimmed], [.init("Studio, Loading…"), works]).passed, "a row loads now, and the page doesn't")
+        #expect(said([.init("Checking your spelling"), dimmed], [.init("Checking your spelling"), works]).detections.first?.what.contains("\"Checking your spelling\" was on screen all along") == true)
+        for after in [[FeelKnown.Line("Studio"), .init("Loading…"), works], [.init("Studio"), .init("Loading…"), .init("Kitchen"), .init("Loading…"), works]] {
+            let replaced = said([.init("Loading…"), dimmed], after)
+            #expect(!replaced.passed && replaced.detections.isEmpty, "another line may have taken its place: \(replaced.text)")
+        }
+        #expect(said([control(FeelKnown.namingSpinner(in: "In progress, Wake it up"), dimmed: true)], [works]).passed, "the spinner inside it says it")
+        #expect(FeelKnown.namingSpinner(in: "Work in progress") == "Work in progress")
         #expect(said([control("Studio", "Connecting…"), dimmed], [control("Studio", "Up"), works]).passed, "another control's value says it")
         #expect(said([control("Wake it up", "Loading", dimmed: true)], [control("Wake it up", "Ready")]).passed, "its own value says it")
         #expect(!said([control("Inbox", dimmed: true)], [control("Inbox", "3 new")]).passed, "what it says after doesn't say why it was dimmed")

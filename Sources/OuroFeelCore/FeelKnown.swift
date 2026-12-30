@@ -19,6 +19,8 @@ public enum FeelKnown {
         public var isPicked: Bool?
         /// Whether a control can be used now, and isn't dimmed.
         public var isEnabled: Bool
+        /// How far down the screen its middle is, which tells a row's words from those of the row beside it; nil when not known.
+        public var middle: Double?
 
         public init(_ words: String, isControl: Bool = false, onScreen: Bool = true) {
             self.init(words, isControl: isControl, onScreen: onScreen, value: nil, isPicked: nil, isEnabled: true)
@@ -81,7 +83,7 @@ public enum FeelKnown {
             }
             let (reversed, unsure) = turned(from: all, to: then, ignoring: ignored)
             findings += reversed.map { FeelFinding(what: "\($0), on \(when)") }
-            findings += unsure.map { .couldNotCheck("which \"\($0.prefix(120))\" is which after the answers, on \(when)") }
+            findings += unsure.map { .couldNotCheck("\($0), on \(when)") }
             func state(_ lines: [Line]) -> [String] { lines.map { "\(plain($0.words))\n\($0.value ?? "")\n\($0.isPicked.map(String.init) ?? "")\n\($0.isEnabled)" } }
             if state(all) == state(then) {
                 findings.append(.note("the answers changed nothing on screen, so make sure they were held back, on \(when)"))
@@ -94,11 +96,12 @@ public enum FeelKnown {
     }
 
     /// What kept its name and changed what it is set to or whether it is picked, or was dimmed and works now with nothing
-    /// saying why it was; and the names of those that can't be told apart.
+    /// saying why it was; and what can't be told.
     private static func turned(from all: [Line], to then: [Line], ignoring ignored: Set<String>) -> (found: [String], unsure: [String]) {
         let findingOut = wasFindingOut(all, then), rows = Rows(all, then)
         // A heading can share a switch's name, so each is matched with its own kind.
-        func key(_ line: Line) -> String { "\(line.isControl) \(line.parts.first ?? "")" }
+        // A spinner in a button can be read before the button's name.
+        func key(_ line: Line) -> String { "\(line.isControl) \(line.parts.first { !isWaiting($0) } ?? line.parts.first ?? "")" }
         let before = Dictionary(grouping: all.indices, by: { key(all[$0]) }), after = Dictionary(grouping: then.indices, by: { key(then[$0]) })
         var found: [Int: [String]] = [:], unpicked: [(at: Int, now: Int)] = [], picked: [(at: Int, now: Int)] = [], unsure: [Int: String] = [:]
 
@@ -109,20 +112,28 @@ public enum FeelKnown {
                 if line.isPicked == false, next.isPicked == true { picked.append((at, now)) }
                 found[at, default: []].append("\"\(line.words.prefix(120))\" said \(state.was) before any answer came, and \(state.now) after")
             }
-            if isUndimmed(line, next), !findingOut {
-                found[at, default: []].append("\"\(line.words.prefix(120))\" was dimmed before any answer came and works after it, with nothing on screen saying the app was still finding out")
+            if isUndimmed(line, next) {
+                let name = "\"\(line.words.prefix(120))\"", dimmed = "\(name) was dimmed before any answer came and works after it"
+                switch findingOut {
+                case .yes: break
+                case .no: found[at, default: []].append("\(dimmed), with nothing on screen saying the app was still finding out")
+                case .stands(let words): found[at, default: []].append("\(dimmed), and \"\(words.prefix(120))\" was on screen all along")
+                case .unclear(let words): unsure[at] = "whether \"\(words.prefix(120))\", there before the answers and after them, said why \(name) was dimmed"
+                }
             }
             if isWithdrawn(line, next) {
                 found[at, default: []].append("\"\(line.words.prefix(120))\" could be used before any answer came, and is dimmed after")
             }
         }
+        func whichIsWhich(_ at: Int) -> String { "which \"\(all[at].words.prefix(120))\" is which after the answers" }
         func differ(_ at: Int, _ now: Int) -> Bool {
-            changes(all[at], then[now]) != nil || isUndimmed(all[at], then[now]) && !findingOut || isWithdrawn(all[at], then[now])
+            changes(all[at], then[now]) != nil || isUndimmed(all[at], then[now]) && findingOut != .yes || isWithdrawn(all[at], then[now])
         }
 
         for (key, was) in before where was.contains(where: { isJudged(all[$0], ignored) }) {
             func costs(_ at: Int, _ now: Int) -> Bool { isJudged(all[at], ignored) && differ(at, now) }
-            let (pairs, rest, others) = rows.pairs(was, after[key] ?? [], costs: costs)
+            let (pairs, rest, others, doubt) = rows.pairs(was, after[key] ?? [], costs: costs)
+            if let doubt { unsure[doubt] = whichIsWhich(doubt) }
             for (at, now) in pairs where costs(at, now) { judge(at, now: now) }
             guard !others.isEmpty else {
                 for at in rest where isJudged(all[at], ignored) && isGoneFromItsName(all[at], all, then) {
@@ -136,7 +147,7 @@ public enum FeelKnown {
             let changed = rest.indices.filter { kept[$0] == nil }, free = others.indices.filter { !kept.values.contains($0) }
             for (at, now) in zip(changed, free) { judge(rest[at], now: others[now]) }
             if changed.isEmpty || free.isEmpty, let one = rest.first(where: { at in others.contains { costs(at, $0) } }) {
-                unsure[one] = all[one].words
+                unsure[one] = whichIsWhich(one)
             }
         }
 
@@ -175,14 +186,20 @@ public enum FeelKnown {
         }
 
         /// Those that can be told: by their row, else in their order when nothing was sorted, else one that is just as it was.
-        /// Then what is left on each side.
-        func pairs(_ was: [Int], _ now: [Int], costs: (Int, Int) -> Bool) -> (pairs: [(Int, Int)], was: [Int], now: [Int]) {
-            if was.count == 1, now.count == 1 { return ([(was[0], now[0])], [], []) }
-            // A row's words come before its control in one app and after it in another. The side that finds more of the rows is
-            // the right one, and then the side on which less changed: sorting changes nothing.
+        /// Then what is left on each side, and one that may have changed when its row's words may be on either side.
+        func pairs(_ was: [Int], _ now: [Int], costs: (Int, Int) -> Bool) -> (pairs: [(Int, Int)], was: [Int], now: [Int], doubt: Int?) {
+            if was.count == 1, now.count == 1 { return ([(was[0], now[0])], [], [], nil) }
+            // A row's words come before its control in one app and after it in another. Where they are on screen says which; else
+            // the side that finds more of the rows is the right one, and then the side on which less changed.
             let sides = [true, false].map { byRow(was, now, wordsFirst: $0) }
-            func score(_ side: (pairs: [(Int, Int)], gone: Set<Int>)) -> (Int, Int) { (side.pairs.count, -side.pairs.filter { costs($0.0, $0.1) }.count) }
-            let best = score(sides[1]) > score(sides[0]) ? sides[1] : sides[0]
+            func changed(_ side: (pairs: [(Int, Int)], gone: Set<Int>)) -> [Int] { side.pairs.filter { costs($0.0, $0.1) }.map(\.0) }
+            func score(_ side: (pairs: [(Int, Int)], gone: Set<Int>)) -> (Int, Int) { (side.pairs.count, -changed(side).count) }
+            let known = wordsComeFirst(was)
+            let isFirst = known ?? (score(sides[0]) >= score(sides[1]))
+            let (best, other) = isFirst ? (sides[0], sides[1]) : (sides[1], sides[0])
+            // Both sides fit, and only one says that nothing changed: under a title or over a footer, rows that were sorted
+            // and rows that turned can read the same.
+            let doubt = known == nil && best.pairs.count == other.pairs.count && changed(best).isEmpty ? changed(other).first : nil
             var pairs = best.pairs
             var restWas = was.filter { at in !best.gone.contains(at) && !pairs.contains { $0.0 == at } }
             var restNow = now.filter { at in !pairs.contains { $0.1 == at } }
@@ -201,7 +218,23 @@ public enum FeelKnown {
                 if let same = restNow.first(where: { plain(then[$0].words) == plain(all[at].words) && then[$0].hasState(of: all[at]) }) { take(at, same) }
             }
             if restWas.count == 1, restNow.count == 1 { take(restWas[0], restNow[0]) }
-            return (pairs, restWas, restNow)
+            return (pairs, restWas, restNow, doubt)
+        }
+
+        /// Whether a row's words come before its control, by which are level with it; nil when that isn't clear.
+        private func wordsComeFirst(_ was: [Int]) -> Bool? {
+            var above = 0.0, below = 0.0, both = 0
+            for (one, at) in was.enumerated() {
+                guard let middle = all[at].middle else { continue }
+                func far(_ range: Range<Int>) -> Double? {
+                    range.filter { !marks.isDisjoint(with: all[$0].parts) }.compactMap { all[$0].middle }.map { abs($0 - middle) }.min()
+                }
+                guard let before = far((one == 0 ? 0 : was[one - 1] + 1)..<at),
+                      let after = far((at + 1)..<(one + 1 < was.count ? was[one + 1] : all.count)) else { continue }
+                (above, below, both) = (above + before, below + after, both + 1)
+            }
+            guard both > 0 else { return nil }
+            return above * 2 < below ? true : below * 2 < above ? false : nil
         }
 
         /// Those whose rows share words, and those whose row went with all its words, which are named as gone.
@@ -304,9 +337,18 @@ public enum FeelKnown {
 
     private static func isNone(_ value: String) -> Bool { matches(value, #"^0( [^\d,:%]+)?$"#) }
 
-    /// Whether something a person could see said that the app was finding out, and no longer does once the answers are in: what
-    /// still stands was about something else.
-    private static func wasFindingOut(_ all: [Line], _ then: [Line]) -> Bool {
+    /// Whether something a person could see said that the app was finding out.
+    private enum FindingOut: Equatable {
+        /// It said so, and no longer does once the answers are in.
+        case yes
+        case no
+        /// It still says so in the same place, so it was about something else.
+        case stands(String)
+        /// It says so somewhere else now: it may be another line, about another thing.
+        case unclear(String)
+    }
+
+    private static func wasFindingOut(_ all: [Line], _ then: [Line]) -> FindingOut {
         func waits(_ line: Line) -> [String] {
             let words = line.parts.filter { isWaiting($0) || !line.isControl && trailsOff($0) }
             let value = parts(line.value ?? "").filter { isWaiting($0) || trailsOff($0) }
@@ -314,13 +356,27 @@ public enum FeelKnown {
             return (words + value).map { "\(line.parts.first ?? ""): \($0)" }
         }
         func times(_ words: String, _ lines: [Line]) -> Int { lines.reduce(0) { $0 + waits($1).filter { $0 == words }.count } }
-        return Set(all.filter(\.onScreen).flatMap(waits)).contains { times($0, then) < times($0, all) }
+        let seen = all.indices.filter { all[$0].onScreen && !waits(all[$0]).isEmpty }
+        guard let first = seen.first else { return .no }
+        if seen.contains(where: { waits(all[$0]).contains { times($0, then) < times($0, all) } }) { return .yes }
+        func place(_ at: Int, _ lines: [Line]) -> [String] {
+            [at - 1, at, at + 1].map { lines.indices.contains($0) ? plain(lines[$0].words) : "" }
+        }
+        let places = Set(then.indices.map { place($0, then) })
+        if let moved = seen.first(where: { !places.contains(place($0, all)) }) { return .unclear(all[moved].words) }
+        return .stands(all[first].words)
     }
 
     /// The row that shares the most with this one, its name first of all.
     private static func sameRow(as parts: [String], in rows: [[String]]) -> [String]? {
         func shared(_ row: [String]) -> Int { parts.filter(row.contains).count * 2 + (row.first == parts.first ? 1 : 0) }
         return rows.filter { shared($0) > 0 }.max { shared($0) < shared($1) }
+    }
+
+    /// A dimmed control's words, with iOS's own name for a spinner inside it said as what it means. Elsewhere "In progress" can be
+    /// an answer, as an order's state.
+    package static func namingSpinner(in words: String) -> String {
+        words.replacingOccurrences(of: #"(^|,\s*)in progress(?=\s*(,|$))"#, with: "$1Loading…", options: [.regularExpression, .caseInsensitive])
     }
 
     static func parts(_ words: String) -> [String] {
@@ -342,7 +398,7 @@ public enum FeelKnown {
 
     /// Whether words trail off, as a loading line in an app's own voice does ("The shelf is dusting itself off…"), in any
     /// language, unless they say "no" in English ("No Macs yet…"). Not for a control, where "Open…" says that more is asked next.
-    static func trailsOff(_ words: String) -> Bool {
+    package static func trailsOff(_ words: String) -> Bool {
         let end = words.trimmingCharacters(in: .whitespacesAndNewlines)
         return !saysNo(words) && (end.hasSuffix("…") || end.hasSuffix("..."))
     }

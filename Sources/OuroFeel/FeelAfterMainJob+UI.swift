@@ -64,7 +64,7 @@ extension OuroFeel {
                 guard isBackAtTheStart(within: timeout) else {
                     return gaveUp("it couldn't get back to the screen with \(Self.mainJob.opening.joined(separator: ", "))")
                 }
-                guard goesToItsTop() else { return gaveUp("it couldn't be scrolled back to its top") }
+                guard goesToItsTop() else { return gaveUp("the job left it scrolled and it couldn't be brought back to its top, so scroll it there at the end of the test") }
                 _ = savePage(Self.afterMainJob)
             }
         }
@@ -86,10 +86,14 @@ extension OuroFeel {
     private func goesToItsTop() -> Bool {
         guard Self.mainJob.scrolledAtFirst ?? 0 == 0 else { return true }
         var place = whereItSettles()
-        for _ in 0..<20 where scrolled() != 0 {
+        for _ in 0..<20 {
+            let down = scrolled()
+            if down == 0 { break }
             dragAlongTheSide(from: 0.3, to: 0.85)
             let now = whereItSettles()
             if FeelPageScroll.isSame(now, place) { break }
+            // With no scroll bar, nothing says whether it opens scrolled.
+            if down == nil { return false }
             place = now
         }
         return scrolled() ?? 0 == 0

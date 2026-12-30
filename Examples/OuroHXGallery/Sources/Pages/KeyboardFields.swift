@@ -45,10 +45,10 @@ private struct KeyboardFieldsCase: View {
 
     var body: some View {
         switch name {
-        case "tall": page { OuroTextField("First", text: $first, description: long, error: "Say a little more.") }
-        case "app": page { OuroTextField("First", text: $first).task { await addDots() } }
+        case "tall": page(low: true) { OuroTextField("First", text: $first, description: long, error: "Say a little more.") }
+        case "app": page(low: true) { OuroTextField("First", text: $first).task { await addDots() } }
         case "short":
-            page {
+            page(low: true) {
                 ScrollView {
                     VStack(alignment: .leading) {
                         Color.clear.frame(height: 120)
@@ -101,11 +101,17 @@ private struct KeyboardFieldsCase: View {
         }
     }
 
-    private func page(@ViewBuilder _ fields: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Color.clear.frame(height: 320)
+    /// `low` puts the fields where the keyboard comes up over them on an iPad too: a 13-inch one's starts 973 points down.
+    private func page(low: Bool = false, @ViewBuilder _ fields: () -> some View) -> some View {
+        #if os(iOS)
+        let pad = low && UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        let pad = false
+        #endif
+        return VStack(alignment: .leading, spacing: 20) {
+            Color.clear.frame(height: pad ? 760 : 320)
             fields()
-            Color.clear.frame(height: 480)
+            Color.clear.frame(height: pad ? 1200 : 480)
         }
     }
 }

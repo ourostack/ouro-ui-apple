@@ -1203,16 +1203,19 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
-    /// Text that runs on under the keys, and what has the keyboard without being a field, can't be judged: neither a pass
+    /// Text that runs on under the keys, and what has the keyboard and tells a test nothing, can't be judged: neither a pass
     /// nor a fault.
     func testWhatCannotBePlacedAgainstTheKeyboardIsNotPassed() {
-        for (kind, name) in [("notes", "covered.notes"), ("drawn", "covered.drawn")] {
+        for kind in ["notes", "drawn"] {
             both("covered", ["-kind", kind], builds: [true]) { app, feel in
-                let field = app.descendants(matching: .any).matching(identifier: name).firstMatch
-                XCTAssertTrue(field.waitForExistence(timeout: 20), "\(kind): no field")
-                field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+                XCTAssertTrue(app.staticTexts["covered.heading"].waitForExistence(timeout: 20), "\(kind): no page")
+                // Both fill the page under its heading.
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "\(kind): the keyboard is not up")
                 Thread.sleep(forTimeInterval: 2)
+                if kind == "notes" {
+                    XCTAssertGreaterThan(app.textViews["covered.notes"].frame.maxY, app.keyboards.firstMatch.frame.minY, "the text ends above the keys, so this shows nothing")
+                }
                 let result = feel.clearOfChrome()
                 XCTAssertTrue(result.findings.contains { $0.unchecked && $0.what.contains("typing in") }, "\(kind): \(result.text)")
                 XCTAssertFalse(result.detections.contains { !$0.unchecked && $0.what.contains("typing in") }, "\(kind): \(result.text)")

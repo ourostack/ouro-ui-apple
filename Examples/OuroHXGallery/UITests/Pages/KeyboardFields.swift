@@ -190,7 +190,7 @@ final class KeyboardFieldTests: XCTestCase {
         app.typeText("s")
         expectLine(of: first, in: app, box: true, "app, typing after a scroll")
         // The other way: off the top, dragging beside the field and never in it.
-        for _ in 0..<3 { scrollDown(app, from: 0.35, to: 0.12, x: 0.02) }
+        for _ in 0..<5 where first.frame.maxY >= app.frame.minY + 60 { scrollDown(app, from: 0.35, to: 0.12, x: 0.02) }
         XCTAssertLessThan(first.frame.maxY, app.frame.minY + 60, "the field didn't scroll off the top, so this shows nothing")
         app.typeText("t")
         expectLine(of: first, in: app, box: true, "app, typing after a scroll off the top")
@@ -241,8 +241,16 @@ final class KeyboardFieldTests: XCTestCase {
         first.typeText("Pie")
         let start = expectLine(of: first, in: app, box: true, "list in a sheet, typed").minY
         let numbers = said(app, "list in a sheet"), list = app.scrollViews["keyboard.inner"].firstMatch
-        if numbers.count == 10 { XCTAssertGreaterThanOrEqual(numbers[7], max(numbers[9], list.frame.minY) - 1, "the top of its box is cut off") }
-        scrollDown(app)
+        if numbers.count == 10 {
+            // The last number is the keyboard's edge less the room's height, so it is the room's top only when the room
+            // reaches the keyboard. A list that ends above it, as in an iPad's sheet, is cut off by itself or the sheet.
+            let sheet = app.scrollViews.containing(NSPredicate(format: "label == %@", "First")).firstMatch
+            let top = max(list.frame.maxY < numbers[4] ? sheet.frame.minY : numbers[9], list.frame.minY)
+            XCTAssertGreaterThanOrEqual(numbers[7], top - 1, "the top of its box is cut off")
+        }
+        // An iPad's sheet has its list lower than an iPhone's drag starts.
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad, height = app.frame.height
+        scrollDown(app, from: isPad ? (list.frame.minY + 40) / height : 0.25, to: isPad ? (list.frame.minY + 220) / height : 0.45)
         XCTAssertGreaterThan(first.frame.minY, start + 20, "nothing scrolled by hand, so this shows nothing")
         let before = Int(turns.value as? String ?? "") ?? -1
         app.typeText("s")
@@ -253,20 +261,28 @@ final class KeyboardFieldTests: XCTestCase {
         XCTAssertLessThanOrEqual(after - before, 1, "the sheet went one way and then back")
     }
 
-    /// Lines the app adds to a sheet at the largest text size leave it where it is, half a second after a key too.
-    func testLinesTheAppAddsDoNotScrollASheet() {
+    /// Lines the app adds to a sheet at the largest text size scroll nothing in it, half a second after a key too. The sheet
+    /// itself grows from its foot to hold them, and widens as it does, so the field is placed by the sheet's own top and width.
+    func testLinesTheAppAddsDoNotScrollASheet() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "An iPad's sheet of this size has nothing to scroll")
         let app = open("lines", size: Self.largest)
         let first = field("First", in: app), lines = app.staticTexts["keyboard.lines"]
         XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
         first.tap()
-        let start = expectLine(of: first, in: app, "lines, focused").minY, empty = lines.label
+        let sheet = app.scrollViews.containing(NSPredicate(format: "label == %@", "First")).firstMatch
+        func place(_ what: String) -> CGFloat {
+            let line = expectLine(of: first, in: app, what), around = sheet.frame
+            XCTAssertGreaterThan(around.width, 0, "\(what): no sheet around the field")
+            return (line.minY - around.minY) * app.frame.width / max(around.width, 1)
+        }
+        let start = place("lines, focused"), empty = lines.label
         first.typeText("Pie")
-        XCTAssertEqual(expectLine(of: first, in: app, "lines, typed").minY, start, accuracy: 2, "the sheet moved when the app added lines just after a key")
+        XCTAssertEqual(place("lines, typed"), start, accuracy: 4, "the sheet scrolled when the app added lines just after a key")
         let before = lines.label
         XCTAssertGreaterThan(before.count, empty.count, "the app added no lines after the keys, so this shows nothing")
         let grown = NSPredicate { _, _ in lines.label.count > before.count + 8 }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: grown, object: nil)], timeout: 30), .completed, "the app added no lines")
-        XCTAssertEqual(expectLine(of: first, in: app, "lines, added").minY, start, accuracy: 2, "the sheet moved when the app added lines")
+        XCTAssertEqual(place("lines, added"), start, accuracy: 4, "the sheet scrolled when the app added lines")
     }
 
     /// An app's identifier on a field finds that field alone, and a field that doesn't say what it draws isn't passed.

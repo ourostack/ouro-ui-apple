@@ -8,8 +8,8 @@ extension OuroFeel {
     struct MainJob {
         /// Names of buttons on the screen it starts on, by which that screen is known again.
         var opening: [String] = []
-        /// How far down those buttons were.
-        var tops: [String: CGFloat] = [:]
+        /// How far down that screen was scrolled, in percent.
+        var scrolledAtFirst: Int?
         /// How those buttons' places were drawn on that screen, and at the job's last step.
         var drawnAtFirst: [String: [UInt8]] = [:], drawnAtLast: [String: [UInt8]] = [:]
         /// No other page was saved since its last step, so the app is still where the job left it.
@@ -31,9 +31,8 @@ extension OuroFeel {
             return
         }
         if step == 1 {
-            let open = openButtons()
-            Self.mainJob.opening = open.map(\.name)
-            Self.mainJob.tops = Dictionary(uniqueKeysWithValues: open.map { ($0.name, $0.top) })
+            Self.mainJob.opening = openButtons().map(\.name)
+            Self.mainJob.scrolledAtFirst = scrolled()
             Self.mainJob.drawnAtFirst = drawnAtTheOpening()
         }
         guard step > 1 else { return Self.mainJob.isLatest = false }
@@ -65,7 +64,7 @@ extension OuroFeel {
                 guard isBackAtTheStart(within: timeout) else {
                     return gaveUp("it couldn't get back to the screen with \(Self.mainJob.opening.joined(separator: ", "))")
                 }
-                scrollToTheTop()
+                guard goesToItsTop() else { return gaveUp("it couldn't be scrolled back to its top") }
                 _ = savePage(Self.afterMainJob)
             }
         }
@@ -83,21 +82,31 @@ extension OuroFeel {
     }
 
     /// A page is saved from where it is, and people come back to one where they left it, so what is above would be missed.
-    /// One whose buttons are where they were at first, such as a chat at its newest message, stays as it is.
-    private func scrollToTheTop() {
-        func hasMoved() -> Bool {
-            Self.mainJob.tops.contains { name, top in
-                let button = app.buttons[name].firstMatch
-                return !button.exists || abs(button.frame.minY - top) >= 8
-            }
-        }
+    /// One that opens scrolled, such as a chat at its newest message, stays where it is.
+    private func goesToItsTop() -> Bool {
+        guard Self.mainJob.scrolledAtFirst ?? 0 == 0 else { return true }
         var place = whereItSettles()
-        for _ in 0..<20 where hasMoved() {
+        for _ in 0..<20 where scrolled() != 0 {
             dragAlongTheSide(from: 0.3, to: 0.85)
             let now = whereItSettles()
-            if FeelPageScroll.isSame(now, place) { return }
+            if FeelPageScroll.isSame(now, place) { break }
             place = now
         }
+        return scrolled() ?? 0 == 0
+    }
+
+    /// How far down the page is, in percent, by its scroll bar. Nil when it shows none.
+    private func scrolled() -> Int? {
+        guard let screen = readScreen() else { return nil }
+        let window = Self.mainWindow(screen)
+        var bars: [(height: CGFloat, percent: Int)] = []
+        func look(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .other, node.frame.height > node.frame.width, window.intersects(node.frame), let value = node.value as? String,
+               let bar = FeelWholeLines.scrollBar(value: value, label: node.label) { bars.append((node.frame.height, bar.percent)) }
+            node.children.forEach(look)
+        }
+        look(screen)
+        return bars.max { $0.height < $1.height }?.percent
     }
 
     private func drawnAtTheOpening() -> [String: [UInt8]] {
@@ -148,8 +157,8 @@ extension OuroFeel {
     }
 
     /// The first buttons on screen that aren't tabs. A shut Duo's tabs are in a toolbar down its side.
-    private func openButtons(_ most: Int = 6) -> [(name: String, id: String, label: String, isInBar: Bool, top: CGFloat)] {
-        var found: [(name: String, id: String, label: String, isInBar: Bool, top: CGFloat)] = []
+    private func openButtons(_ most: Int = 6) -> [(name: String, id: String, label: String, isInBar: Bool)] {
+        var found: [(name: String, id: String, label: String, isInBar: Bool)] = []
         guard let screen = readScreen() else { return [] }
         let window = Self.mainWindow(screen)
         func hasTheOpenTab(_ node: any XCUIElementSnapshot) -> Bool {
@@ -161,7 +170,7 @@ extension OuroFeel {
             // A query by a name of over 128 characters stops the test.
             let name = node.identifier.isEmpty ? node.label : node.identifier
             if node.elementType == .button, window.contains(node.frame), !name.isEmpty, name.count < 128, !found.contains(where: { $0.name == name }) {
-                found.append((name, node.identifier, node.label, isInBar, node.frame.minY))
+                found.append((name, node.identifier, node.label, isInBar))
             }
             for child in node.children { look(child, isInBar: isInBar) }
         }

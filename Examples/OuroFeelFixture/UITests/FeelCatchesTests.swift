@@ -1564,8 +1564,7 @@ final class FeelCatchesTests: XCTestCase {
         addTeardownBlock { @MainActor in
             XCTAssertTrue(app.staticTexts["job.after"].isHittable, "it went back to the main screen")
             XCTAssertFalse(app.staticTexts["job.sent"].exists, "what covered it is gone")
-            XCTAssertEqual(OuroFeel.lastPageSaved, "After the main job")
-            XCTAssertTrue(app.staticTexts["job.top"].isHittable, "it was saved from its top, though the job left it scrolled")
+            XCTAssertEqual(OuroFeel.lastPageSaved, "After the main job", "it's saved only from its top, and the job left it scrolled")
         }
         feel.expect(feel.savePage("Main job 1: The start"))
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6))

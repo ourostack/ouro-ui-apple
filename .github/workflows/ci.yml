@@ -187,6 +187,8 @@ jobs:
         run: bash scripts/test-api-break.sh
       - name: UI shards retry the machine's failures, never the app's
         run: sh scripts/test-ci-ui-infra.sh && python3 -I scripts/test-ci-stalls.py
+      - name: An app's pictures reach its website, and only when they changed
+        run: sh scripts/test-site-pictures.sh
       - name: The X-ray tries again when the simulator never registered the app, and doesn't blame the app
         run: sh scripts/test-xray-probe.sh
       - name: The record of a Mac leaves it while the tests run, and shows a pause
@@ -495,6 +497,7 @@ jobs:
     timeout-minutes: 30
     outputs:
       stopped: ${{ steps.halt.outputs.stopped }}
+      mac: ${{ steps.mac.outcome }}
     permissions:
       contents: read
       actions: read
@@ -527,9 +530,11 @@ jobs:
           compression-level: 1
           if-no-files-found: error
       # A pull request never waits for a Mac, so an author reads this on the branch before merging (#718). On main, gallery-mac-presses.yml
-      # builds it and presses its buttons.
-      - name: The gallery builds for the Mac too
+      # builds it and presses its buttons. A failure here goes red in the Gallery UI check, so the phones' shards still run and say theirs.
+      - id: mac
+        name: The gallery builds for the Mac too
         if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
         run: |
           mkdir -p .build
           status=0
@@ -539,12 +544,12 @@ jobs:
           exit "$status"
 
   gallery-motion:
-    name: Gallery Release build, and its hitch probe (main, probe report only)
+    name: Gallery Release build, and its hitch probe (main, report only except the press and the swipe)
     # MotionTests in a Release build, as people run it: a Debug SwiftUI build hitches where the shipped one does not.
-    # Reported, not gated, on this hosted VM: it has no GPU, and its frame timing swings run to run. On one commit
-    # (a41b0ae vs 8c02d4e's identical components), sheet, toast and stack passed in one run and failed all three tries in
-    # the next (#25). The 5 ms/s limit is unchanged and gates on a Mac's simulator and on device; a failure here leaves a
-    # warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
+    # The button press and the toast swipe gate here: they are timed from the touch, and passed in each of six full runs in a
+    # row (#25). The other transitions are reported: this hosted VM has no GPU, the sheet was over the limit in all six (#738),
+    # and the toast and the stack in two each. The 5 ms/s limit is unchanged and gates all of them on a Mac's simulator and on
+    # device; a failure here leaves a warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
     # check does not wait for it.
     # The build does gate: only it compiles the gallery and Ouro Feel for Release, and #270's first fix compiled in every job but this one.
     needs: paths
@@ -595,7 +600,7 @@ jobs:
           lines=$(grep -E "error|failed|passed|skipped|Executed|TEST" .build/gallery-motion.log | tail -60)
           echo "$lines"
           {
-            echo "### Hitch probe (report only)"
+            echo "### Hitch probe (the press and the swipe gate, the rest is a report)"
             echo
             if [ "$status" -eq 0 ]; then echo "MotionTests passed."; else echo "MotionTests failed (exit $status); the 5 ms/s limit is unchanged and gates on a Mac's simulator and on device."; fi
             echo
@@ -620,6 +625,15 @@ jobs:
           if-no-files-found: ignore
       - if: always() && steps.upload4.outcome == 'failure'
         run: echo "::warning::The gallery-motion-xcresult artifact did not upload (see the step's log); the job's result stands without it."
+      - name: The press and the swipe are smooth
+        # It reads the log itself, so a later test that hangs the probe can't hide a hitch. MotionTests' `check` writes these words only
+        # when all three tries were over the limit; a press it couldn't measure is reported, not failed.
+        if: steps.phone.outcome == 'success'
+        run: |
+          if grep -E "(press|swipe) (hitches|stalls a frame): " .build/gallery-motion.log; then
+            echo "::error title=A press or a swipe hitches::It was over 5 ms/s, or stalled a frame, in all three tries. See gallery-motion.xcresult."
+            exit 1
+          fi
 
   gallery-shard:
     name: Gallery UI shard ${{ matrix.shard }} of 4 on ${{ matrix.device }} (free macos-26, Xcode 26)
@@ -819,6 +833,7 @@ jobs:
           PATHS: ${{ needs.paths.result }}
           GALLERY: ${{ needs.paths.outputs.gallery }}
           BUILD: ${{ needs.gallery-build.result }}
+          MAC: ${{ needs.gallery-build.outputs.mac }}
           STOPPED: ${{ needs.gallery-build.outputs.stopped || needs.gallery-shard.outputs.stopped || needs.gallery-requeue.outputs.stopped }}
           SHARDS: ${{ needs.gallery-shard.result }}
           PLAN: ${{ needs.gallery-requeue-plan.result }}
@@ -831,6 +846,7 @@ jobs:
           if [ "$GALLERY" = false ]; then echo "Nothing to run: a pull request, a part nobody asked for, or inputs that passed already (the paths job's summary says which)."; exit 0; fi
           # Red, and titled so red-main blames no merge for it: the job that failed first says why (scripts/ci-stop-failed-run.py).
           if [ "$STOPPED" = true ] && [ "$BUILD $SHARDS $REQUEUE" != "${BUILD%failure} ${SHARDS%failure} ${REQUEUE%failure}" ]; then echo "::error title=infra::Not judged: this main run had already failed, so some of this never ran."; exit 1; fi
+          if [ "$MAC" = failure ]; then echo "::error::The gallery doesn't build for the Mac: its errors are in the step 'The gallery builds for the Mac too' of the gallery's build job. The shards ended $SHARDS."; exit 1; fi
           if [ "$BUILD" != success ] || [ "$SHARDS" != success ]; then echo "::error::Build $BUILD, shards $SHARDS"; exit 1; fi
           if [ "$PLAN" != success ]; then echo "::error::Could not tell which shards a broken runner stopped (plan $PLAN)"; exit 1; fi
           if [ "$REQUEUED" = "[]" ]; then echo "The build and every shard this run asked for passed."; exit 0; fi

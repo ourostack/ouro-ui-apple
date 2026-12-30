@@ -50,6 +50,20 @@ import os
     fileprivate var seated = 0
     #endif
 
+    /// Whether the sheet is open here and knows which layout had it before.
+    private var isPlaced = false
+
+    /// Whether to hold this layout's system sheet back in a draw that comes before ``opens(after:)``: `held` is the sheet
+    /// last open in the same scope. Asked for a second sheet in that one draw, iOS may close the first (#741).
+    func waitsUnplaced(behind held: OuroBookSheetItem?) -> Bool {
+        #if os(iOS)
+        guard !isPlaced, let held, held !== self else { return false }
+        return held.up || held.waits
+        #else
+        false
+        #endif
+    }
+
     /// Whether to hold this layout's system sheet back: iOS refuses to present it while the last layout's is up, and
     /// nothing asks again (#704).
     var waits: Bool {
@@ -81,6 +95,7 @@ import os
         // Closed as soon as it opened, which closes it for the layout before too.
         inherit()
         isOpen = false
+        isPlaced = false
         closesNext()
     }
 
@@ -168,6 +183,7 @@ import os
             }
         }
         isOpen = true
+        isPlaced = true
         inherited = false
         replaced = false
         owesDismissal = true

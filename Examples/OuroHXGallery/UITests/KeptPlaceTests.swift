@@ -169,7 +169,8 @@ final class KeptPlaceTests: XCTestCase {
         continueAfterFailure = true
         for kind in ["ours", "own"] {
             // `late`: the new layout opens it that long after it appears. `again`: the first layout is back, that long after.
-            for (swap, late, again) in [("2", nil, nil), ("0.2", nil, nil), ("2", "0.5", nil), ("2", nil, "0.5")] as [(String, String?, String?)] {
+            // The early swaps catch the sheet as it rises: before #741's fix, one launch in six lost the app's own there.
+            for (swap, late, again) in [("2", nil, nil), ("0", nil, nil), ("0.05", nil, nil), ("0.2", nil, nil), ("0.3", nil, nil), ("2", "0.5", nil), ("2", nil, "0.5")] as [(String, String?, String?)] {
                 let app = handover(kind, swapAfter: swap, ["-swapAnimated", "1"] + (late.map { ["-handoverLate", $0] } ?? []) + (again.map { ["-swapAgain", $0] } ?? []))
                 sleep(6)
                 let at = "\(kind), swapped at \(swap) s, opened late: \(late ?? "no"), swapped again: \(again ?? "no")"

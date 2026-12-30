@@ -105,7 +105,7 @@ extension FeelFilm {
             // What a late frame drew can be old, so it seems slower than it was: its speed is also measured with the step before it.
             var fastest = speed
             if i > 1, steps[i - 1].time > 1.5 / 60, steps[i - 2].along(steps[i - 1]) > 0, steps[i - 1].along(step) > 0 {
-                fastest = max(speed, (steps[i - 2].length + steps[i - 1].length) / (steps[i - 1].end - steps[i - 2].start))
+                fastest = (steps[i - 2].length + steps[i - 1].length) / (steps[i - 1].end - steps[i - 2].start)
             }
             let at = "\(FeelResult.number(round3(step.end - cut))) s after it was interrupted"
             findings.append(held < 0.075 && isTooFar(at: fastest)

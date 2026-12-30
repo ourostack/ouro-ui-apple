@@ -175,9 +175,8 @@ struct FeelInterruptionTests {
         let late = film(places, interruptedAt: 2, times: times).keepsMoving("card")
         #expect(!late.passed && late.detections.isEmpty, "\(late.text)")
         // Further than even its speed before the late frame explains is a jump.
-        var jumped = places
-        jumped[6] = 200
-        #expect(!film(jumped, interruptedAt: 2, times: times).keepsMoving("card").detections.isEmpty)
+        let jumped = places.enumerated().map { $0.offset < 6 ? $0.element : $0.element - 596.6 }
+        #expect(film(jumped, interruptedAt: 2, times: times).keepsMoving("card").detections.count == 1)
     }
 
     @Test func whatWasNotSeenNeverPasses() {

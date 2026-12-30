@@ -18,6 +18,9 @@ public struct OuroAppReply: Sendable, Equatable {
     public var focus: String?
     /// Words for a screen reader.
     public var say: String?
+    /// Whether the system's own way back does something on this screen, as on Android and in a browser. It's false at every `start`, and nil
+    /// leaves it as it was. Apple's systems have no such back, so it changes nothing here: draw a way back on the screen.
+    public var canBack: Bool?
 
     /// The jobs it asks for, in order, and those that couldn't be read.
     var asked: [Asked]
@@ -32,13 +35,14 @@ public struct OuroAppReply: Sendable, Equatable {
     }
 
     public init(tree: ComposedNode? = nil, jobs: [OuroAppJob] = [], cancel: [String] = [], wakeAt: Int64? = nil, errandsDone: [String] = [],
-                focus: String? = nil, say: String? = nil) {
+                focus: String? = nil, say: String? = nil, canBack: Bool? = nil) {
         self.tree = tree
         self.cancel = cancel
         self.wakeAt = wakeAt
         self.errandsDone = errandsDone
         self.focus = focus
         self.say = say
+        self.canBack = canBack
         asked = jobs.map(Asked.job)
     }
 
@@ -95,14 +99,11 @@ public struct OuroAppReply: Sendable, Equatable {
 // MARK: JSON
 
 extension OuroAppReply {
-    /// Reads core's JSON, for shared code that isn't Swift. It never throws: a part that can't be read is left out and reported, and
-    /// something that isn't a reply counts as none.
-    public init(json: Data) {
-        self.init(reading: (try? OuroAppValue(json: json)) ?? .null)
-    }
-
-    init(reading value: OuroAppValue) {
+    /// Reads what shared code that isn't Swift answered: core's JSON, with its bytes beside it. It never throws: a part that can't be read
+    /// is left out and reported, and something that isn't a reply counts as none.
+    public init(_ packet: OuroAppPacket) {
         self.init()
+        let value = (try? OuroAppValue(json: packet.json)) ?? .null
         guard let parts = value.object, let version = parts["v"] else {
             kind = .notAReply
             return
@@ -118,7 +119,10 @@ extension OuroAppReply {
             case "tree":
                 do { tree = try Self.node(part) } catch { treeFault = error.description }
             case "jobs":
-                if let jobs = part.array { asked = jobs.map(Self.job) } else { asked = [.bad(id: nil, "jobs: expected a list")] }
+                if let jobs = part.array {
+                    var places = Places(bytes: packet.bytes)
+                    asked = jobs.map { Self.job($0, &places) }
+                } else { asked = [.bad(id: nil, "jobs: expected a list")] }
             case "cancel", "errandsDone":
                 guard let items = part.array, case let ids = items.compactMap(\.string), ids.count == items.count else {
                     fault("a list of ids")
@@ -127,6 +131,7 @@ extension OuroAppReply {
                 if name == "cancel" { cancel = ids } else { errandsDone = ids }
             case "wakeAt": if let time = part.integer { wakeAt = time } else { fault("whole milliseconds in 64 bits") }
             case "focus": if let id = part.string { focus = id } else { fault("text") }
+            case "canBack": if let can = part.bool { canBack = can } else { fault("true or false") }
             case "say": if let words = part.string { say = words } else { fault("text") }
             default: faults.append("\(name): unexpected field")
             }
@@ -152,7 +157,7 @@ extension OuroAppReply {
         case .integer(let value): return value.magnitude < 1 << 53 ? .number(Double(value)) : nil
         case .number(let value): return .number(value)
         case .string(let value): return .string(value)
-        case .bytes(let value): return .string(value.base64EncodedString())
+        case .bytes: return nil
         case .array(let items):
             let list = items.compactMap(a2ui)
             return list.count == items.count ? .array(list) : nil
@@ -166,30 +171,42 @@ extension OuroAppReply {
         }
     }
 
-    static func job(_ value: OuroAppValue) -> Asked {
+    /// The bytes that came beside the JSON. Each goes to the first job that names it, even one that is refused for something else.
+    private struct Places {
+        let bytes: [Data]
+        var taken: Set<Int> = []
+
+        mutating func take(_ value: OuroAppValue?) -> Data? {
+            guard let place = value?.integer.flatMap(Int.init(exactly:)), bytes.indices.contains(place), taken.insert(place).inserted else { return nil }
+            return bytes[place]
+        }
+    }
+
+    private static func job(_ value: OuroAppValue, _ places: inout Places) -> Asked {
+        let bytes = OuroAppJob.Work.bytesField(of: value["kind"]?.string).flatMap { places.take(value["input"]?[$0]) }
         guard let fields = value.object else { return .bad(id: nil, "a job isn't an object") }
         guard let id = fields["id"]?.string, !id.isBlank else { return .bad(id: nil, "a job has no id") }
         func bad(_ why: String) -> Asked { .bad(id: id, "job \(id): \(why)") }
         guard let kind = fields["kind"]?.string, let input = fields["input"] else { return bad("expected a kind and an input") }
         if let stray = fields.keys.first(where: { !["id", "kind", "input", "finish"].contains($0) }) { return bad("\(stray): unexpected field") }
         guard fields["finish"] == nil || fields["finish"]?.bool != nil else { return bad("finish: expected true or false") }
-        guard let work = work(kind, input) else { return bad("input: not what \(kind) takes") }
+        guard let work = work(kind, input, bytes) else { return bad("input: not what \(kind) takes") }
         return .job(OuroAppJob(id: id, work, finish: fields["finish"]?.bool ?? false))
     }
 
-    private static func work(_ kind: String, _ input: OuroAppValue) -> OuroAppJob.Work? {
+    private static func work(_ kind: String, _ input: OuroAppValue, _ bytes: Data?) -> OuroAppJob.Work? {
         guard OuroAppJob.Work.kinds.contains(kind) else { return .app(kind: kind, input) }
         guard let fields = input.object else { return nil }
         func only(_ names: String...) -> Bool { fields.keys.allSatisfy(names.contains) }
-        let path = fields["path"]?.string, key = fields["key"]?.string, bytes = fields["bytes"]?.bytes
+        let path = fields["path"]?.string, key = fields["key"]?.string
         switch kind {
         case "request":
             guard only("url", "method", "headers", "body", "retryable", "idempotencyKey"), let url = fields["url"]?.string, let method = fields["method"]?.string,
                   let headers = fields["headers"]?.object, let retryable = fields["retryable"]?.bool else { return nil }
             let texts = headers.compactMapValues(\.string)
-            guard texts.count == headers.count, fields["body"] == nil || fields["body"]?.bytes != nil,
+            guard texts.count == headers.count, fields["body"] == nil || bytes != nil,
                   fields["idempotencyKey"] == nil || fields["idempotencyKey"]?.string != nil else { return nil }
-            var request = OuroAppRequest(method, url, headers: texts, body: fields["body"]?.bytes)
+            var request = OuroAppRequest(method, url, headers: texts, body: bytes)
             request.retryable = retryable
             request.idempotencyKey = fields["idempotencyKey"]?.string
             return .request(request)

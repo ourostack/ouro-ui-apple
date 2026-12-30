@@ -1098,9 +1098,10 @@ badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 o
 answers dim or take away is reported.
 
 Controls that share a name, such as the "Favorite" in every row, are matched by their row's words, before or after the control, so
-rows that are only sorted pass. The words nearest to a control are its row's. When no row tells the controls apart, a change is
-reported if it is one whichever became which. If it may be none, or words above and below a control are about as near and the two
-readings disagree, the check says it could not check that name.
+rows that are only sorted pass. Words level with a control are its row's. In cards and sections, where a name is above its
+controls or below them, the check reads the page both ways. When no row tells the controls apart, a change is reported if it is
+one whichever became which. If it may be none, if the two readings disagree, or if a status moved from one card to another, the
+check says it could not check that name.
 
 A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
 

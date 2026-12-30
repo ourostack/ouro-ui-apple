@@ -319,7 +319,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
             }
         }
         .padding(.top, continued ? OuroMessageMetrics.continuedSpacing : OuroMessageMetrics.spacing)
-        .anchorPreference(key: OuroRows.self, value: .bounds) { [OuroRow(kind: .message, id: row, bounds: $0)] }
+        .anchorPreference(key: OuroRows.self, value: .bounds) { [OuroRow(kind: role == .system ? .other : .message, id: row, bounds: $0)] }
         .task(id: delivery) {
             clockShown = false
             let before = drawn
@@ -539,7 +539,7 @@ public struct OuroMessageList<Content: View>: View {
     @State private var catches = false
     /// "Jump to latest" stays until the focus has moved on from it.
     @State private var handing = false
-    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat, inset: CGFloat, below: CGFloat }
+    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat, inset: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -608,12 +608,12 @@ public struct OuroMessageList<Content: View>: View {
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
-                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y, inset: geometry.contentInsets.top, below: geometry.contentInsets.bottom)
+                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y, inset: geometry.contentInsets.top)
             } action: { was, now in
                 past = now.past
                 short = !now.atEnd
                 top = now.top
-                place.saw(top: now.top, inset: now.inset, room: now.room - now.inset - now.below)
+                place.saw(top: now.top, inset: now.inset, room: now.room)
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
@@ -733,7 +733,7 @@ public struct OuroMessageList<Content: View>: View {
 final class OuroReadersPlace: Sendable {
     enum Kind {
         case message
-        /// Directly in the list and not a message: a card, a day's heading, a "Load earlier" button.
+        /// Not something anyone said: a system note, or a card, a heading or a "Load earlier" button directly in the list.
         case other
         /// Directly in the list with messages in it. What else is in it, the list can't see.
         case group
@@ -788,55 +788,71 @@ final class OuroReadersPlace: Sendable {
 
     /// How far to scroll so that what someone reads stays where it is, with `line` the top of the view and `room` its height.
     ///
-    /// - The first row that shows a pixel stays.
-    /// - Older messages load under a heading or a "Load earlier" button too. So when rows come in between something that isn't a
-    ///   message and the first message in view, that message stays.
-    /// - Between two messages of a container is something the list can't see. It goes with the end of the message above it.
-    /// - When the row at the top goes, the next one in view stays. With none in view, the one after it comes to the top.
+    /// - What is at the top of the view stays: the first row that shows a pixel, or what the app put in a container above it,
+    ///   which the list knows only as the gap after a message.
+    /// - Older messages load under whatever comes before the first message, such as a heading or a "Load earlier" button. When
+    ///   they do, what is under them stays instead.
+    /// - When what is at the top goes, the next row in view stays. With none in view, the reader stays as far into the row that
+    ///   replaced it, or the row after it comes to the top.
     static func move(from old: [Row], to new: [Row], line: CGFloat, room: CGFloat, pixel: CGFloat) -> CGFloat {
         let was = old.filter { $0.kind != .group }, now = new.filter { $0.kind != .group }
-        guard let start = old.map(\.top).min() else { return 0 }
+        guard let start = old.map(\.top).min(), let head = new.map(\.top).min(), let foot = new.map(\.bottom).max() else { return 0 }
         // A row's place is a sum of heights, so two that are the same can differ by a hair.
         let hair = pixel * 0.99, line = max(line, start), end = line + room
         let known = Set(was.map(\.id))
         let next = Dictionary(new.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        func moved(_ row: Row) -> CGFloat? { next[row.id].map { $0.top - row.top } }
-        /// Whether a new row is between two places of the new layout.
-        func arrived(_ from: CGFloat, _ to: CGFloat) -> Bool { now.contains { !known.contains($0.id) && $0.top > from - hair && $0.top < to - hair } }
+        func moved(_ row: Row) -> CGFloat { (next[row.id]?.top ?? row.top) - row.top }
+        /// Never past either end of what is left.
+        func toTop(_ row: Row?) -> CGFloat { max(min((row?.top ?? .infinity) - line, foot - end), head - line) }
 
         let first = was.firstIndex { $0.bottom - line > hair } ?? was.count
+        let opening = was.firstIndex { $0.kind == .message } ?? was.count
         let after = was[first...].filter { next[$0.id] != nil }
-        let message = after.first { $0.kind == .message && $0.top < end - hair }
+        let seen = after.prefix { $0.top < end - hair }
+        let below = after.first.flatMap { next[$0.id] }
+        /// The last of these rows that new ones came in over, down to the first message.
+        func under(_ place: CGFloat, _ rows: ArraySlice<Row>) -> Row? {
+            var place = place, found: Row?
+            for row in rows {
+                guard let there = next[row.id]?.top else { continue }
+                if now.contains(where: { !known.contains($0.id) && $0.top > place - hair && $0.top < there - hair }) { found = row }
+                if row.kind == .message { break }
+                place = there
+            }
+            return found
+        }
 
         if first == was.count || was[first].top - line > hair {
-            // The top of the view is on something in a container that isn't a message.
             var edge: (was: CGFloat, now: CGFloat?)?
             if first > 0 { edge = (was[first - 1].bottom, next[was[first - 1].id]?.bottom) }
             if let group = old.last(where: { $0.kind == .group && $0.top - line <= hair && $0.bottom - line > hair }), group.top > edge?.was ?? -.infinity {
                 edge = (group.top, next[group.id]?.top)
             }
-            if let edge, let now = edge.now {
-                if let message, let there = next[message.id], arrived(now, there.top) { return there.top - message.top }
-                return now - edge.was
-            }
-            return after.first.flatMap(moved) ?? 0
+            guard let edge, let place = edge.now else { return after.first.map(moved) ?? 0 }
+            if first <= opening, let row = under(place, seen) { return moved(row) }
+            let gap = (now.first { $0.top > place - hair }?.top ?? foot) - place
+            if gap - (line - edge.was) > hair { return place - edge.was }
+            return seen.first.map(moved) ?? toTop(below)
         }
 
         let read = was[first]
-        if let top = after.first, top.id == read.id || top.top < end - hair {
-            if top.kind == .other, let message, let from = next[top.id], let there = next[message.id], arrived(from.top, there.top) { return there.top - message.top }
-            return moved(top) ?? 0
+        if let stays = after.first, stays.id == read.id || !seen.isEmpty {
+            if first < opening, stays.kind != .message, let place = next[stays.id]?.top, let row = under(place, seen.dropFirst()) { return moved(row) }
+            return moved(stays)
         }
 
-        // It filled the view and has gone. The same message can have come back under a new id: then stay as far into it.
-        let below = after.first.flatMap { next[$0.id] }
-        let place = below.flatMap { below in now.firstIndex { $0.id == below.id } } ?? now.count
-        if place > 0, !known.contains(now[place - 1].id), abs((now[place - 1].bottom - now[place - 1].top) - (read.bottom - read.top)) < 1 {
-            return now[place - 1].top - read.top
+        let above = was[..<first].last { next[$0.id] != nil }
+        if above == nil, below == nil { return 0 }
+        let from = above.flatMap { above in now.firstIndex { $0.id == above.id } }.map { $0 + 1 } ?? 0
+        let to = below.flatMap { below in now.firstIndex { $0.id == below.id } } ?? now.count
+        let height = read.bottom - read.top
+        let came = now[from..<max(from, to)].filter { !known.contains($0.id) }.min { abs($0.bottom - $0.top - height) < abs($1.bottom - $1.top - height) }
+        // Before the first message, a much shorter one is an older message that loaded.
+        if let came, above?.kind == .message || came.bottom - came.top > height / 2 {
+            let same = came.top - read.top
+            return came.bottom - came.top > height - 1 ? same : min(same, max(came.top, came.bottom - room) - line)
         }
-        // Never past either end of what is left.
-        guard let last = now.last, let head = new.map(\.top).min() else { return 0 }
-        return max(min((below?.top ?? .infinity) - line, last.bottom - end), head - line)
+        return toTop(below)
     }
 }
 

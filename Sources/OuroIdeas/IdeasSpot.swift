@@ -8,7 +8,7 @@ public import SwiftUI
 /// ```
 ///
 /// When the person who asked for it is taken there, the pencil drawing colours in and their words hang under it in a
-/// frame, once. Everybody else gets one line under the newest thing in the app, and nothing under anything else. It
+/// frame until they leave. "Show me" on the board takes them there again. Everybody else gets one line under the newest thing in the app, and nothing under anything else. It
 /// never covers the thing.
 public struct IdeasSpot<Thing: View>: View {
     private let spot: String

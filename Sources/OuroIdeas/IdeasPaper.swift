@@ -79,7 +79,7 @@ struct IdeasPinned: View {
                 .foregroundStyle(IdeasPaper.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let drawing, let alone = drawing.alone {
-                IdeasPicture(ideas: ideas, name: alone, says: drawing.says)
+                IdeasPicture(ideas: ideas, name: alone, says: drawing.says, room: 140)
                     // On the paper, whatever the theme around it.
                     .foregroundStyle(IdeasPaper.ink)
                     .frame(maxHeight: 140)
@@ -114,6 +114,8 @@ struct IdeasPicture: View {
     let ideas: Ideas
     let name: String
     let says: String
+    /// The height it keeps until it comes. The most the picture can take, so one that comes late pushes no answer off the screen.
+    var room: CGFloat = 80
     @State private var picture: CGImage?
     @State private var failed = false
 
@@ -132,7 +134,7 @@ struct IdeasPicture: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Color.clear
-                    .frame(height: 80)
+                    .frame(height: room)
                     .accessibilityElement()
                     .accessibilityLabel(says)
             }

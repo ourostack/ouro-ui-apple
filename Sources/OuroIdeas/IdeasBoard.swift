@@ -35,8 +35,8 @@ private struct IdeasBoardBody: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
-                // Once, and only as far as it takes to show it, so an answer that's already in view moves nothing.
-                .onAppear { if let id = ideas.opensAt { page.scrollTo(id) } }
+                // Only as far as it takes to show it, so an answer that's already in view moves nothing.
+                .onChange(of: ideas.opensAt, initial: true) { _, id in if let id { page.scrollTo(IdeasNewsPlace(id: id)) } }
             }
         }
         .onDisappear { ideas.leftBoard() }
@@ -72,21 +72,19 @@ private struct IdeasBoardList: View {
             }
         }
         if !sections.waiting.isEmpty {
-            IdeasSection("Yours") { ForEach(sections.waiting) { IdeasMineRow(ideas: ideas, mine: $0, offersPhone: $0.id == toldAbout).id($0.id) } }
+            IdeasSection("Yours") { ForEach(sections.waiting) { IdeasMineRow(ideas: ideas, mine: $0, offersPhone: $0.id == toldAbout) } }
         }
         if !sections.arrived.isEmpty || !sections.new.isEmpty {
             IdeasSection("New in \(ideas.words.app)") {
-                ForEach(sections.arrived) { IdeasMineRow(ideas: ideas, mine: $0).id($0.id) }
-                ForEach(sections.new) { IdeasOtherRow(ideas: ideas, other: $0).id($0.id) }
+                ForEach(sections.arrived) { IdeasMineRow(ideas: ideas, mine: $0) }
+                ForEach(sections.new) { IdeasOtherRow(ideas: ideas, other: $0) }
             }
         }
         section("Being built", sections.building)
         section("Ideas", sections.ideas)
         if sections.isCut { Text("Start writing to find the rest.").font(.footnote).ideasQuiet() }
         if ideas.hasSomethingToTakeBack { IdeasTakeBack(ideas: ideas) }
-        // Everything above has been on screen once somebody opens the page.
         Color.clear.frame(height: 0).accessibilityHidden(true)
-            .task(id: ideas.unseen) { await ideas.sawBoard() }
             .task(id: ideas.draft) {
                 // Once the person pauses, so it isn't asked for every letter.
                 guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
@@ -99,8 +97,33 @@ private struct IdeasBoardList: View {
 
     @ViewBuilder private func section(_ title: String, _ others: [IdeasOther]) -> some View {
         if !others.isEmpty {
-            IdeasSection(title) { ForEach(others) { IdeasOtherRow(ideas: ideas, other: $0).id($0.id) } }
+            IdeasSection(title) { ForEach(others) { IdeasOtherRow(ideas: ideas, other: $0) } }
         }
+    }
+}
+
+/// Where on the board an idea's news is, which is what the board starts at.
+private struct IdeasNewsPlace: Hashable { let id: String }
+
+/// The words that are an idea's news. They're read once their end has been on screen for a moment, and until then the
+/// row in the app stays lit.
+private struct IdeasNewsMark: ViewModifier {
+    let ideas: Ideas
+    let id: String
+    let isNews: Bool
+    @State private var isOnScreen = false
+
+    func body(content: Content) -> some View {
+        content
+            .id(IdeasNewsPlace(id: id))
+            .background(alignment: .bottom) {
+                Color.clear.frame(height: 1).onScrollVisibilityChange { isOnScreen = $0 }
+            }
+            .task(id: isNews && isOnScreen) {
+                guard isNews, isOnScreen, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+                // Not this view's task: once it's read this one ends, and would stop the service from hearing.
+                Task { await ideas.saw([id]) }
+            }
     }
 }
 
@@ -135,12 +158,16 @@ private struct IdeasMineRow: View {
             }
             .padding(.bottom, IdeasPaper.clearance - 8)
             if let line = ideas.line(mine.line, mine.drawing) { Text(line).font(.subheadline).ideasQuiet() }
-            if let says = IdeasText.back(mine, sent: ideas.sentHere.contains(mine.id) && ideas.isOpen ? ideas.words.sent : nil) { Text(says).fixedSize(horizontal: false, vertical: true) }
-            if mine.state == .asked {
-                OuroButton("Is this what you meant?") { ideas.ask(mine.id) }
-            } else if ideas.canShow(mine.id) {
-                OuroButton("Show me") { Task { await ideas.show(mine.id) } }
+            VStack(alignment: .leading, spacing: 8) {
+                if let says = IdeasText.back(mine, sent: ideas.sentHere.contains(mine.id) && ideas.isOpen ? ideas.words.sent : nil) { Text(says).fixedSize(horizontal: false, vertical: true) }
+                if mine.state == .asked {
+                    OuroButton("Is this what you meant?") { ideas.ask(mine.id) }
+                } else if ideas.canShow(mine.id) {
+                    OuroButton("Show me") { Task { await ideas.show(mine.id) } }
+                }
             }
+            .frame(minHeight: 1)
+            .modifier(IdeasNewsMark(ideas: ideas, id: mine.id, isNews: mine.unseen))
             if mine.state != .in {
                 IdeasFlow {
                     if mine.canChange { OuroButton("Change my words", variant: .plain, size: .sm) { ideas.changeWords(mine.id) } }
@@ -190,14 +217,17 @@ private struct IdeasOtherRow: View {
                 want
             }
             if let drawing = ideas.drawing(other.drawing), let alone = drawing.alone {
-                IdeasPicture(ideas: ideas, name: alone, says: drawing.says)
+                IdeasPicture(ideas: ideas, name: alone, says: drawing.says, room: 110)
                     .foregroundStyle(IdeasPaper.ink)
                     .frame(maxHeight: 110)
                     .padding(10)
                     .ideasPaper()
                     .padding(.bottom, IdeasPaper.clearance - 8)
             }
-            if let says = IdeasText.status(other) { Text(says).font(.subheadline).ideasQuiet().fixedSize(horizontal: false, vertical: true) }
+            if let says = IdeasText.status(other) {
+                Text(says).font(.subheadline).ideasQuiet().fixedSize(horizontal: false, vertical: true)
+                    .modifier(IdeasNewsMark(ideas: ideas, id: other.id, isNews: other.unseen))
+            }
             if isOpen {
                 if let note { Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
                 if other.canReport {

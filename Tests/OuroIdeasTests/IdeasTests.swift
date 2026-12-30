@@ -129,7 +129,7 @@ import Testing
         #expect(ideas.opensAt == nil)
         #expect(await ideas.open())
         #expect(ideas.opensAt == "no")
-        await ideas.sawBoard()
+        await ideas.saw(["no"])
         #expect(ideas.opensAt == "no", "reading it moves the page")
         ideas.leftBoard()
         #expect(await ideas.open())
@@ -140,13 +140,42 @@ import Testing
         wanted.draft = "leftover rice"
         #expect(await wanted.open())
         #expect(wanted.opensAt == "league")
-        await wanted.sawBoard()
-        #expect(wanted.sections.ideas.contains { $0.id == "league" })
+        await wanted.saw(["league"])
+        #expect(wanted.sections.ideas.contains { $0.id == "league" }, "it went while they looked at it")
+        wanted.leftBoard()
+        #expect(!wanted.sections.ideas.contains { $0.id == "league" })
 
         // Somebody else's news is nobody's reason to move the page.
         let looking = await board(Service(IdeasPage(others: crowd + [IdeasOther(id: "x", words: "x", unseen: true)])))
         #expect(await looking.open())
         #expect(looking.opensAt == nil)
+    }
+
+    /// Two answers far apart, or one behind a question, are each still news until they've been read.
+    @Test func moreNewsStaysNewsUntilItIsRead() async {
+        let crowd = (0..<20).map { IdeasOther(id: "o\($0)", words: "leftover rice \($0)") }
+        let noes = ["a", "b"].map { IdeasOther(id: $0, words: "a chart", place: .no, answer: "No.", wanted: true, unseen: true) }
+        let service = Service(IdeasPage(others: crowd + noes))
+        let wanted = await board(service)
+        wanted.draft = "leftover rice"
+        #expect(await wanted.open())
+        #expect(wanted.sections.ideas.filter { $0.place == .no }.map(\.id) == ["a", "b"])
+        await wanted.saw(["a"])
+        #expect(await service.seen == [IdeasSeen(id: "a", state: "no")])
+        #expect(wanted.hasUnseen)
+        #expect(await wanted.open())
+        #expect(wanted.opensAt == "b")
+
+        let question = IdeasMine(id: "q", words: "a hat", state: .asked, unseen: true)
+        let no = IdeasMine(id: "no", words: "stars", state: .no, answer: "No.", unseen: true)
+        for leaves in ["not now", "yes"] {
+            let ideas = await board(Service(IdeasPage(yours: [question, no])))
+            #expect(await ideas.open())
+            #expect(ideas.opensAt == nil)
+            if leaves == "yes" { await ideas.yes("q") } else { ideas.backToBoard() }
+            #expect(ideas.screen == .board)
+            #expect(ideas.opensAt == "no", "after \(leaves) the board doesn't start at the other answer")
+        }
     }
 
     @Test func aFinishedIdeaOpensWhereItIsAndIsFramedOnce() async {

@@ -46,6 +46,8 @@ public final class Ideas {
     public private(set) var landing: Landing?
     /// The idea with the news that opened the board, so the board starts where it's on screen.
     private(set) var opensAt: String?
+    /// The ideas whose news was read on this visit, so none leaves the board while somebody looks at it.
+    private var read: Set<String> = []
     public private(set) var failure: Failure? { didSet { if failure == nil { refusal = nil } } }
     /// Why the service said no, when it did.
     private var refusal: String?
@@ -146,7 +148,8 @@ public final class Ideas {
 
     /// The page in the order it reads, with what the paper's words find.
     var sections: IdeasSections {
-        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [], keeping: opensAt)
+        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [],
+                                                          keeping: read.union(others.filter { $0.wanted && $0.unseen }.map(\.id)))
     }
 
     /// Whether the row shows its "New" dot.
@@ -244,7 +247,7 @@ public final class Ideas {
     /// The row was pressed. A finished idea opens where it is, and this returns false. Otherwise the app opens its
     /// ``IdeasBoard``, which starts on the question when one is waiting.
     public func open() async -> Bool {
-        opensAt = nil
+        leftBoard()
         // Half-changed words are still where they were left.
         if isRewording { return true }
         if let asked {
@@ -256,12 +259,22 @@ public final class Ideas {
             await show(arrived.id)
             return false
         }
-        opensAt = arrived?.id ?? yours.first(where: \.unseen)?.id ?? others.first { $0.wanted && $0.unseen }?.id
+        opensAt = nextNews()
         return true
     }
 
+    /// The news the board starts at, which is never what the person has just come from.
+    private func nextNews(after id: String? = nil) -> String? {
+        let others = others.filter { $0.wanted && $0.unseen }
+        let yours = yours.filter { $0.unseen && $0.id != id }
+        return yours.first { $0.state == .in }?.id ?? others.first { $0.place == .in }?.id ?? yours.first?.id ?? others.first?.id
+    }
+
     /// The board closed, so it starts at the top until there's news again.
-    func leftBoard() { opensAt = nil }
+    func leftBoard() {
+        opensAt = nil
+        read = []
+    }
 
     /// Takes the person to a finished idea.
     public func show(_ id: String) async {
@@ -300,6 +313,7 @@ public final class Ideas {
         for index in page!.yours.indices where ids.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
+        read.formUnion(fresh.map(\.id))
         // Lost, it only lights the row once more.
         try? await store.saw(fresh)
     }
@@ -307,11 +321,6 @@ public final class Ideas {
     var unseen: [IdeasSeen] {
         yours.filter(\.unseen).map { IdeasSeen(id: $0.id, state: $0.stateAsSent) }
             + others.filter(\.unseen).map { IdeasSeen(id: $0.id, state: $0.place.rawValue) }
-    }
-
-    /// The board is on screen, so everything on it has been seen.
-    func sawBoard() async {
-        await saw(unseen.map(\.id))
     }
 
     // MARK: Writing
@@ -427,7 +436,7 @@ public final class Ideas {
     public func yes(_ id: String) async {
         await change(id) {
             self.keep(try await self.store.yes(id))
-            if self.screen == .question(id) { self.screen = .board }
+            if self.screen == .question(id) { self.toBoard(from: id) }
         }
     }
 
@@ -437,6 +446,7 @@ public final class Ideas {
         keptDraft = draft
         draft = mine.words
         failure = nil
+        opensAt = nil
         screen = .rewording(id)
     }
 
@@ -448,13 +458,23 @@ public final class Ideas {
             keptDraft = ""
         }
         failure = nil
+        switch screen {
+        case .question(let id), .rewording(let id): toBoard(from: id)
+        case .board: break
+        }
+    }
+
+    /// The board, where it says the news that was waiting behind another page.
+    private func toBoard(from id: String) {
         screen = .board
+        opensAt = nextNews(after: id)
     }
 
     /// Opens the question about one of the person's ideas.
     public func ask(_ id: String) {
         guard mine(id)?.state == .asked, !isRewording else { return }
         failure = nil
+        opensAt = nil
         screen = .question(id)
     }
 
@@ -607,8 +627,8 @@ struct IdeasSections: Equatable {
     /// What shows while `draft` is being written. A short board never changes under somebody writing; a cut one shows
     /// what their words find, once they find something.
     /// `ids` are the ones the service found for the same words, by its own search.
-    /// `opened` is the one the person came for, which stays whatever is on the paper.
-    func showing(_ draft: String, found ids: Set<String> = [], keeping opened: String? = nil) -> IdeasSections {
+    /// `news` are the ones with something to tell the person, which stay whatever is on the paper.
+    func showing(_ draft: String, found ids: Set<String> = [], keeping news: Set<String> = []) -> IdeasSections {
         guard [new, building, ideas].contains(where: { $0.count > Self.limit }) else { return self }
         var shown = self
         let all = new + building + ideas
@@ -616,7 +636,7 @@ struct IdeasSections: Equatable {
         let found = here.union(ids.intersection(all.map(\.id)))
         shown.isCut = found.isEmpty
         func cut(_ section: [IdeasOther]) -> [IdeasOther] {
-            guard found.isEmpty else { return section.filter { found.contains($0.id) || $0.id == opened } }
+            guard found.isEmpty else { return section.filter { found.contains($0.id) || news.contains($0.id) } }
             // One they wanted is never held back.
             var room = Self.limit
             return section.filter { idea in
@@ -639,6 +659,7 @@ enum IdeasText {
     }
 
     static let didNotLoad = "This didn't load. Check your connection."
+    static let no = "We're not doing this one."
     static let newer = "It's in the newest version. Update the app to get it."
 
     static func problem(_ failure: Ideas.Failure?) -> String? {
@@ -655,7 +676,7 @@ enum IdeasText {
         switch mine.state {
         case .sent: mine.answer ?? sent ?? "No answer yet."
         case .yes: mine.answer ?? "Yes! We'll tell you when it's in the app."
-        case .no: mine.answer ?? "We're not doing this one."
+        case .no: mine.answer ?? no
         case .in: mine.update ? newer : mine.answer
         case .asked: mine.answer
         }
@@ -666,7 +687,7 @@ enum IdeasText {
         switch other.place {
         case .idea, .building: wanted(other)
         case .in: other.update ? newer : other.wanted ? "You wanted this too" : nil
-        case .no: other.answer
+        case .no: other.answer ?? no
         }
     }
 

@@ -8,9 +8,9 @@ You put in three things, and the library does the rest:
 
 - ``IdeasRow`` goes where the app keeps its help or settings. It says when there's news.
 - ``IdeasBoard`` is the page the row opens.
-- ``IdeasSpot`` goes around a finished thing. It colours the thing in from its drawing and hangs the person's words under it, once.
+- ``IdeasSpot`` goes around a finished thing. When the person who asked for it is taken there, it colours the thing in from its drawing and hangs their words under it until they leave.
 
-Make one ``Ideas`` for the whole app, and call ``Ideas/refresh()`` when the app opens and when it comes back:
+Make one ``Ideas`` for the whole app, and call ``Ideas/refresh()`` when the app opens and when it comes back, or the row never has news:
 
 ```swift
 import OuroIdeas
@@ -38,7 +38,17 @@ import OuroIdeasService
 }
 ```
 
-Then the row, and the finished thing:
+Then the refresh, on the app's first view:
+
+```swift
+@Environment(\.scenePhase) private var phase
+
+ContentView()
+    // Runs when the app opens, and again each time it comes back.
+    .task(id: phase) { if phase == .active { await model.ideas.refresh() } }
+```
+
+And the row, and the finished thing:
 
 ```swift
 IdeasRow(model.ideas) { model.showsIdeas = true }
@@ -49,7 +59,7 @@ IdeasSpot("recipe.timer", model.ideas) { StepTimer() }
 
 ## Say who reads it
 
-Under the paper is one line about who sees an idea and whose AI reads it. Name every outside company in ``IdeasWords/readBy``. The service can also say it for itself in ``IdeasPage/readBy``, which wins.
+Under the paper is one line about who sees an idea and whose AI reads it. Name each outside company whose AI reads it in ``IdeasWords/readBy``. The service can also say it for itself in ``IdeasPage/readBy``, which wins. A company that only stores the words belongs in your app's privacy page, not here.
 
 ## Where ideas are kept
 
@@ -57,14 +67,15 @@ This library keeps nothing and sends nothing. ``IdeasStore`` is a set of functio
 
 ## Rules it keeps
 
-- Nothing opens by itself. Loading the page changes only what the row says, and the page moves only when somebody presses something.
-- When there's news, the board starts where that idea is on screen. With no news it starts at the top.
+- Nothing opens or moves by itself. Loading changes what the row says, the "New: the timer" line under the newest finished thing, and what's on a board that's already open.
+- A press on the row goes to the news: a question waiting for the person opens on its own page, and a finished idea opens where it is in the app. For any other news the board starts where that idea is on screen. With no news it starts at the top.
+- The row says there's news until the person has had each answer on screen.
 - Nobody is told who sent an idea, and how many others want one shows only after you've wanted it too.
 - With Reduce Motion on, a sent paper goes straight up and a finished thing is there in full at once.
 
 ## Leave parts out
 
-Pass ``IdeasParts`` for an app that shouldn't show other people's ideas, drawings or the frame. The paper and the answers always work.
+``IdeasParts`` names the parts to keep: other people's ideas, the drawings and the frame. An app keeps all three unless it says otherwise. To leave out other people's ideas, pass `[.drawings, .frame]` as `parts` when you make ``Ideas``. The paper and the answers always work.
 
 ## Topics
 

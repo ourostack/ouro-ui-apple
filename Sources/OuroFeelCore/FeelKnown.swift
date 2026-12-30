@@ -93,8 +93,7 @@ public enum FeelKnown {
     private static func turned(from all: [Line], to then: [Line], ignoring ignored: Set<String>) -> (found: [String], unsure: [String]) {
         let findingOut = wasFindingOut(all, then), places = Places(all, then)
         // A heading can share a switch's name, so each is matched with its own kind.
-        // A spinner in a button can be read before the button's name.
-        func key(_ line: Line) -> String { "\(line.isControl) \(line.parts.first { !isWaiting($0) } ?? line.parts.first ?? "")" }
+        func key(_ line: Line) -> String { "\(line.isControl) \(name(line))" }
         let before = Dictionary(grouping: all.indices, by: { key(all[$0]) }), after = Dictionary(grouping: then.indices, by: { key(then[$0]) })
         var found: [Int: [String]] = [:], unpicked: [(at: Int, now: Int)] = [], picked: [(at: Int, now: Int)] = [], unsure: [Int: String] = [:]
 
@@ -128,17 +127,20 @@ public enum FeelKnown {
             var gone: [Int] = [], came: [Int] = []
             let now = after[key] ?? []
             // A control whose name is only words now, while another row brought one of its name: which one went can't be told.
-            let lost = was.filter { isJudged(all[$0], ignored) && isGoneFromItsName(all[$0], all, then) }
+            let lost = was.filter { isJudged(all[$0], ignored) && isGoneFromItsName(all[$0], all, then) && !isStillThere($0, now, all, then) }
             let worded = lost.first.map { asWords(all[$0], then) - asWords(all[$0], all) } ?? 0
-            let hidden = max(0, min(worded, worded + now.count - was.count))
+            let hidden = max(0, min(lost.count, worded, worded + now.count - was.count))
             for place in places.split(was, now) {
                 // Which became which can't be told inside a place, so only what changed whichever did is named: what is left once
                 // as many as can be are matched with one that says the same.
                 let kept = match(place.was.map { at in place.now.indices.filter { !costs(at, place.now[$0]) } })
                 let changed = place.was.indices.filter { kept[$0] == nil }.map { place.was[$0] }
                 let free = place.now.indices.filter { !kept.values.contains($0) }.map { place.now[$0] }
-                // Each row that may have given way to another could have taken its control along, and accounts for one change.
-                let pairs = Array(zip(changed, free)), certain = max(0, pairs.count - max(places.replaced, hidden))
+                // Each row that may have given way to another could have taken its control along, and accounts for one change. So
+                // does each control lost here whose place another took. The only one of its name is still that one.
+                let replaced = was.count == 1 && now.count == 1 ? 0 : places.replaced
+                let taken = min(hidden, max(0, place.was.filter(lost.contains).count - max(0, place.was.count - place.now.count)))
+                let pairs = Array(zip(changed, free)), certain = max(0, pairs.count - replaced - taken)
                 for (at, now) in pairs.prefix(certain) { judge(at, now: now) }
                 for (at, _) in pairs.dropFirst(certain) { unsure[at] = whichIsWhich(at) }
                 if changed.isEmpty || free.isEmpty, let one = place.was.first(where: { at in place.now.contains { costs(at, $0) } }) {
@@ -196,7 +198,9 @@ public enum FeelKnown {
             }
             sorted = order(all) != order(then)
             func more(_ some: [String: Int], than others: [String: Int]) -> Int {
-                some.reduce(0) { isWaiting($1.key) || carriesItsTime($1.key) ? $0 : $0 + max(0, $1.value - others[$1.key, default: 0]) }
+                // "3 items" that became "4 items" is no row.
+                func isNoRow(_ part: String) -> Bool { isWaiting(part) || carriesItsTime(part) || isCount(part) || isNone(part) }
+                return some.reduce(0) { isNoRow($1.key) ? $0 : $0 + max(0, $1.value - others[$1.key, default: 0]) }
             }
             replaced = sorted ? min(more(was, than: now), more(now, than: was)) : 0
             (old, new) = (places(all), places(then))
@@ -230,7 +234,7 @@ public enum FeelKnown {
 
     private static func isJudged(_ line: Line, _ ignored: Set<String>) -> Bool {
         (line.isControl || line.value != nil || line.isPicked != nil) && line.onScreen && !ignored.contains(plain(line.words))
-            && !line.parts.prefix(1).contains(where: ignored.contains)
+            && !(line.parts.prefix(1) + [name(line)]).contains(where: ignored.contains)
     }
 
     private static func isUndimmed(_ line: Line, _ now: Line) -> Bool { line.isControl && !line.isEnabled && now.isEnabled }
@@ -247,8 +251,47 @@ public enum FeelKnown {
 
     /// How often a control's name is there as words only.
     private static func asWords(_ line: Line, _ lines: [Line]) -> Int {
-        lines.filter { !$0.isControl && $0.parts.contains(line.parts.first ?? "") }.count
+        let called = name(line)
+        return lines.filter { !$0.isControl && $0.parts.contains(called) }.count
     }
+
+    /// What a control is called. A spinner in it can be read before its name, and its name can sound like waiting.
+    private static func name(_ line: Line) -> String {
+        let parts = line.parts
+        return parts.first { !isWaiting($0) } ?? parts.first { $0 != plain(loading) } ?? parts.first ?? ""
+    }
+
+    /// Whether a control whose name came as words too is one of `now`, and the words are a heading or a title: they are right
+    /// above one of its name, or one of its name is nearer than they are to what was beside it.
+    private static func isStillThere(_ at: Int, _ now: [Int], _ all: [Line], _ then: [Line]) -> Bool {
+        func beside(_ lines: [Line], _ at: Int, _ step: Int) -> String? {
+            guard lines.indices.contains(at + step) else { return nil }
+            let said = name(lines[at + step])
+            return said.isEmpty || isWaiting(said) || carriesItsTime(said) ? nil : said
+        }
+        /// Whether one of the tabs or segments side by side there is the one picked.
+        func isInPicker(_ lines: [Line], _ at: Int) -> Bool {
+            func run(_ step: Int) -> Bool {
+                var here = at
+                while lines.indices.contains(here), let isPicked = lines[here].isPicked {
+                    if isPicked { return true }
+                    here += step
+                }
+                return false
+            }
+            return run(1) || run(-1)
+        }
+        let before = beside(all, at, -1), after = beside(all, at, 1), called = name(all[at])
+        func near(_ here: Int) -> Int {
+            (before != nil && before == beside(then, here, -1) ? 1 : 0) + (after != nil && after == beside(then, here, 1) ? 1 : 0)
+        }
+        let words = then.indices.filter { !then[$0].isControl && then[$0].parts.contains(called) && !now.contains($0 + 1) }
+        guard let nearest = words.map(near).max() else { return true }
+        // A tab stays among its tabs, though the page's title now has its name.
+        return now.contains { near($0) > nearest || near($0) > 0 && isInPicker(all, at) && isInPicker(then, $0) }
+    }
+
+    package static let loading = "Loading…"
 
     /// What it said and what it says now, when the answer took some of that back.
     private static func changes(_ line: Line, _ now: Line) -> (was: String, now: String)? {
@@ -334,8 +377,9 @@ public enum FeelKnown {
     /// like an answer.
     package static func words(_ words: String, holdingSpinner spinner: String) -> String {
         let name = NSRegularExpression.escapedPattern(for: spinner.isEmpty ? "In progress" : spinner)
-        let said = words.replacingOccurrences(of: #"(^|,\s*)"# + name + #"(?=\s*(,|$))"#, with: "$1Loading…", options: [.regularExpression, .caseInsensitive])
-        return parts(said).contains(where: isWaiting) ? said : said.isEmpty ? "Loading…" : "\(said), Loading…"
+        let said = words.replacingOccurrences(of: #"(^|,\s*)"# + name + #"(?=\s*(,|$))"#, with: "$1\(loading)", options: [.regularExpression, .caseInsensitive])
+        // A name can sound like waiting, as "Checking" does, and says nothing of the spinner.
+        return parts(said).contains(plain(loading)) ? said : said.isEmpty ? loading : "\(said), \(loading)"
     }
 
     /// Whether text inside a control says that it loads, and the control's own words don't have it: a tab called "Checking"

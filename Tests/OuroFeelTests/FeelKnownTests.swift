@@ -210,7 +210,9 @@ struct FeelKnownTests {
             == ["\"Alerts\" could be used before any answer came, and only its name is left after, on a remembered Mac"])
         #expect(said([.init("Kitchen"), alerts, .init("Studio"), alerts], [.init("Kitchen"), alerts, .init("Studio"), .init("Alerts")]).findings.count == 1, "another row still has its own")
         let words = [FeelKnown.Line("Alerts"), .init("Managed by your school")], studio = [FeelKnown.Line("Studio"), alerts], garage = [FeelKnown.Line("Garage"), alerts]
-        for (before, after) in [([.init("Kitchen"), alerts], [.init("Kitchen")] + words + studio), ([.init("Kitchen"), alerts] + studio, [.init("Kitchen")] + words + studio + garage)] {
+        let kitchen = [FeelKnown.Line("Kitchen")], had: [FeelKnown.Line] = kitchen + [alerts], lost: [FeelKnown.Line] = kitchen + words
+        let cases: [([FeelKnown.Line], [FeelKnown.Line])] = [(had, lost + studio), (had + studio, lost + studio + garage)]
+        for (before, after) in cases {
             let hidden = said(before, after)
             #expect(!hidden.passed && hidden.findings.contains { $0.what.contains("Alerts") }, "another row brought one: \(hidden.text)")
         }
@@ -219,6 +221,59 @@ struct FeelKnownTests {
         #expect(said([control("Studio")], [control("Studio, Up")]).passed)
         #expect(said([control("Studio")], [control("Studio", dimmed: true)]).findings.map(\.what)
             == ["\"Studio\" could be used before any answer came, and is dimmed after, on a remembered Mac"])
+    }
+
+    /// The words that came are a heading or the page's title, and the control is where it was.
+    @Test func aHeadingWithAControlsNameTakesNothingAway() {
+        let title = FeelKnown.Line("Notifications"), kitchen = FeelKnown.Line("Kitchen")
+        let off = control("Notifications", "off"), on = control("Notifications", "on")
+        #expect(said([kitchen, on], [title, kitchen, on]).passed)
+        #expect(said([kitchen, off], [title, kitchen, on]).detections.count == 1)
+        #expect(said([on], [title, on]).passed)
+        let inbox = control("Inbox", picked: true), sent = control("Sent", picked: false)
+        let nowInbox = control("Inbox", picked: false), nowSent = control("Sent", picked: true)
+        #expect(said([inbox, sent], [inbox, sent, .init("Inbox")]).passed)
+        #expect(said([.init("Edit"), inbox, sent], [.init("Edit"), .init("Inbox"), .init("From Ann"), inbox, sent]).passed, "with the tabs at the foot")
+        for after in [[nowInbox, nowSent, .init("Sent")], [.init("Sent"), .init("From Ann"), nowInbox, nowSent]] {
+            #expect(said([inbox, sent], after).findings.map(\.what)
+                == ["\"Inbox\" said selected before any answer came, and not selected after, with \"Sent\" selected instead, on a remembered Mac"])
+        }
+    }
+
+    /// A control that went, or a row, accounts for one change and no more.
+    @Test func whatWentExcusesOneChangeOnly() {
+        func row(_ name: String, _ value: String) -> [FeelKnown.Line] { [.init(name), control("Alerts", value)] }
+        let managed: [FeelKnown.Line] = [.init("Kitchen"), .init("Alerts"), .init("Managed by your school")]
+        let before: [FeelKnown.Line] = row("Kitchen", "off") + row("Studio", "off") + row("Den", "off")
+        let one = said(before, managed + row("Studio", "on") + row("Den", "on"))
+        #expect(one.detections.filter { $0.what.contains("said off") }.count == 2, "\(one.text)")
+        let another = said(before, managed + row("Studio", "on") + row("Den", "on") + row("Garage", "off"))
+        #expect(another.detections.count == 1 && another.findings.count > 1, "Den's or Garage's, for the last two: \(another.text)")
+        let off = control("Favorite", picked: false), on = control("Favorite", picked: true)
+        let list: [FeelKnown.Line] = [.init("Shopping"), .init("Milk"), off, .init("Eggs"), off, .init("Ham"), off]
+        let both = said(list, [.init("Shopping"), .init("Tea"), on, .init("Jam"), on, .init("Ham"), off, .init("Milk"), .init("Favorite")])
+        #expect(!both.passed && both.detections.allSatisfy { !$0.what.contains("Favorite") }, "a row went and a control did: \(both.text)")
+    }
+
+    @Test func aCountThatChangedOnASortedPageHidesNothing() {
+        let off = control("Notifications", "off"), on = control("Notifications", "on"), milk = FeelKnown.Line("Milk"), eggs = FeelKnown.Line("Eggs")
+        for words in [("3 items", "4 items"), ("Offline", "Online")] {
+            let alone = said([off, milk, eggs, .init(words.0)], [on, eggs, milk, .init(words.1)])
+            #expect(alone.detections.filter { $0.what.contains("Notifications") }.map(\.what)
+                == ["\"Notifications\" said off before any answer came, and on after, on a remembered Mac"])
+        }
+        let rows = said([.init("3 items"), milk, off, eggs, off], [.init("4 items"), eggs, on, milk, on])
+        #expect(rows.detections.filter { $0.what.contains("Notifications") }.count == 2)
+    }
+
+    @Test func aSpinnerInAControlWhoseNameSoundsLikeWaiting() {
+        for name in ["Checking", "Updating apps"] {
+            for words in ["In progress, \(name)", "\(name), In progress", name] {
+                let spinning = FeelKnown.words(words, holdingSpinner: "In progress")
+                #expect(said([control(spinning, dimmed: true), .init("Studio")], [control(name), .init("Studio")]).passed, "\(words)")
+                #expect(said([control(spinning, "off"), .init("Studio")], [control(name, "on"), .init("Studio")]).detections.count == 1, "\(words)")
+            }
+        }
     }
 
     @Test func aNameThatSoundsLikeWaitingIsNoSpinner() {

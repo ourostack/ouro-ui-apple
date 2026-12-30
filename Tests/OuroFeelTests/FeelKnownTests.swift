@@ -89,6 +89,9 @@ struct FeelKnownTests {
         #expect(gains.findings.count == 2, "what the new pick says changed too")
         #expect(said([control("Inbox", picked: true)], [control("Inbox", "3 items", picked: true)]).passed, "a badge, on a tab still picked")
         #expect(said([control("Inbox", "3 new", picked: true)], [control("Inbox", picked: true)]).passed, "a badge that went")
+        #expect(said([control("Inbox", "3 new", picked: true)], [control("Inbox", "0 new", picked: true)]).passed, "a badge that ran out")
+        let badge = said([off, control("Inbox", "1", picked: false)], [control("Off", picked: false), control("Inbox", picked: true)])
+        #expect(badge.findings.count == 1, "iOS doesn't say a badge of 1 once its tab is picked")
         #expect(!said([control("Studio", "Offline", picked: true)], [control("Studio", "3 new", picked: true)]).passed)
         #expect(said([control("Inbox", "Tab 1 of 2", picked: false)], [control("Inbox", "Tab 1 of 3", picked: false)]).passed, "another tab came")
         #expect(!said([control("Reader", "Page 1 of 12")], [control("Reader", "Page 8 of 12")]).passed, "the wrong page")
@@ -115,8 +118,9 @@ struct FeelKnownTests {
         #expect(said([off], [off, on]).passed, "a new one, and the first is as it was")
         #expect(said([off], [on, off]).passed)
         #expect(!said([off, off], [on]).passed)
-        let unsure = said([off, control("Alerts", "Loading…")], [on, on, on])
-        #expect(!unsure.passed && unsure.findings.contains { $0.unchecked }, "which was which can't be told")
+        #expect(said([off, control("Alerts", "Loading…")], [on, on, on]).findings.count == 1, "whichever it became, off was taken back")
+        let sorted = said([.init("X"), .init("Y"), off, off], [.init("Y"), .init("X"), on, on])
+        #expect(sorted.findings.count == 2 && sorted.detections.count == 2, "both, whichever became which")
         #expect(!said([control("Alerts, For you", "off")], [control("Alerts, For 3 people", "on"), control("Alerts, For the house", "on")]).passed)
     }
 
@@ -127,14 +131,33 @@ struct FeelKnownTests {
         #expect(said(list("Milk", false, "Eggs", true), list("Eggs", true, "Milk", false)).passed, "only sorted")
         #expect(said(list("Milk", false, "Eggs", true), list("Eggs", false, "Milk", true)).findings.count == 2, "both turned, and sorted")
         #expect(said(list("Milk", false, "Eggs", true), list("Milk", true, "Eggs", true)).findings.count == 1)
+        #expect(said([.init("Milk"), control("Favorite", picked: false)], list("Bread", false, "Milk", true)).findings.count == 1, "a row came in above it")
+        #expect(said([.init("Shopping"), .init("Milk"), control("Favorite", picked: false)], [.init("Shopping")] + list("Bread", false, "Milk", true)).findings.count == 1, "under a title")
+        #expect(said([.init("Milk"), control("Favorite", picked: false)], list("Bread", true, "Milk", false)).passed)
+        #expect(said(list("Milk", true, "Eggs", false), list("Eggs", true, "Bread", false)).findings.map(\.what).filter { $0.contains("Favorite") }
+            == ["\"Favorite\" said not selected before any answer came, and selected after, on a remembered Mac"], "the row that stayed, and not the one that went")
+        let kitchen = [.init("Kitchen, Connecting…"), control("Alerts", "off")], studio = [.init("Studio"), control("Alerts", "on")]
+        #expect(said(kitchen + studio, studio + [.init("Kitchen, Up"), control("Alerts", "off")]).passed, "a row that says more now, sorted")
+        #expect(said(kitchen + studio, studio + [.init("Kitchen, Up"), control("Alerts", "on")]).findings.count == 1)
         let unclear = said([control("Alerts, Checking…", "off"), control("Alerts, Loading…", "on")], [control("Alerts, For you", "on"), control("Alerts, For the house", "off")])
         #expect(!unclear.passed && unclear.detections.isEmpty, "which is which can't be told")
+    }
+
+    @Test func aRowsWordsCanComeAfterItsControl() {
+        func ticks(_ rows: [(String, Bool)]) -> [FeelKnown.Line] { rows.flatMap { [control("Done", picked: $1), .init($0)] } }
+        let milk = ("Milk", false), eggs = ("Eggs", true), jam = ("Jam", false)
+        for title in [[], [FeelKnown.Line("Shopping")]] {
+            #expect(said(title + ticks([milk, eggs]), title + ticks([eggs, milk])).passed, "only sorted")
+            #expect(said(title + ticks([milk, eggs, jam]), title + ticks([eggs, milk, jam])).passed, "only sorted, and the last stayed last")
+            #expect(said(title + ticks([milk, eggs]), title + ticks([eggs, ("Milk", true)])).findings.count == 1)
+        }
     }
 
     @Test func aControlTheAnswerTakesAwayIsNamed() {
         let alerts = control("Alerts", "off")
         #expect(said([alerts], [.init("Alerts"), .init("Managed by your school")]).findings.map(\.what)
             == ["\"Alerts\" could be used before any answer came, and only its name is left after, on a remembered Mac"])
+        #expect(said([.init("Kitchen"), alerts, .init("Studio"), alerts], [.init("Kitchen"), alerts, .init("Studio"), .init("Alerts")]).findings.count == 1, "another row still has its own")
         #expect(said([control("Studio")], [control("Studio, Up")]).passed)
         #expect(said([control("Studio")], [control("Studio", dimmed: true)]).findings.map(\.what)
             == ["\"Studio\" could be used before any answer came, and is dimmed after, on a remembered Mac"])

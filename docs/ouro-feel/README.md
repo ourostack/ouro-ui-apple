@@ -1083,15 +1083,19 @@ went up is reported too: name words like that in `ignoring:`. If the answers cha
 held back.
 
 A control is judged by more than its name: what it is set to, whether it is the one picked, and whether it is dimmed. A pick that
-moves is said once, and a dimmed button that works after the answers passes only when something on screen said the app was still
-finding out and has gone since. These pass: a badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 of 3").
-A button that could be used and that the answers dim or take away is reported. When the answers sort rows, controls with one name are
-matched by the row above them. When the answers change how many controls share a name and the check can't tell which is which, it says it could not check.
+moves is said once when it was the only one picked among the controls beside it; otherwise each control that changed is said. A
+dimmed button that works after the answers passes only when something on screen said the app was still finding out and has gone
+since. These pass: a badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 of 3"). A button that could be
+used and that the answers dim or take away is reported.
+
+Controls that share a name, such as the "Favorite" in every row, are matched by their row's words, before or after the control, so
+rows that are only sorted pass. When no row tells them apart, a change is reported if it is one whichever became which. If it may
+be none, the check says once that it could not check that name.
 
 A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
 
 It can't see what a picture shows, what a text field holds, how far a progress bar has got, which row of a list is picked, a
-button's badge of 0, or a control with no name. A spinner has no name either: one that goes as another comes looks like one that
+button's badge of 0, a badge of 1 on an iPhone's picked tab, the wheels of a picker that has a name of its own, or a control with no name. A spinner has no name either: one that goes as another comes looks like one that
 stayed, so a button it explained is reported.
 Look for those in the two pictures.
 

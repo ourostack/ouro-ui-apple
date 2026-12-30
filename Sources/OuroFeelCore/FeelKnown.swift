@@ -82,7 +82,7 @@ public enum FeelKnown {
             let (reversed, unsure) = turned(from: all, to: then, ignoring: ignored)
             findings += reversed.map { FeelFinding(what: "\($0), on \(when)") }
             findings += unsure.map { .couldNotCheck("which \"\($0.prefix(120))\" is which after the answers, on \(when)") }
-            func state(_ lines: [Line]) -> Set<String> { Set(lines.map { "\(plain($0.words))\n\($0.value ?? "")\n\($0.isPicked.map(String.init) ?? "")\n\($0.isEnabled)" }) }
+            func state(_ lines: [Line]) -> [String] { lines.map { "\(plain($0.words))\n\($0.value ?? "")\n\($0.isPicked.map(String.init) ?? "")\n\($0.isEnabled)" } }
             if state(all) == state(then) {
                 findings.append(.note("the answers changed nothing on screen, so make sure they were held back, on \(when)"))
             }
@@ -96,7 +96,7 @@ public enum FeelKnown {
     /// What kept its name and changed what it is set to or whether it is picked, or was dimmed and works now with nothing
     /// saying why it was; and the names of those that can't be told apart.
     private static func turned(from all: [Line], to then: [Line], ignoring ignored: Set<String>) -> (found: [String], unsure: [String]) {
-        let findingOut = wasFindingOut(all, then), places = Places(all, then)
+        let findingOut = wasFindingOut(all, then), rows = Rows(all, then)
         // A heading can share a switch's name, so each is matched with its own kind.
         func key(_ line: Line) -> String { "\(line.isControl) \(line.parts.first ?? "")" }
         let before = Dictionary(grouping: all.indices, by: { key(all[$0]) }), after = Dictionary(grouping: then.indices, by: { key(then[$0]) })
@@ -120,31 +120,23 @@ public enum FeelKnown {
             changes(all[at], then[now]) != nil || isUndimmed(all[at], then[now]) && !findingOut || isWithdrawn(all[at], then[now])
         }
 
-        for (key, was) in before {
-            let (same, rest, others, mixed) = pairs(was, after[key] ?? [], all, then, places)
-            for (at, now) in same where isJudged(all[at], ignored) {
-                if !mixed.contains(at) { judge(at, now: now) } else if differ(at, now) { unsure[at] = all[at].words }
-            }
-            if others.isEmpty {
+        for (key, was) in before where was.contains(where: { isJudged(all[$0], ignored) }) {
+            func costs(_ at: Int, _ now: Int) -> Bool { isJudged(all[at], ignored) && differ(at, now) }
+            let (pairs, rest, others) = rows.pairs(was, after[key] ?? [], costs: costs)
+            for (at, now) in pairs where costs(at, now) { judge(at, now: now) }
+            guard !others.isEmpty else {
                 for at in rest where isJudged(all[at], ignored) && isGoneFromItsName(all[at], all, then) {
                     found[at] = ["\"\(all[at].words.prefix(120))\" could be used before any answer came, and only its name is left after"]
                 }
                 continue
             }
-            if rest.count == 1, others.count == 1 {
-                if isJudged(all[rest[0]], ignored) { judge(rest[0], now: others[0]) }
-                continue
-            }
-            // Fewer or more of them than before: a change is named when it is one whichever became which. One that has gone is
-            // named by its words.
-            let seen = rest.filter { isJudged(all[$0], ignored) }
-            let differs = seen.map { at in others.filter { differ(at, $0) }.count }
-            guard let first = seen.first, differs.contains(where: { $0 > 0 }) else { continue }
-            let certain = min(seen.count, others.count - (rest.count - seen.count))
-            if certain > 0, differs.allSatisfy({ $0 == others.count }) {
-                for (at, now) in zip(seen.prefix(certain), others) { judge(at, now: now) }
-            } else {
-                unsure[first] = all[first].words
+            // Which became which can't be told, so only what changed whichever did is named: what is left once as many as can be
+            // are matched with one that says the same. One that has gone is named by its words.
+            let kept = Rows.match(rest.map { at in others.indices.filter { !costs(at, others[$0]) } })
+            let changed = rest.indices.filter { kept[$0] == nil }, free = others.indices.filter { !kept.values.contains($0) }
+            for (at, now) in zip(changed, free) { judge(rest[at], now: others[now]) }
+            if changed.isEmpty || free.isEmpty, let one = rest.first(where: { at in others.contains { costs(at, $0) } }) {
+                unsure[one] = all[one].words
             }
         }
 
@@ -158,57 +150,101 @@ public enum FeelKnown {
             let gains = picked.filter { (from...to).contains($0.at) }
             guard let gained = gains.first, gains.count == 1, (from...to).filter({ all[$0].isPicked == true }).count == 1 else { continue }
             found[one.at]?[0] += ", with \"\(all[gained.at].words.prefix(120))\" selected instead"
-            if !isTakenBack(all[gained.at].value, by: then[gained.now].value, staysPicked: false) { found[gained.at]?.removeFirst() }
+            if !isTakenBack(all[gained.at], by: then[gained.now]) { found[gained.at]?.removeFirst() }
         }
         return (found.keys.sorted().flatMap { found[$0] ?? [] }, unsure.keys.sorted().compactMap { unsure[$0] })
     }
 
-    /// Which row each line is in, by the last thing above it that is said once both before and after.
-    private struct Places {
-        var before: [String], after: [String]
-        /// Whether the rows changed places.
-        var moved: Bool
+    /// Which control became which, among those with one name.
+    private struct Rows {
+        let all: [Line], then: [Line]
+        /// What is said once before and once after, so it can tell one row from another.
+        let marks: Set<String>
+        /// What is said once before and nowhere after.
+        let lost: Set<String>
+        /// Whether the answers sorted the page.
+        let moved: Bool
 
         init(_ all: [Line], _ then: [Line]) {
-            func once(_ lines: [Line]) -> Set<String> { Set(Dictionary(grouping: lines, by: { plain($0.words) }).filter { $1.count == 1 }.keys) }
-            let marks = once(all).intersection(once(then))
-            func rows(_ lines: [Line]) -> [String] {
-                var row = ""
-                return lines.map { line in
-                    if marks.contains(plain(line.words)) { row = plain(line.words) }
-                    return row
-                }
-            }
-            func order(_ lines: [Line]) -> [String] { lines.map { plain($0.words) }.filter(marks.contains) }
-            (before, after, moved) = (rows(all), rows(then), order(all) != order(then))
+            func counts(_ lines: [Line]) -> [String: Int] { lines.reduce(into: [:]) { sum, line in Set(line.parts).forEach { sum[$0, default: 0] += 1 } } }
+            let was = counts(all), now = counts(then), marks = Set(was.keys.filter { was[$0] == 1 && now[$0] == 1 })
+            func order(_ lines: [Line]) -> [String] { lines.flatMap(\.parts).filter(marks.contains) }
+            (self.all, self.then, self.marks) = (all, then, marks)
+            lost = Set(was.keys.filter { was[$0] == 1 && now[$0] == nil && !isWaiting($0) })
+            moved = order(all) != order(then)
         }
-    }
 
-    /// Those that still have all their words, matched in order, or by their row when the rows changed places; then what is left
-    /// on each side once any that is just as it was is matched with itself. `mixed` are those whose row can't be told.
-    private static func pairs(_ was: [Int], _ now: [Int], _ all: [Line], _ then: [Line], _ places: Places)
-        -> (same: [(Int, Int)], was: [Int], now: [Int], mixed: Set<Int>) {
-        var same: [(Int, Int)] = [], restWas: [Int] = [], restNow = now, mixed: Set<Int> = []
-        for (words, old) in Dictionary(grouping: was, by: { plain(all[$0].words) }) {
-            let new = now.filter { plain(then[$0].words) == words }
-            guard new.count == old.count else { restWas += old; continue }
-            restNow.removeAll(where: new.contains)
-            if old.count > 1, places.moved {
-                let rows = Set(old.map { places.before[$0] })
-                if rows.count == old.count, rows == Set(new.map { places.after[$0] }) {
-                    same += old.compactMap { at in new.first { places.after[$0] == places.before[at] }.map { (at, $0) } }
-                    continue
-                }
-                mixed.formUnion(old)
+        /// Those that can be told: by their row, else in their order when nothing was sorted, else one that is just as it was.
+        /// Then what is left on each side.
+        func pairs(_ was: [Int], _ now: [Int], costs: (Int, Int) -> Bool) -> (pairs: [(Int, Int)], was: [Int], now: [Int]) {
+            if was.count == 1, now.count == 1 { return ([(was[0], now[0])], [], []) }
+            // A row's words come before its control in one app and after it in another. The side that finds more of the rows is
+            // the right one, and then the side on which less changed: sorting changes nothing.
+            let sides = [true, false].map { byRow(was, now, wordsFirst: $0) }
+            func score(_ side: (pairs: [(Int, Int)], gone: Set<Int>)) -> (Int, Int) { (side.pairs.count, -side.pairs.filter { costs($0.0, $0.1) }.count) }
+            let best = score(sides[1]) > score(sides[0]) ? sides[1] : sides[0]
+            var pairs = best.pairs
+            var restWas = was.filter { at in !best.gone.contains(at) && !pairs.contains { $0.0 == at } }
+            var restNow = now.filter { at in !pairs.contains { $0.1 == at } }
+            func take(_ at: Int, _ next: Int) {
+                pairs.append((at, next))
+                restWas.removeAll { $0 == at }
+                restNow.removeAll { $0 == next }
             }
-            same += zip(old, new)
+            if !moved {
+                for (words, old) in Dictionary(grouping: restWas, by: { plain(all[$0].words) }) {
+                    let new = restNow.filter { plain(then[$0].words) == words }
+                    if new.count == old.count { zip(old, new).forEach(take) }
+                }
+            }
+            for at in restWas {
+                if let same = restNow.first(where: { plain(then[$0].words) == plain(all[at].words) && then[$0].hasState(of: all[at]) }) { take(at, same) }
+            }
+            if restWas.count == 1, restNow.count == 1 { take(restWas[0], restNow[0]) }
+            return (pairs, restWas, restNow)
         }
-        restWas = restWas.sorted().filter { at in
-            guard let still = restNow.firstIndex(where: { plain(then[$0].words) == plain(all[at].words) && then[$0].hasState(of: all[at]) }) else { return true }
-            same.append((at, restNow.remove(at: still)))
-            return false
+
+        /// Those whose rows share words, and those whose row went with all its words, which are named as gone.
+        private func byRow(_ was: [Int], _ now: [Int], wordsFirst: Bool) -> (pairs: [(Int, Int)], gone: Set<Int>) {
+            // The first row of a page has the page's title above it, and the last one its footer below: they are cut to the
+            // longest row between two controls.
+            let longest = [was, now].flatMap { zip($0, $0.dropFirst()).map { $1 - $0 - 1 } }.max() ?? 0
+            func rows(_ at: [Int], _ lines: [Line]) -> [Set<String>] {
+                at.indices.map { one in
+                    let start = wordsFirst ? (one == 0 ? 0 : at[one - 1] + 1) : at[one] + 1
+                    let end = wordsFirst ? at[one] : (one + 1 < at.count ? at[one + 1] : lines.count)
+                    let row = lines[start..<end]
+                    return Set((wordsFirst ? row.suffix(longest) : row.prefix(longest)).flatMap(\.parts))
+                }
+            }
+            let old = rows(was, all), new = rows(now, then)
+            let found = Self.match(old.indices.map { one in
+                func shared(_ next: Int) -> Int { old[one].intersection(new[next]).intersection(marks).count }
+                // The one in the same place first, when two share as much.
+                return new.indices.filter { shared($0) > 0 }.sorted { (-shared($0), abs($0 - one)) < (-shared($1), abs($1 - one)) }
+            })
+            let pairs = found.sorted { $0.key < $1.key }.map { (was[$0.key], now[$0.value]) }
+            let gone = pairs.isEmpty ? [] : Set(old.indices.filter { found[$0] == nil && !old[$0].isDisjoint(with: lost) && old[$0].isDisjoint(with: marks) }.map { was[$0] })
+            return (pairs, gone)
         }
-        return (same, restWas, restNow, mixed)
+
+        /// As many as can be matched, each with one of its `choices`, the earlier ones first.
+        static func match(_ choices: [[Int]]) -> [Int: Int] {
+            var owner: [Int: Int] = [:]
+            func give(_ one: Int, _ tried: inout Set<Int>) -> Bool {
+                for choice in choices[one] where tried.insert(choice).inserted {
+                    if let other = owner[choice], !give(other, &tried) { continue }
+                    owner[choice] = one
+                    return true
+                }
+                return false
+            }
+            for one in choices.indices {
+                var tried: Set<Int> = []
+                _ = give(one, &tried)
+            }
+            return Dictionary(uniqueKeysWithValues: owner.map { ($1, $0) })
+        }
     }
 
     private static func isJudged(_ line: Line, _ ignored: Set<String>) -> Bool {
@@ -223,16 +259,17 @@ public enum FeelKnown {
     /// Whether a control went and its words stayed, as words only. Words that went too are named as gone.
     private static func isGoneFromItsName(_ line: Line, _ all: [Line], _ then: [Line]) -> Bool {
         func times(_ part: String, _ lines: [Line]) -> Int { lines.filter { $0.parts.contains(part) }.count }
+        func asWords(_ lines: [Line]) -> Int { times(line.parts.first ?? "", lines.filter { !$0.isControl }) }
         return line.isControl && (line.isEnabled || line.value != nil) && !isWaiting(line.words)
             && line.parts.allSatisfy { part in times(part, then) >= times(part, all) }
-            && !then.contains { $0.isControl && $0.parts.contains(line.parts.first ?? "") }
+            && asWords(then) > asWords(all)
     }
 
     /// What it said and what it says now, when the answer took some of that back.
     private static func changes(_ line: Line, _ now: Line) -> (was: String, now: String)? {
         if carriesItsTime(line.words) { return nil }
         let moved = line.isPicked != nil && now.isPicked != nil && line.isPicked != now.isPicked
-        let retold = isTakenBack(line.value, by: now.value, staysPicked: line.isPicked == true && now.isPicked == true)
+        let retold = isTakenBack(line, by: now)
         guard moved || retold else { return nil }
         func says(_ one: Line) -> String {
             let value = retold ? one.value ?? (moved ? nil : "nothing") : nil
@@ -243,12 +280,15 @@ public enum FeelKnown {
     }
 
     /// Whether a value said something that the new one doesn't, and that it could know.
-    private static func isTakenBack(_ was: String?, by now: String?, staysPicked: Bool) -> Bool {
-        guard let was, plain(was) != plain(now ?? ""), !carriesItsTime(was) else { return false }
+    private static func isTakenBack(_ line: Line, by next: Line) -> Bool {
+        let now = next.value
+        guard let was = line.value, plain(was) != plain(now ?? ""), !carriesItsTime(was) else { return false }
         // A tab's place, when others come or go.
         if isPlace(was), now.map(isPlace) ?? true { return false }
         // A badge.
-        if staysPicked, isCount(was), now.map(isCount) ?? true { return false }
+        if line.isPicked == true, next.isPicked == true, isCount(was), now.map({ isCount($0) || isNone($0) }) ?? true { return false }
+        // iOS gives a picked tab the value 1, so a badge of 1 can't be read there once its tab is picked.
+        if was == "1", now == nil, next.isPicked == true { return false }
         // In their order, so "1, 0" isn't still there in "0, 1".
         var still = parts(now ?? "")[...]
         return parts(was).filter { !isWaiting($0) && !trailsOff($0) }.contains { part in
@@ -261,6 +301,8 @@ public enum FeelKnown {
     private static func isPlace(_ value: String) -> Bool { matches(value, #"^\W*tab \d+ of \d+\W*$"#) }
 
     private static func isCount(_ value: String) -> Bool { matches(value, #"^[1-9][\d.,]*\+?( [^\d,:%]+)?$"#) }
+
+    private static func isNone(_ value: String) -> Bool { matches(value, #"^0( [^\d,:%]+)?$"#) }
 
     /// Whether something a person could see said that the app was finding out, and no longer does once the answers are in: what
     /// still stands was about something else.

@@ -25,7 +25,7 @@ import Testing
         gone.closedUnseen = true
         #expect(judge([Tap(start: .closed), gone]).detections.map(\.what) == [
             "with the app closed, a tapped notification didn't open the app",
-            "with the app in the background, a tapped notification made the app close before it showed anything"])
+            "with the app in the background, a tapped notification made the app close, and it was never seen in front"])
     }
 
     private struct Said: Error, CustomStringConvertible { var description: String }

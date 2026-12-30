@@ -79,7 +79,7 @@ public enum FeelNotification {
             if let problem = tap.problem {
                 findings.append(.couldNotCheck("\(start.rawValue), \(problem)"))
             } else if tap.closedUnseen {
-                findings.append(FeelFinding(what: "\(start.rawValue), a tapped notification made the app close before it showed anything"))
+                findings.append(FeelFinding(what: "\(start.rawValue), a tapped notification made the app close, and it was never seen in front"))
             } else if !tap.opened {
                 findings.append(FeelFinding(what: "\(start.rawValue), a tapped notification didn't open the app"))
             } else if !tap.stayed {

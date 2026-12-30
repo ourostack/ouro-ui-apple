@@ -542,7 +542,7 @@ Settings to put your app in the background. It says nothing about whether a real
 [two-phone walk](../../README.md#apps-walk-their-first-run-on-two-phones) does that. On the Lock Screen and in Notification Center, taps opened no app on an iOS 27.2
 simulator (the same write-up), so only banners are checked.
 
-An app that closes on the tap is told as that, even when it goes before it shows anything. A `landing` that can't be read, or that matches
+An app that closes on the tap is told as that, even when it goes before it was ever seen in front. A `landing` that can't be read, or that matches
 more than one element, gives "could not check" with the reason.
 
 From Housesitter, 2026-12-27, which closed when a tester tapped its notification. The fixture's `tapped` page loses the message or stops

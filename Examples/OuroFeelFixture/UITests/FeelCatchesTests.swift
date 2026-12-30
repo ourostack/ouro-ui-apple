@@ -1430,14 +1430,16 @@ final class FeelCatchesTests: XCTestCase {
     /// An app that closes while the check still looks, that closes for one of the two taps, or that is gone before its tap is
     /// told as that, and never fails the test another way.
     func testAnAppThatClosesAroundATapIsToldAsThat() {
-        buildsToJudge = 3
+        buildsToJudge = 4
         expectTheAppToStop()
-        for (kind, closed, unchecked) in [("late", 2, 0), ("woken", 1, 0), ("quits", 0, 1)] {
+        for (kind, closed, unchecked) in [("late", 2, 0), ("brief", 2, 0), ("woken", 1, 0), ("quits", 0, 1)] {
             tapped(kind, bug: true) { result in
                 XCTAssertEqual(result.detections.filter(Self.saysItClosed).count, closed, "\(kind): \(result.text)")
                 XCTAssertEqual(result.detections.count, closed, "\(kind): \(result.text)")
                 XCTAssertEqual(result.findings.filter(\.unchecked).count, unchecked, "\(kind): \(result.text)")
-                if kind != "late" { XCTAssertTrue(result.findings.contains { $0.what.contains("in the background") }, "\(kind): \(result.text)") }
+                // Both were in front for a while, however long the tap took to come back.
+                if closed == 2 { XCTAssertTrue(result.detections.allSatisfy { $0.what.contains("it closed again") }, "\(kind): \(result.text)") }
+                if closed < 2 { XCTAssertTrue(result.findings.contains { $0.what.contains("in the background") }, "\(kind): \(result.text)") }
             }
         }
     }

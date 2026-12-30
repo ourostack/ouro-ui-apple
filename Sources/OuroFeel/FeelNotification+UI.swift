@@ -76,7 +76,7 @@ extension OuroFeel {
             if start == .background, app.state == .notRunning { tap.problem = quit; return (tap, nil) }
             // The tap can take seconds to come back, and an app that closes on it has come and gone by then.
             let look = Timer(timeInterval: 0.05, repeats: true) { [app = self.app] _ in
-                MainActor.assumeIsolated { if app.state.rawValue > XCUIApplication.State.notRunning.rawValue { seen.ran = true } }
+                MainActor.assumeIsolated { seen.look(app.state) }
             }
             RunLoop.main.add(look, forMode: .common)
             banner.tap()
@@ -85,11 +85,16 @@ extension OuroFeel {
         }
         guard tapped else { tap.problem = "the notification's banner never showed"; return (tap, nil) }
         tap.opened = wait(20) {
-            if app.state.rawValue > XCUIApplication.State.notRunning.rawValue { seen.ran = true }
+            seen.look(app.state)
             return app.state == .runningForeground
         }
         guard tap.opened else {
-            tap.closedUnseen = seen.ran && app.state == .notRunning
+            if let front = seen.front {
+                tap.opened = true
+                tap.watched = (seen.left ?? Date()).timeIntervalSince(front)
+            } else {
+                tap.closedUnseen = seen.ran && app.state == .notRunning
+            }
             return (tap, nil)
         }
         // `exists` fails the test by itself once the app has closed, so what shows is read with `snapshot()`, which only throws.
@@ -97,10 +102,18 @@ extension OuroFeel {
                                        pause: { pause($0) }, read: { try landing.snapshot().label })
     }
 
-    /// Whether the app was seen running, for a timer to write while the tap is under way.
+    /// What was seen of the app since the tap, for a timer to write while the tap is under way.
     @MainActor private final class SeenRunning {
-        var ran: Bool
+        private(set) var ran: Bool
+        /// When it was first in front, and first gone from there.
+        private(set) var front: Date?, left: Date?
+
         init(_ ran: Bool) { self.ran = ran }
+
+        func look(_ state: XCUIApplication.State) {
+            if state.rawValue > XCUIApplication.State.notRunning.rawValue { ran = true }
+            if state == .runningForeground { front = front ?? Date() } else if front != nil { left = left ?? Date() }
+        }
     }
 
     /// Nil once the simulator took the notification; otherwise why it didn't. A simulator's processes share the Mac's files

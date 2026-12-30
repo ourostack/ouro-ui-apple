@@ -113,7 +113,7 @@ extension FeelFilm {
         // later. So the two are measured together where the second was a catch-up and they kept more than half its speed. Being
         // slow before the wait still counts, and a longer wait proves nothing.
         func caughtUp(after i: Int) -> Step? {
-            guard i + 1 < steps.count, steps[i].time > 0.049, steps[i].time < 0.1, steps[i + 1].time < 0.049,
+            guard i + 1 < steps.count, steps[i].time > 0.049, steps[i].time < 0.075, steps[i + 1].time < 0.049,
                   before.along(steps[i + 1]) / steps[i + 1].time > had * 1.5,
                   !track.contains(where: { $0.t > steps[i].start && $0.t < steps[i].end }) else { return nil }
             let both = Step(start: steps[i].start, end: steps[i + 1].end, from: steps[i].from, to: steps[i + 1].to)

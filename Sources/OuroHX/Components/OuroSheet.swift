@@ -308,7 +308,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     /// sheet would sit across the fold.
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
-    private func close() { withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = false } }
+    private func close() { bookSheet.close() }
 
     /// Hands the fold reader the sheet as it is now. Called as this view is drawn, so the sheet shows what the view
     /// holds; the reader draws it again on the next turn of the run loop.
@@ -316,7 +316,6 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         guard shown, onBookPage else { return }
         let item = bookSheet
         let scope = self.scope
-        item.close = close
         item.make = { page in
             AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
                 .environment(\.ouroKeptScope, scope)
@@ -329,28 +328,45 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     /// opened it, as after a system sheet.
     private func placeBookSheet() {
         if shown { OuroBookSheetFault.report(modifier: ".ouroSheet", posture: posture, insideReader: bookSheets != nil) }
-        guard let bookSheets else { return }
-        let was = bookSheets.holds(bookSheet)
-        if shown, onBookPage { bookSheets.show(bookSheet) } else { bookSheets.hide(bookSheet) }
-        if was, !shown { focusReturn.restore(); onDismiss?() }
+        let was = bookSheets?.holds(bookSheet) ?? false
+        if shown, onBookPage { bookSheets?.show(bookSheet); bookSheet.movesToPage() } else { bookSheets?.hide(bookSheet) }
+        if !shown, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 
+    private func reportDismissal() { if bookSheet.takeDismissal() { onDismiss?() } }
+
     func body(content: Content) -> some View {
-        let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let bookSheet = self.bookSheet
+        let _ = bookSheet.close = { [weak bookSheet, shown = $shown, reduceMotion] in
+            withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown.wrappedValue = false }
+            bookSheet?.closesNext()
+        }
+        let _ = refreshBookSheet()
         let _ = bookSheet.onPage = onBookPage
+        let _ = bookSheet.isPresented = { [presented = $isPresented] in presented.wrappedValue }
+        // Read here, so the view is drawn again once the last layout's sheet has gone.
+        let waits = bookSheet.waits || bookSheet.waitsUnplaced(behind: kept?.held(scope))
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { bookSheet.gone = false; shown = isPresented; if shown { kept?.hold(scope, bookSheet) }; placeBookSheet() }
-            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
+            .onAppear {
+                bookSheet.arrives(in: kept?.places.swaps ?? 0)
+                shown = isPresented
+                if shown { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
+                placeBookSheet()
+            }
+            .onDisappear {
+                bookSheets?.hide(bookSheet)
+                if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
+                if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
+            }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now { focusReturn.remember() }
                 // Not as `shown` changes: a layout swapped for another shows a sheet that was open already.
                 kept?.forget(scope: scope)
-                if now { kept?.hold(scope, bookSheet) }
+                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) } else { bookSheet.closes() }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
@@ -360,8 +376,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
-                   onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
+            .sheet(isPresented: Binding(get: { shown && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false; bookSheet.closesNext() } }),
+                   onDismiss: { if !shown { focusReturn.restore(); reportDismissal() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)

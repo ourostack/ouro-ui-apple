@@ -66,6 +66,7 @@ final class Recorder: NSObject {
     private var copies = false
     private var interruption: Interruption?
     private var id = ""
+    private var probe: [String] = []
     private var frames: [FeelFrame] = []
     private var start: CFTimeInterval?
 
@@ -134,6 +135,9 @@ final class Recorder: NSObject {
     /// stretches the accessibility frame of what moves and drops it as soon as something starts to leave.
     private func interrupt(at t: Double, _ link: CADisplayLink) {
         guard var interruption else { return }
+        let late = CACurrentMediaTime() - link.targetTimestamp
+        let named = element(named: interruption.key), at = named.flatMap { drawn($0) }
+        probe.append("\(String(format: "%.3f late %.4f", t, late)) found \(named != nil) \(at.map { "\(Int($0.minX)),\(Int($0.minY)) \(Int($0.width))x\(Int($0.height))" } ?? "undrawn") pressed \(interruption.pressedAt != nil) \(interruption.told)")
         opacities = [:]
         // A frame the main thread reached late shows where the movement is now, not at this frame's time: leave it out.
         if CACurrentMediaTime() - link.targetTimestamp < 0.01 {
@@ -182,6 +186,8 @@ final class Recorder: NSObject {
         interruption = nil
         let url = directory.appendingPathComponent(FeelRecording.filmFile(id))
         try? film.json.write(to: url, options: .atomic)
+        try? probe.joined(separator: "\n").write(to: directory.appendingPathComponent("probe-\(id).txt"), atomically: true, encoding: .utf8)
+        probe = []
         frames = []
     }
 
@@ -301,6 +307,7 @@ private struct Interruption {
     private var watched: [ObjectIdentifier: (layer: CALayer, window: UIWindow, places: [(t: Double, frame: CGRect)])] = [:]
 
     init(key: String, by: String) { (self.key, self.by) = (key, by) }
+    var told: String { "watched \(watched.count) most \(watched.values.map(\.places.count).max() ?? 0) layer \(layer != nil) rested \(rested.count)" }
 
     var film: [FeelFrame] {
         layer.flatMap { watched[ObjectIdentifier($0)] }?.places.map { FeelFrame(t: $0.t, seen: [FeelSeen(key: key, frame: $0.frame)]) } ?? []

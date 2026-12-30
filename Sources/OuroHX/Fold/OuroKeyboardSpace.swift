@@ -5,7 +5,8 @@ struct OuroKeyboardPresence: Equatable {
     enum News { case willShow, willHide, didHide }
     /// The keyboard went and hasn't come back. False until it is first seen to go.
     private(set) var gone = false
-    private var going = false
+    /// True until a keyboard is seen to come, so one already on its way out when this started listening counts too.
+    private var going = true
 
     mutating func hear(_ news: News) {
         switch news {
@@ -20,6 +21,22 @@ struct OuroKeyboardPresence: Equatable {
     /// back, the room no longer shows, so it stays so until a keyboard comes.
     func leftSpace(below inset: CGFloat, already: Bool) -> Bool {
         gone && (already || inset > OuroSheetMetrics.keyboardInset)
+    }
+}
+
+/// Lays a sheet's content out as if the keyboard's space weren't there, when `takesBack` is true. The content fills the
+/// sheet first: SwiftUI gives safe area back only to what reaches it, so content shorter than its sheet would stay where
+/// the keyboard had pushed it. It is centred, as a sheet does itself.
+struct OuroSpaceTakenBack: ViewModifier {
+    let takesBack: Bool
+    var regions: SafeAreaRegions = .keyboard
+    var onInset: (CGFloat) -> Void = { _ in }
+
+    func body(content: Content) -> some View {
+        content
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .ignoresSafeArea(regions, edges: takesBack ? .bottom : [])
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { onInset($0) }
     }
 }
 
@@ -58,8 +75,7 @@ struct OuroKeyboardSpace: ViewModifier {
     func body(content: Content) -> some View {
         let presence = OuroKeyboardWatch.shared.presence
         content
-            .ignoresSafeArea(.keyboard, edges: takesBack ? .bottom : [])
-            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0; judge() }
+            .modifier(OuroSpaceTakenBack(takesBack: takesBack) { inset = $0; judge() })
             .onChange(of: presence) { judge() }
     }
 

@@ -184,6 +184,21 @@ final class ComponentClaimTests: XCTestCase {
         return rows.isEmpty ? 0 : contrast(rows.flatMap { $0 })
     }
 
+    /// Claim contrast.text, for the example in an empty field: iOS drew it in its own pale grey whatever colour it was
+    /// given (#882), so it is measured as it shows. Only the start of the field is read, where the words are.
+    @MainActor static func checkPlaceholder(of field: XCUIElement, in app: XCUIApplication, _ name: String) {
+        guard field.exists else { return XCTFail("\(name): no empty field to read the placeholder of") }
+        let window = app.windows.firstMatch.frame
+        func shows() -> Bool { field.frame.minY > window.minY + 100 && field.frame.maxY < window.maxY - 40 }
+        for _ in 0..<8 where !shows() { app.swipeUp(velocity: .slow) }
+        guard shows() else { return XCTFail("\(name): \(field.label) never scrolled into view, at \(field.frame)") }
+        let frame = field.frame
+        let start = CGRect(x: frame.minX, y: frame.minY, width: min(frame.width, 120), height: frame.height)
+        let ratio = inkContrast(app.windows.firstMatch.screenshot().image, in: start)
+        print("PLACEHOLDER \(name) | \(field.label) | \(String(format: "%.2f", ratio)):1")
+        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name): the placeholder of \(field.label) reads at \(ratio):1")
+    }
+
     /// The lowest contrast of any line of ink in `rect`: rows that hold ink, split wherever a row holds none, each
     /// measured on its own. So a near-white message can never carry a faint description under it past 5:1. `lineHeight`
     /// is the tallest line the words can have, in points: a band taller than 1.3 lines (two lines run together), or

@@ -10,6 +10,8 @@ extension FeelFilm {
     private struct Step {
         var start: Double, end: Double
         var from: CGRect, to: CGRect
+        /// When `from` was last drawn, where it was drawn for a few frames.
+        var left = 0.0
         var time: Double { end - start }
         var length: Double { FeelFilm.distance(from, to) }
         var speed: Double { length / time }
@@ -42,10 +44,13 @@ extension FeelFilm {
     /// lasts from when its place was first drawn.
     private static func steps(_ track: ArraySlice<(t: Double, frame: CGRect)>) -> [Step] {
         guard var since = track.first else { return [] }
-        var steps: [Step] = []
-        for next in track.dropFirst() where distance(since.frame, next.frame) > 0.1 {
-            steps.append(Step(start: since.t, end: next.t, from: since.frame, to: next.frame))
-            since = next
+        var steps: [Step] = [], left = since.t
+        for next in track.dropFirst() {
+            if distance(since.frame, next.frame) > 0.1 {
+                steps.append(Step(start: since.t, end: next.t, from: since.frame, to: next.frame, left: left))
+                since = next
+            }
+            left = next.t
         }
         return steps
     }
@@ -102,7 +107,7 @@ extension FeelFilm {
                 let way = Self.steps(track[..<i])
                 return way.indices.dropFirst().dropLast().contains { j in
                     let skipping = way[j]
-                    return skipping.start > cut && skipping.time < 0.03
+                    return skipping.start > cut && skipping.end - skipping.left < 0.03
                         && skipping.length >= 1.5 * max(way[j - 1].length, way[j + 1].length)
                         && Self.passes(place, from: skipping.from, to: skipping.to)
                         && Self.distance(place, skipping.from) > 0.1 && Self.distance(place, skipping.to) > 0.1

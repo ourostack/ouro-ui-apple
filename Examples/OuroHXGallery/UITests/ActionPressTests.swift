@@ -38,22 +38,28 @@ final class ActionPressTests: XCTestCase {
         XCTAssertFalse(result.detections.contains { $0.what.contains("window controls") }, result.text)
     }
 
-    /// macOS draws a window's title over the toolbar and gives it beside the toolbar, not in it (#826). It isn't the app's
-    /// words, whatever else the title bar shows, and the app's own words there still fail, even when they say the same.
+    /// macOS draws a window's title over the toolbar and gives it beside the toolbar, not in it (#826). Where it is isn't the
+    /// app's doing, whatever else the title bar shows, and the app's own words there still fail, even when they say the same.
     func testTheWindowsOwnTitleIsNotTheAppsWords() {
         continueAfterFailure = true
-        for kind in ["plain", "subtitle", "untitled", "buttonless", "full"] {
-            for covered in [false, true] {
-                let app = XCUIApplication(), name = covered ? "\(kind)-covered" : kind
+        for kind in ["plain", "subtitle", "edited", "untitled", "buttonless", "full", "full-foot", "full-foot-subtitle"] {
+            for own in ["", "-covered", "-covered-tall"] where own != "-covered-tall" || ["plain", "subtitle"].contains(kind) {
+                let app = XCUIApplication(), name = kind + own
                 app.launchArguments = ["-titledWindow", name]
                 app.launch()
                 XCTAssertTrue(app.staticTexts["titled.body"].waitForExistence(timeout: 30), "\(name): the window never opened")
                 // Full screen slides in.
-                if kind == "full" { _ = app.buttons["none"].waitForExistence(timeout: 3) }
+                if kind.hasPrefix("full") { _ = app.buttons["none"].waitForExistence(timeout: 3) }
                 let window = app.windows.containing(.staticText, identifier: "titled.body").firstMatch.debugDescription
-                let result = OuroFeel(app).clearOfChrome()
-                XCTAssertEqual(result.passed, !covered, "\(name): \(result.text)\n\(window)")
-                XCTAssertEqual(result.detections.map { $0.what.contains("titled.covered") }, covered ? [true] : [], "\(name): \(result.text)")
+                let results = OuroFeel(app).look()
+                let found = results.flatMap(\.detections).map(\.what), said = "\(name): \(results.map(\.text))\n\(window)"
+                if own.isEmpty {
+                    XCTAssertTrue(results.allSatisfy(\.passed), said)
+                } else {
+                    // The tall one has no identifier, as the title has none, so it is told from it by its place alone.
+                    let words = own == "-covered" ? "\"titled.covered\"" : "\"Kitchen\""
+                    XCTAssertEqual(found.map { $0.contains(words) }, [true], said)
+                }
                 app.terminate()
             }
         }

@@ -164,16 +164,29 @@ public enum FeelClear {
                                  findings: findings)
     }
 
-    /// Whether a text that is a Mac window's own child is the title macOS draws there. It lies over the toolbar and beside it in
-    /// the tree, not in it, so it read as the app's words under the bar (Ouro MD run 52610724932). It is as tall as the toolbar
-    /// and level with it, where a label of the app's is as tall as its words, and it says what the window is called. A window
-    /// with a subtitle is called "Kitchen – Garlic noodles", and each half is a text of its own (#826, run 52635160508).
-    public static func isWindowTitle(_ words: String, at frame: CGRect, of title: String, bars: [CGRect]) -> Bool {
-        let named = words == title || title.hasPrefix(words + " – ") || title.hasSuffix(" – " + words)
-        return !words.isEmpty && named && bars.contains { bar in
-            abs(bar.minY - frame.minY) <= tolerance && abs(bar.maxY - frame.maxY) <= tolerance
-                && bar.minX - tolerance <= frame.minX && frame.maxX <= bar.maxX + tolerance
+    /// The title and subtitle macOS draws for a window, among the texts that are the window's own children in the tree.
+    ///
+    /// They lie over the toolbar and beside it in the tree, not in it, so they read as the app's words under the bar (Ouro MD
+    /// run 52610724932). Nothing marks them, so they are known by what they say and where they are. A window with a subtitle
+    /// is called "Kitchen – Garlic noodles", and each half is a text of its own. Each is as tall as the toolbar and level with
+    /// it, or, in full screen, given as far from the window's foot as the toolbar is from its top (run 52635160508).
+    ///
+    /// A label of the app's usually is as tall as its words, so it is still judged. One stretched to the toolbar's height that
+    /// says the same is judged when macOS draws the title too, which comes later in the tree, and can't be told from it when
+    /// the title is hidden.
+    public static func windowTitles(among texts: [FeelElement], of title: String, bars: [CGRect], window: CGRect) -> [FeelElement] {
+        func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= tolerance }
+        var drawn: [String: FeelElement] = [:]
+        for text in texts {
+            let words = text.key, frame = text.frame
+            guard !words.isEmpty, words == title || title.hasPrefix(words + " – ") || title.hasSuffix(" – " + words) else { continue }
+            let placed = bars.contains { bar in
+                near(frame.height, bar.height) && bar.minX - tolerance <= frame.minX && frame.maxX <= bar.maxX + tolerance
+                    && (near(frame.minY, bar.minY) || near(window.maxY - frame.maxY, bar.minY - window.minY))
+            }
+            if placed { drawn[words] = text }
         }
+        return Array(drawn.values)
     }
 
     /// Whether a bar's frame is thin enough to be one: a real bar is thin one way, across or down.

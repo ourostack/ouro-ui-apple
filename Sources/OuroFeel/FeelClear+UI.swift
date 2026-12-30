@@ -96,8 +96,8 @@ extension OuroFeel {
         } else {
             note = .note("no close, minimize or zoom button was on screen in \(pose)")
         }
-        let titles = Self.windowTitles(root, bars: chrome.filter { $0.kind == .bar }.map(\.frame))
-        content.removeAll { $0.type == "text" && $0.scroll == nil && titles.contains($0.frame) }
+        let titles = Self.windowTitles(root)
+        content.removeAll { titles.contains($0) }
         #endif
         #if os(iOS)
         var pulled = true, unpulled = 0
@@ -300,16 +300,26 @@ extension OuroFeel {
         return (controls, held.filter { item in controls.map { $0.insetBy(dx: 1, dy: 1).intersects(item.frame) } ?? false })
     }
 
-    /// Where macOS draws the main window's title and subtitle: the system places it, so it isn't the app's to keep clear.
-    static func windowTitles(_ root: any XCUIElementSnapshot, bars: [CGRect]) -> [CGRect] {
+    /// The main window's title and subtitle, as macOS draws them: the system places them, so where they are isn't the app's.
+    static func windowTitles(_ root: any XCUIElementSnapshot) -> [FeelElement] {
         let main = mainWindow(root)
-        var found: [CGRect] = []
-        for window in root.children where window.elementType == .window && window.frame == main {
-            for child in window.children where child.elementType == .staticText {
-                if FeelClear.isWindowTitle(said(child), at: child.frame, of: window.title, bars: bars) { found.append(child.frame) }
+        var texts: [FeelElement] = [], bars: [CGRect] = [], title = ""
+        func walk(_ node: any XCUIElementSnapshot) {
+            if node.elementType == .toolbar {
+                if let drawn = drawnFrame(node, window: main) { bars.append(drawn) }
+                return
             }
+            for child in node.children { walk(child) }
         }
-        return found
+        for window in root.children where window.elementType == .window && window.frame == main {
+            title = window.title
+            walk(window)
+            for child in window.children where child.elementType == .staticText {
+                texts.append(FeelElement(key: key(child), type: "text", frame: child.frame))
+            }
+            break
+        }
+        return FeelClear.windowTitles(among: texts, of: title, bars: bars, window: main)
     }
     #else
     static let windowControls: Set<String> = []

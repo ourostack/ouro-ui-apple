@@ -14,6 +14,8 @@ public enum FeelMargins {
     static let readableHeight: CGFloat = 4
     /// The type of a piece of text inside a web view, whose frame can stand for words on another page of it.
     public static let webText = "web text"
+    /// The type of a Mac window's own title, which macOS places, so its sides are not judged.
+    public static let windowTitle = "window title"
 
     public static func check(_ words: [FeelElement], window: CGRect, minimum: CGFloat = minimum, pose: String) -> FeelResult {
         check(words, lines: [], window: window, minimum: minimum, pose: pose)
@@ -27,7 +29,7 @@ public enum FeelMargins {
         let shown = words.filter { !$0.scrollsHorizontally && FeelCover.visible($0.frame, in: window) }
         var findings: [FeelFinding] = []
         var undrawn = 0
-        for w in shown where window.width <= maximumWidth && w.frame.height >= readableHeight {
+        for w in shown where window.width <= maximumWidth && w.frame.height >= readableHeight && w.type != windowTitle {
             let sides = [("left", w.frame.minX - window.minX), ("right", window.maxX - w.frame.maxX)]
                 .filter { $0.1 < minimum - FeelLayout.tolerance }
                 .map { "\(FeelResult.number(FeelTargets.round1($0.1))) pt from the \($0.0) side" }

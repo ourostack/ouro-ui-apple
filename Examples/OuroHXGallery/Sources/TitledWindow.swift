@@ -3,9 +3,10 @@ import AppKit
 import SwiftUI
 
 /// `-titledWindow plain`: an AppKit window with a title and a toolbar, whose title Ouro Feel must not take for the app's
-/// words. More words in the argument change it: `subtitle`, `untitled` (the title hidden), `buttonless` (no close, minimize
-/// or zoom button), `full` (full screen), and `covered`, which puts the app's own words, the same as the title's, under
-/// the toolbar, where Ouro Feel must catch them. AppKit, so those words are the window's own child, as its title is.
+/// words. More words in the argument change it: `subtitle`, `edited` (unsaved changes), `untitled` (the title hidden),
+/// `buttonless` (no close, minimize or zoom button), `full` (full screen), `foot` (a button over the foot of a page that
+/// scrolls), and `covered`, which puts the app's own words, the same as the title's, under the toolbar, where Ouro Feel must
+/// catch them; `tall` makes them as tall as the toolbar. AppKit, so those words are the window's own child, as its title is.
 struct TitledWindow: View {
     static let kind = UserDefaults.standard.string(forKey: "titledWindow")
     @State private var window: NSWindow?
@@ -30,16 +31,27 @@ struct TitledWindow: View {
         window.toolbarStyle = .unified
         let page = NSView()
         window.contentView = page
-        func add(_ words: String, _ identifier: String, down: CGFloat) {
+        if kinds.contains("foot") {
+            let scroll = NSScrollView(), button = NSButton(title: "Cook", target: nil, action: nil)
+            scroll.documentView = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 3000))
+            for view in [scroll, button] { view.translatesAutoresizingMaskIntoConstraints = false; page.addSubview(view) }
+            NSLayoutConstraint.activate([scroll.topAnchor.constraint(equalTo: page.topAnchor), scroll.bottomAnchor.constraint(equalTo: page.bottomAnchor),
+                                         scroll.leadingAnchor.constraint(equalTo: page.leadingAnchor), scroll.trailingAnchor.constraint(equalTo: page.trailingAnchor),
+                                         button.bottomAnchor.constraint(equalTo: page.bottomAnchor, constant: -20),
+                                         button.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 300)])
+        }
+        func add(_ words: String, _ identifier: String, down: CGFloat, tall: Bool = false) {
             let label = NSTextField(labelWithString: words)
             label.setAccessibilityIdentifier(identifier)
             label.translatesAutoresizingMaskIntoConstraints = false
             page.addSubview(label)
             NSLayoutConstraint.activate([label.topAnchor.constraint(equalTo: page.topAnchor, constant: down),
                                          label.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 300)])
+            if tall { label.bottomAnchor.constraint(equalTo: page.safeAreaLayoutGuide.topAnchor).isActive = true }
         }
         add("What is cooking", "titled.body", down: 200)
-        if kinds.contains("covered") { add("Kitchen", "titled.covered", down: 18) }
+        if kinds.contains("covered") { add("Kitchen", kinds.contains("tall") ? "" : "titled.covered", down: kinds.contains("tall") ? 0 : 18, tall: kinds.contains("tall")) }
+        if kinds.contains("edited") { window.isDocumentEdited = true }
         if kinds.contains("subtitle") { window.subtitle = "Garlic noodles" }
         if kinds.contains("untitled") { window.titleVisibility = .hidden }
         if kinds.contains("buttonless") {

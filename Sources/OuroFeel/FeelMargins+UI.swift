@@ -73,11 +73,18 @@ extension OuroFeel {
         guard let root = readScreen() else { return (.zero, [], [], [], false) }
         let window = Self.mainWindow(root)
         var found: [FeelElement] = [], labels: [String] = [], links: [(label: String, address: String)] = []
+        #if os(macOS)
+        let titles = Self.windowTitles(root)
+        #else
+        let titles: [FeelElement] = []
+        #endif
         func walk(_ node: any XCUIElementSnapshot, across: Bool, list: CGRect? = nil, web: Bool = false) {
             let type = node.elementType, identifier = node.identifier, label = Self.said(node), frame = node.frame
             if Self.systemPlaced.contains(type) || ignoring.contains(identifier) || ignoring.contains(label) { return }
             if type == .staticText, !label.isEmpty {
-                found.append(FeelElement(key: Self.key(node), type: web ? FeelMargins.webText : "text", frame: frame, scroll: list, scrollsHorizontally: across))
+                var text = FeelElement(key: Self.key(node), type: web ? FeelMargins.webText : "text", frame: frame, scroll: list, scrollsHorizontally: across)
+                if titles.contains(text) { text.type = FeelMargins.windowTitle }
+                found.append(text)
                 labels.append(label)
             }
             if type == .link { links.append((label, identifier)) }

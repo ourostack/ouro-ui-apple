@@ -272,7 +272,7 @@ extension ReplayKitTests {
 
     @Test func aTabAKeyChoosesComesIntoSight() async throws {
         try await inPantry { pantry, stage in
-            func frame(_ name: String) throws -> CGRect {
+            @MainActor func frame(_ name: String) throws -> CGRect {
                 let node = stage.nodes.first { $0.name == name && $0.role != "AXStaticText" }
                 return try #require(node).frame
             }

@@ -128,26 +128,36 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
     }
 
     private var selectedIndex: Int { tabs.firstIndex { $0.value == selection } ?? 0 }
+    /// The one the keyboard is on: the one chosen, or the first that can be when none is.
+    private var focusedIndex: Int? { tabs.firstIndex { $0.value == selection } ?? tabs.firstIndex { !$0.disabled } }
 
     private func select(_ index: Int?) {
-        guard let index, tabs.indices.contains(index) else { return }
+        guard let index, tabs.indices.contains(index), tabs[index].value != selection else { return }
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { selection = tabs[index].value }
     }
 
     private func list(_ palette: OuroTabsPalette) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
-                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                    tabButton(tab, index: index, palette)
+        ScrollViewReader { scroll in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 0) {
+                    ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                        tabButton(tab, index: index, palette)
+                    }
                 }
             }
+            // A key can choose a tab that is out of sight, and Tab can come to one.
+            .onChange(of: selection) { show(selectedIndex, scroll) }
+            .onChange(of: focused) { if focused, let focusedIndex { show(focusedIndex, scroll) } }
         }
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(palette.rule)).frame(height: OuroTabsMetrics.ruleWidth)
         }
         #if os(macOS)
-        .ouroChoiceStop(focused: $focused, onKey: take)
+        .ouroChoiceStop(focused: $focused, isOn: tabs.contains { !$0.disabled }) { key in
+            if key == .space { select(focusedIndex); return true }
+            return take(key)
+        }
         #else
         .focusable(isEnabled)
         .focused($focused)
@@ -157,6 +167,11 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(.isTabBar)
+    }
+
+    private func show(_ index: Int, _ scroll: ScrollViewProxy) {
+        guard tabs.indices.contains(index) else { return }
+        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { scroll.scrollTo(tabs[index].id) }
     }
 
     private func take(_ key: KeyEquivalent) -> Bool {
@@ -193,7 +208,7 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
                     }
                 }
                 .overlay {
-                    if on && ouroShowsRing(focused: focused) {
+                    if index == focusedIndex && ouroShowsRing(focused: focused) {
                         RoundedRectangle(cornerRadius: theme.radius(.sm), style: .continuous)
                             .strokeBorder(Color(palette.ring), lineWidth: 2)
                             .padding(2)

@@ -175,7 +175,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                         .frame(width: OuroDialogMetrics.closeTarget, height: OuroDialogMetrics.closeTarget)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.ouroPress)
+                .styled(.ouroPress)
                 .ouroKeyStop(.round, onClose)
                 .accessibilityLabel(Text(closeLabel))
                 // Escape, or Command-period, closes it wherever focus is, or with none.

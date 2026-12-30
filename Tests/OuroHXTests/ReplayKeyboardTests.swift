@@ -47,13 +47,19 @@ extension ReplayKitTests {
     private static let stops = ["Name", "Save", "Share", "Print", "Milk", "Backups", "Week", "Course", "Pasta", "Soup", "Ann", "Bo", "Cy", "Steps"]
 
     private func inKitchen(_ body: (Kitchen, ReplayWindow) async throws -> Void) async throws {
+        let kitchen = Kitchen()
+        try await on(KitchenPage(kitchen: kitchen), until: "Steps") { try await body(kitchen, $0) }
+    }
+
+    /// Shows `page`, waits for the control named `last`, and runs `body`.
+    private func on(_ page: some View, until last: String, _ body: (ReplayWindow) async throws -> Void) async throws {
         try await ReplayWindow.runEvents()
-        let kitchen = Kitchen(), size = CGSize(width: 640, height: 900)
-        let stage = ReplayWindow(AnyView(KitchenPage(kitchen: kitchen)).padding(20).frame(width: size.width, height: size.height, alignment: .top).background(.white).ouroTheme(.pearl), size: size)
-        for _ in 0..<100 where !stage.nodes.contains(where: { $0.name == "Steps" }) { try await Task.sleep(for: .milliseconds(50)) }
+        let size = CGSize(width: 640, height: 900)
+        let stage = ReplayWindow(AnyView(page).padding(20).frame(width: size.width, height: size.height, alignment: .top).background(.white).ouroTheme(.pearl), size: size)
+        for _ in 0..<100 where !stage.nodes.contains(where: { $0.name.hasPrefix(last) }) { try await Task.sleep(for: .milliseconds(50)) }
         try await Task.sleep(for: .milliseconds(500))
         let result: Result<Void, any Error>
-        do { result = .success(try await body(kitchen, stage)) } catch { result = .failure(error) }
+        do { result = .success(try await body(stage)) } catch { result = .failure(error) }
         await stage.close()
         try result.get()
     }
@@ -71,6 +77,12 @@ extension ReplayKitTests {
         // With keyboard navigation on, SwiftUI's own focus is inside the window's content view, which also answers with none.
         guard on !== stage.window.contentView else { return "nothing" }
         return ReplayWindow.Node(object: on).name
+    }
+
+    /// The value VoiceOver hears of what the focus is on.
+    private func says(_ stage: ReplayWindow) -> String {
+        guard let on = (stage.window.firstResponder as? NSView)?.accessibilityFocusedUIElement as? NSObject else { return "nothing" }
+        return ReplayWindow.Node(object: on).value.map { "\($0)" } ?? "no value"
     }
 
     /// Presses Tab until `name` has the focus.
@@ -99,8 +111,10 @@ extension ReplayKitTests {
     @Test func tabReachesEveryControlInOrderAndBack() async throws {
         try await inKitchen { _, stage in
             try await tab(to: "Name", stage)
-            #expect(try await walk("Tab", stage) == Array(Self.stops.dropFirst()) + ["Name", "Save"])
-            #expect(try await walk("Shift+Tab", stage) == ["Name"] + Array(Self.stops.reversed()))
+            let on = try await walk("Tab", stage)
+            #expect(on == Array(Self.stops.dropFirst()) + ["Name", "Save"], "Tab went to \(on)")
+            let back = try await walk("Shift+Tab", stage)
+            #expect(back == ["Name"] + Array(Self.stops.reversed()), "Shift+Tab went to \(back)")
         }
     }
 
@@ -116,13 +130,15 @@ extension ReplayKitTests {
             // An app's own button in the kit's style.
             try await tab(to: "Print", stage)
             try await press("Space", stage)
-            #expect(kitchen.pressed == ["Print"])
+            try await press("Enter", stage)
+            #expect(kitchen.pressed == ["Print", "Print"])
             kitchen.pressed = []
             try await tab(to: "Milk", stage)
             try await press("Enter", stage)
             #expect(!kitchen.milk)
+            let off = says(stage)
             try await press("Space", stage)
-            #expect(kitchen.milk)
+            #expect(kitchen.milk && says(stage) != off, "\(off), then \(says(stage))")
             try await tab(to: "Backups", stage)
             try await press("Space", stage)
             #expect(kitchen.backups)
@@ -152,11 +168,11 @@ extension ReplayKitTests {
     @Test func aClickLeavesTheTextFieldItsFocus() async throws {
         try await inKitchen { kitchen, stage in
             try await tab(to: "Name", stage)
-            for name in ["Save", "Milk", "Month", "Notes", "Pasta"] {
+            for name in ["Save", "Print", "Milk", "Backups", "Month", "Notes", "Pasta"] {
                 try await click(name, stage)
                 #expect(spoken(stage) == "Name", "after a click on \(name)")
             }
-            #expect(kitchen.pressed == ["Save", "Pasta"] && kitchen.milk && kitchen.view == "month" && kitchen.tab == "notes")
+            #expect(kitchen.pressed == ["Save", "Print", "Pasta"] && kitchen.milk && kitchen.backups && kitchen.view == "month" && kitchen.tab == "notes")
         }
     }
 
@@ -170,11 +186,122 @@ extension ReplayKitTests {
                 try await tab(to: name, stage)
                 let ring = try ringed(stage)
                 try save(stage, "ring-\(name)")
-                #expect(ring > before + 60, "\(name): \(ring) ring pixels, \(before) before")
+                #expect(ring > before + 60, "\(name): \(ring) ring pixels, \(before) before, after a key: \(OuroLastInput.shared.isKey), the page's colours: \(try colors(stage))")
                 try await click("Backups", stage)
                 try await click("Backups", stage)
                 #expect(try ringed(stage) == before, "\(name)'s ring after a click")
             }
+        }
+    }
+
+    private struct TwoColumns: View {
+        var body: some View {
+            HStack(alignment: .top, spacing: 20) {
+                VStack { OuroButton("One") {}; OuroButton("Two") {} }
+                VStack { OuroButton("Three") {}; OuroButton("Four") {} }
+            }
+        }
+    }
+
+    /// In the order the app declares, and not row by row across the screen.
+    @Test func tabGoesDownAColumnBeforeTheNext() async throws {
+        try await on(TwoColumns(), until: "Four") { stage in
+            try await tab(to: "One", stage)
+            var seen = [spoken(stage)]
+            for _ in 0..<3 { try await press("Tab", stage); seen.append(spoken(stage)) }
+            #expect(seen == ["One", "Two", "Three", "Four"], "\(seen)")
+        }
+    }
+
+    @Observable @MainActor final class Pantry {
+        var salt = "", day = "monday", eggs = false, chat: String? = nil
+        var pressed: [String] = []
+    }
+
+    private struct PantryPage: View {
+        @Bindable var pantry: Pantry
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 8) {
+                OuroSegmentedControl("Off", selection: .constant(""), items: [.init("Never", value: "never", disabled: true)])
+                OuroSegmentedControl("Salt", selection: $pantry.salt, items: [.init("None", value: "none", disabled: true), .init("Low", value: "low"), .init("High", value: "high")])
+                OuroTabs("Days", selection: $pantry.day, tabs: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"].map { .init($0, value: $0.lowercased()) }) { Text($0) }
+                    .frame(width: 260)
+                Button("Pressed") { pantry.pressed.append("Pressed") }.buttonStyle(.ouroPress)
+                Button { pantry.eggs.toggle() } label: { HStack { OuroCheckboxMark(isOn: pantry.eggs); Text("Eggs") } }.buttonStyle(OuroCheckboxPressStyle())
+                OuroConversationList("Chats", items: (1...40).map { .init("Chat \($0).", id: "\($0)") }, selection: $pantry.chat).frame(height: 170)
+                OuroButton("Last") {}
+            }
+        }
+    }
+
+    private func inPantry(_ body: (Pantry, ReplayWindow) async throws -> Void) async throws {
+        let pantry = Pantry()
+        try await on(PantryPage(pantry: pantry), until: "Last") { try await body(pantry, $0) }
+    }
+
+    @Test func aRowWithNothingChosenShowsWhereTheKeyboardIs() async throws {
+        try await inPantry { pantry, stage in
+            stage.window.makeFirstResponder(nil)
+            let before = try ringed(stage)
+            // The row above it, whose only choice is unavailable, is passed by.
+            try await press("Tab", stage)
+            #expect(spoken(stage) == "Low")
+            #expect(try ringed(stage) > before + 60)
+            try await press("Space", stage)
+            #expect(pantry.salt == "low")
+        }
+    }
+
+    @Test func voiceOverHearsEachChoiceAKeyMakes() async throws {
+        try await inKitchen { _, stage in
+            let post = OuroStopView.Stop.announce
+            defer { OuroStopView.Stop.announce = post }
+            try await tab(to: "Week", stage)
+            var heard: [String] = []
+            OuroStopView.Stop.announce = { heard.append(ReplayWindow.Node(object: $0).name) }
+            for key in ["ArrowRight", "Home"] { try await press(key, stage) }
+            try await press("Tab", stage)
+            #expect(heard == ["Month", "Day", "Course"], "\(heard)")
+        }
+    }
+
+    @Test func aTabAKeyChoosesComesIntoSight() async throws {
+        try await inPantry { pantry, stage in
+            func frame(_ name: String) throws -> CGRect { try #require(stage.nodes.first { $0.name == name && $0.role != "AXStaticText" }).frame }
+            try await tab(to: "Monday", stage)
+            let left = try frame("Monday").minX
+            try await press("End", stage)
+            try await Task.sleep(for: .milliseconds(600))
+            #expect(pantry.day == "friday" && spoken(stage) == "Friday")
+            #expect(try frame("Friday").maxX <= left + 261, "Friday ends at \(try frame("Friday").maxX), and the row at \(left + 260)")
+        }
+    }
+
+    @Test func anAppsOwnButtonsInTheKitsPressAreReached() async throws {
+        try await inPantry { pantry, stage in
+            try await tab(to: "Pressed", stage)
+            try await press("Enter", stage)
+            #expect(pantry.pressed == ["Pressed"])
+            try await press("Tab", stage)
+            #expect(spoken(stage) == "Eggs")
+            try await press("Enter", stage)
+            #expect(!pantry.eggs)
+            try await press("Space", stage)
+            #expect(pantry.eggs)
+        }
+    }
+
+    /// Most of the list isn't built until it is scrolled to.
+    @Test func tabReachesEveryRowOfALongListAndBack() async throws {
+        try await inPantry { _, stage in
+            try await tab(to: "Eggs", stage)
+            var down: [String] = [], up: [String] = []
+            for _ in 0..<41 { try await press("Tab", stage); down.append(spoken(stage)) }
+            for _ in 0..<41 { try await press("Shift+Tab", stage); up.append(spoken(stage)) }
+            let rows = (1...40).map { "Chat \($0)." }
+            #expect(down.map { String($0.prefix { $0 != "." }) } == rows.map { String($0.dropLast()) } + ["Last"], "\(down)")
+            #expect(up.map { String($0.prefix { $0 != "." }) } == rows.reversed().map { String($0.dropLast()) } + ["Eggs"], "\(up)")
         }
     }
 
@@ -189,6 +316,19 @@ extension ReplayKitTests {
         guard let folder = ProcessInfo.processInfo.environment["OURO_REPLAY_SHOTS"] else { return }
         try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
         try picture(stage).representation(using: .png, properties: [:])?.write(to: URL(filePath: folder).appending(path: "\(name).png"))
+    }
+
+    /// The colours the page is drawn in, most of it first, for a failure's message.
+    private func colors(_ stage: ReplayWindow) throws -> String {
+        let picture = try picture(stage)
+        var counts: [String: Int] = [:]
+        for y in 0..<picture.pixelsHigh {
+            for x in 0..<picture.pixelsWide {
+                guard let color = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                counts[[color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { String(format: "%.2f", $0) }.joined(separator: " "), default: 0] += 1
+            }
+        }
+        return counts.sorted { $0.value > $1.value }.prefix(12).map { "\($0.key) (\($0.value))" }.joined(separator: ", ")
     }
 
     /// How many pixels are the ring's colour.

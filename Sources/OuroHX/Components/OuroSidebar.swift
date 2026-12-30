@@ -250,7 +250,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
             }
             .contentShape(Rectangle()) // not the outline (#606)
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
         .ouroKeyStop(.inside, press)
         .disabled(item.disabled)
         .opacity(item.disabled ? 0.5 : 1)
@@ -281,7 +281,7 @@ public struct OuroSidebar<ID: Hashable, Header: View>: View {
                 .padding(.horizontal, 20)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
         .ouroKeyStop(.inside) { collapsed.wrappedValue.toggle() }
         .accessibilityLabel(Text(rail ? OuroSidebarMetrics.expandLabel : OuroSidebarMetrics.collapseLabel))
     }

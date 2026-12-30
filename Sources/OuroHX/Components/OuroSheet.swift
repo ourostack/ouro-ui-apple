@@ -467,7 +467,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     .frame(width: OuroSheetMetrics.closeTarget, height: OuroSheetMetrics.closeTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
+            .styled(.ouroPress)
             .ouroKeyStop(.round, surface.escape)
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)

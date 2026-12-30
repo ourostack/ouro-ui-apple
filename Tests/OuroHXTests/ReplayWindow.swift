@@ -34,8 +34,7 @@ import SwiftUI
             while true {
                 if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
                     // A key goes to the app's key window, which on macOS 26 is none: only the system names it.
-                    // Sent straight there, it passes no event monitor by, so the ring is told of it here.
-                    if event.type == .keyDown { OuroLastInput.shared.note(isKey: true) }
+                    // Sent straight there, it passes no event monitor by.
                     if event.type == .keyDown || event.type == .keyUp { shared.sendEvent(event) } else { app.sendEvent(event) }
                 }
             }

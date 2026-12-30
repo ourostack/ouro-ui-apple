@@ -260,7 +260,7 @@ public struct OuroTable<Row: Identifiable>: View {
         .frame(maxWidth: .infinity, alignment: column.align.frame)
         if column.sortable {
             Button { press(column) } label: { label.contentShape(Rectangle()) }
-                .buttonStyle(.ouroPress)
+                .styled(.ouroPress)
                 .ouroKeyStop(.inside) { press(column) }
                 .gridColumnAlignment(column.align.horizontal)
                 .accessibilityLabel(Text(column.header))

@@ -175,7 +175,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
                             .frame(width: OuroSheetMetrics.closeTarget, height: OuroSheetMetrics.closeTarget)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.ouroPress)
+                    .styled(.ouroPress)
                     .ouroKeyStop(.round, close)
                     .accessibilityLabel(closeLabel)
                     .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)

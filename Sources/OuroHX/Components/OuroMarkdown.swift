@@ -254,7 +254,7 @@ private struct OuroMarkdownCode: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
+            .styled(.ouroPress)
             .ouroKeyStop(.control, copy)
             .accessibilityLabel(Text(copied ? "Copied" : "Copy code"))
         }

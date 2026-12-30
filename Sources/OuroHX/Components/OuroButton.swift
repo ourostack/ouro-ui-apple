@@ -501,8 +501,8 @@ extension ButtonStyle where Self == OuroButtonStyle {
 }
 
 extension View {
-    /// SwiftUI's own `buttonStyle`, for a button whose stop for Tab is already there.
-    fileprivate func styled<Style: ButtonStyle>(_ style: Style) -> some View { buttonStyle(style) }
+    /// SwiftUI's own `buttonStyle`, for a button of the kit's, which has its own stop for Tab.
+    func styled<Style: ButtonStyle>(_ style: Style) -> some View { buttonStyle(style) }
 }
 
 #if os(macOS)
@@ -510,17 +510,31 @@ extension View {
     /// Draws the buttons in this view in Ouro HX's look and makes each a stop for Tab, whatever the Mac's keyboard navigation
     /// setting is. `.buttonStyle(.ouro())` on a Mac is this one: SwiftUI's own gives a style no way to press its button.
     public func buttonStyle(_ style: OuroButtonStyle) -> some View {
+        buttonStyle(OuroTabbedButtonStyle(look: style, ring: style.shape == .pill ? .round : .control))
+    }
+
+    /// Gives the buttons in this view core's press and makes each a stop for Tab, whatever the Mac's keyboard navigation setting
+    /// is. `.buttonStyle(.ouroPress)` on a Mac is this one.
+    public func buttonStyle(_ style: OuroPressStyle) -> some View {
         buttonStyle(OuroTabbedButtonStyle(look: style))
+    }
+
+    /// Presses the ``OuroCheckboxMark`` in this view's buttons and makes each a stop for Tab that Space turns, whatever the Mac's
+    /// keyboard navigation setting is. `.buttonStyle(OuroCheckboxPressStyle())` on a Mac is this one. The box shows the ring.
+    public func buttonStyle(_ style: OuroCheckboxPressStyle) -> some View {
+        buttonStyle(OuroTabbedButtonStyle(look: style, ring: .none, keys: [.space]))
     }
 }
 
-private struct OuroTabbedButtonStyle: PrimitiveButtonStyle {
-    let look: OuroButtonStyle
+private struct OuroTabbedButtonStyle<Look: ButtonStyle>: PrimitiveButtonStyle {
+    let look: Look
+    var ring = OuroStopRing.control
+    var keys: Set<KeyEquivalent> = [.space, .return]
 
     func makeBody(configuration: Configuration) -> some View {
         Button(configuration)
             .styled(look)
-            .ouroKeyStop(look.shape == .pill ? .round : .control) { configuration.trigger() }
+            .ouroKeyStop(ring, keys: keys) { configuration.trigger() }
     }
 }
 #endif

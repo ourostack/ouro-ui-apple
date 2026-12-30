@@ -237,7 +237,7 @@ public struct OuroReactionBar: View {
                     .frame(minWidth: OuroReactionBarMetrics.targetHeight(.current), minHeight: OuroReactionBarMetrics.targetHeight(.current))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
+            .styled(.ouroPress)
             .ouroKeyStop(.round, react)
             .help(disabledReason ?? reaction.tooltip ?? reaction.name)
             .accessibilityLabel(Text(OuroReactionBarMetrics.name(reaction, readOnly: false)))
@@ -263,7 +263,7 @@ public struct OuroReactionBar: View {
                 .frame(minWidth: OuroReactionBarMetrics.targetHeight(.current), minHeight: OuroReactionBarMetrics.targetHeight(.current))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
         .ouroKeyStop(.round, action)
         .help(moreLabel)
         .accessibilityLabel(Text(moreLabel))

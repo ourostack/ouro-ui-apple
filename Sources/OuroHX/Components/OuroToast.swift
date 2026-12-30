@@ -633,7 +633,7 @@ struct OuroToastView: View {
                     .frame(minWidth: OuroToastMetrics.dismissTarget, minHeight: OuroToastMetrics.dismissTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
+            .styled(.ouroPress)
             .ouroKeyStop(.control, dismiss)
             .accessibilityLabel(closeLabel)
             .modifier(Held(focus: $focus, part: .dismiss, on: tracksFocus))
@@ -713,7 +713,7 @@ struct OuroToastView: View {
                 .frame(minWidth: OuroToastMetrics.dismissTarget, minHeight: OuroToastMetrics.dismissTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
         .ouroKeyStop(.control, press)
     }
 }

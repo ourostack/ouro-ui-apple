@@ -239,7 +239,8 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
             .background(RoundedRectangle(cornerRadius: OuroChoiceMetrics.trackCorner(theme: theme, height: OuroChoiceMetrics.segmentHeight(.current)), style: .continuous).fill(Color(palette.track)))
             .fixedSize(horizontal: !fullWidth && !stacked, vertical: false)
             #if os(macOS)
-            .ouroChoiceStop(focused: $focused) { pressed in
+            .ouroChoiceStop(focused: $focused, isOn: items.contains { !$0.disabled }) { pressed in
+                if pressed == .space, let focusedItem { choose(focusedItem.value); return true }
                 guard let key = OuroChoiceKey(pressed, rightToLeft: direction == .rightToLeft) else { return false }
                 if let next = key.target(from: items.firstIndex { $0.value == selection }, count: items.count, isDisabled: { items[$0].disabled }) { choose(items[next].value) }
                 return true
@@ -261,6 +262,9 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
     #else
     private var showsRing: Bool { false }
     #endif
+
+    /// The one the keyboard is on: the one chosen, or the first that can be when none is.
+    private var focusedItem: OuroSegment<Value>? { items.first { $0.value == selection } ?? items.first { !$0.disabled } }
 
     private func segment(_ item: OuroSegment<Value>, _ palette: OuroSegmentedControlPalette) -> some View {
         let on = item.value == selection
@@ -290,7 +294,7 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
                     }
                 }
                 .overlay {
-                    if on && showsRing {
+                    if showsRing && item.value == focusedItem?.value {
                         RoundedRectangle(cornerRadius: thumbCorner, style: .continuous)
                             .strokeBorder(Color(palette.ring), lineWidth: OuroChoiceMetrics.focusRingWidth)
                             .padding(.vertical, OuroChoiceMetrics.trackInset)
@@ -432,7 +436,7 @@ public struct OuroCheckbox: View {
             .frame(minHeight: OuroChoiceMetrics.rowMinHeight(.current))
             .contentShape(Rectangle())
         }
-        .buttonStyle(OuroCheckboxPressStyle())
+        .styled(OuroCheckboxPressStyle())
         .ouroKeyStop(.none, keys: [.space]) { isOn.toggle() }
         .focusEffectDisabled()
         .opacity(isEnabled ? 1 : 0.5)

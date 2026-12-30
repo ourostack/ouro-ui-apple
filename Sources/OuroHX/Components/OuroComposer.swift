@@ -182,7 +182,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.ouroPress)
+                    .styled(.ouroPress)
                     .accessibilityLabel(Text(OuroComposerMetrics.hideKeyboardLabel))
                 }
                 #endif
@@ -233,7 +233,7 @@ public struct OuroComposer<Actions: View, Attachments: View>: View {
                 .frame(minWidth: OuroComposerMetrics.minHeight(.current), minHeight: OuroComposerMetrics.minHeight(.current))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
         .ouroKeyStop(.round, press)
         .disabled(!enabled)
         .accessibilityLabel(Text(showsStop ? OuroComposerMetrics.stopLabel : OuroComposerMetrics.sendLabel))

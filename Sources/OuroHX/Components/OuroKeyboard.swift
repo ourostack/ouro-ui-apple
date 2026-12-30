@@ -7,11 +7,13 @@ import AppKit
 @MainActor @Observable final class OuroLastInput {
     static let shared = OuroLastInput()
     private(set) var isKey = false
-    private var monitor: Any?
+    @ObservationIgnored private var monitor: Any?
     /// The kit's own click, which opens a select for a key a person pressed.
     var skipsClick = false
 
-    private init() {
+    /// Starts listening. A key that arrives before anything listens would leave the first control Tab reaches without its ring.
+    func start() {
+        guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
             let isKey = event.type == .keyDown
             if isKey, !event.modifierFlags.isDisjoint(with: [.command, .control]) { return event }
@@ -73,8 +75,9 @@ extension View {
     #if os(macOS)
     /// Makes a row of choices one stop for Tab, whose keys the row takes. It draws its own ring from `focused`, and VoiceOver's
     /// focus goes to the choice that is selected.
-    func ouroChoiceStop(focused: Binding<Bool>, onKey: @escaping (KeyEquivalent) -> Bool) -> some View {
-        modifier(OuroKeyStop(ring: .none, isRow: true, onFocus: { focused.wrappedValue = $0 }, onKey: onKey))
+    /// `isOn` is whether any of the choices can be chosen.
+    func ouroChoiceStop(focused: Binding<Bool>, isOn: Bool, onKey: @escaping (KeyEquivalent) -> Bool) -> some View {
+        modifier(OuroKeyStop(ring: .none, isRow: true, isOn: isOn, onFocus: { focused.wrappedValue = $0 }, onKey: onKey))
     }
     #endif
 }
@@ -90,6 +93,7 @@ extension EnvironmentValues {
 struct OuroKeyStop: ViewModifier {
     let ring: OuroStopRing
     var isRow = false
+    var isOn = true
     var onFocus: ((Bool) -> Void)?
     let onKey: (KeyEquivalent) -> Bool
     @State private var focused = false
@@ -101,7 +105,7 @@ struct OuroKeyStop: ViewModifier {
             // Or the control would be a second stop where keyboard navigation is on.
             .focusable(false)
             // With no opacity: a still picture (`ImageRenderer`) draws a placeholder for any AppKit view.
-            .background { OuroStopView(isEnabled: isEnabled, isRow: isRow, onKey: onKey, onFocus: { focused = $0; onFocus?($0) }).opacity(0) }
+            .background { OuroStopView(isEnabled: isEnabled && isOn, isRow: isRow, onKey: onKey, onFocus: { focused = $0; onFocus?($0) }).opacity(0) }
             .overlay { if ouroShowsRing(focused: focused) { Ring(ring: ring) } }
     }
 
@@ -141,6 +145,7 @@ struct OuroStopView: NSViewRepresentable {
     let onFocus: (Bool) -> Void
 
     func makeNSView(context: Context) -> Stop {
+        OuroLastInput.shared.start()
         let stop = Stop()
         stop.focusRingType = .none
         return stop
@@ -175,12 +180,25 @@ struct OuroStopView: NSViewRepresentable {
             return true
         }
 
+        /// Tells VoiceOver where the keyboard is. A test listens in here.
+        static var announce: @MainActor (NSObject) -> Void = { control in
+            guard NSWorkspace.shared.isVoiceOverEnabled else { return }
+            NSAccessibility.post(element: control, notification: .focusedUIElementChanged)
+        }
+
+        private func announceFocus() {
+            guard window?.firstResponder === self, let control = control as? NSObject else { return }
+            Self.announce(control)
+        }
+
         /// Focus can move while SwiftUI updates its views, when they can't take a change.
         private func tell(_ focused: Bool) {
+            // The key that brought the focus here may have come before anything listened for keys.
+            let byKey = NSApp.currentEvent.map { $0.type == .keyDown && $0.modifierFlags.isDisjoint(with: [.command, .control]) } ?? false
             DispatchQueue.main.async { [self] in
+                if focused, byKey { OuroLastInput.shared.note(isKey: true) }
                 onFocus?(focused)
-                guard focused, NSWorkspace.shared.isVoiceOverEnabled, window?.firstResponder === self, let control else { return }
-                NSAccessibility.post(element: control, notification: .focusedUIElementChanged)
+                if focused { announceFocus() }
             }
         }
 
@@ -199,7 +217,14 @@ struct OuroStopView: NSViewRepresentable {
             guard isOn, let key, event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift]) else { return super.keyDown(with: event) }
             // One press, however long the key is held. An arrow goes on along a row.
             if event.isARepeat, key == .space || key == .return { return }
-            if onKey?(key) != true { super.keyDown(with: event) }
+            OuroLastInput.shared.note(isKey: true)
+            guard onKey?(key) == true else { return super.keyDown(with: event) }
+            // The row moved its choice, and SwiftUI names the new one as chosen once it has drawn it.
+            guard isRow else { return }
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(50))
+                self?.announceFocus()
+            }
         }
 
         /// The control in front, so VoiceOver follows the keyboard to it. AppKit asks on the main thread, but doesn't declare it.
@@ -212,7 +237,11 @@ struct OuroStopView: NSViewRepresentable {
         private var control: Any? {
             guard let window, let content = window.contentView else { return nil }
             let whole = window.convertToScreen(convert(bounds, to: nil))
-            if isRow, let chosen = Self.find(in: content, where: { whole.insetBy(dx: -3, dy: -3).contains(Self.frame(of: $0)) && Self.isSelected($0) }) { return chosen }
+            if isRow {
+                let row = whole.insetBy(dx: -3, dy: -3)
+                if let chosen = Self.find(in: content, where: { row.contains(Self.frame(of: $0)) && Self.isSelected($0) }) { return chosen }
+                if let first = Self.find(in: content, where: { Self.isControl($0) && Self.says("isAccessibilityEnabled", $0) && row.contains(Self.frame(of: $0)) }) { return first }
+            }
             let shown = visibleRect.isEmpty ? bounds : visibleRect, frame = window.convertToScreen(convert(shown, to: nil))
             let hit = content.accessibilityHitTest(NSPoint(x: frame.midX, y: frame.midY))
             // A control in this one, its words, or something over it can lie at its middle, so the control that fills
@@ -243,8 +272,10 @@ struct OuroStopView: NSViewRepresentable {
             return ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch", "AXRadioButton"].contains(role)
         }
 
-        private static func isSelected(_ object: NSObject) -> Bool {
-            let selector = NSSelectorFromString("isAccessibilitySelected")
+        private static func isSelected(_ object: NSObject) -> Bool { says("isAccessibilitySelected", object) }
+
+        private static func says(_ name: String, _ object: NSObject) -> Bool {
+            let selector = NSSelectorFromString(name)
             guard object.responds(to: selector) else { return false }
             return unsafeBitCast(object.method(for: selector), to: (@convention(c) (NSObject, Selector) -> ObjCBool).self)(object, selector).boolValue
         }

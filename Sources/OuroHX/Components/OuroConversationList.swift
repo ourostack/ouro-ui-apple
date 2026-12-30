@@ -266,7 +266,7 @@ public struct OuroConversationList<ID: Hashable>: View {
             .frame(maxWidth: .infinity, minHeight: OuroSidebarMetrics.rowHeight(.current), alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
         .ouroKeyStop(.inside, press)
         .accessibilityLabel(Text(section.title))
         .accessibilityValue(Text(isClosed ? "Collapsed" : "Expanded"))
@@ -336,7 +336,7 @@ public struct OuroConversationList<ID: Hashable>: View {
             }
             .contentShape(Rectangle()) // not the outline (#606)
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
         .ouroKeyStop(.inside) { selection = item.id }
         .focused($focused, equals: item.id)
         .id(item.id)

@@ -1,6 +1,6 @@
 # Ouro UI for Apple
 
-This repository is the Swift package for Ouro HX for Apple (`OuroHX`, `OuroHXTesting`) and Ouro AX for Apple (`OuroAX`, `OuroAXTesting`, the `ouro-ax-xray` X-ray and its probe, the `ouro-ax-skills` linter and its build-tool plugin). What is true on every platform lives in core, not here.
+This repository is the Swift package for Ouro HX for Apple (`OuroHX`, `OuroHXTesting`, `OuroApp`) and Ouro AX for Apple (`OuroAX`, `OuroAXTesting`, the `ouro-ax-xray` X-ray and its probe, the `ouro-ax-skills` linter and its build-tool plugin). What is true on every platform lives in core, not here.
 
 **"Ouro UI" means the whole family:** `ouro-ui-core`, `ouro-ui` (web), `ouro-ui-apple`, `ouro-ui-windows`, `ouro-ui-android` and `flow-review`, never one repository of it. When an Ouro UI requirement belongs in a different one of these repositories than the one you are in, route it there and ship it there (open the pull request or issue in that repository and link it); never mark it skipped, dropped or out of scope because it doesn't fit here.
 
@@ -117,6 +117,15 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
   does). Never edit a vendored case to make it pass.
 - A component joins only when core's catalog has it and web renders it too.
 - A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
+
+## The host for shared code
+
+`Sources/OuroApp` runs an app whose behaviour is shared code. It's a preview. Guide: [docs/ouro-app/README.md](docs/ouro-app/README.md); decision: `docs/decisions/2026-12-29-ouro-app.md`.
+
+- What happens next is `OuroAppDecisions`, a port of core's `src/app-host-reference.mts`, with no clock, files or screen. A change to it starts in core; then vendor `app-host.cases.json` into `Tests/OuroAppTests/Resources` and its hash into `core-provenance.json`. Every case must pass: name one that can't in `ReferenceCaseTests.pending`, with why.
+- `OuroAppEngine` never waits for the main thread, because the main thread waits for it.
+- It knows no language or script engine, and touches the store only through `OuroAppStorage`, `OuroAppInbox` and `asks/`, where another copy of the app asks for the store.
+- `.github/workflows/app-host.yml` runs its tests on a Mac and an iPhone simulator, and the example app, on pull requests too.
 
 ## The idea board
 

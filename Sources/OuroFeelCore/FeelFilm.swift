@@ -6,6 +6,8 @@ public struct FeelSeen: Codable, Equatable, Sendable {
     public var key: String
     public var label: String
     public var frame: CGRect
+    /// Something opaque is in front of it, so nobody sees where it goes; nil when nothing is, or nobody looked.
+    public var hidden: Bool?
 
     public init(key: String, label: String = "", frame: CGRect) {
         self.key = key

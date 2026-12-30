@@ -137,18 +137,7 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
     }
 
     private func list(_ palette: OuroTabsPalette) -> some View {
-        ScrollViewReader { scroll in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 0) {
-                    ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
-                        tabButton(tab, index: index, palette)
-                    }
-                }
-            }
-            // A key can choose a tab that is out of sight, and Tab can come to one.
-            .onChange(of: selection) { show(selectedIndex, scroll) }
-            .onChange(of: focused) { if focused, let focusedIndex { show(focusedIndex, scroll) } }
-        }
+        strip(palette)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         .overlay(alignment: .bottom) {
             Rectangle().fill(Color(palette.rule)).frame(height: OuroTabsMetrics.ruleWidth)
@@ -169,10 +158,32 @@ public struct OuroTabs<Value: Hashable, Panel: View>: View {
         .accessibilityAddTraits(.isTabBar)
     }
 
+    private func strip(_ palette: OuroTabsPalette) -> some View {
+        let row = ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(Array(tabs.enumerated()), id: \.element.id) { index, tab in
+                    tabButton(tab, index: index, palette)
+                }
+            }
+        }
+        #if os(macOS)
+        // A key can choose a tab that is out of sight, and Tab can come to one.
+        return ScrollViewReader { scroll in
+            row
+                .onChange(of: selection) { show(selectedIndex, scroll) }
+                .onChange(of: focused) { if focused, let focusedIndex { show(focusedIndex, scroll) } }
+        }
+        #else
+        return row
+        #endif
+    }
+
+    #if os(macOS)
     private func show(_ index: Int, _ scroll: ScrollViewProxy) {
         guard tabs.indices.contains(index) else { return }
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { scroll.scrollTo(tabs[index].id) }
     }
+    #endif
 
     private func take(_ key: KeyEquivalent) -> Bool {
         let next: Int?

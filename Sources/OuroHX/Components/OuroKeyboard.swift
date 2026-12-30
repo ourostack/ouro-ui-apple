@@ -59,7 +59,8 @@ extension View {
     /// Makes the button this is on a stop for Tab on a Mac, pressed by `keys`. A Mac's own buttons are stops only once a person
     /// turns keyboard navigation on in System Settings, and `focusable()` would let a click take focus from a text field.
     ///
-    /// Put it right after `buttonStyle`, before the app's own modifiers, and give it the button's action.
+    /// Draw the button with the kit's ``styled(_:)``, put this right after it, before the app's own modifiers, and give it the
+    /// button's action. After one of the kit's styles through `buttonStyle`, which brings a stop of its own, it would be a second.
     @ViewBuilder package func ouroKeyStop(_ ring: OuroStopRing = .control, keys: Set<KeyEquivalent> = [.space, .return], _ action: @escaping () -> Void) -> some View {
         #if os(macOS)
         modifier(OuroKeyStop(ring: ring, onKey: { key in
@@ -269,7 +270,7 @@ struct OuroStopView: NSViewRepresentable {
         private static func isControl(_ object: NSObject) -> Bool {
             let selector = NSSelectorFromString("accessibilityRole")
             guard object.responds(to: selector), let role = object.perform(selector)?.takeUnretainedValue() as? String else { return false }
-            return ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch", "AXRadioButton"].contains(role)
+            return ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch", "AXRadioButton", "AXSlider"].contains(role)
         }
 
         private static func isSelected(_ object: NSObject) -> Bool { says("isAccessibilitySelected", object) }

@@ -241,6 +241,18 @@ extension ReplayKitTests {
         }
     }
 
+    @Test func aClickHidesARingsFocusRing() async throws {
+        try await on(RingPage(pantry: Pantry()), until: "After") { stage in
+            stage.window.makeFirstResponder(nil)
+            try await click("Before", stage)
+            let before = try ringed(stage)
+            try await tab(to: "Day", stage)
+            #expect(try ringed(stage) > before + 60)
+            try await click("Before", stage)
+            #expect(try ringed(stage) == before && spoken(stage).hasPrefix("Day"))
+        }
+    }
+
     @Observable @MainActor final class Pantry {
         var salt = ""
         var day = "monday"

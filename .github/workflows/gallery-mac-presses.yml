@@ -2,7 +2,7 @@ name: Mac gallery presses
 # ActionPressTests on the gallery's macOS build: one generated button (core's OuroActions.swift, on the Actions page)
 # pressed by a click, by its shortcut, by Space once it has keyboard focus, and through the accessibility tree makes one
 # identical call, recorded as pointer, keyboard and assistive-technology (button.spec.json 1.1.0, #310). The iOS gallery
-# runs the same test in its UI shards (ci.yml). JumpFocusTests checks where the focus goes when "Jump to latest" goes (#585). TabWalkTests walks a page with Tab (#305).
+# runs the same test in its UI shards (ci.yml). JumpFocusTests checks where the focus goes when "Jump to latest" goes (#585). TabWalkTests walks a page with Tab (#305), and RingKeyboardTests turns a ring with keys, a click and a drag.
 # They all run with keyboard navigation on and then off. It is a setting of the whole Mac, so this changes it only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
 #
 # The gate reports on every pull request, and only changes to the gallery's inputs run the Mac job. It isn't a required check, so that no
@@ -68,7 +68,7 @@ jobs:
         run: xcodebuild -version && swift --version
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
-      - name: Presses, "Jump to latest" and Tab through a page, with keyboard navigation on and off
+      - name: Presses, "Jump to latest", Tab through a page and a ring, with keyboard navigation on and off
         run: |
           set -u
           (cd Examples/OuroHXGallery && xcodegen generate)

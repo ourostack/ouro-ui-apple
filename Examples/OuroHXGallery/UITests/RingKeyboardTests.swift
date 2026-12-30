@@ -1,29 +1,22 @@
 #if os(macOS)
 import XCTest
 
-/// The arrow keys, Home and End, a click and a drag each pick a size on the Mac gallery's Ring page. It needs keyboard navigation, a setting of
-/// the whole Mac, so it runs only where `.github/workflows/gallery-mac-presses.yml` turned it on.
+/// The arrow keys, Home and End, a click and a drag each pick a size on the Mac gallery's Ring page, whatever the Mac's keyboard
+/// navigation setting is. `.github/workflows/gallery-mac-presses.yml` runs it with the setting on and off.
 @MainActor
 final class RingKeyboardTests: XCTestCase {
-    override func setUp() async throws {
-        continueAfterFailure = false
-        guard ProcessInfo.processInfo.environment["OURO_KEYBOARD_NAVIGATION"] == "1" else {
-            throw XCTSkip("Keyboard navigation is off: the Mac lane turns it on and sets OURO_KEYBOARD_NAVIGATION=1")
-        }
-    }
+    override func setUp() { continueAfterFailure = false }
 
     func testArrowKeysChooseAValue() {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "ring", "-scheme", "light"]
+        app.launchArguments = ["-theme", "pearl", "-page", "ring", "-scheme", "light", "-focusReadout", "1"]
         app.launch()
         defer { app.terminate() }
         let ring = app.descendants(matching: .any)["ring.size"]
         XCTAssertTrue(ring.waitForExistence(timeout: 30))
         expect("Small", ring, app, after: "the page opened")
-        let focused = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'ring.size' AND hasKeyboardFocus == 1")).firstMatch
-        for _ in 0..<20 where !focused.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
-        XCTAssertTrue(focused.exists, "Tab never reached the ring")
+        for _ in 0..<20 where focusedName(in: app) != "Size" { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
+        XCTAssertEqual(focusedName(in: app), "Size", "Tab never reached the ring")
         for (key, name, size) in [(XCUIKeyboardKey.downArrow, "Down", "Medium"), (.rightArrow, "Right", "Large"),
                                   (.upArrow, "Up", "Medium"), (.leftArrow, "Left", "Small"),
                                   (.end, "End", "Extra large"), (.downArrow, "Down, round the ring", "Small"),
@@ -36,7 +29,7 @@ final class RingKeyboardTests: XCTestCase {
     /// The unit tests' window takes no click on macOS 26 (`RingWindowTests`), so a real one is made here.
     func testAClickAndADragEachChooseAValue() {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "ring", "-scheme", "light"]
+        app.launchArguments = ["-theme", "pearl", "-page", "ring", "-scheme", "light", "-focusReadout", "1"]
         app.launch()
         defer { app.terminate() }
         let ring = app.descendants(matching: .any)["ring.size"]
@@ -59,8 +52,7 @@ final class RingKeyboardTests: XCTestCase {
         let says = NSPredicate { ring, _ in (ring as? XCUIElement)?.value.flatMap { Double("\($0)") } == place }
         let chosen = XCTNSPredicateExpectation(predicate: says, object: ring)
         guard XCTWaiter.wait(for: [chosen], timeout: 5) != .completed else { return }
-        let focus = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).allElementsBoundByIndex
-        XCTFail("after \(what) the ring says \(String(describing: ring.value)), not \(size); the focus is on \(focus.map { "\($0.elementType.rawValue) \($0.identifier) \($0.label)" })")
+        XCTFail("after \(what) the ring says \(String(describing: ring.value)), not \(size); the focus is on \(focusedName(in: app))")
     }
 }
 #endif

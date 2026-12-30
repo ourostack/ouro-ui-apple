@@ -49,7 +49,7 @@ import AppKit
         for (stop, next) in zip(stops, stops.dropFirst() + stops.prefix(1)) where stop.nextKeyView !== next { stop.nextKeyView = next }
     }
 
-    /// SwiftUI keeps its views in the order they are drawn, which is the order they are declared.
+    /// SwiftUI keeps its views in the order they are drawn, which is the order they are declared unless a `zIndex` says otherwise.
     private static func stops(in view: NSView) -> [NSView] {
         if view.isHidden { return [] }
         let own = view.canBecomeKeyView ? [view] : []

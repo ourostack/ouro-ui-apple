@@ -1083,6 +1083,10 @@ final class FeelCatchesTests: XCTestCase {
             let result = feel.noticeGivesWay("notice.banner", within: "notice.page", after: 3)
             if isBugBuild(app) {
                 XCTAssertTrue(result.detections.contains { $0.what.contains("still covers") }, result.text)
+            } else {
+                let undone = feel.noticeGivesWay("notice.banner", within: "notice.page",
+                                                 then: .sheetDismissed("a sheet", sheet: "no such sheet") { _ in })
+                XCTAssertTrue(!undone.passed && undone.detections.isEmpty, "a step that didn't happen says nothing about the notice: \(undone.text)")
             }
             return (result, nil)
         }
@@ -1395,6 +1399,25 @@ final class FeelCatchesTests: XCTestCase {
             (feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"]) {
                 app.navigationBars.buttons.firstMatch.tap()
             }, nil)
+        }
+    }
+
+    /// An app that closes while the check still looks, that closes for one of the two taps, or that is gone before its tap is
+    /// told as that, and never fails the test another way.
+    func testAnAppThatClosesAroundATapIsToldAsThat() {
+        let crashes = XCTExpectedFailure.Options()
+        crashes.isStrict = false
+        crashes.issueMatcher = { $0.compactDescription.contains("bot.ouro.feel.fixture crashed") }
+        XCTExpectFailure("the bug builds stop", options: crashes)
+        for (kind, closed, unchecked) in [("late", 2, 0), ("woken", 1, 0), ("quits", 0, 1)] {
+            both("tapped", ["-kind", kind], builds: [true]) { app, feel in
+                let result = feel.notificationOpens(in: "bot.ouro.feel.fixture", payload: ["message": "Dinner?"], landing: app.staticTexts["tapped.message"])
+                XCTAssertEqual(result.detections.filter { $0.what.contains("it closed again") }.count, closed, "\(kind): \(result.text)")
+                XCTAssertEqual(result.detections.count, closed, "\(kind): \(result.text)")
+                XCTAssertEqual(result.findings.filter(\.unchecked).count, unchecked, "\(kind): \(result.text)")
+                if kind != "late" { XCTAssertTrue(result.findings.contains { $0.what.contains("in the background") }, "\(kind): \(result.text)") }
+                return (result, nil)
+            }
         }
     }
 

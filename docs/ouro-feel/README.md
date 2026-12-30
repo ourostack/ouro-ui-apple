@@ -528,10 +528,10 @@ feel.expect(feel.notificationOpens(in: "bot.ouro.housesitter", payload: ["kind":
 the screen it opens. iOS starts a closed app with none of the test's launch arguments, so it must be there without them.
 An app that opens where you left it also needs `leave:`, which takes it off that screen before each notification.
 
-**Run it on iOS 27.2,** which `feel-phones.yml` has with `runner: xcode-27`; its own runner has iOS 26. An `async` delegate method that isn't on the main actor answers UIKit off the main thread, and iOS 27 then
+**Run it on iOS 27.2 or later,** which `feel-phones.yml` has with `runner: xcode-27`; its own runner has iOS 26. An `async` delegate method that isn't on the main actor answers UIKit off the main thread, and iOS 27 then
 closes the app ([cause and fix](https://9io.ai/blog/ios-27-notification-tap-crash)). iOS 26 keeps it open. So can iOS 27.1:
-on a shut iPhone Duo, the fixture that iOS 27.2 closed on every tap stayed open on each tap from the background and closed on two of
-three from closed ([#803](https://github.com/ourostack/ouro-ui-apple/issues/803)). A pass on either says so in a note. Write
+on a shut iPhone Duo, the fixture that iOS 27.2 closed on every tap was still open five seconds after each tap from the background,
+and closed on two of three from closed ([#803](https://github.com/ourostack/ouro-ui-apple/issues/803)). A pass on either says so in a note. Write
 `userNotificationCenter(_:didReceive:withCompletionHandler:)` and call its handler on the main thread. `feel-phones.yml` warns an app that
 handles notifications and never runs this check, and names each `async` method not marked `@MainActor` (`scripts/feel-notifications.py`).
 

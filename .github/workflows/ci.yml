@@ -836,9 +836,6 @@ jobs:
       name: Gallery
       project: Examples/OuroHXGallery/OuroHXGallery.xcodeproj
       scheme: OuroHXGallery
-      # Its tests alone took 44 minutes on a slow Mac and ran out of the hour with one to go (run 52515095962), and 48 and 51 minutes for
-      # the whole job on two that passed.
-      timeout-minutes: 90
       only-testing: OuroHXGalleryUITests/FoldPostureTests OuroHXGalleryUITests/FeelMenuTests
       prepare: |
         scripts/install-xcodegen.sh

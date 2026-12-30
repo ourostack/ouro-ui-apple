@@ -307,7 +307,7 @@ private struct Interruption {
     private var watched: [ObjectIdentifier: (layer: CALayer, window: UIWindow, places: [(t: Double, frame: CGRect)])] = [:]
 
     init(key: String, by: String) { (self.key, self.by) = (key, by) }
-    var told: String { "watched \(watched.count) most \(watched.values.map(\.places.count).max() ?? 0) layer \(layer != nil) rested \(rested.count)" }
+    var told: String { "watched \(watched.count) most \(watched.values.map(\.places.count).max() ?? 0) layer \(layer != nil)" }
 
     var film: [FeelFrame] {
         layer.flatMap { watched[ObjectIdentifier($0)] }?.places.map { FeelFrame(t: $0.t, seen: [FeelSeen(key: key, frame: $0.frame)]) } ?? []

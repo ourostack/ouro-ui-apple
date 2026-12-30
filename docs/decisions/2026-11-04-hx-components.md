@@ -46,6 +46,9 @@ Status: accepted (W8 of the HX and AX native program).
 
 11. **Toasts show above sheets.** The root `.ouroToaster()` owns the queue; an open `.ouroSheet` draws the toasts
     instead of the root while it is the newest open sheet, as web portals its Toaster above dialogs.
+    Changed 2026-12-30 (#881): a toast that has been up for a second stays where it landed when a sheet opens, because
+    it jumped onto the sheet's title and question. One that just landed, or that has an action, a problem or no time
+    limit, still comes along, and so does every toast sent afterwards.
 12. **A toast's countdown waits while someone is on it**: VoiceOver or Switch Control focus on any part, or a pointer
     over it, as web pauses on focus and hover; it starts over when they leave. A replacement under the same id is a
     new showing, announced and timed afresh. The model, not the view, remembers which showings were announced and

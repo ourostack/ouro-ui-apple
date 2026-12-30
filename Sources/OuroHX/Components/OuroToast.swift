@@ -168,6 +168,15 @@ public enum OuroToastMetrics {
     /// How many show at once: three, as on web, or one at the accessibility text sizes, where a toast can be a third
     /// of the screen tall and a stack would hide the page.
     public static func maximumVisible(accessibilitySize: Bool) -> Int { accessibilitySize ? 1 : 3 }
+
+    /// How long a toast is on screen before a sheet opening over it leaves it where it is.
+    static let readSeconds: Double = 1
+    /// Whether a toast that has been read stays where it landed when a sheet opens. One with an action, a problem or
+    /// no time limit comes along instead, because the person may still need it.
+    static func staysBehind(_ toast: OuroToast) -> Bool {
+        toast.action == nil && toast.tone != .destructive && toast.tone != .warning && toast.seconds != nil
+    }
+
     /// How long `toast` counts down before it goes, or nil when it waits: while `held` (VoiceOver or Switch Control
     /// is on it, or a pointer is over it, as web pauses on focus and hover) and when it has no time limit.
     public static func countdown(for toast: OuroToast, held: Bool) -> Double? {
@@ -355,10 +364,39 @@ final class OuroToastModel {
     /// opening or closing) is drawn afresh there, so these live here rather than in the view.
     @ObservationIgnored private var heard: Set<UUID> = []
     @ObservationIgnored private var deadlines: [UUID: Date] = [:]
+    /// Where a showing is drawn (a sheet, or nil for the root), and since when anywhere.
+    private struct Place {
+        var sheet: UUID?
+        var since: Date
+    }
+    @ObservationIgnored private var landed: [UUID: Place] = [:]
+    /// Showings that stayed behind when a sheet opened over them, and where.
+    private var staying: [UUID: Place] = [:]
 
-    func enter(_ sheet: UUID) { sheets.append(sheet) }
-    func leave(_ sheet: UUID) { sheets.removeAll { $0 == sheet } }
-    /// Whether `host` (a sheet, or nil for the root) draws the toasts.
+    /// A sheet opens. A toast that has been read stays where it landed, so it doesn't jump onto the sheet's title and
+    /// question (#881); one that just landed, or that a person may still need, comes along.
+    func enter(_ sheet: UUID, now: Date = .now) {
+        for toast in queue.visible where staying[toast.showing] == nil && OuroToastMetrics.staysBehind(toast) {
+            guard let place = landed[toast.showing], now.timeIntervalSince(place.since) >= OuroToastMetrics.readSeconds else { continue }
+            staying[toast.showing] = place
+        }
+        sheets.append(sheet)
+    }
+    func leave(_ sheet: UUID) {
+        sheets.removeAll { $0 == sheet }
+        staying = staying.filter { $0.value.sheet != sheet }
+    }
+    func lands(_ showing: UUID, on host: UUID?, now: Date = .now) {
+        landed[showing] = Place(sheet: host, since: landed[showing]?.since ?? now)
+    }
+    /// The toasts `host` draws: every one when it is the newest, less those that stayed behind elsewhere.
+    func toasts(on host: UUID?) -> [OuroToast] {
+        queue.visible.filter { toast in
+            if let place = staying[toast.showing] { return place.sheet == host }
+            return hosts(host)
+        }
+    }
+    /// Whether `host` (a sheet, or nil for the root) draws the toasts that come next.
     func hosts(_ host: UUID?) -> Bool { sheets.last == host }
 
     /// True the first time a showing is drawn anywhere: the moment to announce it and play its haptic.
@@ -382,6 +420,8 @@ final class OuroToastModel {
         for toast in queue.waiting {
             heard.remove(toast.showing)
             deadlines[toast.showing] = nil
+            landed[toast.showing] = nil
+            staying[toast.showing] = nil
         }
     }
 
@@ -390,6 +430,8 @@ final class OuroToastModel {
         let live = Set((queue.visible + queue.waiting).map(\.showing))
         heard.formIntersection(live)
         deadlines = deadlines.filter { live.contains($0.key) }
+        landed = landed.filter { live.contains($0.key) }
+        staying = staying.filter { live.contains($0.key) }
     }
 }
 
@@ -404,7 +446,8 @@ struct OuroToasterLabels: Sendable {
     var showAllLabel: String
 }
 
-/// Draws the toasts where this view is when it is the newest host: the root, or an open sheet.
+/// Draws the toasts where this view is when it is the newest host (the root, or an open sheet), and any that stayed here
+/// when a sheet opened over them.
 struct OuroToastHost: ViewModifier {
     var isRoot = false
     @Environment(\.ouroToastModel) private var model
@@ -423,8 +466,9 @@ struct OuroToastHost: ViewModifier {
         if let model {
             content
                 .overlay(alignment: .top) {
-                    if model.hosts(isRoot ? nil : id) {
-                        let visible = model.queue.visible
+                    let host = isRoot ? nil : id
+                    let visible = model.toasts(on: host)
+                    if model.hosts(host) || !visible.isEmpty {
                         let expanded = expandedByHand || voiceOver || switchControl
                         ZStack(alignment: .top) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { index, toast in
@@ -451,6 +495,7 @@ struct OuroToastHost: ViewModifier {
                                     .offset(y: place.offset)
                                     .zIndex(Double(index))
                                     .transaction { if reduceMotion { $0.animation = nil } }
+                                    .onChange(of: toast.showing, initial: true) { _, showing in model.lands(showing, on: host) }
                                     // A tucked toast, behind the one in front, just fades as the stack empties: three
                                     // glass toasts rising out together dropped a frame (W8 round 6).
                                     .transition(place.showsWords ? OuroToastMetrics.appearance(reduceMotion: reduceMotion).transition : .opacity)

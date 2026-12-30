@@ -322,9 +322,13 @@ import Testing
 
     struct Row: Identifiable {
         static let note = 3000
+        /// Added to a message's id, it is where its words are drawn.
+        static let words = 50_000
         /// A card's height, and whether it is in a message.
         var id: Int, card: CGFloat?, said: Bool
-        init(_ id: Int, card: CGFloat? = nil, said: Bool = false) { (self.id, self.card, self.said) = (id, card, said) }
+        /// It has a name and a time over it.
+        var name: Bool
+        init(_ id: Int, card: CGFloat? = nil, said: Bool = false, name: Bool = false) { (self.id, self.card, self.said, self.name) = (id, card, said, name) }
     }
 
     /// Says where its row is drawn.
@@ -362,7 +366,9 @@ import Testing
                 if let card = row.card {
                     if row.said { OuroMessage { Color.blue.frame(height: card) } } else { Color.blue.frame(height: card) }
                 } else if row.id == Row.note { OuroMessage(role: .system) { Text("Today") } } else {
-                    OuroMessage(role: row.id % 2 == 0 ? .user : .assistant) { Text("\(row.id): " + String(repeating: "a few more words ", count: row.id % 7 * 6 + 1)) }
+                    OuroMessage(role: row.id % 2 == 0 ? .user : .assistant, name: row.name ? "Ouro" : nil, time: row.name ? "9:41" : nil, continued: !row.name) {
+                        Text("\(row.id): " + String(repeating: "a few more words ", count: row.id % 7 * 6 + 1)).background { Mark(id: Row.words + row.id, history: history) }
+                    }
                 }
             }
             .background { Mark(id: row.id, history: history) }
@@ -560,33 +566,20 @@ import Testing
         #expect(most < 1, "row \(next) was drawn \(most) points away")
     }
 
-    /// A tall card in the app's container goes, which the list sees only as a gap that closes.
-    @Test(arguments: [100, 1800] as [CGFloat], [false, true]) func aCardThatGoesFromTheAppsContainerLeavesTheNextInView(into: CGFloat, older: Bool) async throws {
+    /// Older messages from the same person load, so the first one's name and time go: its words stay.
+    @Test(arguments: [44, nil] as [CGFloat?]) func theWordsStayAsTheirNameGoes(loader: CGFloat?) async throws {
         let history = History()
-        history.group = 10_000
-        history.rows.insert(Row(1000, card: 2000), at: 30)
+        history.rows[0] = Row(101, name: true)
+        history.rows.remove(at: 1)
+        if let loader { history.rows.insert(Row(1000, card: loader), at: 0) }
         let (window, scroll) = try await open(history, bar: 0, up: 1500)
-        try await bring(1000, to: -into, history, scroll, window)
-        let next = history.rows[31].id, was = try #require(drawn(next, history, 0, window))
-        history.rows.remove(at: 30)
-        if older { history.rows = (0..<100).map { Row($0) } + history.rows }
-        try await settle(window, 0.6)
-        let now = try #require(drawn(next, history, 0, window))
-        #expect(abs(now - (into == 100 ? 0 : was)) < 1, "row \(next) went from \(was) to \(now)")
-    }
-
-    /// A tall row that fills the view goes, and what came after it takes its place.
-    @Test(arguments: [100, 900] as [CGFloat], [false, true]) func aTallRowThatGoesLeavesTheNextInView(into: CGFloat, older: Bool) async throws {
-        let history = History()
-        history.rows.insert(Row(1000, card: 2000), at: 40)
-        let (window, scroll) = try await open(history, bar: 0, up: 1500)
-        try await bring(1000, to: -into, history, scroll, window)
-        let next = history.rows[41].id
-        history.rows.remove(at: 40)
-        if older { history.rows = (0..<100).map { Row($0) } + history.rows }
-        try await settle(window, 0.6)
-        let top = try #require(drawn(next, history, 0, window))
-        #expect(abs(top) < 1, "row \(next) is \(top) points from the top")
+        try await bring(101, to: loader ?? -8, history, scroll, window)
+        let at = loader == nil ? 0 : 1
+        let most = try await strays(Row.words + 101, history, 0, window) {
+            history.rows[at].name = false
+            history.rows.insert(contentsOf: (0..<50).map { Row($0) }, at: at)
+        }
+        #expect(most < 1, "they were drawn \(most) points away")
     }
 
     /// The list can't see a card in the app's own container, but what someone reads in it stays where it is.
@@ -600,6 +593,7 @@ import Testing
             ("it grows", { history.rows[30].card = 300 }),
             ("it shrinks", { history.rows[30].card = 60 }),
             ("older messages load", { history.rows = (0..<100).map { Row($0) } + history.rows }),
+            ("the message under it goes", { history.rows.remove(at: 131) }),
         ]
         for (what, change) in changes {
             let most = try await strays(1000, history, 0, window, as: change)
@@ -616,7 +610,7 @@ import Testing
         #expect(move(rows(("a", 0), ("c", 100))) == -100)
         #expect(move(rows(("z", 0), ("a", 50), ("c", 150))) == -50)
         #expect(move(rows(("z", 0), ("a", 50), ("b", 150)), -30) == 50)
-        #expect(move(rows(("z", 0), ("a", 50)), 250) == -250)
+        #expect(move(rows(("z", 0), ("a", 50)), 250) == 50)
         #expect(move([]) == 0)
     }
 
@@ -631,104 +625,60 @@ import Testing
         #expect(move(loader, [row("older", 0, 500), row("today", 500, 520, .other), row("m", 520, 620)], 0) == 460)
         // It grows as nothing loads: its top stays.
         #expect(move(loader, [row("load", 0, 90, .other), row("today", 90, 110, .other), row("m", 110, 210)], 0) == 0)
+        // The last older messages load as it goes, under a note.
+        #expect(move(loader, [row("today", 0, 20, .other), row("older", 20, 5020), row("m", 5020, 5120)], 0) == 4960)
 
-        // A card at 100 to 200, between two messages of a day.
-        let day = [row("day", 0, 300, .group), row("a", 0, 100), row("c", 200, 300)]
-        #expect(move(day, [row("day", 0, 500, .group), row("a", 0, 100), row("c", 400, 500)], 120) == 0)
-        #expect(move(day, [row("day", 0, 800, .group), row("older", 0, 500), row("a", 500, 600), row("c", 700, 800)], 120) == 500)
-        // A heading at 0 to 30, first in its day.
-        let headed = [row("day", 0, 130, .group), row("m", 30, 130)]
-        #expect(move(headed, [row("day", 0, 630, .group), row("older", 30, 530), row("m", 530, 630)], 0) == 500)
-        #expect(move(headed, [row("before", 0, 400), row("day", 400, 530, .group), row("m", 430, 530)], 0) == 400)
-
-        // A tall row fills the view and goes, or comes back under a new id.
-        let tall = [row("a", 0, 100), row("tall", 100, 2100), row("n", 2100, 2200)]
-        #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 200) == -100)
-        #expect(move(tall, [row("a", 0, 100), row("n", 100, 200)], 200) == -200)
-        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("n", 600, 700)], 200) == 200)
-        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("sent", 600, 2600), row("n", 2600, 2700)], 200) == 500)
-        #expect(move(Array(tall.dropLast()), [row("a", 0, 100)], 200) == -200)
-        // It comes back taller, with a new message; shorter, so that its end shows; and with older messages.
-        #expect(move(Array(tall.dropLast()), [row("a", 0, 100), row("done", 100, 2140), row("new", 2140, 2200)], 200) == 0)
-        #expect(move(tall, [row("a", 0, 100), row("done", 100, 450), row("n", 450, 550)], 1000) == -850)
-        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2640), row("n", 2640, 2740)], 200) == 500)
-        // It comes back in parts, or shorter with a long message after it, or under a note.
-        for parts in [[500, 600, 900], [300, 1200, 500], [700, 700, 600], [900, 1900]] as [[CGFloat]] {
-            var top: CGFloat = 100
-            let came = parts.enumerated().map { part in
-                defer { top += part.element }
-                return row("part \(part.offset)", top, top + part.element)
-            }
-            #expect(move(tall, [row("a", 0, 100)] + came + [row("n", top, top + 100)], 200) == 0)
-            #expect(move(Array(tall.dropLast()), [row("a", 0, 100)] + came, 1500) == 0)
+        // The list can't see a card at 100 to 2100. Whatever happens under it, it stays.
+        let day = [row("a", 0, 100), row("c", 2100, 2200), row("d", 2200, 2300)]
+        for line in [200, 1900] as [CGFloat] {
+            #expect(move(day, [row("a", 0, 100)], line) == 0)
+            #expect(move(day, [row("a", 0, 100), row("d", 2100, 2200)], line) == 0)
+            #expect(move(day, [row("a", 0, 100), row("new", 2100, 2160), row("c", 2160, 2260), row("d", 2260, 2360)], line) == 0)
+            #expect(move(day, [row("older", 0, 500), row("a", 500, 600), row("d", 2600, 2700)], line) == 500)
+            #expect(move(day, [row("older", 0, 500), row("a", 500, 640), row("c", 2640, 2740), row("d", 2740, 2840)], line) == 540)
         }
-        let searched = [row("note", 0, 100, .other), row("tall", 100, 2100), row("n", 2100, 2200)]
-        #expect(move(searched, [row("note", 0, 100, .other), row("done", 100, 1000), row("n", 1000, 1100)], 200) == 0)
-        #expect(move(searched, [row("note", 0, 100, .other), row("done", 100, 160), row("n", 160, 260)], 200) == -100)
+        // It opens its day, with and without a note over it: older messages come in over both, or between them.
+        for note in [0, 20] as [CGFloat] {
+            let over = note > 0 ? [row("note", 0, note, .other)] : [], opens = over + [row("m", note + 2012, note + 2112)]
+            #expect(move(opens, over + [row("e", note, note + 1000), row("f", note + 1012, note + 5012), row("m", note + 7036, note + 7136)], 0) == 5024)
+        }
+        let button = [row("load", 0, 44, .other), row("m", 2044, 2144)]
+        #expect(move(button, [row("load", 0, 44, .other), row("e", 60, 5044), row("m", 7044, 7144)], 0) == 5000)
+        #expect(move(button, [row("e", 20, 5000), row("m", 7000, 7100)], 0) == 4956)
 
-        // Older messages load over a card, with no message in view.
+        // Older messages load over a card directly in the list, with no message in view.
         let card = [row("load", 0, 40, .other), row("card", 40, 2040, .other), row("m", 2040, 2140)]
         #expect(move(card, [row("load", 0, 40, .other), row("older", 40, 540), row("card", 540, 2540, .other), row("m", 2540, 2640)], 0) == 500)
+        // Out of view under it, they push nothing.
+        #expect(move(card, [row("load", 0, 40, .other), row("card", 40, 2040, .other), row("older", 2040, 2540), row("m", 2540, 2640)], 200) == 0)
         // A note further down is no place for older messages: it stays as one comes in under it.
         let note = [row("a", 0, 100), row("note", 100, 120, .other), row("b", 120, 220)]
         #expect(move(note, [row("a", 0, 100), row("note", 100, 120, .other), row("c", 120, 180), row("b", 180, 280)], 110) == 0)
 
-        // A card at 100 to 2100 in a day goes, with the next message in view and without.
-        let long = [row("day", 0, 3000, .group), row("a", 0, 100), row("c", 2100, 3000)]
-        let short = [row("day", 0, 1000, .group), row("a", 0, 100), row("c", 100, 1000)]
-        #expect(move(long, short, 1900) == -2000)
-        #expect(move(long, short, 200) == -100)
+        // A new chat's first message comes in, then another takes its place: neither is an older one.
+        let intro = [row("intro", 0, 600, .other), row("ideas", 600, 800, .other)]
+        let typing = [row("intro", 0, 600, .other), row("typing", 600, 644), row("ideas", 644, 844, .other)]
+        let hello = [row("intro", 0, 600, .other), row("hello", 600, 900), row("ideas", 900, 1100, .other)]
+        #expect(move(intro, hello, 350) == 0)
+        #expect(move(typing, hello, 350) == 0)
 
-        // The card becomes a message, and back, with a message after it and without.
-        let said = [row("day", 0, 3040, .group), row("a", 0, 100), row("said", 100, 2140), row("c", 2140, 3040)]
-        #expect(move(long, said, 200) == 0)
-        #expect(move(said, long, 200) == 0)
-        let ends = [row("day", 0, 2100, .group), row("a", 0, 100)]
-        #expect(move(ends, [row("day", 0, 2140, .group), row("a", 0, 100), row("said", 100, 2140)], 200) == 0)
-        #expect(move([row("day", 0, 2140, .group), row("a", 0, 100), row("said", 100, 2140)], ends, 200) == 0)
+        // A tall message fills the view and comes back under a new id, or goes, as older ones load and not.
+        let tall = [row("a", 0, 100), row("tall", 100, 2100), row("n", 2100, 2200)]
+        #expect(move(tall, [row("a", 0, 100), row("done", 100, 2140), row("n", 2140, 2240)], 200) == 0)
+        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2640), row("n", 2640, 2740)], 200) == 500)
+        #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 200) == 0)
+        #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 1900) == -2000)
+    }
 
-        // A message goes with an unseen card after it, in view and not.
-        let carded = [row("day", 0, 4200, .group), row("a", 0, 100), row("tall", 100, 2100), row("c", 4100, 4200)]
-        let left = [row("day", 0, 2200, .group), row("a", 0, 100), row("c", 2100, 2200)]
-        #expect(move(carded, left, 2050) == -2000)
-        #expect(move(carded, left, 200) == -100)
-
-        // It goes with the question over it, which leaves the next message at the top and the card where it is.
-        let asked = [row("a", 0, 100), row("question", 100, 300), row("answer", 300, 2300), row("n", 2300, 2400)]
-        #expect(move(asked, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 400) == -300)
-        #expect(move(asked, [row("a", 0, 100), row("question 2", 100, 300), row("answer 2", 300, 2300), row("n", 2300, 2400)], 400) == 0)
-        let both = [row("day", 0, 4400, .group), row("a", 0, 100), row("question", 100, 300), row("answer", 300, 2300), row("c", 4300, 4400)]
-        #expect(move(both, left, 2250) == -2200)
-        #expect(move(both, left, 400) == -300)
-
-        // The message over an unseen card goes, or comes back taller, with a message after the card and without.
-        for ends in [false, true] {
-            func card(_ over: (String, CGFloat)?) -> [Row] {
-                let top = 100 + (over?.1 ?? 0)
-                return [row("day", 0, top + (ends ? 2000 : 2100), .group), row("z", 0, 100)] + (over.map { [row($0.0, 100, top)] } ?? []) + (ends ? [] : [row("n", top + 2000, top + 2100)])
-            }
-            for line in [1000, 2100] as [CGFloat] {
-                #expect(move(card(("a", 200)), card(nil), line) == -200)
-                #expect(move(card(("a", 200)), card(("b", 240)), line) == 40)
-            }
-        }
-
-        // A long draft ends as a short message.
-        let failed = [row("day", 0, 1060, .group), row("a", 0, 100), row("failed", 100, 160), row("c", 160, 1060)]
-        #expect(move(long, failed, 1000) == -900)
-        #expect(move(long, failed, 1900) == -1940)
-        // A message comes in after a card that is still there.
-        #expect(move(ends, [row("day", 0, 2160, .group), row("a", 0, 100), row("new", 2100, 2160)], 200) == 0)
-
-        // The last older messages load as "Load earlier" goes: under a note, and over a day that opens with an unseen card.
-        #expect(move([row("load", 0, 44, .other), row("today", 44, 64, .other), row("m", 64, 164)], [row("today", 0, 20, .other), row("older", 20, 5020), row("m", 5020, 5120)], 0) == 4956)
-        #expect(move([row("load", 0, 44, .other), row("day", 44, 2144, .group), row("m", 2044, 2144)], [row("earlier", 0, 5000, .group), row("e", 20, 5000), row("day", 5000, 7100, .group), row("m", 7000, 7100)], 0) == 4956)
-        // The first message of a new chat comes in under what introduces it.
-        #expect(move([row("intro", 0, 600, .other), row("ideas", 600, 800, .other)], [row("intro", 0, 600, .other), row("hello", 600, 900), row("ideas", 900, 1100, .other)], 350) == 0)
-
-        // An earlier day loads over one that opens with an unseen card.
-        let opens = [row("load", 0, 40, .other), row("day", 40, 2140, .group), row("m", 2040, 2140)]
-        #expect(move(opens, [row("load", 0, 40, .other), row("earlier", 40, 5040, .group), row("e", 60, 5040), row("day", 5040, 7140, .group), row("m", 7040, 7140)], 0) == 5000)
+    /// An older message from the same person takes the name and the space from the message that was first.
+    @Test func theWordsStayAsTheNameOverThemGoes() {
+        typealias Row = OuroReadersPlace.Row
+        let old = [Row(kind: .other, id: "load", top: 0, bottom: 44), Row(id: "m", top: 44, bottom: 144, words: 84)]
+        let new = [Row(kind: .other, id: "load", top: 0, bottom: 44), Row(id: "older", top: 44, bottom: 544, words: 84), Row(id: "m", top: 544, bottom: 608, words: 548)]
+        for line in [0, 60, 100] as [CGFloat] { #expect(OuroReadersPlace.move(from: old, to: new, line: line, room: 300, pixel: 0.5) == 464) }
+        // Its words begin as it streams in: the row stays.
+        let typing = [Row(id: "m", top: 0, bottom: 60)]
+        #expect(OuroReadersPlace.move(from: typing, to: [Row(id: "m", top: 0, bottom: 100, words: 36)], line: 10, room: 300, pixel: 0.5) == 0)
     }
 
     /// On a 3x screen heights are thirds of a point, and their sum can come out a hair past the pixel the list rests on.

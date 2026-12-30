@@ -101,6 +101,8 @@ final class OuroKeptPlaces {
     static let mostGivenBack = 4
     /// The fields on screen, by name.
     private var fields: [String: Set<ObjectIdentifier>] = [:]
+    /// Starts each field's wait for the focus again.
+    private var waits: [ObjectIdentifier: () -> Void] = [:]
     /// The caret or selection of the last field that ended editing, in UTF-16 units.
     var caret: NSRange?
     /// Until then, a field that begins editing is one put back: give it `caret`.
@@ -120,6 +122,7 @@ final class OuroKeptPlaces {
     /// on its way to the last layout goes on to this one.
     func swap(at now: ContinuousClock.Instant = .responsive) {
         swaps += 1
+        defer { if returning != nil { waits.values.forEach { $0() } } }
         OuroResponsiveTime.follow()
         for seat in seats.values where seat.holder != nil && (seat.dropped == nil || seat.isSwapping(now)) { seat.swapped = now }
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }
@@ -154,6 +157,10 @@ final class OuroKeptPlaces {
         if fields[name]?.isEmpty == true { fields[name] = nil }
         settle(at: now)
     }
+
+    /// `wait` runs at each change of layout that may move the focus: a sheet on a book's page keeps its field through one,
+    /// so that field comes on screen before the change and never again (#790).
+    func field(_ holder: ObjectIdentifier, waitsAgain wait: (() -> Void)?) { waits[holder] = wait }
 
     /// When the person put away the keyboard of a field that got the focus back: one that goes on being there without it.
     /// A sheet on its way out can take the keyboard with it as it goes, but only in the first second.
@@ -701,6 +708,7 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     @Environment(\.ouroKeptScope) private var scope
     @Environment(\.ouroScrollKeeper) private var keeper
     @State private var holder = Holder()
+    @State private var wait = 0
 
     private final class Holder { var spot: OuroScrollKeeper.Field? }
 
@@ -734,13 +742,16 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
             .onAppear {
                 tellKeeper()
                 states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true)
+                // Later, as the change is noted while its views are drawn.
+                states?.places.field(ObjectIdentifier(holder), waitsAgain: { Task { @MainActor in wait += 1 } })
             }
             .onDisappear {
                 moved(to: idle)
                 keeper?.fieldGone(ObjectIdentifier(holder))
                 states?.places.field(scope + name, ObjectIdentifier(holder), isShown: false)
+                states?.places.field(ObjectIdentifier(holder), waitsAgain: nil)
             }
-            .task {
+            .task(id: wait) {
                 guard let places = states?.places else { return }
                 // The field that had focus has to go first, and this one takes it only once it is in a window, which a
                 // sheet's isn't until it has risen.

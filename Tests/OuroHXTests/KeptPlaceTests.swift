@@ -693,6 +693,7 @@ import AppKit
         var field: CGRect = .zero
         var header: CGRect = .zero
         var focused = false
+        var newFocused = false
         var wantsFocus = false
     }
 
@@ -752,6 +753,41 @@ import AppKit
 
     private func scroller(in view: NSView?) -> NSScrollView? {
         (view as? NSScrollView) ?? view?.subviews.lazy.compactMap { self.scroller(in: $0) }.first
+    }
+
+    /// As when a Duo is opened: the sheet is on the page, with its field, before the layout changes, and the system's
+    /// sheet has the caret until then (#790).
+    struct Copies: View {
+        let form: Form
+        @FocusState private var old: Bool
+        @FocusState private var new: Bool
+
+        var body: some View {
+            VStack {
+                if !form.wide { TextField("Step", text: .constant("basil")).focused($old).ouroKeepsFocus($old, "step") }
+                if form.nested { TextField("Step", text: .constant("basil")).focused($new).ouroKeepsFocus($new, "step") }
+            }
+            .onChange(of: form.wantsFocus) { _, wants in old = wants }
+            .onChange(of: old) { _, now in form.focused = now }
+            .onChange(of: new) { _, now in form.newFocused = now }
+            .ouroKeepsState(layout: form.wide)
+        }
+    }
+
+    @Test func aFieldThereBeforeTheLayoutChangesGetsTheFocus() async throws {
+        let form = Form()
+        let window = KeyWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 300), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Copies(form: form))
+        try await settle(window)
+        form.wantsFocus = true
+        try await settle(window, for: 0.4)
+        try #require(form.focused, "the field did not take the focus")
+        form.nested = true
+        try await settle(window, for: 0.4)
+        try #require(form.focused && !form.newFocused, "the new field took the focus before the layout changed")
+        form.wide = true
+        try await settle(window)
+        #expect(form.newFocused, "nothing has the focus once the field that had it has gone")
     }
 
     /// Where the page is scrolled to, and the field, once a window 700 points tall is 300: 190 of them show, from 60 to 250.

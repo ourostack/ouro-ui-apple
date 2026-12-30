@@ -107,6 +107,7 @@ fetch() {
       git cat-file -e "$from:$name" 2> /dev/null || fail "$public names /img/app/$name, and the app's pictures on $branch have none. Take it in the UI test first, merge that, then name it on the page."
       git cat-file blob "$from:$name" > "$public/img/app/$name"
     done
+    set +f
     echo "$public: $(echo "$names" | wc -l | tr -d ' ') pictures"
   done
 }

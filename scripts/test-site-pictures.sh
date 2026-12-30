@@ -82,6 +82,8 @@ printf '/img/app/*\n  Cache-Control: no-cache\n' > astro/public/_headers
 OURO_SITE_SHARED=shared sh "$script" fetch app-pictures astro/public > /dev/null || no "a host's rule or a full stop was read as a picture's name"
 echo '<img src="/img/app/nope.webp">' > astro/about.html
 ! OURO_SITE_SHARED=shared sh "$script" fetch app-pictures astro/public 2> /dev/null || no "a missing picture on a second page beside public passed"
+mkdir -p first/public && echo '<img src="/img/app/wheel.webp">' > first/index.html
+! OURO_SITE_SHARED=shared sh "$script" fetch app-pictures first/public astro/public 2> /dev/null || no "the second site's pages beside public weren't read"
 rm astro/about.html
 echo '<img src="/img/app/nope.webp">' > extra.txt
 ! OURO_SITE_SHARED="shared extra.txt" sh "$script" fetch app-pictures astro/public 2> /dev/null || no "a file named in OURO_SITE_SHARED wasn't read"

@@ -21,20 +21,25 @@ private struct IdeasBoardBody: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                if let asked {
-                    IdeasQuestionPage(ideas: ideas, mine: asked)
-                } else if ideas.isRewording {
-                    IdeasWriter(ideas: ideas)
-                    OuroButton("Leave it as it was", variant: .plain) { ideas.backToBoard() }.disabled(ideas.isSending)
-                } else {
-                    IdeasBoardList(ideas: ideas)
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    if let asked {
+                        IdeasQuestionPage(ideas: ideas, mine: asked)
+                    } else if ideas.isRewording {
+                        IdeasWriter(ideas: ideas)
+                        OuroButton("Leave it as it was", variant: .plain) { ideas.backToBoard() }.disabled(ideas.isSending)
+                    } else {
+                        IdeasBoardList(ideas: ideas)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+                // Once, and only as far as it takes to show it, so an answer that's already in view moves nothing.
+                .onAppear { if let id = ideas.opensAt { page.scrollTo(id) } }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
         }
+        .onDisappear { ideas.leftBoard() }
         .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(colors.foreground)
         .background(colors.background)
@@ -67,12 +72,12 @@ private struct IdeasBoardList: View {
             }
         }
         if !sections.waiting.isEmpty {
-            IdeasSection("Yours") { ForEach(sections.waiting) { IdeasMineRow(ideas: ideas, mine: $0, offersPhone: $0.id == toldAbout) } }
+            IdeasSection("Yours") { ForEach(sections.waiting) { IdeasMineRow(ideas: ideas, mine: $0, offersPhone: $0.id == toldAbout).id($0.id) } }
         }
         if !sections.arrived.isEmpty || !sections.new.isEmpty {
             IdeasSection("New in \(ideas.words.app)") {
-                ForEach(sections.arrived) { IdeasMineRow(ideas: ideas, mine: $0) }
-                ForEach(sections.new) { IdeasOtherRow(ideas: ideas, other: $0) }
+                ForEach(sections.arrived) { IdeasMineRow(ideas: ideas, mine: $0).id($0.id) }
+                ForEach(sections.new) { IdeasOtherRow(ideas: ideas, other: $0).id($0.id) }
             }
         }
         section("Being built", sections.building)
@@ -94,7 +99,7 @@ private struct IdeasBoardList: View {
 
     @ViewBuilder private func section(_ title: String, _ others: [IdeasOther]) -> some View {
         if !others.isEmpty {
-            IdeasSection(title) { ForEach(others) { IdeasOtherRow(ideas: ideas, other: $0) } }
+            IdeasSection(title) { ForEach(others) { IdeasOtherRow(ideas: ideas, other: $0).id($0.id) } }
         }
     }
 }

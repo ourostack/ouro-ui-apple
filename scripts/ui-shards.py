@@ -85,6 +85,9 @@ SUITES = {
                           "IdeasSceneTests/testAReportedIdeaGoesAtOnceAndOursHasNoReport": 12.0,
                           "IdeasSceneTests/testTheQuestionIsAnsweredInOnePress": 10.0,
                           "IdeasSceneTests/testChangingYourWordsHandsThemBack": 12.0,
+                          # Not measured on CI yet.
+                          "IdeasSceneTests/testTheBoardOpensWhereTheAnswerIsAndAtTheTopWithNoNews": 15.0,
+                          "IdeasSceneTests/testAFinishedIdeaDoesNotColourInUnderReduceMotion": 30.0,
                           "IdeasSceneTests/testYourIdeaIsFramedOnce": 10.0,
                           "IdeasSceneTests/testTakingEverythingBackAsksOnceMoreAndEmptiesIt": 12.0,
                           "IdeasSceneTests/testEveryPagePassesTheAccessibilityAudit": 124.0},

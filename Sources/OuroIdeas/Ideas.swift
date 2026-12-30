@@ -44,6 +44,8 @@ public final class Ideas {
     public private(set) var page: IdeasPage?
     public private(set) var screen: Screen = .board
     public private(set) var landing: Landing?
+    /// The idea with the news that opened the board, so the board starts where it's on screen.
+    private(set) var opensAt: String?
     public private(set) var failure: Failure? { didSet { if failure == nil { refusal = nil } } }
     /// Why the service said no, when it did.
     private var refusal: String?
@@ -144,7 +146,7 @@ public final class Ideas {
 
     /// The page in the order it reads, with what the paper's words find.
     var sections: IdeasSections {
-        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [])
+        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [], keeping: opensAt)
     }
 
     /// Whether the row shows its "New" dot.
@@ -242,6 +244,7 @@ public final class Ideas {
     /// The row was pressed. A finished idea opens where it is, and this returns false. Otherwise the app opens its
     /// ``IdeasBoard``, which starts on the question when one is waiting.
     public func open() async -> Bool {
+        opensAt = nil
         // Half-changed words are still where they were left.
         if isRewording { return true }
         if let asked {
@@ -253,8 +256,12 @@ public final class Ideas {
             await show(arrived.id)
             return false
         }
+        opensAt = arrived?.id ?? yours.first(where: \.unseen)?.id ?? others.first { $0.wanted && $0.unseen }?.id
         return true
     }
+
+    /// The board closed, so it starts at the top until there's news again.
+    func leftBoard() { opensAt = nil }
 
     /// Takes the person to a finished idea.
     public func show(_ id: String) async {
@@ -600,7 +607,8 @@ struct IdeasSections: Equatable {
     /// What shows while `draft` is being written. A short board never changes under somebody writing; a cut one shows
     /// what their words find, once they find something.
     /// `ids` are the ones the service found for the same words, by its own search.
-    func showing(_ draft: String, found ids: Set<String> = []) -> IdeasSections {
+    /// `opened` is the one the person came for, which stays whatever is on the paper.
+    func showing(_ draft: String, found ids: Set<String> = [], keeping opened: String? = nil) -> IdeasSections {
         guard [new, building, ideas].contains(where: { $0.count > Self.limit }) else { return self }
         var shown = self
         let all = new + building + ideas
@@ -608,7 +616,7 @@ struct IdeasSections: Equatable {
         let found = here.union(ids.intersection(all.map(\.id)))
         shown.isCut = found.isEmpty
         func cut(_ section: [IdeasOther]) -> [IdeasOther] {
-            guard found.isEmpty else { return section.filter { found.contains($0.id) } }
+            guard found.isEmpty else { return section.filter { found.contains($0.id) || $0.id == opened } }
             // One they wanted is never held back.
             var room = Self.limit
             return section.filter { idea in

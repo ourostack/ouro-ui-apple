@@ -18,6 +18,8 @@ struct IdeasScene {
         case meets
         /// Theirs is turned down, kept off the board, or somebody else's that they wanted is turned down.
         case no, kept, wantedNo = "wanted-no"
+        /// Has sent a lot, and the answer is to the oldest.
+        case answeredLast = "answered-last"
         /// Wanted one whose writer took it back.
         case takenBack = "taken-back"
         /// The box is shut.
@@ -58,6 +60,10 @@ struct IdeasScene {
         case .kept:
             page.yours = [IdeasMine(id: "mine", words: "share my shopping with my neighbour at number 12", state: .no,
                                     answer: "This one isn't going on the board, because it says where somebody lives. Send it without that and we'll look again.", unseen: true, canChange: true)]
+        case .answeredLast:
+            let waiting = ["a list of what's in the freezer", "bigger letters when i'm cooking", "tell me when the oven's hot", "a photo of every step", "what goes with leftover rice", "sort my list by aisle"]
+            page.yours = waiting.enumerated().map { IdeasMine(id: "waiting-\($0)", words: $1) }
+                + [IdeasMine(id: "mine", words: "let me star recipes out of 5", state: .no, answer: "No. The heart already keeps the ones you like.", unseen: true)]
         case .wanted:
             page.others.insert(IdeasOther(id: "timer", words: "can the steps have a timer", place: .in, drawing: Self.drawing, wanted: true,
                                           spot: "recipe.timer", unseen: true), at: 0)

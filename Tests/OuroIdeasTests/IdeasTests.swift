@@ -118,6 +118,37 @@ import Testing
         #expect(ideas.yours.first?.state == .yes)
     }
 
+    /// Ari: "never bury anything". The answer that lit the row is what the board starts at.
+    @Test func theBoardStartsAtTheNews() async {
+        let waiting = (1...4).map { IdeasMine(id: "w\($0)", words: "one more \($0)") }
+        let answered = IdeasMine(id: "no", words: "stars", state: .no, answer: "No.", unseen: true)
+        let crowd = (0..<20).map { IdeasOther(id: "o\($0)", words: "leftover rice \($0)") }
+        let league = IdeasOther(id: "league", words: "a chart", place: .no, answer: "No.", wanted: true, unseen: true)
+
+        let ideas = await board(Service(IdeasPage(yours: waiting + [answered], others: crowd + [league])))
+        #expect(ideas.opensAt == nil)
+        #expect(await ideas.open())
+        #expect(ideas.opensAt == "no")
+        await ideas.sawBoard()
+        #expect(ideas.opensAt == "no", "reading it moves the page")
+        ideas.leftBoard()
+        #expect(await ideas.open())
+        #expect(ideas.opensAt == nil, "with no news it starts at the top")
+
+        // Half-written words that don't find it don't hide it either.
+        let wanted = await board(Service(IdeasPage(others: crowd + [league])))
+        wanted.draft = "leftover rice"
+        #expect(await wanted.open())
+        #expect(wanted.opensAt == "league")
+        await wanted.sawBoard()
+        #expect(wanted.sections.ideas.contains { $0.id == "league" })
+
+        // Somebody else's news is nobody's reason to move the page.
+        let looking = await board(Service(IdeasPage(others: crowd + [IdeasOther(id: "x", words: "x", unseen: true)])))
+        #expect(await looking.open())
+        #expect(looking.opensAt == nil)
+    }
+
     @Test func aFinishedIdeaOpensWhereItIsAndIsFramedOnce() async {
         var shown: [String] = []
         let service = Service(IdeasPage(yours: [Self.brick]))

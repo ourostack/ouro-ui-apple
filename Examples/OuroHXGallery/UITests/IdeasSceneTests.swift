@@ -9,10 +9,11 @@ import XCTest
 final class IdeasSceneTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = true }
 
-    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light") -> XCUIApplication {
+    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light", reduceMotion: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-theme", "pearl", "-scheme", scheme, "-ideas", side, "-crowd", crowd, "-signal", signal]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        if reduceMotion { app.launchArguments += ["-reduceMotion", "1"] }
         app.launch()
         XCTAssertTrue(row(app).waitForExistence(timeout: 20), "\(side): no \"Got an idea?\"")
         return app
@@ -214,6 +215,59 @@ final class IdeasSceneTests: XCTestCase {
         keep(app, "rewording")
         app.buttons["Leave it as it was"].tap()
         XCTAssertTrue(app.staticTexts["Yours"].waitForExistence(timeout: 10))
+    }
+
+    /// Six ideas are still waiting above the one with the answer, more than a phone shows at once.
+    func testTheBoardOpensWhereTheAnswerIsAndAtTheTopWithNoNews() {
+        let app = launch("answered-last")
+        XCTAssertTrue(reading(app, "There's an answer").waitForExistence(timeout: 10))
+        row(app).tap()
+        let answer = app.staticTexts["No. The heart already keeps the ones you like."]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(answer.frame) && answer.isHittable, "the answer is off the screen, at \(answer.frame)")
+        keep(app, "answered-last")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(row(app).waitForExistence(timeout: 10))
+        XCTAssertEqual(row(app).label, "Got an idea?", "the row still has news")
+        row(app).tap()
+        let first = app.staticTexts["Yours"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertTrue(first.isHittable, "with no news the board didn't open at the top")
+    }
+
+    /// A finished idea colours in from its drawing, and with Reduce Motion it's there in full from the first moment.
+    func testAFinishedIdeaDoesNotColourInUnderReduceMotion() {
+        /// Whether the timer lost its red at any moment in the three seconds after the row was pressed.
+        func colouredIn(reduceMotion: Bool) -> Bool {
+            let app = launch("arrived", reduceMotion: reduceMotion)
+            defer { app.terminate() }
+            let timer = reading(app, "Kitchen timer").frame
+            // The middle of its red ring, which is blank paper in the drawing.
+            let ring = CGPoint(x: timer.midX - min(timer.width, timer.height) * 0.385, y: timer.midY)
+            XCTAssertTrue(Self.isRed(XCUIScreen.main.screenshot().image, at: ring), "the timer isn't red to begin with")
+            row(app).tap()
+            var lost = false
+            let end = Date(timeIntervalSinceNow: 3)
+            repeat { if !Self.isRed(XCUIScreen.main.screenshot().image, at: ring) { lost = true } } while Date() < end
+            XCTAssertTrue(reading(app, "Your idea").waitForExistence(timeout: 10), "the frame isn't under the timer")
+            XCTAssertTrue(Self.isRed(XCUIScreen.main.screenshot().image, at: ring), "the timer never got its colour back")
+            return lost
+        }
+        XCTAssertFalse(colouredIn(reduceMotion: true), "it coloured in with Reduce Motion on")
+        // Without it the drawing shows for two seconds. A slow simulator can miss that, so it gets three tries.
+        XCTAssertTrue((0..<3).contains { _ in colouredIn(reduceMotion: false) }, "the drawing never shows, so this test can't see it")
+    }
+
+    private static func isRed(_ image: UIImage, at point: CGPoint) -> Bool {
+        let pixel = CGRect(x: point.x * image.scale, y: point.y * image.scale, width: 1, height: 1)
+        var rgba = [UInt8](repeating: 0, count: 4)
+        guard let cut = image.cgImage?.cropping(to: pixel),
+              let context = CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(cut, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Int(rgba[0]) - Int(rgba[1]) > 100
     }
 
     func testYourIdeaIsFramedOnce() {

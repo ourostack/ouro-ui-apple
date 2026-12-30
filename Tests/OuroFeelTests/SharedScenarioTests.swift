@@ -173,6 +173,16 @@ import Testing
         #expect(waited.missingMarks == ["authReturn", "app.synced"])
         #expect(waited.unmeasured["launchToAuthReturnMs"] != nil)
         #expect(FeelReportEntry(.launchCold, engineVersion: "7", os: "iOS 27", runs: [waited]).text.contains("never marked: app.synced, authReturn"))
+        // The first row 0.3 s before the time ran out: something else may have been about to be marked.
+        var watch = FeelLaunch.Watch(launchedAt: 99.9)
+        #expect(!watch.sees(nil, at: 100))
+        #expect(!watch.sees(marks, at: 101))
+        #expect(!watch.run(at: 101.3).settled)
+        let later = FeelLaunch.Marks(startedAt: 100, marks: marks.marks.merging(["app.synced": 1400]) { $1 })
+        #expect(!watch.sees(later, at: 101.5))
+        #expect(!watch.sees(later, at: 102.2), "a new mark starts the quiet second again")
+        #expect(watch.sees(later, at: 102.5))
+        #expect(watch.run(at: 102.5).settled && watch.run(at: 102.5).marks["app.synced"] == 1400)
         let started = FeelLaunch.processStart()
         #expect(started != nil && started! <= Date().timeIntervalSince1970)
     }

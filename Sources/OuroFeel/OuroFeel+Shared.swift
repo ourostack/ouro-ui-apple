@@ -7,9 +7,10 @@ extension OuroFeel {
     /// ``FeelScenario/launchCold``. The app is ended first if it was running, before the clock starts. On a simulator: a
     /// device's app can't reach the test's folder.
     ///
-    /// Waits up to `timeout` seconds for ``FeelMark/firstRow`` and every mark in `marks`, then until a second passes with
-    /// no new mark. Name the marks your launch makes later than that, such as ``FeelMark/authReturn``: one that never
-    /// comes leaves the run unsettled, and the report names it.
+    /// Waits up to `timeout` seconds for ``FeelMark/firstRow`` and every mark in `waitingFor`, then until a second passes
+    /// with no new mark, and reads none after that. Name the marks your launch makes later, such as
+    /// ``FeelMark/authReturn``. When the time runs out first, the run isn't settled, and ``FeelReportEntry/text`` names
+    /// each mark that never came.
     ///
     /// The app's process is new each time; the system may still hold its files from the launch before.
     public static func launchRun(_ app: XCUIApplication, waitingFor awaited: [FeelMark] = [], timeout: TimeInterval = 30) -> FeelRun {
@@ -20,17 +21,13 @@ extension OuroFeel {
         let launchedAt = Date().timeIntervalSince1970
         app.launch()
         let deadline = Date().addingTimeInterval(timeout)
-        var marks = FeelLaunch.Marks(startedAt: launchedAt, marks: [:])
-        var changedAt = Date()
-        repeat {
-            if let read = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(FeelLaunch.Marks.self, from: $0) }), read != marks {
-                marks = read
-                changedAt = Date()
-            }
-            if marks.missing(awaited).isEmpty, Date().timeIntervalSince(changedAt) >= 1 { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        } while Date() < deadline
-        return marks.run(launchedAt: launchedAt, awaited: awaited)
+        var watch = FeelLaunch.Watch(launchedAt: launchedAt, awaited: awaited)
+        while true {
+            let read = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(FeelLaunch.Marks.self, from: $0) }
+            let now = Date()
+            if watch.sees(read, at: now.timeIntervalSince1970) || now >= deadline { return watch.run(at: now.timeIntervalSince1970) }
+            RunLoop.current.run(until: now.addingTimeInterval(0.05))
+        }
     }
 
     /// Judges a shared scenario's runs and records them as ``record(_:name:film:)`` does a check: printed, attached, and

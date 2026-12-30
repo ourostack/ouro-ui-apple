@@ -77,6 +77,40 @@ public enum FeelLaunch {
         }
     }
 
+    /// A test's watch over a launch: until every mark it waits for has come and a second has passed with no new one.
+    public struct Watch: Sendable {
+        public private(set) var marks: Marks
+        private let launchedAt: Double
+        private let awaited: [FeelMark]
+        private var changedAt: Double
+
+        public init(launchedAt: Double, awaited: [FeelMark] = []) {
+            self.launchedAt = launchedAt
+            self.awaited = awaited
+            marks = Marks(startedAt: launchedAt, marks: [:])
+            changedAt = launchedAt
+        }
+
+        /// What the app has marked by `now`, nil when it has written nothing. Returns whether the watch is over.
+        public mutating func sees(_ read: Marks?, at now: Double) -> Bool {
+            if let read, read != marks {
+                marks = read
+                changedAt = now
+            }
+            return isOver(at: now)
+        }
+
+        private func isOver(at now: Double) -> Bool { marks.missing(awaited).isEmpty && now - changedAt >= 1 }
+
+        /// The launch as a run, with the watch ended at `now`. Ended before it was over, the run isn't settled: another
+        /// mark may have been about to come.
+        public func run(at now: Double) -> FeelRun {
+            var run = marks.run(launchedAt: launchedAt, awaited: awaited)
+            if !isOver(at: now) { run.settled = false }
+            return run
+        }
+    }
+
     /// The file the marks are written to, in the recorder's folder.
     public static let file = "launch-marks.json"
 

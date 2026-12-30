@@ -1649,7 +1649,7 @@ let entry = OuroFeel(app).report(.launchCold, runs: runs, limits: ["launchToFirs
 XCTAssertTrue(entry.pass, entry.text)
 ```
 
-Times start at the kernel's record of the process's start. `launchToRowMs` starts when the test asked for the app. A time is judged on the median of at least 3 runs, and a count or a distance on every run. With no `limits` a launch only reports: the spec sets none. A run waits for `firstRow` and then until a second passes with no new mark; name any you make later than that (`launchRun(app, waitingFor: [.authReturn])`), and the report says which never came. Each mark is also a signpost in Instruments, in your app's subsystem and the category `feel`.
+Times start at the kernel's record of the process's start. `launchToRowMs` starts when the test asked for the app. A time is judged on the median of at least 3 runs, and a count or a distance on every run. With no `limits` a launch only reports: the spec sets none. A run waits for `firstRow` and then until a second passes with no new mark. It reads none after that, so name any you make later (`launchRun(app, waitingFor: [.authReturn])`). When a mark never comes, or time runs out before that quiet second, the entry in the file says `settled: false`, and `entry.text` names the marks that never came. Each mark is also a signpost in Instruments, in your app's subsystem and the category `feel`.
 
 **Older messages above a reader.** Film the list and every row, those that arrive too, then judge the row being read:
 

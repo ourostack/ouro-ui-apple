@@ -8,7 +8,7 @@ package enum OuroPhoneTaps {
 
     /// Waits until two looks in a row find something at the same place and it can be tapped. `place` is nil while it isn't
     /// there. `canTap` is asked only once it is still: XCUITest fails a test that asks about something on its way in (#194).
-    package static func holdsStill(within timeout: TimeInterval, place: () -> CGRect?, canTap: () -> Bool = { true },
+    package static func holdsStill(within timeout: TimeInterval, place: () -> CGRect?, canTap: () -> Bool,
                                    clock: () -> Date = Date.init, pause: (TimeInterval) -> Void) -> Bool {
         let end = clock().addingTimeInterval(timeout)
         var last: CGRect?
@@ -19,6 +19,12 @@ package enum OuroPhoneTaps {
             if clock() >= end { return false }
             pause(look)
         }
+    }
+
+    /// The same, for something that can be tapped whenever it is still. Kept beside the one above, which came after v1.26.0.
+    package static func holdsStill(within timeout: TimeInterval, place: () -> CGRect?, clock: () -> Date = Date.init,
+                                   pause: (TimeInterval) -> Void) -> Bool {
+        holdsStill(within: timeout, place: place, canTap: { true }, clock: clock, pause: pause)
     }
 
     package enum Outcome: Equatable { case worked, neverStill, neverWorked }

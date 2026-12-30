@@ -170,7 +170,10 @@ A jank report no check caught is the usual start, and adding a check should take
 5. **Prove it on the fixture:** a page in `Examples/OuroFeelFixture` with the bug behind `-bug 1`, and a test in
    `FeelCatchesTests` that sees it fail with the bug and pass without it. CI's last Feel shard runs any test the shard
    plan doesn't name, so a new test needs no plan edit.
-6. **Write it down:** run `OURO_FEEL_WRITE_CATALOG=1 swift test --filter CatalogTests` to update `checks.json`, add its
+6. **Get it to every app.** A check that needs only a look at the screen joins `look()`, and apps have it when they upgrade.
+   One that needs a step of the app's own sets `everyApp`: where the call goes, and the line. Ouro UI's daily sweep then opens an
+   issue in each app that lacks it. The check is done when the apps run it, not when it merges.
+7. **Write it down:** run `OURO_FEEL_WRITE_CATALOG=1 swift test --filter CatalogTests` to update `checks.json`, add its
    row
    to the principle's table above and its section below, and say where it came from.
 
@@ -454,14 +457,19 @@ app.launch()
 feel.expect(feel.nothingOpensUnasked())
 ```
 
-It can't see a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
+`feel.look()` watches too, on iPhone and iPad: it fails when a sheet, cover, alert, dialog, popover or iOS question opens over the
+screen between its first check and its last, a few seconds with nothing tapped. So a walk that looks at every screen catches a
+pop-up on a timer with no line of its own. It can't tell a pop-up at launch from one the test asked for, nor does it look for cards, so the line above stays.
+
+Neither sees a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
 draws in a window of its own. A button that is there because the person asked, such as Close over the book they left open, goes
 in `ignoring:`.
 
 From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "popups just answer a question nobody had asked
 yet." The rule for every platform is core's
 [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
-`unasked` page opens each kind by itself (`testNothingOpensUnasked`).
+`unasked` page opens each kind by itself (`testNothingOpensUnasked`), or while
+it is looked at (`testOneLookCatchesWhatOpensMeanwhile`).
 
 ### A page stays until you close it
 

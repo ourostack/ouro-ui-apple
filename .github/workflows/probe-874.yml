@@ -18,7 +18,7 @@ jobs:
         run: |
           sed -i '' 's/if state.held, state.width == width/if false, state.width == width/' Sources/OuroHX/Components/OuroMessage.swift
           swift build --build-tests > build.log 2>&1 || { grep -A6 'error:' build.log | head -40; exit 1; }
-          perl -e 'alarm 900; exec @ARGV' swift test --skip-build --filter "nothingMoves|aTallCard|aJumpTo|messagesInTheApps|theRowUnder|olderMessagesThatLoadUnder|aTallRowThatGoes|aCardInTheApps|olderMessagesThatLoadUnderANote|aCardStays|anAnswerThat|aMessageLow|aCardThatGoes" > t.log 2>&1; echo "exit $?"
+          perl -e 'alarm 900; exec @ARGV' swift test --skip-build --filter "nothingMoves|aTallCard|aJumpTo|messagesInTheApps|theRowUnder|olderMessagesThatLoadUnder|aCardInTheApps|olderMessagesThatLoadUnderANote|aCardStays|anAnswerThat|aMessageLow|theWordsStayAsTheirName" > t.log 2>&1; echo "exit $?"
           grep -E '✘|↳|✔|passed after|failed after|error:' t.log | cut -c1-900 | head -80
   phone:
     runs-on: macos-26

@@ -28,10 +28,10 @@ import os
 
     /// The system tells SwiftUI the sheet is closed. An app's own `dismiss()` says so too, but that is what
     /// makes the sheet leave, so it isn't leaving yet. Unless a person is pulling it away at that moment: then their finger
-    /// still holds it, where their own pull closes it only once they let go.
+    /// still holds it, or it is springing back, where their own pull closes it only once they let go.
     func systemCloses() {
         #if os(iOS)
-        systemClose = (true, leaving && system?.isHeld != true)
+        systemClose = (true, leaving && system?.isHeldOrSpringingBack != true)
         #else
         systemClose = (true, leaving)
         #endif
@@ -409,8 +409,11 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         /// Whether a finger is, or on this turn of the run loop was, dragging anything in `view`.
         private static func isPulled(_ view: UIView?) -> Bool { isPanned(view, in: [.began, .changed, .ended]) }
 
-        /// Whether a finger is dragging anything in the sheet and hasn't let go.
-        fileprivate var isHeld: Bool { Self.isPanned(sheet.presentationController?.containerView, in: [.began, .changed]) }
+        /// Whether a finger is dragging anything in the sheet and hasn't let go, or let go too early to close it.
+        fileprivate var isHeldOrSpringingBack: Bool {
+            sheet.transitionCoordinator?.isCancelled == true
+                || Self.isPanned(sheet.presentationController?.containerView, in: [.began, .changed])
+        }
 
         private static func isPanned(_ view: UIView?, in states: Set<UIGestureRecognizer.State>) -> Bool {
             guard let view else { return false }

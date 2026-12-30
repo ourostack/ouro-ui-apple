@@ -137,6 +137,9 @@ private struct SheetReplay: View {
                 ForEach(cookbooks, id: \.self) { Row(name: $0) { open = false } }
             }
             .modifier(DismissesOnceScrolled())
+            #if os(iOS)
+            .background { if let when = DismissesOncePulled.When.asked { DismissesOncePulled(when: when) } }
+            #endif
         }
         .onAppear {
             OuroAnnounce.heard = { heard.announce.append($0) }
@@ -149,7 +152,8 @@ private struct SheetReplay: View {
     private struct DismissesOnceScrolled: ViewModifier {
         @Environment(\.dismiss) private var dismiss
         @State private var scrolled = false
-        private let far = UserDefaults.standard.object(forKey: "sheetReplayDismiss") == nil ? nil : UserDefaults.standard.double(forKey: "sheetReplayDismiss")
+        /// Nil for an app that never does, or does it for a pull.
+        private let far = UserDefaults.standard.string(forKey: "sheetReplayDismiss").flatMap(Double.init)
 
         func body(content: Content) -> some View {
             content
@@ -162,6 +166,63 @@ private struct SheetReplay: View {
                 }
         }
     }
+
+    #if os(iOS)
+    /// `-sheetReplayDismiss pull`: the app calls `dismiss()` while a finger pulls the sheet away. `-sheetReplayDismiss let-go`:
+    /// while it springs back from a pull let go early. It reads where the sheet is drawn, since UIKit moves it, not SwiftUI.
+    private struct DismissesOncePulled: UIViewRepresentable {
+        enum When: String {
+            case pull, letGo = "let-go"
+            static var asked: When? { UserDefaults.standard.string(forKey: "sheetReplayDismiss").flatMap(When.init) }
+        }
+
+        let when: When
+        @Environment(\.dismiss) private var dismiss
+
+        func makeUIView(context: Context) -> Probe { Probe(when: when) { dismiss() } }
+        func updateUIView(_ probe: Probe, context: Context) {}
+
+        final class Probe: UIView {
+            private let when: When
+            private let dismiss: () -> Void
+            private var link: CADisplayLink?
+            /// How high the sheet rose, and how far down it has been pulled since.
+            private var rest = CGFloat.infinity
+            private var lowest = -CGFloat.infinity
+            private var still = 0
+
+            init(when: When, dismiss: @escaping () -> Void) {
+                self.when = when
+                self.dismiss = dismiss
+                super.init(frame: .zero)
+            }
+
+            required init?(coder: NSCoder) { nil }
+
+            override func didMoveToWindow() {
+                super.didMoveToWindow()
+                link?.invalidate()
+                link = window == nil ? nil : CADisplayLink(target: self, selector: #selector(look))
+                link?.add(to: .main, forMode: .common)
+            }
+
+            @objc private func look() {
+                guard let drawn = layer.presentation(), let screen = window?.layer.presentation() else { return }
+                let top = drawn.convert(CGPoint.zero, to: screen).y
+                // Not before it has risen and stood still for half a second.
+                guard still >= 30 else {
+                    still = abs(top - rest) < 0.5 ? still + 1 : 0
+                    rest = top
+                    return
+                }
+                lowest = max(lowest, top)
+                guard lowest > rest + 25, when == .pull || (top < lowest - 5 && top > rest + 1) else { return }
+                link?.invalidate()
+                dismiss()
+            }
+        }
+    }
+    #endif
 
     private struct Row: View {
         let name: String

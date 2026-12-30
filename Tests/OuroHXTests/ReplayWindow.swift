@@ -19,6 +19,13 @@ import SwiftUI
     /// The window a key goes to: the replay's own, or the sheet open on it.
     private static var frontmost: NSWindow { shared.attachedSheet ?? shared }
     private static weak var keyed: NSWindow?
+    /// The app's own handler for keys, which gets each key press before the window does, as an `NSEvent` local monitor would:
+    /// a monitor hears only what goes through `NSApplication.sendEvent(_:)`. Returns whether it took the key.
+    var appTakesKey: ((NSEvent) -> Bool)? {
+        get { Self.appTakesKey }
+        set { Self.appTakesKey = newValue }
+    }
+    private static var appTakesKey: ((NSEvent) -> Bool)?
     var front: NSWindow { Self.frontmost }
     /// Each menu that opened or closed and each key the window got since the page came, in order. A key an open menu takes never
     /// reaches the window.
@@ -66,6 +73,7 @@ import SwiftUI
                 }
                 if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
                     // A key goes to the app's key window, which on macOS 26 is none: only the system names it.
+                    if event.type == .keyDown, appTakesKey?(event) == true { continue }
                     if event.type == .keyDown || event.type == .keyUp {
                         if event.type == .keyDown { note("the window got key \(event.keyCode)") }
                         frontmost.sendEvent(event)
@@ -98,6 +106,7 @@ import SwiftUI
 
     /// Takes the page away and waits until it has gone, so SwiftUI lets go of its focus before the next one comes.
     func close() async {
+        appTakesKey = nil
         menu?.cancelTracking()
         window.makeFirstResponder(nil)
         Self.host.rootView = AnyView(EmptyView())

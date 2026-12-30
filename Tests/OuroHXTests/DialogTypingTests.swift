@@ -127,14 +127,16 @@ extension ReplayKitTests {
     /// The one `dismiss()` an app hears, as `onClose`'s documentation says: from its own handler for Escape.
     @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [true, false]) func anAppsOwnEscapeHandlerIsHeardOnlyIfItDismisses(_ dismisses: Bool) async throws {
         try await openSheet { app, stage in
-            let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                guard event.keyCode == 53 else { return event }
-                MainActor.assumeIsolated { if dismisses { app.dismiss() } else { app.sheet = false } }
-                return nil
+            var ran = 0
+            stage.appTakesKey = { event in
+                guard event.keyCode == 53 else { return false }
+                ran += 1
+                if dismisses { app.dismiss() } else { app.sheet = false }
+                return true
             }
-            defer { monitor.map(NSEvent.removeMonitor) }
             try stage.key("Escape")
             try await wait("the sheet to go") { !app.sheet && app.gone > 0 }
+            #expect(ran == 1, "the app's own handler never got the key")
             #expect(app.heard == (dismisses ? [.escape] : []))
             #expect(app.gone == 1)
         }

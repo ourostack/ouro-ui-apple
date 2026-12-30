@@ -42,24 +42,26 @@ extension ComponentClaimTests {
         XCTAssertEqual(try heard(app).fires.map(\.reason), ["close-button", "outside-press"])
     }
 
-    /// The app's own `dismiss()` is the app's, whatever a finger is doing to the cookbooks at that moment.
+    /// The app's own `dismiss()` is the app's, whatever a finger is doing to the cookbooks or the sheet at that moment.
     func testAnAppsOwnDismissIsNotADrag() throws {
         try skipOnAnIPad()
-        // How far they scroll before the app calls it, and the drag up that takes them there.
-        let ways: [(name: String, far: Int, drag: (up: CGFloat, velocity: XCUIGestureVelocity, hold: TimeInterval)?)] = [
-            ("nobody touching it", 0, nil),
-            ("a finger that stays down", 40, (150, 100, 2)),
-            ("a finger that lifts as the sheet leaves", 40, (75, 100, 0)),
-            ("a flicked list still coasting", 160, (130, 1500, 0)),
+        // How far they scroll before the app calls it, or what the sheet does, and the drag that takes them there.
+        let ways: [(name: String, when: String, drag: (down: CGFloat, velocity: XCUIGestureVelocity, hold: TimeInterval)?)] = [
+            ("nobody touching it", "0", nil),
+            ("a finger that stays down", "40", (-150, 100, 2)),
+            ("a finger that lifts as the sheet leaves", "40", (-75, 100, 0)),
+            ("a flicked list still coasting", "160", (-130, 1500, 0)),
+            ("a finger pulling the sheet away", "pull", (120, 100, 2)),
+            ("the sheet springing back", "let-go", (60, 100, 0.5)),
         ]
         for way in ways {
-            let app = launch("sheet", open: false, extra: ["-sheetReplay", "1", "-sheetReplayDismiss", "\(way.far)"])
+            let app = launch("sheet", open: false, extra: ["-sheetReplay", "1", "-sheetReplayDismiss", way.when])
             let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
             if let drag = way.drag {
                 XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened, with \(way.name)")
                 sleep(1)
-                let from = try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-                from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -drag.up)), withVelocity: drag.velocity, thenHoldForDuration: drag.hold)
+                let from = try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: drag.down < 0 ? 0.9 : 0.1))
+                from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: drag.down)), withVelocity: drag.velocity, thenHoldForDuration: drag.hold)
             }
             let gone = expectation(for: NSPredicate { [self] _, _ in (try? heard(app).gone) == 1 }, evaluatedWith: nil)
             wait(for: [gone], timeout: 15)

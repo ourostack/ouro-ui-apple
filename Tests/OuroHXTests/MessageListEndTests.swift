@@ -517,6 +517,18 @@ import Testing
         #expect(most < 1, "it was drawn \(most) points away")
     }
 
+    /// No more to load, so the button goes, with someone at the very top: the first message comes up to the top.
+    @Test func theListStartsAtItsFirstRowAsTheButtonGoes() async throws {
+        let history = History()
+        history.rows.insert(Row(1000, card: 44), at: 0)
+        let (window, scroll) = try await open(history, bar: 50, up: 1500)
+        try await bring(1000, to: 0, history, bar: 50, scroll, window)
+        history.rows.removeFirst()
+        try await settle(window, 0.6)
+        let top = try #require(drawn(100, history, 50, window))
+        #expect(abs(top) < 1, "it is \(top) points from the top")
+    }
+
     /// They load under a system note as well, and the message can be low in the view, just over the message box.
     @Test(arguments: [44, 250] as [CGFloat], [nil, 10_000]) func olderMessagesThatLoadUnderANoteMoveNothing(loader: CGFloat, group: Int?) async throws {
         let history = History()
@@ -666,6 +678,8 @@ import Testing
         let tall = [row("a", 0, 100), row("tall", 100, 2100), row("n", 2100, 2200)]
         #expect(move(tall, [row("a", 0, 100), row("done", 100, 2140), row("n", 2140, 2240)], 200) == 0)
         #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2640), row("n", 2640, 2740)], 200) == 500)
+        #expect(move(tall, [row("a", 0, 100), row("done", 100, 2400), row("n", 2400, 2500)], 1900) == 0)
+        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2900), row("n", 2900, 3000)], 1900) == 500)
         #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 200) == 0)
         #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 1900) == -2000)
     }

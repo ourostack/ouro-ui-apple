@@ -772,7 +772,9 @@ final class OuroReadersPlace: Sendable {
         state.withLockUnchecked { state in
             // A new width lays every message out again, and SwiftUI keeps the place through that itself.
             if state.held, state.width == width {
-                let moved = Self.move(from: state.rows, to: rows, line: state.top + state.inset + state.owed, room: state.room, pixel: pixel)
+                let line = state.top + state.inset + state.owed
+                // There is nothing over the first row to go to.
+                let moved = max(Self.move(from: state.rows, to: rows, line: line, room: state.room, pixel: pixel), -max(line, 0))
                 // Less is a rounding error, which a scroll makes over and over.
                 if abs(moved) > 0.01 { state.owed += moved; state.turns += 1 }
             }
@@ -793,7 +795,7 @@ final class OuroReadersPlace: Sendable {
 
     /// How far to scroll so that what someone reads stays where it is, with `line` the top of the view and `room` its height.
     ///
-    /// - The row at the top of the view stays. If it goes, the next one in view does.
+    /// - The row at the top of the view stays, or what comes in its place. If it goes, the next one in view does.
     /// - Older messages come in over the first message, so under a heading or a "Load earlier" button. What they push down stays.
     /// - The list can't see what else the app puts in a container with messages. With only that in view, or nothing left of what
     ///   was, the last row over it says how far to go.
@@ -821,12 +823,14 @@ final class OuroReadersPlace: Sendable {
             if let pushed { return read.flatMap { $0 > pushed ? moved(was[$0]) : nil } ?? moved(was[pushed]) ?? 0 }
         }
 
-        if let read {
-            if let stays = moved(was[read]) { return stays }
-            if let seen = was[read...].first(where: { $0.top < edge - hair && next[$0.id] != nil }) { return moved(seen) ?? 0 }
+        if let read, let stays = moved(was[read]) { return stays }
+        let over = was[..<first].last { next[$0.id] != nil }.flatMap { row in next[row.id].map { (was: row.bottom, now: $0.bottom) } }
+        if let read, let seen = was[read...].first(where: { $0.top < edge - hair && next[$0.id] != nil }), let there = next[seen.id] {
+            // An answer that comes back finished under a new id is still being read.
+            let replaced = over.map { over in now.contains { !known.contains($0.id) && $0.top > over.now - hair && $0.top < there.top - hair } } ?? false
+            if !replaced { return moved(seen) ?? 0 }
         }
-        guard let over = was[..<first].last(where: { next[$0.id] != nil }), let there = next[over.id] else { return 0 }
-        return there.bottom - over.bottom
+        return over.map { $0.now - $0.was } ?? 0
     }
 }
 

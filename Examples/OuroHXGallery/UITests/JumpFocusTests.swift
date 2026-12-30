@@ -11,6 +11,7 @@ final class JumpFocusTests: XCTestCase {
     func testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation() {
         let app = launch()
         defer { app.terminate() }
+        box(app).click()
         scroll(app, up: true)
         tabToJump(app)
         app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: [])
@@ -20,6 +21,7 @@ final class JumpFocusTests: XCTestCase {
     func testScrollingToTheEndKeepsTheFocusOfTheButtonItRemoves() {
         let app = launch()
         defer { app.terminate() }
+        box(app).click()
         scroll(app, up: true)
         tabToJump(app)
         scroll(app, up: false)
@@ -73,9 +75,15 @@ final class JumpFocusTests: XCTestCase {
         if up { XCTAssertTrue(jump(app).exists, "scrolling up never brought \"Jump to latest\"") }
     }
 
+    /// From the message box, which the scroll leaves the keyboard in. Tab from a message instead goes through the rest of
+    /// them, which scrolls to the end, where there is no "Jump to latest" to reach.
     private func tabToJump(_ app: XCUIApplication) {
-        for _ in 0..<40 where focusedName(in: app) != "Jump to latest" { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
-        XCTAssertEqual(focusedName(in: app), "Jump to latest", "forty Tabs never reached it")
+        var walked = [focusedName(in: app)]
+        while walked.last != "Jump to latest", walked.count <= 40 {
+            app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: [])
+            walked.append(focusedName(in: app))
+        }
+        XCTAssertEqual(walked.last, "Jump to latest", "forty Tabs never reached it: \(walked)")
     }
 
     private func expectGoneWithFocusAtTheEnd(_ app: XCUIApplication) {

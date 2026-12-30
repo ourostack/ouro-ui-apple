@@ -58,7 +58,8 @@ extension OuroFeel {
 
     /// What an element is set to, as a person would say it. Whether it is picked is ``picked(_:_:selected:)``.
     private static func value(_ type: XCUIElement.ElementType, _ raw: Any?, words: String, selected: Bool) -> String? {
-        let said = raw as? String ?? (raw as? NSNumber)?.stringValue ?? ""
+        // A date picker on the Mac has a date.
+        let said = raw as? String ?? (raw as? NSNumber)?.stringValue ?? (raw as? Date)?.description ?? ""
         switch type {
         case .switch, .toggle, .checkBox: return ["1": "on", "0": "off", "2": "mixed"][said] ?? (said.isEmpty ? nil : said)
         // 0 and 1 say whether AppKit's are picked, and so do UIKit's segments and tabs. A badge of 1 isn't selected.
@@ -89,16 +90,14 @@ extension OuroFeel {
             line.middle = Double(frame.midY.rounded())
             found.append(line)
         }
-        /// A control is read by its own name, but a spinner or a loading line drawn inside it still says that the app is finding out.
-        func signs(in node: any XCUIElementSnapshot, within: CGRect) {
+        /// The name of the first spinner or loading line inside a control.
+        func sign(in node: any XCUIElementSnapshot) -> String? {
             for child in node.children {
-                let frame = child.frame, words = Self.said(child)
-                if child.elementType == .activityIndicator || FeelKnown.isWaiting(words) {
-                    add(FeelKnown.Line("Loading…", onScreen: FeelCover.visible(frame.intersection(within), in: window)), frame)
-                } else {
-                    signs(in: child, within: within)
-                }
+                let words = Self.said(child)
+                if child.elementType == .activityIndicator || FeelKnown.isWaiting(words) { return words }
+                if let words = sign(in: child) { return words }
             }
+            return nil
         }
         func walk(_ node: any XCUIElementSnapshot, within: CGRect, picker: String? = nil) {
             let type = node.elementType, frame = node.frame, words = Self.said(node)
@@ -118,20 +117,20 @@ extension OuroFeel {
                 return
             }
             // A picker is read by its wheels, or its date and time buttons, and by its own name when it has none.
-            if type == .picker || type == .datePicker {
+            if type == .picker || type == .datePicker, !(raw is Date) {
                 let count = found.count
-                for child in node.children { walk(child, within: within, picker: words) }
+                for child in node.children { walk(child, within: within, picker: words.isEmpty ? picker : words) }
                 if found.count > count { return }
             }
             // A cell, a tab bar and a segmented control hold their own words and buttons.
             let isControl = Self.controlTypes.contains(type) && type != .cell && type != .segmentedControl
             // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
             if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
+                var words = words
+                if isControl, let spinner = sign(in: node) { words = FeelKnown.words(words, holdingSpinner: spinner) }
                 if !words.isEmpty {
-                    let words = isControl && !enabled ? FeelKnown.namingSpinner(in: words) : words
                     add(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled), frame)
                 }
-                if isControl { signs(in: node, within: within) }
                 return
             }
             // A progress bar, a picture or a group can carry the loading line.

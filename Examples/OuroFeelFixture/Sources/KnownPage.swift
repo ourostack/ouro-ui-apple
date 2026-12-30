@@ -8,7 +8,7 @@ import SwiftUI
 /// button without saying why (ouro-ui-apple#813); fixed, the switch shows what was last known and the button's page says
 /// that it is connecting. `-kind favorite` marks something as not a favorite until the answer says it is, and `-kind tabs`
 /// opens on a tab the answer moves away from; fixed, another tab only joins them. `-kind spinner` dims a button that holds a
-/// spinner, and `-kind bar` one under a progress bar: it is about something else in the bug build, and loading when fixed.
+/// spinner, `-kind arrives` shows a row whose spinner gives way to its answer, and `-kind bar` one under a progress bar: it is about something else in the bug build, and loading when fixed.
 /// `-kind wheel`, `-kind nameless` and `-kind date` show a pick that the answer changes; fixed, it is what was last known.
 struct KnownPage: View {
     private let kind = UserDefaults.standard.string(forKey: "kind") ?? "no"
@@ -32,6 +32,9 @@ struct KnownPage: View {
                 if kind == "dimmed" { Button("Wake it up") {}.disabled(!answered) }
                 if kind == "spinner" {
                     Button { } label: { HStack { if !answered { ProgressView() }; Text("Wake it up") } }.disabled(!answered)
+                }
+                if kind == "arrives" {
+                    Button { } label: { HStack { Text("Kitchen"); if answered { Text("Up") } else { ProgressView() } } }
                 }
                 if kind == "bar" {
                     if bug || !answered { ProgressView(bug ? "Storage used" : "Loading…", value: 0.4) }

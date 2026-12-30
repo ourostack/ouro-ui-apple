@@ -1071,7 +1071,7 @@ It reads the words and controls on screen, lets the answers in, touches nothing 
 - each switch, slider, picked segment or other control whose value changed, with both values: `"Notifications" said off
   before any answer came, and on after`;
 - each control that was dimmed and works now, unless something on screen said the app was still finding out: a loading line
-  or a spinner, on its own or inside a button, a row or a progress bar;
+  or a spinner, on its own or inside a button or a progress bar;
 - each button that worked before the answers and is dimmed after them, or has only its name left.
 
 Do it on a first launch and on one with what the last launch remembered, for every screen that shows something from outside.
@@ -1093,19 +1093,20 @@ held back.
 A control is judged by more than its name: what it is set to, whether it is the one picked, and whether it is dimmed. A pick that
 moves is said once when it was the only one picked among the controls beside it; otherwise each control that changed is said. A
 dimmed button that works after the answers passes only when something on screen said the app was still finding out and has gone
-since. When such a line is still there in another place, it may be another one, so the check says it could not tell. These pass: a badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 of 3"). A button that could be
-used and that the answers dim or take away is reported.
+since. When such a line is still there in another place or in other words, the check says it could not tell. These pass: a
+badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 of 3"). A button that could be used and that the
+answers dim or take away is reported.
 
 Controls that share a name, such as the "Favorite" in every row, are matched by their row's words, before or after the control, so
-rows that are only sorted pass. The words level with a control are its row's. When words above and below it are as near, or no row
-tells the controls apart, a change is reported if it is one whichever became which. If it may be none, the check says once that it
-could not check that name.
+rows that are only sorted pass. The words nearest to a control are its row's. When no row tells the controls apart, a change is
+reported if it is one whichever became which. If it may be none, or words above and below a control are about as near and the two
+readings disagree, the check says it could not check that name.
 
 A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
 
 It can't see what a picture shows, what a text field holds, how far a progress bar has got, which row of a list is picked, a
-button's badge of 0, a badge of 1 on an iPhone's picked tab, or a control with no name. Look for those in the two pictures. A
-picker's wheels are read one by one, by the picker's name or as "Picker" when it has none, and so are a date picker's buttons.
+button's badge of 0, a badge of 1 on an iPhone's picked tab, a control with no name, or a spinner in a row that VoiceOver reads
+as one and that isn't a button. Look for those in the two pictures. A picker's wheels are read one by one, by the picker's name or as "Picker" when it has none, and so are a date picker's buttons.
 
 To fix a finding, treat "not known yet" as its own state. Say what was last
 known and when, or that it is loading. A switch has only on and off, so until the app knows, show what was last known, or a

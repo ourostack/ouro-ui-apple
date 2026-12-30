@@ -1352,7 +1352,7 @@ final class FeelCatchesTests: XCTestCase {
     /// was off only until the answer came, and a button dimmed with no word of why.
     func testAnAppSaysOnlyWhatItKnows() {
         for (kind, builds) in [("no", [true, false]), ("nothing", [true]), ("switch", [true, false]), ("dimmed", [true, false]), ("favorite", [true, false]), ("tabs", [true, false]),
-                               ("spinner", [false]), ("bar", [true, false]), ("wheel", [true, false]), ("nameless", [true, false]), ("date", [true, false])] {
+                               ("spinner", [false]), ("arrives", [false]), ("bar", [true, false]), ("wheel", [true, false]), ("nameless", [true, false]), ("date", [true, false])] {
             both("known", ["-kind", kind], builds: builds) { app, feel in
                 XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 10))
                 let result = feel.saysOnlyWhatItKnows(when: "a remembered Mac") {

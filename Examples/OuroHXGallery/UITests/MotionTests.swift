@@ -10,8 +10,9 @@ import XCTest
 /// and presentation) counts too. On a device, `testTransitionsOnDevice` also reports the same windows through
 /// `XCTOSSignpostMetric`; the simulator does not report hitch metrics, so it skips there.
 ///
-/// Frame timing on a simulator depends on the Mac running it. CI runs these on a fresh hosted macos-26 VM, in Release,
-/// and reports them there without gating: that VM has no GPU and its timing swings run to run (#25). A local run on a
+/// Frame timing on a simulator depends on the Mac running it. CI runs these on a fresh hosted macos-26 VM, in Release.
+/// The button press and the toast swipe gate there; the rest are reported, because that VM has no GPU and their timing
+/// swings run to run (#25). A local run on a
 /// busy Mac can fail without the components being at fault too.
 @MainActor
 final class MotionTests: XCTestCase {

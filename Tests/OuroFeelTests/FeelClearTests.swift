@@ -1,6 +1,6 @@
 import Foundation
 import CoreGraphics
-import OuroFeelCore
+@testable import OuroFeelCore
 import Testing
 
 /// The iPhone Duo's cover screen, with frames measured off Ari's screenshots (2026-12-22): the clock is a column at the
@@ -207,6 +207,49 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(FeelClear.linesOnScreen(unseen, window: phone) == [under])
         #expect(shown(under, lines: FeelClear.linesOnScreen(unseen, window: phone), hidden) == [under], "no line that shows proves the row")
         #expect(FeelClear.linesOnScreen([element(line)], window: phone) == [line])
+    }
+
+    /// #507's 2026-12-27 report: a solid Saved copy row still failed where only the edge of a line was behind its Close.
+    /// The letters here are drawn as in a real line, blank for its top 6 points and its bottom 4.
+    @Test func aLineThatOnlyJustReachesBehindAPinnedRowIsJudgedFromThePicture() {
+        let paper: [UInt8] = [252, 250, 245], ink: [UInt8] = [38, 34, 28]
+        let close = CGRect(x: 118, y: 134, width: 12, height: 12), saved = CGRect(x: 28, y: 132, width: 81, height: 16)
+        let solid = CGRect(x: 0, y: 124, width: 402, height: 32)
+        func shown(_ item: CGRect, by control: CGRect = close, lines: [CGRect], through: Bool, hiding: CGRect? = nil, row: [CGRect] = [saved],
+                   drawn: [CGRect]? = nil) -> [CGRect] {
+            FeelClear.shown(of: item, behind: control, lines: lines, row: row, others: [], window: phone) { point in
+                let letters = (drawn ?? lines).contains {
+                    CGRect(x: $0.minX, y: $0.minY + 6, width: $0.width, height: $0.height - 10).contains(point) && Int(point.x) % 6 < 3
+                }
+                return letters && (through || !(hiding ?? solid).contains(point)) ? ink : paper
+            }
+        }
+        for overlap in stride(from: 2.0, through: 12, by: 1) {
+            for y in [close.maxY - overlap, close.minY + overlap - 18] {
+                let line = CGRect(x: 42, y: y, width: 118, height: 18)
+                #expect(!shown(line, lines: [line], through: false).contains { FeelClear.covers(close, $0) }, "\(overlap) pt at \(y) behind a solid row")
+                #expect(shown(line, lines: [line], through: true) == [line], "\(overlap) pt at \(y) behind a see-through row")
+                #expect(shown(line, lines: [line], through: false, row: []) == [line], "a lone button is no row")
+            }
+        }
+        // A tall item says nothing about the row, but the line below it does.
+        let letter = CGRect(x: 60, y: 40, width: 280, height: 146), next = CGRect(x: 42, y: 142, width: 118, height: 18)
+        #expect(!shown(letter, lines: [next], through: false).contains { FeelClear.covers(close, $0) })
+        #expect(shown(letter, lines: [next], through: true) == [letter])
+        // The Close can be taller than the row's words.
+        let tall = CGRect(x: 118, y: 118, width: 44, height: 44), row = CGRect(x: 0, y: 112, width: 402, height: 56)
+        let low = CGRect(x: 42, y: 152, width: 200, height: 18)
+        #expect(!shown(low, by: tall, lines: [low], through: false, hiding: row).contains { FeelClear.covers(tall, $0) })
+        #expect(shown(low, by: tall, lines: [low], through: true, hiding: row) == [low])
+        // The page can end inside a line, so what shows of it is mostly its blank top or foot.
+        for (y, page) in [(144.0, CGRect(x: 0, y: 0, width: 402, height: 153)), (120, CGRect(x: 0, y: 129, width: 402, height: 700))] {
+            let words = FeelElement(key: "line", type: "text", frame: CGRect(x: 42, y: y, width: 118, height: 18), scroll: page)
+            let lines = FeelClear.linesOnScreen([words], window: phone), item = words.frame.intersection(page)
+            #expect(shown(item, lines: lines, through: true, drawn: [words.frame]) == [item], "a line at \(y) cut off by the page's edge")
+            #expect(!shown(item, lines: lines, through: false, drawn: [words.frame]).contains { FeelClear.covers(close, $0) })
+        }
+        // A line that shows just past the row's edge is no proof, though the row may be solid.
+        #expect(shown(next, lines: [next], through: false, hiding: CGRect(x: 0, y: 130, width: 402, height: 18)) == [next])
     }
 
     @Test func aListMayPassUnderBarsThatRunAcross() {

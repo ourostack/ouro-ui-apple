@@ -32,7 +32,7 @@ SHARDS = {"gallery-iPhone": ["1", "2", "3", "4"], "gallery-iPad": ["1", "2", "3"
 # The package's own jobs, which a run by hand can also name.
 PACKAGE = ["swift", "api", "readme"]
 # What a run by hand leaves to main unless it's named: from 24 to 27 December the iPad's only failures on a branch that the iPhone
-# didn't share were one test that also fails by itself on main's iPhone, the hitch probe only reports, and no two-phone walk failed.
+# didn't share were one test that also fails by itself on main's iPhone, the hitch probe only reported then, and no two-phone walk failed.
 LEFT_TO_MAIN = {"gallery-iPad": "the iPad", "motion": "the hitch probe", "phones": "the two-phone walk", "xray": "the X-ray"}
 WALK = ("scripts/two-phones.py", ".github/workflows/two-phones.yml", "Examples/OuroTwoPhonesFixture/", "Sources/OuroHXTesting/OuroPhone")
 

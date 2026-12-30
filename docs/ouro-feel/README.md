@@ -1581,7 +1581,7 @@ RecipeRow(recipe).feelMark(.firstRow)                       // on the first row 
 FeelLaunch.mark(FeelMark(rawValue: "spoonjoy.signedIn"))    // your own, reported among the marks
 ```
 
-Then time it, on a simulator or a Mac:
+Then time it, on a simulator (`.feelMark` is for iPhone and iPad apps):
 
 ```swift
 let runs = (0..<3).map { _ in OuroFeel.launchRun(app) }

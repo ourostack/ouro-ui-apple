@@ -5,7 +5,7 @@ public import XCTest
 extension OuroFeel {
     /// Starts `app` from nothing and reads the launch marks it made (``FeelLaunch``), as one run of
     /// ``FeelScenario/launchCold``. Waits up to `timeout` seconds for its ``FeelMark/firstRow``. The app is ended first if
-    /// it was running, before the clock starts. On a simulator or a Mac: a device's app can't reach the test's folder.
+    /// it was running, before the clock starts. On a simulator: a device's app can't reach the test's folder.
     ///
     /// The app's process is new each time; the system may still hold its files from the launch before.
     public static func launchRun(_ app: XCUIApplication, timeout: TimeInterval = 30) -> FeelRun {

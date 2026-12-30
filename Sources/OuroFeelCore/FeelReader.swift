@@ -5,16 +5,18 @@ extension FeelFilm {
     ///
     /// The reader's row is the one nearest the middle of the list. It is followed into the next frame, and then chosen
     /// again, as the web driver does (ourostack/ouro-ui, `feel/probe/probe.ts`). The film must hold no scrolling by the
-    /// person: every move counts as the app's. The film has to name the list and every row, those that arrive during it too.
+    /// person: every move counts as the app's. When that row leaves the film, as a lazy list's does after a big jump, how far
+    /// it went is unknown, so its measures are unmeasured and fail their limits. The film has to name the list and every row, those that arrive during it too.
     public func readersPlace(in list: String, rows: Set<String>) -> FeelRun {
         var jumps = 0, shifts = 0, blankFrames = 0, followed = 0, framesWithRows = 0
         var jumped = 0.0, drift = 0.0, farthest = 0.0
         var reader: (key: String, top: Double)?
+        var lost = false
         var known: Set<String>?, mounted: Set<String> = []
         for frame in frames {
-            guard let box = frame.seen.first(where: { $0.key == list })?.frame, box.height > 0 else { reader = nil; continue }
+            guard let box = frame.seen.first(where: { $0.key == list })?.frame, box.height > 0 else { lost = lost || reader != nil; reader = nil; continue }
             let here = frame.seen.filter { rows.contains($0.key) && $0.frame.height > 0 }
-            guard !here.isEmpty else { reader = nil; continue }
+            guard !here.isEmpty else { lost = lost || reader != nil; reader = nil; continue }
             framesWithRows += 1
             let keys = Set(here.map(\.key))
             if let known { mounted.formUnion(keys.subtracting(known)) } else { known = keys }
@@ -26,6 +28,8 @@ extension FeelFilm {
                 if abs(move) >= 8 { shifts += 1 }
                 drift += move
                 farthest = max(farthest, abs(drift))
+            } else if reader != nil {
+                lost = true
             }
             let inView = here.filter { $0.frame.maxY >= box.minY && $0.frame.minY <= box.maxY }
             reader = inView.min { abs($0.frame.midY - box.midY) < abs($1.frame.midY - box.midY) }.map { ($0.key, Double($0.frame.minY - box.minY)) }
@@ -38,8 +42,9 @@ extension FeelFilm {
         } else {
             run.measures = ["blankFrames": Double(blankFrames), "rowsMounted": Double(mounted.count)]
         }
-        if followed == 0 {
-            for name in ["jumps", "shifts", "anchorShiftPx", "anchorMovePx"] { run.unmeasured[name] = "the reader's row was never followed from one frame to the next" }
+        if lost || followed == 0 {
+            let why = lost ? "the reader's row left the list, so how far it moved is unknown" : "the reader's row was never followed from one frame to the next"
+            for name in ["jumps", "shifts", "anchorShiftPx", "anchorMovePx"] { run.unmeasured[name] = why }
         } else {
             run.measures.merge(["jumps": Double(jumps), "shifts": Double(shifts), "anchorShiftPx": jumped.rounded(), "anchorMovePx": round1(farthest)]) { $1 }
         }

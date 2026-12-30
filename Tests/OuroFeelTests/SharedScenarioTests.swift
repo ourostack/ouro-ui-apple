@@ -5,7 +5,7 @@ import Testing
 
 /// Core's shared spec, vendored in `Spec/` and pinned in `core-provenance.json`.
 @Suite struct SharedScenarioTests {
-    static let spec = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: #filePath)
+    nonisolated(unsafe) static let spec = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().appendingPathComponent("Spec/feel.spec.json"))) as! [String: Any]
 
     @Test func everyScenarioAndMarkIsTheSpecs() throws {
@@ -63,6 +63,19 @@ import Testing
         #expect(shift.measures["jumps"] == 0)
         #expect(shift.measures["shifts"] == 1)
         #expect(shift.measures["anchorMovePx"] == 10)
+    }
+
+    /// A lazy list that jumps drops the reader's row from the film, so the jump itself is never seen.
+    @Test func aReadersRowThatLeavesTheFilmIsNotAKeptPlace() {
+        let kept = film(Array(repeating: -200, count: 60))
+        let frames = kept.frames.enumerated().map { i, frame in
+            i < 10 ? frame : FeelFrame(t: frame.t, seen: [frame.seen[0]] + (0..<6).map {
+                FeelSeen(key: "r\($0 - 50)", label: "", frame: CGRect(x: 0, y: 100 + Double($0) * 100, width: 400, height: 100))
+            })
+        }
+        let run = FeelFilm(window: kept.window, frames: frames).readersPlace(in: "list", rows: rows)
+        #expect(Set(run.unmeasured.keys) == ["jumps", "shifts", "anchorShiftPx", "anchorMovePx"])
+        #expect(run.measures["rowsMounted"] == 6)
     }
 
     /// The rows go wholly off the list for five frames, then come back.

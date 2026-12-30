@@ -134,7 +134,7 @@
       },
       "Tests/OuroHXTests/Specs/accessible-names.cases.json": {
         "from": "standard/hx/accessible-names.cases.json",
-        "coreTag": "v1.18.7",
+        "coreTag": "v1.18.8",
         "sha256": "29373254818962a897d739ee494d6c22a84f69bbf815c1fad4af385f7bc03d3d"
       },
       "Tests/OuroHXTests/Specs/avatar.spec.json": {
@@ -203,22 +203,22 @@
       },
       "Tests/OuroHXTests/Specs/same-tree.cases.json": {
         "from": "standard/hx/same-tree.cases.json",
-        "coreTag": "v1.18.7",
+        "coreTag": "v1.18.8",
         "sha256": "da47122747da45caab6d093aa7971713c0097c4b30d2ff4a76ce7265a2e44bc4"
       },
       "Sources/OuroHXTesting/Resources/Journeys/list.journey.json": {
         "from": "standard/hx/journeys/list.journey.json",
-        "coreTag": "v1.18.7",
+        "coreTag": "v1.18.8",
         "sha256": "b467f599e1c5cb13078b249e45a6332cc6d8a9958aa549f5f955eaddd08e1aac"
       },
       "Sources/OuroHXTesting/Resources/Journeys/list.web.json": {
         "from": "standard/hx/journeys/list.web.json",
-        "coreTag": "v1.18.7",
+        "coreTag": "v1.18.8",
         "sha256": "632bf0d9bfe6863029913b8030996c78ba7d710fdafa91d5fe63143ce517642a"
       },
       "Tests/OuroHXTests/Specs/same-screen.cases.json": {
         "from": "standard/hx/same-screen.cases.json",
-        "coreTag": "v1.18.7",
+        "coreTag": "v1.18.8",
         "sha256": "12b47a68e3180b57525d763c9de9be2a63fa1351e53a77e3560c5019f403fd7b"
       },
       "Tests/OuroA2UITests/Fluid/cases/cook-live-rearrange.json": {
@@ -259,12 +259,12 @@
       },
       "Tests/OuroHXTests/Specs/replay.cases.json": {
         "from": "standard/hx/replay.cases.json",
-        "coreTag": "v1.18.7",
+        "coreTag": "v1.18.8",
         "sha256": "f7ab4dac1f231e3221e3edcdbea7bcb022767f29842e05376df04eb2e15979b7"
       },
       "Tests/OuroHXTests/Specs/turn.cases.json": {
         "from": "standard/hx/turn.cases.json",
-        "coreTag": "v1.18.7",
+        "coreTag": "v1.18.8",
         "sha256": "ce3f5c381aaaf2c6d58ad31c09bf55f94af06c44c74c98449200c2f635f4a4e8"
       }
     }

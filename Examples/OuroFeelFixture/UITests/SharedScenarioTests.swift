@@ -1,0 +1,55 @@
+import OuroFeel
+import OuroFeelCore
+import XCTest
+
+/// The scenarios Ouro Feel's shared spec names, run on Apple, for a report that reads beside the web's.
+@MainActor
+final class SharedScenarioTests: XCTestCase {
+    func testOlderMessagesLeaveTheReadersPlace() {
+        let rows = (0..<400).map { "m\($0)" }
+        func run(bug: Bool) -> (OuroFeel, FeelRun) {
+            let app = XCUIApplication()
+            app.launchArguments = ["-page", "history-prepend", "-bug", bug ? "1" : "0"]
+            app.launchEnvironment.merge(OuroFeel.recorderEnvironment) { _, new in new }
+            app.launch()
+            let feel = OuroFeel(app)
+            guard app.buttons["Go up"].waitForExistence(timeout: 30) else { return (feel, FeelRun(settled: false)) }
+            app.buttons["Go up"].tap()
+            // A finger's own scroll, so the place is the reader's and not one the app chose.
+            let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            let film = feel.recordedFilm(["history.list"] + rows) { app.buttons["Load older"].tap() }
+            var run = film.readersPlace(in: "history.list", rows: Set(rows))
+            // The page has to have changed, or a list that never got its older messages would keep its place.
+            if (run.measures["rowsMounted"] ?? 0) == 0 { run.settled = false }
+            app.terminate()
+            return (feel, run)
+        }
+        let broken = run(bug: true)
+        let caught = broken.0.report(.historyPrepend, component: "message-list", variant: "bug", runs: [broken.1])
+        XCTAssertTrue(caught.settled, caught.text)
+        XCTAssertEqual(caught.measures["jumps"]?.pass, false, "a list that loses the reader's place must fail: \(caught.text)")
+        let runs = (0..<3).map { _ in run(bug: false) }
+        let entry = runs[0].0.report(.historyPrepend, component: "message-list", runs: runs.map(\.1))
+        XCTAssertTrue(entry.pass, entry.text)
+    }
+
+    func testALaunchReportsItsMarks() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-page", "launch"]
+        let runs = (0..<3).map { _ in OuroFeel.launchRun(app) }
+        let entry = OuroFeel(app).report(.launchCold, runs: runs)
+        XCTAssertTrue(entry.settled, entry.text)
+        for run in runs {
+            guard let layout = run.measures["launchToFirstLayoutMs"], let row = run.measures["launchToFirstRowMs"],
+                  let whole = run.measures["launchToRowMs"] else { XCTFail("a mark is missing: \(run)"); continue }
+            XCTAssertGreaterThan(layout, 0)
+            XCTAssertGreaterThan(row, layout + 250, "the rows come 0.3 s after the frame")
+            XCTAssertGreaterThanOrEqual(whole, row, "the test asked for the app before its process started")
+        }
+        app.launchArguments = ["-page", "launch", "-bug", "1"]
+        let missing = OuroFeel.launchRun(app, timeout: 5)
+        XCTAssertFalse(missing.settled)
+        XCTAssertNotNil(missing.unmeasured["launchToFirstRowMs"])
+    }
+}

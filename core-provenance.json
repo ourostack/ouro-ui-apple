@@ -255,6 +255,10 @@
       "Tests/OuroHXTests/Specs/replay.cases.json": {
         "from": "standard/hx/replay.cases.json",
         "sha256": "f7ab4dac1f231e3221e3edcdbea7bcb022767f29842e05376df04eb2e15979b7"
+      },
+      "Tests/OuroFeelTests/Spec/feel.spec.json": {
+        "from": "standard/feel/feel.spec.json",
+        "sha256": "83b434d8f1628bd39e27f6325ad563c5e129ebd2bbbdee44ebb18f82e46781ef"
       }
     }
   },

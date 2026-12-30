@@ -148,22 +148,25 @@ import Testing
         #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
-    /// The same on a Mac too busy to draw: each turn waits for the last, so frames come late. The list took the place SwiftUI put
-    /// back for a person's scroll, and left the newest message out of view by the room it lost and "Jump to latest" (#843).
-    @Test(arguments: [0, 0.25, 0.5], [0.1, 0.3, 0.6])
-    func theNewestMessageStaysAsTheRoomShrinksOnABusyMac(seconds: Double, held: Double) async throws {
+    /// On a Mac too busy to draw, SwiftUI puts the old place back late. The list had forgotten that place by then, took it for a
+    /// person's scroll, and left the newest message out of view by the room it lost and "Jump to latest" (#843).
+    @Test func aPlacePutBackLateAsTheRoomShrinksDoesNotLeaveYouThere() async throws {
         let chat = Chat(), room = Room()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Card(chat: chat, room: room).ouroTheme(.pearl))
         try await settle(window, 0.5)
-        withAnimation(seconds == 0 ? nil : .spring(duration: seconds)) { room.height -= 250 }
-        for _ in 0..<6 {
-            _ = usleep(UInt32(held * 1_000_000))
-            try await settle(window, 0.02)
-        }
-        try await settle(window, 1.5)
         let scroll = try #require(scroller(window.contentView!))
-        #expect(abs(left(scroll)) < 40, "held up \(held) s at a time, it rests \(left(scroll)) points from the end")
+        let clip = scroll.contentView, before = clip.bounds.minY
+        room.height -= 250
+        try await settle(window, 0.1)
+        for _ in 0..<2 {
+            _ = usleep(600_000)
+            try await settle(window, 0.04)
+        }
+        clip.scroll(to: CGPoint(x: 0, y: before))
+        #expect(left(scroll) > 40, "the test moved it back")
+        try await settle(window, 1.5)
+        #expect(abs(left(scroll)) < 40, "it rests \(left(scroll)) points from the end")
     }
 
     struct Sending: View {

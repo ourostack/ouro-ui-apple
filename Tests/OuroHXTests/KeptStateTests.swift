@@ -274,11 +274,11 @@ import Testing
         #expect(!old.takeDismissal() && new.takeDismissal())
     }
 
-    /// Three quick changes, back to a layout that hadn't left yet and opens its sheet only then.
-    @Test func aLayoutThatComesBackHasTheOthersSheet() async {
+    /// Back to a layout that hadn't left yet and opens its sheet only then, whether it came moments ago, long ago or first.
+    @Test(arguments: [(0.9, true), (60, true), (60, false)]) func aLayoutThatComesBackHasTheOthersSheet(arrived: Double, withAChange: Bool) async {
         let (kept, one, two, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
-        kept.places.swap(at: now - .milliseconds(900))
-        one.arrives(in: kept.places, at: now - .milliseconds(900))
+        if withAChange { kept.places.swap(at: now - .seconds(arrived)) }
+        one.arrives(in: kept.places, at: now - .seconds(arrived))
         kept.places.swap(at: now - .milliseconds(600))
         two.arrives(in: kept.places, at: now - .milliseconds(600))
         two.opens(after: kept.hold("sheet", two))

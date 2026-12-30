@@ -114,8 +114,10 @@ import os
     /// one that came with a change long ago has outlived the layout it replaced (#791).
     private func follows(_ last: OuroBookSheetItem) -> Bool {
         guard !last.gone else { return true }
-        guard let cameWithLayout, last.layout != layout else { return false }
-        return cameWithLayout.duration(to: .responsive) < .seconds(2)
+        guard last.layout != layout else { return false }
+        func isFresh(_ one: OuroBookSheetItem) -> Bool { one.cameWithLayout.map { $0.duration(to: .responsive) < .seconds(2) } ?? false }
+        // Or `last` came moments ago and the layout has changed again since: this older one is back before it had gone.
+        return isFresh(self) || isFresh(last) && (places?.swaps ?? 0) > last.layout
     }
 
     /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,

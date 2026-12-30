@@ -101,7 +101,7 @@ def selftest():
     assert decide([(shard, lost), (summary, "")])[0], "a runner GitHub lost (#57)"
     assert decide([("lockfiles / public", lost), ("Core provenance", "")])[0], "the lockfile check's lost runner, which Core provenance fails for"
     assert not decide([("Core provenance", "")])[0], "Core provenance's own failure is left"
-    assert not decide([(shard, hung), ("Gallery Release build, and its hitch probe (main, probe report only)", "error")])[0], "a failed Release build is a real failure (#270)"
+    assert not decide([(shard, hung), ("Gallery Release build, and its hitch probe (main, report only except the press and the swipe)", "error")])[0], "a failed Release build is a real failure (#270)"
     assert not decide([(shard, hung), ("Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)", "error: -[G testA] : failed")])[0], "a real failure beside it is left"
     assert not decide([(shard, "error: -[G testA] : failed"), (summary, "")])[0], "a real failure alone is left"
     halted = f"Not run: this main run had already failed ({shard}), so it can't be released. Main's next run tests this."

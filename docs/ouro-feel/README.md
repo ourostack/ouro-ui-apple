@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.26.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.27.0")
 ```
 
 ```swift

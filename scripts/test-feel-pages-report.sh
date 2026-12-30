@@ -213,17 +213,33 @@ read_words "words only in the picture"; told "words only in the picture" 1
 says "words only in the picture" "**Nobody could read \`Offline\`**"
 next; read_words "words only in the picture, again"; told "words only in the picture, again" 0
 [ ! -e "$work/asked" ] || fail "words only in the picture, again: it asked a reader"
-says "words only in the picture, again" "Nothing here can tell whether the words on \`Home\` changed"
+says "words only in the picture, again" "Nothing here can tell whether words that are only in a picture changed"
 
 # A line with no letters is a line too, but a date that moves on isn't a new one.
 echo '{"artifacts":[]}' > "$work/records.json"
 for line in "Sat 3 Jan" "404" "👻"; do spoken "$said" "Home=Hats $line x|$line"; rm -f "$work/asked"; read_words "$line"; told "$line" 1; next; done
 spoken "$said" "Home=Boots|Sun 4 Jan"; read_words "the next day"; told "the next day" 0
 
+# A quote counts as told only when the line it is of was told, and a longer number isn't a new line.
+seen() { rm -f "$work/last.json" "$work/new.json"; echo "{\"read\":[],\"told\":[\"$1\"]}" > "$work/new.json"; next; }
+seen send; spoken "$said" "Home=Send|Only the sender or owner can open it"; read_words "a line that holds a told word"; told "a line that holds a told word" 1
+seen ownerkey; spoken "$said" "Home=Owner key" "Relay=Owner cannot be reached by anyone here|owner"
+printf "    StaticText, 0x3, {{20.0, 190.0}, {300.0, 20.0}}, label: 'Owner key'\n" >> "$said/2.txt"
+read_words "a word of a told line and a new one"; told "a word of a told line and a new one" 1; next
+spoken "$said" "Home=Boots|Owner key" "Relay=Hats"; read_words "the told line"; told "the told line" 0
+seen 0; spoken "$said" "Home=Boots 10|10"; read_words "a number with another digit"; told "a number with another digit" 0
+
+# What a reader said is in the summary even when no unread page was finished, with only the pages it had.
+seen nothing; spoken "$said" "Home=Boots" "Slow=unreadable"; read_words "one of two pages"; next
+spoken "$said" "Home=Boots|Boots for an owner" "Slow=unreadable"; read_words "a line on a page read before"; told "a line on a page read before" 1
+says "a line on a page read before" "- On \`Home\`: \`Boots for an owner\`"
+says "a line on a page read before" "had never seen the app read one page: \`Home\`"
+if grep -q "nobody read them again" "$work/out"; then fail "a line on a page read before: it says nobody read it"; fi
+
 # Half of a long page without its picture isn't a page somebody read.
 spoken "$said" "Long=Gloves" "Long=Mittens"; sed 's/,{"suggestedHumanReadableName":"feel-page Long 1.png","exportedFileName":"2.png","timestamp":2}//' "$said/manifest.json" > "$work/m" && mv "$work/m" "$said/manifest.json"
 read_words "half a page"; says "half a page" "**Nobody could read \`Long\`**"; next
-spoken "$said" "Long=Gloves" "Long=Mittens"; read_words "all of the page"; says "all of the page" "had never seen the app read \`Long\`"
+spoken "$said" "Long=Gloves" "Long=Mittens"; read_words "all of the page"; says "all of the page" "had never seen the app read one page: \`Long\`"
 
 spoken "$said" "Home=Hats"; read_words "a field"; next
 printf "    TextField, 0x3, {{20.0, 290.0}, {300.0, 40.0}}, placeholderValue: 'Only the owner can type'\n" >> "$said/1.txt"

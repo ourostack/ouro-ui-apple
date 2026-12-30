@@ -20,7 +20,9 @@ too_much = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(too_much)
 
 TRY = 240  # seconds for one answer
-LIMIT = 7 * TRY + 60  # for the whole read, inside the job's own limit: every page at once, then each half, then each quarter
+# For the whole read, inside the job's own limit. A read that fails is halved, down to one picture: with 64 pictures and one that
+# never gets an answer, 7 reads run out and 6 others answer. The critic saves nothing until its last read, so stopping it loses them all.
+LIMIT = 13 * TRY + 60
 MODEL = "claude-opus-5.6"  # it named the line Ari couldn't read 10 times out of 10, and fewer others than the next model (#744)
 
 
@@ -46,18 +48,30 @@ def key(page, said):
 
 def letters(text):
     """A line without its spaces, marks and numbers, which a reader copies one way or another."""
-    shape = re.sub(r"\d", "0", re.sub(r"\s+", "", too_much.WHEN.sub("", str(text))))
+    shape = re.sub(r"\d+", "0", re.sub(r"\s+", "", too_much.WHEN.sub("", str(text))))
     return re.sub(r"[\W_]+", "", norm(text)) or shape or "a time or a date"
 
 
-def lines(quote, said):
-    """The app's own lines a reader's quote is of: one reader quotes half a line or skips its middle, and the next copies two at once."""
+def lines(quote, said, told):
+    """What to remember a reader's quote by: the app's own lines it is of, since one reader quotes half a line or skips its middle,
+    and the next copies two at once. Half a line can be of several, and then only the untold ones count, each with the words quoted."""
     q, parts = letters(quote), [letters(part) for part in re.split(r"…|\.\.\.", quote) if re.search(r"\w", part)]
     if q in said:
         return {q}
-    around = [s for s in said if q in s or (len(parts) > 1 and re.search(".*".join(map(re.escape, parts)), s))]
-    within = {s for s in said if len(s) > 3 and s in q}
-    return {min(around, key=len)} if around else within or set(difflib.get_close_matches(q, sorted(said), 1, 0.85)) or {q}
+    around = {s for s in said if q in s or (len(parts) > 1 and re.search(".*".join(map(re.escape, parts)), s))}
+    if len(around) > 1:
+        return {f"{q} in {s}" for s in around - told} or around
+    if around:
+        return around
+    # Lines copied together make up the whole quote. A quote that only holds a short one, as "Only the sender" holds "Send", is another line.
+    within, rest = set(), q
+    for s in sorted(said, key=len, reverse=True):
+        if len(s) > 3 and s in rest:
+            within.add(s)
+            rest = rest.replace(s, " ")
+    if within and len(rest.replace(" ", "")) <= 0.15 * len(q):
+        return within
+    return set(difflib.get_close_matches(q, sorted(said), 1, 0.85)) or {q}
 
 
 def gh(*args):
@@ -168,7 +182,7 @@ def main(argv):
     new = []
     # A line on a page that was read before counts as well: the last reader may have passed over it.
     for q in (q for answer in report["reader"] for q in answer["confusing"] if q["stopped"]) if report else ():
-        of = lines(q["quote"], set().union(*(said[shows[f]] for f in q["frames"] if f in shows)))
+        of = lines(q["quote"], set().union(*(said[shows[f]] for f in q["frames"] if f in shows)), told)
         if not of <= told:
             new.append(q)
             told |= of
@@ -180,14 +194,13 @@ def main(argv):
     if left:
         print(f"**Nobody read the words on {'these pages' if len(left) > 1 else 'this page'}**: " + ", ".join(map(too_much.quote, left)) + f". The reader couldn't run: {why}. The next build tries again.\n")
         print(f"::warning title=Nobody read this build's words::{len(left)} pages: {why}", file=sys.stderr)
-    if pages and not left and not done:
-        print(f"{'Every other' if blank else 'Every'} page's words are as a fresh reader last read them, so nobody read them again.")
-    drawn = [page for page in pages if not says[page] and page not in unread]
-    if drawn:
-        print("Nothing here can tell whether the words on " + ", ".join(map(too_much.quote, drawn)) + " changed: they are only in the picture.")
-    if done:
-        parts = f", in {len(report['reader'])} parts it read one by one" if len(report["reader"]) > 1 else ""
-        print("A model that had never seen the app read " + ", ".join(map(too_much.quote, done)) + f", with the {len(pages)} saved pages in order{parts}.\n")
+    if pages and not unread:
+        print("Every label on " + ("the other pages" if blank else "these pages") + " is as a fresh reader last read it, so nobody read them again. Nothing here can tell whether words that are only in a picture changed.")
+    if report and report["reader"]:
+        # A read that failed was halved, so nobody may have had every page in front of them.
+        for answer in report["reader"]:
+            had = list(dict.fromkeys(shows[f] for f in answer["frames"]))
+            print(f"A model that had never seen the app read {'one page' if len(had) == 1 else f'these {len(had)} pages in order'}: " + ", ".join(map(too_much.quote, had)) + ".\n")
         print("**These lines stopped it,** and weren't told before:\n\n" + listed(new, shows) if new else "No line that wasn't told before stopped it.")
         for title, name in (("Everything else that was unclear, on any page", "confusing"), ("What it would take out", "unnecessary"), ("What is only true for now", "forNow"), ("What it still wanted to know", "questions")):
             rest = [q for answer in report["reader"] for q in answer[name] if q not in new]

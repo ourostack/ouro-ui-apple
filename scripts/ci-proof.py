@@ -278,7 +278,7 @@ def passed(needs, keys):
     ran = {"gallery-iPhone": gallery, "gallery-iPad": gallery, "feel": feel, "motion": ["gallery-motion"], "duo": ["gallery-duo"], "phones": ["two-phones"], "xray": ["xray"],
            "feel-phones": ["feel-phones"]}
     done = [suite for suite in keys if all(needs[name]["result"] == "success" for name in ran[suite])]
-    # The hitch probe only reports, so its job passes whatever it found; it says itself whether the tests did.
+    # The hitch probe's job can pass with a transition over the limit, so it says itself whether every test did.
     if (needs["gallery-motion"].get("outputs") or {}).get("passed") != "true":
         done = [suite for suite in done if suite != "motion"]
     return {suite: f"proof-{suite}-{keys[suite]}" for suite in done}

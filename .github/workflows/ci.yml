@@ -527,12 +527,12 @@ jobs:
           if-no-files-found: error
 
   gallery-motion:
-    name: Gallery Release build, and its hitch probe (main, probe report only)
+    name: Gallery Release build, and its hitch probe (main, report only except the press and the swipe)
     # MotionTests in a Release build, as people run it: a Debug SwiftUI build hitches where the shipped one does not.
-    # Reported, not gated, on this hosted VM: it has no GPU, and its frame timing swings run to run. On one commit
-    # (a41b0ae vs 8c02d4e's identical components), sheet, toast and stack passed in one run and failed all three tries in
-    # the next (#25). The 5 ms/s limit is unchanged and gates on a Mac's simulator and on device; a failure here leaves a
-    # warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
+    # The button press and the toast swipe gate here: they are timed from the touch, and passed in each of six full runs in a
+    # row (#25). The other transitions are reported: this hosted VM has no GPU, the sheet was over the limit in all six (#738),
+    # and the toast and the stack in two each. The 5 ms/s limit is unchanged and gates all of them on a Mac's simulator and on
+    # device; a failure here leaves a warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
     # check does not wait for it.
     # The build does gate: only it compiles the gallery and Ouro Feel for Release, and #270's first fix compiled in every job but this one.
     needs: paths
@@ -583,7 +583,7 @@ jobs:
           lines=$(grep -E "error|failed|passed|skipped|Executed|TEST" .build/gallery-motion.log | tail -60)
           echo "$lines"
           {
-            echo "### Hitch probe (report only)"
+            echo "### Hitch probe (the press and the swipe gate, the rest is a report)"
             echo
             if [ "$status" -eq 0 ]; then echo "MotionTests passed."; else echo "MotionTests failed (exit $status); the 5 ms/s limit is unchanged and gates on a Mac's simulator and on device."; fi
             echo
@@ -592,6 +592,9 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -eq 0 ]; then echo "passed=true" >> "$GITHUB_OUTPUT"; fi
+          if grep -E "MotionTests (testAButtonPressesAndReleasesSmoothly|testAToastSwipedAwayLeavesSmoothly)\]' failed" .build/gallery-motion.log; then
+            echo "touch=failed" >> "$GITHUB_OUTPUT"
+          fi
           if [ "$status" -ne 0 ]; then echo "::warning title=Motion over the limit on the hosted VM::See the step summary and gallery-motion.xcresult (#25)."; fi
           exit 0
       - if: always()
@@ -608,6 +611,12 @@ jobs:
           if-no-files-found: ignore
       - if: always() && steps.upload4.outcome == 'failure'
         run: echo "::warning::The gallery-motion-xcresult artifact did not upload (see the step's log); the job's result stands without it."
+      - name: The press and the swipe are smooth
+        if: steps.probe.outputs.touch == 'failed'
+        run: |
+          grep -E "MotionTests.*(error|failed)" .build/gallery-motion.log | head -20
+          echo "::error title=A press or a swipe hitches::It was over 5 ms/s, or stalled a frame, in all three tries. See gallery-motion.xcresult."
+          exit 1
 
   gallery-shard:
     name: Gallery UI shard ${{ matrix.shard }} of 4 on ${{ matrix.device }} (free macos-26, Xcode 26)

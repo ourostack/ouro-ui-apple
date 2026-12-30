@@ -113,7 +113,11 @@ public enum XrayCLI {
             let skills = bundles.isEmpty ? nil : try SkillsLint.lint(bundles)
             let probe = try value(args, "--probe").map { path -> AXXray.ProbeResult in
                 let data = try Data(contentsOf: URL(fileURLWithPath: path))
-                if let fromLog = try AXXray.ProbeResult.fromLog(String(decoding: data, as: UTF8.self)) { return fromLog }
+                let log = String(decoding: data, as: UTF8.self)
+                if let fromLog = try AXXray.ProbeResult.fromLog(log) { return fromLog }
+                if log.contains(AXXray.unregisteredMarker) {
+                    throw Usage(message: "the device in \(path) never registered \(info.name) with App Intents, so the probe asked the app nothing and found no fault in it; restart the device and run the probe again")
+                }
                 return try JSONDecoder().decode(AXXray.ProbeResult.self, from: data)
             }
             if let probe, probe.bundleIdentifier != info.id { throw Usage(message: "the probe ran against \(probe.bundleIdentifier), not \(info.id)") }

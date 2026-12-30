@@ -792,67 +792,66 @@ final class OuroReadersPlace: Sendable {
     ///   which the list knows only as the gap after a message.
     /// - Older messages load under whatever comes before the first message, such as a heading or a "Load earlier" button. When
     ///   they do, what is under them stays instead.
-    /// - When what is at the top goes, the next row in view stays. With none in view, the reader stays as far into the row that
-    ///   replaced it, or the row after it comes to the top.
+    /// - When what is at the top goes, the next row in view stays. With none in view, the reader stays as far into whatever is
+    ///   there instead, or what came after it comes to the top.
     static func move(from old: [Row], to new: [Row], line: CGFloat, room: CGFloat, pixel: CGFloat) -> CGFloat {
         let was = old.filter { $0.kind != .group }, now = new.filter { $0.kind != .group }
-        guard let start = old.map(\.top).min(), let head = new.map(\.top).min(), let foot = new.map(\.bottom).max() else { return 0 }
+        guard let start = old.map(\.top).min(), let end = old.map(\.bottom).max(), let head = new.map(\.top).min(), let foot = new.map(\.bottom).max() else { return 0 }
         // A row's place is a sum of heights, so two that are the same can differ by a hair.
-        let hair = pixel * 0.99, line = max(line, start), end = line + room
+        let hair = pixel * 0.99, line = max(line, start), edge = line + room
         let known = Set(was.map(\.id))
         let next = Dictionary(new.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         func moved(_ row: Row) -> CGFloat { (next[row.id]?.top ?? row.top) - row.top }
         /// Never past either end of what is left.
-        func toTop(_ row: Row?) -> CGFloat { max(min((row?.top ?? .infinity) - line, foot - end), head - line) }
+        func within(_ move: CGFloat) -> CGFloat { max(min(move, foot - edge), head - line) }
 
         let first = was.firstIndex { $0.bottom - line > hair } ?? was.count
         let opening = was.firstIndex { $0.kind == .message } ?? was.count
+        let read = first < was.count && was[first].top - line <= hair ? was[first] : nil
         let after = was[first...].filter { next[$0.id] != nil }
-        let seen = after.prefix { $0.top < end - hair }
-        let below = after.first.flatMap { next[$0.id] }
-        /// The last of these rows that new ones came in over, down to the first message.
-        func under(_ place: CGFloat, _ rows: ArraySlice<Row>) -> Row? {
-            var place = place, found: Row?
-            for row in rows {
+        let seen = after.first { $0.top < edge - hair }
+        /// The last thing in view that new rows came in over, down to the first message.
+        func under(_ place: CGFloat) -> CGFloat? {
+            var place = place, found: CGFloat?
+            for row in old where row.id != read?.id && row.top - line > -hair && row.top < edge - hair {
                 guard let there = next[row.id]?.top else { continue }
-                if now.contains(where: { !known.contains($0.id) && $0.top > place - hair && $0.top < there - hair }) { found = row }
+                if now.contains(where: { !known.contains($0.id) && $0.top > place - hair && $0.top < there - hair }) { found = moved(row) }
                 if row.kind == .message { break }
-                place = there
+                place = max(place, there)
             }
             return found
         }
 
-        if first == was.count || was[first].top - line > hair {
-            var edge: (was: CGFloat, now: CGFloat?)?
-            if first > 0 { edge = (was[first - 1].bottom, next[was[first - 1].id]?.bottom) }
-            if let group = old.last(where: { $0.kind == .group && $0.top - line <= hair && $0.bottom - line > hair }), group.top > edge?.was ?? -.infinity {
-                edge = (group.top, next[group.id]?.top)
-            }
-            guard let edge, let place = edge.now else { return after.first.map(moved) ?? 0 }
-            if first <= opening, let row = under(place, seen) { return moved(row) }
-            let gap = (now.first { $0.top > place - hair }?.top ?? foot) - place
-            if gap - (line - edge.was) > hair { return place - edge.was }
-            return seen.first.map(moved) ?? toTop(below)
+        if let read, let stays = next[read.id] {
+            return first < opening ? under(stays.top) ?? moved(read) : moved(read)
         }
 
-        let read = was[first]
-        if let stays = after.first, stays.id == read.id || !seen.isEmpty {
-            if first < opening, stays.kind != .message, let place = next[stays.id]?.top, let row = under(place, seen.dropFirst()) { return moved(row) }
-            return moved(stays)
-        }
+        // What is being read went, or the list can't see it. The last thing over it that is still there says where it was.
+        var over = (was: start, now: head)
+        if let row = was[..<first].last(where: { next[$0.id] != nil }), let there = next[row.id] { over = (row.bottom, there.bottom) }
+        if let group = old.last(where: { $0.kind == .group && $0.top - line <= hair && $0.bottom - line > hair && next[$0.id] != nil }),
+           let there = next[group.id], group.top >= over.was { over = (group.top, there.top) }
+        if read == nil, first <= opening, let moved = under(over.now) { return moved }
+        if let seen, read != nil { return moved(seen) }
 
-        let above = was[..<first].last { next[$0.id] != nil }
-        if above == nil, below == nil { return 0 }
-        let from = above.flatMap { above in now.firstIndex { $0.id == above.id } }.map { $0 + 1 } ?? 0
-        let to = below.flatMap { below in now.firstIndex { $0.id == below.id } } ?? now.count
-        let height = read.bottom - read.top
-        let came = now[from..<max(from, to)].filter { !known.contains($0.id) }.min { abs($0.bottom - $0.top - height) < abs($1.bottom - $1.top - height) }
-        // Before the first message, a much shorter one is an older message that loaded.
-        if let came, above?.kind == .message || came.bottom - came.top > height / 2 {
-            let same = came.top - read.top
-            return came.bottom - came.top > height - 1 ? same : min(same, max(came.top, came.bottom - room) - line)
+        let below = after.first
+        let last = below.flatMap { next[$0.id]?.top } ?? foot
+        // What went, or for something unseen all there was, and what else the app has there.
+        let gone = read.map { ($0.top, was[first...].prefix { next[$0.id] == nil }.last?.bottom ?? $0.bottom) } ?? (over.was, below?.top ?? end)
+        let before = gone.0 - over.was, rest = (below?.top ?? end) - gone.1
+        let came = now.contains { !known.contains($0.id) && $0.top > over.now - hair && $0.top < last - hair }
+        let stays = over.now - over.was
+        if read == nil {
+            if came || last - over.now - (line - over.was) > hair { return stays }
+            return seen.map(moved) ?? within(last - line)
         }
-        return toTop(below)
+        let top = over.now + before
+        if came || last - top - rest > hair {
+            let bottom = last - rest
+            return bottom - top > gone.1 - gone.0 - 1 ? stays : min(stays, max(top, bottom - room) - line)
+        }
+        // Nothing took its place. What the app has after it stays if it was in view, and comes to the top if not.
+        return within(gone.1 < edge - hair ? top - gone.1 : top - line)
     }
 }
 

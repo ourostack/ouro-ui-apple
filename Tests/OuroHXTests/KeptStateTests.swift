@@ -245,6 +245,35 @@ import Testing
         #expect(first.takeDismissal() && second.takeDismissal())
     }
 
+    /// The second row came with one change of layout and both rows stay through the next, just before its sheet opens (#791).
+    @Test func rowsFromTwoLayoutsThatStayKeepTheirReports() async {
+        let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        first.arrives(in: kept.places, at: now - .seconds(100))
+        kept.places.swap(at: now - .seconds(60))
+        second.arrives(in: kept.places, at: now - .seconds(60))
+        first.opens(after: kept.hold("row", first))
+        await nextTurn()
+        kept.places.swap(at: now - .milliseconds(500))
+        second.opens(after: kept.hold("row", second))
+        await nextTurn()
+        #expect(first.takeDismissal() && second.takeDismissal())
+    }
+
+    /// Opening a Duo changes the layout more than once: the view that came with the first change still has the sheet of the
+    /// one it replaced, after the second.
+    @Test func aLayoutKeepsItsSheetThroughASecondChange() async {
+        let (kept, old, new, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        old.arrives(in: kept.places, at: now - .seconds(20))
+        old.opens(after: kept.hold("sheet", old))
+        await nextTurn()
+        kept.places.swap(at: now - .milliseconds(600))
+        new.arrives(in: kept.places, at: now - .milliseconds(600))
+        kept.places.swap(at: now - .milliseconds(200))
+        new.opens(after: kept.hold("sheet", new))
+        await nextTurn()
+        #expect(!old.takeDismissal() && new.takeDismissal())
+    }
+
     /// A fade that turns back half way, from the next layout or from a third with the second gone: the old layout never left,
     /// so its view isn't told, and has its sheet again (#741).
     @Test(arguments: [false, true]) func aLayoutThatComesBackReportsItsSheet(throughAnother: Bool) async {

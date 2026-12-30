@@ -34,8 +34,8 @@ import os
     /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
     @ObservationIgnored private weak var places: OuroKeptPlaces?
     @ObservationIgnored private var layout = 0
-    /// Whether that view came with a new layout, rather than being loaded into one.
-    @ObservationIgnored private var cameWithLayout = false
+    /// When that view came with a new layout, or nil when it was loaded into one.
+    @ObservationIgnored private var cameWithLayout: ContinuousClock.Instant?
     /// Whether the sheet was already open in the layout before, whose report this one makes.
     @ObservationIgnored private var inherited = false
     /// Whether the sheet has been on a book's page since it was opened here.
@@ -106,13 +106,16 @@ import os
         gone = false
         self.places = places
         layout = places?.swaps ?? 0
-        cameWithLayout = places?.swapped(within: OuroKeptPlaces.arrival, of: now) ?? false
+        cameWithLayout = places?.swapped(within: OuroKeptPlaces.arrival, of: now) == true ? now : nil
     }
 
     /// Whether this is `last` in another layout, and not the sheet of a row beside it. A row can stay on screen through a
-    /// change of layout: one still there well after the change isn't on its way out, and one loaded since is new (#791).
+    /// change of layout: one still there well after the change isn't on its way out, one loaded since is new, and
+    /// one that came with a change long ago has outlived the layout it replaced (#791).
     private func follows(_ last: OuroBookSheetItem) -> Bool {
-        last.gone || (last.layout != layout && cameWithLayout && places?.swapped(within: .seconds(2)) == true)
+        guard !last.gone else { return true }
+        guard let cameWithLayout, last.layout < layout else { return false }
+        return cameWithLayout.duration(to: .responsive) < .seconds(2)
     }
 
     /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,

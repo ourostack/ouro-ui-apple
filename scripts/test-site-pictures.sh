@@ -57,11 +57,18 @@ git fetch -q origin app-pictures
 [ -z "$(git diff --cached --name-only)" ] || no "the checkout's own index was touched"
 
 mkdir -p com/img/app && echo stale > com/img/app/gone.webp
-sh "$script" fetch app-pictures com org > ../said
+sh "$script" fetch app-pictures com > ../said
 grep -q ccc ../said || no "fetch doesn't say which app the pictures are of"
 [ "$(ls com/img/app | tr '\n' ' ')" = "wheel-night.webp wheel.webp " ] || no "the site got: $(ls com/img/app)"
 grep -q "new colours" com/img/app/wheel.webp || no "the site got an old picture"
-[ ! -e org/img ] || no "a site with no pictures got some"
+if sh "$script" fetch app-pictures org > /dev/null 2> ../why; then no "passed a site that names no picture"; fi
+grep -q 'org' ../why || no "the site that names no picture isn't named"
+
+# Astro and Vite keep pages in src, beside the public folder.
+mkdir -p astro/public astro/src/pages
+echo '<img src="/img/app/wheel.webp">' > astro/src/pages/index.astro
+sh "$script" fetch app-pictures astro/public > /dev/null || no "a page in src wasn't read"
+[ "$(ls astro/public/img/app)" = wheel.webp ] || no "the site with its pages in src got: $(ls astro/public/img/app)"
 
 echo '<img src="/img/app/pals.webp">' >> com/index.html
 if sh "$script" fetch app-pictures com > /dev/null 2> ../why; then no "a page went out with a picture missing"; fi

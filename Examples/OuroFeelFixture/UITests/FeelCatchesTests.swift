@@ -1486,6 +1486,57 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A picture that is another one in the next frame (#819), however it's drawn, turned by itself and by a tap.
+    func testOnePictureMovesOnToTheNext() {
+        for page in ["picture", "picture-canvas", "picture-uikit"] {
+            both(page) { app, feel in
+                XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 30))
+                let turned = feel.picturesMoveOn()
+                if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("picture") && $0.what.contains("hard cut") }, turned.text) } else { feel.expect(turned) }
+                // One on and one back, though this wheel tells VoiceOver no value.
+                XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 0'")).firstMatch.exists, "it was left as it was found")
+                // The keyboard's own window stays when it goes, over the whole app.
+                app.textFields["Words"].tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
+                app.textFields["Words"].typeText("hello\n")
+                let tapped = feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() }
+                let now = "Kind \(Int(tapped.measures["takes"] ?? 0) % 3)"
+                XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", now)).firstMatch.exists, "every tap changed the picture, so it's \(now)")
+                // Caught for what it is, not because it could not be checked.
+                if isBugBuild(app) { XCTAssertFalse(tapped.detections.isEmpty, tapped.text) }
+                print("[picture-cadence] \(page) \(turned.measures) \(tapped.measures)")
+                return (tapped, nil)
+            }
+        }
+    }
+
+    /// A wheel already at its end can only be turned back, and is put there again.
+    func testAWheelAtItsEndIsTurnedToo() {
+        both("picture-end") { app, feel in
+            let end = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 2'")).firstMatch
+            XCTAssertTrue(end.waitForExistence(timeout: 30))
+            let turned = feel.picturesMoveOn()
+            if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("hard cut") }, turned.text) }
+            XCTAssertTrue(end.exists, "it was left as it was found")
+            return (turned, nil)
+        }
+    }
+
+    /// What is right at once, or moves by itself, is nobody's hard cut.
+    func testWhatIsRightAtOnceIsNoHardCut() {
+        let (app, feel) = launch("picture-fine", bug: false)
+        XCTAssertTrue(app.buttons["Photo"].waitForExistence(timeout: 30))
+        feel.expect(feel.picturesMoveOn())
+        for name in ["Photo", "card.1", "Slide", "Count", "Dark", "Dark", "Two", "One", "Sheet"] {
+            let result = feel.picturesMoveOn { app.buttons[name].firstMatch.tap() }
+            feel.record(result, name: "picture-fine-\(name)")
+            XCTAssertTrue(result.passed, "\(name): \(result.text)")
+        }
+        app.swipeDown(velocity: .fast)
+        let typed = feel.picturesMoveOn { app.textFields["Words"].tap(); app.textFields["Words"].typeText("hello") }
+        XCTAssertTrue(typed.passed, "typing: \(typed.text)")
+    }
+
     /// The clock and battery stay readable while rows of both colours pass behind the app's own frame.
     func testTheClockStaysReadable() {
         for bug in [true, false] {

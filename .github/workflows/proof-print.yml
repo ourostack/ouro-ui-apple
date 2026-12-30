@@ -13,7 +13,8 @@ jobs:
       - name: Launch the fixture from a UI test, as Ouro Feel does and with the copy asked for
         run: |
           set -u
-          scripts/install-xcodegen.sh
+          scripts/install-xcodegen.sh --prefix "$PWD/.build/tools/xcodegen"
+          export PATH="$PWD/.build/tools/xcodegen/bin:$PATH"
           (cd Examples/OuroFeelFixture && xcodegen generate)
           runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and "iOS" in r["identifier"]][-1])')
           type=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; print([d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if "iPhone-17" in d["identifier"]][0])')

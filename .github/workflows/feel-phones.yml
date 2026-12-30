@@ -538,7 +538,8 @@ jobs:
             cat "$RUNNER_TEMP/words.md" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           if [ -n "$why" ]; then printf '\n**Nobody read the words on these pages**: %s.\n' "$why" | tee -a "$GITHUB_STEP_SUMMARY"; fi
-          saved="$(find "$RUNNER_TEMP/pages" -mindepth 1 -maxdepth 1 -name 'feel-pages-*' | sort | head -1)"
+          saved="$(find "$RUNNER_TEMP/pages" -mindepth 1 -maxdepth 1 -name 'feel-pages-*' ! -name '*--iPhone-Duo' | sort | head -1)"  # the phone the reader reads
+          saved="${saved:-$(find "$RUNNER_TEMP/pages" -mindepth 1 -maxdepth 1 -name 'feel-pages-*--iPhone-Duo')}"
           echo "RECORD=feel-read-$(basename "$saved" | sed 's/^feel-pages-//')" >> "$GITHUB_ENV"
       # Nobody opens a green run's summary, so what asks more of people goes on an issue too. Not for a branch being tried.
       - if: github.ref_name == github.event.repository.default_branch

@@ -159,7 +159,8 @@ def main(argv):
     p.add_argument("--grew", type=pathlib.Path)
     a = p.parse_args(argv)
     print("## Would somebody new know what it says?\n")
-    saved = sorted(f for f in a.folder.glob("feel-pages-*") if (f / "manifest.json").is_file())
+    # A shut iPhone Duo's come last: they are for whether the main screen fits it (#736), as in feel-pages-report.sh.
+    saved = sorted((f for f in a.folder.glob("feel-pages-*") if (f / "manifest.json").is_file()), key=lambda f: (f.name.endswith("--iPhone-Duo"), f.name))
     if not saved:
         print("**Nobody read this build's words**: it saved no pages.")
         return

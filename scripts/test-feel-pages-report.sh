@@ -240,6 +240,14 @@ read_words "an issue nobody can write to"; told "an issue nobody can write to" 1
 WORK="$work" PATH="$work/bin:$PATH" GH_REPO=o/shop RUN_ID=9 APP_REF=abc TITLE="Shop pages: too much?" READ="$work/new.json" sh "$here/feel-pages-tell.sh" "$work/grew.md" > "$work/log" 2>&1 || fail "an issue nobody can write to: it stopped with an error"
 [ ! -e "$work/new.json" ] || fail "an issue nobody can write to: its lines count as told"
 
+# A shut iPhone Duo's pages are for whether the main screen fits it (#736), so the phone's own are read, whichever name comes first.
+echo '{"artifacts":[]}' > "$work/records.json"; mv "$work/said" "$work/said-17"
+spoken "$work/said/feel-pages-Shop--iPhone-SE" "Home=Hats" "Sent=Ask the owner"; spoken "$work/said/feel-pages-Shop--iPhone-Duo" "Home=Boots"
+read_words "a shut Duo beside an iPhone SE"; told "a shut Duo beside an iPhone SE" 1
+rm -r "$work/said/feel-pages-Shop--iPhone-SE"; read_words "only a shut Duo"
+says "only a shut Duo" "read one page: \`Home\`"
+rm -r "$work/said"; mv "$work/said-17" "$work/said"
+
 # A page nobody can read by its words is still read, or named.
 echo '{"artifacts":[]}' > "$work/records.json"
 spoken "$said" "Home=|Drawn by its owner" "Offline=No answer"; rm "$said/2.png"

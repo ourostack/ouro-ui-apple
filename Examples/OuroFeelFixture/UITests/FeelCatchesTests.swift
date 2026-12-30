@@ -116,8 +116,11 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("interruption", bug: false)
         feel.expect(feel.keepsMoving("interruption.panel", whenPressing: "Panel") { app.buttons["Panel"].tap() })
-        // Nothing to press is never a pass.
-        XCTAssertFalse(feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }.passed)
+        // Nothing to press is never a pass, and says so.
+        let unpressed = feel.keepsMoving("interruption.panel", whenPressing: "Nothing") { app.buttons["Panel"].tap() }
+        XCTAssertTrue(!unpressed.passed && unpressed.text.contains("was never interrupted while it moved"), unpressed.text)
+        // On its way out there's nothing to press, so it's the way back that is followed and pressed.
+        feel.expect(feel.keepsMoving("interruption.drawer", whenPressing: "Shut") { for _ in 0..<2 { app.buttons["Drawer"].tap() } })
     }
 
     /// A push filmed in the app, frame by frame: the fixed build's page slides in and settles; the bug build's page
@@ -1141,7 +1144,7 @@ final class FeelCatchesTests: XCTestCase {
             both(page) { app, feel in
                 _ = app.staticTexts[sign].waitForExistence(timeout: 10)
                 let results = feel.look()
-                XCTAssertEqual(results.count, 5)
+                XCTAssertEqual(results.count, 6)
                 return (results.first { $0.check == check.name } ?? results[0], nil)
             }
         }
@@ -1309,6 +1312,26 @@ final class FeelCatchesTests: XCTestCase {
         both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
     }
 
+    /// One look at a screen also catches what opens over it meanwhile, on a page and over a sheet the test opened itself.
+    func testOneLookCatchesWhatOpensMeanwhile() {
+        for (kind, asked) in [("sheet", false), ("alert", false), ("uikit", true)] {
+            let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
+            XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
+            if asked { app.buttons["unasked.ask"].tap() }
+            func looked() -> FeelResult? { feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name } }
+            // A quiet look passes, with the asked-for sheet still opening, and says when in the next one to open something.
+            let start = Date(), quiet = looked(), took = Date().timeIntervalSince(start)
+            XCTAssertEqual(quiet?.passed, true, "\(kind): \(quiet?.text ?? "look() didn't check it")")
+            DispatchQueue.global().asyncAfter(deadline: .now() + took - (quiet?.measures["seconds"] ?? 0) / 2) {
+                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+            }
+            let caught = looked()
+            if let caught { feel.record(caught, name: "unasked-look-\(kind)") }
+            XCTAssertEqual(caught?.detections.count, 1, "\(kind): \(caught?.text ?? "look() didn't check it")")
+            app.terminate()
+        }
+    }
+
     /// A page opens on whole lines, and one look at it checks that. A row half seen, and a line cut on a page with plenty
     /// more below, say there is more, so they pass. So does a page on a sheet that
     /// isn't at its full height, which moves before its page does.
@@ -1378,7 +1401,7 @@ final class FeelCatchesTests: XCTestCase {
     /// A sheet sits even, and one look at a screen with a sheet open checks it.
     func testASheetSitsEven() {
         both("sides") { app, feel in
-            XCTAssertEqual(feel.look().count, 5, "with nothing open there is no sheet to judge")
+            XCTAssertEqual(feel.look().count, 6, "with nothing open there is no sheet to judge")
             app.buttons["sides.open"].tap()
             XCTAssertTrue(app.buttons["sides.save"].waitForExistence(timeout: 10))
             let result = feel.look().last ?? feel.sheetSitsEven()
@@ -1404,12 +1427,12 @@ final class FeelCatchesTests: XCTestCase {
         }
         let (app, feel) = launch("wayout", bug: false, ["-way", "cover"])
         opened(app)
-        XCTAssertEqual(feel.look().count, 5, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
+        XCTAssertEqual(feel.look().count, 6, "a cover is no sheet, so neither sheet check judges it:\n\(app.debugDescription)")
     }
 
     /// A row that comes for a moment as a tap goes through moves everything under it down and back (#631).
     func testNothingJumpsAndComesBack() {
-        for page in ["brief", "brief-springs"] {
+        for page in ["brief", "brief-springs", "brief-covers", "brief-covers-plain", "brief-covers-uikit"] {
             both(page) { app, feel in
                 let send = app.buttons["brief.send"]
                 XCTAssertTrue(send.waitForExistence(timeout: 30))
@@ -1417,6 +1440,18 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertTrue(result.passed || !result.detections.isEmpty, "it judged the page:\n\(result.text)")
                 return (result, nil)
             }
+        }
+        for page in ["brief-behind", "brief-behind-kept", "brief-behind-plain", "brief-behind-uikit", "brief-asks", "brief-asks-near"] {
+            let (app, feel) = launch(page, bug: true)
+            XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+            let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+            XCTAssertTrue(result.passed, "\(page): nobody sees anything jump:\n\(result.text)")
+        }
+        for page in ["brief-words", "brief-words-emptied", "brief-words-reused"] {
+            let (app, feel) = launch(page, bug: true)
+            XCTAssertTrue(app.buttons["brief.send"].waitForExistence(timeout: 30))
+            let result = feel.nothingJumpsAndComesBack { app.buttons["brief.send"].tap() }
+            XCTAssertTrue(!result.passed && result.detections.isEmpty, "\(page): the words it was opened for have gone:\n\(result.text)")
         }
     }
 

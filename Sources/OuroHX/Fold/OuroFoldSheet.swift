@@ -150,6 +150,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
     let closeLabel: String?
     let sheet: OuroBookSheetItem
     let content: () -> Content
+    @State private var opened = OuroOpenSurface()
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -159,6 +160,7 @@ private struct OuroFoldSheetCard<Content: View>: View {
     var body: some View {
         let palette = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let shape = RoundedRectangle(cornerRadius: OuroSheetMetrics.bookCornerRadius, style: .continuous)
+        let _ = opened.close = close
         VStack(spacing: 0) {
             if let closeLabel {
                 // In a row of its own, so it never covers the app's content. The disc and target are `.ouroSheet`'s.
@@ -195,9 +197,11 @@ private struct OuroFoldSheetCard<Content: View>: View {
             .background(surface ?? Color(palette.surface), in: shape)
             .clipShape(shape)
             .shadow(color: .black.opacity(0.18), radius: 24, y: 8)
+            .ouroWindow(of: opened)
+            .onAppear { opened.open() }
             // Escape, or Command-period, closes it, as it does a system sheet.
             .background {
-                Button(action: close) { EmptyView() }
+                Button(action: opened.escape) { EmptyView() }
                     .keyboardShortcut(.cancelAction)
                     .focusable(false)
                     .opacity(0)

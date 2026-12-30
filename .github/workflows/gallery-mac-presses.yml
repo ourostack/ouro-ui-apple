@@ -5,7 +5,8 @@ name: Mac gallery presses
 # runs the same test in its UI shards (ci.yml). JumpFocusTests checks where the focus goes when "Jump to latest" goes (#585). TabWalkTests walks a page with Tab (#305).
 # They all run with keyboard navigation on and then off. It is a setting of the whole Mac, so this changes it only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
 #
-# The required gate is present on every pull request. Only changes to the gallery's inputs wait for the Mac job.
+# The gate reports on every pull request, and only changes to the gallery's inputs run the Mac job. It isn't a required check, so that no
+# pull request waits for a Mac: a branch's CI run builds the Mac gallery before the merge (ci.yml, `gallery-build`), and main runs this after it (#718).
 on:
   pull_request:
   push:

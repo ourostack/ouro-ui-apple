@@ -722,8 +722,9 @@ struct PillShape: Shape {
 }
 
 /// The spinner a busy button shows in its label's place, web's `button-spinner`: an arc on a faint ring, turning once
-/// every 0.8 seconds and still under Reduce Motion. It takes the label's colour and size from the button's style, so it
-/// reads on the fill as the words did; the system's spinner is grey on a Mac whatever its tint, and fades as it turns.
+/// every 0.8 seconds, or pulsing in place under Reduce Motion. It takes the label's colour and size from the button's
+/// style, so it reads on the fill as the words did; the system's spinner is grey on a Mac whatever its tint, and fades
+/// as it turns.
 private struct BusySpinner: View {
     @State private var turning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -740,6 +741,7 @@ private struct BusySpinner: View {
                     }
             }
             .padding(line / 2)
+            .modifier(ReducedMotionPulse())
         }
         .onAppear { turning = true }
         .accessibilityHidden(true)

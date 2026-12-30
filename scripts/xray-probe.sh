@@ -62,7 +62,7 @@ xcodebuild -version | tee "$out/xcode.txt"
 
 if [ "$platform" = "ios" ]; then
   plist="$app/Info.plist"
-  bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$plist")"
+  bundle_id="$(python3 -I -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1], "rb"))["CFBundleIdentifier"])' "$plist")"
   # The xcode-27 image has two iOS 27.2 runtimes, one for the iPhone Duo only (run 51161301791 got the wrong one), so the
   # runtime must list the device, and goes to simctl by its path, which only it has.
   runtime_path="$(xcrun simctl list runtimes -j | python3 -I -c 'import json,sys; v,n=sys.argv[1:]; rs=[r for r in json.load(sys.stdin)["runtimes"] if r.get("platform")=="iOS" and r.get("isAvailable") and (r["version"]==v or r["version"].startswith(v+".")) and any(t["name"]==n for t in r["supportedDeviceTypes"])]; print(rs[-1]["bundlePath"] if rs else "")' "$runtime" "$device_type")"
@@ -162,12 +162,15 @@ VARS
   # once more, with the first log kept beside the report, when the machine failed (scripts/ci-ui-infra.sh: #207, #274,
   # #420) or the app never came up: XCTest could not launch it (no process ID, or it never reached the foreground; see
   # XrayProbeTests), its wait for the foreground held until the test timed out and the runner restarted with nothing left
-  # to run (main's X-ray on iOS 27.0, 2026-11-15), or SpringBoard crashed during the launch (#207).
+  # to run (main's X-ray on iOS 27.0, 2026-11-15), or SpringBoard crashed during the launch (#207). The same when App
+  # Intents never registered the app: the probe then prints OURO-AX-PROBE-UNREGISTERED and no result (#823).
   if ! grep -q OURO-AX-PROBE-BEGIN "$out/probe.log" \
       && { sh "$here/scripts/ci-ui-infra.sh" "$out/probe.log" \
-        || grep -qE "does not have a process ID|Failed to launch.*process ID|OURO-AX-PROBE-UNREACHED|Restarting after unexpected exit, crash, or test timeout|Critical process SpringBoard crashed|Failed to initialize for UI testing" "$out/probe.log"; }; then
-    echo "xray-probe: the probe never reached the app (see probe-first-try.log); rebooting the simulator and trying once more"
-    if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::xray-probe: the first probe run never reached the app; retried once (see probe-first-try.log)"; fi
+        || grep -qE "does not have a process ID|Failed to launch.*process ID|OURO-AX-PROBE-UNREACHED|OURO-AX-PROBE-UNREGISTERED|Restarting after unexpected exit, crash, or test timeout|Critical process SpringBoard crashed|Failed to initialize for UI testing" "$out/probe.log"; }; then
+    why="the probe never reached the app"
+    if grep -q OURO-AX-PROBE-UNREGISTERED "$out/probe.log"; then why="the simulator never registered the app with App Intents"; fi
+    echo "xray-probe: $why (see probe-first-try.log); rebooting the simulator and trying once more"
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::warning::xray-probe: on the first try, $why; retried once (see probe-first-try.log)"; fi
     mv "$out/probe.log" "$out/probe-first-try.log"
     xcrun simctl shutdown "$udid" >/dev/null 2>&1
     xcrun simctl boot "$udid"
@@ -207,6 +210,12 @@ set -- --app "$app" --out "$out" --format text
 if grep -q OURO-AX-PROBE-BEGIN "$out/probe.log"; then
   "$xray" "$@" --probe "$out/probe.log"
 else
+  if grep -q OURO-AX-PROBE-UNREGISTERED "$out/probe.log"; then
+    if [ "$platform" = ios ]; then where="the iOS $runtime simulator ($device_type)"; else where="this Mac"; fi
+    said="$where never registered $bundle_id with App Intents, so the probe asked the app nothing. This is not a fault found in the app."
+    echo "xray-probe: $said" >&2
+    if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "::error::xray-probe: $said"; fi
+  fi
   echo "xray-probe: the probe printed no result; the report has the metadata stage only" >&2
   "$xray" "$@"
   exit 1

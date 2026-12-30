@@ -286,14 +286,21 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var focusReturn = OuroFocusReturn()
+    @State private var surface = OuroOpenSurface()
 
+    /// Closes the dialog for a person. Escape closes the one on top, which can be another opened over this one.
     private func close(_ reason: OuroDialogCloseReason) {
+        if reason == .escape { surface.escape() } else { finish(reason) }
+    }
+
+    private func finish(_ reason: OuroDialogCloseReason) {
         guard isPresented else { return }
         isPresented = false
         onClose?(reason)
     }
 
     func body(content: Content) -> some View {
+        let _ = surface.close = { finish(.escape) }
         content
             .accessibilityHidden(isPresented)
             .overlay {
@@ -308,6 +315,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
                             #if os(macOS)
                             .environment(\.ouroFocusEdges, focusReturn.edges)
                             #endif
+                            .ouroWindow(of: surface)
                             .padding(OuroDialogMetrics.margin)
                             .transition(OuroDialogMetrics.transition(reduceMotion: reduceMotion))
                     }
@@ -315,6 +323,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
                     .zIndex(1)
                     .onKeyPress(.escape) { close(.escape); return .handled }
                     .accessibilityAction(.escape) { close(.escape) }
+                    .onAppear { surface.open() }
                     #if os(macOS)
                     .onAppear {
                         focusReturn.enter()
@@ -327,6 +336,8 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
                 }
             }
             .onChange(of: isPresented) { _, open in
+                // Here as well as when it appears: reopened while it was still leaving, it never appears again.
+                if open { surface.open() } else { surface.closed() }
                 if open { focusReturn.remember() }
                 #if os(macOS)
                 if !open { focusReturn.leave() }
@@ -426,7 +437,8 @@ private struct OuroConfirmPresenter: ViewModifier {
             haptic: tone == .destructive ? .warned : nil,
             announcements: OuroDialogMetrics.announcements(title: title, description: description),
             onClose: nil,
-            dialog: { _ in OuroConfirmDialog(title, description: description, confirmLabel: confirmLabel, cancelLabel: cancelLabel, tone: tone, loading: running, onCancel: { close(false) }, onConfirm: confirm) }
+            // Cancel takes Escape too, so it closes as Escape does.
+            dialog: { dismiss in OuroConfirmDialog(title, description: description, confirmLabel: confirmLabel, cancelLabel: cancelLabel, tone: tone, loading: running, onCancel: { dismiss(.escape) }, onConfirm: confirm) }
         ))
     }
 

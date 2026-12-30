@@ -83,6 +83,8 @@ struct FixtureApp: App {
             case "brief-words": BriefWordsPage()
             case "brief-words-emptied": BriefWordsPage(after: ["", "", "", ""])
             case "brief-words-reused": BriefWordsPage(after: ["Edit the words", "Add a note", "See it", "Done"])
+            case "history-prepend": HistoryPrependPage()
+            case "launch": LaunchPage()
             case "picture": PicturePage()
             case "picture-canvas": PicturePage(isDrawn: true)
             case "picture-uikit": PicturePage(isUIKit: true)

@@ -1631,6 +1631,37 @@ from those runs says `cold start (fresh simulator)` or `warm start`; a run the s
 not labelled and should be treated as warm. Never pass `-retry-tests-on-failure`: a retry hides the failure Feel
 exists to find.
 
+## The shared report
+
+Core's [Ouro Feel spec](https://github.com/ourostack/ouro-ui-core/blob/main/standard/feel/feel.md) names scenarios, measures and launch marks once for every platform, so the same thing run on the web and on Apple can be read side by side. `FeelScenario` holds its ids, `FeelMessage.conversation(seed:count:first:)` makes the words the web driver's pages have, and `feel.report` writes `feel-report.json` in the spec's shape to `OURO_FEEL_REPORT_DIR`. It holds counts and timings, never what was on the page.
+
+**A cold launch.** Mark the stages in the app, with `OuroFeelRecorder` linked:
+
+```swift
+Shell().feelMark(.firstFrame).feelMark(.firstLayout)
+RecipeRow(recipe).feelMark(.firstRow)                       // on the first row a person can read
+FeelLaunch.mark(FeelMark(rawValue: "spoonjoy.signedIn"))    // your own, reported among the marks
+```
+
+Then time it, on a simulator (`.feelMark` is for iPhone and iPad apps):
+
+```swift
+let runs = (0..<3).map { _ in OuroFeel.launchRun(app) }
+let entry = OuroFeel(app).report(.launchCold, runs: runs, limits: ["launchToFirstRowMs": 1500])
+XCTAssertTrue(entry.pass, entry.text)
+```
+
+Times start at the kernel's record of the process's start. `launchToRowMs` starts when the test asked for the app. A time is judged on the median of at least 3 runs, and a count or a distance on every run. With no `limits` a launch only reports: the spec sets none. A run waits for `firstRow` and then until a second passes with no new mark. It reads none after that, so name any you make later (`launchRun(app, waitingFor: [.authReturn])`). When a mark never comes, or time runs out before that quiet second, the entry in the file says `settled: false`, and `entry.text` names the marks that never came. Each mark is also a signpost in Instruments, in your app's subsystem and the category `feel`.
+
+**Older messages above a reader.** Film the list and every row, those that arrive too, then judge the row being read:
+
+```swift
+let film = feel.recordedFilm(["chat.list"] + ids) { app.buttons["Load older"].tap() }
+let entry = feel.report(.historyPrepend, component: "message-list", runs: [film.readersPlace(in: "chat.list", rows: Set(ids))])
+```
+
+`history-prepend` and `launch-cold` run today, in the fixture's `SharedScenarioTests`. The other ids are named for apps to report under. A measure the spec names and Apple can't take (`longestFrameMs`, `forcedLayouts`, `firstRowMs`) is in the report with why.
+
 ## Reading a report
 
 ```

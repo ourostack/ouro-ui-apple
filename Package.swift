@@ -91,7 +91,7 @@ let package = Package(
         .target(name: "OuroFeelLaunch"),
         .target(name: "OuroFeelRecorder", dependencies: ["OuroFeelCore"], swiftSettings: strict),
         .target(name: "OuroFeelRecorderLoader", dependencies: ["OuroFeelRecorder"]),
-        .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], swiftSettings: strict),
+        .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], exclude: ["Spec"], swiftSettings: strict),
 
         // Ouro Reins. No SwiftUI and no XCTest, so an app's UI-free core links it, and so does a headless
         // command line. The debug socket compiles out of release builds.

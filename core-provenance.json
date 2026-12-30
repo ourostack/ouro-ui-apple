@@ -256,6 +256,10 @@
         "from": "standard/hx/replay.cases.json",
         "sha256": "f7ab4dac1f231e3221e3edcdbea7bcb022767f29842e05376df04eb2e15979b7"
       },
+      "Tests/OuroFeelTests/Spec/feel.spec.json": {
+        "from": "standard/feel/feel.spec.json",
+        "sha256": "83b434d8f1628bd39e27f6325ad563c5e129ebd2bbbdee44ebb18f82e46781ef"
+      },
       "Tests/OuroHXTests/Specs/turn.cases.json": {
         "from": "standard/hx/turn.cases.json",
         "sha256": "ce3f5c381aaaf2c6d58ad31c09bf55f94af06c44c74c98449200c2f635f4a4e8"

@@ -44,10 +44,10 @@ public enum FeelUnasked {
     /// first words, nil for one with no words yet, the front one last. What was open already is the screen being looked at.
     public static func check(before: [String?], now: [String?], seconds: Double) -> FeelResult {
         let more = max(0, now.count - before.count)
-        var new = now.compactMap { $0 }
-        for case let name? in before { if let i = new.firstIndex(of: name) { new.remove(at: i) } }
-        // With no new words, what opened says what was open already: the front ones are the new ones.
-        return judged(opened: new.isEmpty ? Array(now.suffix(more)) : new.suffix(more), seconds: seconds)
+        // The front ones are new, except one that was there before when something behind it wasn't.
+        var behind = now.dropLast(more).filter { $0 != nil && !before.contains($0) }
+        let opened = now.suffix(more).map { $0 != nil && before.contains($0) ? behind.popLast() ?? $0 : $0 }
+        return judged(opened: opened, seconds: seconds)
     }
 
     /// The same, for what ``FeelLayers`` read. Things open in front of each other, so the first of each reading is the same

@@ -92,6 +92,12 @@ import Testing
         #expect(opened(["Allow?"], ["News", "Allow?"]) == ["\"News\""])
         #expect(opened(["News"], [nil, "News"]) == ["\"News\""])
         #expect(opened(["Moby-Dick"], [nil, nil]) == ["something with no words yet"])
+        #expect(opened(["News"], [nil, "News", "Allow?"]) == ["\"News\"", "\"Allow?\""])
+        #expect(opened(["Moby-Dick"], [nil, nil, "News"]) == ["something with no words yet", "\"News\""])
+        #expect(opened(["Loading"], ["Moby-Dick", nil]) == ["something with no words yet"])
+        #expect(opened(["Saved"], ["Saved", "Saved"]) == ["\"Saved\""])
+        #expect(opened(["Loading"], ["Moby-Dick"]).isEmpty)
+        #expect(opened([nil], ["Moby-Dick"]).isEmpty)
     }
 
     @Test func aPutAwayButtonIsKnownByItsWholeName() {

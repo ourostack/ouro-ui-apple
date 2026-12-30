@@ -6,7 +6,7 @@ import UserNotifications
 /// Nothing opens unasked. A page whose button opens a sheet. The bug: `-kind` opens by itself, as Poopalz's news did at the
 /// first launch after an update (Ari, 2026-12-25: "i never ever ever ever want popups"). With
 /// `-held 1` it waits until `bot.ouro.feel.fixture.opens` is posted, and the next one closes what UIKit opened. With
-/// `-asks cover` the button opens a full-screen cover.
+/// `-asks cover` the button opens a full-screen cover with words of its own.
 struct UnaskedPage: View {
     private static let kind = UserDefaults.standard.string(forKey: "kind") ?? "sheet"
     @State private var open: String?
@@ -24,7 +24,9 @@ struct UnaskedPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottom) { if open == "card" { news.background(.regularMaterial, in: .rect(cornerRadius: 16)) } }
         .sheet(isPresented: shows("sheet")) { news.presentationDetents([.medium]) }
-        .fullScreenCover(isPresented: shows("cover")) { news }
+        .fullScreenCover(isPresented: shows("cover")) {
+            if UserDefaults.standard.string(forKey: "asks") == "cover" { Text("Every recipe").accessibilityIdentifier("unasked.cover") } else { news }
+        }
         .alert("What's new", isPresented: shows("alert")) { Button("Got it") {} }
         .confirmationDialog("What's new", isPresented: shows("dialog"), titleVisibility: .visible) { Button("Got it") {} }
         // A task of its own, so a cover over the page can't cancel it.

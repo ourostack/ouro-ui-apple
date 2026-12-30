@@ -1335,11 +1335,18 @@ final class FeelCatchesTests: XCTestCase {
             if let caught { feel.record(caught, name: "unasked-look-\(kind)") }
             XCTAssertEqual(caught?.detections.count, 1, "\(kind) over \(asked): \(caught?.text ?? "look() didn't check it")\n\(app.debugDescription)")
             if asked == "cover" {
-                // What was under it is the same cover when it closes.
+                XCTAssertTrue(caught?.detections.first?.what.contains("You might meet") ?? false, "it names the sheet: \(caught?.text ?? "")")
+                // The cover is the same one when the sheet over it closes, which it has to do between the look's two readings.
+                let news = app.staticTexts["unasked.news"]
+                XCTAssertTrue(news.exists, "the sheet closed before the look")
+                let closes = Date().addingTimeInterval(took - (quiet?.measures["seconds"] ?? 0) / 2)
                 postDuringTheNextLook()
-                let closed = looked()
+                let closed = looked(), ended = Date()
+                XCTAssertFalse(news.exists, "the sheet never closed")
+                XCTAssertTrue(app.staticTexts["unasked.cover"].exists, "the cover closed too")
+                XCTAssertGreaterThan(closes, ended.addingTimeInterval(-(closed?.measures["seconds"] ?? 0)), "the sheet closed before the first reading")
+                XCTAssertLessThan(closes, ended.addingTimeInterval(-1), "the sheet closed after the last reading")
                 XCTAssertEqual(closed?.passed, true, "a \(kind) over a \(asked) closed: \(closed?.text ?? "look() didn't check it")\n\(app.debugDescription)")
-                XCTAssertEqual(app.staticTexts.matching(identifier: "unasked.news").count, 1, "the sheet is still open")
             }
             app.terminate()
         }

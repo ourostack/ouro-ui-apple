@@ -269,8 +269,16 @@ public enum OuroToastMetrics {
 
     /// The gap between expanded toasts.
     public static let stackSpacing: CGFloat = 8
-    /// Between the edge the toasts hang from and the first of them, and under it on a sheet.
+    /// Between the edge the toasts hang from and the first of them, and under the last on a sheet.
     static let gap: CGFloat = 8
+    /// The height a sheet leaves for its toasts, gaps included: all of them when `expanded`, or the one in front and the
+    /// edges peeking out below it. `heights` are the toasts' own, the one in front first; none takes no room.
+    static func room(heights: [CGFloat], expanded: Bool) -> CGFloat {
+        guard let front = heights.first else { return 0 }
+        let above = expanded ? heights.dropLast().reduce(0, +) : 0
+        let last = expanded ? heights[heights.count - 1] : front
+        return placement(depth: heights.count - 1, expanded: expanded, above: above).offset + last + 2 * gap
+    }
     /// How far the first older toast peeks out below the one in front, collapsed; the next peeks 10 points more.
     public static let tuck: CGFloat = 12
 
@@ -411,7 +419,7 @@ struct OuroToastHost: ViewModifier {
     var isRoot = false
     /// How far down the toasts start: under a sheet's header, so none covers its title, its question or its Close (#881).
     var below: CGFloat = 0
-    /// Told the height the front toast takes with the gaps around it, 0 when none shows, so a sheet makes room for it.
+    /// Told the height the toasts take with the gaps around them, 0 when none shows, so a sheet leaves that room.
     var onRoom: (CGFloat) -> Void = { _ in }
     @Environment(\.ouroToastModel) private var model
     @Environment(\.ouroToast) private var toaster
@@ -425,13 +433,14 @@ struct OuroToastHost: ViewModifier {
     @State private var sizes: [String: CGSize] = [:]
     @State private var expandedByHand = false
 
+    private var expanded: Bool { expandedByHand || voiceOver || switchControl }
+
     func body(content: Content) -> some View {
         if let model {
             content
                 .overlay(alignment: .top) {
                     if model.hosts(isRoot ? nil : id) {
                         let visible = model.queue.visible
-                        let expanded = expandedByHand || voiceOver || switchControl
                         ZStack(alignment: .top) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { index, toast in
                                 let depth = visible.count - 1 - index
@@ -495,8 +504,8 @@ struct OuroToastHost: ViewModifier {
     }
 
     private func room(_ model: OuroToastModel) -> CGFloat {
-        guard model.hosts(isRoot ? nil : id), let front = model.queue.visible.last else { return 0 }
-        return (sizes[front.id]?.height ?? OuroToastMetrics.height) + 2 * OuroToastMetrics.gap
+        guard model.hosts(isRoot ? nil : id) else { return 0 }
+        return OuroToastMetrics.room(heights: model.queue.visible.reversed().map { sizes[$0.id]?.height ?? OuroToastMetrics.height }, expanded: expanded)
     }
 
     private func showAll(count: Int) {

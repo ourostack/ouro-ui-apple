@@ -133,8 +133,11 @@ struct SheetsPage: View {
     private static var withNotes: Bool { UserDefaults.standard.bool(forKey: "sheetNotes") }
     @State private var picked = "Weeknights"
     // `-sheetAsks 1` sends a toast, then two seconds later opens a sheet that only asks a question, for #881's test.
-    // Nothing on the page opens it.
+    // `-sheetAsksToasts 3` sends that many, `-sheetAsksHeight 200` makes the sheet that tall, and `-sheetAsksName 1`
+    // asks for a name, with a button that sends another toast. Nothing on the page opens it.
     @State private var asks = false
+    @State private var asked = ""
+    private static var asksHeight: Int { UserDefaults.standard.integer(forKey: "sheetAsksHeight") }
     // `-foldSheet 1` opens a sheet of the app's own design at launch (`.ouroFoldSheet`), for FoldPostureTests on an
     // iPhone Duo. Nothing on the page opens it, so the page reads the same without the flag. Kept: with `-foldLayouts 1`
     // the gallery builds this page again as the Duo opens and shuts, and the sheet stays open. `-foldSheet chat` opens
@@ -184,12 +187,20 @@ struct SheetsPage: View {
         .task { if Self.opensLate { open = true } }
         .task {
             guard UserDefaults.standard.bool(forKey: "sheetAsks") else { return }
-            toast("Recipe moved", action: OuroToastAction("Undo") {})
+            for name in ["Soup moved", "Stew moved", "Recipe moved"].suffix(max(1, UserDefaults.standard.integer(forKey: "sheetAsksToasts"))) {
+                toast(name, action: OuroToastAction("Undo") {})
+            }
             try? await Task.sleep(for: .seconds(2))
             asks = true
         }
-        .ouroSheet(isPresented: $asks, title: "Delete this cookbook?", description: "Its recipes stay in your library.") {
-            EmptyView()
+        .ouroSheet(isPresented: $asks, title: "Delete this cookbook?", description: "Its recipes stay in your library.",
+                   detents: Self.asksHeight > 0 ? [.height(CGFloat(Self.asksHeight))] : nil) {
+            if UserDefaults.standard.bool(forKey: "sheetAsksName") {
+                VStack(alignment: .leading, spacing: 12) {
+                    OuroTextField("Its name", text: $asked)
+                    OuroButton("Copy the name", variant: .outline) { toast("Name copied", action: OuroToastAction("Undo") {}) }
+                }
+            }
         } footer: {
             OuroButton("Delete", tone: .destructive, fullWidth: true) { asks = false }
         }

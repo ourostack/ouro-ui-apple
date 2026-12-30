@@ -106,7 +106,7 @@ These are the claims in ouro-ui-core's [`standard/hx/components.md`](https://git
 - **A toast with an action waits** (`toast.action-stays`): it stays until dismissed unless you give it a duration.
   Any toast's countdown waits while VoiceOver, Switch Control or a pointer is on it, and starts over when they leave.
   Up to three toasts show at once, one at the accessibility text sizes, so a stack never hides the screen. Toasts
-  show above an open `.ouroSheet`, under its title and Close, and one sent with the id of a toast already showing replaces it as a new
+  show on an open `.ouroSheet`, in room it leaves for them so they cover nothing in it, and one sent with the id of a toast already showing replaces it as a new
   showing: VoiceOver hears it and its countdown starts over.
 - **A banner speaks once** when it arrives, and again only when its words change, not each time it scrolls back
   into view.

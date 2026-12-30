@@ -567,33 +567,98 @@ final class ComponentClaimTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Filters remembered"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
     }
 
-    /// A toast that is up when a sheet opens, or sent on it, covers none of what the sheet asks or how to answer (#881).
-    func testAToastCoversNoneOfASheetsQuestion() {
-        for size in [nil, Self.largest] {
-            let app = launch("sheet", size: size, open: false, extra: ["-sheetAsks", "1"])
-            let name = size ?? "default"
-            let title = app.staticTexts["Delete this cookbook?"], toast = app.staticTexts["Recipe moved"]
-            XCTAssertTrue(title.waitForExistence(timeout: 30), "\(name): the sheet never opened")
-            XCTAssertTrue(toast.waitForExistence(timeout: 10), "\(name): the toast is not on the sheet")
-            let region = app.descendants(matching: .any).matching(identifier: OuroToastMetrics.regionIdentifier).firstMatch
-            let asked = [("title", title), ("description", app.staticTexts["Its recipes stay in your library."]),
-                         ("Close", app.buttons["Close"].firstMatch), ("Delete", app.buttons["Delete"].firstMatch)]
-            func covered() -> [String] {
-                asked.compactMap { what, element in
-                    // The region starts at the header's edge, a point of rounding aside.
-                    element.frame.intersection(region.frame.insetBy(dx: 0, dy: 1)).isEmpty ? nil : "\(what) at \(element.frame)"
-                }
+    /// The sheet of `-sheetAsks 1`, once it and its toast show.
+    private func launchAsking(_ extra: [String] = [], size: String? = nil) -> XCUIApplication {
+        let app = launch("sheet", open: false, size: size, extra: ["-sheetAsks", "1"] + extra)
+        XCTAssertTrue(app.staticTexts["Delete this cookbook?"].waitForExistence(timeout: 30), "the sheet never opened")
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 10), "the toast is not on the sheet")
+        return app
+    }
+
+    private func toasts(in app: XCUIApplication) -> CGRect {
+        app.descendants(matching: .any).matching(identifier: OuroToastMetrics.regionIdentifier).firstMatch.frame
+    }
+
+    /// Whether all of `element` is on the screen with no toast over it, a point of rounding aside. Each toast is measured,
+    /// as the region doesn't grow with a stack laid out.
+    private func isClear(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        let frame = element.frame
+        guard !frame.isEmpty, app.windows.firstMatch.frame.contains(frame) else { return false }
+        let named = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", [OuroToastMetrics.regionIdentifier, OuroToastMetrics.toastIdentifier]))
+        return named.allElementsBoundByIndex.allSatisfy { frame.intersection($0.frame.insetBy(dx: 0, dy: 1)).isEmpty }
+    }
+
+    /// Everything the sheet asks and every way to answer is clear of the toasts, at once or, when `scrolling`, somewhere
+    /// on the way down the sheet.
+    private func checkTheQuestionIsClear(in app: XCUIApplication, _ name: String, scrolling: Bool = false) {
+        var left = [("title", app.staticTexts["Delete this cookbook?"]), ("description", app.staticTexts["Its recipes stay in your library."]),
+                    ("Close", app.buttons["Close"].firstMatch), ("Delete", app.buttons["Delete"].firstMatch)]
+        for step in 0..<(scrolling ? 8 : 1) {
+            if step > 0 { drag(app, by: -90) }
+            _ = Self.waitUntil(scrolling ? 1 : 10) {
+                left.removeAll { isClear($0.1, in: app) }
+                return left.isEmpty
             }
-            _ = Self.waitUntil(10) { covered().isEmpty && toast.isHittable }
             let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
-            shot.name = "toast-on-question-\(name)"
+            shot.name = "toast-on-question-\(name)-\(step)"
             shot.lifetime = .keepAlways
             add(shot)
-            XCTAssertEqual(covered(), [], "\(name): the toast at \(region.frame) covers part of the question")
+            if left.isEmpty { break }
+        }
+        XCTAssertEqual(left.map { "\($0.0) at \($0.1.frame)" }, [], "\(name): never clear of the toasts")
+    }
+
+    private func drag(_ app: XCUIApplication, by distance: CGFloat) {
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.88))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.3)
+    }
+
+    /// A toast that is up when a sheet opens covers none of what the sheet asks or how to answer (#881).
+    func testAToastCoversNoneOfASheetsQuestion() {
+        for size in [nil, Self.largest] {
+            let app = launchAsking(size: size)
+            let name = size == nil ? "default" : "largest"
+            checkTheQuestionIsClear(in: app, name, scrolling: size != nil)
+            let toast = app.staticTexts["Recipe moved"]
+            XCTAssertTrue(Self.waitUntil(5) { toast.isHittable }, "\(name): the toast can't be reached")
             app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
             XCTAssertTrue(toast.waitForNonExistence(timeout: Self.closeBudget), "\(name): its Dismiss closes it")
             app.terminate()
         }
+    }
+
+    /// A sheet with no room for its question and a toast scrolls, and is as it was once the toast has gone (#881).
+    func testAShortSheetScrollsClearOfItsToast() {
+        let app = launchAsking(["-sheetAsksHeight", "200"])
+        checkTheQuestionIsClear(in: app, "short", scrolling: true)
+        drag(app, by: 60)
+        app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
+        checkTheQuestionIsClear(in: app, "short-toast-gone")
+    }
+
+    /// Three toasts cover none of a sheet's question either, tucked or laid out (#881).
+    func testAStackOfToastsCoversNoneOfASheetsQuestion() {
+        let app = launchAsking(["-sheetAsksToasts", "3"])
+        checkTheQuestionIsClear(in: app, "tucked")
+        app.staticTexts["Recipe moved"].tap()
+        XCTAssertTrue(app.staticTexts["Soup moved"].waitForExistence(timeout: 5), "the stack didn't open")
+        checkTheQuestionIsClear(in: app, "laid-out")
+    }
+
+    /// The field being typed in stays in sight beside a toast that was up already and one sent from the sheet (#881).
+    func testAToastNeverHidesTheFieldBeingTypedIn() {
+        let app = launchAsking(["-sheetAsksName", "1"])
+        let field = app.textFields["Its name"]
+        XCTAssertTrue(Self.waitUntil(10) { isClear(field, in: app) }, "the toast at \(toasts(in: app)) covers the field at \(field.frame)")
+        field.tap()
+        field.typeText("Weeknights")
+        XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "typing, the toast at \(toasts(in: app)) covers the field at \(field.frame)")
+        app.buttons["Copy the name"].tap()
+        XCTAssertTrue(app.staticTexts["Name copied"].waitForExistence(timeout: 5), "the sheet sent no toast")
+        XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) && field.isHittable }, "after another toast, at \(toasts(in: app)), the field is at \(field.frame)")
+        field.typeText("!")
+        XCTAssertEqual(field.value as? String, "Weeknights!")
     }
 
     /// Claim text.reflows: at the accessibility sizes an empty state's action spans the width, so its words have room.

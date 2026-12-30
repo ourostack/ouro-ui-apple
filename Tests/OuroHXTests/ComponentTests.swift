@@ -1226,6 +1226,15 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(listed.offset == 116 && listed.scale == 1 && listed.shade == 0 && listed.showsWords)
     }
 
+    /// A sheet leaves room for every toast it shows, so the ones behind the first cover nothing either (#881).
+    @Test func sheetLeavesRoomForAllItsToasts() {
+        #expect(OuroToastMetrics.room(heights: [], expanded: true) == 0)
+        #expect(OuroToastMetrics.room(heights: [56], expanded: false) == 72)
+        #expect(OuroToastMetrics.room(heights: [56], expanded: true) == 72)
+        #expect(OuroToastMetrics.room(heights: [56, 80, 56], expanded: false) == 8 + 56 + 22 + 8)
+        #expect(OuroToastMetrics.room(heights: [56, 80, 40], expanded: true) == 8 + 56 + 8 + 80 + 8 + 40 + 8)
+    }
+
     /// A toast has a hairline edge in every mode, so a light toast on a light page doesn't lean on its shadow alone.
     @Test func aToastHasAHairlineEdge() {
         #expect(OuroToastMetrics.edgeWidth == 0.5)

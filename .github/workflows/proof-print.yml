@@ -7,22 +7,26 @@ permissions:
 jobs:
   proof:
     runs-on: macos-26
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Run one small program in a simulator, with the copy on and off
+      - name: Launch the fixture from a UI test, as Ouro Feel does and with the copy asked for
         run: |
           set -u
-          xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios18.0-simulator proof/say.swift -o say
+          scripts/install-xcodegen.sh
+          (cd Examples/OuroFeelFixture && xcodegen generate)
           runtime=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print([r["identifier"] for r in json.load(sys.stdin)["runtimes"] if r["isAvailable"] and "iOS" in r["identifier"]][-1])')
           type=$(xcrun simctl list devicetypes -j | python3 -c 'import json,sys; print([d["identifier"] for d in json.load(sys.stdin)["devicetypes"] if "iPhone-17" in d["identifier"]][0])')
           udid=$(xcrun simctl create proof "$type" "$runtime")
-          xcrun simctl bootstatus "$udid" -b
-          for mode in YES NO; do
-            SIMCTL_CHILD_OS_ACTIVITY_DT_MODE=$mode xcrun simctl spawn "$udid" "$PWD/say" > "$mode.txt" 2>&1 || true
-            echo "== $runtime, OS_ACTIVITY_DT_MODE=$mode"; cat "$mode.txt"
-          done
-          xcrun simctl shutdown "$udid"
-          for mode in YES NO; do for line in PRINT-LINE CRASH-LINE LOG-LINE; do
-            echo "RESULT $mode $line $(grep -c "$line" "$mode.txt")"
+          echo "ON $runtime"
+          # The app crashes on purpose, so the tests may fail: the RESULT lines are what to read.
+          xcodebuild test -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture \
+            -destination "id=$udid" ARCHS="$(uname -m)" -derivedDataPath .build/proof -resultBundlePath .build/proof.xcresult \
+            CODE_SIGNING_ALLOWED=NO -parallel-testing-enabled NO \
+            -only-testing:OuroFeelFixtureUITests/SayAndCrashTests > .build-proof.log 2>&1 || true
+          grep -E "Test Case|error:|BUILD|TEST " .build-proof.log | tail -30 || true
+          xcrun xcresulttool export diagnostics --path .build/proof.xcresult --output-path .build/diag || true
+          find .build/diag -name 'StandardOutputAndStandardError-*' -print0 | while IFS= read -r -d '' f; do echo "FILE $f"; grep -E "(PRINT|LOG|CRASH)-LINE" "$f" || true; done
+          for name in feel copy; do for line in PRINT LOG CRASH; do
+            echo "RESULT $name $line $(find .build/diag -name 'StandardOutputAndStandardError-*' -exec cat {} + | grep -c "$line-LINE $name")"
           done; done

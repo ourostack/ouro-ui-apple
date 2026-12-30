@@ -9,7 +9,7 @@ import UIKit.UIGestureRecognizerSubclass
 struct FixtureApp: App {
     init() {
         OuroFeelRecorder.installIfRequested()
-        Tapped.start()
+        Tapped.start(); SayAndCrash.ifAsked()
     }
 
     var body: some Scene {

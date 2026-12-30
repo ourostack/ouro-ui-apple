@@ -67,6 +67,36 @@ extension ReplayKitTests {
         await stage.close()
     }
 
+    /// #820: Escape over a dialog in a sheet closes the dialog, and the sheet's app hears Escape only when the sheet goes.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func aSheetHearsOnlyTheEscapeThatClosesIt() async throws {
+        try await ReplayWindow.runEvents()
+        let app = SheetPage.App()
+        let stage = ReplayWindow(SheetPage(app: app), size: CGSize(width: 700, height: 600))
+        do {
+            try await settle()
+            app.sheet = true
+            try await wait("focus in the sheet") { stage.focused != nil }
+            try await settle()
+            let before = stage.focused
+            app.dialog = true
+            try await wait("focus in the dialog") { stage.focused != nil && stage.focused != before }
+            try await settle()
+            try await escape(stage) { !app.dialog || !app.sheet }
+            #expect(!app.dialog)
+            #expect(app.sheet)
+            #expect(app.heard.isEmpty)
+            if app.sheet, !app.dialog {
+                try await escape(stage) { !app.sheet }
+                try await wait("the app to hear of it") { !app.heard.isEmpty }
+                #expect(app.heard == [.escape])
+            }
+        } catch {
+            await stage.close()
+            throw error
+        }
+        await stage.close()
+    }
+
     private func typing(in field: Field, _ body: (TypingStage) async throws -> Void) async throws {
         try await ReplayWindow.runEvents()
         let app = TypingPage.App()
@@ -210,6 +240,24 @@ private struct NestedPage: View {
             case nil: content
             }
         }
+    }
+}
+
+private struct SheetPage: View {
+    @MainActor @Observable final class App {
+        var sheet = false
+        var dialog = false
+        var name = "Lemon orzo"
+        var heard: [OuroSheetCloseReason] = []
+    }
+    @Bindable var app: App
+
+    var body: some View {
+        Color.clear
+            .ouroSheet(isPresented: $app.sheet, title: "Edit recipe", onClose: { app.heard.append($0) }) {
+                OuroTextField("Name", text: $app.name)
+                    .ouroDialog("Delete it?", isPresented: $app.dialog) { Text("It can't come back.") } actions: { OuroButton("Keep") { app.dialog = false } }
+            }
     }
 }
 #endif

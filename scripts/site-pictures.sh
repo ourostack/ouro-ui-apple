@@ -8,12 +8,14 @@
 #
 # - `pick` saves each picture the test attached as `site-<name>` to <folder>/<name>.png.
 # - `publish` makes each one a WebP 750 pixels wide (OURO_SITE_PICTURE_WIDTH) and makes them the branch's only commit, so old
-#   pictures don't pile up in the repository. It prints changed=true, or changed=false when the branch already holds these.
-# - `fetch` puts the pictures a site's pages name, as /img/app/<name>.webp, in <public folder>/img/app, and no others. It
-#   fails when the branch lacks one, so a page never goes out with a hole in it. Have git ignore those folders.
+#   pictures don't pile up in the repository. It prints changed=true, or changed=false when the branch already holds these, or
+#   holds a newer app's: run an old job again and it can't put old pictures back. That needs the checkout's whole history.
+# - `fetch` puts the pictures a site's files name, as /img/app/<name>.webp, in <public folder>/img/app, and no others. It
+#   fails when the branch lacks one or a name isn't in that form, so a page never goes out with a hole in it. Have git ignore
+#   those folders.
 #
 # A picture only changes when the app does if the test holds the clock, the people in it, the status bar and anything that
-# moves. Poopalz does it all: .github/workflows/site-pictures.yml and PoopalzUITests/SitePicturesUITests.swift in
+# moves or lands at random. Poopalz is the example: .github/workflows/site-pictures.yml and PoopalzUITests/SitePicturesUITests.swift in
 # ourostack/poopalz.
 set -eu
 
@@ -45,16 +47,22 @@ publish() {
     cwebp -quiet -q 82 -resize "${OURO_SITE_PICTURE_WIDTH:-750}" 0 "$png" -o "$work/new/$(basename "$png" .png).webp"
   done
   tree="$(tree_of "$work/new")"
+  changed=true
   # Asked apart from the fetch: a branch that isn't there yet is fine, and a remote that can't be read isn't.
   old="$(git ls-remote origin "refs/heads/$branch" | cut -f1)"
   if [ -n "$old" ]; then
     git fetch -q --depth 1 origin "refs/heads/$branch"
-    if [ "$(git rev-parse 'FETCH_HEAD^{tree}')" = "$tree" ]; then echo changed=false; return; fi
+    held="$(git log -1 --format=%s FETCH_HEAD | sed -n 's/^The app.s pictures at \([^ ]*\)$/\1/p')"
+    if [ -n "$held" ] && [ "$held" != "$commit" ] && git merge-base --is-ancestor "$commit" "$held" 2> /dev/null; then
+      echo "site-pictures: $branch has the app at $held, which is newer than $commit" >&2
+      echo changed=false; return
+    fi
+    [ "$(git rev-parse 'FETCH_HEAD^{tree}')" != "$tree" ] || changed=false
   fi
   new="$(git -c user.name=site-pictures -c user.email=site-pictures@users.noreply.github.com commit-tree "$tree" -m "The app's pictures at $commit")"
-  # The lease holds the push to the branch as it was read, so two runs can't cross.
+  # The same pictures are pushed too, so the branch says the newest app they're of. The lease holds the push to the branch as it was read, so two runs can't cross.
   git push -q --force-with-lease="refs/heads/$branch:$old" origin "$new:refs/heads/$branch"
-  echo changed=true
+  echo "changed=$changed"
 }
 
 # Writes a folder's files as a git tree, away from the checkout's own index.
@@ -73,11 +81,16 @@ fetch() {
   from="$(git rev-parse FETCH_HEAD)"
   git log -1 --format=%s "$from"
   for public; do
+    [ -d "$public" ] || fail "there's no folder $public"
     rm -rf "$public/img/app"
-    names="$(grep -rhoE --include='*.html' --include='*.css' --include='*.js' '/img/app/[a-z0-9-]+\.webp' "$public" | sed 's|.*/||' | sort -u)"
+    # Anything after img/app/, so a name in the wrong form is an error here and not a hole in the page.
+    names="$(grep -rhoIE "img/app/[^][:space:]\"'\`()<>,;?#\\\\]*" "$public" | sed 's|^img/app/||; s|^$|(nothing)|' | sort -u)"
     [ -n "$names" ] || continue
     mkdir -p "$public/img/app"
+    set -f
     for name in $names; do
+      case "$name" in *.webp) ;; *) fail "$public names img/app/$name, and an app's picture is /img/app/<name>.webp" ;; esac
+      case "${name%.webp}" in "" | *[!a-z0-9-]*) fail "$public names img/app/$name, and a picture's name is small letters, digits and dashes" ;; esac
       git cat-file -e "$from:$name" 2> /dev/null || fail "$public names /img/app/$name, and the app's pictures on $branch have none. Take it in the UI test first, merge that, then name it on the page."
       git cat-file blob "$from:$name" > "$public/img/app/$name"
     done

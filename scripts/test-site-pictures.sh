@@ -46,7 +46,8 @@ if sh "$script" fetch app-pictures com 2> /dev/null; then no "fetched from a bra
 [ "$(sh "$script" publish ../shots app-pictures aaa)" = changed=true ] || no "the first pictures weren't published"
 first="$(git ls-remote origin refs/heads/app-pictures | cut -f1)"
 [ "$(sh "$script" publish ../shots app-pictures bbb)" = changed=false ] || no "the same pictures were published again"
-[ "$(git ls-remote origin refs/heads/app-pictures | cut -f1)" = "$first" ] || no "the same pictures moved the branch"
+git fetch -q origin app-pictures
+[ "$(git rev-parse "$first^{tree}")" = "$(git rev-parse 'FETCH_HEAD^{tree}')" ] || no "the same pictures came out different"
 
 echo spare > ../shots/spare.png
 echo "the wheel's new colours" > ../shots/wheel.png
@@ -65,6 +66,25 @@ grep -q "new colours" com/img/app/wheel.webp || no "the site got an old picture"
 echo '<img src="/img/app/pals.webp">' >> com/index.html
 if sh "$script" fetch app-pictures com > /dev/null 2> ../why; then no "a page went out with a picture missing"; fi
 grep -q 'pals.webp' ../why || no "the missing picture isn't named"
+
+# A name in the wrong form is an error, not a hole in the page.
+for bad in pals_night.webp Wheel.webp wheel.png '${name}.webp' ''; do
+  mkdir -p bad && echo "<img src=\"/img/app/$bad\">" > bad/index.html
+  if sh "$script" fetch app-pictures bad > /dev/null 2>&1; then no "passed over /img/app/$bad"; fi
+done
+echo '{"a": "https://example.com/img/app/wheel.webp?v=1"} url(../img/app/wheel-night.webp)' > bad/index.html
+sh "$script" fetch app-pictures bad > /dev/null || no "a full address, a query or a relative one wasn't read"
+[ "$(ls bad/img/app | tr '\n' ' ')" = "wheel-night.webp wheel.webp " ] || no "the site got: $(ls bad/img/app)"
+if sh "$script" fetch app-pictures nowhere > /dev/null 2>&1; then no "passed a folder that isn't there"; fi
+
+# An old job run again doesn't put old pictures back, even when the newer app's looked the same as the ones before.
+save() { git -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m "$1"; git rev-parse --short=9 HEAD; }
+older="$(save older)" newer="$(save newer)"
+[ "$(sh "$script" publish ../shots app-pictures "$newer")" = changed=false ] || no "the same pictures counted as new"
+echo "the old wheel" > ../shots/wheel.png
+[ "$(sh "$script" publish ../shots app-pictures "$older" 2> ../why)" = changed=false ] || no "an older app's pictures replaced a newer one's"
+grep -q "$newer" ../why || no "it doesn't say which app is newer"
+[ "$(sh "$script" publish ../shots app-pictures "$newer")" = changed=true ] || no "the same app couldn't be photographed again"
 
 if sh "$script" publish ../nothing app-pictures ddd 2> /dev/null; then no "published nothing"; fi
 git remote set-url origin ../nowhere.git

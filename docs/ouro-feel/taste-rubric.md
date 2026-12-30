@@ -31,8 +31,8 @@ the review which device or simulator you used, cold or warm, and which observati
       [when somebody else is in it](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/other-people.md).
 - [ ] Every character in a scene acts alive. Ari, 2026-12-28, about a second character standing beside a lively one: "it can't just
       be static cuz that's weird!" Take each one by itself, the quiet ones first: watch it, then touch it.
-      Ask: **what here looks as if it has a life, but doesn't act that way?** Name each one whose face and pose never change, or
-      that does nothing when you touch it. Give it a finding of its own: taking away its touch, or sending a poke to the right
+      Ask: **what here looks as if it has a life, but doesn't act that way?** Name each one whose face and pose never change by
+      themselves, or that does nothing when you touch it. Give it a finding of its own: taking away its touch, or sending a poke to the right
       one, still leaves it frozen. One that changes by itself and answers a touch is alive. It needn't talk, or answer every
       choice you make or everything the others do. A changed face or pose is enough, and is all it should do with Reduce Motion
       on. A face in a logo, an avatar or an emoji is a picture, and stays one.

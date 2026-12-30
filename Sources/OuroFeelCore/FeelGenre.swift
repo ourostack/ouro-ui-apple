@@ -130,12 +130,20 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public let good: String
     public let principle: FeelPrinciple
     public let calls: [String]
+    /// For a check every app should run that ``OuroFeel/look(on:floating:)`` can't run for it: where the call goes, and the
+    /// line. Ouro UI's daily sweep names each app whose tests lack the call and gives it this.
+    public let everyApp: String?
 
     public init(name: String, good: String, principle: FeelPrinciple, calls: [String]) {
+        self.init(name: name, good: good, principle: principle, calls: calls, everyApp: nil)
+    }
+
+    public init(name: String, good: String, principle: FeelPrinciple, calls: [String], everyApp: String?) {
         self.name = name
         self.good = good
         self.principle = principle
         self.calls = calls
+        self.everyApp = everyApp
     }
 
     public init(_ genre: FeelGenre) {
@@ -261,7 +269,8 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let saysOnlyWhatItKnows = FeelCheck(
         name: "an app says only what it knows",
         good: "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\", an \"off\" or a button that the answer takes back.",
-        principle: .canvas, calls: ["feel.saysOnlyWhatItKnows(when:ignoring:answers:)"])
+        principle: .canvas, calls: ["feel.saysOnlyWhatItKnows(when:ignoring:answers:)"],
+        everyApp: "On a screen opened with its answers held back: `feel.record(feel.saysOnlyWhatItKnows(when: \"a first launch\") { letTheAnswersIn() })`")
 
     /// Rows keep one rhythm. From a recipe of Spoonjoy's, 2026-10-11: an ingredient that wrapped sat closer to its
     /// neighbours than the rest.
@@ -317,7 +326,8 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let nothingOpensUnasked = FeelCheck(
         name: "nothing opens unasked",
         good: "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
-        principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"])
+        principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"],
+        everyApp: "Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`")
 
     /// A page stays until you close it. From Poopalz's "How was it?", which closed itself after one answer (Ari, 2026-12-26).
     public static let pageStaysOpen = FeelCheck(
@@ -347,7 +357,8 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let movementCarriesOn = FeelCheck(
         name: "a movement carries on when interrupted",
         good: "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
-        principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"])
+        principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"],
+        everyApp: "For each panel, drawer or card that moves: `feel.expect(feel.keepsMoving(\"drawer\", whenPressing: \"drawer.close\") { app.buttons[\"drawer.open\"].tap() })`")
 
     /// Nothing jumps and comes back. From Poopalz (2026-12-27, ouro-ui-apple#631).
     public static let nothingJumpsAndComesBack = FeelCheck(

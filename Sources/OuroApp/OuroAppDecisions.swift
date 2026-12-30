@@ -28,6 +28,8 @@ struct OuroAppDecisions: Sendable {
     static let goodStart: Int64 = 60_000
     /// After this many bad starts in a row, the app's fallback shows.
     static let badStarts = 2
+    /// How long a host that has the lock may keep it once a person has chosen to carry on in another one.
+    static let takeoverTimeout: Int64 = 2_000
 
     enum Platform: Sendable { case web, phone }
     enum Phase: String, Sendable { case new, running, background, waiting, closing, stopped, fallback }
@@ -48,8 +50,10 @@ struct OuroAppDecisions: Sendable {
         /// Another process hasn't let go of the lock for a second.
         case lockBusy(now: Int64)
         case lockAcquired(now: Int64, store: Store, start: OuroAppMessage.Start)
-        /// The app moved to the front or the back, or the device changed. `keepAs` comes with every link and push.
+        /// The app moved to the front or the back, or the device changed. `keepAs` comes with every link and push. Never a back.
         case message(OuroAppMessage, keepAs: String?)
+        /// The person went back. The host decides who gets it.
+        case back(now: Int64)
         case event(now: Int64, OuroAppEvent, drawn: ComposedNode)
         /// The generation says which brain it came from: a dropped one can still be talking.
         case reply(OuroAppReply, generation: Int, now: Int64)
@@ -83,6 +87,10 @@ struct OuroAppDecisions: Sendable {
         case fallback(OuroAppFallback)
         case offerTakeover
         case askTakeover
+        /// Who has back from now on: the brain, or the platform, which has it until the first of these.
+        case backGoesTo(brain: Bool)
+        /// Do what back does here without the app.
+        case platformBack
         case dropBrain(generation: Int)
         case persistStarts(Int)
         case report(String)
@@ -163,6 +171,11 @@ struct OuroAppDecisions: Sendable {
     private var counted: Set<String> = []
     private enum Takeover { case asked, given }
     private var takeover: Takeover?
+    /// When another process asked for the lock. It goes `takeoverTimeout` later at the latest.
+    private(set) var takeoverAskedAt: Int64?
+    /// What the brain last said: whether back does something on its screen.
+    private var canBack = false
+    private var backToldBrain = false
     /// Another process has had the lock for a while.
     private var lockIsBusy = false
     /// The page for `storeInUse` is up.
@@ -194,6 +207,7 @@ extension OuroAppDecisions {
         if let start = input.start { nextStart = start }
         take(input, now)
         settle(now)
+        settleBack()
         // A long life has many jobs, so only the ids of those that are over are kept.
         for item in jobs where item.state == .ended && item.generation == generation { usedIDs.insert(item.job.id) }
         jobs.removeAll { $0.state == .ended }
@@ -234,6 +248,8 @@ extension OuroAppDecisions {
             case .waiting: gotLock(store)
             }
         case .message(let message, let keepAs): take(message, keepAs)
+        case .back:
+            if backIsTheBrains { queue.append(.message(OuroAppMessage(now: now, .device(.back)))) } else { effects.append(.platformBack) }
         case .event(_, let event, let drawn):
             if ended { refuse(event) } else { queue.append(.event(OuroAppMessage(now: now, .event(event)), event, drawn: drawn)) }
         case .reply(let reply, let from, _):
@@ -247,7 +263,12 @@ extension OuroAppDecisions {
         case .brainFault(let from, _, _):
             if from == generation { brainStopped(now) }
         case .takeoverAsked:
-            guard !ended, lock == .held, takeover != .asked else { return }
+            // One that was already waiting goes behind the one where somebody tapped.
+            if lock == .waiting { effects += [.lock(.release), .lock(.acquire)] }
+            guard lock == .held, takeoverAskedAt == nil else { return }
+            takeoverAskedAt = now
+            // One that is closing or shows its fallback lets go by itself, and has no brain to tell. The limit still counts.
+            guard !ended else { return }
             takeover = .asked
             inForeground = false
             queue.append(.message(OuroAppMessage(now: now, .life(.background))))
@@ -258,7 +279,8 @@ extension OuroAppDecisions {
             backWork = false
             askForLock()
             effects.append(.askTakeover)
-        case .timeUp: timeUp(now)
+        case .timeUp:
+            if !inForeground, lock != .released { stopAndLetGo(now) }
         case .clock(_, let ran, _): clock(now, ran)
         }
     }
@@ -314,9 +336,8 @@ extension OuroAppDecisions {
         if told { answer(index, result, now) }
     }
 
-    private mutating func timeUp(_ now: Int64) {
-        // iOS ends an app that sleeps with a lock.
-        guard !inForeground, lock != .released else { return }
+    /// Stops what holds the lock and lets go at once: iOS ends an app that sleeps with a lock.
+    private mutating func stopAndLetGo(_ now: Int64) {
         for index in jobs.indices where (jobs[index].state == .running && (jobs[index].holdsLock || ended)) || jobs[index].state == .finishing {
             cancel(index, answerAt: now)
         }
@@ -329,10 +350,10 @@ extension OuroAppDecisions {
     }
 
     private mutating func clock(_ now: Int64, _ ran: Int64) {
-        if active != nil {
-            activeMilliseconds += ran
-            if activeMilliseconds >= Self.replyTimeout { return brainStopped(now) }
-        }
+        if active != nil { activeMilliseconds += ran }
+        // Somebody is waiting in the other process, so this one lets go even if it has come to the front again.
+        if takeoverIsDue(now) { return stopAndLetGo(now) }
+        if active != nil, activeMilliseconds >= Self.replyTimeout { return brainStopped(now) }
         if lastedAMinute(now) { startedWell() }
         guard let wake = wakeAt, now >= wake else { return }
         wakeAt = nil
@@ -346,6 +367,25 @@ extension OuroAppDecisions {
 extension OuroAppDecisions {
     /// Nothing starts or is sent again: the app is on its way out, or its fallback is showing.
     var ended: Bool { phase == .closing || phase == .stopped || phase == .fallback }
+
+    /// A time before it was asked means the device's clock was set back, and then nobody knows how long it has been.
+    private func takeoverIsDue(_ now: Int64) -> Bool {
+        guard let takeoverAskedAt else { return false }
+        let waited = Int128(now) - Int128(takeoverAskedAt)
+        return waited < 0 || waited >= Int128(Self.takeoverTimeout)
+    }
+
+    private var backIsTheBrains: Bool { canBack && !ended && !inUsePage && !isClosing }
+
+    /// The platform hears who has back as soon as that changes, before anybody goes back.
+    private mutating func settleBack() {
+        guard backIsTheBrains != backToldBrain else { return }
+        backToldBrain.toggle()
+        effects.append(.backGoesTo(brain: backToldBrain))
+    }
+
+    /// Done later, a waiting back could take a person somewhere they never asked to go. One already sent is the brain's to answer.
+    private mutating func forgetBacks() { queue.removeAll { $0.message.content == .device(.back) } }
 
     private var isClosing: Bool { active?.isClosing == true || queue.contains { $0.message.isClosing } }
 
@@ -428,6 +468,7 @@ extension OuroAppDecisions {
     }
 
     private mutating func showInUse() {
+        forgetBacks()
         inUsePage = true
         effects += [.fallback(.storeInUse), .offerTakeover]
     }
@@ -443,6 +484,8 @@ extension OuroAppDecisions {
     }
 
     private mutating func letGo() {
+        forgetBacks()
+        takeoverAskedAt = nil
         backWork = false
         lockIsBusy = false
         // It ended in good order, so what it was given did no harm, except perhaps what it's still busy with.
@@ -455,6 +498,8 @@ extension OuroAppDecisions {
         if takeover != nil, !ended {
             takeover = .given
             showInUse()
+            // A person who came back here gets it when the other one closes. It asks nobody to let go.
+            if inForeground { askForLock() }
         }
     }
 
@@ -531,6 +576,7 @@ extension OuroAppDecisions {
     /// Forgets everything that belonged to the old brain. Its saves run on; what a person or the system did waits for the new one.
     private mutating func forgetBrain(stopped: Bool = false) {
         guard loadedRevision != nil else { return }
+        forgetBacks()
         effects.append(.dropBrain(generation: generation))
         if case .event(let event) = active?.content { refuse(event) }
         for index in jobs.indices {
@@ -564,6 +610,7 @@ extension OuroAppDecisions {
         activeCall = nil
         keptInFlight = nil
         loadedRevision = nil
+        canBack = false
         startedAt = nil
         wakeAt = nil
         given = []
@@ -622,15 +669,17 @@ extension OuroAppDecisions {
         loadedRevision == nil || unprovedStarts > 1 ? nil : inbox.firstIndex { !given.contains($0.id) && mayGive($0) }
     }
 
+    private var phaseOfLock: Phase {
+        switch lock {
+        case .held: .running
+        case .waiting: .waiting
+        case .released: .background
+        }
+    }
+
     /// Sends the next message, starts a new brain, lets the lock go or stops, whichever is due. Nothing else decides those.
     private mutating func settle(_ now: Int64) {
-        if !ended {
-            phase = switch lock {
-            case .held: .running
-            case .waiting: .waiting
-            case .released: .background
-            }
-        }
+        if !ended { phase = phaseOfLock }
         let running = jobs.filter { $0.state == .running || $0.state == .finishing }
         if phase == .fallback {
             if running.isEmpty { letGo() }
@@ -690,8 +739,8 @@ extension OuroAppDecisions {
                     startedWell()
                     // Errands that waited for this start to prove good can go now.
                     if nextErrand != nil { continue }
-                    phase = .background
                     letGo()
+                    phase = phaseOfLock
                     return
                 }
             }
@@ -802,9 +851,10 @@ extension OuroAppDecisions {
     private mutating func show(_ reply: OuroAppReply) {
         let problems = reply.treeFault.map { [$0] } ?? reply.tree.map(rules.problems(in:)) ?? []
         guard problems.isEmpty else {
-            // The last good screen stays, and so do its focus and its words: these were about a screen nobody sees.
+            // The last good screen stays, and so do its focus, its words and its back: these were about a screen nobody sees.
             return report(problems.joined(separator: "; "))
         }
+        if let canBack = reply.canBack { self.canBack = canBack }
         if let new = reply.tree {
             // A field that comes back numbers its edits from the start again.
             let before = tree
@@ -859,7 +909,7 @@ extension OuroAppDecisions.Input {
         switch self {
         case .open(let now, _, _, _, _), .openBusy(let now, _, _, _), .lockBusy(let now), .lockAcquired(let now, _, _), .event(let now, _, _),
              .reply(_, _, let now), .jobResult(_, _, _, let now), .jobTimeout(_, _, let now), .inboxArrived(_, let now), .brainFault(_, let now, _),
-             .takeoverAsked(let now), .carryOn(let now), .timeUp(let now), .clock(let now, _, _): now
+             .takeoverAsked(let now), .carryOn(let now), .back(let now), .timeUp(let now), .clock(let now, _, _): now
         case .message(let message, _): message.now
         }
     }
@@ -885,6 +935,7 @@ extension OuroAppDecisions.Input {
         }
         switch self {
         case .message(let message, let keepAs):
+            if message.content == .device(.back) { return "message: back is an input of its own" }
             return message.problem ?? (message.isCall && keepAs == nil ? "keepAs: a link or a push needs an id for the inbox" : nil)
         case .event(let now, let event, _): return OuroAppMessage(now: now, .event(event)).problem
         default: return nil

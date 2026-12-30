@@ -8,9 +8,8 @@ extension OuroFeel {
     /// closer to a side of the window than `minimum` points, 16 by default (``FeelMargins/minimum``).
     ///
     /// Left out: text in the system's bars, keyboard and menus and the title macOS draws over a window's toolbar, whose
-    /// places are the system's, and text in a row that
-    /// scrolls sideways, which runs off the side on purpose. So is anything whose identifier or label is in
-    /// `ignoring`, such as a caption meant to run edge to edge. A frame wider than its words passes when the picture
+    /// places are the system's, and text in a row that scrolls sideways, which runs off the side on purpose. So is anything
+    /// whose identifier or label is in `ignoring`, such as a caption meant to run edge to edge. A frame wider than its words passes when the picture
     /// shows them keeping the margin. Accessibility doesn't say where a notch is, so in landscape text under one still passes.
     public func wordsKeepMargin(minimum: CGFloat = FeelMargins.minimum, ignoring: [String] = [],
                                 poses: [FeelPose] = [.current]) -> FeelResult {

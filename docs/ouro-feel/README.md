@@ -920,8 +920,8 @@ On a Mac the system's own part is the window's close, minimize and zoom buttons.
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides
 them, that is a note. Where macOS draws a window's title and subtitle over its toolbar is the system's too, so it isn't
 judged. Words of the app's own that stay under the toolbar are, even when they say the same as the title. With the title
-hidden, a label that says it, has no identifier and is as tall as the toolbar is taken for it; an identifier gets it
-judged. From Ouro MD, 2026-10-09: its
+hidden, a label that says it, has no identifier and is as tall as the toolbar is taken for it; an identifier
+that isn't the title gets it judged. From Ouro MD, 2026-10-09: its
 page scrolled under the buttons and its sidebar button sat on them.
 The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`, `testTheWindowsOwnTitleIsNotTheAppsWords`).
 

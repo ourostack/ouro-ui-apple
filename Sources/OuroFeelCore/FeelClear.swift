@@ -171,7 +171,7 @@ public enum FeelClear {
     /// is called "Kitchen – Garlic noodles", and each half is a text of its own. Each is as tall as the toolbar and level with
     /// it. In full screen, which hides the window's buttons (`hasButtons`), it is given at the window's foot (run 52635160508).
     ///
-    /// The app's own label that says the same is still judged when it has an identifier, when it isn't as tall as the
+    /// The app's own label that says the same is still judged when its identifier is something else, when it isn't as tall as the
     /// toolbar, or when macOS draws the title too, which came later in the tree in every window tried. With the title hidden,
     /// one with no identifier and as tall as the toolbar is taken for the title.
     public static func windowTitles(among texts: [FeelElement], of title: String, bars: [CGRect], window: CGRect, hasButtons: Bool) -> [FeelElement] {

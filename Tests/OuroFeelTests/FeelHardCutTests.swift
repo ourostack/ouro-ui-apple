@@ -260,6 +260,12 @@ import Testing
         // Black from part way, over a cut nobody could see.
         let covered = film { page, t in if t < 0.7 { page.show(Self.green, at: t) } else { page.fill(0..<100, 0..<200, (0, 0, 0)) } }.picturesMoveOn()
         #expect(!covered.passed && covered.detections.isEmpty && covered.text.contains("in one colour"), "\(covered.text)")
+        var short = film { $0.show(Self.green, at: 0 * $1) }
+        (short.turned, short.ended) = (["wheel"], "the screen changed size")
+        #expect(!short.picturesMoveOn().passed && short.picturesMoveOn().text.contains("the screen changed size"))
+        var bare = film { page, t in if t < 1 { page.show(Self.green, at: t) } }
+        bare.moments[1].things = []
+        #expect(bare.picturesMoveOn().passed, "an empty page is one colour too: \(bare.picturesMoveOn().text)")
         let empty = FeelPictures(width: 100, height: 200, screen: .zero).picturesMoveOn()
         #expect(!empty.passed && empty.text.contains("recorded no pictures"))
         var cut = film { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }

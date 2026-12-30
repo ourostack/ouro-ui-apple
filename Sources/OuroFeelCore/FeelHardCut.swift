@@ -130,6 +130,7 @@ extension FeelPictures {
         let turnedAll = notTurned > 0 ? [FeelFinding.note("\(notTurned) more could be turned than there was time for")] : []
         guard changes() else {
             if isBlank { return judged([Self.blank], "") }
+            if let ended { return judged([.couldNotCheck("the film stopped before the test was done: \(ended)")], "") }
             // A slider's knob is less than that, and it isn't a picture either.
             return turned.isEmpty ? judged([.couldNotCheck("nothing as big as a picture changed on screen")], "")
                 : judged(turnedAll, "nothing as big as a picture changed when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned")
@@ -152,9 +153,10 @@ extension FeelPictures {
         return judged(findings, unsure > 0 ? "no picture was seen to hard cut, but the app drew too slowly to be sure" : "every picture that changed moved or faded into the next", unsure: unsure)
     }
 
-    /// Whether the app came out in one colour at the end, all of it: something lay over it, and whatever changed under that wasn't seen.
+    /// Whether the app came out in one colour at the end, all of it, though there were things on it: something lay over it, and whatever
+    /// changed under that wasn't seen.
     private var isBlank: Bool {
-        guard let last = pictures.last?.pixels else { return false }
+        guard moments.last?.things.isEmpty == false, let last = pictures.last?.pixels else { return false }
         return last.elementsEqual(Data(repeatElement(last.prefix(3), count: width * height).joined()))
     }
     private static let blank = FeelFinding.couldNotCheck("the app came out in one colour from edge to edge, so what is on it was not seen")

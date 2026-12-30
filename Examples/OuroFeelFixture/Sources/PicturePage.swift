@@ -42,14 +42,12 @@ struct PicturePage: View {
             .accessibilityIdentifier("picture")
             Stepper("Kind \(kind)", value: Binding { kind } set: { new in turn(to: (new + 3) % 3) })
             Button("Next") { turn(to: (kind + 1) % 3) }.buttonStyle(.borderedProminent)
-        }
-        .padding()
-        .accessibilityElement(children: .contain)
-        .overlay(alignment: .bottom) {
             Circle().fill(.quaternary).frame(width: 60, height: 60)
                 .accessibilityElement().accessibilityLabel("Wheel").accessibilityIdentifier("wheel")
                 .accessibilityAdjustableAction { turn(to: (kind + ($0 == .increment ? 1 : 2)) % 3) }
         }
+        .padding()
+        .accessibilityElement(children: .contain)
     }
 
     private func turn(to new: Int) {

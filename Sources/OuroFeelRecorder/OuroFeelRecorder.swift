@@ -281,7 +281,7 @@ final class Recorder: NSObject {
     /// The windows of the scene in front, on its own screen, from the back to the front.
     private var inFront: [UIWindow] {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return ((scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? []).filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
+        return ((scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? []).filter { !$0.isHidden && $0.alpha > 0.01 }.sorted { $0.windowLevel < $1.windowLevel }
     }
 
     /// What's on screen by name, for a film of pictures.

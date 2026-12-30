@@ -320,8 +320,12 @@ public struct FeelFilm: Codable, Equatable, Sendable {
             let gap = frames[i + 1].t - frames[i].t
             let quietBefore = (moved(i - 1) ?? 0) <= tolerance
             let quietAfter = (moved(i + 1) ?? 0) <= tolerance
-            // One that has only just come on screen may repeat a frame and still be on its way in, when it goes on a good deal further.
+            // One that has only just come on screen may repeat a frame and still be on its way in: when it goes on the same way, and at least as far again.
             let isOnItsWayIn = i > 0 && places[i - 1] == nil && travelsOnArrival(i + 1)
+                && places[(i + 1)...].contains { later in
+                    guard let later, let before = places[i], let step = moved(i) else { return false }
+                    return Self.distance(before, later) >= 2 * step
+                }
             var what: String?
             if let m = moved(i), m > distance, quietBefore, quietAfter, !isOnItsWayIn, atRest(i), atRest(i + 1) {
                 what = "\"\(key)\" moved \(FeelResult.number(round3(m))) pt between \(FeelResult.number(round3(frames[i].t))) s and \(FeelResult.number(round3(frames[i + 1].t))) s with nothing in between"

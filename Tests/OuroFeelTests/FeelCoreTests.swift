@@ -345,10 +345,12 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
         #expect(!film([nil, 800, 800, 800, 800, 700, 600, 500, 400, 400]).snaps(of: "panel", appearing: true).passed)
         #expect(film([nil, 800, 800, 800, 700, 600, 500, 400, 400]).snaps(of: "panel", appearing: true).passed)
         #expect(film([nil, 800, 770, 770, 740, 710, 680, 650, 650]).snaps(of: "panel", appearing: true).passed)
-        // Seen once, a long frame on, that one repeated, then the rest of the way (CI run 52633325537); and ones that stay where they jumped to, but for a nudge.
+        // Seen once, a long frame on, that one repeated, then the rest of the way (CI run 52633325537); and ones that jumped there and then did something else.
         #expect(film([nil, nil, 690, 637, 637, 522, 479, 479, 464, 452, 443, 431, 416, 416]).snaps(of: "panel", appearing: true).passed)
         #expect(!film([nil, nil, 690, 637, 637, 637, 637]).snaps(of: "panel", appearing: true).passed)
-        #expect(!film([nil, 800, 400, 400, 401, 401, 401, 401]).snaps(of: "panel", appearing: true).passed)
+        for after in [[401, 401, 401, 401], [380, 360, 340, 340, 340], [500, 600, 700, nil]] as [[Double?]] {
+            #expect(!film([nil, 800, 400, 400] + after).snaps(of: "panel", appearing: true).passed, "\(after)")
+        }
     }
 
     /// Mid-animation, SwiftUI's accessibility frame stretches from where the element is drawn to where it is going

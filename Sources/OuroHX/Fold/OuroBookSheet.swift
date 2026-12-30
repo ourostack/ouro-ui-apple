@@ -281,7 +281,21 @@ import os
     func hide(_ item: OuroBookSheetItem) { items.removeAll { $0 === item } }
 }
 
+/// Which of a sheet's copies a view is in. As a Duo is opened, the sheet is on its page and in the system's sheet for a while.
+struct OuroSheetCopy: Equatable {
+    let sheet: ObjectIdentifier
+    let onPage: Bool
+
+    @MainActor init(of item: OuroBookSheetItem, onPage: Bool) { self.init(sheet: ObjectIdentifier(item), onPage: onPage) }
+    init(sheet: ObjectIdentifier, onPage: Bool) { (self.sheet, self.onPage) = (sheet, onPage) }
+
+    /// Whether this and `copy` are the two copies of one sheet.
+    func isOther(than copy: OuroSheetCopy?) -> Bool { copy.map { $0.sheet == sheet && $0.onPage != onPage } ?? false }
+}
+
 extension EnvironmentValues {
+    /// The sheet's copy this view is in; nil outside a sheet.
+    @Entry var ouroSheetCopy: OuroSheetCopy? = nil
     /// The nearest ``OuroFoldReader``'s host for sheets on a book's page; nil outside one.
     @Entry var ouroBookSheetHost: OuroBookSheetHost? = nil
 }

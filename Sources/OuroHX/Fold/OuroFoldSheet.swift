@@ -98,6 +98,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         item.make = { page in
             AnyView(OuroFoldSheetCard(page: page, surface: surface, closeLabel: closeLabel, sheet: item, content: sheetContent)
                 .environment(\.ouroKeptScope, scope)
+                .environment(\.ouroSheetCopy, OuroSheetCopy(of: item, onPage: true))
                 .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
         Task { @MainActor in item.tick &+= 1 }
@@ -153,6 +154,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: bookSheet))
                     .environment(\.ouroKeptScope, scope)
+                    .environment(\.ouroSheetCopy, OuroSheetCopy(of: bookSheet, onPage: false))
                     .ouroSystemSheet(bookSheet)
             }
     }

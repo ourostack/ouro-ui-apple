@@ -101,6 +101,8 @@ final class OuroKeptPlaces {
     static let mostGivenBack = 4
     /// The fields on screen, by name.
     private var fields: [String: Set<ObjectIdentifier>] = [:]
+    /// The sheet's copy each field is in, if it is in a sheet.
+    private var copies: [ObjectIdentifier: OuroSheetCopy] = [:]
     /// Starts each field's wait for the focus again.
     private var waits: [ObjectIdentifier: () -> Void] = [:]
     /// The caret or selection of the last field that ended editing, in UTF-16 units.
@@ -133,7 +135,10 @@ final class OuroKeptPlaces {
             returning = (focus.flatMap { $0.name == on.focus.name && $0.lost == nil ? $0 : nil } ?? on.focus, now + Self.moment)
             return
         }
-        guard let focus, fields[focus.name, default: []].count < 2 else { return }
+        guard let focus else { return }
+        // Two rows of one name can't be told apart; the other copy of the same sheet has the same field (#790).
+        let copy = copies[focus.holder]
+        guard fields[focus.name, default: []].count(where: { !(copies[$0]?.isOther(than: copy) ?? false) }) < 2 else { return }
         // A keyboard may go just before the size changes; one the person put away earlier stays away.
         if focus.lost.map({ $0.duration(to: now) < Self.lapse }) ?? true { returning = (focus, now + Self.moment) }
     }
@@ -152,7 +157,8 @@ final class OuroKeptPlaces {
         seats = seats.filter { !$0.key.hasPrefix(scope) }
     }
 
-    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool, at now: ContinuousClock.Instant = .responsive) {
+    func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool, in copy: OuroSheetCopy? = nil, at now: ContinuousClock.Instant = .responsive) {
+        copies[holder] = isShown ? copy : nil
         if isShown { fields[name, default: []].insert(holder) } else { fields[name]?.remove(holder) }
         if fields[name]?.isEmpty == true { fields[name] = nil }
         settle(at: now)
@@ -707,6 +713,7 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
     @Environment(\.ouroKeptStates) private var states
     @Environment(\.ouroKeptScope) private var scope
     @Environment(\.ouroScrollKeeper) private var keeper
+    @Environment(\.ouroSheetCopy) private var copy
     @State private var holder = Holder()
     @State private var wait = 0
 
@@ -741,10 +748,12 @@ private struct OuroKeepsFocus<Value: Hashable>: ViewModifier {
             .onChange(of: focus) { _, now in moved(to: now) }
             .onAppear {
                 tellKeeper()
-                states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true)
+                states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true, in: copy)
                 // Later, as the change is noted while its views are drawn.
                 states?.places.field(ObjectIdentifier(holder), waitsAgain: { Task { @MainActor in wait += 1 } })
             }
+            // The next layout's sheet takes over the page's copy, field and all.
+            .onChange(of: copy) { _, now in states?.places.field(scope + name, ObjectIdentifier(holder), isShown: true, in: now) }
             .onDisappear {
                 moved(to: idle)
                 keeper?.fieldGone(ObjectIdentifier(holder))

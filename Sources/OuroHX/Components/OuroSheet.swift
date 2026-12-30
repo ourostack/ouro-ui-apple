@@ -319,6 +319,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         item.make = { page in
             AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
                 .environment(\.ouroKeptScope, scope)
+                .environment(\.ouroSheetCopy, OuroSheetCopy(of: item, onPage: true))
                 .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
         Task { @MainActor in item.tick &+= 1 }
@@ -386,6 +387,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
+                    .environment(\.ouroSheetCopy, OuroSheetCopy(of: bookSheet, onPage: false))
                     .ouroSystemSheet(bookSheet)
             }
     }

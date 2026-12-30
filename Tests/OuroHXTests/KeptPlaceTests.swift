@@ -430,6 +430,21 @@ import Testing
         #expect(!places.mayReturn("note", at: now + .seconds(2)), "a keyboard put away from then on stays away")
     }
 
+    /// The other field is the same one in the sheet's other copy, or one of another sheet's or another row's.
+    @Test(arguments: ["copy", "sheet", "row", "copy and a row"]) func focusGoesToTheOtherCopyOfItsSheetOnly(other: String) {
+        let (places, row) = (OuroKeptPlaces(), NSObject())
+        let mine = OuroSheetCopy(sheet: ObjectIdentifier(old), onPage: false)
+        places.field("note", ObjectIdentifier(old), isShown: true, in: mine)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(old), at: now)
+        let its = other == "row" ? mine : OuroSheetCopy(sheet: ObjectIdentifier(other == "sheet" ? new : old), onPage: true)
+        places.field("note", ObjectIdentifier(new), isShown: true, in: its)
+        if other == "copy and a row" { places.field("note", ObjectIdentifier(row), isShown: true, in: mine) }
+        places.swap(at: now)
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now)
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now)
+        #expect(places.focusToReturn("note", at: now) == (other == "copy" ? AnyHashable(true) : nil))
+    }
+
     @Test func theNextFieldIsNotTakenBack() {
         let places = typing()
         places.swap(at: now)
@@ -762,10 +777,12 @@ import AppKit
         @FocusState private var old: Bool
         @FocusState private var new: Bool
 
+        private func copy(onPage: Bool) -> OuroSheetCopy { OuroSheetCopy(sheet: ObjectIdentifier(form), onPage: onPage) }
+
         var body: some View {
             VStack {
-                if !form.wide { TextField("Step", text: .constant("basil")).focused($old).ouroKeepsFocus($old, "step") }
-                if form.nested { TextField("Step", text: .constant("basil")).focused($new).ouroKeepsFocus($new, "step") }
+                if !form.wide { TextField("Step", text: .constant("basil")).focused($old).ouroKeepsFocus($old, "step").environment(\.ouroSheetCopy, copy(onPage: false)) }
+                if form.nested { TextField("Step", text: .constant("basil")).focused($new).ouroKeepsFocus($new, "step").environment(\.ouroSheetCopy, copy(onPage: true)) }
             }
             .onChange(of: form.wantsFocus) { _, wants in old = wants }
             .onChange(of: old) { _, now in form.focused = now }

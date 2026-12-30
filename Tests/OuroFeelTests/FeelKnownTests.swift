@@ -57,8 +57,8 @@ struct FeelKnownTests {
         #expect(said([.init("Studio, Connecting…", isControl: true), kitchen], [.init("Studio, Offline", isControl: true), kitchen]).passed)
     }
 
-    private func control(_ words: String, _ value: String? = nil, dimmed: Bool = false) -> FeelKnown.Line {
-        .init(words, isControl: true, value: value, isEnabled: !dimmed)
+    private func control(_ words: String, _ value: String? = nil, picked: Bool? = nil, dimmed: Bool = false) -> FeelKnown.Line {
+        .init(words, isControl: true, value: value, isPicked: picked, isEnabled: !dimmed)
     }
 
     @Test func aValueTheAnswerChangesIsNamed() {
@@ -69,12 +69,50 @@ struct FeelKnownTests {
         #expect(!said([control("Notifications, Checking…", "off")], [control("Notifications, For 3 people", "on")]).passed, "the rest of its words changed too")
         #expect(said([control("Volume", "Loading…")], [control("Volume", "50%")]).passed)
         #expect(said([control("Notifications", "off")], [control("Notifications", "on")], ignoring: ["Notifications"]).passed)
-        let choices = said([control("Off", "selected"), control("On", "not selected")], [control("Off", "not selected"), control("On", "selected")])
-        #expect(choices.findings.map(\.what) == ["\"Off\" said selected before any answer came, and not selected after, on a remembered Mac"], "one change, said once")
-        #expect(said([control("Inbox", "selected")], [control("Inbox", "3 items")]).passed, "a badge, on a tab still picked")
         #expect(!said([.init("Alerts"), control("Alerts", "off")], [.init("Alerts"), control("Alerts", "on")]).passed, "under a heading with its name")
         let rows = said([control("Alerts", "off"), control("Alerts", "on")], [control("Alerts", "off"), control("Alerts", "off")])
         #expect(rows.findings.map(\.what) == ["\"Alerts\" said on before any answer came, and off after, on a remembered Mac"], "two with one name")
+    }
+
+    @Test func aPickTheAnswerMovesIsNamed() {
+        let off = control("Off", picked: true), on = control("On", picked: false)
+        #expect(said([off, on], [control("Off", picked: false), control("On", picked: true)]).findings.map(\.what)
+            == ["\"Off\" said selected before any answer came, and not selected after, with \"On\" selected instead, on a remembered Mac"], "one change, said once")
+        #expect(said([control("Favorite", picked: false)], [control("Favorite", picked: true)]).findings.map(\.what)
+            == ["\"Favorite\" said not selected before any answer came, and selected after, on a remembered Mac"])
+        #expect(said([off, on, control("Favorite", picked: false)], [control("Off", picked: false), control("On", picked: true), control("Favorite", picked: true)]).findings.count == 2)
+        #expect(said([control("Studio", "Offline", picked: true)], [control("Studio", picked: false)]).findings.map(\.what)
+            == ["\"Studio\" said Offline, selected before any answer came, and not selected after, on a remembered Mac"])
+        #expect(said([control("Studio", "Offline", picked: false)], [control("Studio", picked: false)]).findings.map(\.what)
+            == ["\"Studio\" said Offline before any answer came, and nothing after, on a remembered Mac"])
+        let gains = said([off, control("On", "Offline", picked: false)], [control("Off", picked: false), control("On", "Up", picked: true)])
+        #expect(gains.findings.count == 2, "what the new pick says changed too")
+        #expect(said([control("Inbox", picked: true)], [control("Inbox", "3 items", picked: true)]).passed, "a badge, on a tab still picked")
+        #expect(said([control("Inbox", "3 new", picked: true)], [control("Inbox", picked: true)]).passed, "a badge that went")
+        #expect(!said([control("Studio", "Offline", picked: true)], [control("Studio", "3 new", picked: true)]).passed)
+        #expect(said([control("Inbox", "Tab 1 of 2", picked: false)], [control("Inbox", "Tab 1 of 3", picked: false)]).passed, "another tab came")
+        #expect(!said([control("Setup", "Step 1 of 4")], [control("Setup", "Step 3 of 4")]).passed)
+    }
+
+    @Test func aValueThatWaitsOrCarriesItsTimePasses() {
+        for (was, now) in [("Loading", "Up"), ("Kitchen, Connecting…", "Kitchen, Up"), ("Waking up…", "Awake"), ("Offline, 5 minutes ago", "Up")] {
+            #expect(said([control("Mac", was)], [control("Mac", now)]).passed, "\(was)")
+        }
+        #expect(!said([control("Mac", "No Macs yet…")], [control("Mac", "Studio")]).passed)
+        #expect(!said([control("Mac", "Kitchen, Offline")], [control("Mac", "Kitchen, Up")]).passed)
+        #expect(said([control("Notifications, last checked 5 minutes ago", "off")], [control("Notifications, last checked now", "on")]).passed)
+        #expect(!said([control("Notifications, Last checked: never", "off")], [control("Notifications, Last checked: never", "on")]).passed)
+    }
+
+    @Test func aNameThatMoreOrFewerControlsShareHidesNoChange() {
+        let off = control("Alerts", "off"), on = control("Alerts", "on")
+        #expect(said([off], [on, on]).findings.map(\.what) == ["\"Alerts\" said off before any answer came, and on after, on a remembered Mac"])
+        #expect(said([off], [off, on]).passed, "a new one, and the first is as it was")
+        #expect(said([off], [on, off]).passed)
+        #expect(!said([off, off], [on]).passed)
+        let unsure = said([off, control("Alerts", "Loading…")], [on, on, on])
+        #expect(!unsure.passed && unsure.findings.contains { $0.unchecked }, "which was which can't be told")
+        #expect(!said([control("Alerts, For you", "off")], [control("Alerts, For 3 people", "on"), control("Alerts, For the house", "on")]).passed)
     }
 
     @Test func aDimmedButtonHasToSayWhy() {
@@ -84,6 +122,11 @@ struct FeelKnownTests {
         #expect(said([.init("Connecting…"), dimmed], [.init("Up"), works]).passed)
         #expect(!said([.init("Connecting…", onScreen: false), dimmed], [.init("Up"), works]).passed, "nobody could see that it was connecting")
         #expect(said([dimmed, .init("Loading…")], [dimmed, .init("Up")]).passed, "still dimmed")
+        #expect(!said([.init("Looking forward to Saturday"), dimmed], [.init("Up"), works]).passed, "words about something else")
+        #expect(!said([.init("Checking your spelling"), dimmed], [.init("Checking your spelling"), works]).passed, "it still stands, so it was about something else")
+        #expect(said([control("Studio", "Connecting…"), dimmed], [control("Studio", "Up"), works]).passed, "another control's value says it")
+        #expect(said([control("Wake it up", "Loading", dimmed: true)], [control("Wake it up", "Ready")]).passed, "its own value says it")
+        #expect(!said([control("Inbox", dimmed: true)], [control("Inbox", "3 new")]).passed, "what it says after doesn't say why it was dimmed")
     }
 
     @Test func nothingToJudgeIsNoPass() {

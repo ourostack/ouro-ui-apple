@@ -1331,7 +1331,7 @@ final class FeelCatchesTests: XCTestCase {
     /// An app says only what it knows: a "no" the answer takes back, a list called empty before it loaded, a switch that
     /// was off only until the answer came, and a button dimmed with no word of why.
     func testAnAppSaysOnlyWhatItKnows() {
-        for (kind, builds) in [("no", [true, false]), ("nothing", [true]), ("switch", [true, false]), ("dimmed", [true, false])] {
+        for (kind, builds) in [("no", [true, false]), ("nothing", [true]), ("switch", [true, false]), ("dimmed", [true, false]), ("favorite", [true, false]), ("tabs", [true, false])] {
             both("known", ["-kind", kind], builds: builds) { app, feel in
                 XCTAssertTrue(app.staticTexts["Studio"].waitForExistence(timeout: 10))
                 let result = feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
@@ -1339,8 +1339,11 @@ final class FeelCatchesTests: XCTestCase {
                     return app.buttons["known.control"].waitForExistence(timeout: 10)
                 }
                 XCTAssertEqual(result.detections.count, isBugBuild(app) ? 1 : 0, result.text)
-                if kind == "switch", isBugBuild(app) {
-                    XCTAssertEqual(result.detections.first?.what, "\"Notifications\" said off before any answer came, and on after, on a remembered Mac")
+                let says = ["switch": "\"Notifications\" said off before any answer came, and on after",
+                            "favorite": "\"Favorite\" said not selected before any answer came, and selected after",
+                            "tabs": "\"Inbox\" said selected before any answer came, and not selected after, with \"Sent\" selected instead"]
+                if let what = says[kind], isBugBuild(app) {
+                    XCTAssertEqual(result.detections.first?.what, "\(what), on a remembered Mac")
                 }
                 return (result, nil)
             }

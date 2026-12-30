@@ -1081,6 +1081,11 @@ It knows the words for waiting and for time in English only. A row is judged by 
 went up is reported too: name words like that in `ignoring:`. If the answers changed nothing, a note says to make sure they were
 held back.
 
+A control is judged by more than its name: what it is set to, whether it is the one picked, and whether it is dimmed. A pick that
+moves is said once, and a dimmed button that works after the answers passes only when something on screen said the app was still
+finding out and has gone since. These pass: a badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 of 3").
+When the answers change how many controls share a name and the check can't tell which is which, it says it could not check.
+
 A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
 
 It can't see what a picture shows, what a text field holds, how far a progress bar has got, or a control with no name.

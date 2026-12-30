@@ -13,7 +13,7 @@ extension OuroFeel {
     /// An app says only what it knows (the content is the canvas). Open a screen with every answer from outside held back,
     /// then call this: it reads the words and controls on screen, calls `answers`, touches nothing, and reads them again. It
     /// reports each sentence and button that was there before the answers and gone after, each switch or other control whose
-    /// value changed, and each control that was dimmed with nothing saying why. It saves a picture of both.
+    /// value or pick changed, and each control that was dimmed with nothing saying why. It saves a picture of both.
     ///
     /// Run it on a first launch and on one with what the last launch remembered, and use ``record(_:name:film:)``: it reports,
     /// and a person or an agent looks at the pictures to say which are real. Words that say the app is still finding out,
@@ -48,17 +48,21 @@ extension OuroFeel {
         return last
     }
 
-    /// What an element is set to, as a person would say it.
-    private static func value(_ type: XCUIElement.ElementType, _ raw: Any?, selected: Bool) -> String? {
+    /// What an element is set to, as a person would say it. Whether it is picked is ``picked(_:_:selected:)``.
+    private static func value(_ type: XCUIElement.ElementType, _ raw: Any?) -> String? {
         let said = raw as? String ?? (raw as? NSNumber)?.stringValue ?? ""
         switch type {
         case .switch, .toggle, .checkBox: return ["1": "on", "0": "off", "2": "mixed"][said] ?? (said.isEmpty ? nil : said)
-        case .button, .tab, .radioButton:
-            if !["", "0", "1"].contains(said) { return said }
-            return selected || said == "1" ? FeelKnown.Line.selected : FeelKnown.Line.notSelected
+        // AppKit's say 0 and 1 for whether they are picked.
+        case .button, .tab, .radioButton: return ["", "0", "1"].contains(said) ? nil : said
         case .staticText: return nil
         default: return said.isEmpty ? nil : said
         }
+    }
+
+    private static func picked(_ type: XCUIElement.ElementType, _ raw: Any?, selected: Bool) -> Bool? {
+        guard [.button, .tab, .radioButton].contains(type) else { return nil }
+        return selected || (raw as? String ?? (raw as? NSNumber)?.stringValue) == "1"
     }
 
     private func lines() -> [FeelKnown.Line]? {
@@ -81,7 +85,7 @@ extension OuroFeel {
             // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
             if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
                 if !words.isEmpty {
-                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, selected: selected), isEnabled: enabled))
+                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled))
                 }
                 return
             }

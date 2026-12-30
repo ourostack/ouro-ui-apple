@@ -1,9 +1,11 @@
+import notify
 import SwiftUI
 import UIKit
 import UserNotifications
 
 /// Nothing opens unasked. A page whose button opens a sheet. The bug: `-kind` opens by itself, as Poopalz's news did at the
-/// first launch after an update (Ari, 2026-12-25: "i never ever ever ever want popups").
+/// first launch after an update (Ari, 2026-12-25: "i never ever ever ever want popups"). With
+/// `-held 1` it waits until `bot.ouro.feel.fixture.opens` is posted.
 struct UnaskedPage: View {
     private static let kind = UserDefaults.standard.string(forKey: "kind") ?? "sheet"
     @State private var open: String?
@@ -26,12 +28,22 @@ struct UnaskedPage: View {
         .confirmationDialog("What's new", isPresented: shows("dialog"), titleVisibility: .visible) { Button("Got it") {} }
         .task {
             guard bug else { return }
-            try? await Task.sleep(for: .seconds(1))
+            if UserDefaults.standard.bool(forKey: "held") {
+                let opens = AsyncStream<Void> { stream in
+                    var token: Int32 = 0
+                    notify_register_dispatch("bot.ouro.feel.fixture.opens", &token, .main) { _ in stream.yield() }
+                }
+                for await _ in opens { break }
+            } else {
+                try? await Task.sleep(for: .seconds(1))
+            }
             switch Self.kind {
             case "uikit":
                 let sheet = UIHostingController(rootView: news)
                 sheet.sheetPresentationController?.detents = [.custom { _ in 300 }]
-                UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController?.present(sheet, animated: true)
+                var front = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.rootViewController
+                while let over = front?.presentedViewController { front = over }
+                front?.present(sheet, animated: true)
             case "permission": _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
             default: open = Self.kind
             }

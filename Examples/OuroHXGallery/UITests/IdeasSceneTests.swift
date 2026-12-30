@@ -248,12 +248,24 @@ final class IdeasSceneTests: XCTestCase {
                 // Past the colouring in, so nothing is read half faded.
                 sleep(4)
                 keep(app, "audit-\(name)")
-                ComponentClaimTests.auditing(name) { try app.ouroAccessibilityAudit() }
+                ComponentClaimTests.auditing(name) { try app.ouroAccessibilityAudit(excuse: { Self.isLegibleRow($0) }) }
                 let feel = OuroFeel(app)
                 // At the largest size the new thing fills the page, with no button on screen to measure.
                 if size == nil || side != "arrived" { feel.expect(feel.targetsBigEnough()) }
                 if size == nil { feel.expect(feel.look()) }
             }
         }
+    }
+
+    /// On an iPad the audit takes the row's near-black words, a few letters in 992 points of white, for faint ones. They
+    /// are let off only when their own picture measures 4.5:1 or more, and only at the default text size: at the largest,
+    /// the light bulb would fall in the part measured.
+    private static func isLegibleRow(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
+        guard issue.auditType == .contrast, let row = issue.element, row.label == "Got an idea?", row.frame.width > 600, row.frame.height <= 50 else { return false }
+        let picture = row.screenshot().image
+        // Past the light bulb and short of the chevron, which are grey: what's left is the words.
+        let contrast = ComponentClaimTests.inkContrast(picture, in: CGRect(x: 24, y: 0, width: 160, height: picture.size.height))
+        print("[ideas-row] \"\(row.label)\" measures \(contrast):1")
+        return contrast >= 4.5
     }
 }

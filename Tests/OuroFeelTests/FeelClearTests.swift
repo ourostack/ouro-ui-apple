@@ -434,6 +434,23 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
                         strips: [FeelStrip(chrome: rail, top: 443, colours: colours)], window: cover, pose: "closed")
     }
 
+    /// Poopalz's own words on a shut iPhone Duo: keys and the gaps between them, drawn over the tabs.
+    @Test func theKeyboardsKeysAreNotRowsEndingBehindTheRail() {
+        let gap: [UInt8] = [214, 216, 222], key: [UInt8] = [255, 255, 255]
+        let keys = (0..<4).flatMap { _ in Array(repeating: gap, count: 12) + Array(repeating: key, count: 41) }
+        let up = FeelStrip(chrome: rail, top: 443, colours: keys)
+        func check(_ strip: FeelStrip) -> FeelResult {
+            FeelClear.check(content: [row("a", y: 300, width: 300)], chrome: [clock, rail], strips: [strip], window: cover, pose: "closed")
+        }
+        #expect(!check(up).passed)
+        #expect(check(up.above(keyboardTop: 420)).passed)
+        #expect(!check(up.above(keyboardTop: nil)).passed)
+        // A row that ends above the keyboard still counts.
+        let above = FeelStrip(chrome: rail, top: 443, colours: Array(repeating: cream, count: 60) + Array(repeating: green, count: 60) + keys)
+        let seen = check(above.above(keyboardTop: 443 + 120 + 70))
+        #expect(seen.detections.first?.what.contains("at 502 pt down") == true || seen.detections.first?.what.contains("at 503 pt down") == true, "\(seen.text)")
+    }
+
     @Test func aRowsColourEndingBehindTheRailFails() {
         let result = behindTheRail(Array(repeating: cream, count: 150) + Array(repeating: green, count: 62))
         #expect(result.detections.count == 1)

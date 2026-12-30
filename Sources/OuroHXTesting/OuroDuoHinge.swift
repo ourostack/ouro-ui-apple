@@ -48,16 +48,19 @@ public final class OuroDuoHinge {
 
     /// Whether iOS sends the keys to the app. After a fold it now and then keeps them for itself: a field then loses the
     /// keyboard, or keeps its caret and gets none of what the test types (ouro-ui-apple#460). An app can't change that, so
-    /// ask before checking a field's focus or typing, and start afresh when the answer is no.
+    /// ask before checking a field's focus or typing, and start afresh when the answer is no. It throws when the
+    /// simulator's log doesn't say.
     ///
     /// - Parameter bundleID: the app's, such as `app.spoonjoy`.
     public func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
         let udid = ProcessInfo.processInfo.environment["SIMULATOR_UDID"] ?? "booted"
         let answer = try ask("keys \(udid) \(bundleID)", file: file, line: line, look: nil)
         guard answer != OuroDuoDriver.keysElsewhere else { return false }
-        XCTAssertEqual(answer, "ok", "The posture driver could not say where the keys go.", file: file, line: line)
+        guard answer == "ok" else { throw KeysUnread(description: "The posture driver could not say where the keys go: \(answer)") }
         return true
     }
+
+    private struct KeysUnread: Error, CustomStringConvertible { let description: String }
 
     /// Sends any request and fails the test unless the driver answers "ok" within ``timeout``. With no answer it throws too, so the test stops.
     public func send(_ text: String, file: StaticString = #filePath, line: UInt = #line) throws {

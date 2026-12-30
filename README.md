@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.26.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.27.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -130,6 +130,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | `OuroFeelCore`, `OuroFeelRecorder`, `OuroFeelRecorderInjectable` | Ouro Feel's internals | the measurements, the in-app recorder, and the same recorder as a library a UI test loads into a simulator app so the app never links it |
 | `OuroReins` | your app's UI-free core, its tests and agents | every screen as state and actions, driven with `ls` and `do` headless or over a debug-only socket; journeys; a network guard that fails any request ([docs/ouro-reins/README.md](docs/ouro-reins/README.md)) |
 | `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)); `OuroFluid`, core's Ouro Fluid engine in JavaScriptCore ([Ouro Fluid](#ouro-fluid)) |
+| `OuroApp` | your app, when its behaviour is shared code | A preview. Runs code you wrote once and compiled for each platform: tells it what happened, shows the screen it gives back, and does its saves and requests ([docs/ouro-app/README.md](docs/ouro-app/README.md)) |
 | `OuroIdeas` | your app | "Got an idea?": `IdeasRow` for your help or settings page, `IdeasBoard` to send an idea and want other people's, and `IdeasSpot`, which shows somebody their own words under what they asked for. You give it an `IdeasStore`, functions over your own service, and your words; it keeps and sends nothing itself ([decision](docs/decisions/2026-12-28-ouro-ideas.md)) |
 | `OuroIdeasService` | your app, if its board is on Ouro's own idea service | `IdeasStore.service(board: "your-app")`, the store already written. The phone keeps one random id, and nobody needs an account. An app that keeps its ideas elsewhere leaves this out and writes its own `IdeasStore` |
 | `ouro-devicehub` | a Mac CI job | presses Device Hub's buttons: `dump`, `press "Partially Open"`, `serve <dir>` |
@@ -299,6 +300,10 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 
 `FluidConformanceTests` replays core's five Fluid cases through it, and `FluidBindingTests` checks the functions the cases don't replay (`runProblems`, `carryRun`, `fluidReads`, `updateBetween`). The cases and their catalog are vendored in `Tests/OuroA2UITests/Fluid` and pinned in `core-provenance.json`'s `tree`; the script is core's release asset `ouro-fluid.js`, pinned in its `assets` by tag and hash, and `sh scripts/fetch-fluid-engine.sh` downloads it again and keeps it only when the hash matches.
 
+## An app's pictures on its website
+
+Pictures of an app on its website go out of date each time the app changes. [`scripts/site-pictures.sh`](scripts/site-pictures.sh) keeps them current with nobody taking them: a UI test attaches each screen as `site-<name>`, CI puts the ones that changed on a branch of their own, and the site fetches them from there when it's checked and deployed. A page that names a picture the branch doesn't have fails its check. The script's first lines say how to call it, and [Poopalz's workflow](https://github.com/ourostack/poopalz/blob/main/.github/workflows/site-pictures.yml) is a whole example. Fetch the script at a fixed commit.
+
 ## The gallery
 
 `Examples/OuroHXGallery` shows every token of every theme in light, dark and increased contrast, and every component
@@ -384,7 +389,7 @@ Ouro UI for Apple follows [semantic versioning](https://semver.org), on
 [swift-argument-parser's model](https://github.com/apple/swift-argument-parser#project-status). The public API is
 every public declaration, not starting with an underscore, in the library products (`OuroHX`, `OuroHXTesting`,
 `OuroAX`, `OuroAXTesting`, `OuroAXTestingProbe`, `OuroFeel`, `OuroFeelCore`, `OuroFeelRecorder`, `OuroReins`,
-`OuroA2UI`, `OuroIdeas`, `OuroIdeasService`). From 1.0.0, a change that breaks a caller's source waits for 2.0; a minor release may add API, deprecate
+`OuroA2UI`, `OuroIdeas`, `OuroIdeasService`). `OuroApp` is a preview and not covered yet. From 1.0.0, a change that breaks a caller's source waits for 2.0; a minor release may add API, deprecate
 it, or raise the toolchain it needs. The `OuroExtra…` enums list every theme's own tokens, and a minor release may add to
 them, so give a `switch` over one a `default`. Not covered: the executables' output, the gallery, snapshots and what the
 components look like, which follow the design and may change in any release.

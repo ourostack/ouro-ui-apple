@@ -380,6 +380,7 @@
             "feel.picturesMoveOn(for:takes:during:)",
             "feel.picturesMoveOn()"
           ],
+          "everyApp" : "On every main screen, with the recorder in the app: `feel.expect(feel.picturesMoveOn())`",
           "good" : "Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next.",
           "name" : "one picture moves on to the next"
         }

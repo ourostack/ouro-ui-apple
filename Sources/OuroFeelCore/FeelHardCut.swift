@@ -52,7 +52,7 @@ public struct FeelPictures: Codable, Equatable, Sendable {
     public var isWithoutAnimations = false
     /// What the recorder turned by itself, by name.
     public var turned: [String] = []
-    /// How many more could be turned than there was time for.
+    /// How many more could be turned, but weren't: there was no time, or they had gone.
     public var notTurned = 0
     /// Why the film ended before the test was done, or nil.
     public var ended: String?
@@ -127,7 +127,7 @@ extension FeelPictures {
         guard pictures.count > 2, pictures.allSatisfy({ $0.pixels.count == width * height * 3 }) else {
             return judged([.couldNotCheck("the app recorded no pictures: link OuroFeelRecorderInjectable into the UI tests and launch with OuroFeel.injectedRecorderEnvironment")], "")
         }
-        let turnedAll = notTurned > 0 ? [FeelFinding.note("\(notTurned) more could be turned than there was time for")] : []
+        let turnedAll = notTurned > 0 ? [FeelFinding.note("\(notTurned) more could be turned, but the film was over or they had gone by then")] : []
         guard changes() else {
             if isBlank { return judged([Self.blank], "") }
             if let ended { return judged([.couldNotCheck("the film stopped before the test was done: \(ended)")], "") }

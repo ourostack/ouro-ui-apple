@@ -1469,7 +1469,8 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
                 app.textFields["Words"].typeText("hello\n")
                 let tapped = feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() }
-                XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 0'")).firstMatch.exists, "the tap changed the picture")
+                let now = "Kind \(Int(tapped.measures["takes"] ?? 0) % 3)"
+                XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", now)).firstMatch.exists, "every tap changed the picture, so it's \(now)")
                 // Caught for what it is, not because it could not be checked.
                 if isBugBuild(app) { XCTAssertFalse(tapped.detections.isEmpty, tapped.text) }
                 print("[picture-cadence] \(page) \(turned.measures) \(tapped.measures)")

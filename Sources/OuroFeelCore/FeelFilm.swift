@@ -299,8 +299,7 @@ public struct FeelFilm: Codable, Equatable, Sendable {
         // An arrival that holds for at most two samples in all (a busy first animation frame, a repeated frame on the
         // way) and travels more than `distance` from where it arrived is a transition (#53). Counted in samples, not seconds,
         // so a slow machine cannot change the answer; a later, separate move (a dismissal, say) does not count.
-        func travelsOnArrival(_ start: Int) -> Bool {
-            guard let arrival = places[start] else { return false }
+        func onArrival(_ start: Int, reaches: (CGRect) -> Bool) -> Bool {
             var held = 0
             for j in start..<(places.count - 1) {
                 guard let step = moved(j), let next = places[j + 1] else { return false }
@@ -309,9 +308,20 @@ public struct FeelFilm: Codable, Equatable, Sendable {
                     held += 1
                     if held > 2 { return false }
                 }
-                if Self.distance(arrival, next) > distance { return true }
+                if reaches(next) { return true }
             }
             return false
+        }
+        func travelsOnArrival(_ start: Int) -> Bool {
+            guard let arrival = places[start] else { return false }
+            return onArrival(start) { Self.distance(arrival, $0) > distance }
+        }
+        // One that has only just come on screen may repeat a frame and still be on its way in: when it goes on the same way before it
+        // rests, and at least as far again.
+        func isOnItsWayIn(_ i: Int) -> Bool {
+            guard i > 0, places[i - 1] == nil, let before = places[i], let after = places[i + 1], travelsOnArrival(i + 1) else { return false }
+            let (x, y) = (after.minX - before.minX, after.minY - before.minY)
+            return onArrival(i + 1) { ($0.minX - before.minX) * x + ($0.minY - before.minY) * y >= 2 * (x * x + y * y) }
         }
         // A stall on the app's clock in otherwise quick sampling: the app drew nothing for that long.
         func stalled(_ gap: Double) -> Bool { gap > maxGap && typicalGap <= maxGap && gap >= typicalGap * 3 }
@@ -320,14 +330,8 @@ public struct FeelFilm: Codable, Equatable, Sendable {
             let gap = frames[i + 1].t - frames[i].t
             let quietBefore = (moved(i - 1) ?? 0) <= tolerance
             let quietAfter = (moved(i + 1) ?? 0) <= tolerance
-            // One that has only just come on screen may repeat a frame and still be on its way in: when it goes on the same way, and at least as far again.
-            let isOnItsWayIn = i > 0 && places[i - 1] == nil && travelsOnArrival(i + 1)
-                && places[(i + 1)...].contains { later in
-                    guard let later, let before = places[i], let step = moved(i) else { return false }
-                    return Self.distance(before, later) >= 2 * step
-                }
             var what: String?
-            if let m = moved(i), m > distance, quietBefore, quietAfter, !isOnItsWayIn, atRest(i), atRest(i + 1) {
+            if let m = moved(i), m > distance, quietBefore, quietAfter, !isOnItsWayIn(i), atRest(i), atRest(i + 1) {
                 what = "\"\(key)\" moved \(FeelResult.number(round3(m))) pt between \(FeelResult.number(round3(frames[i].t))) s and \(FeelResult.number(round3(frames[i + 1].t))) s with nothing in between"
             } else if appearing, places[i] == nil, places[i + 1] != nil, quietAfter, i + 2 < places.count, !travelsOnArrival(i + 1) {
                 what = "\"\(key)\" appeared in full at \(FeelResult.number(round3(frames[i + 1].t))) s with no transition"

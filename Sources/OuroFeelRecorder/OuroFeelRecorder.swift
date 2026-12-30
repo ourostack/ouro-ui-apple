@@ -281,7 +281,11 @@ final class Recorder: NSObject {
     /// The windows of the scene in front, on its own screen, from the back to the front.
     private var inFront: [UIWindow] {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return ((scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? []).filter { !$0.isHidden && $0.alpha > 0.01 }.sorted { $0.windowLevel < $1.windowLevel }
+        return ((scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? []).filter { window in
+            // As it's drawn now: one that fades out has an alpha of 0 from the start.
+            let shown = window.layer.presentation() ?? window.layer
+            return !window.isHidden && shown.opacity > 0.01 && !window.bounds.isEmpty
+        }.sorted { $0.windowLevel < $1.windowLevel }
     }
 
     /// What's on screen by name, for a film of pictures.
@@ -302,13 +306,17 @@ final class Recorder: NSObject {
     /// steps, so what it changes goes with the finger.
     private func turnable() -> [PictureFilm.Turnable] {
         opacities = [:]
-        var found: [PictureFilm.Turnable] = []
+        var found: [PictureFilm.Turnable] = [], frames: [String: CGRect] = [:]
         for window in inFront {
             visit(window, depth: 0, unnamed: true) { object, key, _ in
                 guard object.accessibilityTraits.contains(.adjustable), !object.accessibilityTraits.contains(.notEnabled),
-                      !(object is UISlider), !(hostView(of: object) is UISlider), !found.contains(where: { $0.element === object || !key.isEmpty && $0.name == key }),
-                      let frame = drawn(object), window.screen.bounds.contains(CGPoint(x: frame.midX, y: frame.midY)) else { return }
-                found.append(.init(name: key.isEmpty ? "what is at \(Int(frame.midX)), \(Int(frame.midY))" : key, element: object))
+                      !(object is UISlider), !(hostView(of: object) is UISlider), !found.contains(where: { $0.element === object }),
+                      let frame = drawn(object), window.screen.bounds.contains(CGPoint(x: frame.midX, y: frame.midY)),
+                      // The same thing read twice, not another row's wheel of the same name.
+                      frames[key]?.intersects(frame) != true else { return }
+                let isFirst = !key.isEmpty && frames[key] == nil
+                if isFirst { frames[key] = frame }
+                found.append(.init(name: isFirst ? key : "what is at \(Int(frame.midX)), \(Int(frame.midY))", element: object))
             }
         }
         return found

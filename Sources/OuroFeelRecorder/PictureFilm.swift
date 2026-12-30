@@ -1,4 +1,5 @@
 #if canImport(UIKit) && !os(watchOS)
+import Accelerate
 import OuroFeelCore
 import QuartzCore
 import UIKit
@@ -19,6 +20,8 @@ final class PictureFilm {
         weak var element: NSObject?
         /// Its value before it was turned one on, so one at its end isn't turned back. Nil when it has none, and then nobody can tell.
         var was: String?
+        /// It had gone by the time it was due.
+        var isGone = false
     }
     /// What's left to turn, and whether it's a step on.
     private var turns: [(which: Int, isOn: Bool)] = []
@@ -70,7 +73,11 @@ final class PictureFilm {
         guard t >= nextTurn, !turns.isEmpty else { return }
         (nextTurn, hasLooked) = (t + Self.turnEvery, false)
         let (which, isOn) = turns.removeFirst()
-        guard let element = turnables[which].element ?? find(turnables[which].name) else { return }
+        guard !turnables[which].isGone else { return }
+        guard let element = turnables[which].element ?? find(turnables[which].name) else {
+            turnables[which].isGone = isOn
+            return
+        }
         if isOn {
             turnables[which].was = element.accessibilityValue
             element.accessibilityIncrement()
@@ -106,9 +113,19 @@ final class PictureFilm {
     func finished(_ things: [FeelPictures.Thing], at t: Double, ended: String?) -> FeelPictures {
         film.ended = ended
         film.pictures = shots.map { t, four in
-            .init(t: t, pixels: Data(four.indices.lazy.filter { $0 % 4 < 3 }.map { four[$0] }))
+            var four = four, three = [UInt8](repeating: 0, count: four.count / 4 * 3)
+            let (width, height) = (vImagePixelCount(film.width), vImagePixelCount(film.height))
+            four.withUnsafeMutableBytes { four in
+                three.withUnsafeMutableBytes { three in
+                    var from = vImage_Buffer(data: four.baseAddress, height: height, width: width, rowBytes: film.width * 4)
+                    var to = vImage_Buffer(data: three.baseAddress, height: height, width: width, rowBytes: film.width * 3)
+                    _ = vImageConvert_RGBA8888toRGB888(&from, &to, vImage_Flags(kvImageNoFlags))
+                }
+            }
+            return .init(t: t, pixels: Data(three))
         }
-        film.notTurned += (turns.count + 1) / 2
+        film.turned = turnables.filter { !$0.isGone }.map(\.name)
+        film.notTurned += (turns.count { !turnables[$0.which].isGone } + 1) / 2 + turnables.count { $0.isGone }
         looked(things, at: t)
         return film
     }

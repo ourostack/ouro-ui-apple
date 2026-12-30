@@ -351,6 +351,9 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
         for after in [[401, 401, 401, 401], [380, 360, 340, 340, 340], [500, 600, 700, nil]] as [[Double?]] {
             #expect(!film([nil, 800, 400, 400] + after).snaps(of: "panel", appearing: true).passed, "\(after)")
         }
+        // Back the other way, and past where it came from; and the same way again, but only once it had come to rest.
+        #expect(!film([nil, 700, 640, 640, 700, 760, 820, nil]).snaps(of: "panel", appearing: true).passed)
+        #expect(!film([nil, 800, 700, 700, 680, 655, 655, 655, 655, 655, 640, 620, 600]).snaps(of: "panel", appearing: true).passed)
     }
 
     /// Mid-animation, SwiftUI's accessibility frame stretches from where the element is drawn to where it is going

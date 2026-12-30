@@ -34,7 +34,7 @@ import os
     /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
     @ObservationIgnored private weak var places: OuroKeptPlaces?
     @ObservationIgnored private var layout = 0
-    /// When that view came with a new layout, or nil when it was loaded into one.
+    /// The change of layout that view came with, or nil when it was loaded into one.
     @ObservationIgnored private var cameWithLayout: ContinuousClock.Instant?
     /// Whether the sheet was already open in the layout before, whose report this one makes.
     @ObservationIgnored private var inherited = false
@@ -106,7 +106,7 @@ import os
         gone = false
         self.places = places
         layout = places?.swaps ?? 0
-        cameWithLayout = places?.swapped(within: OuroKeptPlaces.arrival, of: now) == true ? now : nil
+        cameWithLayout = places?.swapped(within: OuroKeptPlaces.arrival, of: now) == true ? places?.lastSwap : nil
     }
 
     /// Whether this is `last` in another layout, and not the sheet of a row beside it. A row can stay on screen through a
@@ -114,7 +114,7 @@ import os
     /// one that came with a change long ago has outlived the layout it replaced (#791).
     private func follows(_ last: OuroBookSheetItem) -> Bool {
         guard !last.gone else { return true }
-        guard let cameWithLayout, last.layout < layout else { return false }
+        guard let cameWithLayout, last.layout != layout else { return false }
         return cameWithLayout.duration(to: .responsive) < .seconds(2)
     }
 

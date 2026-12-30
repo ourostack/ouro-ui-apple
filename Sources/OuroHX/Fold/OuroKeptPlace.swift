@@ -95,7 +95,7 @@ final class OuroKeptPlaces {
     /// How often the layout has changed.
     private(set) var swaps = 0
     /// The last swap, and how often focus has been given back since they began to follow one another.
-    private var lastSwap: ContinuousClock.Instant?
+    private(set) var lastSwap: ContinuousClock.Instant?
     private var givenBack = 0
     /// A keyboard makes a page shorter, which can change its layout, which takes the keyboard away, and so on without end.
     static let mostGivenBack = 4

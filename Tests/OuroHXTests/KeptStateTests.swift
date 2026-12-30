@@ -233,7 +233,7 @@ import Testing
 
     /// The first row stays on screen through a change of layout, and the second's sheet opens over it: one loaded a moment
     /// after the change, or one that came with it and opens long after (#791).
-    @Test(arguments: [(2, 2), (3, 0), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Int, arrived: Int) async {
+    @Test(arguments: [(2.0, 2.0), (2.5, 0.9), (3, 0), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Double, arrived: Double) async {
         let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
         first.arrives(in: kept.places, at: now - .seconds(20))
         first.opens(after: kept.hold("row", first))
@@ -272,6 +272,21 @@ import Testing
         new.opens(after: kept.hold("sheet", new))
         await nextTurn()
         #expect(!old.takeDismissal() && new.takeDismissal())
+    }
+
+    /// Three quick changes, back to a layout that hadn't left yet and opens its sheet only then.
+    @Test func aLayoutThatComesBackHasTheOthersSheet() async {
+        let (kept, one, two, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        kept.places.swap(at: now - .milliseconds(900))
+        one.arrives(in: kept.places, at: now - .milliseconds(900))
+        kept.places.swap(at: now - .milliseconds(600))
+        two.arrives(in: kept.places, at: now - .milliseconds(600))
+        two.opens(after: kept.hold("sheet", two))
+        await nextTurn()
+        kept.places.swap(at: now - .milliseconds(300))
+        one.opens(after: kept.hold("sheet", one))
+        await nextTurn()
+        #expect(!two.takeDismissal() && one.takeDismissal())
     }
 
     /// A fade that turns back half way, from the next layout or from a third with the second gone: the old layout never left,

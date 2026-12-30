@@ -54,9 +54,9 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         }
         #expect(judge(490)?.unchecked == false && judge(700, manyLines: true)?.unchecked == false)
         #expect(judge(470) == nil)
-        // A notes page the size of the screen scrolls its own lines clear.
-        #expect(FeelResult.judged(check: "c", passing: "p", failing: { _ in "f" }, findings: [judge(60, 700, manyLines: true)].compactMap { $0 }).passed)
-        #expect(judge(60, 700) != nil && judge(60, 700, manyLines: true) != nil)
+        // A notes page the size of the screen, and a tall box that starts just above the keys: the line you're on may show.
+        #expect(judge(60, 700, manyLines: true)?.unchecked == true && judge(480, 200, manyLines: true)?.unchecked == true)
+        #expect(judge(60, 700)?.unchecked == false)
     }
 
     /// Ouro HX's says it in its value, which an app's own identifier on the field leaves alone; an app's own field by its frame.

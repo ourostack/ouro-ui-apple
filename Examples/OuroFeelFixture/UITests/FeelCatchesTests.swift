@@ -1203,6 +1203,24 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Text that runs on under the keys, and what has the keyboard without being a field, can't be judged: neither a pass
+    /// nor a fault.
+    func testWhatCannotBePlacedAgainstTheKeyboardIsNotPassed() {
+        for (kind, name) in [("notes", "covered.notes"), ("drawn", "covered.drawn")] {
+            both("covered", ["-kind", kind], builds: [true]) { app, feel in
+                let field = app.descendants(matching: .any).matching(identifier: name).firstMatch
+                XCTAssertTrue(field.waitForExistence(timeout: 20), "\(kind): no field")
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "\(kind): the keyboard is not up")
+                Thread.sleep(forTimeInterval: 2)
+                let result = feel.clearOfChrome()
+                XCTAssertTrue(result.findings.contains { $0.unchecked && $0.what.contains("typing in") }, "\(kind): \(result.text)")
+                XCTAssertFalse(result.detections.contains { !$0.unchecked && $0.what.contains("typing in") }, "\(kind): \(result.text)")
+                return (result, nil)
+            }
+        }
+    }
+
     /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
     func testNoLooseLettersInABar() {
         both("bar") { app, feel in

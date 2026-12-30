@@ -194,6 +194,9 @@ final class KeyboardFieldTests: XCTestCase {
         XCTAssertLessThan(first.frame.maxY, app.frame.minY + 60, "the field didn't scroll off the top, so this shows nothing")
         app.typeText("t")
         expectLine(of: first, in: app, box: true, "app, typing after a scroll off the top")
+        // iOS brings back the line alone, which leaves the top of its box cut off.
+        let numbers = said(app, "app, off the top")
+        if numbers.count == 10 { XCTAssertGreaterThanOrEqual(numbers[7], numbers[9] - 1, "the top of its box is cut off") }
     }
 
     private func waitForTheApp(toChange field: XCUIElement, from before: String) {
@@ -203,7 +206,7 @@ final class KeyboardFieldTests: XCTestCase {
     }
 
     /// A short scroll view low on a page: both scroll until its field and the error under it are above the keyboard, and a
-    /// scroll of the page by hand stands when the app changes the text.
+    /// scroll of the page by hand stands when the app changes the text and the error.
     func testAFieldInAShortScrollViewLowOnAPageIsAboveTheKeyboard() {
         let app = open("short")
         let first = field("First", in: app), inner = app.scrollViews["keyboard.inner"].firstMatch
@@ -225,6 +228,40 @@ final class KeyboardFieldTests: XCTestCase {
         XCTAssertEqual(first.frame.minY, scrolled, accuracy: 2, "the page moved when the app changed the text")
         app.typeText("s")
         expectLine(of: first, in: app, box: true, "short, typing after a scroll")
+    }
+
+    /// A list in a sheet at the largest text size, scrolled away by hand: typing brings its field back, and the sheet never
+    /// goes one way and then back.
+    func testASheetWithAListMovesOnceWhenYouTypeAgain() {
+        let app = open("nested", size: Self.largest)
+        let first = field("First", in: app), turns = app.descendants(matching: .any).matching(identifier: "keyboard.turns").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
+        XCTAssertTrue(turns.exists, "nothing counts the sheet's turns")
+        first.tap()
+        first.typeText("Pie")
+        let start = expectLine(of: first, in: app, box: true, "list in a sheet, typed").minY
+        scrollDown(app)
+        XCTAssertGreaterThan(first.frame.minY, start + 20, "nothing scrolled by hand, so this shows nothing")
+        let before = Int(turns.value as? String ?? "") ?? -1
+        app.typeText("s")
+        expectLine(of: first, in: app, box: true, "list in a sheet, typing after a scroll")
+        let after = Int(turns.value as? String ?? "") ?? 99
+        XCTAssertGreaterThanOrEqual(before, 0, "the sheet's turns couldn't be read")
+        // Going back from where the scroll by hand left it is one.
+        XCTAssertLessThanOrEqual(after - before, 1, "the sheet went one way and then back")
+    }
+
+    /// Lines the app adds to a sheet at the largest text size leave it where it is.
+    func testLinesTheAppAddsDoNotScrollASheet() {
+        let app = open("lines", size: Self.largest)
+        let first = field("First", in: app), lines = app.staticTexts["keyboard.lines"]
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
+        first.tap()
+        first.typeText("Pie")
+        let start = expectLine(of: first, in: app, "lines, typed").minY, before = lines.label
+        let grown = NSPredicate { _, _ in lines.label.count > before.count + 8 }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: grown, object: nil)], timeout: 30), .completed, "the app added no lines")
+        XCTAssertEqual(expectLine(of: first, in: app, "lines, added").minY, start, accuracy: 2, "the sheet moved when the app added lines")
     }
 
     /// An app's identifier on a field finds that field alone, and a field that doesn't say what it draws isn't passed.

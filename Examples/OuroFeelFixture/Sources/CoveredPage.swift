@@ -6,7 +6,8 @@ import SwiftUI
 /// `clearOfChrome` asks of such a field. The fixed build is Ouro HX's field, which scrolls its whole box clear (#765).
 ///
 /// `-kind` picks another field: `fixed` and `search`, low on a page that doesn't make room for the keyboard; `composer`,
-/// which is pinned over the keys; and `button`, the bug's with a button in its box.
+/// which is pinned over the keys; `button`, the bug's with a button in its box; `notes`, a page of text that runs on under
+/// the keys; and `drawn`, which takes the keyboard and isn't a field to a test.
 struct CoveredPage: View {
     @State private var words = ""
     @FocusState private var typing: Bool
@@ -22,6 +23,20 @@ struct CoveredPage: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .ignoresSafeArea(.keyboard)
+        case "notes":
+            VStack(alignment: .leading) {
+                Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
+                TextEditor(text: $words).accessibilityIdentifier("covered.notes")
+            }
+            .ignoresSafeArea(.keyboard)
+        case "drawn":
+            VStack(alignment: .leading) {
+                Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
+                Spacer()
+                DrawnField().frame(height: 44)
+            }
+            .padding(24)
             .ignoresSafeArea(.keyboard)
         case "composer":
             VStack(alignment: .leading) {
@@ -62,6 +77,31 @@ struct CoveredPage: View {
             }
             .padding(24)
         }
+    }
+}
+
+private struct DrawnField: UIViewRepresentable {
+    func makeUIView(context: Context) -> KeysView { KeysView() }
+    func updateUIView(_ view: KeysView, context: Context) {}
+
+    final class KeysView: UIView, UIKeyInput {
+        private(set) var hasText = false
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isAccessibilityElement = true
+            accessibilityIdentifier = "covered.drawn"
+            accessibilityLabel = "Dish"
+            backgroundColor = .secondarySystemBackground
+            addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pressed)))
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override var canBecomeFirstResponder: Bool { true }
+        @objc private func pressed() { becomeFirstResponder() }
+        func insertText(_ text: String) { hasText = true }
+        func deleteBackward() { hasText = false }
     }
 }
 

@@ -48,6 +48,43 @@ extension UIView {
     }
 }
 
+/// Where a scroll view was sent, and when: its offset only gets there as the scroll plays.
+private final class OuroScrollGoing {
+    let y: CGFloat
+    let at = ContinuousClock.now
+    init(_ y: CGFloat) { self.y = y }
+}
+
+@MainActor private let ouroGoing = NSMapTable<UIScrollView, OuroScrollGoing>.weakToStrongObjects()
+
+extension UIScrollView {
+    /// Scrolls there, and remembers it for ``ouroLeft``.
+    func ouroScroll(toY y: CGFloat, animated: Bool) {
+        ouroGoing.setObject(animated ? OuroScrollGoing(y) : nil, forKey: self)
+        setContentOffset(CGPoint(x: contentOffset.x, y: y), animated: animated)
+    }
+
+    /// How much further down a scroll begun by ``ouroScroll(toY:animated:)`` still has to go. What is placed while it plays
+    /// counts on that, so a sheet and a list in it don't both make room for the same field. UIKit's scroll takes 0.3 s.
+    var ouroLeft: CGFloat {
+        guard let going = ouroGoing.object(forKey: self), !isTracking, !isDragging,
+              ContinuousClock.now - going.at < .milliseconds(330) else { return 0 }
+        return going.y - contentOffset.y
+    }
+}
+
+extension UIView {
+    /// How much further up this view goes once the scroll views around it, up to `top`, have come to rest.
+    func ouroRise(below top: UIView? = nil) -> CGFloat {
+        var rise: CGFloat = 0, view = superview
+        while let v = view, v !== top {
+            if let scroll = v as? UIScrollView { rise += scroll.ouroLeft }
+            view = v.superview
+        }
+        return rise
+    }
+}
+
 extension CGRect {
     var ouroHeights: ClosedRange<CGFloat> { minY...max(minY, maxY) }
 }
@@ -173,14 +210,19 @@ struct OuroKeyboardRoom: UIViewRepresentable {
         var animated = true
         weak var sheet: OuroSheetScrollHost?
         private var scrolledByPerson = false
-        /// Whether the app has made the text in the field taller or shorter since the person last typed.
-        private var changedByApp = false
         private var typedAt: ContinuousClock.Instant?
-        /// The heights the box and what is around it had when last looked at.
-        private var heights: (box: CGFloat, around: CGFloat)?
+        /// The field as it was when last looked at.
+        private var laid: Laid?
         private let watched = NSHashTable<UIScrollView>.weakObjects()
         private weak var input: UIView?
         private var size = CGSize.zero
+
+        private struct Laid {
+            var width: CGFloat
+            var text: UIContentSizeCategory
+            var box: CGFloat
+            var around: CGFloat
+        }
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -214,17 +256,19 @@ struct OuroKeyboardRoom: UIViewRepresentable {
             resized()
         }
 
-        /// The field has a new size. The person's typing and words around the box (an error, a longer description) are
-        /// followed; text the app put in it isn't. The box's own height can reach here a moment after the field's.
+        /// The field has a new size. The person's typing, words around the box (an error, a longer description), a turn, a
+        /// new window size and a new text size are followed; text the app put in it isn't. The box's own height can reach
+        /// here a moment after the field's.
         fileprivate func resized() {
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(50))
                 guard let self else { return }
-                let box = self.box.upperBound - self.box.lowerBound, was = heights
-                heights = (box, bounds.height - box)
+                let height = self.box.upperBound - self.box.lowerBound, was = laid
+                let now = Laid(width: bounds.width, text: traitCollection.preferredContentSizeCategory, box: height, around: bounds.height - height)
+                laid = now
                 let typed = typedAt.map { ContinuousClock.now - $0 < .seconds(1) } ?? false
-                guard let was, !typed, abs(bounds.height - box - was.around) <= 0.5 else { return follow() }
-                if abs(box - was.box) > 0.5 { changedByApp = true }
+                if let was, !typed, abs(now.width - was.width) <= 0.5, now.text == was.text, abs(now.around - was.around) <= 0.5 { return }
+                follow()
             }
         }
 
@@ -240,7 +284,6 @@ struct OuroKeyboardRoom: UIViewRepresentable {
         /// The person typed, pasted, dictated or cleared.
         func edited() {
             scrolledByPerson = false
-            changedByApp = false
             typedAt = .now
             if let host { host.edited() }
             follow()
@@ -261,8 +304,10 @@ struct OuroKeyboardRoom: UIViewRepresentable {
             return bounds.contains(view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: self))
         }
 
-        /// What this field has to show, in the coordinates of `view`, once it has been moved up by this much.
-        func shown(in view: UIView?, movedUp up: CGFloat = 0) -> OuroFieldShown {
+        /// What this field has to show, in the coordinates of `view`: where it is, or where it will be once the scroll
+        /// views between them have come to rest.
+        func shown(in view: UIView?, atRest: Bool = true) -> OuroFieldShown {
+            let up = atRest ? ouroRise(below: view) : 0
             if input?.isFirstResponder != true { input = window?.ouroFirstResponder }
             let field = convert(bounds, to: view).ouroHeights
             let box = convert(CGRect(x: 0, y: self.box.lowerBound, width: bounds.width, height: self.box.upperBound - self.box.lowerBound), to: view).ouroHeights
@@ -284,20 +329,27 @@ struct OuroKeyboardRoom: UIViewRepresentable {
             let ours = scrollViews(below: steered ? host?.scroll : nil)
             watch(ours + [host?.scroll].compactMap { $0 })
             guard !scrolledByPerson, !watched.allObjects.contains(where: { $0.isTracking || $0.isDragging }) else { return }
-            if let keys = OuroKeyboardPlace.shared.top(in: window) {
-                // From the nearest out, each counting on what those before it are about to move the field by.
-                var moved: CGFloat = 0
-                for found in ours {
-                    let room = Self.room(of: found)
-                    let under = shown(in: nil, movedUp: moved).hidden(top: room.lowerBound, bottom: min(keys - Self.gap, room.upperBound))
-                    let from = found.contentOffset.y
-                    let y = under > 0 ? max(from, min(from + under, Self.end(of: found))) : min(from, max(from + under, -found.adjustedContentInset.top))
-                    guard abs(y - from) > 0.5 else { continue }
-                    found.setContentOffset(CGPoint(x: found.contentOffset.x, y: y), animated: animated)
-                    moved += y - from
-                }
-            }
+            scroll(ours, in: window)
             if steered, let host, host.follows { host.keepFocusedFieldInView(animated: animated, onlyIfHidden: true) }
+        }
+
+        /// Before the sheet places itself: the scroll views in it around this field go first, so that the sheet moves only
+        /// for what they can't show.
+        func revealInside(_ sheet: UIScrollView) {
+            guard let window, !scrolledByPerson else { return }
+            scroll(scrollViews(below: sheet), in: window)
+        }
+
+        /// From the nearest out, each counting on where those before it are going (``UIScrollView/ouroLeft``).
+        private func scroll(_ ours: [UIScrollView], in window: UIWindow) {
+            guard let keys = OuroKeyboardPlace.shared.top(in: window), let input = window.ouroFirstResponder, holds(input) else { return }
+            for found in ours where !found.isTracking && !found.isDragging {
+                let room = Self.room(of: found), rise = found.ouroRise()
+                let under = shown(in: nil).hidden(top: room.lowerBound - rise, bottom: min(keys - Self.gap, room.upperBound - rise))
+                let from = found.contentOffset.y + found.ouroLeft
+                let y = under > 0 ? max(from, min(from + under, Self.end(of: found))) : min(from, max(from + under, -found.adjustedContentInset.top))
+                if abs(y - from) > 0.5 { found.ouroScroll(toY: y, animated: animated) }
+            }
         }
 
         /// The room left between the field and the keyboard, in points.
@@ -355,18 +407,18 @@ struct OuroKeyboardRoom: UIViewRepresentable {
         }
 
         /// What ``OuroPaintedMark`` says: the field's frame, where the keyboard starts (`-` with none over the page's
-        /// foot), the line's and the box's top and height, where the room it can be shown in starts, and whether the page is
-        /// where the person left it: they have scrolled, or the app has changed the text, since they last typed.
+        /// foot), the line's and the box's top and height, where the room it can be shown in starts, and whether the person
+        /// has scrolled since they last typed.
         var painted: String? {
             guard let window else { return nil }
             func onScreen(_ heights: ClosedRange<CGFloat>) -> String {
                 let r = window.convert(CGRect(x: 0, y: heights.lowerBound, width: 1, height: heights.upperBound - heights.lowerBound), to: window.screen.coordinateSpace)
                 return "\(r.minY) \(r.height)"
             }
-            let field = UIAccessibility.convertToScreenCoordinates(bounds, in: self), shown = shown(in: nil)
+            let field = UIAccessibility.convertToScreenCoordinates(bounds, in: self), shown = self.shown(in: nil, atRest: false)
             func onScreen(_ y: CGFloat) -> String { "\(window.convert(CGPoint(x: 0, y: y), to: window.screen.coordinateSpace).y)" }
             let keyboard = OuroKeyboardPlace.shared.top(in: window), keys = keyboard.map { onScreen($0) } ?? "-"
-            let scrolled = scrolledByPerson || changedByApp || host?.scrolledByPerson == true ? " scrolled" : ""
+            let scrolled = scrolledByPerson || host?.scrolledByPerson == true ? " scrolled" : ""
             let top = roomTop(keys: keyboard).map { " " + onScreen($0) } ?? ""
             return "ouro.painted.field \(field.minX) \(field.minY) \(field.width) \(field.height) \(keys) \(onScreen(shown.line)) \(onScreen(shown.box))\(top)\(scrolled)"
         }

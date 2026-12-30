@@ -128,6 +128,7 @@ extension OuroFeel {
             } else if fields.isEmpty {
                 switch typedField(in: root, on: panel, ignoring: ignoring) {
                 case .none: break
+                case .unfound: result.findings.append(.couldNotCheck("the keyboard was up in \(pose) and no field said it had it, so what you're typing in wasn't judged against it"))
                 case .unread: result.findings.append(.couldNotCheck("the field you're typing in moved or went while it was read in \(pose), so it wasn't judged against the keyboard"))
                 case .at(let line, let scrolls, let manyLines):
                     result.findings += [FeelClear.unsaidUnderKeyboard(line, scrolls: scrolls, manyLines: manyLines, keyboardTop: top, pose: pose)].compactMap { $0 }
@@ -307,14 +308,14 @@ extension OuroFeel {
         return docked
     }
 
-    enum TypedField { case none, unread, at(CGRect, scrolls: Bool, manyLines: Bool) }
+    enum TypedField { case none, unread, unfound, at(CGRect, scrolls: Bool, manyLines: Bool) }
 
-    /// The field with the keyboard, less one a test ignores or that is on another panel than the one judged.
+    /// The field with the keyboard, less one a test ignores or that is on another panel than the one judged. What has the
+    /// keyboard and isn't a field (an app's own drawing of one) is `unfound`.
     func typedField(in root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>) -> TypedField {
         let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        guard focused.exists else { return .none }
+        guard focused.exists else { return .unfound }
         guard let field = try? focused.snapshot() else { return .unread }
-        guard Self.fieldTypes.contains(field.elementType) else { return .none }
         var found: [(name: String, frame: CGRect, scrolls: Bool, counts: Bool)] = []
         let sought = field.identifier + "|" + field.label, kind = field.elementType
         func walk(_ node: any XCUIElementSnapshot, scrolls: Bool, web: Bool, counts: Bool) {
@@ -334,6 +335,7 @@ extension OuroFeel {
         let at = field.frame, named = found.filter { $0.name == sought && sought != "|" }
         guard let match = found.first(where: { apart($0.frame, at) <= 1 }) ?? (named.count == 1 ? named[0] : nil) else { return .unread }
         guard match.counts else { return .none }
+        guard Self.fieldTypes.contains(kind) else { return .unfound }
         return .at(match.frame, scrolls: match.scrolls, manyLines: kind == .textView)
     }
 

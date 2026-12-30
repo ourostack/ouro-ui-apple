@@ -946,11 +946,13 @@ would get in the way of a press, make it one point and give it the value `ouro.p
 points. After them it can say where iOS told the app the keyboard starts, which can be above the keys a test can see (`-` when
 it doesn't know), then the top and height of the line with the caret and of the box, then where the room it can be shown in
 starts (a short scroll view may not come up to the bars), then `scrolled` once the person has scrolled since they typed.
-Ouro HX's says `scrolled` too once the app has made the text taller, which moves nothing. A field too tall for the room is judged by that line and as much under it as fits, and is "could
+A field too tall for the room is judged by that line and as much under it as fits, and is "could
 not check" when it doesn't give one. So is a field that says nothing and ends just above the keyboard in a page that scrolls:
 an app's own, or an Ouro HX one in an app started with `activate()`, by a link or by a notification, which `launch()` alone
 tells to speak. On a page that doesn't scroll, in a web page or in a search field, one that says nothing is judged by its
-frame: covered, it fails, and just above the keys it passes, as a composer does. Name a field in `ignoring:` to leave it out. The fixture's
+frame: covered, it fails, and just above the keys it passes, as a composer does. Text of several lines that starts above the keys
+and runs on under them is "could not check", because nothing says which line you're on, and so is anything else that has the
+keyboard and isn't a field to a test. Name a field in `ignoring:` to leave it out. The fixture's
 `covered` page holds the bug (`testTheFieldYouTypeInIsAboveTheKeyboard`, from
 [#765](https://github.com/ourostack/ouro-ui-apple/issues/765)).
 

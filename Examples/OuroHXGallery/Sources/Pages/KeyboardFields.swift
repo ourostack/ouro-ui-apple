@@ -32,13 +32,15 @@ struct KeyboardFieldsPage: View {
 
 /// A field in the places where it can't simply all be shown: too tall for the room above the keyboard (`tall`), in a sheet
 /// (`sheet`), in a scroll view inside a sheet (`nested`), in a sheet opened from that sheet (`inner`), in a page whose
-/// app changes the text by itself (`app`), and in a short scroll view low on such a page (`short`).
+/// app changes the text by itself (`app`), in a short scroll view low on such a page, whose error changes too (`short`),
+/// and in a short sheet the app adds lines to (`lines`).
 private struct KeyboardFieldsCase: View {
     let name: String
     @OuroKeptState private var first = ""
     @OuroKeptState private var second = ""
     @OuroKeptState private var open = true
     @OuroKeptState private var inner = false
+    @OuroKeptState private var ticks = 0
     private let long = "Say what it is in a few words, the way you would to a friend who has never cooked it before."
 
     var body: some View {
@@ -50,7 +52,7 @@ private struct KeyboardFieldsCase: View {
                 ScrollView {
                     VStack(alignment: .leading) {
                         Color.clear.frame(height: 120)
-                        OuroTextField("First", text: $first, error: "Say a little more.").task { await addDots() }
+                        OuroTextField("First", text: $first, error: ticks.isMultiple(of: 2) ? "Say a little more." : "Say a little more,\nor leave it out.").task { await addDots() }
                         Color.clear.frame(height: 200)
                     }
                     .padding(8)
@@ -61,7 +63,12 @@ private struct KeyboardFieldsCase: View {
         default:
             Color.clear.frame(height: 200).ouroSheet(isPresented: $open, title: "Recipe") {
                 switch name {
-                case "nested": ScrollView { page { OuroTextField("First", text: $first, description: "In a list of its own.") } }.frame(height: 300).accessibilityIdentifier("keyboard.inner")
+                case "nested":
+                    TurnsCounted()
+                    ScrollView { page { OuroTextField("First", text: $first, description: "In a list of its own.") } }.frame(height: 300).accessibilityIdentifier("keyboard.inner")
+                case "lines":
+                    OuroTextField("First", text: $first).task { await addDots() }
+                    Text(Array(repeating: "Saved.", count: 1 + ticks).joined(separator: "\n")).accessibilityIdentifier("keyboard.lines")
                 case "inner":
                     OuroButton("Open") { inner = true }
                         .sheet(isPresented: $inner) {
@@ -80,7 +87,10 @@ private struct KeyboardFieldsCase: View {
     private func addDots() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(5))
-            if !first.isEmpty { first += "." }
+            if !first.isEmpty {
+                ticks += 1
+                if name != "lines" { first += "." }
+            }
         }
     }
 
@@ -90,5 +100,32 @@ private struct KeyboardFieldsCase: View {
             fields()
             Color.clear.frame(height: 480)
         }
+    }
+}
+
+/// How many times the sheet around it has turned back while it moved, so a test sees a lurch that is over between two looks.
+private struct TurnsCounted: View {
+    @State private var turns = 0
+    @State private var furthest: CGFloat?
+    @State private var goingUp: Bool?
+
+    var body: some View {
+        Color.clear.frame(height: 1)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { moved(to: $0) }
+            .accessibilityElement()
+            .accessibilityLabel("Turns")
+            .accessibilityValue("\(turns)")
+            .accessibilityIdentifier("keyboard.turns")
+    }
+
+    private func moved(to y: CGFloat) {
+        guard let last = furthest else { return furthest = y }
+        let up = y < last
+        if up == goingUp { return furthest = y }
+        // A few points back is the end of a movement coming to rest.
+        guard abs(y - last) > 4 else { return }
+        if goingUp != nil { turns += 1 }
+        goingUp = up
+        furthest = y
     }
 }

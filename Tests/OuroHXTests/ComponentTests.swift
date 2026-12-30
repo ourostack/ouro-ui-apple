@@ -1510,8 +1510,10 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
 
     @Test func itComesBackDownFromAboveTheTop() {
         #expect(field.hidden(top: 40, bottom: 400) == -40)
-        // Only as far as keeps its foot above the keyboard.
-        #expect(field.hidden(top: 230, bottom: 310) == -10)
+        // The label stays out of view when it doesn't fit.
+        #expect(field.hidden(top: 230, bottom: 310) == -30)
+        // A line taller than the room comes only as far as keeps its foot above the keyboard.
+        #expect(field.hidden(top: 240, bottom: 250) == -8)
     }
 }
 

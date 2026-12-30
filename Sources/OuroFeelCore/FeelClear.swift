@@ -141,15 +141,17 @@ public enum FeelClear {
     public static let unsaid: CGFloat = 120
 
     /// A field has the keyboard and doesn't say what it draws: an app's own, or Ouro HX's in an app that wasn't started
-    /// with `launch()`. Its line under the keys is a fault wherever it is. One just above them can't be judged in a page
-    /// that scrolls, and belongs there in one that doesn't: a composer pinned over the keys, a search field in a bar.
+    /// with `launch()`. Its line under the keys is a fault wherever it is. One of several lines that starts above the keys
+    /// and runs on under them can't be judged, because nothing says which line you're on. One just above them can't be
+    /// judged in a page that scrolls, and belongs there in one that doesn't: a composer pinned over the keys, a search
+    /// field in a bar.
     /// - Parameters:
     ///   - scrolls: whether it is in a page that scrolls.
     ///   - manyLines: whether it holds several lines, which it scrolls itself, so the frame isn't the line you're typing.
     public static func unsaidUnderKeyboard(_ line: CGRect, scrolls: Bool = true, manyLines: Bool = false, keyboardTop: CGFloat, pose: String) -> FeelFinding? {
         if line.maxY > keyboardTop + tolerance {
-            if manyLines, !scrolls, line.minY < keyboardTop - unsaid {
-                return .note("the text you're typing in runs on under the keyboard and scrolls itself, so the line you're typing wasn't judged in \(pose)")
+            if manyLines, line.minY < keyboardTop - tolerance {
+                return .couldNotCheck("the text you're typing in runs on under the keyboard and doesn't say which line you're on, so it wasn't judged in \(pose): draw an element for it (the guide's \"content keeps clear of the chrome\"), or name it in ignoring:")
             }
             return FeelFinding(what: "the field you're typing in is under the keyboard by \(Int((line.maxY - keyboardTop).rounded())) pt in \(pose)")
         }

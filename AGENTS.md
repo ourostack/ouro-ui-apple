@@ -29,6 +29,7 @@ Meerkat mode: look around first. Before you design or build something new (a com
   1. Download `OuroTokens.swift` from the new core release (`gh release download vX.Y.Z -R ourostack/ouro-ui-core -p OuroTokens.swift`).
   2. Copy it over the vendored file, set `coreTag` and the file's hash (from the release's `dist-manifest.json`) in `core-provenance.json`.
   3. Run `swift test` and the gallery captures; name the core tag in the PR title. Don't type it in anything that describes the package today, where the next bump makes it wrong: point to `core-provenance.json`. `check-provenance.py` fails on "core v1.9.0" in the README, or in a `.md` or `.swift` file under `Sources` or `Examples`. "Before core v1.9.0" and "since core v1.9.0" pass, because they stay true. A dated decision record may name the version it was written against.
+- A case file that hand-written Swift must pass (`Tests/OuroHXTests/Specs/*.cases.json`) has a `coreTag` of its own in `core-provenance.json`'s `tree`: keep that tag when you update it, and give one to a new case file of that kind. When a core release changes cases the Swift doesn't pass yet, leave those files and their entries at their release and move the rest. Make the Swift pass the new cases next, then copy the files and set their `coreTag` and `sha256`.
 - A token change starts in core (and, while web still owns its CSS, in web first). A missing token is a core PR, never a Swift constant here.
 
 ## Names match web

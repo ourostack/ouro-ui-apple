@@ -447,6 +447,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @State private var visible = false
     /// Whether a dialog presented inside the sheet is open, which then takes Escape.
     @State private var dialogOpen = false
+    @State private var surface = OuroOpenSurface()
 
     /// The title, description and close button.
     private var headerRow: some View {
@@ -469,7 +470,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: close) {
+            Button(action: surface.escape) {
                 // A round close button, a solid muted disc as on Apple's own opaque sheets (glass would not show on
                 // an opaque surface); drawn smaller than its target, which stays the full size.
                 // A fixed glyph: it stays inside its disc at every text size; the button's name is what VoiceOver
@@ -483,7 +484,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
-            .ouroReturnPresses(close)
+            .ouroReturnPresses(surface.escape)
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
             // Escape, or Command-period, closes it wherever focus is, or with none.
@@ -618,6 +619,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
 
     var body: some View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let _ = surface.close = close
         layout
         .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
         #if !os(macOS)
@@ -637,6 +639,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
+        .ouroWindow(of: surface)
+        .onAppear { surface.open() }
     }
 }
 

@@ -58,6 +58,7 @@
           "calls" : [
             "feel.nothingOpensUnasked(for:ignoring:)"
           ],
+          "everyApp" : "Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`",
           "good" : "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
           "name" : "nothing opens unasked"
         },
@@ -255,6 +256,7 @@
           "calls" : [
             "feel.saysOnlyWhatItKnows(when:ignoring:answers:)"
           ],
+          "everyApp" : "On a screen opened with its answers held back: `feel.record(feel.saysOnlyWhatItKnows(when: \"a first launch\") { letTheAnswersIn() })`",
           "good" : "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
           "name" : "an app says only what it knows"
         }
@@ -361,6 +363,7 @@
           "calls" : [
             "feel.keepsMoving(_:whenPressing:_:)"
           ],
+          "everyApp" : "For each panel, drawer or card that moves: `feel.expect(feel.keepsMoving(\"drawer\", whenPressing: \"drawer.close\") { app.buttons[\"drawer.open\"].tap() })`",
           "good" : "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
           "name" : "a movement carries on when interrupted"
         },

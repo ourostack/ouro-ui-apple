@@ -242,6 +242,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var scale
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.ouroReadersPlace) private var place
 
     public init(
         role: OuroMessageRole = .assistant,
@@ -316,6 +317,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
             }
         }
         .padding(.top, continued ? OuroMessageMetrics.continuedSpacing : OuroMessageMetrics.spacing)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(OuroReadersPlace.space)) } action: { was, now in place?.moved(from: was, to: now) }
         .task(id: delivery) {
             clockShown = false
             let before = drawn
@@ -501,7 +503,7 @@ extension OuroMessage where Footer == EmptyView {
 /// ```
 ///
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
-/// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears in a
+/// messages and streaming text; once they scroll up, nothing moves their view, not even older messages loading above, and a "Jump to latest" button appears in a
 /// row under the messages, never over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to
 /// both sides, under the bar's whole blur, keeps its words out of the safe area, and holds the navigation title in place.
 /// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
@@ -527,13 +529,14 @@ public struct OuroMessageList<Content: View>: View {
     @State private var top: CGFloat = 0
     @State private var way = OuroWayToEnd()
     @State private var before: CGFloat?
+    @State private var place = OuroReadersPlace()
     private enum Stop { case jump, end }
     @FocusState private var focus: Stop?
     /// The end of the messages can take the keyboard focus. Only once "Jump to latest" had it and goes, so it's no Tab stop.
     @State private var catches = false
     /// "Jump to latest" stays until the focus has moved on from it.
     @State private var handing = false
-    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
+    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat, inset: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -558,6 +561,8 @@ public struct OuroMessageList<Content: View>: View {
                     .padding(.leading, 16 + sides.leading)
                     .padding(.trailing, 16 + sides.trailing)
                     .padding(.bottom, 16)
+                    .coordinateSpace(.named(OuroReadersPlace.space))
+                    .environment(\.ouroReadersPlace, place)
                     .overlay(alignment: .bottom) {
                         if catches {
                             Color.clear.frame(height: 16)
@@ -575,17 +580,20 @@ public struct OuroMessageList<Content: View>: View {
             .defaultScrollAnchor(.bottom)
             .scrollPosition($spot)
             .scrollDismissesKeyboard(.immediately)
+            .onAppear { place.scroll = { spot.scrollTo(y: $0) } }
+            .onChange(of: atEnd || arriving, initial: true) { _, following in place.isHeld = !following }
             .onScrollPhaseChange { _, now in
                 still = now == .idle
                 if arriving, now == .tracking || now == .interacting { arriving = false; reachEnd(!short) }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
-                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
+                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y, inset: geometry.contentInsets.top)
             } action: { was, now in
                 past = now.past
                 short = !now.atEnd
                 top = now.top
+                (place.top, place.inset, place.room) = (now.top, now.inset, now.room)
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
@@ -695,6 +703,38 @@ public struct OuroMessageList<Content: View>: View {
     private func scrollToEnd() {
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { spot.scrollTo(edge: .bottom) }
     }
+}
+
+/// Where someone reading further up is in an ``OuroMessageList``. SwiftUI keeps the scroll's distance from the top, so older
+/// messages that load above would push theirs down by their whole height. Each message says when it has moved, and the list
+/// goes with the first one in view.
+@MainActor final class OuroReadersPlace {
+    nonisolated static let space = "ouro.messages"
+    /// Off while the list follows its end.
+    var isHeld = false
+    var top: CGFloat = 0
+    var inset: CGFloat = 0
+    var room: CGFloat = 0
+    var scroll: ((CGFloat) -> Void)?
+    /// The scroll's place before this update, and the highest message in view so far that spoke in it.
+    private var update: (top: CGFloat, first: CGFloat)?
+
+    func moved(from was: CGRect, to now: CGRect) {
+        // A new width lays every message out again, and SwiftUI keeps the place through that itself.
+        guard isHeld, was.width == now.width, was.height > 0 else { return }
+        let from = update?.top ?? top, line = from + inset
+        guard was.maxY > line, was.minY < line + room, was.minY < update?.first ?? .infinity else { return }
+        if update == nil { DispatchQueue.main.async { self.update = nil } }
+        update = (from, was.minY)
+        let to = from + now.minY - was.minY
+        guard to != top else { return }
+        top = to
+        scroll?(to)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var ouroReadersPlace: OuroReadersPlace?
 }
 
 /// A list on its way to its end, looked at every tenth of a second: it is there once it has rested for ten looks. It rests when

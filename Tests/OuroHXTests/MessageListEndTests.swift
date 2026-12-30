@@ -311,5 +311,70 @@ import Testing
         try await settle(window, 1.5)
         #expect(left(scroll) > 400, "pulled back to \(left(scroll)) points from the end")
     }
+
+    @Observable final class History {
+        var numbers = Array(100..<160)
+        var hit: Int?
+    }
+
+    struct Reading: View {
+        let history: History, bar: CGFloat
+        var body: some View {
+            ScrollViewReader { page in
+                OuroMessageList("Chat") {
+                    ForEach(history.numbers, id: \.self) { number in
+                        OuroMessage(role: number % 2 == 0 ? .user : .assistant) { Text("\(number): " + String(repeating: "a few more words ", count: number % 7 * 6 + 1)) }
+                    }
+                }
+                .onChange(of: history.hit) { if let hit = history.hit { page.scrollTo(hit, anchor: .top) } }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: bar) }
+        }
+    }
+
+    /// Older messages arrive above, then new ones below, then the older ones go. The message being read stays where it is
+    /// (#874), at rest and straight after a scroll.
+    @Test(arguments: [0, 50] as [CGFloat], [true, false])
+    func whatLoadsAboveLeavesTheReadersPlace(bar: CGFloat, atRest: Bool) async throws {
+        let history = History()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Reading(history: history, bar: bar).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        try await scrollUp(scroll, 1500, in: window)
+        if atRest { try await settle(window, 0.5) }
+        #expect(left(scroll) > 1000)
+        func top() -> CGFloat { scroll.contentView.bounds.minY }
+        func tall() -> CGFloat { scroll.documentView?.frame.height ?? 0 }
+        let changes: [(String, () -> Void)] = [
+            ("older messages", { history.numbers = Array(0..<100) + history.numbers }),
+            ("a new message", { history.numbers.append(160) }),
+            ("older messages going", { history.numbers.removeFirst(50) }),
+        ]
+        for (index, (what, change)) in changes.enumerated() {
+            let place = top(), height = tall()
+            change()
+            try await settle(window, 0.6)
+            let grew = index == 1 ? 0 : tall() - height
+            #expect(index == 1 || abs(grew) > 1000, "\(what) changed the list by \(grew)")
+            #expect(abs(top() - place - grew) < 1, "\(what): the list grew \(grew) above and moved \(top() - place)")
+        }
+    }
+
+    /// An app that loads older messages to show one of them still gets there.
+    @Test func aJumpToAnOlderMessageStillLandsOnIt() async throws {
+        let history = History()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Reading(history: history, bar: 0).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        try await scrollUp(scroll, 1500, in: window)
+        try await settle(window, 0.5)
+        history.numbers = Array(0..<100) + history.numbers
+        history.hit = 20
+        try await settle(window, 1)
+        let share = scroll.contentView.bounds.minY / (scroll.documentView?.frame.height ?? 1)
+        #expect(share > 0.05 && share < 0.25, "message 20 of 160 is about an eighth of the way down, and the list is at \(share)")
+    }
 }
 #endif

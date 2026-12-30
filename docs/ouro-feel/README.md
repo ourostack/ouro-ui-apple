@@ -1113,8 +1113,9 @@ badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 o
 answers dim or take away is reported.
 
 Controls that share a name, such as the "Favorite" in every row, are told apart by the words around them that stayed, for as long
-as those stay in the same order. When the answers sort the page, or bring a row in beside one, a change is reported only if it is
-one whichever control became which. If it may be none, the check says it could not tell which is which: look at the two pictures.
+as those stay in the same order. When the answers sort the page, or bring a row in beside one, the check may not know which
+control became which. Then it usually says it could not tell: look at the two pictures. It can still name the wrong row, most often
+when rows' names differ only by a number, or when a row left and another came with a control of the same name.
 A row that gives way to another in the same place is judged as that place. On a sorted page where one row left and another came, a
 status in plain words that changed ("Offline", "Online") can count as such a row, so it says it could not tell more often there. When a control's name is left as plain words while
 another row brings a control of that name, it also says it could not tell.

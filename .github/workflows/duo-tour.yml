@@ -79,6 +79,13 @@ jobs:
           ref: ${{ inputs.tooling-ref }}
           path: tooling
           persist-credentials: false
+      # Only in this repository's own CI. Main's next run waits for this one's last job (#779).
+      - name: Stop here if this main run has already failed
+        if: github.repository == 'ourostack/ouro-ui-apple' && github.event_name == 'push'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: if [ -f tooling/scripts/ci-stop-failed-run.py ]; then python3 -I tooling/scripts/ci-stop-failed-run.py; fi
       - uses: actions/checkout@v4
         with:
           repository: ${{ inputs.app-repo || github.repository }}

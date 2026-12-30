@@ -57,9 +57,15 @@ extension OuroFeel {
                     break rounds
                 }
                 if typed, i == 0 {
+                    let start = caretField(field)?.words
                     caret = placeCaret(field, typing: typing)
                     guard caret != nil else {
-                        problems.append("the field never showed what was typed in it, so what it keeps can't be read")
+                        // An app that quit has no keys either, which is its own doing and not iOS's.
+                        if app.wait(for: .notRunning, timeout: 3) {
+                            reads.append(FeelTypingRead(change: "typing", before: start ?? "", quit: true))
+                        } else {
+                            problems.append(FeelTyping.neverShowed(before: start, after: caretField(field)?.words, appHasKeys: appHasKeys))
+                        }
                         break rounds
                     }
                 }
@@ -87,10 +93,6 @@ extension OuroFeel {
     private func readTyping(through change: FeelPlaceStep, field: String?, before: Caret, caret: Int?,
                             appHasKeys: (() -> Bool?)?) -> FeelTypingRead {
         var read = FeelTypingRead(change: change.name, before: before.words, caret: caret)
-        func keys() -> FeelTypingKeys {
-            guard let appHasKeys else { return .notAsked }
-            return appHasKeys().map { $0 ? .app : .iOS } ?? .unknown
-        }
         let shape = windowFrame.size
         change.run(self)
         // Asking an app that has quit for anything fails the test on its own, so its state is always read first. A crash
@@ -114,7 +116,7 @@ extension OuroFeel {
         let all = matching(field, "").allElementsBoundByIndex.compactMap(look)
         guard let holder = caretField(field) else {
             read.fields = all.map { FeelTypingField(words: $0.words, hasCaret: false) }
-            read.keys = keys()
+            read.keys = FeelTypingKeys(asking: appHasKeys)
             return read
         }
         read.fields = all.filter { $0.words != holder.words }.map { FeelTypingField(words: $0.words, hasCaret: false) }
@@ -131,22 +133,26 @@ extension OuroFeel {
         }
         read.typed = next
         read.after = caretField(field)?.words
-        if read.after == nil || read.after == before.words { read.keys = keys() }
+        if read.after == nil || read.after == before.words { read.keys = FeelTypingKeys(asking: appHasKeys) }
         return read
     }
 
     /// Types `typing`, moves the caret into the middle of it and types one more character, whose place is the caret's: how
     /// many characters in it is then. Nil when the field never showed them.
     private func placeCaret(_ name: String?, typing: String) -> Int? {
+        // Asking an app that has quit for anything fails the test on its own.
+        func gone() -> Bool { app.state == .notRunning }
         guard let start = caretField(name) else { return nil }
         start.field.typeText(typing)
-        guard wait(20, until: { caretField(name)?.words.count == start.words.count + typing.count }), let typed = caretField(name),
+        wait(20) { gone() || caretField(name)?.words.count == start.words.count + typing.count }
+        guard !gone(), let typed = caretField(name), typed.words.count == start.words.count + typing.count,
               let next = FeelTyping.character(notIn: typed.words) else { return nil }
         #if os(iOS) || os(macOS)
         for _ in 0..<(typing.count / 2) { typed.field.typeKey(.leftArrow, modifierFlags: []) }
         #endif
         typed.field.typeText(String(next))
-        wait(10) { caretField(name).map { $0.words != typed.words } ?? false }
+        wait(10) { gone() || caretField(name).map { $0.words != typed.words } ?? false }
+        guard !gone() else { return nil }
         return caretField(name).flatMap { FeelTyping.caret(before: typed.words, after: $0.words, typed: next) }.map { $0 + 1 }
     }
 

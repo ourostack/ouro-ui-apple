@@ -7,14 +7,14 @@ import Testing
     private let here = CGRect(x: 0, y: 100, width: 80, height: 44)
 
     @Test func aSlidingButtonIsWaitedFor() {
-        var now = Date(timeIntervalSince1970: 0), looks = 0
+        var now = Date(timeIntervalSince1970: 0), looks = 0, asked: [Int] = []
         let still = OuroPhoneTaps.holdsStill(within: 60, place: {
             looks += 1
             // Not up yet, then sliding in, then there.
             return looks < 3 ? nil : here.offsetBy(dx: 0, dy: CGFloat(max(0, 6 - looks) * 50))
-        }, clock: { now }, pause: { now += $0 })
+        }, canTap: { asked.append(looks); return looks > 7 }, clock: { now }, pause: { now += $0 })
         #expect(still)
-        #expect(looks == 7, "it is there from the sixth look, and the seventh finds it unmoved")
+        #expect(asked == [7, 8], "it is there from the sixth look, and only once the seventh finds it unmoved is it asked for a tap")
     }
 
     @Test func whatNeverHoldsStillOrNeverComesIsGivenUpOn() {

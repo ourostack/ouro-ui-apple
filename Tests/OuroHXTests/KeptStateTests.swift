@@ -245,6 +245,41 @@ import Testing
         #expect(first.takeDismissal() && second.takeDismissal())
     }
 
+    /// A fade that turns back half way, from the next layout or from a third with the second gone: the old layout never left,
+    /// so its view isn't told, and has its sheet again (#741).
+    @Test(arguments: [false, true]) func aLayoutThatComesBackReportsItsSheet(throughAnother: Bool) async {
+        let (kept, old, between, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
+        old.arrives(in: kept.places)
+        old.opens(after: kept.hold("sheet", old))
+        if throughAnother {
+            kept.places.swap()
+            between.arrives(in: kept.places)
+            between.opens(after: kept.hold("sheet", between))
+            await nextTurn()
+        }
+        kept.places.swap()
+        new.arrives(in: kept.places)
+        new.opens(after: kept.hold("sheet", new))
+        await nextTurn()
+        #expect(!between.ownerWent(open: true) && between.handsBack() == nil)
+        #expect(!new.ownerWent(open: true))
+        #expect(new.handsBack() === old)
+        _ = kept.hold("sheet", old)
+        #expect(!old.replaced && new.handsBack() == nil)
+        old.closes()
+        #expect(old.takeDismissal())
+        #expect(!old.takeDismissal() && !new.takeDismissal())
+    }
+
+    /// Two layouts that took turns and have both gone leave nothing to hand the sheet back to, and the search for one ends (#741).
+    @Test func layoutsThatTookTurnsAndWentHandNothingBack() {
+        let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        for sheet in [first, second, first] { sheet.opens(after: kept.hold("sheet", sheet)) }
+        _ = second.ownerWent(open: true)
+        _ = first.ownerWent(open: true)
+        #expect(first.handsBack() == nil)
+    }
+
     private func nextTurn() async { for _ in 0..<5 { await Task.yield() } }
 
     /// One that closed in the same update as its view went is reported as the view goes (#741).

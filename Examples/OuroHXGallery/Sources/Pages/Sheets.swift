@@ -193,6 +193,8 @@ struct SheetsPage: View {
             try? await Task.sleep(for: .seconds(2))
             asks = true
         }
+        // A name ending in "!" sends a toast, so a test can send one while someone types.
+        .onChange(of: asked) { _, now in if now.hasSuffix("!") { toast("Name checked", action: OuroToastAction("Undo") {}) } }
         .ouroSheet(isPresented: $asks, title: "Delete this cookbook?", description: "Its recipes stay in your library.",
                    detents: Self.asksHeight > 0 ? [.height(CGFloat(Self.asksHeight))] : nil) {
             if UserDefaults.standard.bool(forKey: "sheetAsksName") {

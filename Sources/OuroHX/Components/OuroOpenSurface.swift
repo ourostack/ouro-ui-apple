@@ -41,6 +41,15 @@ import AppKit
         }
         if let top, top !== self { top.close() } else { close() }
     }
+
+    #if os(macOS)
+    /// Scrolls just enough to bring the field being typed in back into view, if this surface's window has one.
+    func showFocusedField() {
+        guard let editor = view?.window?.firstResponder as? NSTextView else { return }
+        let field = editor.delegate as? NSView ?? editor
+        field.scrollToVisible(field.bounds.insetBy(dx: 0, dy: -8))
+    }
+    #endif
 }
 
 #if canImport(UIKit)

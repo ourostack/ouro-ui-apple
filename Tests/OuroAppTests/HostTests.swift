@@ -42,6 +42,43 @@ import Testing
         await second.close()
     }
 
+    /// The first one's shared code saves after every answer, so only the two seconds make it let go. The one that was waiting already
+    /// tries for the lock far more often than the one where somebody tapped.
+    @Test func ofThreeHostsTheOneWhereSomebodyTappedGetsTheStore() async throws {
+        let place = try TestPlace()
+        let first = TestHost(place), third = TestHost(place)
+        let second = TestHost(place, pace: OuroAppEngine.Pace(lockTry: .milliseconds(5), lockLeft: .seconds(30)))
+        first.open()
+        try await until("the first screen") { first.words == "none" }
+        second.open()
+        try await until("the page, in the second host") { second.fallbacks == [.storeInUse] }
+        third.open()
+        try await until("the page, in the third host") { third.fallbacks == [.storeInUse] }
+        first.engine.send(OuroAppEvent(id: "button", "press", value: ["endless": true]), drawn: try #require(first.tree))
+        try await until("the first of many saves") { first.words == "again" && first.answers["job-1"] == .ok(.null) }
+
+        third.engine.carryOn()
+        try await until("the screen, in the third host") { third.words == "again" }
+        #expect(first.fallbacks == [.storeInUse])
+        #expect(second.messages.isEmpty, "the host that was only waiting took the store first")
+        await first.close()
+        await second.close()
+        await third.close()
+    }
+
+    /// The lock is free, but somebody has just chosen to carry on in another host that hasn't tried for it yet.
+    @Test func aHostThatIsOpeningLeavesTheStoreToTheOneWhereSomebodyTapped() async throws {
+        let place = try TestPlace()
+        let asks = place.store.hostFolder.appending(path: "asks", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: asks, withIntermediateDirectories: true)
+        try Data().write(to: asks.appending(path: "another"))
+        let host = TestHost(place)
+        host.open()
+        try await until("the screen, once the other had its turn") { host.words == "none" }
+        #expect(host.fallbacks == [.storeInUse])
+        await host.close()
+    }
+
     @Test func anErrandLeftByAnotherProcessArrivesAtOnce() async throws {
         let place = try TestPlace()
         let host = TestHost(place)
@@ -405,6 +442,8 @@ final class TestBrain: Sendable {
     private struct State {
         var words = "none"
         var next = 0
+        /// It saves again after every save.
+        var isEndless = false
     }
     private let state = Mutex(State())
 
@@ -432,8 +471,13 @@ final class TestBrain: Sendable {
                 return OuroAppReply(tree: Self.screen(state.words))
             case .event(let event):
                 if event.value?["late"] != nil { return OuroAppReply(jobs: [OuroAppJob(id: "late", .app(kind: "App.Late", .null))]) }
+                if event.value?["endless"] != nil {
+                    state.isEndless = true
+                    return save("again")
+                }
                 if event.value?["finish"] != nil { return OuroAppReply(jobs: [OuroAppJob(id: id(), .app(kind: "App.Finish", .null), finish: true)]) }
                 return save(event.value?["words"]?.string ?? "")
+            case .answer where state.isEndless: return save("again")
             case .errand(let errand, let value):
                 var reply = value["link"]?.string.map(save) ?? OuroAppReply()
                 reply.errandsDone = [errand]

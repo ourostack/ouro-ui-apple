@@ -125,7 +125,7 @@ extension OuroFeel {
         read.inAnotherField = holder.name != before.name && all.contains { $0.name == before.name }
         guard caret != nil, !read.inAnotherField, holder.words == before.words,
               let next = FeelTyping.character(notIn: before.words) else { return read }
-        holder.field.typeText(String(next))
+        withoutAnimationWait { holder.field.typeText(String(next)) }
         wait(5) { gone() || caretField(field).map { $0.words != before.words } ?? false }
         guard !gone() else {
             read.quit = true
@@ -143,14 +143,14 @@ extension OuroFeel {
         // Asking an app that has quit for anything fails the test on its own.
         func gone() -> Bool { app.state == .notRunning }
         guard let start = caretField(name) else { return nil }
-        start.field.typeText(typing)
+        withoutAnimationWait { start.field.typeText(typing) }
         wait(20) { gone() || caretField(name)?.words.count == start.words.count + typing.count }
         guard !gone(), let typed = caretField(name), typed.words.count == start.words.count + typing.count,
               let next = FeelTyping.character(notIn: typed.words) else { return nil }
         #if os(iOS) || os(macOS)
-        for _ in 0..<(typing.count / 2) { typed.field.typeKey(.leftArrow, modifierFlags: []) }
+        for _ in 0..<(typing.count / 2) { withoutAnimationWait { typed.field.typeKey(.leftArrow, modifierFlags: []) } }
         #endif
-        typed.field.typeText(String(next))
+        withoutAnimationWait { typed.field.typeText(String(next)) }
         wait(10) { gone() || caretField(name).map { $0.words != typed.words } ?? false }
         guard !gone() else { return nil }
         return caretField(name).flatMap { FeelTyping.caret(before: typed.words, after: $0.words, typed: next) }.map { $0 + 1 }
@@ -162,7 +162,7 @@ extension OuroFeel {
         let field = matching(name, "").firstMatch
         guard field.waitForExistence(timeout: timeout) else { return false }
         for _ in 0..<3 {
-            field.tap()
+            tap(field)
             if wait(5, until: { caretField(name) != nil }) { return true }
         }
         return false

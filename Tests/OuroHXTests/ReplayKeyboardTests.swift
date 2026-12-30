@@ -240,6 +240,60 @@ extension ReplayKitTests {
         }
     }
 
+    private struct Asking: View {
+        @State private var open = true
+
+        var body: some View {
+            VStack { OuroButton("Behind") {}; OuroButton("Behind too") {} }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ouroDialog("Edit recipe", isPresented: $open, onClose: { _ in }) { OuroButton("Rename") {} } actions: { OuroButton("Done") {} }
+        }
+    }
+
+    /// Its close button is last and in its top corner, and the page behind has stops of its own.
+    @Test func tabGoesRoundADialogBothWays() async throws {
+        try await on(Asking(), until: "Done") { stage in
+            for _ in 0..<5 where spoken(stage) != "Rename" { try await press("Tab", stage) }
+            try #require(spoken(stage) == "Rename")
+            var on: [String] = [], back: [String] = []
+            for _ in 0..<4 { try await press("Tab", stage); on.append(spoken(stage)) }
+            for _ in 0..<4 { try await press("Shift+Tab", stage); back.append(spoken(stage)) }
+            #expect(on == ["Done", "Close", "Rename", "Done"], "\(on)")
+            #expect(back == ["Rename", "Close", "Done", "Rename"], "\(back)")
+        }
+    }
+
+    private struct Talk: View {
+        var body: some View {
+            VStack {
+                OuroButton("Before") {}
+                OuroMessageList("Conversation") {
+                    ForEach(1...12, id: \.self) { number in OuroButton("Reply \(number).") {}.frame(height: 80) }
+                }
+                .frame(height: 300)
+                OuroButton("After") {}
+            }
+        }
+    }
+
+    /// Tab through the messages' controls takes the list to its end, where the button goes away.
+    @Test func tabReachesJumpToLatestAndEveryMessagesControl() async throws {
+        try await on(Talk(), until: "After") { stage in
+            @MainActor func scroller(_ view: NSView) -> NSScrollView? { view as? NSScrollView ?? view.subviews.lazy.compactMap { scroller($0) }.first }
+            let list = try #require(stage.window.contentView.flatMap { scroller($0) })
+            for _ in 0..<10 where !stage.nodes.contains(where: { $0.name == "Jump to latest" }) {
+                let wheel = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 150, wheel2: 0, wheel3: 0))
+                list.scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+                try await Task.sleep(for: .milliseconds(300))
+            }
+            try #require(stage.nodes.contains { $0.name == "Jump to latest" })
+            try await tab(to: "Before", stage)
+            var seen: [String] = []
+            for _ in 0..<14 { try await press("Tab", stage); seen.append(spoken(stage)) }
+            #expect(seen == ["Jump to latest"] + (1...12).map { "Reply \($0)." } + ["After"], "\(seen)")
+        }
+    }
+
     private struct RingPage: View {
         @Bindable var pantry: Pantry
 

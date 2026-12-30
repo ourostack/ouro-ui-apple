@@ -38,8 +38,14 @@ import AppKit
 @MainActor enum OuroTabOrder {
     /// Links the window's stops just before a Tab, since a list builds its rows as it scrolls.
     static func link(_ content: NSView) {
-        let stops = stops(in: content)
+        var stops = stops(in: content)
         guard stops.contains(where: { $0 is OuroStopView.Stop }) else { return }
+        // A dialog's top stop is drawn over its content, so it comes late; Shift-Tab from the content has to meet it first.
+        for case let edge as OuroFocusEdges.Edge in stops {
+            guard let edges = edge.edges, edges.top === edge, let first = stops.firstIndex(where: { $0 === edges.content }),
+                  let last = stops.firstIndex(of: edge), first < last else { continue }
+            stops.insert(stops.remove(at: last), at: first)
+        }
         for (stop, next) in zip(stops, stops.dropFirst() + stops.prefix(1)) where stop.nextKeyView !== next { stop.nextKeyView = next }
     }
 

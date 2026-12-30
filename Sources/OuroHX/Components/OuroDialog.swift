@@ -149,7 +149,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
             .padding(.trailing, onClose == nil ? 0 : OuroDialogMetrics.closeTarget - 12)
             .fixedSize(horizontal: false, vertical: true)
             #if os(macOS)
-            // Right above the content: level with the close button, as a short header's end is, the button would come next.
+            // Right above the content, for a window with no kit control, where Tab goes by place.
             .overlay(alignment: .bottom) { edge(.content).offset(y: OuroDialogMetrics.spacing - 1) }
             #endif
             content

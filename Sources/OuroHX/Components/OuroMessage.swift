@@ -635,6 +635,11 @@ public struct OuroMessageList<Content: View>: View {
                 .focused($focus, equals: .jump)
                 .padding(.vertical, 4)
                 .transition(.opacity)
+                #if os(macOS)
+                // Drawn first, so Tab meets it before the messages (OuroTabOrder): going through their controls scrolls the list
+                // to its end, where this button goes away.
+                .zIndex(-1)
+                #endif
             }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }

@@ -181,10 +181,10 @@ struct OuroDialogOpenKey: PreferenceKey {
 }
 
 #if os(macOS)
-/// Keeps Tab inside a dialog on a Mac. SwiftUI walks a window's controls in the order they lie on screen and takes the
-/// panel's and those behind it together, so the panel holds three unseen stops: at its top, just before its content and
-/// at its bottom. Tab onto the bottom one goes on to the first control in the panel, and Shift-Tab onto the top one to
-/// the last. The one before the content is where focus starts, so it goes to the content and not to the close button above.
+/// Keeps Tab inside a dialog on a Mac. AppKit walks a window's controls in the order they lie on screen, and
+/// ``OuroTabOrder`` in the order they are declared once one is the kit's. Both take the panel's and those behind it in one
+/// round, so the panel holds three unseen stops: at its top, just before its content and at its bottom. Tab onto the bottom
+/// one goes on to the first control in the panel, and Shift-Tab onto the top one to the last. The one before the content is where focus starts, so it goes to the content and not to the close button above.
 @MainActor final class OuroFocusEdges {
     enum Place { case top, content, bottom }
 

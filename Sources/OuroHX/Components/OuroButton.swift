@@ -327,9 +327,6 @@ public struct OuroButtonStyle: ButtonStyle {
                 .modifier(IconOnlyTarget(iconOnly: style.iconOnly, targetWidth: targetWidth))
                 .padding(.vertical, max(0, (pressable - visual) / 2))
                 .contentShape(Rectangle())
-                #if os(macOS)
-                .modifier(OuroStyleKeyStop(ring: style.shape == .pill ? .round : .control))
-                #endif
         }
 
         @ViewBuilder
@@ -503,6 +500,31 @@ extension ButtonStyle where Self == OuroButtonStyle {
     }
 }
 
+extension View {
+    /// SwiftUI's own `buttonStyle`, for a button whose stop for Tab is already there.
+    fileprivate func styled<Style: ButtonStyle>(_ style: Style) -> some View { buttonStyle(style) }
+}
+
+#if os(macOS)
+extension View {
+    /// Draws the buttons in this view in Ouro HX's look and makes each a stop for Tab, whatever the Mac's keyboard navigation
+    /// setting is. `.buttonStyle(.ouro())` on a Mac is this one: SwiftUI's own gives a style no way to press its button.
+    public func buttonStyle(_ style: OuroButtonStyle) -> some View {
+        buttonStyle(OuroTabbedButtonStyle(look: style))
+    }
+}
+
+private struct OuroTabbedButtonStyle: PrimitiveButtonStyle {
+    let look: OuroButtonStyle
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .styled(look)
+            .ouroKeyStop(look.shape == .pill ? .round : .control) { configuration.trigger() }
+    }
+}
+#endif
+
 /// Ouro HX's button: the obvious control for any action, web's `Button`.
 ///
 /// ```swift
@@ -603,7 +625,7 @@ public struct OuroButton<Label: View>: View {
                 .opacity(loading ? 0 : 1)
                 .overlay { if loading { BusySpinner() } }
         }
-        .buttonStyle(style)
+        .styled(style)
         .ouroKeyStop(style.shape == .pill ? .round : .control) {
             // Focus can still be here for a moment after the button turns busy: a second press mustn't act twice.
             guard !loading, outerEnabled else { return }

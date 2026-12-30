@@ -7,11 +7,11 @@ public import XCTest
 extension OuroFeel {
     /// A tapped notification opens what it is about (your intent is the unit): sends the app a notification and taps its
     /// banner, once with the app closed and once with it in the background. It fails unless the app is still in front
-    /// five seconds later and `landing` shows within twenty.
+    /// five seconds later with `landing` on screen.
     ///
     /// Call it once the app may send notifications: have the test do what makes the app ask, and this presses Allow.
     /// iOS starts a closed app with none of the test's launch arguments, so `landing` must be there without them.
-    /// It needs a simulator, iOS 27.2 to see every app that iOS closes on the tap, and `scripts/simulator-push.py` running on the Mac,
+    /// It needs a simulator, iOS 27 to see an app that iOS 27 closes, and `scripts/simulator-push.py` running on the Mac,
     /// which `feel-phones.yml` and `duo-tour.yml` start.
     ///
     /// - Parameters:
@@ -24,22 +24,17 @@ extension OuroFeel {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.alerts.buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
-        var label: String?
         let taps = [FeelNotification.Start.closed, .background].map { start in
-            let (tap, words) = tapNotification(start, in: bundleID, payload: payload, landing: landing, leave: leave, springboard: springboard)
-            if let words, !words.isEmpty { label = words }
-            return tap
+            tapNotification(start, in: bundleID, payload: payload, landing: landing, leave: leave, springboard: springboard)
         }
-        let name = label ?? "\(landing)"
-        let ios = ProcessInfo.processInfo.operatingSystemVersion
-        var result = FeelNotification.check(taps, landing: name, ios: ios.majorVersion, minor: ios.minorVersion)
+        let name = taps.contains(where: \.landed) && landing.exists && !landing.label.isEmpty ? landing.label : "\(landing)"
+        var result = FeelNotification.check(taps, landing: name, ios: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
         result.environment = environment
         return result
     }
 
-    /// The tap, and what `landing` says once it has shown.
     private func tapNotification(_ start: FeelNotification.Start, in bundleID: String, payload: [String: Any], landing: XCUIElement,
-                                 leave: () -> Void, springboard: XCUIApplication) -> (FeelNotification.Tap, String?) {
+                                 leave: () -> Void, springboard: XCUIApplication) -> FeelNotification.Tap {
         var tap = FeelNotification.Tap(start: start)
         // Started as iOS will start it: a closed app gets none of the test's arguments, and can open somewhere else for it.
         let (arguments, variables) = (app.launchArguments, app.launchEnvironment)
@@ -51,69 +46,41 @@ extension OuroFeel {
             leave()
             guard wait(5, until: { !landing.exists }) else {
                 tap.problem = "\(landing) was on screen before the notification came, so have `leave` take the app off it"
-                return (tap, nil)
+                return tap
             }
         }
         switch start {
         case .closed:
             app.terminate()
-            guard app.wait(for: .notRunning, timeout: 20) else { tap.problem = "the app could not be closed"; return (tap, nil) }
+            guard app.wait(for: .notRunning, timeout: 20) else { tap.problem = "the app could not be closed"; return tap }
         case .background:
-            if let problem = leaveTheApp() { tap.problem = problem; return (tap, nil) }
+            XCUIDevice.shared.press(.home)
+            guard wait(30, until: { app.state == .runningBackground || app.state == .runningBackgroundSuspended }) else {
+                tap.problem = "iOS didn't put the app away"
+                return tap
+            }
         }
         // A banner is up for about five seconds, which a busy Mac can miss, so it is sent again.
         var tapped = false
-        // In the background it runs already.
-        let seen = SeenRunning(start == .background)
-        // One that quits when it leaves the screen can do so at any moment before the tap, which would then start it afresh.
-        let quit = "the app quit when it left the screen, so nothing was tapped with it there"
         for _ in 0..<3 where !tapped {
-            if start == .background, app.state == .notRunning { tap.problem = quit; return (tap, nil) }
             let title = "Ouro Feel \(UUID().uuidString.prefix(8))"
-            if let refused = push(payload, title: title, to: bundleID) { tap.problem = refused; return (tap, nil) }
+            if let refused = push(payload, title: title, to: bundleID) { tap.problem = refused; return tap }
             let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
-            guard banner.waitForExistence(timeout: 15), banner.isHittable else { continue }
-            if start == .background, app.state == .notRunning { tap.problem = quit; return (tap, nil) }
-            // The tap can take seconds to come back, and an app that closes on it has come and gone by then.
-            let look = Timer(timeInterval: 0.05, repeats: true) { [app = self.app] _ in
-                MainActor.assumeIsolated { seen.look(app.state) }
-            }
-            RunLoop.main.add(look, forMode: .common)
-            banner.tap()
-            look.invalidate()
-            tapped = true
+            if banner.waitForExistence(timeout: 15), banner.isHittable { banner.tap(); tapped = true }
         }
-        guard tapped else { tap.problem = "the notification's banner never showed"; return (tap, nil) }
-        tap.opened = wait(20) {
-            seen.look(app.state)
-            return app.state == .runningForeground
-        }
-        guard tap.opened else {
-            if let front = seen.front {
-                tap.opened = true
-                tap.watched = (seen.left ?? Date()).timeIntervalSince(front)
-            } else {
-                tap.closedUnseen = seen.ran && app.state == .notRunning
-            }
-            return (tap, nil)
-        }
-        // `exists` fails the test by itself once the app has closed, so what shows is read with `snapshot()`, which only throws.
-        return FeelNotification.follow(start, now: { Date().timeIntervalSinceReferenceDate }, isInFront: { app.state == .runningForeground },
-                                       pause: { pause($0) }, read: { try landing.snapshot().label })
-    }
-
-    /// What was seen of the app since the tap, for a timer to write while the tap is under way.
-    @MainActor private final class SeenRunning {
-        private(set) var ran: Bool
-        /// When it was first in front, and first gone from there.
-        private(set) var front: Date?, left: Date?
-
-        init(_ ran: Bool) { self.ran = ran }
-
-        func look(_ state: XCUIApplication.State) {
-            if state.rawValue > XCUIApplication.State.notRunning.rawValue { ran = true }
-            if state == .runningForeground { front = front ?? Date() } else if front != nil { left = left ?? Date() }
-        }
+        guard tapped else { tap.problem = "the notification's banner never showed"; return tap }
+        tap.opened = wait(20) { app.state == .runningForeground }
+        guard tap.opened else { return tap }
+        let opened = Date()
+        tap.stayed = true
+        repeat {
+            pause(0.25)
+            if app.state != .runningForeground { tap.stayed = false }
+        } while tap.stayed && Date().timeIntervalSince(opened) < 5
+        tap.watched = Date().timeIntervalSince(opened)
+        // A closed app has no screen to read, and asking for one would fail the test for that instead.
+        if tap.stayed { tap.landed = landing.waitForExistence(timeout: 15) && app.state == .runningForeground }
+        return tap
     }
 
     /// Nil once the simulator took the notification; otherwise why it didn't. A simulator's processes share the Mac's files

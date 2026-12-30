@@ -102,13 +102,7 @@ extension OuroFeel {
         let shown = wait(timeout) { reading(find: [notice]).found[notice] != nil }
         let first = reading(content: content, within: within, excluding: [notice], find: [notice])
         if shown, let then {
-            FeelStepProblem.last = nil
             then.run(self)
-            if let problem = FeelStepProblem.last {
-                var result = FeelNotice.unchecked("\"\(then.name)\" didn't happen: \(problem)")
-                result.environment = environment
-                return result
-            }
             pause(1)
         } else if shown {
             pause(after)

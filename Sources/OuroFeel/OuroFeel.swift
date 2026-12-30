@@ -281,19 +281,6 @@ public struct OuroFeel {
 
     func pause(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 
-    #if os(iOS)
-    /// Puts the app in the background, and returns nil once it has left the screen; otherwise why it hasn't.
-    /// An app that quits on the way out has left too: read `app.state` where that matters.
-    /// Home does nothing on a simulated iPhone Duo (iOS 27.1, #803), so where the app stays in front this opens Settings over it.
-    func leaveTheApp() -> String? {
-        func away() -> Bool { [.runningBackground, .runningBackgroundSuspended, .notRunning].contains(app.state) }
-        XCUIDevice.shared.press(.home)
-        if wait(10, until: away) { return nil }
-        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
-        return wait(30, until: away) ? nil : "iOS didn't put the app away"
-    }
-    #endif
-
     /// A point in `target`'s coordinates (the app under test unless given; the OS baseline taps Settings).
     func point(_ x: CGFloat, _ y: CGFloat, in target: XCUIApplication? = nil) -> XCUICoordinate {
         #if os(macOS)
@@ -703,14 +690,12 @@ public struct OuroFeel {
         let read = read ?? { app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n") }
         if let never = awaitReading(check: FeelGenre.placeStability.rawValue, read: read) { return never }
         let start = FeelPlace.fingerprint(steady(read))
-        var after: [String: String] = [:], unchecked: [String: String] = [:]
+        var after: [String: String] = [:]
         for step in steps {
-            FeelStepProblem.last = nil
             step.run(self)
-            if let problem = FeelStepProblem.last { unchecked[step.name] = problem }
             after[step.name] = FeelPlace.fingerprint(steady(read))
         }
-        return FeelPlace.compare(start: start, after: after, unchecked: unchecked)
+        return FeelPlace.compare(start: start, after: after)
     }
 
     /// The reading once it has held still for a second (at most `timeout` × 4).
@@ -794,10 +779,9 @@ public struct FeelPlaceStep {
     }
 
     #if os(iOS)
-    /// Leaves the app for two seconds, for the Home Screen or, where Home does nothing, for Settings, and brings it back.
-    /// If iOS keeps it in front, the step could not be checked.
+    /// Sends the app to the Home Screen for two seconds and brings it back.
     public static let background = FeelPlaceStep("background and return") { feel in
-        FeelStepProblem.last = feel.leaveTheApp()
+        XCUIDevice.shared.press(.home)
         feel.pause(2)
         feel.app.activate()
     }

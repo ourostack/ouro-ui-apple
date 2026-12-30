@@ -42,22 +42,16 @@ public enum FeelUnasked {
 
     /// Nothing opened over a screen between two looks at it, `seconds` apart. What was open already is the screen being
     /// looked at. It goes by how many are open: a sheet whose first words change, or that had
-    /// none yet (nil), is the same sheet. A sheet that another one covers has no words (nil) either, since iOS leaves out
-    /// what it holds.
+    /// none yet (nil), is the same sheet.
     public static func check(before: [String?], now: [String?], seconds: Double) -> FeelResult {
-        var known = before, opened = now
-        let more = max(0, now.count - before.count)
-        for i in before.indices.reversed() where i < now.count && now[i] == nil {
-            known.remove(at: i)
-            opened.remove(at: i)
-        }
-        for case let name? in known { if let i = opened.firstIndex(of: name) { opened.remove(at: i) } }
-        let names = opened.suffix(more).compactMap { $0 }
+        var names = now.compactMap { $0 }
+        let more = max(0, names.count - before.count)
+        for case let name? in before { if let i = names.firstIndex(of: name) { names.remove(at: i) } }
         return FeelResult.judged(check: FeelCheck.nothingOpensUnasked.name,
                                  passing: "no sheet, alert or question opened by itself while this screen was looked at",
                                  failing: { "\($0) \($0 == 1 ? "thing" : "things") opened with nothing tapped" },
                                  measures: ["looks": 2, "seconds": round3(seconds)],
-                                 findings: names.map { FeelFinding(what: "\"\($0)\" opened over the screen while it was looked at, with nothing tapped") })
+                                 findings: names.suffix(more).map { FeelFinding(what: "\"\($0)\" opened over the screen while it was looked at, with nothing tapped") })
     }
 
     /// Whether a button's name says it puts something away. English only.

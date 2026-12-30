@@ -132,11 +132,6 @@ public enum FeelClearView {
 /// From Gatefold, 2026-11-27 (ourostack/gatefold#654): the re-sign-in notice floated over the top of the page and
 /// covered its first line, and after a page turn it was still there, over the first line of the next page.
 public enum FeelNotice {
-    /// The notice couldn't be judged, for the reason given.
-    public static func unchecked(_ why: String) -> FeelResult {
-        FeelResult.judged(check: FeelCheck.noticeGivesWay.name, passing: "", failing: { _ in "" }, findings: [.couldNotCheck(why)])
-    }
-
     /// - Parameters:
     ///   - notice: the notice when it first showed; nil when it never did.
     ///   - first: the content it covered then.
@@ -146,7 +141,8 @@ public enum FeelNotice {
     public static func check(notice: FeelElement?, first: [FeelElement], later: FeelElement?, laterContent: [FeelElement],
                              window: CGRect, then: String) -> FeelResult {
         guard let notice else {
-            return unchecked("the notice never showed, so whether it gets out of the way was not seen")
+            return FeelResult.judged(check: FeelCheck.noticeGivesWay.name, passing: "", failing: { _ in "" },
+                                     findings: [.couldNotCheck("the notice never showed, so whether it gets out of the way was not seen")])
         }
         let coveredFirst = first.filter { FeelCover.visible($0.frame, in: window) && FeelCover.covers(notice.frame, $0.frame) }
         var findings: [FeelFinding] = []

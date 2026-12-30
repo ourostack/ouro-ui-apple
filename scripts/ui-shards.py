@@ -124,8 +124,8 @@ SUITES = {
         # testTheClockIsReadInAnAppThatNeverComesToRest is from run 52058198034.
         "spread": 3,
         "seconds": {f"FeelCatchesTests/{test}": seconds for test, seconds in {
-            "testAnAppThatClosesAroundATapIsToldAsThat": 280.0,  # guesses, by the tap, until a run times these three
-            "testATappedNotificationOpensWhatItIsAbout": 260.0, "testAMessageThatCannotBeReadIsNotCalledMissing": 70.0,
+            "testAnAppThatClosesAroundATapIsToldAsThat": 255.1,  # these three from run 52794985325
+            "testATappedNotificationOpensWhatItIsAbout": 281.3, "testAMessageThatCannotBeReadIsNotCalledMissing": 89.3,
             "testTheWayBackBugBuild": 322.4, "testTheClockIsReadInAnAppThatNeverComesToRest": 287.6, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
             "testNearMissesOfWhatIsNotABrokenWayBack": 169.3, "testTheClockStaysReadable": 158.1,
             "testAPushUnderATabBar": 144.0, "testAnEntryThatLandsLate": 134.2, "testWhatIsNotABrokenWayBack": 120.7,

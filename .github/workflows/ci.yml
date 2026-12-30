@@ -37,10 +37,10 @@ on:
 permissions:
   contents: read
 
-# One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
+# One run of a push to main at a time, never cancelled by a newer one: the newest push waits and replaces an older one still waiting, whose commit it
 # contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
 # behind them. A run that has started is never replaced, so main's newest passed commit is always there to release
-# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). Once a job has failed, the run's other Mac jobs end as they start (scripts/ci-stop-failed-run.py, #779). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one, whatever parts each runs, unless it was started with `keep`; a rerun waits instead.
+# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). Once a job has failed, the run's other Mac jobs end as they start, and once none is testing and a newer push waits, the `ends` job cancels what's left (scripts/ci-stop-failed-run.py, #779). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one, whatever parts each runs, unless it was started with `keep`; a rerun waits instead.
 concurrency:
   group: >-
     ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
@@ -211,6 +211,37 @@ jobs:
         run: |
           OURO_SIM_FAMILY=iPhone python3 -I scripts/ci-simulator.py --selftest
           OURO_SIM_FAMILY=iPad python3 -I scripts/ci-simulator.py --selftest
+
+  ends:
+    name: "End this main run once it has failed (#779)"
+    # Beside the Mac jobs, from an Ubuntu machine, which it gets at once: when a job has failed, none is testing and a newer push
+    # waits, it cancels this run, so the jobs still queued for a Mac don't hold the fix back (scripts/ci-stop-failed-run.py).
+    # `always()` lets it say so after it has cancelled the run. A rerun holds nobody back: its group is its own.
+    if: always() && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+    outputs:
+      again: ${{ steps.watch.outputs.again }}
+    steps: &ends-steps
+      - uses: actions/checkout@v4
+      - id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-stop-failed-run.py --watch
+
+  ends-again:
+    name: "End this main run once it has failed (#779), after its first six hours"
+    needs: ends
+    if: always() && needs.ends.outputs.again == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    permissions:
+      actions: write
+      contents: read
+    steps: *ends-steps
 
   xcode-27:
     name: Build and test with Xcode 27 (main only)
@@ -799,7 +830,7 @@ jobs:
     # The same steps as gallery-shard, on a fresh runner, for each shard a broken runner stopped (#74). A second broken
     # runner fails here, and ci-rerun-broken-runner.py reruns it once the run ends.
     needs: [paths, gallery-build, gallery-requeue-plan]
-    if: always() && needs.gallery-requeue-plan.result == 'success' && needs.gallery-requeue-plan.outputs.shards != '[]'
+    if: ${{ !cancelled() && needs.gallery-requeue-plan.result == 'success' && needs.gallery-requeue-plan.outputs.shards != '[]' }}
     runs-on: macos-26
     timeout-minutes: 75
     outputs:
@@ -828,6 +859,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - if: cancelled()
+        # The run was ended, so what's missing says nothing of the code. A job that ran out of time doesn't make this true.
+        run: |
+          echo "::error title=infra::Not judged: this run was cancelled before all of this ran."
+          exit 1
       - name: Every shard passed
         env:
           PATHS: ${{ needs.paths.result }}
@@ -1335,7 +1371,7 @@ jobs:
     name: ${{ matrix.shard == 'ipad' && 'Ouro Feel on an iPad' || format('Ouro Feel shard {0} of 3', matrix.shard) }}, requeued on a fresh runner (free macos-26, Xcode 26)
     # The same steps as feel-shard, on a fresh runner, for each shard a broken runner stopped (#74).
     needs: [paths, feel-build, feel-requeue-plan]
-    if: always() && needs.feel-requeue-plan.result == 'success' && needs.feel-requeue-plan.outputs.shards != '[]'
+    if: ${{ !cancelled() && needs.feel-requeue-plan.result == 'success' && needs.feel-requeue-plan.outputs.shards != '[]' }}
     runs-on: macos-26
     timeout-minutes: 75
     outputs:
@@ -1364,6 +1400,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - if: cancelled()
+        # The run was ended, so what's missing says nothing of the code. A job that ran out of time doesn't make this true.
+        run: |
+          echo "::error title=infra::Not judged: this run was cancelled before all of this ran."
+          exit 1
       - name: Every shard passed
         env:
           PATHS: ${{ needs.paths.result }}

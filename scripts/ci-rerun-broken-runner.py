@@ -10,7 +10,8 @@ runs no step that could say so: GitHub fails the job with its own annotation.
 
 This reruns the failed jobs on fresh runners, once (the run's first attempt only), and only when every failed job
 either carries that line or fails because one that did failed (the required checks in SUMMARIES, and Mac jobs that never ran, #779).
-Another failure, cancellation or timeout blocks the rerun (#357).
+Another failure, cancellation or timeout blocks the rerun (#357). Jobs that never got a Mac because ci-stop-failed-run.py ended
+the run for a newer one don't: they run again with the rest (#779).
 
 Since #74's requeue, a gallery or Ouro Feel shard on a broken runner doesn't fail: it ends at once and its requeue job
 runs it on a fresh runner within the same run (scripts/ci-broken-runner.sh, scripts/ci-requeue-plan.py). This is the
@@ -25,6 +26,9 @@ import sys
 MARK = re.compile(r"no app code ran \(#74\)|not the app; rerun it on a fresh runner \(#74\)|The hosted runner lost communication with the server")
 # A Mac job that never ran because the run had already failed (ci-stop-failed-run.py): the rerun runs it with the rest.
 STOPPED = re.compile(r"Not run: this main run had already failed \(")
+# That script's line when it ended the run, in the annotations of the job that did.
+ENDED = re.compile(r"Ended this failed main run for the newer one waiting")
+WATCH = "End this main run once it has failed (#779)"
 # Required checks that fail only because a job they wait for failed.
 SUMMARIES = {"Gallery UI tests, the component claims (free macos-26, Xcode 26)", "Ouro Feel catches every genre's bug (free macos-26, Xcode 26)", "Core provenance"}
 
@@ -63,10 +67,11 @@ def evidence(repo, job_id):
 
 def main(run_id):
     repo = "repos/{owner}/{repo}"
-    jobs = json.loads(gh("api", "--paginate", f"{repo}/actions/runs/{run_id}/attempts/1/jobs", "--jq", "[.jobs[]|{id, name, conclusion}]"))
+    jobs = json.loads(gh("api", "--paginate", f"{repo}/actions/runs/{run_id}/attempts/1/jobs", "--jq", "[.jobs[]|{id, name, conclusion, runner_id}]"))
+    ended = any(ENDED.search(evidence(repo, job["id"])) for job in jobs if job["name"].startswith(WATCH) and job["conclusion"] != "skipped")
     # GitHub's rerun-failed-jobs can also restart cancelled jobs (#357).
     interrupted = [f"{job['name']} ({job['conclusion']})" for job in jobs
-                   if job["conclusion"] in ("cancelled", "timed_out")]
+                   if job["conclusion"] in ("cancelled", "timed_out") and not (ended and not job["runner_id"])]
     if interrupted:
         print("Not rerunning: " + "; ".join(interrupted))
         return
@@ -115,12 +120,15 @@ def selftest():
     ipad = "Gallery UI shard 3 of 4 on iPad, requeued on a fresh runner (free macos-26, Xcode 26)"
     xray = "X-ray the fixture app (iOS 27.0 simulator, Xcode 27.0)"
 
-    def attempt(name, conclusion):
+    def attempt(name, conclusion, ran=True, ended=False):
         jobs = [{"id": 1, "name": ipad, "conclusion": "failure"},
                 {"id": 2, "name": summary, "conclusion": "failure"},
                 {"id": 3, "name": "Public API against the last release (free macos-26)", "conclusion": "skipped"},
-                {"id": 4, "name": name, "conclusion": conclusion}]
-        jobs.extend({"id": i, "name": f"Passing job {i}", "conclusion": "success"} for i in range(5, 35))
+                {"id": 4, "name": name, "conclusion": conclusion, "runner_id": 7 if ran else 0},
+                {"id": 99, "name": WATCH, "conclusion": "success", "runner_id": 8}]
+        for job in jobs:
+            job.setdefault("runner_id", 7)
+        jobs.extend({"id": i, "name": f"Passing job {i}", "conclusion": "success", "runner_id": 7} for i in range(5, 35))
         posts = []
 
         def client(*args):
@@ -130,6 +138,8 @@ def selftest():
             if args[1] == "-X":
                 posts.append(args[2:])
                 return ""
+            if ended and args[1].endswith("/check-runs/99/annotations"):
+                return "Ended this failed main run for the newer one waiting: nothing in it was testing any more."
             return hung if args[1].endswith("/check-runs/1/annotations") else ""
 
         with patch.object(sys.modules[__name__], "gh", client), redirect_stdout(StringIO()) as output:
@@ -139,6 +149,9 @@ def selftest():
     for conclusion in ("cancelled", "timed_out"):
         posts, reason = attempt(xray, conclusion)
         assert not posts and xray in reason and conclusion in reason, (posts, reason)
+    assert not attempt(xray, "cancelled", ran=False)[0], "a run somebody cancelled is left"
+    assert not attempt(xray, "cancelled", ended=True)[0], "a job cut off while it ran is left"
+    assert attempt(xray, "cancelled", ran=False, ended=True)[0], "a job that never got a Mac before the run was ended runs again (#779)"
     posts, reason = attempt(xray, "success")
     assert posts == [("POST", "repos/{owner}/{repo}/actions/runs/123/rerun-failed-jobs")], reason
     print("ok: ci-rerun-broken-runner selftest")

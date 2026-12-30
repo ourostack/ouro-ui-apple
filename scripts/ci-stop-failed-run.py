@@ -2,6 +2,7 @@
 """CI only: a Mac job of a main run that has already failed ends here, before it builds or boots anything (#779).
 
     python3 -I scripts/ci-stop-failed-run.py     # GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID set; early in each Mac job
+    python3 -I scripts/ci-stop-failed-run.py --watch    # the same; ci.yml's `ends` job, on Ubuntu
     python3 -I scripts/ci-stop-failed-run.py --selftest
 
 One push run goes on main at a time and only a commit whose whole run passed is released, so a run with a failed job
@@ -12,14 +13,25 @@ A failed job is final here: a shard on a broken runner ends green and its requeu
 after one fails with STOPPED's line: never a pass, so nothing is proven or released; and titled `infra`, so red-main
 blames no merge for it, unless a job ran out of time (see `title`). Jobs already past this step finish. When GitHub can't
 be read, the job runs.
+
+Stopping isn't enough: each of those jobs first waits for a Mac, so run 52676112259 stood for 2 h 37 min after its failure with
+nothing testing. `--watch` runs beside them on Ubuntu, which has a machine at once. When a job has failed, no other is
+running and a newer main run waits, it cancels the run, which ends the jobs still queued. Jobs that are testing finish
+first. With no newer run waiting nobody is held up, so the run keeps its own end, `failure`. GitHub calls a run ended here
+`cancelled`: ci-rerun-broken-runner.py knows it by ENDED's line, and red-main by its failed jobs.
 """
 import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 STOPPED = "Not run: this main run had already failed"  # ci-rerun-broken-runner.py reads it back.
+ENDED = "Ended this failed main run for the newer one waiting"  # ci-rerun-broken-runner.py reads it back.
+WATCH = "End this main run once it has failed (#779)"  # The watching jobs' names in ci.yml start with this.
+EVERY = 90  # seconds between two looks. The repository's workflows share one hourly allowance of GitHub's API.
+LONGEST = 340 * 60  # A GitHub-hosted job ends at 6 hours; a second watching job then carries on.
 # A job that ran out of time is listed as cancelled. The run can't pass after any of these.
 ENDED_BADLY = ("failure", "timed_out", "cancelled")
 
@@ -48,7 +60,7 @@ def read_run():
     if not started.startswith("20"):
         raise ValueError(f"no start time: {started!r}")
     out = gh("--paginate", f"{run}/jobs?filter=latest&per_page=100", "--jq",
-             ".jobs[]|{name, conclusion, completed_at, ran: ((.runner_id // 0) != 0 and (.steps | length) > 0)}|tojson")
+             ".jobs[]|{name, status, conclusion, completed_at, ran: ((.runner_id // 0) != 0 and (.steps | length) > 0)}|tojson")
     return started, [json.loads(line) for line in out.splitlines() if line.strip()]
 
 
@@ -67,6 +79,58 @@ def main(read=read_run):
             out.write("stopped=true\n")
     print(f"::error{title(jobs, failed)}::{STOPPED} ({'; '.join(failed)}), so it can't be released. Main's next run tests this.")
     return 1
+
+
+def look(started, jobs):
+    """What the watching job does now: ("wait" | "over" | "end", the jobs that ended badly)."""
+    jobs = [job for job in jobs if not job["name"].startswith(WATCH)]
+    failed = failed_jobs(jobs, started)
+    left = [job for job in jobs if job["status"] != "completed"]
+    if not left:
+        return "over", failed
+    return ("end" if failed and not any(job["status"] == "in_progress" for job in left) else "wait"), failed
+
+
+def newer_waits():
+    """Whether a newer run of the same workflow, branch and event has yet to start."""
+    repo, me = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions", int(os.environ["GITHUB_RUN_ID"])
+    run = json.loads(gh(f"{repo}/runs/{me}", "--jq", "{workflow_id, head_branch, event}"))
+    out = gh("-X", "GET", f"{repo}/workflows/{run['workflow_id']}/runs", "-f", f"branch={run['head_branch']}", "-f", f"event={run['event']}",
+             "-f", "per_page=20", "--jq", ".workflow_runs[]|{id, status}|tojson")
+    return any(other["id"] > me and other["status"] != "completed" for other in map(json.loads, out.splitlines()))
+
+
+def cancel():
+    gh("-X", "POST", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}/cancel")
+
+
+def watch(read=read_run, waits=newer_waits, stop=cancel, sleep=time.sleep, clock=time.monotonic):
+    until, seen_over = clock() + LONGEST, False
+    while clock() < until:
+        try:
+            started, jobs = read()
+            state, failed = look(started, jobs)
+            if state == "end" and waits():
+                stop()
+                print(f"::notice::{ENDED}: nothing in it was testing any more. It failed in {'; '.join(failed)}.")
+                # Without a job that says main is red, a run whose only failure ran out of time would read as cancelled by hand.
+                if not title(jobs, failed):
+                    print(f"::error::{STOPPED} ({'; '.join(failed)}), so it can't be released. Main's next run tests this.")
+                    return 1
+                return 0
+            # A job that waits for another is listed only once that one ends, so a passing run is over at the second look.
+            if state == "over" and (failed or seen_over):
+                print("Every other job has ended, so the run ends by itself.")
+                return 0
+            seen_over = state == "over"
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+            print(f"GitHub couldn't be asked ({error}); looking again in {EVERY} s.", flush=True)
+        sleep(EVERY)
+    if output := os.environ.get("GITHUB_OUTPUT"):
+        with open(output, "a") as out:
+            out.write("again=true\n")
+    print("The run is still going, so the next watching job carries on.")
+    return 0
 
 
 def mac_jobs_that_dont_ask(name, text):
@@ -92,8 +156,8 @@ def selftest():
 
     began, rerun = "2026-12-29T03:50:00Z", "2026-12-29T09:00:00Z"
 
-    def job(name, conclusion, ran=True):
-        return {"name": name, "conclusion": conclusion, "completed_at": "2026-12-29T04:39:00Z" if conclusion else None, "ran": ran}
+    def job(name, conclusion, ran=True, status=None):
+        return {"name": name, "status": status or ("completed" if conclusion else "queued"), "conclusion": conclusion, "completed_at": "2026-12-29T04:39:00Z" if conclusion else None, "ran": ran}
 
     shard = "Gallery UI shard 2 of 4 on iPhone (free macos-26, Xcode 26)"
     assert failed_jobs([job(shard, "failure"), job("Core provenance", "success")], began) == [shard]
@@ -128,10 +192,46 @@ def selftest():
             if kept is not None:
                 os.environ["GITHUB_OUTPUT"] = kept
 
+    red, waiting, testing = job(shard, "failure"), job("queued for a Mac", None, ran=False), job("testing", None, status="in_progress")
+    passed, me = job("passed", "success"), job(WATCH, None, status="in_progress")
+
+    def watched(*looks, waits=lambda: True):
+        """Runs the watch over these job lists in turn: (exit code, what it said, cancels, looks taken)."""
+        left, cancels, slept, said = list(looks), [], [], io.StringIO()
+
+        def read():
+            now = left.pop(0)
+            if isinstance(now, Exception):
+                raise now
+            return began, [me, *now]
+
+        with contextlib.redirect_stdout(said):
+            code = watch(read, waits, lambda: cancels.append(1), slept.append, lambda: sum(slept))
+        return code, said.getvalue(), len(cancels), len(looks) - len(left)
+
+    code, said, cancels, looks = watched([passed, waiting], [red, testing, waiting], [red, waiting])
+    assert (code, cancels, looks) == (0, 1, 3) and ENDED in said and "::error" not in said, "it lets the test finish, then ends the run"
+    answers = iter([False, True])
+    assert watched([red, waiting], [red, waiting], waits=lambda: next(answers))[2:] == (1, 2), "nobody is held up until a newer run waits"
+    assert watched([red, waiting], [red], waits=lambda: False)[2:] == (0, 2), "a run that ends by itself keeps its own end"
+    assert watched([passed], [passed, waiting], [passed], [passed])[2:] == (0, 4), "a job listed late isn't missed"
+    assert watched(subprocess.TimeoutExpired("gh", 50), [red, waiting])[2:] == (1, 2), "GitHub unreadable: it looks again"
+    code, said, cancels, _ = watched([job(shard, "cancelled"), waiting])
+    assert (code, cancels) == (1, 1) and f"::error::{STOPPED}" in said, "red-main must see that a job ran out of time"
+    with tempfile.NamedTemporaryFile("r") as output:
+        kept, os.environ["GITHUB_OUTPUT"] = os.environ.get("GITHUB_OUTPUT"), output.name
+        try:
+            assert watched(*[[testing]] * (LONGEST // EVERY + 2))[0] == 0 and output.read() == "again=true\n", "a long run gets the second watching job"
+        finally:
+            os.environ.pop("GITHUB_OUTPUT")
+            if kept is not None:
+                os.environ["GITHUB_OUTPUT"] = kept
+
     # Every Mac job of ci.yml, and of the workflows it calls, asks: one left out would hold the queue for hours.
     folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows")
     with open(os.path.join(folder, "ci.yml")) as file:
         ci = file.read()
+    assert ci.count(f'    name: "{WATCH}') == 2, "ci.yml's two watching jobs have another name, so each would wait for itself"
     asks, silent = mac_jobs_that_dont_ask("ci.yml", ci)
     for name in sorted(set(re.findall(r"uses: \./\.github/workflows/([\w-]+\.yml)", ci))):
         with open(os.path.join(folder, name)) as file:
@@ -145,6 +245,8 @@ def selftest():
 if __name__ == "__main__":
     if sys.argv[1:] == ["--selftest"]:
         selftest()
+    elif sys.argv[1:] == ["--watch"]:
+        sys.exit(watch())
     elif not sys.argv[1:]:
         sys.exit(main())
     else:

@@ -126,6 +126,27 @@ struct FeelInterruptionTests {
         }
     }
 
+    /// Read off CI's iPhone SE: the first frame after the press came 62 ms late and drew a place from before the wait, and
+    /// the next one made up the rest.
+    @Test func aLateFrameThatTheNextOneMakesUpForIsNotLosingItsSpeed() {
+        let places = [151.07, 139.46, 119.64, 110.66, 104.23, 84.18, 80.82, 79.45, 78.75, 78.58, 78.74, 79.20]
+        let times = [0.3667, 0.4000, 0.4167, 0.4333, 0.4957, 0.5167, 0.5333, 0.5500, 0.5667, 0.5833, 0.6000, 0.6167]
+        func judged(_ places: [Double], _ times: [Double]) -> FeelResult { film(places, interruptedAt: 3, times: times).keepsMoving("card") }
+        let result = judged(places, times)
+        #expect(result.passed, "\(result.text)")
+        // Standing still for as long with every frame drawn is losing its speed.
+        let stood = judged(Array(places[..<4]) + [110.66, 110.66] + places[4...], Array(times[..<4]) + [0.4500, 0.4667] + times[4...])
+        #expect(stood.detections.first?.what.contains("lost its speed") == true, "\(stood.text)")
+        // Setting off again after the wait without making anything up is no pass, nor is making up too little.
+        let resumed = [100.0, 91, 82, 73, 72, 63, 54, 45, 36, 27, 18, 9]
+        #expect(!judged(resumed, times).passed)
+        let short = [300.0, 280, 260, 240, 239, 222, 205, 188, 171, 154, 137, 120]
+        #expect(!judged(short, times).passed)
+        // Nor is a machine too slow throughout to say.
+        let slow = judged([300, 280, 260, 240, 239, 200, 160, 120, 80, 40, 0, -40], [0.3667, 0.4000, 0.4167, 0.4333] + (1...8).map { 0.4333 + Double($0) * 0.06 })
+        #expect(!slow.passed && slow.detections.isEmpty, "\(slow.text)")
+    }
+
     @Test func aFilmThatStoppedIsNotAPass() {
         var stopped = film(going + ease(from: 83, to: 40, frames: 20))
         stopped.stalledAt = 20

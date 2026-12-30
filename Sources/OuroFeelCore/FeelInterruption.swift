@@ -109,10 +109,19 @@ extension FeelFilm {
 
         // Its speed the same way until it gets there, over at least 50 ms at a time.
         let before = steps[first - 1], had = before.speed, end = steps[steps.count - 1]
+        // A frame that comes late can draw a place from before the wait, and the next one, on time, makes up the rest: half as
+        // far again as its speed explains, or more. Only the two together say how fast it went.
+        func caughtUp(after i: Int) -> Step? {
+            guard i + 1 < steps.count, steps[i].time > 0.049, steps[i + 1].time < 1.5 / 60,
+                  !track.contains(where: { $0.t > steps[i].start && $0.t < steps[i].end }),
+                  before.along(steps[i]) > 0, before.along(steps[i + 1]) / steps[i + 1].time > had * 1.5 else { return nil }
+            return steps[i + 1]
+        }
         var slowest = Double.infinity
         for i in first..<steps.count where findings.isEmpty {
             guard before.along(Step(start: 0, end: 1, from: steps[i].from, to: end.to)) > limit,
-                  let to = steps[i...].first(where: { $0.end - steps[i].start >= 0.05 }) else { break }
+                  let last = steps[i...].firstIndex(where: { $0.end - steps[i].start >= 0.05 }) else { break }
+            let to = caughtUp(after: last) ?? steps[last]
             let whole = Step(start: steps[i].start, end: to.end, from: steps[i].from, to: to.to)
             let speed = before.along(whole) / whole.time
             slowest = min(slowest, speed)

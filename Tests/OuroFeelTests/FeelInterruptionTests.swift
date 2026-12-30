@@ -100,17 +100,19 @@ struct FeelInterruptionTests {
         for old in [28.24, 34.3, 37.63, 42, 116.21, 120] { #expect(!judged([old]).detections.isEmpty, "\(old)") }
         #expect(!judged([31.35, 31.35]).detections.isEmpty)
         // So is one it missed only because the machine was slow.
-        let slow = (0..<(out.count + 1 + end.count)).map { Double($0) / 60 + ($0 > 27 ? 1.0 / 60 : 0) }
+        let count = out.count + 1 + end.count
+        let slow = (0..<count).map { (frame: Int) -> Double in Double(frame > 27 ? frame + 1 : frame) / 60 }
         #expect(!judged([31.35], times: slow).detections.isEmpty)
     }
 
     /// Read off CI's iOS 26.5: the place it skipped, where the next was drawn for two frames; and the same with the one before
     /// it drawn for two.
     @Test(arguments: [[21.11, 17.25, 17.25], [21.11, 21.11, 17.25]]) func aPlaceItSkippedBesideOneItHeldIsNotAJump(_ held: [Double]) {
-        let result = film([15.95, 26.64, 40.57, 56.39, 70.13, 78.11, 81.86, 82.58, 81.16, 78.29, 73.65, 70.14, 65.52, 60.83, 55.32, 51.8, 47.61,
-                           43.7, 40.08, 36.77, 33.76, 31.03, 28.58, 26.38, 24.41, 22.34] + held + [16.5, 15.68, 14.95, 14.31, 13.76,
-                           13.27, 12.84, 12.47, 12.15, 11.86, 11.57, 11.4, 11.22, 11.06, 10.89, 10.79, 10.69, 10.6, 10.5, 10.45, 10.39, 10.33,
-                           10.29, 10.25, 10.22, 19.73, 10.18, 10, 10, 10], interruptedAt: 2).keepsMoving("card")
+        let before = [15.95, 26.64, 40.57, 56.39, 70.13, 78.11, 81.86, 82.58, 81.16, 78.29, 73.65, 70.14, 65.52, 60.83, 55.32, 51.8,
+                      47.61, 43.7, 40.08, 36.77, 33.76, 31.03, 28.58, 26.38, 24.41, 22.34]
+        let after = [16.5, 15.68, 14.95, 14.31, 13.76, 13.27, 12.84, 12.47, 12.15, 11.86, 11.57, 11.4, 11.22, 11.06, 10.89, 10.79,
+                     10.69, 10.6, 10.5, 10.45, 10.39, 10.33, 10.29, 10.25, 10.22, 19.73, 10.18, 10, 10, 10]
+        let result = film(before + held + after, interruptedAt: 2).keepsMoving("card")
         #expect(result.passed, "\(result.text)")
     }
 

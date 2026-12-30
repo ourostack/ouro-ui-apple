@@ -318,14 +318,12 @@ private struct OuroSelectKeys: ViewModifier {
     private static var sent: [TimeInterval] = []
 
     /// Takes back the keys sent to a menu that closed before it read them. The select would open again on one, and whatever has
-    /// focus by then would take the others. Keys the person typed stay, in order.
+    /// focus by then would take the others. They were sent to the front, so the first key that isn't one of them ends it, and
+    /// what the person typed or clicked is never touched.
     private static func takeBack() {
-        var typed: [NSEvent] = []
-        while let event = NSApp.nextEvent(matching: [.keyDown, .keyUp], until: .distantPast, inMode: .default, dequeue: true) {
-            if !sent.contains(where: { abs($0 - event.timestamp) < 1e-6 }) { typed.append(event) }
-        }
+        func next(_ dequeue: Bool) -> NSEvent? { NSApp.nextEvent(matching: [.keyDown, .keyUp], until: .distantPast, inMode: .default, dequeue: dequeue) }
+        while let event = next(false), sent.contains(where: { abs($0 - event.timestamp) < 1e-6 }) { _ = next(true) }
         sent = []
-        for event in typed.reversed() { NSApp.postEvent(event, atStart: true) }
     }
 
     private static func post(_ code: UInt16, _ characters: String, to window: NSWindow, first: Bool = false) {

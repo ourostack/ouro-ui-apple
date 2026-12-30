@@ -11,8 +11,9 @@ A Mac comes with keyboard navigation off (System Settings, Keyboard), and then T
 1. **Every pressable control in the kit has one stop, `ouroKeyStop`.** It is an unseen AppKit view just behind the control. It takes Tab and the pressing keys and no click, so a click never moves focus. The button itself is `.focusable(false)`, or it would be a second stop where keyboard navigation is on. `ouroChoiceStop` is the same stop for a segmented control and for tabs: one stop for the row, whose arrows, Home and End choose.
 2. **Space and Return press a button, and Space alone turns a checkbox or a switch,** as core's specs say. It is one press however long the key is held.
 3. **The kit draws the ring:** web's 2-point outline, 2 points out, or just inside a row of a list, which would clip it. It shows while a key was the last input (`OuroLastInput`), as web's `:focus-visible` does. AppKit's own ring can't be used, because the stop has no opacity: `ImageRenderer` draws a placeholder for an AppKit view.
-4. **The stop names the control in front as the focused element,** so VoiceOver goes to the button, or to the chosen segment or tab, and never to the stop.
-5. **A select opens from its stop by a click the kit sends to its box.** SwiftUI's `Menu` has no way to open from code. That is how an assistive press already opened it before macOS 27.
+4. **The stop names the control in front as the focused element,** so VoiceOver goes to the button, or to the chosen segment or tab, and never to the stop. A choice an arrow makes is announced the same way.
+5. **A row with nothing chosen** shows the ring on its first choice that is available, and Space chooses it. A row whose choices are all unavailable is no stop. A tab that the keyboard chooses scrolls into sight.
+6. **A select opens from its stop by a click the kit sends to its box.** SwiftUI's `Menu` has no way to open from code. That is how an assistive press already opened it before macOS 27.
 
 ## What else was tried
 
@@ -39,7 +40,7 @@ Checked 2026-12-29.
 
 ## Consequences
 
-- An app's own `Button` with `.buttonStyle(.ouro())` is reached too. SwiftUI's `ButtonStyle` isn't given the button's action, so on a Mac the kit adds its own `buttonStyle(_:)` for `OuroButtonStyle`, which wraps the look in a [`PrimitiveButtonStyle`](https://developer.apple.com/documentation/swiftui/primitivebuttonstyle) and calls its `trigger()`. Pressing the button as an assistive press does was tried first: where a button has an action of its own for assistive technology, macOS 26 ran that one, so the app heard the wrong kind of press. A style handed on as `some ButtonStyle` gets the look and no stop.
-- `.focusable(false)` around a kit control doesn't take its stop away.
-- A new pressable component puts `ouroKeyStop` right after its `buttonStyle` and joins the page in `Tests/OuroHXTests/ReplayKeyboardTests.swift`, whose Tab walk runs with the setting on and off.
+- An app's own `Button` with `.buttonStyle(.ouro())`, `.buttonStyle(.ouroPress)` or `OuroCheckboxPressStyle` is reached too. SwiftUI's `ButtonStyle` isn't given the button's action, so on a Mac the kit adds its own `buttonStyle(_:)` for these three, which wraps the look in a [`PrimitiveButtonStyle`](https://developer.apple.com/documentation/swiftui/primitivebuttonstyle) and calls its `trigger()`. Pressing the button as an assistive press does was tried first: where a button has an action of its own for assistive technology, macOS 26 ran that one, so the app heard the wrong kind of press. A style handed on as `some ButtonStyle` gets the look and no stop.
+- `.focusable(false)` around a kit control doesn't take its stop away, and `.focusEffectDisabled()` doesn't hide its ring. `.disabled(true)` takes the stop away.
+- A new pressable component draws its button with the kit's own `.styled(_:)`, puts `ouroKeyStop` right after it and joins the page in `Tests/OuroHXTests/ReplayKeyboardTests.swift`, whose Tab walk runs with the setting on and off.
 - A gallery UI test reads the focus from `-focusReadout 1`, which asks the app what has the keyboard, as VoiceOver does. XCUITest's `hasKeyboardFocus` reads each element's own flag, and SwiftUI leaves that off for some buttons in front of a stop while the app names them as focused ([run 52657476193](https://github.com/ourostack/ouro-ui-apple/actions/runs/52657476193)).

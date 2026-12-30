@@ -214,7 +214,10 @@ extension ReplayKitTests {
     }
 
     @Observable @MainActor final class Pantry {
-        var salt = "", day = "monday", eggs = false, chat: String? = nil
+        var salt = ""
+        var day = "monday"
+        var eggs = false
+        var chat: String?
         var pressed: [String] = []
     }
 

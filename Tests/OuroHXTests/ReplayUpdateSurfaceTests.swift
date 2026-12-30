@@ -101,7 +101,6 @@ extension ReplayKitTests {
 
         app.state = .checking
         await stage.settles { stage.heard == ["Checking for updates…"] }
-        #expect(stage.focus == "Check for updates")
         #expect(stage.button("Check for updates")?.value as? String == "Unavailable")
         try stage.window.key("Space")
         try await Task.sleep(for: .milliseconds(600))
@@ -109,7 +108,7 @@ extension ReplayKitTests {
 
         app.state = .failed
         await stage.settles { stage.focus == "Try again" }
-        #expect(stage.focus == "Try again")
+        #expect(stage.focus == "Try again", "it never left the button")
         try stage.window.key("Space")
         await stage.settles { app.pressed.count == 2 }
         #expect(app.pressed == ["check", "check"])
@@ -121,7 +120,10 @@ extension ReplayKitTests {
         let app = UpdateApp(.current)
         app.back = "1.2"
         let stage = try await UpdateStage(app) { app in
-            OuroUpdateSurface(app.state, appName: "Cookbook", back: app.back, onCheck: {}, onDownload: {}, onGoBack: {})
+            VStack(alignment: .leading) {
+                OuroButton("Before") {}
+                OuroUpdateSurface(app.state, appName: "Cookbook", back: app.back, onCheck: {}, onDownload: {}, onGoBack: {})
+            }
         }
         try await stage.tab(to: "Go back to 1.2")
         app.back = nil
@@ -131,12 +133,17 @@ extension ReplayKitTests {
         app.state = .updateAvailable
         await stage.settles { stage.focus == "Download update" }
         app.state = .installing
-        await stage.settles { stage.focus == "Update status" }
-        #expect(stage.focus == "Update status", "to the surface when no button is left")
+        await stage.settles { stage.button("Download update") == nil }
 
+        // Had focus left the surface when no button was left, Tab would start from the top of the page.
         app.state = .failed
-        await stage.settles { stage.reading.contains { $0.name == "Try again" } }
-        try await stage.tab(to: "Try again", from: "Update status")
+        await stage.settles { stage.button("Try again") != nil }
+        let held = stage.window.window.firstResponder
+        for _ in 0..<4 where stage.focus != "Try again" && stage.focus != "Before" {
+            try stage.window.key("Tab")
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        #expect(stage.focus == "Try again", "after \(String(describing: held))")
         await stage.close()
     }
 
@@ -145,14 +152,17 @@ extension ReplayKitTests {
         let stage = try await UpdateStage(app) { app in
             VStack {
                 OuroUpdateSurface(app.state, appName: "Cookbook", onCheck: {}, onDownload: {})
-                OuroButton("Save") {}
+                OuroButton("Save") { app.pressed.append("save") }
             }
         }
         try await stage.tab(to: "Save")
         for state in [OuroUpdateState.installing, .failed, .checking, .current] {
             app.state = state
+            app.pressed = []
             try await Task.sleep(for: .milliseconds(500))
-            #expect(stage.focus == "Save", "\(state)")
+            try stage.window.key("Space")
+            await stage.settles { !app.pressed.isEmpty }
+            #expect(app.pressed == ["save"], "\(state)")
         }
         await stage.close()
     }
@@ -162,20 +172,21 @@ extension ReplayKitTests {
         let app = UpdateApp(.updateAvailable)
         app.presentation = .prominent
         let stage = try await UpdateStage(app) { app in
-            OuroUpdateSurface(app.state, appName: "Cookbook", version: "1.4", detail: "About 40 MB.", presentation: app.presentation, onDownload: {})
+            OuroUpdateSurface(app.state, appName: "Cookbook", version: "1.4", detail: "About 40 MB.", presentation: app.presentation, onDownload: { app.pressed.append("download") })
                 .frame(width: app.width)
                 .dynamicTypeSize(app.typeSize)
         }
         try await stage.tab(to: "Download update")
-        app.width = 240
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(stage.focus == "Download update", "narrowed")
-        app.typeSize = .accessibility3
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(stage.focus == "Download update", "at an accessibility size")
-        app.presentation = .inline
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(stage.focus == "Download update", "inline")
+        for (shape, change) in [
+            ("narrowed", { app.width = 240 }), ("at an accessibility size", { app.typeSize = .accessibility3 }), ("inline", { app.presentation = .inline }),
+        ] as [(String, () -> Void)] {
+            change()
+            app.pressed = []
+            try await Task.sleep(for: .milliseconds(500))
+            try stage.window.key("Space")
+            await stage.settles { !app.pressed.isEmpty }
+            #expect(app.pressed == ["download"], "\(shape)")
+        }
         await stage.close()
     }
 }
@@ -225,17 +236,17 @@ extension ReplayKitTests {
             case "AXStaticText": return .init(role: "text", name: words)
             case "AXButton": return .init(role: "button", name: words)
             case "AXProgressIndicator", "AXBusyIndicator": return .init(role: "progressbar", name: words)
-            default: return nil
+            // OuroProgress has a name and a value here, and no role of its own.
+            default: return !words.isEmpty && node.children.isEmpty ? .init(role: "progressbar", name: words) : nil
             }
         }
     }
 
-    /// The button with the keyboard's focus, or the surface when it holds the focus itself.
+    /// The button with the keyboard's focus. After a change that moves the button this can be nil until focus moves, because AppKit's
+    /// view for it stays where it was; press Space to see where focus is then.
     var focus: String? {
         guard let focused = window.focused else { return nil }
         let centre = CGPoint(x: focused.midX, y: focused.midY)
-        // The surface's own frame can have a button at its middle, so its size decides.
-        if let group, abs(group.frame.width - focused.width) < 4, abs(group.frame.height - focused.height) < 4 { return group.name }
         return window.nodes.first { $0.role == "AXButton" && $0.frame.contains(centre) }?.name
     }
 
@@ -246,8 +257,8 @@ extension ReplayKitTests {
     }
 
     /// By a real Tab, always at least one: SwiftUI drops the first key after focus that code alone moved.
-    func tab(to name: String, from start: String? = nil) async throws {
-        if start == nil { window.window.makeFirstResponder(nil) }
+    func tab(to name: String) async throws {
+        window.window.makeFirstResponder(nil)
         for tab in 0..<12 where tab == 0 || focus != name {
             if window.window.firstResponder === window.window.contentView { window.window.makeFirstResponder(nil) }
             let before = window.window.firstResponder

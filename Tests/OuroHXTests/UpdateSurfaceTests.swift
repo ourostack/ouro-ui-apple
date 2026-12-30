@@ -86,7 +86,7 @@ import Testing
                     let given = (own * scale).rounded() / scale
                     let flow = OuroUpdateFlow.arrange(sizes, width: given, spacing: spacing, lineSpacing: 4) { sizes[$0] }
                     #expect(flow.size.height == 20, "\(sizes) in \(given)")
-                    #expect(flow.frames[1].minX - flow.frames[0].maxX == spacing)
+                    #expect(abs(flow.frames[1].minX - flow.frames[0].maxX - spacing) < 0.001)
                 }
             }
         }

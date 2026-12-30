@@ -652,8 +652,19 @@ import Testing
         #expect(move(Array(tall.dropLast()), [row("a", 0, 100), row("done", 100, 2140), row("new", 2140, 2200)], 200) == 0)
         #expect(move(tall, [row("a", 0, 100), row("done", 100, 450), row("n", 450, 550)], 1000) == -850)
         #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2640), row("n", 2640, 2740)], 200) == 500)
-        // The first message goes as older ones load.
-        #expect(move([row("load", 0, 40, .other), row("tall", 40, 2040), row("n", 2040, 2140)], [row("load", 0, 40, .other), row("older", 40, 540), row("n", 540, 640), row("o", 640, 1640)], 200) == 340)
+        // It comes back in parts, or shorter with a long message after it, or under a note.
+        for parts in [[500, 600, 900], [300, 1200, 500], [700, 700, 600], [900, 1900]] as [[CGFloat]] {
+            var top: CGFloat = 100
+            let came = parts.enumerated().map { part in
+                defer { top += part.element }
+                return row("part \(part.offset)", top, top + part.element)
+            }
+            #expect(move(tall, [row("a", 0, 100)] + came + [row("n", top, top + 100)], 200) == 0)
+            #expect(move(Array(tall.dropLast()), [row("a", 0, 100)] + came, 1500) == 0)
+        }
+        let searched = [row("note", 0, 100, .other), row("tall", 100, 2100), row("n", 2100, 2200)]
+        #expect(move(searched, [row("note", 0, 100, .other), row("done", 100, 1000), row("n", 1000, 1100)], 200) == 0)
+        #expect(move(searched, [row("note", 0, 100, .other), row("done", 100, 160), row("n", 160, 260)], 200) == -100)
 
         // Older messages load over a card, with no message in view.
         let card = [row("load", 0, 40, .other), row("card", 40, 2040, .other), row("m", 2040, 2140)]
@@ -667,6 +678,24 @@ import Testing
         let short = [row("day", 0, 1000, .group), row("a", 0, 100), row("c", 100, 1000)]
         #expect(move(long, short, 1900) == -2000)
         #expect(move(long, short, 200) == -100)
+
+        // The card becomes a message, and back, with a message after it and without.
+        let said = [row("day", 0, 3040, .group), row("a", 0, 100), row("said", 100, 2140), row("c", 2140, 3040)]
+        #expect(move(long, said, 200) == 0)
+        #expect(move(said, long, 200) == 0)
+        let ends = [row("day", 0, 2100, .group), row("a", 0, 100)]
+        #expect(move(ends, [row("day", 0, 2140, .group), row("a", 0, 100), row("said", 100, 2140)], 200) == 0)
+        #expect(move([row("day", 0, 2140, .group), row("a", 0, 100), row("said", 100, 2140)], ends, 200) == 0)
+
+        // A message goes with an unseen card after it, in view and not.
+        let carded = [row("day", 0, 4200, .group), row("a", 0, 100), row("tall", 100, 2100), row("c", 4100, 4200)]
+        let left = [row("day", 0, 2200, .group), row("a", 0, 100), row("c", 2100, 2200)]
+        #expect(move(carded, left, 2050) == -2000)
+        #expect(move(carded, left, 200) == -100)
+
+        // An earlier day loads over one that opens with an unseen card.
+        let opens = [row("load", 0, 40, .other), row("day", 40, 2140, .group), row("m", 2040, 2140)]
+        #expect(move(opens, [row("load", 0, 40, .other), row("earlier", 40, 5040, .group), row("e", 60, 5040), row("day", 5040, 7140, .group), row("m", 7040, 7140)], 0) == 5000)
     }
 
     /// On a 3x screen heights are thirds of a point, and their sum can come out a hair past the pixel the list rests on.

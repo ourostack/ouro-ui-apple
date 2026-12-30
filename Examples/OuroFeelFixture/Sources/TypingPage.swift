@@ -7,12 +7,13 @@ import UIKit
 /// a change of shape: `first` never shows it, and `appAsTyped` quits on it.
 /// Three use a field that stops taking typing (#802): `keys` keeps the caret, `caretAndKeys` loses that too, and `everything`
 /// never takes any. `reach` puts the keyboard away and leaves the field in a scroll view with no height, as a sheet's was once
-/// iOS had kept the keys on an iPhone Duo (#860).
+/// iOS had kept the keys on an iPhone Duo (#860). `sight` puts it away too, with the field below the fold of a scroll view.
 struct TypingPage: View {
     @State private var words = ""
     @State private var made = 0
     @State private var deaf = false
     @State private var outOfReach = false
+    @State private var outOfSight = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -22,6 +23,11 @@ struct TypingPage: View {
                     DeafField(deaf: deaf || loses == "everything", letsGo: deaf && loses == "caretAndKeys").frame(height: 36)
                 } else if outOfReach {
                     ScrollView { field }.frame(height: 0)
+                } else if outOfSight {
+                    ScrollView {
+                        Color.clear.frame(height: 3000)
+                        field
+                    }
                 } else {
                     field
                 }
@@ -62,6 +68,9 @@ struct TypingPage: View {
         case "reach":
             typing = false
             outOfReach = true
+        case "sight":
+            typing = false
+            outOfSight = true
         case "first", "appAsTyped": break
         default:
             made += 1

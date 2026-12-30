@@ -13,9 +13,6 @@ public struct FeelTypingField: Equatable, Sendable {
 public enum FeelTypingKeys: Sendable {
     case notAsked, app, iOS, unknown
 
-    /// Whether iOS kept the keys, or nobody could tell who has them.
-    package var mayBeWithIOS: Bool { self == .iOS || self == .unknown }
-
     package init(asking appHasKeys: (() -> Bool?)?) {
         guard let appHasKeys else { self = .notAsked; return }
         self = appHasKeys().map { $0 ? .app : .iOS } ?? .unknown

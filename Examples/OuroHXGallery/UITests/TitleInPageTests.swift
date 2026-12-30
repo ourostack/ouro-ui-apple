@@ -51,6 +51,33 @@ final class TitleInPageTests: XCTestCase {
         XCTAssertFalse(barTitle(app).waitForNonExistence(timeout: 3), "turned on over a scrolled page, no title shows")
     }
 
+    /// A `List` drops the heading's row once it has scrolled away.
+    func testInAListTheBarTakesTheTitleOverAsItScrolls() {
+        let app = launch(["-inList", "1"])
+        expect(barTitle(app), exists: false, "at rest, the bar repeats the page's title")
+        app.swipeUp()
+        app.swipeUp()
+        expect(barTitle(app), exists: true, "scrolled, the bar has no title")
+        backToTheTop(app)
+        expect(barTitle(app), exists: false, "back at the top, the bar repeats the page's title")
+    }
+
+    /// Turned on over a scrolled `List`, the heading's row isn't built, so it says nothing about where it is.
+    func testItTurnsOnOverAListWhoseHeadingWasNeverBuilt() {
+        let app = launch(["-inList", "1"])
+        app.buttons["Title in bar"].tap()
+        expect(barTitle(app), exists: true, "turned off, the bar has no title")
+        app.swipeUp()
+        app.swipeUp()
+        app.buttons["Title in page"].tap()
+        XCTAssertTrue(app.buttons["Title in bar"].waitForExistence(timeout: 10), app.debugDescription)
+        // Long enough for the bar to drop a title it shouldn't.
+        XCTAssertFalse(barTitle(app).waitForNonExistence(timeout: 3), "turned on over a scrolled list, no title shows")
+        backToTheTop(app)
+        expect(barTitle(app), exists: false, "back at the top, the bar repeats the page's title")
+        XCTAssertTrue(heading(app).isHittable, "back at the top, the heading isn't on screen")
+    }
+
     /// A sheet's own header is not the page's title, though the sheet inherits the page's environment.
     func testASheetsHeaderLeavesTheTitleAlone() {
         let app = launch()
@@ -108,7 +135,15 @@ final class TitleInPageTests: XCTestCase {
         return app
     }
 
-    private func heading(_ app: XCUIApplication) -> XCUIElement { app.scrollViews.staticTexts["Recipes"].firstMatch }
+    private func backToTheTop(_ app: XCUIApplication) {
+        for _ in 0..<3 { app.swipeDown(velocity: .fast) }
+    }
+
+    /// The page's own, in its `ScrollView` or its `List`.
+    private func heading(_ app: XCUIApplication) -> XCUIElement {
+        let page = app.launchArguments.contains("-inList") ? app.collectionViews : app.scrollViews
+        return page.staticTexts["Recipes"].firstMatch
+    }
 
     private func barTitle(_ app: XCUIApplication) -> XCUIElement { app.navigationBars.staticTexts["Recipes"].firstMatch }
 

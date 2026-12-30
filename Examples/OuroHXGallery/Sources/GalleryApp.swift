@@ -221,7 +221,7 @@ struct GalleryScreen: View {
             }
             .overlay(alignment: .bottomLeading) { if let clock = GalleryClock.shared { ClockCount(clock: clock) } }
             #if os(macOS)
-            .overlay(alignment: .topLeading) { if FocusReadout.isOn { FocusReadout().frame(width: 1, height: 1) } }
+            .overlay(alignment: .topLeading) { if FocusReadout.isOn { FocusReadout() } }
             #endif
             .ouroToaster()
             .ouroTheme(look.theme)

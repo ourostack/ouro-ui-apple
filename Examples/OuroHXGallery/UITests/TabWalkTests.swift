@@ -48,7 +48,11 @@ final class TabWalkTests: XCTestCase {
 /// The name of what the app says has the keyboard, as VoiceOver hears it. Launch with `-focusReadout 1` (the gallery's
 /// `FocusReadout`, which says why this isn't `hasKeyboardFocus`).
 @MainActor func focusedName(in app: XCUIApplication) -> String {
-    let readout = app.descendants(matching: .any)["gallery.focused"].firstMatch
-    return readout.exists ? readout.value as? String ?? "a readout with no value" : "no readout"
+    // The readout asks the app every 0.05 seconds, so a key just pressed is in it after this.
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.25))
+    let readout = app.staticTexts["gallery.focused"].firstMatch
+    guard readout.exists else { return "no readout" }
+    if let words = readout.value as? String, !words.isEmpty { return words }
+    return readout.label.isEmpty ? "an empty readout: \(readout.debugDescription)" : readout.label
 }
 #endif

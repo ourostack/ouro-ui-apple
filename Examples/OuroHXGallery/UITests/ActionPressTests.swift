@@ -71,9 +71,10 @@ final class ActionPressTests: XCTestCase {
         let (app, button) = try launch()
         defer { app.terminate() }
         // Tab to it: past the gallery's theme and page menus.
-        let focused = app.buttons.matching(NSPredicate(format: "identifier == %@ AND hasKeyboardFocus == 1", "actions.add")).firstMatch
-        for _ in 0..<10 where !focused.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
-        XCTAssertTrue(focused.exists, "ten Tabs never moved keyboard focus to \(button)")
+        let names = [button.label, button.title].filter { !$0.isEmpty }
+        for _ in 0..<10 where !names.contains(focusedName(in: app)) { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
+        let focused = focusedName(in: app)
+        XCTAssertTrue(names.contains(focused), "ten Tabs never moved keyboard focus to \(names); it is on \(focused)")
 
         let bySpace = try call(1, in: app) { app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: []) }
         XCTAssertEqual(bySpace.call, Self.call, "Space made the same call as every other press")
@@ -85,7 +86,7 @@ final class ActionPressTests: XCTestCase {
     /// The gallery on its Actions page, and the page's button.
     private func launch() throws -> (XCUIApplication, XCUIElement) {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "actions", "-scheme", "light"]
+        app.launchArguments = ["-theme", "pearl", "-page", "actions", "-scheme", "light", "-focusReadout", "1"]
         app.launch()
         let button = app.buttons["actions.add"]
         guard button.waitForExistence(timeout: 30) else { throw Failure(description: "the Actions page never showed its button") }

@@ -199,12 +199,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Guidepup, and VoiceOver set up for it
+      - name: Guidepup
         working-directory: scripts/voiceover-pass
+        run: npm ci
+      # macOS at times refuses this setup, and VoiceOver then never starts (ourostack/ouro-ui#7594).
+      - id: setup
+        name: VoiceOver set up for Guidepup
+        continue-on-error: true
+        working-directory: scripts/voiceover-pass
+        run: npx --no-install guidepup setup --ci
+      # A permission prompt can outlive the setup that opened it and fail the next one too, so it is closed first.
+      # Pinned to a commit of ourostack/ouro-ui#7719, because the script wasn't on ouro-ui's main yet.
+      - name: The setup failed; ouro-ui's clean-up for it
+        if: steps.setup.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with: { repository: ourostack/ouro-ui, ref: 1d08382ce76cdb6c62502831ad234fe2bee6318d, path: ouro-ui, sparse-checkout: scripts/sr-permission-prompts.mjs, sparse-checkout-cone-mode: false, persist-credentials: false }
+      - name: Print macOS's permission records and close a prompt left open
+        if: steps.setup.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 10
         run: |
-          npm ci
-          npx --no-install guidepup setup --ci
-          npx --no-install guidepup install
+          echo "::warning title=VoiceOver setup failed::macOS refused the first setup; closing any permission prompt it left and setting up once more (#853)."
+          node ouro-ui/scripts/sr-permission-prompts.mjs
+      - id: again
+        name: VoiceOver set up once more
+        if: steps.setup.outcome == 'failure'
+        working-directory: scripts/voiceover-pass
+        run: npx --no-install guidepup setup --ci
+      - name: Both setups failed; print macOS's permission records
+        if: always() && steps.again.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node ouro-ui/scripts/sr-permission-prompts.mjs --report
+      - name: Guidepup's own files
+        working-directory: scripts/voiceover-pass
+        run: npx --no-install guidepup install
       - name: VoiceOver reads every page
         run: |
           set -eu

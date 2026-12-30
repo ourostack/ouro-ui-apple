@@ -56,6 +56,26 @@ import Testing
         #expect(FeelLayers.titles(page + sheet + end) == ["Kitchen", "Drop"])
     }
 
+    @Test func whatIsStillLoadingIsOpenAndThePageIsTheFirstLayer() {
+        let loading = """
+              Other, 0x10800f, {{0.0, 0.0}, {402.0, 874.0}}
+                ActivityIndicator, 0x108010, {{191.0, 600.0}, {20.0, 20.0}}, label: 'In progress'
+
+        """
+        #expect(FeelLayers.overPage(page + end) == [])
+        #expect(FeelLayers.overPage(page + loading + end) == [nil])
+        let wordless = """
+             →Application, 0x105001, pid: 7624, label: 'Feel Fixture'
+                Window (Main), 0x108834640, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x108011, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x108012, {{0.0, 0.0}, {402.0, 874.0}}
+                    Alert, 0x108013, {{41.0, 388.0}, {320.0, 126.0}}, label: 'What's new'
+
+        """
+        #expect(FeelLayers.overPage(wordless + end) == ["What's new"])
+        #expect(FeelLayers.overPage("") == nil)
+    }
+
     @Test func anythingElseIsNotAReading() {
         #expect(FeelLayers.titles("") == nil)
         #expect(FeelLayers.titles("Application 'x' is not running") == nil)

@@ -1,12 +1,12 @@
 {
-  "coreTag": "v1.17.27",
+  "coreTag": "v1.18.5",
   "files": {
-    "Sources/OuroHX/Tokens/OuroTokens.swift": "e51803a8813428592a38d63efd89386607d69685696c6a516a7c0a04a238d398",
+    "Sources/OuroHX/Tokens/OuroTokens.swift": "00a1744d362ac890f1bd996fef4f48ad5d01df69c1fdba38ccc8768565a119fe",
     "Sources/OuroAXTesting/Resources/apple.claims.json": "4216bfdce2983fb95a722b208cdb944315e87d5b8b5b7d0056b8edcb2208254d",
-    "Sources/OuroHXTesting/Resources/components.claims.json": "c0311610cbdd369d27743d3bc5452becb1df14af75d91f457e425477fa77b629"
+    "Sources/OuroHXTesting/Resources/components.claims.json": "9f33c5083c367f9a7d9833a2455d3f790787c31f045d9b389c7c75fec5b7aa87"
   },
   "tree": {
-    "coreTag": "v1.17.27",
+    "coreTag": "v1.18.5",
     "files": {
       "Tests/OuroA2UITests/Conformance/cases/action-buttons.json": {
         "from": "standard/hx/a2ui/conformance/cases/action-buttons.json",
@@ -126,11 +126,11 @@
       },
       "Tests/OuroA2UITests/Conformance/catalog.json": {
         "from": "standard/hx/a2ui/catalog.json",
-        "sha256": "3bbf546a5aa661c95b6c47ecf9a5288900c5bbd2d76cac2329e37991c34aaa4f"
+        "sha256": "e5cf72d6a0fb4e751a25caf68bf34e0d795be67be8f730861e4bb40b768324e2"
       },
       "Tests/OuroA2UITests/Conformance/recipe.catalog.json": {
         "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-        "sha256": "3b1bc8261aed579b3feae85180e8b86555666e628a465812efe2390ba046d627"
+        "sha256": "033dec98183ca6ea747c1e33f6bd903d285be087d492bab41d160edf86285c49"
       },
       "Tests/OuroHXTests/Specs/accessible-names.cases.json": {
         "from": "standard/hx/accessible-names.cases.json",
@@ -150,7 +150,7 @@
       },
       "Examples/OuroHXGallery/Sources/Actions/OuroActions.swift": {
         "from": "test/fixtures/actions/generated/OuroActions.swift",
-        "sha256": "30d417dbe8149f77662bcc45cc88e75cbc624a3afa25345c5e8ccf4b20fea575"
+        "sha256": "f424feed7a624fcd06b84d1b761d11c9c30bb3b45ab86298c6c45100d62d5396"
       },
       "Tests/OuroHXTests/Specs/card.spec.json": {
         "from": "standard/hx/components/card.spec.json",
@@ -206,11 +206,11 @@
       },
       "Sources/OuroHXTesting/Resources/Journeys/list.journey.json": {
         "from": "standard/hx/journeys/list.journey.json",
-        "sha256": "0e11813e0f84c836ac5d22b76143e11f1186d2bb9db84a9150f27a3c5b2f23d6"
+        "sha256": "07cbd16b2b1575f33d82e5dfbd212f26ddd810b2bbd3bdae9ad0e34ce09d568e"
       },
       "Sources/OuroHXTesting/Resources/Journeys/list.web.json": {
         "from": "standard/hx/journeys/list.web.json",
-        "sha256": "f989379e901a6cc2431373d41b52e0ab920010806a55e22df243a40ca08bf764"
+        "sha256": "632bf0d9bfe6863029913b8030996c78ba7d710fdafa91d5fe63143ce517642a"
       },
       "Tests/OuroHXTests/Specs/same-screen.cases.json": {
         "from": "standard/hx/same-screen.cases.json",
@@ -238,7 +238,7 @@
       },
       "Tests/OuroA2UITests/Fluid/recipe.catalog.json": {
         "from": "standard/hx/a2ui/conformance/recipe.catalog.json",
-        "sha256": "3b1bc8261aed579b3feae85180e8b86555666e628a465812efe2390ba046d627"
+        "sha256": "033dec98183ca6ea747c1e33f6bd903d285be087d492bab41d160edf86285c49"
       },
       "Tests/OuroHXTests/Specs/dialog.spec.json": {
         "from": "standard/hx/components/dialog.spec.json",
@@ -254,15 +254,20 @@
       },
       "Tests/OuroHXTests/Specs/replay.cases.json": {
         "from": "standard/hx/replay.cases.json",
-        "sha256": "3d898fc557b7178bd7d366f05b88142156577e39461ad86f6492c1e36efd62f8"
+        "sha256": "f7ab4dac1f231e3221e3edcdbea7bcb022767f29842e05376df04eb2e15979b7"
       }
     }
   },
   "assets": {
+    "Tests/OuroAppTests/Resources/app-host.cases.json": {
+      "coreTag": "v1.18.5",
+      "asset": "app-host.cases.json",
+      "sha256": "0ddaed334f68d0442697d6c7481790350072701f6e4beaec8c83266622089385"
+    },
     "Sources/OuroA2UI/Resources/ouro-fluid.js": {
-      "coreTag": "v1.17.27",
+      "coreTag": "v1.18.5",
       "asset": "ouro-fluid.js",
-      "sha256": "6b3dca6329946fd7e8948527c1edc0affb521a14966380062435bc35b4d1db31"
+      "sha256": "74b24f033a029b189ac2c8a732ff1ae91958e7e4becec81ce2b1b98cdbd5fc21"
     }
   }
 }

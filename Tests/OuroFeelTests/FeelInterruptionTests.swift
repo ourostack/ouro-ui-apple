@@ -167,6 +167,19 @@ struct FeelInterruptionTests {
         #expect(!long.passed && long.detections.isEmpty, "\(long.text)")
     }
 
+    /// Read off Poopalz on CI: a loo going up on one spring, on a machine that drew late, then on time, in turn. What a late
+    /// frame drew was some time old, so the movement seemed to slow down, and the next frame seemed too far.
+    @Test func catchingUpAfterALateFrameIsNotAJump() {
+        let places = [1694, 1662.9, 1482.2, 1196.3, 891.2, 861.8, 796.6, 782.8, 754.1, 742.5, 735.8, 727.8, 724.6, 723.3, 720.5, 719.8, 719]
+        let times = [1.867, 1.915, 1.982, 2.100, 2.117, 2.183, 2.200, 2.260, 2.300, 2.336, 2.400, 2.442, 2.467, 2.572, 2.633, 2.650, 2.833]
+        let late = film(places, interruptedAt: 2, times: times).keepsMoving("card")
+        #expect(!late.passed && late.detections.isEmpty, "\(late.text)")
+        // Further than even its speed before the late frame explains is a jump.
+        var jumped = places
+        jumped[6] = 200
+        #expect(!film(jumped, interruptedAt: 2, times: times).keepsMoving("card").detections.isEmpty)
+    }
+
     @Test func whatWasNotSeenNeverPasses() {
         let rested = going + Array(repeating: 83, count: 20)
         for unseen in [film(rested + ease(from: 83, to: 20, frames: 20), interruptedAt: rested.count - 1), film(going, interruptedAt: nil), film([], interruptedAt: nil), film(Array(repeating: 20, count: 20)), film(going)] {

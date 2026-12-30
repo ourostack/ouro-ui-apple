@@ -198,7 +198,7 @@ jobs:
           path: .build
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24 # On 22, Guidepup's setup crashes before it prints why macOS refused it.
       - name: Guidepup
         working-directory: scripts/voiceover-pass
         run: npm ci
@@ -208,7 +208,7 @@ jobs:
         continue-on-error: true
         working-directory: scripts/voiceover-pass
         run: npx --no-install guidepup setup --ci
-      # A permission prompt can outlive the setup that opened it and fail the next one too, so it is closed first.
+      # A permission prompt can outlive the setup that opened it and fail the next one too, so the script tries to close it first.
       # Pinned to a commit of ourostack/ouro-ui#7719, because the script wasn't on ouro-ui's main yet.
       - name: The setup failed; ouro-ui's clean-up for it
         if: steps.setup.outcome == 'failure'
@@ -220,7 +220,11 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: |
-          echo "::warning title=VoiceOver setup failed::macOS refused the first setup; closing any permission prompt it left and setting up once more (#853)."
+          if [ ! -f ouro-ui/scripts/sr-permission-prompts.mjs ]; then
+            echo "::warning title=VoiceOver setup failed::The first setup failed and ouro-ui's clean-up could not be fetched, so it is tried once more without it (#853)."
+            exit 0
+          fi
+          echo "::warning title=VoiceOver setup failed::The first setup failed; trying to close any permission prompt it left, then setting up once more (#853)."
           node ouro-ui/scripts/sr-permission-prompts.mjs
       - id: again
         name: VoiceOver set up once more

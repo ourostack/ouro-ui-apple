@@ -80,11 +80,6 @@ extension OuroFeel {
     public func savePage(_ name: String) -> FeelResult {
         defer { follow(name) }
         let window = app.windows.firstMatch
-        // Along the side, where a drag scrolls the page and lands on nothing it could turn or slide.
-        func drag(from: CGFloat, to: CGFloat) {
-            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
-            start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
-        }
         func tabs() -> Int { app.tabBars.firstMatch.buttons.count }
         let top = whereItSettles(), topTabs = tabs()
         var place = top, looks = 0, atEnd = false, room = true
@@ -92,16 +87,22 @@ extension OuroFeel {
             attach(name, looks)
             looks += 1
             guard let start = lowest(in: window) else { room = false; break }
-            drag(from: start, to: 0.3)
+            dragAlongTheSide(from: start, to: 0.3)
             let now = whereItSettles()
             atEnd = FeelPageScroll.isSame(now, place)
             place = now
         }
         // No further than the top: one more drag down closes a sheet. Tabs that shrank are brought back even when the page
         // never moved, or savePages() would take the ones left for all of them.
-        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) || tabs() < topTabs { drag(from: 0.3, to: 0.85); place = whereItSettles() }
+        for _ in 0..<looks where !FeelPageScroll.isSame(place, top) || tabs() < topTabs { dragAlongTheSide(from: 0.3, to: 0.85); place = whereItSettles() }
         guard room else { return saved(1, [.couldNotCheck("the keyboard leaves too little of \(name) to scroll it, so its end was not read")]) }
         return saved(1, atEnd ? [] : [.couldNotCheck("\(name) was still moving after \(looks) screenfuls, so its end was not read")])
+    }
+
+    /// Along the side, a drag scrolls the page and lands on nothing it could turn or slide.
+    func dragAlongTheSide(from: CGFloat, to: CGFloat) {
+        let window = app.windows.firstMatch, start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
+        start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
     /// How far down `window` a drag up can start: above the keyboard and a search field standing on it, neither of which
@@ -120,7 +121,7 @@ extension OuroFeel {
     }
 
     /// Where the page is once a drag is over, leaving out what goes on moving by itself.
-    private func whereItSettles() -> String {
+    func whereItSettles() -> String {
         var reads = [settled(whereThingsAre)]
         for _ in 0..<3 { pause(0.3); reads.append(whereThingsAre()) }
         return FeelPageScroll.place(reads)

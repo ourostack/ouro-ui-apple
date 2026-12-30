@@ -1565,8 +1565,12 @@ final class FeelCatchesTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["job.after"].isHittable, "it went back to the main screen")
             XCTAssertFalse(app.staticTexts["job.sent"].exists, "what covered it is gone")
             XCTAssertEqual(OuroFeel.lastPageSaved, "After the main job")
+            XCTAssertTrue(app.staticTexts["job.top"].isHittable, "it was saved from its top, though the job left it scrolled")
         }
         feel.expect(feel.savePage("Main job 1: The start"))
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.6))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -170)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertFalse(app.staticTexts["job.top"].isHittable, "the page is scrolled")
         app.buttons["job.send"].tap()
         XCTAssertTrue(app.staticTexts["job.sent"].waitForExistence(timeout: 5))
         feel.expect(feel.savePage("Main job 2: Sent"))

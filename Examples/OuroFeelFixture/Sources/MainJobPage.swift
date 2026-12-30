@@ -8,10 +8,13 @@ struct MainJobPage: View {
 
     var body: some View {
         ZStack {
-            VStack(spacing: 24) {
+            ScrollView {
+                Text("The start").accessibilityIdentifier("job.top")
+                Color.clear.frame(height: 200)
                 Button("Send") { (sent, covered) = (true, true) }.accessibilityIdentifier("job.send")
                 Button("Choose who") {}.accessibilityIdentifier("job.who")
                 if sent { Text("How was it?").accessibilityIdentifier("job.after") }
+                Color.clear.frame(height: 900)
             }
             if covered {
                 VStack(spacing: 24) {

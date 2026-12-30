@@ -49,20 +49,27 @@ extension OuroFeel {
     }
 
     /// What an element is set to, as a person would say it. Whether it is picked is ``picked(_:_:selected:)``.
-    private static func value(_ type: XCUIElement.ElementType, _ raw: Any?) -> String? {
+    private static func value(_ type: XCUIElement.ElementType, _ raw: Any?, words: String, selected: Bool) -> String? {
         let said = raw as? String ?? (raw as? NSNumber)?.stringValue ?? ""
         switch type {
         case .switch, .toggle, .checkBox: return ["1": "on", "0": "off", "2": "mixed"][said] ?? (said.isEmpty ? nil : said)
-        // AppKit's say 0 and 1 for whether they are picked.
-        case .button, .tab, .radioButton: return ["", "0", "1"].contains(said) ? nil : said
-        case .staticText: return nil
+        // 0 and 1 say whether AppKit's are picked, and so do UIKit's segments and tabs. A badge of 1 isn't selected.
+        case .button, .tab, .radioButton: return said.isEmpty || said == "0" || said == "1" && (Self.picksByValue || selected) ? nil : said
+        // On the Mac, a text's value can be its own words.
+        case .staticText: return said.isEmpty || FeelKnown.plain(said) == FeelKnown.plain(words) ? nil : said
         default: return said.isEmpty ? nil : said
         }
     }
 
+    #if os(macOS)
+    private static let picksByValue = true
+    #else
+    private static let picksByValue = false
+    #endif
+
     private static func picked(_ type: XCUIElement.ElementType, _ raw: Any?, selected: Bool) -> Bool? {
         guard [.button, .tab, .radioButton].contains(type) else { return nil }
-        return selected || (raw as? String ?? (raw as? NSNumber)?.stringValue) == "1"
+        return selected || picksByValue && (raw as? String ?? (raw as? NSNumber)?.stringValue) == "1"
     }
 
     private func lines() -> [FeelKnown.Line]? {
@@ -85,7 +92,7 @@ extension OuroFeel {
             // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
             if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
                 if !words.isEmpty {
-                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled))
+                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled))
                 }
                 return
             }

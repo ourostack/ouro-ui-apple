@@ -1063,7 +1063,8 @@ It reads the words and controls on screen, lets the answers in, touches nothing 
 - each switch, slider, picked segment or other control whose value changed, with both values: `"Notifications" said off
   before any answer came, and on after`;
 - each control that was dimmed and works now, unless something on screen said the app was still finding out: a loading line
-  or a spinner.
+  or a spinner;
+- each button that worked before the answers and is dimmed after them, or has only its name left.
 
 Do it on a first launch and on one with what the last launch remembered, for every screen that shows something from outside.
 
@@ -1084,11 +1085,14 @@ held back.
 A control is judged by more than its name: what it is set to, whether it is the one picked, and whether it is dimmed. A pick that
 moves is said once, and a dimmed button that works after the answers passes only when something on screen said the app was still
 finding out and has gone since. These pass: a badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 of 3").
-When the answers change how many controls share a name and the check can't tell which is which, it says it could not check.
+A button that could be used and that the answers dim or take away is reported. When the answers sort rows, controls with one name are
+matched by the row above them. When the answers change how many controls share a name and the check can't tell which is which, it says it could not check.
 
 A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
 
-It can't see what a picture shows, what a text field holds, how far a progress bar has got, or a control with no name.
+It can't see what a picture shows, what a text field holds, how far a progress bar has got, which row of a list is picked, a
+button's badge of 0, or a control with no name. A spinner has no name either: one that goes as another comes looks like one that
+stayed, so a button it explained is reported.
 Look for those in the two pictures.
 
 To fix a finding, treat "not known yet" as its own state. Say what was last

@@ -397,7 +397,10 @@ extension View {
     /// value the view has read from it changes, so a sheet's first opening got the colour scheme, text size and theme
     /// from before.
     func ouroKeepsSurroundings(for item: OuroBookSheetItem) -> some View {
-        transformEnvironment(\.self) { now in
+        #if os(iOS)
+        _ = OuroKeyboardWatch.shared
+        #endif
+        return transformEnvironment(\.self) { now in
             let now = now
             item.around.withLockUnchecked { $0 = now }
             Task { @MainActor in if item.onPage { item.tick &+= 1 } }

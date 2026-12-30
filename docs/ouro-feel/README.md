@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.26.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.27.0")
 ```
 
 ```swift
@@ -98,8 +98,23 @@ jobs:
       only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
       prepare: xcodegen generate
       phones: '["iPhone 17"]'
+      purpose: an app that sends a small poop picture to your friends   # what the reader of its words is told, and all of it
+      reader: somebody with this app on their iPhone, and two friends who have it too
+    secrets:
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
     permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
+
+A fresh reader then reads the words: a model that has never seen the app gets every saved page in order, `purpose` and `reader`,
+and nothing about what to look for. The first time it answers for every page, and after that for the ones whose words no reader
+has read, with every page in front of it (or fewer, down to one, when it can't answer for all at once), so a build nobody could read
+is read with the next one. A change of a time, a date or a number isn't new words, and nothing sees a change in words that are
+only in the picture, with no label. The lines it couldn't make sense of go on the same issue, each with its page, and once (now and then twice, when it first quoted only a word or two that several lines share, or copied a line wrongly); the
+run's summary holds the rest of what it said. It blocks nothing, and when no reader could run, the summary says nobody read the
+words. So save the pages people see before an answer comes and when none does, wherever the app has them: loading, slow,
+offline, empty and not allowed. Those are the ones nobody opens by hand. `COPILOT_GITHUB_TOKEN` is a token whose only permission
+is "Copilot Requests". The pictures go to that model, so the pages hold made-up people and words only, and so do `purpose` and
+`reader`.
 
 The workflow that sends the build starts it once the build is out, in a job with `actions: write`:
 

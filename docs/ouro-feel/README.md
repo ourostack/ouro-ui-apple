@@ -98,8 +98,23 @@ jobs:
       only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
       prepare: xcodegen generate
       phones: '["iPhone 17"]'
+      purpose: an app that sends a small poop picture to your friends   # what the reader of its words is told, and all of it
+      reader: somebody with this app on their iPhone, and two friends who have it too
+    secrets:
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
     permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
+
+A fresh reader then reads the words: a model that has never seen the app gets every saved page in order, `purpose` and `reader`,
+and nothing about what to look for. The first time it answers for every page, and after that for the ones whose words no reader
+has read, with every page in front of it (or fewer, down to one, when it can't answer for all at once), so a build nobody could read
+is read with the next one. A change of a time, a date or a number isn't new words, and nothing sees a change in words that are
+only in the picture, with no label. The lines it couldn't make sense of go on the same issue, each with its page, and once (now and then twice, when it first quoted only a word or two that several lines share, or copied a line wrongly); the
+run's summary holds the rest of what it said. It blocks nothing, and when no reader could run, the summary says nobody read the
+words. So save the pages people see before an answer comes and when none does, wherever the app has them: loading, slow,
+offline, empty and not allowed. Those are the ones nobody opens by hand. `COPILOT_GITHUB_TOKEN` is a token whose only permission
+is "Copilot Requests". The pictures go to that model, so the pages hold made-up people and words only, and so do `purpose` and
+`reader`.
 
 The workflow that sends the build starts it once the build is out, in a job with `actions: write`:
 
@@ -1215,6 +1230,7 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
 | nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:tabs:)` |
+| one picture moves on to the next | Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next. | `feel.picturesMoveOn(for:takes:during:)`, `feel.picturesMoveOn()` |
 
 ### The clock stays readable
 
@@ -1257,6 +1273,50 @@ before the tap: the check can take it for something you can see.
 
 From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
 ([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).
+
+### One picture moves on to the next
+
+Proves: when a picture on the screen becomes another one, something is drawn between the two. The poo in the middle of
+Poopalz's wheel was another one from one frame to the next in build 76 (2026-12-29), and every check here passed it: no element moved.
+
+```swift
+if let recorder = OuroFeel.injectedRecorderEnvironment { app.launchEnvironment.merge(recorder) { $1 } }
+app.launch()
+feel.expect(feel.picturesMoveOn())                                   // on every main screen: turns what can be turned
+feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() })   // for a tap or a swipe that changes a picture
+```
+
+The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
+VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction` and an
+`accessibilityValue`, which VoiceOver needs too: one already at its end is turned back and on again, but with no value nobody can tell, and it is left a step back. The system's slider is left out, since
+what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
+
+Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
+that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:
+
+- words, which cover little of the room they take;
+- nearly one even colour before or after: a photo arriving where a blank was, a swatch, a page that empties;
+- another tab, another page (fewer than half of the places on it still hold something), and most of the screen at once, such as dark mode;
+- a thing you pick or unpick, by its Selected trait: a custom card that lights up needs `.isSelected`, which VoiceOver needs too;
+- what goes back to how it was within 0.6 s: a press, or a flicker, which has its own check;
+- what goes on changing: a picture you press dims at once, then fades into the next;
+- the edge of something on its way across, since the frames close by uncover what touches it.
+
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. It turns things again, three times in all, or
+repeats your step as often as `takes` says (once, unless you know it can be done over). Then it notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
+Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
+
+It misses a picture smaller than that, one that moves or shimmers all over as it cuts (a slow zoom, falling snow), one that bounces in after the cut,
+one replaced by a picture nearly like it,
+and two cuts within 0.6 s, as when a finger spins a wheel past several kinds. A picture that changes by itself, such as an animated GIF whose frames each last, counts as a cut: film a step that doesn't include it.
+
+Usual causes: a drawing in a `Canvas` that switches on a state, `.id(…)` or a `switch` with no `.transition`, a change made outside `withAnimation`,
+and `imageView.image = …` outside `UIView.transition`.
+
+Prior art: Ouro UI for the web asks a model that reads recordings the same question (`missing-motion` in
+[`classes.json`](https://github.com/ourostack/ouro-ui/blob/main/feel/critic/classes.json)); video editors find cuts by how much two frames differ
+([PySceneDetect](https://www.scenedetect.com/docs/latest/api/detectors.html), borrowed: comparing neighbours; no code). Both look at whole pictures, where here
+only a part of one changes.
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 

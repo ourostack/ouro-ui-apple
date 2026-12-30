@@ -9,8 +9,9 @@ import os
 import re
 import sys
 
-# Only this step compiles the gallery and Ouro Feel for Release, and what it builds is not a measurement (#270).
-GATES = {"Build the gallery for Release"}
+# Only the first compiles the gallery and Ouro Feel for Release, and what it builds is not a measurement (#270). The second fails
+# for the two motion tests that are timed from the touch and passed in six hosted runs in a row (#25).
+GATES = {"Build the gallery for Release", "The press and the swipe are smooth"}
 
 here = os.path.dirname(os.path.abspath(__file__))
 text = open(os.path.join(here, "..", ".github", "workflows", "ci.yml")).read()

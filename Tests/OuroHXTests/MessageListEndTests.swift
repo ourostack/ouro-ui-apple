@@ -321,8 +321,10 @@ import Testing
     }
 
     struct Row: Identifiable {
-        var id: Int, card: CGFloat?
-        init(_ id: Int, card: CGFloat? = nil) { (self.id, self.card) = (id, card) }
+        static let note = 3000
+        /// A card's height, and whether it is in a message.
+        var id: Int, card: CGFloat?, said: Bool
+        init(_ id: Int, card: CGFloat? = nil, said: Bool = false) { (self.id, self.card, self.said) = (id, card, said) }
     }
 
     /// Says where its row is drawn.
@@ -334,6 +336,7 @@ import Testing
 
     struct Reading: View {
         let history: History, bar: CGFloat
+        var composer: CGFloat = 0
         var body: some View {
             ScrollViewReader { page in
                 OuroMessageList("Chat") {
@@ -351,11 +354,14 @@ import Testing
                 .onChange(of: history.hit) { if let hit = history.hit { page.scrollTo(hit, anchor: .top) } }
             }
             .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: bar) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.gray.frame(height: composer) }
         }
 
         private func drawn(_ row: Row) -> some View {
             Group {
-                if let card = row.card { Color.blue.frame(height: card) } else {
+                if let card = row.card {
+                    if row.said { OuroMessage { Color.blue.frame(height: card) } } else { Color.blue.frame(height: card) }
+                } else if row.id == Row.note { OuroMessage(role: .system) { Text("Today") } } else {
                     OuroMessage(role: row.id % 2 == 0 ? .user : .assistant) { Text("\(row.id): " + String(repeating: "a few more words ", count: row.id % 7 * 6 + 1)) }
                 }
             }
@@ -390,9 +396,9 @@ import Testing
         return most
     }
 
-    private func open(_ history: History, bar: CGFloat, up: Int32, rest: Bool = true) async throws -> (NSWindow, NSScrollView) {
+    private func open(_ history: History, bar: CGFloat, composer: CGFloat = 0, up: Int32, rest: Bool = true) async throws -> (NSWindow, NSScrollView) {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
-        window.contentView = NSHostingView(rootView: Reading(history: history, bar: bar).ouroTheme(.pearl))
+        window.contentView = NSHostingView(rootView: Reading(history: history, bar: bar, composer: composer).ouroTheme(.pearl))
         try await settle(window, 0.5)
         let scroll = try #require(scroller(window.contentView!))
         try await scrollUp(scroll, up, in: window)
@@ -476,16 +482,16 @@ import Testing
     }
 
     /// Scrolls until a row is drawn this far down.
-    private func bring(_ id: Int, to place: CGFloat, _ history: History, _ scroll: NSScrollView, _ window: NSWindow) async throws {
+    private func bring(_ id: Int, to place: CGFloat, _ history: History, bar: CGFloat = 0, _ scroll: NSScrollView, _ window: NSWindow) async throws {
         for _ in 0..<200 {
-            let off = place - (try #require(drawn(id, history, 0, window)))
+            let off = place - (try #require(drawn(id, history, bar, window)))
             guard abs(off) > 2 else { break }
             let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(min(max(off, -75), 75)), wheel2: 0, wheel3: 0))
             scroll.scrollWheel(with: try #require(NSEvent(cgEvent: turn)))
             try await settle(window, 0.02)
         }
         try await settle(window, 0.5)
-        #expect(abs(try #require(drawn(id, history, 0, window)) - place) < 10)
+        #expect(abs(try #require(drawn(id, history, bar, window)) - place) < 10)
     }
 
     enum Loader: CaseIterable { case stays, goes, grows }
@@ -503,6 +509,70 @@ import Testing
             if loader == .goes { history.rows.removeFirst() }
         }
         #expect(most < 1, "it was drawn \(most) points away")
+    }
+
+    /// They load under a system note as well, and the message can be low in the view, just over the message box.
+    @Test(arguments: [44, 250] as [CGFloat], [nil, 10_000]) func olderMessagesThatLoadUnderANoteMoveNothing(loader: CGFloat, group: Int?) async throws {
+        let history = History()
+        history.group = group
+        history.rows.insert(contentsOf: [Row(1000, card: loader), Row(Row.note)], at: 0)
+        let (window, scroll) = try await open(history, bar: 50, composer: 130, up: 1500)
+        try await bring(1000, to: -4, history, bar: 50, scroll, window)
+        let low = try #require(drawn(100, history, 50, window))
+        #expect(low < 320, "message 100 is out of view")
+        let most = try await strays(100, history, 50, window) { history.rows.insert(contentsOf: (0..<50).map { Row($0) }, at: 2) }
+        #expect(most < 1, "it was drawn \(most) points away")
+    }
+
+    /// Nothing but a card shows under the row that older messages load under.
+    @Test(arguments: [44, nil] as [CGFloat?]) func aCardStaysAsOlderMessagesLoadAboveIt(loader: CGFloat?) async throws {
+        let history = History()
+        history.rows.insert(contentsOf: [loader.map { Row(1001, card: $0) } ?? Row(Row.note), Row(1000, card: 2000)], at: 0)
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(1000, to: 20, history, scroll, window)
+        let most = try await strays(1000, history, 0, window) { history.rows.insert(contentsOf: (0..<50).map { Row($0) }, at: 1) }
+        #expect(most < 1, "it was drawn \(most) points away")
+    }
+
+    /// The answer being read comes back finished, under a new id and at another height.
+    @Test(arguments: [2040, 2000, 1500] as [CGFloat], [0, 1, 2]) func anAnswerThatIsReplacedStays(height: CGFloat, more: Int) async throws {
+        let history = History()
+        history.rows.append(Row(1000, card: 2000, said: true))
+        if more == 1 { history.rows.append(Row(160)) }
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(1000, to: -100, history, scroll, window)
+        let was = try #require(drawn(1000, history, 0, window))
+        history.rows[60] = Row(1001, card: height, said: true)
+        if more == 2 { history.rows = (0..<100).map { Row($0) } + history.rows + [Row(161)] }
+        try await settle(window, 0.6)
+        let now = try #require(drawn(1001, history, 0, window))
+        #expect(abs(now - was) < 1, "it is \(now - was) points away")
+    }
+
+    /// A message just over the message box is in view too.
+    @Test func aMessageLowInTheViewStaysAsTheTallOneOverItGoes() async throws {
+        let history = History()
+        history.rows.insert(Row(1000, card: 2000, said: true), at: 40)
+        let (window, scroll) = try await open(history, bar: 50, composer: 130, up: 1500)
+        let next = history.rows[41].id
+        try await bring(next, to: 290, history, bar: 50, scroll, window)
+        let most = try await strays(next, history, 50, window) { history.rows.remove(at: 40) }
+        #expect(most < 1, "row \(next) was drawn \(most) points away")
+    }
+
+    /// A tall card in the app's container goes, which the list sees only as a gap that closes.
+    @Test(arguments: [100, 1800] as [CGFloat], [false, true]) func aCardThatGoesFromTheAppsContainerLeavesTheNextInView(into: CGFloat, older: Bool) async throws {
+        let history = History()
+        history.group = 10_000
+        history.rows.insert(Row(1000, card: 2000), at: 30)
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(1000, to: -into, history, scroll, window)
+        let next = history.rows[31].id, was = try #require(drawn(next, history, 0, window))
+        history.rows.remove(at: 30)
+        if older { history.rows = (0..<100).map { Row($0) } + history.rows }
+        try await settle(window, 0.6)
+        let now = try #require(drawn(next, history, 0, window))
+        #expect(abs(now - (into == 100 ? 0 : was)) < 1, "row \(next) went from \(was) to \(now)")
     }
 
     /// A tall row that fills the view goes, and what came after it takes its place.
@@ -578,6 +648,25 @@ import Testing
         #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("n", 600, 700)], 200) == 200)
         #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("sent", 600, 2600), row("n", 2600, 2700)], 200) == 500)
         #expect(move(Array(tall.dropLast()), [row("a", 0, 100)], 200) == -200)
+        // It comes back taller, with a new message; shorter, so that its end shows; and with older messages.
+        #expect(move(Array(tall.dropLast()), [row("a", 0, 100), row("done", 100, 2140), row("new", 2140, 2200)], 200) == 0)
+        #expect(move(tall, [row("a", 0, 100), row("done", 100, 450), row("n", 450, 550)], 1000) == -850)
+        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2640), row("n", 2640, 2740)], 200) == 500)
+        // The first message goes as older ones load.
+        #expect(move([row("load", 0, 40, .other), row("tall", 40, 2040), row("n", 2040, 2140)], [row("load", 0, 40, .other), row("older", 40, 540), row("n", 540, 640), row("o", 640, 1640)], 200) == 340)
+
+        // Older messages load over a card, with no message in view.
+        let card = [row("load", 0, 40, .other), row("card", 40, 2040, .other), row("m", 2040, 2140)]
+        #expect(move(card, [row("load", 0, 40, .other), row("older", 40, 540), row("card", 540, 2540, .other), row("m", 2540, 2640)], 0) == 500)
+        // A note further down is no place for older messages: it stays as one comes in under it.
+        let note = [row("a", 0, 100), row("note", 100, 120, .other), row("b", 120, 220)]
+        #expect(move(note, [row("a", 0, 100), row("note", 100, 120, .other), row("c", 120, 180), row("b", 180, 280)], 110) == 0)
+
+        // A card at 100 to 2100 in a day goes, with the next message in view and without.
+        let long = [row("day", 0, 3000, .group), row("a", 0, 100), row("c", 2100, 3000)]
+        let short = [row("day", 0, 1000, .group), row("a", 0, 100), row("c", 100, 1000)]
+        #expect(move(long, short, 1900) == -2000)
+        #expect(move(long, short, 200) == -100)
     }
 
     /// On a 3x screen heights are thirds of a point, and their sum can come out a hair past the pixel the list rests on.

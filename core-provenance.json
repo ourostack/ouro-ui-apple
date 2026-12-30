@@ -260,9 +260,9 @@
   },
   "assets": {
     "Tests/OuroAppTests/Resources/app-host.cases.json": {
-      "coreTag": "v1.17.27",
+      "coreTag": "v1.18.1",
       "asset": "app-host.cases.json",
-      "sha256": "1a45c93885851daa66038b682254101adcceb904e2a8910b62d82dce4ab21b2c"
+      "sha256": "d135ad4c5885c258e5e8b329ba288871705853821ae88dd3d390fac7b2e3e1d4"
     },
     "Sources/OuroA2UI/Resources/ouro-fluid.js": {
       "coreTag": "v1.18.1",

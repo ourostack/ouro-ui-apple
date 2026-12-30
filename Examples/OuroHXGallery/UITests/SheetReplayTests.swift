@@ -63,12 +63,12 @@ extension ComponentClaimTests {
                 let from = try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: drag.down < 0 ? 0.9 : 0.1))
                 from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: drag.down)), withVelocity: drag.velocity, thenHoldForDuration: drag.hold)
             }
-            let gone = expectation(for: NSPredicate { [self] _, _ in (try? heard(app).gone) == 1 }, evaluatedWith: nil)
-            wait(for: [gone], timeout: 15)
+            let deadline = Date(timeIntervalSinceNow: 15)
+            while Date() < deadline, (try? self.heard(app).gone) != 1 { usleep(200_000) }
             sleep(1)
-            let heard = try heard(app)
-            XCTAssertEqual(heard.fires.map(\.reason), [], "with \(way.name), the app heard a person close the sheet it closed itself")
-            XCTAssertEqual(heard.gone, 1, "with \(way.name)")
+            let told = try self.heard(app)
+            XCTAssertEqual(told.fires.map(\.reason), [], "with \(way.name), the app heard a person close the sheet it closed itself")
+            XCTAssertEqual(told.gone, 1, "with \(way.name)")
             app.terminate()
         }
     }
@@ -107,8 +107,8 @@ extension ComponentClaimTests {
             let closed = sheet.waitForNonExistence(timeout: 3)
             // Long enough for a second close to be heard too.
             sleep(1)
-            let heard = closed ? try heard(app) : Heard()
-            return BehaviourReplay.Observation(state: ["open": .bool(!closed)], fires: heard.fires, focus: nil, announce: heard.announce)
+            let told = closed ? try self.heard(app) : Heard()
+            return BehaviourReplay.Observation(state: ["open": .bool(!closed)], fires: told.fires, focus: nil, announce: told.announce)
         }
     }
 

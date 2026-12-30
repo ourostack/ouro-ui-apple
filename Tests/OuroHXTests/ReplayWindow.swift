@@ -276,7 +276,7 @@ struct ReplayError: Error, CustomStringConvertible {
 }
 
 extension Optional {
-    fileprivate func orThrow(_ words: String) throws -> Wrapped {
+    func orThrow(_ words: String) throws -> Wrapped {
         guard let self else { throw ReplayError(words) }
         return self
     }

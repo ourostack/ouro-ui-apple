@@ -208,10 +208,12 @@
       },
       "Sources/OuroHXTesting/Resources/Journeys/list.journey.json": {
         "from": "standard/hx/journeys/list.journey.json",
+        "coreTag": "v1.18.7",
         "sha256": "b467f599e1c5cb13078b249e45a6332cc6d8a9958aa549f5f955eaddd08e1aac"
       },
       "Sources/OuroHXTesting/Resources/Journeys/list.web.json": {
         "from": "standard/hx/journeys/list.web.json",
+        "coreTag": "v1.18.7",
         "sha256": "632bf0d9bfe6863029913b8030996c78ba7d710fdafa91d5fe63143ce517642a"
       },
       "Tests/OuroHXTests/Specs/same-screen.cases.json": {

@@ -10,6 +10,8 @@ import Testing
 @Suite struct SameTreeTests {
     typealias Node = OuroSameTree.Node
 
+    static let cases = "Tests/OuroHXTests/Specs/same-tree.cases.json"
+    static let tokens = "Sources/OuroHX/Tokens/OuroTokens.swift"
     static let url = Bundle.module.url(forResource: "Specs", withExtension: nil)!.appending(path: "same-tree.cases.json")
 
     static func vector() throws -> OuroSameTree.Cases {
@@ -59,8 +61,12 @@ import Testing
         #expect(vector.cases.contains { ($0.changes ?? [:]).keys.contains { !vector.settings.contains($0) } }, "a case with a setting beyond the list")
     }
 
-    @Test func theSettingsAreEveryThemeInLightAndDarkThenPearlWithIncreasedContrastAndTheThemesAreThisPackages() {
+    @Test(.enabled(if: CoreRelease.same(SameTreeTests.cases, SameTreeTests.tokens), "the same-tree cases wait at another core release than the themes"))
+    func theThemesAreThisPackages() {
         #expect(OuroSameTree.themes == OuroThemeName.allCases.map(\.rawValue))
+    }
+
+    @Test func theSettingsAreEveryThemeInLightAndDarkThenPearlWithIncreasedContrast() {
         #expect(OuroSameTree.settings == OuroSameTree.themes.flatMap { ["\($0)-light", "\($0)-dark"] } + ["pearl-light-contrast", "pearl-dark-contrast"])
         #expect(OuroSameTree.base == OuroSameTree.settings[0])
     }

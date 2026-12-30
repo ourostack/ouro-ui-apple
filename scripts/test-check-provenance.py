@@ -104,4 +104,28 @@ for lasting in ("/// before core v1.9.0 added `controlRadius`", "since\n/// core
                 "Meets the ouro-ui-core release that [core-provenance.json](core-provenance.json) names as `coreTag`"):
     check(f"a sentence that stays true after a bump passes: {lasting!r}", cp.typed_core_versions(lasting) == [])
 
+CASES, OTHER = "Tests/OuroHXTests/Specs/turn.cases.json", "Tests/OuroHXTests/Specs/button.spec.json"
+
+
+def record(**turn):
+    pins = {OTHER: {"from": "standard/hx/components/button.spec.json", "sha256": "b"},
+            CASES: {"from": "standard/hx/turn.cases.json", "coreTag": "v1.0.0", "sha256": "a", **turn}}
+    return {"coreTag": "v2.0.0", "files": {}, "tree": {"coreTag": "v2.0.0", "files": pins},
+            "assets": {"Tests/OuroAppTests/Resources/app-host.cases.json": {"coreTag": "v2.0.0", "asset": "app-host.cases.json", "sha256": "c"}}}
+
+
+package = [CASES, OTHER, "Tests/OuroAppTests/Resources/app-host.cases.json", "Tests/OuroHXTests/TurnTests.swift"]
+check("a case file at an older release is a sound record, and is named as behind",
+      cp.record_findings(record(), package) == [] and cp.behind(record()) == [(CASES, "v1.0.0")])
+check("a case file at the package's own release isn't behind", cp.behind(record(coreTag="v2.0.0")) == [])
+for tag in ("main", "v1.0", "", None, "a" * 40):
+    check(f"a case file can't be pinned at {tag!r}", len(cp.record_findings(record(coreTag=tag), package)) == 1)
+spec_pin = record()
+spec_pin["tree"]["files"][OTHER]["coreTag"] = "a" * 40
+check("a file that isn't a case file can be pinned at the commit that merged it", cp.record_findings(spec_pin, package) == [])
+missing = record()
+del missing["tree"]["files"][CASES]
+check("a vendored file the record leaves out is found", len(cp.record_findings(missing, package)) == 1)
+check("a file recorded from another of core's files is found", len(cp.record_findings(record(**{"from": "standard/hx/replay.cases.json"}), package)) == 1)
+
 sys.exit(1 if failures else 0)

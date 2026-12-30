@@ -119,6 +119,65 @@ def tree_tag(pin: dict, section_tag: str) -> str:
     return pin.get("coreTag", section_tag)
 
 
+RELEASE = re.compile(r"v\d+\.\d+\.\d+")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+# Folders here that hold only core's files, and the folders in core each one copies.
+VENDORED = {
+    "Sources/OuroHXTesting/Resources/Journeys": ("standard/hx/journeys",),
+    "Tests/OuroA2UITests/Conformance": ("standard/hx/a2ui", "standard/hx/a2ui/conformance",),
+    "Tests/OuroA2UITests/Conformance/cases": ("standard/hx/a2ui/conformance/cases",),
+    "Tests/OuroA2UITests/Conformance/updates": ("standard/hx/composed/updates",),
+    "Tests/OuroA2UITests/Fluid": ("standard/hx/a2ui/conformance",),
+    "Tests/OuroA2UITests/Fluid/cases": ("standard/hx/fluid/cases",),
+    "Tests/OuroHXTests/Specs": ("standard/hx", "standard/hx/components",),
+}
+
+
+def can_wait(path: str) -> bool:
+    """Whether hand-written Swift must pass this file, so it can stay at the core release the Swift passes."""
+    return path.endswith((".cases.json", ".journey.json", ".web.json"))
+
+
+def record_findings(provenance: dict, here: list[str]) -> list[str]:
+    """What is wrong with the record itself: a vendored file it leaves out, one it says comes from somewhere else in
+    core, and a coreTag that could move. `here` is every file in the package, as paths from its root."""
+    tree, assets = provenance.get("tree", {"coreTag": provenance["coreTag"], "files": {}}), provenance.get("assets", {})
+    recorded = {**provenance["files"], **tree["files"], **assets}
+    found = [f"{path}: not recorded in core-provenance.json. Fix: record where in ouro-ui-core it comes from, or move it out of core's files."
+             for path in here if path not in recorded
+             and (path.endswith(".cases.json") or any(path.startswith(folder + "/") for folder in VENDORED))]
+    for path, pin in tree["files"].items():
+        folder = max((f for f in VENDORED if path.startswith(f + "/")), key=len, default=None)
+        name = path[len(folder) + 1:] if folder else os.path.basename(path)
+        want = [f"{source}/{name}" for source in VENDORED[folder]] if folder else []
+        if pin["from"] not in want if want else os.path.basename(pin["from"]) != name:
+            found.append(f"{path}: recorded from {pin['from']}, and comes from {' or '.join(want) or 'a file named ' + name}. Fix: vendor that file.")
+    tags = [("core-provenance.json", provenance["coreTag"], False), ("core-provenance.json's tree", tree["coreTag"], True)]
+    tags += [(path, pin["coreTag"], not can_wait(path)) for path, pin in tree["files"].items() if "coreTag" in pin]
+    tags += [(path, pin["coreTag"], False) for path, pin in assets.items()]
+    for path, tag, commit in tags:
+        if not (isinstance(tag, str) and (RELEASE.fullmatch(tag) or commit and COMMIT.fullmatch(tag))):
+            found.append(f"{path}: its coreTag is {json.dumps(tag)}. Fix: name a core release such as v1.2.3{', or the whole commit that merged the file' if commit else ''}.")
+    return found
+
+
+def behind(provenance: dict) -> list[tuple[str, str]]:
+    """Each recorded file at another core release than the package's, with that release."""
+    tree = provenance.get("tree", {"files": {}})
+    tags = {path: tree_tag(pin, tree["coreTag"]) for path, pin in tree["files"].items()}
+    tags |= {path: pin["coreTag"] for path, pin in provenance.get("assets", {}).items()}
+    return sorted((path, tag) for path, tag in tags.items() if tag != provenance["coreTag"])
+
+
+def package_files(root: str) -> list[str]:
+    found = []
+    for top in ("Sources", "Tests", "Examples"):
+        for folder, folders, names in os.walk(os.path.join(root, top)):
+            folders[:] = [f for f in folders if not f.startswith(".") and f != "build"]
+            found += [os.path.relpath(os.path.join(folder, n), root).replace(os.sep, "/") for n in names if not n.startswith(".")]
+    return sorted(found)
+
+
 def unreachable(error: Exception) -> bool:
     """Whether a download failed on GitHub's side rather than on a missing file: a 5xx or no answer at all."""
     if isinstance(error, urllib.error.HTTPError):
@@ -168,6 +227,9 @@ def main(argv: list[str]) -> int:
         return 1
 
     findings = 0
+    for problem in record_findings(provenance, package_files(root)):
+        print(f"{TOOL}: {problem}")
+        findings += 1
     for path in reader_files(root):
         with open(os.path.join(root, path), encoding="utf-8") as f:
             for line, words in typed_core_versions(f.read()):
@@ -290,7 +352,10 @@ def main(argv: list[str]) -> int:
     if findings:
         print(f"{findings} provenance finding(s).")
         return 3
-    print(f"core-provenance.json: every vendored file is ouro-ui-core {tag}, byte for byte.")
+    held, against = behind(provenance), "its pin (offline: no release was read)" if offline else f"ouro-ui-core {tag}"
+    print(f"core-provenance.json: every {'other ' if held else ''}vendored file matches {against}, byte for byte.")
+    for path, own in held:
+        print(f"core-provenance.json: {path} {'is pinned at' if offline else 'matches'} {own}, not {tag}.")
     return 0
 
 

@@ -187,6 +187,8 @@ import Testing
         try await settle(window, 0.1)
         _ = usleep(600_000)
         try await scrollUp(scroll, 750, in: window)
+        // "Jump to latest" takes its room first. A list that went back to the end by then has less than 400 points to go.
+        try await settle(window, 0.4)
         let there = scroll.contentView.bounds.minY
         #expect(left(scroll) > 400, "scrolled up, \(left(scroll)) to go")
         try await settle(window, 1.5)

@@ -11,10 +11,11 @@ struct PicturePage: View {
     @State private var kind = 0
     @State private var last = 0
     @State private var since = Date.distantPast
+    @State private var words = ""
 
     var body: some View {
         VStack(spacing: 24) {
-            Text("Pick a kind").font(.title)
+            TextField("Words", text: $words).textFieldStyle(.roundedBorder)
             Group {
                 if isDrawn {
                     TimelineView(.animation) { time in

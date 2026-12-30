@@ -251,6 +251,12 @@ import Testing
     @Test func whatCannotBeJudgedSaysSo() {
         let still = film { $0.show(Self.green, at: 0 * $1) }.picturesMoveOn()
         #expect(!still.passed && still.detections.isEmpty && still.text.contains("nothing as big as a picture changed"), "\(still.text)")
+        // As Spoonjoy's search came out, once the keyboard had been up: a black window lay over the app.
+        var black = film { page, _ in page.fill(0..<100, 0..<200, (0, 0, 0)) }
+        for turned in [[], ["wheel"]] {
+            black.turned = turned
+            #expect(!black.picturesMoveOn().passed && black.picturesMoveOn().text.contains("in one colour"), "\(black.picturesMoveOn().text)")
+        }
         let empty = FeelPictures(width: 100, height: 200, screen: .zero).picturesMoveOn()
         #expect(!empty.passed && empty.text.contains("recorded no pictures"))
         var cut = film { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }

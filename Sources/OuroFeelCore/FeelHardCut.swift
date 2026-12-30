@@ -129,6 +129,10 @@ extension FeelPictures {
         }
         let turnedAll = notTurned > 0 ? [FeelFinding.note("\(notTurned) more could be turned than there was time for")] : []
         guard changes() else {
+            let first = pictures[0].pixels
+            if first.elementsEqual(Data(repeatElement(first.prefix(3), count: width * height).joined())) {
+                return judged([.couldNotCheck("every picture of the app came out in one colour, so nothing on it was seen")], "")
+            }
             // A slider's knob is less than that, and it isn't a picture either.
             return turned.isEmpty ? judged([.couldNotCheck("nothing as big as a picture changed on screen")], "")
                 : judged(turnedAll, "nothing as big as a picture changed when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned")

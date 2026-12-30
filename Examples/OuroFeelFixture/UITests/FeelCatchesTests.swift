@@ -1464,6 +1464,9 @@ final class FeelCatchesTests: XCTestCase {
                 if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("picture") && $0.what.contains("hard cut") }, turned.text) } else { feel.expect(turned) }
                 // One on and one back, though this wheel tells VoiceOver no value.
                 XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 0'")).firstMatch.exists, "it was left as it was found")
+                // The keyboard's own window stays when it goes, over the whole app.
+                app.textFields["Words"].tap()
+                app.textFields["Words"].typeText("hello\n")
                 let tapped = feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() }
                 // Caught for what it is, not because it could not be checked.
                 if isBugBuild(app) { XCTAssertFalse(tapped.detections.isEmpty, tapped.text) }

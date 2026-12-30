@@ -1276,7 +1276,7 @@ VoiceOver does, up to six of them, so a custom control needs its `accessibilityA
 `accessibilityValue`, which VoiceOver needs too: with no value, one already at its end is left a step back. The system's slider is left out, since
 what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
 
-Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
+Meanwhile the recorder takes a small picture of the screen for each frame it can. The keyboard isn't in it, only the app's own windows. A cut is a solid part of the screen, 80 by 80 points or more,
 that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:
 
 - words, which cover little of the room they take;

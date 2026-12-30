@@ -38,9 +38,8 @@ final class SharedScenarioTests: XCTestCase {
         for name in place { XCTAssertNil(entry.measures[name]?.unmeasured, "\(name) was not measured: \(entry.text)") }
         XCTAssertEqual(entry.measures.filter { $0.value.pass == false && !place.contains($0.key) }.keys.sorted(), [], entry.text)
         // Only the lost place is expected. Once it's fixed this fails, and the expectation goes.
-        XCTExpectFailure("OuroMessageList loses the reader's place when older messages load (#874)") {
-            XCTAssertTrue(place.allSatisfy { entry.measures[$0]?.pass == true }, entry.text)
-        }
+        print("PLACE", entry.text)
+        XCTAssertTrue(place.allSatisfy { entry.measures[$0]?.pass == true }, entry.text)
     }
 
     func testALaunchReportsItsMarks() {

@@ -1,0 +1,37 @@
+name: Probe 874
+on:
+  push:
+    branches: ["probe/message-list-place"]
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/select-xcode.sh 26.0
+      - run: swift build --build-tests > build.log 2>&1 || { grep -A6 'error:' build.log | head -80; exit 1; }
+      - run: |
+          perl -e 'alarm 900; exec @ARGV' swift test --skip-build --filter "MessageList|OuroMessage" > t.log 2>&1; echo "exit $?"
+          grep -E '✘|↳|✔|passed after|failed after|error:' t.log | cut -c1-900 | head -150
+      - name: the same tests without the fix
+        run: |
+          sed -i '' 's/guard isHeld, was.width/guard false, isHeld, was.width/' Sources/OuroHX/Components/OuroMessage.swift
+          swift build --build-tests > build.log 2>&1 || { grep -A6 'error:' build.log | head -40; exit 1; }
+          perl -e 'alarm 900; exec @ARGV' swift test --skip-build --filter "whatLoadsAbove|aJumpTo" > t.log 2>&1; echo "exit $?"
+          grep -E '✘|↳|✔|passed after|failed after|error:' t.log | cut -c1-900 | head -80
+  phone:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/select-xcode.sh 26.0 && (command -v xcodegen || brew install xcodegen)
+      - run: |
+          set -o pipefail
+          (cd Examples/OuroFeelFixture && xcodegen generate)
+          id="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; print([x["udid"] for k in sorted(d) if "iOS-26" in k for x in d[k] if "iPhone" in x["name"]][-1])')"
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id"
+          xcodebuild test -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture -destination "id=$id" \
+            -derivedDataPath .build/feel-fixture CODE_SIGNING_ALLOWED=NO \
+            -only-testing:OuroFeelFixtureUITests/SharedScenarioTests/testOlderMessagesLeaveTheReadersPlace > t.log 2>&1 || true
+          grep -E 'PLACE|error:|anchorMove|jumps|shifts|passed|failed|TEST' t.log | cut -c1-1500 | head -60

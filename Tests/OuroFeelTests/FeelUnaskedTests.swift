@@ -87,15 +87,17 @@ import Testing
         #expect(opened([covered, .init(.sheet, "Edit")], [.init(.sheet, "Moby-Dick")]).isEmpty)
     }
 
-    @Test func wordsAloneNameWhatIsNew() {
+    /// Which one is new isn't always in the words, and a wrong name sends a person to the wrong screen.
+    @Test func wordsAloneNameOnlyWhatIsCertain() {
         func opened(_ before: [String?], _ now: [String?]) -> [String] { named(FeelUnasked.check(before: before, now: now, seconds: 4)) }
         #expect(opened(["Allow?"], ["News", "Allow?"]) == ["\"News\""])
-        #expect(opened(["News"], [nil, "News"]) == ["\"News\""])
-        #expect(opened(["Moby-Dick"], [nil, nil]) == ["something with no words yet"])
-        #expect(opened(["News"], [nil, "News", "Allow?"]) == ["\"News\"", "\"Allow?\""])
-        #expect(opened(["Moby-Dick"], [nil, nil, "News"]) == ["something with no words yet", "\"News\""])
-        #expect(opened(["Loading"], ["Moby-Dick", nil]) == ["something with no words yet"])
         #expect(opened(["Saved"], ["Saved", "Saved"]) == ["\"Saved\""])
+        #expect(opened([], ["News", "Allow?"]) == ["\"News\"", "\"Allow?\""])
+        #expect(opened(["News"], [nil, "News"]) == ["something"])
+        #expect(opened(["Loading"], ["Moby-Dick", "News"]) == ["something"])
+        #expect(opened(["Loading", "Saved"], ["Moby-Dick", "Saved", "Saved"]) == ["something"])
+        #expect(opened(["News", "Allow?"], [nil, "News", "Allow?"]) == ["something"])
+        #expect(opened(["Moby-Dick"], [nil, nil, "News"]) == ["something", "something"])
         #expect(opened(["Loading"], ["Moby-Dick"]).isEmpty)
         #expect(opened([nil], ["Moby-Dick"]).isEmpty)
     }

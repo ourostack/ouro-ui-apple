@@ -41,13 +41,15 @@ public enum FeelUnasked {
     }
 
     /// Nothing opened over a screen between two looks at it, `seconds` apart: each thing open over it by its title or
-    /// first words, nil for one with no words yet, the front one last. What was open already is the screen being looked at.
+    /// first words, nil for one with no words. What was open already is the screen being looked at. It goes by how many
+    /// are open. A sheet's words can change, and go while something covers it, so words alone don't always say which one
+    /// is new: it names them only when nothing else in the second look could be.
     public static func check(before: [String?], now: [String?], seconds: Double) -> FeelResult {
         let more = max(0, now.count - before.count)
-        // The front ones are new, except one that was there before when something behind it wasn't.
-        var behind = now.dropLast(more).filter { $0 != nil && !before.contains($0) }
-        let opened = now.suffix(more).map { $0 != nil && before.contains($0) ? behind.popLast() ?? $0 : $0 }
-        return judged(opened: opened, seconds: seconds)
+        var fresh = now
+        for words in before { if let i = fresh.firstIndex(of: words) { fresh.remove(at: i) } }
+        let certain = fresh.count == more && !now.contains(nil)
+        return judged(opened: certain ? fresh.map { "\"\($0 ?? "")\"" } : Array(repeating: "something", count: more), seconds: seconds)
     }
 
     /// The same, for what ``FeelLayers`` read. Things open in front of each other, so the first of each reading is the same
@@ -65,18 +67,15 @@ public enum FeelUnasked {
         var questions = now.filter { $0.kind == .question }.map(\.title)
         for open in before where open.kind == .question { if let i = questions.firstIndex(of: open.title) { questions.remove(at: i) } }
         opened += questions
-        return judged(opened: opened, seconds: seconds)
+        return judged(opened: opened.map { $0.map { "\"\($0)\"" } ?? "something with no words yet" }, seconds: seconds)
     }
 
-    private static func judged(opened: [String?], seconds: Double) -> FeelResult {
+    private static func judged(opened: [String], seconds: Double) -> FeelResult {
         FeelResult.judged(check: FeelCheck.nothingOpensUnasked.name,
                           passing: "nothing more was open over this screen after it was looked at than before",
                           failing: { "\($0) \($0 == 1 ? "thing" : "things") opened with nothing tapped" },
                           measures: ["looks": 2, "seconds": round3(seconds)],
-                          findings: opened.map { title in
-                              let what = title.map { "\"\($0)\"" } ?? "something with no words yet"
-                              return FeelFinding(what: "\(what) opened over the screen while it was looked at, with nothing tapped")
-                          })
+                          findings: opened.map { FeelFinding(what: "\($0) opened over the screen while it was looked at, with nothing tapped") })
     }
 
     /// Whether a button's name says it puts something away. English only.

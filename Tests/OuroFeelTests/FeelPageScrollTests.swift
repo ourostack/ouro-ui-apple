@@ -16,10 +16,12 @@ struct FeelPageScrollTests {
             return FeelPageScroll.side(of: page ?? window, in: window).rounded()
         }
         #expect(side(402, 874) == 12)
-        #expect(side(874, 402) == 87, "the strip is 62 points wide")
+        #expect(side(874, 402) == 70, "past the strip, 62 points wide, and still in the margin")
         #expect(side(1210, 834) == 36, "an iPad has no strip")
+        #expect(side(667, 375) == 20, "nor has an iPhone SE")
+        #expect(side(678, 466) == 20, "nor a shut Duo")
         #expect(side(CGRect(x: 437, y: 0, width: 437, height: 402), 874, 402) == 450, "a page that starts past the strip")
-        #expect(side(CGRect(x: 0, y: 0, width: 160, height: 402), 874, 402) == 80, "never off a narrow page")
+        #expect(side(CGRect(x: 0, y: 0, width: 120, height: 402), 874, 402) == 60, "never off a narrow page")
     }
 
     @Test("a mascot that bobs on a page that has ended leaves it in one place")

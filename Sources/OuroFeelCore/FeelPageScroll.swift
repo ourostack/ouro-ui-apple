@@ -7,9 +7,10 @@ public enum FeelPageScroll {
     /// On a phone on its side that is clear of the strip beside the camera, where a drag moves nothing (ouro-ui-apple#562).
     public static func side(of page: CGRect, in window: CGRect) -> CGFloat {
         let side = page.minX + page.width * 0.03
-        // Wider than it is tall, and too short to be an iPad or an open Duo. The strip is 62 of an iPhone 17's 874 points.
-        guard window.width > window.height, window.height < 500 else { return side }
-        return max(side, min(window.minX + window.width * 0.1, page.midX))
+        // Only a phone with a camera in its screen is over twice as wide as it is tall. The strip is 62 of an iPhone 17
+        // Pro's 874 points, and just past it is still the page's own margin.
+        guard window.width > window.height * 2 else { return side }
+        return max(side, min(window.minX + window.width * 0.08, page.midX))
     }
 
     /// Where everything with a name is in `tree` (`app.debugDescription`), a line each, without what it says: a time that

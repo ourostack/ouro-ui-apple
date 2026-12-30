@@ -175,7 +175,34 @@ import SwiftUI
             try await Task.sleep(for: .milliseconds(step.input.origin == .assistiveTechnology ? 800 : 400))
             observed.append(observe())
         }
-        return BehaviourReplay.problems(replayed.steps, observed)
+        let problems = BehaviourReplay.problems(replayed.steps, observed)
+        let menuDiffers = BehaviourReplay.differences(replayed.steps, observed).contains { $0.key == "expanded" }
+        return menuDiffers ? problems + [stage.menuStory] : problems
+    }
+
+    /// Opens a select with Space and chooses with Enter this long after its menu shows a highlighted option, as a quick typist
+    /// does. The menu must stay closed.
+    static func choosesAtOnce(after wait: Duration) async -> [String] {
+        do {
+            try await ReplayWindow.runEvents()
+            let stage = try ReplayStage(spec: "select", start: "first-closed")
+            var problems: [String] = []
+            do {
+                try await stage.start(.init(case: "first-closed", focus: .node("button", "Course")))
+                try stage.stage.key("Space")
+                try await stage.until("the menu never opened on an option") { stage.stage.menu?.highlightedItem != nil }
+                try await Task.sleep(for: wait)
+                try stage.stage.key("Enter")
+                // A menu that opens again does it within a second of closing.
+                try await Task.sleep(for: .seconds(2))
+                if stage.stage.menu != nil { problems = ["Enter chose and the menu is open. \(stage.stage.menuStory)"] }
+            } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
+            OuroAnnounce.heard = nil
+            await stage.stage.close()
+            return problems
+        } catch {
+            return ["it couldn't be replayed: \(error)"]
+        }
     }
 
     private func start(_ start: BehaviourReplay.Case.Start) async throws {

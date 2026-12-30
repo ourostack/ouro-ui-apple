@@ -17,6 +17,29 @@ import SwiftUI
     private static var openMenu: NSMenu?
     let window: NSWindow = ReplayWindow.shared
     var menu: NSMenu? { Self.openMenu }
+    /// Each menu that opened or closed and each key the window got since the page came, in order. A key an open menu takes never
+    /// reaches the window.
+    private static var happened: [String] = []
+    private static var began = ContinuousClock.now
+    private static var menus: [ObjectIdentifier: Int] = [:]
+
+    private static func note(_ words: String) {
+        happened.append("\(Int(began.duration(to: .now) / .milliseconds(1))) ms \(words)")
+    }
+
+    /// Which menu, by the order they first opened in.
+    private static func number(_ menu: NSMenu?) -> String {
+        guard let menu else { return "a menu with no name" }
+        let known = menus[ObjectIdentifier(menu)] ?? menus.count + 1
+        menus[ObjectIdentifier(menu)] = known
+        return "menu \(known)"
+    }
+
+    /// Whether a menu is really open, and how it came to be, for a failure to say.
+    var menuStory: String {
+        let shown = NSApp.windows.filter { $0 !== window && $0.isVisible && $0.level.rawValue >= NSWindow.Level.popUpMenu.rawValue }
+        return "The menu: \(shown.isEmpty ? "no menu window is" : "\(shown.count) menu window\(shown.count == 1 ? " is" : "s are")") on screen. In order: \(Self.happened.joined(separator: ", "))."
+    }
 
     /// Whether this process has the Mac's keyboard navigation on, without which SwiftUI's own buttons take no focus. CI's job sets
     /// it on its own runner; never change it on a Mac someone uses.
@@ -35,7 +58,12 @@ import SwiftUI
                 if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
                     // A key goes to the app's key window, which on macOS 26 is none: only the system names it.
                     // Sent straight there, it passes no event monitor by.
-                    if event.type == .keyDown || event.type == .keyUp { shared.sendEvent(event) } else { app.sendEvent(event) }
+                    if event.type == .keyDown || event.type == .keyUp {
+                        if event.type == .keyDown { note("the window got key \(event.keyCode)") }
+                        shared.sendEvent(event)
+                    } else {
+                        app.sendEvent(event)
+                    }
                 }
             }
         }
@@ -44,6 +72,7 @@ import SwiftUI
 
     init(_ page: some View, size: CGSize) {
         window.setContentSize(size)
+        (Self.happened, Self.menus, Self.began) = ([], [:], .now)
         Self.host.rootView = AnyView(page.id(UUID()))
         guard !Self.started else { return }
         Self.started = true
@@ -197,10 +226,17 @@ import SwiftUI
         let center = NotificationCenter.default
         _ = center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             nonisolated(unsafe) let menu = note.object as? NSMenu
-            MainActor.assumeIsolated { ReplayWindow.openMenu = menu }
+            MainActor.assumeIsolated {
+                ReplayWindow.note("\(ReplayWindow.number(menu)) opened")
+                ReplayWindow.openMenu = menu
+            }
         }
-        _ = center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { _ in
-            MainActor.assumeIsolated { ReplayWindow.openMenu = nil }
+        _ = center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { note in
+            nonisolated(unsafe) let menu = note.object as? NSMenu
+            MainActor.assumeIsolated {
+                ReplayWindow.note("\(ReplayWindow.number(menu)) closed")
+                ReplayWindow.openMenu = nil
+            }
         }
     }
 

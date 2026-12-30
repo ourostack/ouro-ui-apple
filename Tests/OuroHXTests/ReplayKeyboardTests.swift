@@ -214,6 +214,33 @@ extension ReplayKitTests {
         }
     }
 
+    private struct RingPage: View {
+        @Bindable var pantry: Pantry
+
+        var body: some View {
+            VStack {
+                OuroButton("Before") {}
+                OuroRing("Day", selection: $pantry.day, options: ["Monday", "Tuesday", "Wednesday"].map { .init($0, value: $0.lowercased()) })
+                OuroButton("After") {}
+            }
+        }
+    }
+
+    @Test func tabReachesARingAndGoesOnFromIt() async throws {
+        let pantry = Pantry()
+        try await on(RingPage(pantry: pantry), until: "After") { stage in
+            try await tab(to: "Before", stage)
+            try await press("Tab", stage)
+            let ring = spoken(stage)
+            try await press("ArrowRight", stage)
+            #expect(pantry.day == "tuesday", "after Before, the focus was on \(ring)")
+            try await press("Tab", stage)
+            #expect(spoken(stage) == "After")
+            for _ in 0..<2 { try await press("Shift+Tab", stage) }
+            #expect(spoken(stage) == "Before")
+        }
+    }
+
     @Observable @MainActor final class Pantry {
         var salt = ""
         var day = "monday"

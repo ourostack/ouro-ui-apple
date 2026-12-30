@@ -224,31 +224,32 @@ extension OuroFeel {
         let field = matching(name, "").firstMatch
         guard field.waitForExistence(timeout: timeout) else { return false }
         for _ in 0..<3 {
-            wait(5) { gone() || caretField(name) != nil || canReach(field, name) }
+            wait(5) { gone() || caretField(name) != nil || (field.exists && field.isHittable) }
             guard !gone() else { return false }
             if caretField(name) != nil { return true }
-            guard canReach(field, name) else { return false }
+            guard field.exists else { return false }
+            if !field.isHittable {
+                guard let screen = try? app.snapshot(), scrollReaches(name, in: screen) == true else { return false }
+            }
             tap(field)
             if wait(5, until: { gone() || caretField(name) != nil }) { return !gone() }
         }
         return false
     }
 
-    /// Whether a tap can land on the field, as it is or by scrolling to it first. Scrolling needs a scroll area round the field,
-    /// and room in every one of them: a sheet's had no height once iOS had kept the keys (#860).
-    private func canReach(_ field: XCUIElement, _ name: String?) -> Bool {
-        guard field.exists else { return false }
-        if field.isHittable { return true }
-        guard let screen = try? app.snapshot(), let areas = scrollAreas(in: screen, around: name) else { return false }
-        return !areas.isEmpty && areas.allSatisfy { $0.width >= 1 && $0.height >= 1 }
-    }
-
-    /// The scroll areas round the first field of that name, or nil where there is no such field.
-    private func scrollAreas(in element: XCUIElementSnapshot, around name: String?) -> [CGRect]? {
-        if Self.fieldTypes.contains(element.elementType), name == nil || element.identifier == name || element.label == name { return [] }
+    /// Whether a tap would scroll to the first field of that name: it's outside what its window and scroll areas show, and every
+    /// one of those areas has room. One in plain sight that can't be tapped is covered. Nil where there is no such field.
+    private func scrollReaches(_ name: String?, in element: XCUIElementSnapshot, shown: CGRect = .infinite, room: Bool? = nil) -> Bool? {
+        let frame = element.frame
+        if Self.fieldTypes.contains(element.elementType), name == nil || element.identifier == name || element.label == name {
+            return room == true && !shown.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        var shown = shown, room = room
+        let scrolls = [.scrollView, .table, .collectionView, .webView].contains(element.elementType)
+        if scrolls { room = room != false && frame.width >= 1 && frame.height >= 1 }
+        if scrolls || element.elementType == .window { shown = shown.intersection(frame) }
         for child in element.children {
-            guard let areas = scrollAreas(in: child, around: name) else { continue }
-            return [.scrollView, .table, .collectionView, .webView].contains(element.elementType) ? [element.frame] + areas : areas
+            if let reaches = scrollReaches(name, in: child, shown: shown, room: room) { return reaches }
         }
         return nil
     }

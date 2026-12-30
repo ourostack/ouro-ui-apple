@@ -6,11 +6,13 @@ import UIKit
 /// keyboard away, and `place` builds the field again with the caret at the end. Two lose the first text typed instead, not at
 /// a change of shape: `first` never shows it, and `appAsTyped` quits on it.
 /// Three use a field that stops taking typing (#802): `keys` keeps the caret, `caretAndKeys` loses that too, and `everything`
-/// never takes any.
+/// never takes any. `reach` puts the keyboard away and leaves the field in a scroll view with no height, as a sheet's was once
+/// iOS had kept the keys on an iPhone Duo (#860).
 struct TypingPage: View {
     @State private var words = ""
     @State private var made = 0
     @State private var deaf = false
+    @State private var outOfReach = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -18,12 +20,10 @@ struct TypingPage: View {
             VStack {
                 if bug, let loses, ["keys", "caretAndKeys", "everything"].contains(loses) {
                     DeafField(deaf: deaf || loses == "everything", letsGo: deaf && loses == "caretAndKeys").frame(height: 36)
+                } else if outOfReach {
+                    ScrollView { field }.frame(height: 0)
                 } else {
-                    TextField("Dish", text: $words)
-                        .textFieldStyle(.roundedBorder)
-                        .id(made)
-                        .focused($typing)
-                        .accessibilityIdentifier("typing.field")
+                    field
                 }
                 Spacer()
             }
@@ -44,6 +44,14 @@ struct TypingPage: View {
         }
     }
 
+    private var field: some View {
+        TextField("Dish", text: $words)
+            .textFieldStyle(.roundedBorder)
+            .id(made)
+            .focused($typing)
+            .accessibilityIdentifier("typing.field")
+    }
+
     private var loses: String? { UserDefaults.standard.string(forKey: "loses") }
 
     private func lose() {
@@ -51,6 +59,9 @@ struct TypingPage: View {
         case "app": abort()
         case "words": words = ""
         case "caret": typing = false
+        case "reach":
+            typing = false
+            outOfReach = true
         case "first", "appAsTyped": break
         default:
             made += 1

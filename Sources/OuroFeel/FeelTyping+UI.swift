@@ -38,6 +38,9 @@ extension OuroFeel {
     /// ], in: "search.field", appHasKeys: { try? hinge.appHasKeys("com.example.app") }))
     /// ```
     ///
+    /// After a change in which iOS kept the keys, or nobody could tell, the changes after it are tried only if the field can
+    /// still be tapped. If it can't, the answer is "could not check", or what the app had already lost.
+    ///
     /// It puts the caret mid-word with arrow keys. Where they do nothing (an iPhone Duo's simulator) the caret stays at the
     /// end, and the report notes that a caret put back at the end would not show.
     public func typingSurvives(_ changes: [FeelPlaceStep] = FeelPlaceStep.turns, in field: String? = nil, typing: String = "2468",
@@ -61,7 +64,7 @@ extension OuroFeel {
             if typed, let last = reads.last, last.typed != nil, last.after == last.before { break }
             for (i, change) in changes.enumerated() {
                 // The caret a change lost is taken back, so that the changes after it are still tried.
-                guard takeCaret(field) else {
+                guard takeCaret(field, onlyInReach: reads.last?.keys.mayBeWithIOS == true) else {
                     if !quit(on: reads.last?.after ?? reads.last?.before) {
                         problems.append("\(field.map { "\"\($0)\"" } ?? "the field") never took the caret, before \(change.name)")
                     }
@@ -213,13 +216,20 @@ extension OuroFeel {
         return caretField(name).flatMap { FeelTyping.caret(before: typed.words, after: $0.words, typed: next) }.map { $0 + 1 }
     }
 
-    /// Taps the field unless one has the caret already.
-    private func takeCaret(_ name: String?) -> Bool {
+    /// Taps the field unless one has the caret already. XCTest stops a test that taps what can't be tapped, as a field was once
+    /// iOS had kept the keys (#860), so `onlyInReach` looks first. It isn't always asked: a tap can also scroll to a field.
+    private func takeCaret(_ name: String?, onlyInReach: Bool) -> Bool {
         guard !gone() else { return false }
         if caretField(name) != nil { return true }
         let field = matching(name, "").firstMatch
         guard field.waitForExistence(timeout: timeout) else { return false }
         for _ in 0..<3 {
+            if onlyInReach {
+                wait(5) { gone() || caretField(name) != nil || (field.exists && field.isHittable) }
+                guard !gone() else { return false }
+                if caretField(name) != nil { return true }
+                guard field.exists, field.isHittable else { return false }
+            }
             tap(field)
             if wait(5, until: { gone() || caretField(name) != nil }) { return !gone() }
         }

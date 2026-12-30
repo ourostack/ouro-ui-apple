@@ -1056,6 +1056,17 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Once iOS has kept the keys, a field that can't be tapped ends the check with an answer. Tapping it stopped the whole test,
+    /// so the go that iOS spoiled was never tried again (#860).
+    func testAFieldOutOfReachOnceIOSKeptTheKeysIsAnAnswer() {
+        both("typing", ["-loses", "reach"], builds: [true]) { _, feel in
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: { false })
+            XCTAssertTrue(result.detections.isEmpty && result.text.contains("iOS kept the keys"), result.text)
+            XCTAssertEqual(result.measures["shapes"], 1, result.text)
+            return (result, nil)
+        }
+    }
+
     private func typingLoses(_ loses: String, _ said: String, appHasKeys: (() -> Bool?)? = nil) {
         both("typing", ["-loses", loses], builds: [true]) { app, feel in
             let result = feel.typingSurvives(in: "typing.field", appHasKeys: appHasKeys)

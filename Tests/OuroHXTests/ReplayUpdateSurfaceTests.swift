@@ -135,7 +135,7 @@ extension ReplayKitTests {
         app.state = .installing
         await stage.settles { stage.button("Download update") == nil }
 
-        // Had focus left the surface when no button was left, Tab would start from the top of the page.
+        // Tab goes on from the line. Had focus left the surface, it would start from the top of the page.
         app.state = .failed
         await stage.settles { stage.button("Try again") != nil }
         let held = stage.window.window.firstResponder

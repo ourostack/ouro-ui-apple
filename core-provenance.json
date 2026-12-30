@@ -202,7 +202,7 @@
       },
       "Tests/OuroHXTests/Specs/update-surface.spec.json": {
         "from": "standard/hx/components/update-surface.spec.json",
-        "sha256": "1f295b060a0a80a626bf8274444e5905b37085cd9502f430eac66944b0b54f88"
+        "sha256": "ed9d88530f140974389c2e2123e2d51e210f2c67d953754223d1437bb817478e"
       },
       "Tests/OuroHXTests/Specs/same-tree.cases.json": {
         "from": "standard/hx/same-tree.cases.json",

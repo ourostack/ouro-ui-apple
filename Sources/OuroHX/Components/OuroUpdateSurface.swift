@@ -238,8 +238,8 @@ public struct OuroUpdateSurfacePalette: Sendable {
 /// it and the app passes its callback, so leave `onRelaunch` out where the app can't restart itself.
 ///
 /// While checking, Check for updates keeps its place and its focus, does nothing, and says why. When a change takes away
-/// the button that has focus, the keyboard's focus goes to the first button that can be pressed, or to the surface, and
-/// VoiceOver goes to the line, which reads the news.
+/// the button that has focus, the keyboard's focus goes to the first button that can be pressed, or to the line when
+/// there is none, and VoiceOver goes to the line, which reads the news.
 ///
 /// VoiceOver hears a change of state, but not `installed`: the app says that itself after a relaunch, in a toast.
 /// Keep the surface out of a sheet, and never cover the app with it or ask for it to be acknowledged.
@@ -398,16 +398,6 @@ public struct OuroUpdateSurface: View {
                     .overlay { shape.strokeBorder(Color(palette.edge), lineWidth: contrast == .increased ? 2 : 1) }
             }
         }
-        .background {
-            if takesFocus {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .focusable()
-                    .focused($keyboard, equals: .surface)
-                    .accessibilityHidden(true)
-                    .task { keyboard = .surface }
-            }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Update status")
         .onChange(of: keyboard) { old, new in
@@ -448,6 +438,17 @@ public struct OuroUpdateSurface: View {
         Text(state.statusLine(before: before, appName: appName, version: version))
             .fontWeight(.medium)
             .fixedSize(horizontal: false, vertical: true)
+            .background {
+                // Here, and not behind the whole surface, so the next Tab goes to the surface's own first button.
+                if takesFocus {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .focusable()
+                        .focused($keyboard, equals: .surface)
+                        .accessibilityHidden(true)
+                        .task { keyboard = .surface }
+                }
+            }
             .accessibilityFocused($voice, equals: .line)
             .layoutValue(key: OuroUpdateLayout.Role.self, value: .line)
     }

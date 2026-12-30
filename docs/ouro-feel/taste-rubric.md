@@ -41,11 +41,12 @@ the review which device or simulator you used, cold or warm, and which observati
 The item about characters was tried on fresh reviewers before it was added (2026-12-29): two made-up scenes, two models, four
 tries each. When the frozen character simply ignored them, the rubric without the item named it in
 [6 of 16 reviews](https://github.com/ourostack/ouro-ui/actions/runs/52495041364), never as a finding of its own. With the item
-it was named in [16 of 16](https://github.com/ourostack/ouro-ui/actions/runs/52531355459), each time as its own finding, and
-in 16 of 16 when poking it moved the other character instead. In 48 reviews of scenes with nothing frozen, none complained.
-An [earlier wording](https://github.com/ourostack/ouro-ui/actions/runs/52516983015) drew false complaints on these same
-scenes. Before the last run the wording was shortened and a fault in where the scenes took a touch was fixed, so they are a
-friendly test. When a real screen gets past it, add what happened here.
+it was named in [16 of 16](https://github.com/ourostack/ouro-ui/actions/runs/52683384226), each time as its own finding. So was
+one whose poke moved the other character, and one that stood still until poked, 16 of 16 each. In 48 reviews of scenes with
+nothing frozen, none complained about a character. An
+[earlier wording](https://github.com/ourostack/ouro-ui/actions/runs/52516983015) drew 11 false complaints in 48: 5 because it
+asked too much of a character, and 6 because the trial's own scene sent some pokes to the wrong one. Both were fixed and tried
+again on these same scenes, so they are a friendly test. When a real screen gets past it, add what happened here.
 
 ## Before you start
 

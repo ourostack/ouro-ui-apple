@@ -1,18 +1,32 @@
 package import SwiftUI
 import OuroHX
 
+/// Where the app wants focus. Asking for the same part again is a new turn.
+package struct OuroScreenFocus: Equatable {
+    let id: String
+    let turn: Int
+
+    package init(id: String, turn: Int) {
+        self.id = id
+        self.turn = turn
+    }
+}
+
 /// Draws a screen's tree and knows nothing of what answers it: ``OuroScreen`` and OuroApp's host both do. It draws what it
 /// is given, so check the tree first.
 package struct OuroScreenDrawing: View {
     let pen: OuroScreenPen
     let tree: ComposedNode
+    let wanted: OuroScreenFocus?
     @FocusState private var focus: [UInt8]?
     @AccessibilityFocusState private var spoken: [UInt8]?
     @State private var focusMemory = OuroScreenFocusMemory()
     @State private var spokenMemory = OuroScreenFocusMemory()
 
-    package init(tree: ComposedNode, components: [String: OuroScreenComponent], send: @escaping @MainActor (OuroScreenEvent) -> Void) {
+    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
+                 send: @escaping @MainActor (OuroScreenEvent) -> Void) {
         self.tree = tree
+        self.wanted = wanted
         pen = OuroScreenPen(components: components, send: send)
     }
 
@@ -23,6 +37,15 @@ package struct OuroScreenDrawing: View {
             .onChange(of: tree) { _, now in
                 focusMemory.redrawn(now) { if focus == nil { focus = $0 } }
                 spokenMemory.redrawn(now) { if spoken == nil { spoken = $0 } }
+            }
+            .onChange(of: wanted, initial: true) {
+                guard let wanted else { return }
+                Task {
+                    // The part can be new in the same change. It is on the screen once that has been drawn.
+                    try? await Task.sleep(for: .milliseconds(50))
+                    focus = bytes(wanted.id)
+                    spoken = bytes(wanted.id)
+                }
             }
     }
 }

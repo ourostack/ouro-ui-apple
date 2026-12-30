@@ -93,13 +93,16 @@ struct OuroScreenInput: Equatable {
     /// Why a tree can't draw here, or an empty list when it can.
     func problems(_ tree: ComposedNode) -> [ComposedTreeProblem] {
         let found = catalog.treeProblems(tree.json)
-        return found.isEmpty ? missing(tree, "") : found
+        return found.isEmpty ? tree.undrawn(by: parts) : found
     }
+}
 
-    private func missing(_ node: ComposedNode, _ at: String) -> [ComposedTreeProblem] {
-        let own = node.component.hasPrefix("App.") && !parts.contains(node.component)
-            ? [ComposedTreeProblem(path: "\(at)/component", message: "\(node.component) needs a component in OuroScreen's components map.")] : []
-        return own + node.children.enumerated().flatMap { missing($1, "\(at)/children/\($0)") }
+extension A2UINode {
+    /// The app's own parts in this tree that nothing here draws.
+    package func undrawn(by parts: Set<String>, at path: String = "") -> [ComposedTreeProblem] {
+        let own = component.hasPrefix("App.") && !parts.contains(component)
+            ? [ComposedTreeProblem(path: "\(path)/component", message: "\(component) needs a component in OuroScreen's components map.")] : []
+        return own + children.enumerated().flatMap { $1.undrawn(by: parts, at: "\(path)/children/\($0)") }
     }
 }
 

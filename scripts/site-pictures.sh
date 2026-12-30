@@ -11,9 +11,10 @@
 #   pictures don't pile up in the repository. It prints changed=true, or changed=false when the branch already holds these, or
 #   holds a newer app's: run an old job again and it can't put old pictures back. That needs the checkout's whole history.
 # - `fetch` puts the pictures a site's files name, as /img/app/<name>.webp, in <public folder>/img/app, and no others. It
-#   reads the public folder and the src folder beside it, where Astro and Vite keep pages. It fails when they name none, when
-#   the branch lacks one or when a name isn't in that form, so a page never goes out with a hole in it. Have git ignore those
-#   folders.
+#   reads that folder and, when it's called public, the src folder and .html files beside it, where Astro and Vite keep pages.
+#   Name any other folder or file with pages in it, such as one several sites share, in OURO_SITE_SHARED, with spaces between.
+#   It fails when they name none, when the branch lacks one or when a name isn't written out in that form, so a page never goes
+#   out with a hole in it. Have git ignore <public folder>/img/app.
 #
 # A picture only changes when the app does if the test holds the clock, the people in it, the status bar and anything that
 # moves or lands at random. Poopalz is the example: .github/workflows/site-pictures.yml and PoopalzUITests/SitePicturesUITests.swift in
@@ -75,20 +76,29 @@ tree_of() {
   GIT_INDEX_FILE="$index" git write-tree
 }
 
+# Where the pages that go with a public folder are, one path a line.
+sources() {
+  echo "$1"
+  if [ "$(basename "$1")" = public ]; then
+    for beside in "$(dirname "$1")/src" "$(dirname "$1")"/*.html; do [ ! -e "$beside" ] || echo "$beside"; done
+  fi
+  for shared in ${OURO_SITE_SHARED:-}; do echo "$shared"; done
+}
+
 fetch() {
   [ $# -ge 2 ] || usage
   branch="$1"; shift
+  for shared in ${OURO_SITE_SHARED:-}; do [ -e "$shared" ] || fail "OURO_SITE_SHARED names $shared, and it isn't there"; done
   git fetch -q --depth 1 origin "refs/heads/$branch" || fail "there's no branch $branch to fetch the app's pictures from"
   from="$(git rev-parse FETCH_HEAD)"
   git log -1 --format=%s "$from"
   for public; do
     [ -d "$public" ] || fail "there's no folder $public"
     rm -rf "$public/img/app"
-    # Anything after img/app/, so a name in the wrong form is an error here and not a hole in the page.
-    src="$(dirname "$public")/src"
-    [ -d "$src" ] || src="$public"
-    names="$(grep -rhoIE "img/app/[^][:space:]\"'\`()<>,;?#\\\\]*" "$public" "$src" | sed 's|^img/app/||; s|^$|(nothing)|' | sort -u)"
-    [ -n "$names" ] || fail "nothing in $public or a src folder beside it names a picture as /img/app/<name>.webp"
+    # Anything after img/app/, or a quote straight after img/app, so a name in the wrong form is an error here and not a hole in the page.
+    # _headers and _redirects are the host's rules, where /img/app/* is a pattern. A full stop at the end is a sentence's.
+    names="$(sources "$public" | tr '\n' '\0' | xargs -0 grep -rhoIE --exclude=_headers --exclude=_redirects "img/app(/[^][:space:]\"'\`()<>,;?#&\\\\]*|[\"'\`&])" | sed "s|^img/app/\{0,1\}||; s|^[\"'\`&]\$||; s|\.\$||; s|^\$|(nothing)|" | sort -u)"
+    [ -n "$names" ] || fail "nothing in $public, or in the pages beside it, names a picture as /img/app/<name>.webp"
     mkdir -p "$public/img/app"
     set -f
     for name in $names; do
@@ -97,6 +107,7 @@ fetch() {
       git cat-file -e "$from:$name" 2> /dev/null || fail "$public names /img/app/$name, and the app's pictures on $branch have none. Take it in the UI test first, merge that, then name it on the page."
       git cat-file blob "$from:$name" > "$public/img/app/$name"
     done
+    set +f
     echo "$public: $(echo "$names" | wc -l | tr -d ' ') pictures"
   done
 }

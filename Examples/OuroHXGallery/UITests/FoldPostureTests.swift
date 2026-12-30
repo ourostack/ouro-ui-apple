@@ -376,10 +376,30 @@ final class FoldPostureTests: XCTestCase {
             for frame in frames { XCTAssertEqual(drawn(frame, words), words.count, "\(held): the film misses words on the screen") }
             XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
         }
+        // A picture of the window would fail the test once the app is gone, so these ask the app nothing (#799).
+        let camera = feel.camera(open: true, readings: 1), before = camera().size
         app.terminate()
+        XCTAssertEqual(camera().size, before, "with the app gone, the inner screen's picture changed size")
         for _ in 0..<3 { try hinge.rotateRight() }
     }
     #endif
+
+    /// A sheet opened at launch stays open as the shut Duo's layout changes to tabs.
+    func testAShutDuoOpensItsSheetWhileChoosingALayout() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+        defer { app.terminate() }
+        let field = app.textFields["fold.sheet.own.name"].firstMatch
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "shut, the app's own sheet did not open")
+        sleep(8)
+        XCTAssertTrue(field.isHittable, "shut, the app's own sheet did not stay open")
+        XCTAssertEqual(app.textFields.matching(identifier: "fold.sheet.own.name").count, 1)
+        guard done.waitForExistence(timeout: 5) else { XCTFail("the sheet has no Done button"); return }
+        done.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Done should close the sheet")
+        XCTAssertEqual(posture(app).name, "closed")
+    }
 
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
     /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).

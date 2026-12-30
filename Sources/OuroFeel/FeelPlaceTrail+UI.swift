@@ -26,7 +26,7 @@ public struct FeelPlaceMove {
     public static func stray(_ step: FeelPlaceStep) -> FeelPlaceMove { FeelPlaceMove(step, deliberate: false) }
 }
 
-/// Why the step that just ran did not happen as described, set by the step and read by ``OuroFeel/placeTrail``.
+/// Why the step that just ran did not happen as described, set by the step and read by ``OuroFeel/placeTrail`` and ``OuroFeel/place(across:read:)``.
 @MainActor enum FeelStepProblem {
     static var last: String?
 }

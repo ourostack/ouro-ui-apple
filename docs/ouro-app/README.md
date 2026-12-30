@@ -155,7 +155,48 @@ jobs.kind("App.Photo", limit: .seconds(60)) { _ in .string(try await camera.save
 
 ## The screen
 
-`OuroApp` doesn't draw the parts itself yet. Ouro's own screen parts are [#777](https://github.com/ourostack/ouro-ui-apple/issues/777). Until then you give it a view that draws the tree, and rules that say what the tree may hold:
+`OuroAppParts` draws the tree with Ouro's parts, and `OuroScreenCatalog` is the rules for it. Give the host the catalog and you write no view and no rules:
+
+```swift
+static let host = OuroAppHost(store: store, rules: OuroScreenCatalog()) { await brain.reply(to: $0) }
+
+OuroApp(host) { screen in
+    OuroAppParts(screen)
+} fallback: { page in
+    FallbackPage(page: page)
+}
+```
+
+Your shared code then sends a tree such as this one. A press comes back as the event `press`, with the button's id:
+
+```swift
+ComposedNode(id: "home", component: "Stack", props: [:], children: [
+    ComposedNode(id: "left", component: "Text", props: ["text": .string("3 photos")]),
+    ComposedNode(id: "delete", component: "Screen.Button", props: ["label": .string("Delete 3 photos"), "tone": .string("destructive"), "exact": .bool(true)]),
+])
+```
+
+`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` is the only part of Ouro's a person can press so far.
+
+For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
+
+```swift
+let catalog = try OuroScreenCatalog(parts: .parse("""
+    {"App.Rating": {"description": "Stars a person gives.", "namedBy": "label",
+      "props": {"label": {"description": "What it rates.", "required": true, "type": {"kind": "string"}}},
+      "events": {"rate": {"description": "They chose.", "value": {"stars": {"description": "How many.", "type": "number"}}}}}}
+    """))
+
+OuroAppParts(screen, components: ["App.Rating": OuroScreenComponent { part in
+    StarRow(name: part.node.props["label"]?.string ?? "") { part.emit("rate", ["stars": .number(Double($0))]) }
+}])
+```
+
+SwiftUI starts a part of yours afresh when the tree moves it to another parent, so keep what has to outlast that in the tree.
+
+### A view and rules of your own
+
+You can also draw the whole tree yourself, as the example app does, with rules that say what it may hold:
 
 ```swift
 struct CountRules: OuroAppScreenRules {

@@ -291,9 +291,9 @@ def selftest():
     # What each suite links, by hand, so a mistake in reading Package.swift fails here.
     for suite, yes, no in [
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
-                            "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/",
+                            "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/", "Sources/OuroA2UI/",
                             "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py"],
-         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
+         ["Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
         ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAXTesting/"]),
         ("feel", ["Sources/OuroHX/", "Sources/OuroFeel/", "Sources/OuroFeelCore/", "Sources/OuroFeelRecorder/", "Examples/OuroFeelFixture/"],
          ["Sources/OuroHXTesting/", "Examples/OuroHXGallery/"]),
@@ -326,7 +326,7 @@ def selftest():
     before = key("gallery-iPad", "HEAD")
     assert before == key("gallery-iPad", "HEAD") != key("gallery-iPhone", "HEAD")
     for path, moves in [("Sources/OuroHX/Tokens/OuroTokens.swift", True), ("Examples/OuroHXGallery/project.yml", True), ("README.md", False),
-                        (next(p for p in files if p.startswith("Sources/OuroA2UI/")), False)]:
+                        (next(p for p in files if p.startswith("Sources/OuroIdeasService/")), False)]:
         assert (key("gallery-iPad", "HEAD", {**files, path: "100644 blob changed"}) != before) == moves, path
 
     # A new release is a new key for the suite that runs its scripts, and for no other. Made-up ones: this job's checkout has no tags.

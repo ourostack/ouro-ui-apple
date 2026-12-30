@@ -81,6 +81,15 @@ extension OuroAppJob.Work {
         }
     }
 
+    /// The field of this kind's input that holds bytes.
+    static func bytesField(of kind: String?) -> String? {
+        switch kind {
+        case "file-write", "key-write": "bytes"
+        case "request": "body"
+        default: nil
+        }
+    }
+
     /// The kinds core names, in its order.
     static let kinds = ["request", "file-read", "file-write", "file-delete", "setting-read", "setting-write", "key-read", "key-write", "random", "action"]
 
@@ -129,13 +138,13 @@ extension OuroAppJob.Work {
         case .failed(let failure):
             return failures.contains(failure) ? nil : "\(failure.rawValue) isn't a failure for \(kind)"
         case .ok(let value):
-            if let problem = value.problem { return problem }
-            let fits: Bool = switch self {
-            case .request: value.object.map(Self.isResponse) ?? false
-            case .fileRead, .keyRead: value.bytes != nil
-            case .fileWrite, .fileDelete, .settingWrite, .keyWrite: value == .null
-            case .random(let count): value.bytes?.count == count
-            case .settingRead, .action, .app: true
+            let fits: Bool
+            switch self {
+            case .request: fits = value.object.map(Self.isResponse) ?? false
+            case .fileRead, .keyRead: fits = value.bytes != nil
+            case .fileWrite, .fileDelete, .settingWrite, .keyWrite: fits = value == .null
+            case .random(let count): fits = value.bytes?.count == count
+            case .settingRead, .action, .app: return value.problem
             }
             return fits ? nil : "\(kind) can't give that back"
         }

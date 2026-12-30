@@ -115,7 +115,7 @@ default: break
 }
 ```
 
-An answer is an `OuroAppAnswer`. A setting's holds what you saved, read with the same accessor: `value.integer` for an integer, `value.bytes` for bytes. The link in a `start` is yours once you've answered it. Keep it while you read what you saved. In rare cases it comes again as an errand, so opening it twice should do no harm.
+An answer is an `OuroAppAnswer`. A setting's holds what you saved, read with the same accessor, such as `value.integer` for an integer. A setting can't hold bytes: save those as a file. The link in a `start` is yours once you've answered it. Keep it while you read what you saved. In rare cases it comes again as an errand, so opening it twice should do no harm.
 
 A reply holds only what changed: a new screen, jobs, a part to focus, words for a screen reader. Three things to know:
 
@@ -123,7 +123,9 @@ A reply holds only what changed: a new screen, jobs, a part to focus, words for 
 - **`wakeAt` is the exception to "only what changed".** A reply without it cancels the wake, so give it in every reply until it comes. It comes only while the app runs: for a reminder, schedule a local notification.
 - **A job's id is never used twice** before the next `.start`. After it, no job from before answers, so ids can begin again.
 
-Shared code in another language reads `message.json()` and answers with `OuroAppReply(json:)`. Both are core's JSON.
+Shared code in another language gets `try message.packed()` and answers with `OuroAppReply(packet)`. Each is an `OuroAppPacket`: core's `json`, and `bytes`, a list of `Data` beside it. A field that holds bytes, such as a file's, has a number in the JSON: the place of its bytes in that list, counted from 0. [Core lists those fields](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/app-host.md#which-fields-hold-bytes). No two may name the same place.
+
+`canBack` in a reply is for Android and the web, which have a back outside the app's screen. On Apple it does nothing, so draw a way back on every screen that needs one.
 
 ## Jobs
 
@@ -144,11 +146,11 @@ Every job is answered once, except one that uses an id again, one from before a 
 - **A request answers with `status`, `headers` and `body`, whatever the status.** The names in `headers` are lowercase. A 500 is `.ok` with `status` 500. `.failed` means there's no whole answer, or the address can't be used.
 - **The host sends a request once.** To try again, your shared code asks again with the same `retryableAs:` id, so that the server can drop a repeat.
 
-You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on.
+You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on. They take and answer with plain values, never bytes. For something large, such as a photo, save a file under a name nobody has used, in the folder you gave the store as `files:`, and answer with its path there. Your shared code reads it with `.fileRead`.
 
 ```swift
 var jobs = OuroAppJobs()
-jobs.kind("App.Photo", limit: .seconds(60)) { input in try await camera.photo(input) }
+jobs.kind("App.Photo", limit: .seconds(60)) { _ in .string(try await camera.savePhoto(in: files)) }   // "photos/7F3A.jpg"
 ```
 
 ## The screen

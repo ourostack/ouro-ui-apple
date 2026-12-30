@@ -22,6 +22,8 @@ import AppKit
     private var order: Int?
     /// Closes this surface for a person. Set each time the surface is drawn, so it runs what the app gave last.
     var close: () -> Void = {}
+    /// The same, when Escape does it, for a surface that tells its app which of the two it was.
+    var closeByEscape: (() -> Void)?
 
     /// Puts it on top, unless it is open already: a view can appear again, as after a full-screen cover, without opening.
     func open() {
@@ -39,7 +41,8 @@ import AppKit
         let top = view?.window.flatMap { window in
             Self.all.allObjects.filter { $0.order != nil && $0.view?.window === window }.max { ($0.order ?? 0) < ($1.order ?? 0) }
         }
-        if let top, top !== self { top.close() } else { close() }
+        let closing = top ?? self
+        (closing.closeByEscape ?? closing.close)()
     }
 }
 

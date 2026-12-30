@@ -529,7 +529,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: surface.escape) {
+            Button(action: pressClose) {
                 // A round close button, a solid muted disc as on Apple's own opaque sheets (glass would not show on
                 // an opaque surface); drawn smaller than its target, which stays the full size.
                 // A fixed glyph: it stays inside its disc at every text size; the button's name is what VoiceOver
@@ -543,7 +543,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
-            .ouroReturnPresses(surface.escape)
+            .ouroReturnPresses(pressClose)
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
             // Escape, or Command-period, closes it wherever focus is, or with none.
@@ -687,10 +687,15 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     }
     #endif
 
+    /// Without `onEscape` this button has Escape's shortcut too, so what is on top closes.
+    private func pressClose() {
+        if onEscape == nil { surface.escape() } else { close() }
+    }
+
     /// Takes Escape for the close button, so the app hears which of the two closed it.
     @ViewBuilder private var escapeKey: some View {
-        if let onEscape {
-            Button(action: onEscape) { Color.clear.frame(width: 1, height: 1) }
+        if onEscape != nil {
+            Button(action: surface.escape) { Color.clear.frame(width: 1, height: 1) }
                 .buttonStyle(.plain)
                 .keyboardShortcut(dialogOpen ? nil : .cancelAction)
                 .focusable(false)
@@ -703,6 +708,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     var body: some View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let _ = surface.close = close
+        let _ = surface.closeByEscape = onEscape
         layout
         .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
         .background { escapeKey }

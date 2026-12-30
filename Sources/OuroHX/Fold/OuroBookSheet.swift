@@ -39,6 +39,8 @@ import os
     @ObservationIgnored private var continues = false
     /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
     @ObservationIgnored private weak var places: OuroKeptPlaces?
+    /// How often the layout had changed when the view that owns the sheet came on screen: the same for two rows of one
+    /// layout, and different for one sheet in two.
     @ObservationIgnored private var layout = 0
     /// Whether that view came with a new layout, rather than being loaded into one.
     @ObservationIgnored private var cameWithLayout = false
@@ -57,6 +59,20 @@ import os
     /// Goes up as the system sheet joins its window, when its heights are known, and each time it is given new ones.
     fileprivate var seated = 0
     #endif
+
+    /// Whether the sheet is open here and knows which layout had it before.
+    private var isPlaced = false
+
+    /// Whether to hold this layout's system sheet back in a draw that comes before ``opens(after:)``: `held` is the sheet
+    /// last open in the same scope. Asked for a second sheet in that one draw, iOS may close the first (#741).
+    func waitsUnplaced(behind held: OuroBookSheetItem?) -> Bool {
+        #if os(iOS)
+        guard !isPlaced, let held, held !== self else { return false }
+        return held.up || held.waits
+        #else
+        false
+        #endif
+    }
 
     /// Whether to hold this layout's system sheet back: iOS refuses to present it while the last layout's is up, and
     /// nothing asks again (#704).
@@ -89,6 +105,7 @@ import os
         // Closed as soon as it opened, which closes it for the layout before too.
         inherit()
         isOpen = false
+        isPlaced = false
         closesNext()
     }
 
@@ -206,6 +223,7 @@ import os
             }
         }
         isOpen = true
+        isPlaced = true
         inherited = false
         replaced = false
         owesDismissal = true

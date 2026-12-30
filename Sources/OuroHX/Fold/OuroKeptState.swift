@@ -118,6 +118,9 @@ final class OuroKeptStates {
         return last
     }
 
+    /// The sheet last open in `scope`, if it hasn't closed.
+    func held(_ scope: String) -> OuroBookSheetItem? { holders[scope]?.open }
+
     func box<Value>(_ key: String, initial: Value) -> OuroKeptBox<Value> {
         if let kept = boxes[key] as? OuroKeptBox<Value> { return kept }
         let box = OuroKeptBox(initial)

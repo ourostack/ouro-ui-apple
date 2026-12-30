@@ -50,3 +50,28 @@ struct ImmersiveControlsPage: View {
         }
     }
 }
+
+/// Four pictures that fill the screen edge to edge, each with its own controls (`-immersiveQuarters 1`): only the two at
+/// the top meet the status bar, and on an iPad the system tells some or all of them nothing about it.
+struct ImmersiveControlsQuarters: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) { quarter("top-left"); quarter("top-right") }
+            HStack(spacing: 0) { quarter("foot-left"); quarter("foot-right") }
+        }
+        .ignoresSafeArea()
+    }
+
+    private func quarter(_ place: String) -> some View {
+        Color.gray.opacity(0.2)
+            .accessibilityElement()
+            .accessibilityLabel("Picture, \(place)")
+            .accessibilityIdentifier("immersive.quarter.\(place)")
+            .ouroImmersiveControls(isPresented: true) {
+                OuroButton("Close \(place)", variant: .outline, size: .sm) {}
+                    .accessibilityIdentifier("immersive.quarter.\(place).close")
+            } bottom: {
+                EmptyView()
+            }
+    }
+}

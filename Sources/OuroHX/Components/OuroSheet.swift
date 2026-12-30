@@ -347,7 +347,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let _ = bookSheet.onPage = onBookPage
         let _ = bookSheet.isPresented = { [presented = $isPresented] in presented.wrappedValue }
         // Read here, so the view is drawn again once the last layout's sheet has gone.
-        let waits = bookSheet.waits
+        let waits = bookSheet.waits || bookSheet.waitsUnplaced(behind: kept?.held(scope))
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }

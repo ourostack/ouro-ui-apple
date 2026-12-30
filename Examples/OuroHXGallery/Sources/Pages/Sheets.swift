@@ -144,15 +144,22 @@ private struct SheetReplay: View {
         }
     }
 
-    /// `-sheetReplayDismiss 1`: the app calls `dismiss()` while a finger is still scrolling the cookbooks.
+    /// `-sheetReplayDismiss 40`: the app calls `dismiss()` once the cookbooks have scrolled that far; 0 is a second after
+    /// they appear, with nobody touching them.
     private struct DismissesOnceScrolled: ViewModifier {
         @Environment(\.dismiss) private var dismiss
         @State private var scrolled = false
+        private let far = UserDefaults.standard.object(forKey: "sheetReplayDismiss") == nil ? nil : UserDefaults.standard.double(forKey: "sheetReplayDismiss")
 
         func body(content: Content) -> some View {
             content
-                .onGeometryChange(for: Bool.self) { ($0.bounds(of: .scrollView)?.minY ?? 0) > 40 } action: { scrolled = $0 }
-                .onChange(of: scrolled) { if scrolled, UserDefaults.standard.bool(forKey: "sheetReplayDismiss") { dismiss() } }
+                .onGeometryChange(for: Bool.self) { [far] in ($0.bounds(of: .scrollView)?.minY ?? 0) > (far ?? .infinity) } action: { scrolled = $0 }
+                .onChange(of: scrolled) { if scrolled, far != 0 { dismiss() } }
+                .task {
+                    guard far == 0 else { return }
+                    try? await Task.sleep(for: .seconds(1))
+                    if !Task.isCancelled { dismiss() }
+                }
         }
     }
 

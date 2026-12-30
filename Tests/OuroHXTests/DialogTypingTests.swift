@@ -124,6 +124,22 @@ extension ReplayKitTests {
         }
     }
 
+    /// The one `dismiss()` an app hears, as `onClose`'s documentation says: from its own handler for Escape.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [true, false]) func anAppsOwnEscapeHandlerIsHeardOnlyIfItDismisses(_ dismisses: Bool) async throws {
+        try await openSheet { app, stage in
+            let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.keyCode == 53 else { return event }
+                MainActor.assumeIsolated { if dismisses { app.dismiss() } else { app.sheet = false } }
+                return nil
+            }
+            defer { monitor.map(NSEvent.removeMonitor) }
+            try stage.key("Escape")
+            try await wait("the sheet to go") { !app.sheet && app.gone > 0 }
+            #expect(app.heard == (dismisses ? [.escape] : []))
+            #expect(app.gone == 1)
+        }
+    }
+
     /// An assistive press on Close, straight after the Escape that closed the dialog over the sheet.
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func closeIsCloseStraightAfterAnEscape() async throws {
         try await openSheet(dialog: true) { app, stage in
@@ -318,6 +334,7 @@ private struct SheetPage: View {
         var heard: [OuroSheetCloseReason] = []
         var gone = 0
         var dialogClosesSheet = false
+        var dismiss: () -> Void = {}
     }
     @Bindable var app: App
 
@@ -331,6 +348,7 @@ private struct SheetPage: View {
         @Environment(\.dismiss) private var dismiss
         var body: some View {
             OuroTextField("Name", text: $app.name)
+                .onAppear { app.dismiss = { dismiss() } }
                 .ouroDialog("Delete it?", isPresented: $app.dialog, onClose: { _ in if app.dialogClosesSheet { dismiss() } }) {
                     Text("It can't come back.")
                 } actions: {

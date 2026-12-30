@@ -253,7 +253,8 @@ extension View {
     ///   then goes back to the control that opened it (`focus.returns`). On a Mac the keyboard's focus starts on the
     ///   sheet's content, and the title is announced as it opens.
     /// - `onClose` hears that the person closed it, and how, once it has gone and just before `onDismiss`. It doesn't
-    ///   run when your code sets `isPresented` to false.
+    ///   run when your code sets `isPresented` to false or calls `dismiss()`. One exception, on a Mac: a `dismiss()` your
+    ///   own handler for Escape calls is heard as `escape`; set `isPresented` there if it shouldn't be.
     /// - Without `detents` the sheet fits its content (up to the screen); pass `[.medium, .large]` to let it rest
     ///   at half height and drag up.
     /// - iOS draws a sheet below full height at 96%, so controls inside are sized to 46 points (`ouroTouchTarget`);

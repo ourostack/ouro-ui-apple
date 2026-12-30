@@ -26,8 +26,9 @@ import os
     /// What the system said as it took its sheet away: nothing yet, that it did, or that the sheet was leaving already.
     @ObservationIgnored private var systemClose: (asked: Bool, wasLeaving: Bool) = (false, false)
 
-    /// The system tells SwiftUI the sheet is closed. An app's own `dismiss()` says so too, but before the sheet leaves, or
-    /// while a finger still holds it: a person's pull closes it only once they let go.
+    /// The system tells SwiftUI the sheet is closed. An app's own `dismiss()` says so too, but that is what
+    /// makes the sheet leave, so it isn't leaving yet. Unless a person is pulling it away at that moment: then their finger
+    /// still holds it, where their own pull closes it only once they let go.
     func systemCloses() {
         #if os(iOS)
         systemClose = (true, leaving && system?.isHeld != true)

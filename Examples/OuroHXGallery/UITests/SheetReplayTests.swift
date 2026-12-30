@@ -42,20 +42,33 @@ extension ComponentClaimTests {
         XCTAssertEqual(try heard(app).fires.map(\.reason), ["close-button", "outside-press"])
     }
 
-    /// The app's own `dismiss()`, with a finger scrolling the sheet at that moment, is still the app's.
+    /// The app's own `dismiss()` is the app's, whatever a finger is doing to the cookbooks at that moment.
     func testAnAppsOwnDismissIsNotADrag() throws {
         try skipOnAnIPad()
-        let app = launch("sheet", open: false, extra: ["-sheetReplay", "1", "-sheetReplayDismiss", "1"])
-        let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened")
-        sleep(1)
-        let from = try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
-        from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: 100, thenHoldForDuration: 2)
-        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "the app's dismiss() left the sheet open")
-        sleep(1)
-        let heard = try heard(app)
-        XCTAssertEqual(heard.fires.map(\.reason), [], "the app heard a person close the sheet it closed itself")
-        XCTAssertEqual(heard.gone, 1)
+        // How far they scroll before the app calls it, and the drag up that takes them there.
+        let ways: [(name: String, far: Int, drag: (up: CGFloat, velocity: XCUIGestureVelocity, hold: TimeInterval)?)] = [
+            ("nobody touching it", 0, nil),
+            ("a finger that stays down", 40, (150, 100, 2)),
+            ("a finger that lifts as the sheet leaves", 40, (75, 100, 0)),
+            ("a flicked list still coasting", 160, (130, 1500, 0)),
+        ]
+        for way in ways {
+            let app = launch("sheet", open: false, extra: ["-sheetReplay", "1", "-sheetReplayDismiss", "\(way.far)"])
+            let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
+            if let drag = way.drag {
+                XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened, with \(way.name)")
+                sleep(1)
+                let from = try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+                from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -drag.up)), withVelocity: drag.velocity, thenHoldForDuration: drag.hold)
+            }
+            let gone = expectation(for: NSPredicate { [self] _, _ in (try? heard(app).gone) == 1 }, evaluatedWith: nil)
+            wait(for: [gone], timeout: 15)
+            sleep(1)
+            let heard = try heard(app)
+            XCTAssertEqual(heard.fires.map(\.reason), [], "with \(way.name), the app heard a person close the sheet it closed itself")
+            XCTAssertEqual(heard.gone, 1, "with \(way.name)")
+            app.terminate()
+        }
     }
 
     private func reopen(_ app: XCUIApplication, _ sheet: XCUIElement, after reasons: [String]) throws {

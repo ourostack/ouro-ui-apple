@@ -29,12 +29,10 @@ import os
     @ObservationIgnored var isPresented: @MainActor () -> Bool = { true }
     /// The sheet last open in the same scope, until the update that opened this one is over.
     @ObservationIgnored private var last: OuroBookSheetItem?
-    /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
-    @ObservationIgnored private weak var places: OuroKeptPlaces?
     /// The sheet last open in the same scope, for as long as its view is there: a layout that is fading out can come back.
     @ObservationIgnored private weak var before: OuroBookSheetItem?
-    /// How often the layout had changed when the view that owns the sheet came on screen: the same for two rows of one
-    /// layout, and different for one sheet in two.
+    /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
+    @ObservationIgnored private weak var places: OuroKeptPlaces?
     @ObservationIgnored private var layout = 0
     /// Whether that view came with a new layout, rather than being loaded into one.
     @ObservationIgnored private var cameWithLayout = false
@@ -114,7 +112,7 @@ import os
     /// Whether this is `last` in another layout, and not the sheet of a row beside it. A row can stay on screen through a
     /// change of layout: one still there well after the change isn't on its way out, and one loaded since is new (#791).
     private func follows(_ last: OuroBookSheetItem) -> Bool {
-        last.gone || (last.layout != layout && cameWithLayout && places?.swapped(within: OuroKeptPlaces.moment) == true)
+        last.gone || (last.layout != layout && cameWithLayout && places?.swapped(within: .seconds(2)) == true)
     }
 
     /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,

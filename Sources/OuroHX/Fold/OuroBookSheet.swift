@@ -39,8 +39,6 @@ import os
     @ObservationIgnored private var continues = false
     /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
     @ObservationIgnored private weak var places: OuroKeptPlaces?
-    /// How often the layout had changed when the view that owns the sheet came on screen: the same for two rows of one
-    /// layout, and different for one sheet in two.
     @ObservationIgnored private var layout = 0
     /// Whether that view came with a new layout, rather than being loaded into one.
     @ObservationIgnored private var cameWithLayout = false

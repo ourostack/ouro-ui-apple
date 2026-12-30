@@ -65,6 +65,7 @@ final class Recorder: NSObject {
     private var wanted: Set<String> = []
     private var copies = false
     private var interruption: Interruption?
+    private var pictures: PictureFilm?
     /// What the first frame showed, by key, with the layer that draws it and where that was; nil when not asked for.
     private var first: [String: Drawn]?
     /// Every layer that showed in the first frame.
@@ -100,6 +101,7 @@ final class Recorder: NSObject {
         first = request.covered ? [:] : nil
         shownFirst.removeAllObjects()
         interruption = request.interruptedBy.flatMap { by in request.keys.first.map { Interruption(key: $0, by: by) } }
+        pictures = request.pictures ? PictureFilm(screen: inFront.first?.screen.bounds.size ?? .zero, turning: request.turns ? turnable() : [], things()) : nil
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -123,6 +125,7 @@ final class Recorder: NSObject {
         let t0 = start ?? now
         start = t0
         if interruption != nil { return interrupt(at: now - t0, link) }
+        if let pictures { return shoot(pictures, link) }
         var seen = sample()
         if first != nil { seen = followed(seen) }
         if !Self.holdsStill(from: frames.last?.seen, to: seen) { stillSince = now }
@@ -258,6 +261,68 @@ final class Recorder: NSObject {
         finish(stalledAt: t >= cap ? t : nil)
     }
 
+    /// ``tick(_:)`` for a film of pictures. Each is stamped with when it was taken, since taking one can hold up the next.
+    private func shoot(_ pictures: PictureFilm, _ link: CADisplayLink) {
+        let t = CACurrentMediaTime() - (start ?? link.timestamp), windows = inFront
+        // A phone that folds or turns has another shape, and nothing after can be compared with what was before.
+        let isSameShape = windows.first.map { $0.screen.bounds.size == pictures.film.screen } == true
+        if isSameShape { pictures.shoot(windows, at: t) }
+        if pictures.isTimeToLook(at: t) { pictures.looked(things(), at: t) }
+        pictures.turn(at: t) { element(named: $0) }
+        let isDone = pictures.isDone(at: t) && stopAt.map { link.timestamp - $0 >= restAfterStop } == true
+        guard isDone || t >= cap || !isSameShape else { return }
+        pictures.putBack { element(named: $0) }
+        self.link?.invalidate()
+        self.link = nil
+        self.pictures = nil
+        let ended = isSameShape ? isDone || !pictures.isDone(at: t) ? nil : "it reached \(Int(cap)) s" : "the screen changed size"
+        try? pictures.finished(things(), at: t, ended: ended).packed?.write(to: directory.appendingPathComponent(FeelRecording.picturesFile(id)), options: .atomic)
+    }
+
+    /// The windows of the scene in front, on its own screen, from the back to the front.
+    private var inFront: [UIWindow] {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return ((scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? []).filter { window in
+            // As it's drawn now: one that fades out has an alpha of 0 from the start.
+            let shown = window.layer.presentation() ?? window.layer
+            return !window.isHidden && shown.opacity > 0.01 && !window.bounds.isEmpty
+        }.sorted { $0.windowLevel < $1.windowLevel }
+    }
+
+    /// What's on screen by name, for a film of pictures.
+    private func things() -> [FeelPictures.Thing] {
+        opacities = [:]
+        var things: [FeelPictures.Thing] = []
+        for window in inFront {
+            visit(window, depth: 0) { object, key, label in
+                guard let frame = drawn(object), frame.intersects(window.screen.bounds) else { return }
+                let isTab = hostView(of: object).map { sequence(first: $0, next: \.superview).contains { $0 is UITabBar } } == true
+                things.append(.init(FeelSeen(key: key, label: label, frame: frame), isChosen: object.accessibilityTraits.contains(.selected), isTab: isTab))
+            }
+        }
+        return things
+    }
+
+    /// Everything on screen that VoiceOver can turn up or down: a wheel, a picker, pages side by side. Not UIKit's own slider: nobody moves one in
+    /// steps, so what it changes goes with the finger.
+    private func turnable() -> [PictureFilm.Turnable] {
+        opacities = [:]
+        var found: [PictureFilm.Turnable] = [], frames: [String: CGRect] = [:]
+        for window in inFront {
+            visit(window, depth: 0, unnamed: true) { object, key, _ in
+                guard object.accessibilityTraits.contains(.adjustable), !object.accessibilityTraits.contains(.notEnabled),
+                      !(object is UISlider), !(hostView(of: object) is UISlider), !found.contains(where: { $0.element === object }),
+                      let frame = drawn(object), window.screen.bounds.contains(CGPoint(x: frame.midX, y: frame.midY)),
+                      // The same thing read twice, not another row's wheel of the same name.
+                      frames[key]?.intersects(frame) != true else { return }
+                let isFirst = !key.isEmpty && frames[key] == nil
+                if isFirst { frames[key] = frame }
+                found.append(.init(name: isFirst ? key : "what is at \(Int(frame.midX)), \(Int(frame.midY))", element: object))
+            }
+        }
+        return found
+    }
+
     /// Presses a control as VoiceOver does. UIKit leaves a plain control to a synthesized touch, so it is sent its action.
     private func press(_ name: String) -> Bool {
         guard let control = element(named: name) else { return false }
@@ -320,7 +385,7 @@ final class Recorder: NSObject {
     }
 
     /// Every accessibility element, with its identifier (or its label without one) and its label.
-    private func visit(_ object: NSObject, depth: Int, _ each: (NSObject, String, String) -> Void) {
+    private func visit(_ object: NSObject, depth: Int, unnamed: Bool = false, _ each: (NSObject, String, String) -> Void) {
         guard depth < 80 else { return }
         // The presentation layer, not the model: a view fading out has its model alpha at 0 while it is still drawn.
         if let view = object as? UIView {
@@ -331,18 +396,18 @@ final class Recorder: NSObject {
         let label = object.accessibilityLabel ?? ""
         if object.isAccessibilityElement || !identifier.isEmpty {
             let key = identifier.isEmpty ? label : identifier
-            if !key.isEmpty { each(object, key, label) }
+            if unnamed || !key.isEmpty { each(object, key, label) }
         }
         if let elements = object.accessibilityElements as? [NSObject] {
-            for element in elements { visit(element, depth: depth + 1, each) }
+            for element in elements { visit(element, depth: depth + 1, unnamed: unnamed, each) }
         } else if !(object is UIView) || (object as? UIView)?.subviews.isEmpty == true,
                   case let count = object.accessibilityElementCount(), count > 0, count != NSNotFound {
             // A container that lists its children only by count and index.
             for i in 0..<count {
-                if let element = object.accessibilityElement(at: i) as? NSObject { visit(element, depth: depth + 1, each) }
+                if let element = object.accessibilityElement(at: i) as? NSObject { visit(element, depth: depth + 1, unnamed: unnamed, each) }
             }
         } else if let view = object as? UIView {
-            for sub in view.subviews { visit(sub, depth: depth + 1, each) }
+            for sub in view.subviews { visit(sub, depth: depth + 1, unnamed: unnamed, each) }
         }
     }
 

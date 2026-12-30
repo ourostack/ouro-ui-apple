@@ -8,11 +8,44 @@ import Testing
 @Suite struct ReferenceCaseTests {
     static let pending: [String: String] = [:]
 
+    private static func file() throws -> OuroAppValue {
+        try CaseJSON.withBytes(OuroAppValue(json: Data(contentsOf: #require(Bundle.module.url(forResource: "app-host.cases", withExtension: "json")))))
+    }
+
+    @Test func everyMessageAndReplyTravelsAsCoreSays() throws {
+        let packets = try #require(Self.file()["packets"]?.array)
+        #expect(packets.count >= 22)
+        for packet in packets {
+            let why = Comment(rawValue: packet["why"]?.string ?? ""), value = try #require(packet["value"]), json = try #require(packet["json"])
+            let bytes = try #require(packet["bytes"]?.array).map { try #require($0.string.flatMap { Data(base64Encoded: $0) }) }
+            if packet["to"] == "brain" {
+                // Reading a message is the brain's side.
+                guard packet["only"] == nil else { continue }
+                let packed = try CaseJSON.message(value).packed()
+                #expect(try OuroAppValue(json: packed.json) == json, why)
+                #expect(packed.bytes == bytes, why)
+            } else {
+                let jobs = try #require(value["jobs"]?.array), asked = OuroAppReply(OuroAppPacket(json: try json.json(), bytes: bytes)).asked
+                #expect(asked.count == jobs.count, why)
+                #expect(asked.filter { $0.problem != nil }.count == (packet["only"] == "refused" ? 1 : 0), why)
+                for (asked, job) in zip(asked, jobs) {
+                    if case .job(let read) = asked { #expect(CaseJSON.job(read) == job, why) }
+                }
+            }
+        }
+    }
+
+    @Test func bytesAreRefusedWhereJSONGoes() {
+        #expect(OuroAppJob.Work.settingWrite(key: "a", ["b": .bytes(Data([1]))]).problem != nil)
+        #expect(OuroAppJob.Work.app(kind: "App.Photo", .null).problem(with: .ok(.bytes(Data([1])))) != nil)
+        #expect(OuroAppMessage(now: 1, .device(.push(["body": .bytes(Data([1]))]))).problem != nil)
+    }
+
     @Test func everyCasePasses() throws {
-        let file = try OuroAppValue(json: Data(contentsOf: #require(Bundle.module.url(forResource: "app-host.cases", withExtension: "json"))))
-        #expect(file["version"] == "1.1.0")
+        let file = try Self.file()
+        #expect(file["version"] == "2.0.0")
         let cases = try #require(file["cases"]?.array)
-        #expect(cases.count >= 126)
+        #expect(cases.count >= 154)
         var ids: Set<String> = []
         for item in cases {
             let id = try #require(item["id"]?.string)
@@ -36,18 +69,16 @@ import Testing
             if let platform = input["platform"]?.string { host.platform = platform == "phone" ? .phone : .web }
             let got = try OuroAppValue.array(host.step(CaseJSON.input(input)).map(CaseJSON.effect))
             let expected = CaseJSON.tidy(try #require(step["expect"]?["effects"]))
-            if try got.json() != expected.json() {
-                problems.append("[\(index)] got \(try text(got))\n    expected \(try text(expected))")
+            if got != expected {
+                problems.append("[\(index)] got \(got)\n    expected \(expected)")
             }
             for (key, value) in step["expect"]?["state"]?.object ?? [:] {
                 let got = CaseJSON.state(host, key), value = CaseJSON.tidy(value)
-                if try got.json() != value.json() { problems.append("[\(index)] \(key): got \(try text(got)), expected \(try text(value))") }
+                if got != value { problems.append("[\(index)] \(key): got \(got), expected \(value)") }
             }
         }
         return problems
     }
-
-    private static func text(_ value: OuroAppValue) throws -> String { String(decoding: try value.json(), as: UTF8.self) }
 }
 
 /// The cases' own parts, checked as core's screen catalog checks them.
@@ -101,6 +132,40 @@ extension ComposedNode {
 
 /// The cases' JSON as the host's own types, and back.
 enum CaseJSON {
+    /// The file writes bytes as `{"$bytes": "<base64>"}`.
+    static func withBytes(_ value: OuroAppValue) throws -> OuroAppValue {
+        switch value {
+        case .array(let items): return .array(try items.map(withBytes))
+        case .object(let members):
+            guard let text = members["$bytes"] else { return .object(try members.mapValues(withBytes)) }
+            return .bytes(try #require(text.string.flatMap { Data(base64Encoded: $0) }))
+        default: return value
+        }
+    }
+
+    /// The other way round for a reply, which reaches the host with its bytes beside the JSON.
+    private static func packet(_ value: OuroAppValue) throws -> OuroAppPacket {
+        var bytes: [Data] = []
+        func place(_ value: OuroAppValue) -> OuroAppValue {
+            switch value {
+            case .bytes(let data):
+                bytes.append(data)
+                return .integer(Int64(bytes.count - 1))
+            case .array(let items): return .array(items.map(place))
+            case .object(let members): return .object(members.mapValues(place))
+            default: return value
+            }
+        }
+        let json = place(value)
+        return OuroAppPacket(json: try json.json(), bytes: bytes)
+    }
+
+    static func message(_ json: OuroAppValue) throws -> OuroAppMessage {
+        let now = try #require(json["now"]?.integer)
+        if json["type"] == "start" { return OuroAppMessage(now: now, .start(try start(json))) }
+        return OuroAppMessage(now: now, .answer(id: try #require(json["id"]?.string), .ok(try #require(json["result"]?["value"]))))
+    }
+
     static func input(_ json: OuroAppValue) throws -> OuroAppDecisions.Input {
         let now = json["now"]?.integer ?? json["message"]?["now"]?.integer ?? 0
         let generation = Int(json["generation"]?.integer ?? 0)
@@ -116,11 +181,12 @@ enum CaseJSON {
         case "event":
             guard case .event(let event) = try content(#require(json["message"])) else { throw CaseError("not an event") }
             return .event(now: now, event, drawn: try node(json["drawn"]))
-        case "reply": return .reply(OuroAppReply(json: try (json["reply"] ?? .null).json()), generation: generation, now: now)
+        case "reply": return .reply(OuroAppReply(try packet(json["reply"] ?? .null)), generation: generation, now: now)
         case "job-result":
             let answer = try #require(json["answer"])
             let result: OuroAppAnswer = try answer["ok"] == true ? .ok(#require(answer["value"])) : .failed(#require(answer["error"]?.string.flatMap(OuroAppFailure.init)))
             return .jobResult(id: id, generation: generation, result, now: now)
+        case "back": return .back(now: now)
         case "job-timeout": return .jobTimeout(id: id, generation: generation, now: now)
         case "inbox-arrived": return .inboxArrived(try errand(#require(json["entry"])), now: now)
         case "brain-fault": return .brainFault(generation: generation, now: now, start: try start(json["start"]))
@@ -146,6 +212,8 @@ enum CaseJSON {
         case .fallback(let reason): ["type": "fallback", "reason": .string(reason.rawValue)]
         case .offerTakeover: ["type": "offer-takeover"]
         case .askTakeover: ["type": "ask-takeover"]
+        case .backGoesTo(let brain): ["type": "back-goes-to", "to": brain ? "brain" : "platform"]
+        case .platformBack: ["type": "platform-back"]
         case .dropBrain: ["type": "drop-brain"]
         case .persistStarts(let count): ["type": "persist-starts", "count": .integer(Int64(count))]
         case .report: ["type": "report"]
@@ -227,7 +295,7 @@ enum CaseJSON {
 
     private static func node(_ node: ComposedNode) throws -> OuroAppValue { try OuroAppValue(json: Data(node.json.serialized.utf8)) }
 
-    private static func job(_ job: OuroAppJob) -> OuroAppValue {
+    static func job(_ job: OuroAppJob) -> OuroAppValue {
         let input: OuroAppValue = switch job.work {
         case .request(let request):
             .object(["url": .string(request.url), "method": .string(request.method), "headers": .object(request.headers.mapValues(OuroAppValue.string)),

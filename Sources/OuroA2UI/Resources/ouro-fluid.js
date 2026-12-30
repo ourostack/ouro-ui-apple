@@ -1,4 +1,4 @@
-// Ouro UI core v1.18.1: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
+// Ouro UI core v1.18.4: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
 // globalThis.OuroFluid to every export. Never edit it: vendor it from a release by its hash.
 (function (root) {
 "use strict";
@@ -2337,6 +2337,9 @@ function compileSteps(v      , at        , cx     , views                     ) 
  * or every problem with its path in the program, and nothing that can run. ViewButton joins the catalog (`fluidCatalog`).
  */
 function compileFluid(cat         , program         )                                                          {
+  if (!isObj(cat) || typeof cat.catalogId !== "string" || !isObj(cat.components) || !isObj(cat.actions)) {
+    return { problems: [{ path: "/catalog", message: "Expected a loaded catalog. Fix: pass the A2UI catalog JSON through loadCatalog before compileFluid." }] };
+  }
   const catalogProblems = agentCatalogProblems(cat);
   if (catalogProblems.length) return { problems: catalogProblems };
   const shape = 'A program is { "fluid": 1, "start": view, "views": { view: [blocks] }, "state"?: { name: { type: start } }, "on"?: { event: [steps] } }.';

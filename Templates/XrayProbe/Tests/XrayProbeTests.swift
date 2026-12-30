@@ -38,7 +38,13 @@ final class XrayProbeTests: XCTestCase {
         #endif
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let ranOn = env["OURO_AX_RAN_ON"] ?? "\(platform) \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
-        let result = await XrayProbe.run(plan, ranOn: ranOn, refusalsAllowed: env[XrayProbe.disposableVariable] == "1")
+        let refusalsAllowed = env[XrayProbe.disposableVariable] == "1"
+        let result = await XrayProbe.run(plan, ranOn: ranOn, refusalsAllowed: refusalsAllowed)
+        // Every entity and every refusal gives at least one step, so none means App Intents never registered the app. A skip, because a failure
+        // would make xcodebuild wait it all out again on the same simulator, and xray-probe.sh restarts that first (#823).
+        if result.steps.isEmpty && (!plan.entities.isEmpty || refusalsAllowed && !plan.refusals.isEmpty) {
+            throw XCTSkip("App Intents never registered the app, so the probe asked it nothing")
+        }
         print(try result.logLines())
         XCTAssertFalse(result.steps.isEmpty, "the probe ran nothing")
         #else

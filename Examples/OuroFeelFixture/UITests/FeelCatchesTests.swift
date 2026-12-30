@@ -1395,16 +1395,45 @@ final class FeelCatchesTests: XCTestCase {
     /// more below, say there is more, so they pass. So does a page on a sheet that
     /// isn't at its full height, which moves before its page does.
     func testAPageOpensOnWholeLines() {
-        func judged(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
+        opens()
+        for kind in ["row", "more", "lazy", "sheet", "grows"] { opens(["-kind", kind], builds: [false]) }
+    }
+
+    /// The same on a phone on its side, where a drag beside the camera moves nothing (#562).
+    func testAPageOnItsSideOpensOnWholeLines() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for side in [UIDeviceOrientation.landscapeLeft, .landscapeRight] { opens(on: side) }
+        opens(["-kind", "more"], builds: [false], on: .landscapeLeft)
+    }
+
+    /// On a phone on its side, a page is still pulled out from under its tab bar, and saved to its end.
+    func testAPageOnItsSideIsScrolledToItsEnd() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let (app, feel) = launch("side", bug: false)
+        defer { app.terminate() }
+        turn(app, to: .landscapeLeft)
+        feel.expect(feel.clearOfChrome())
+        XCTAssertFalse(app.staticTexts["Line 1, read to the end"].exists, "it had read the page to its end before saving it")
+        feel.expect(feel.savePage("Lines"))
+        XCTAssertTrue(app.staticTexts["Line 1, read to the end"].exists, "it read the page to its end")
+    }
+
+    private func turn(_ app: XCUIApplication, to side: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = side
+        let wide = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
+        wait(for: [wide], timeout: 10)
+    }
+
+    private func opens(_ extra: [String] = [], builds: [Bool] = [true, false], on side: UIDeviceOrientation? = nil) {
+        both("opens", extra, builds: builds) { app, feel in
             XCTAssertTrue(app.buttons["opens.send"].waitForExistence(timeout: 10))
+            if let side { turn(app, to: side) }
             let title = app.staticTexts["opens.title"], place = title.frame.minY
             let result = feel.look().first { $0.check == FeelCheck.opensOnWholeLines.name }
             XCTAssertEqual(title.frame.minY, place, accuracy: 1, "a page it pulled up is put back")
             XCTAssertEqual(result?.measures["pages"], 1, "the page was not judged: \(result?.text ?? "look() didn't check it")")
             return (result ?? feel.opensOnWholeLines(), nil)
         }
-        both("opens") { judged($0, $1) }
-        for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
     /// An app says only what it knows: a "no" the answer takes back, and a list called empty before it loaded.

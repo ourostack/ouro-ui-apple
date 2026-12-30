@@ -158,7 +158,7 @@ import Testing
         try await settle(window, 0.5)
         withAnimation(seconds == 0 ? nil : .spring(duration: seconds)) { room.height -= 250 }
         for _ in 0..<6 {
-            Thread.sleep(forTimeInterval: held)
+            _ = usleep(UInt32(held * 1_000_000))
             try await settle(window, 0.02)
         }
         try await settle(window, 1.5)

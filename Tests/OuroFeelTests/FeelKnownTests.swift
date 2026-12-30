@@ -127,149 +127,64 @@ struct FeelKnownTests {
         #expect(!said([control("Alerts, For you", "off")], [control("Alerts, For 3 people", "on"), control("Alerts, For the house", "on")]).passed)
     }
 
-    @Test func namesakesAreJudgedWithTheirOwnRow() {
-        func list(_ first: String, _ one: Bool, _ second: String, _ two: Bool) -> [FeelKnown.Line] {
-            [.init(first), control("Favorite", picked: one), .init(second), control("Favorite", picked: two)]
-        }
-        #expect(said(list("Milk", false, "Eggs", true), list("Eggs", true, "Milk", false)).passed, "only sorted")
-        #expect(said(list("Milk", false, "Eggs", true), list("Eggs", false, "Milk", true)).findings.count == 2, "both turned, and sorted")
-        #expect(said(list("Milk", false, "Eggs", true), list("Milk", true, "Eggs", true)).findings.count == 1)
-        #expect(said([.init("Milk"), control("Favorite", picked: false)], list("Bread", false, "Milk", true)).findings.count == 1, "a row came in above it")
-        #expect(said([.init("Shopping"), .init("Milk"), control("Favorite", picked: false)], [.init("Shopping")] + list("Bread", false, "Milk", true)).findings.count == 1, "under a title")
-        #expect(said([.init("Milk"), control("Favorite", picked: false)], list("Bread", true, "Milk", false)).passed)
-        #expect(said(list("Milk", true, "Eggs", false), list("Eggs", true, "Bread", false)).findings.map(\.what).filter { $0.contains("Favorite") }
-            == ["\"Favorite\" said not selected before any answer came, and selected after, on a remembered Mac"], "the row that stayed, and not the one that went")
+    /// The words that stayed say which is which, for as long as they stay in their order.
+    @Test func namesakesAreJudgedWhereTheyWere() {
+        func list(_ rows: (String, Bool)...) -> [FeelKnown.Line] { rows.flatMap { [.init($0), control("Favorite", picked: $1)] } }
+        #expect(said(list(("Milk", false), ("Eggs", true)), list(("Milk", true), ("Eggs", true))).detections.count == 1)
+        #expect(said(list(("Milk", false), ("Eggs", true)), list(("Milk", true), ("Eggs", false))).detections.count == 2)
+        #expect(said(list(("Milk", false)), list(("Bread", false), ("Milk", true))).detections.count == 1, "a row came in above it")
+        #expect(said([.init("Shopping")] + list(("Milk", false)), [.init("Shopping")] + list(("Bread", false), ("Milk", true))).detections.count == 1, "under a title")
+        #expect(said(list(("Milk", false)), list(("Bread", true), ("Milk", false))).passed)
+        #expect(said(list(("Milk", false), ("Eggs", false)), list(("Eggs", false), ("Jam", false), ("Milk", false))).passed, "sorted, and all the same")
+        let after = [control("Done", picked: false), .init("Milk"), control("Done", picked: true), .init("Eggs")] as [FeelKnown.Line]
+        #expect(said(after, [control("Done", picked: true)] + after.dropFirst()).detections.count == 1, "a row's words can come after its control")
+        #expect(said(after, after + [control("Done", picked: false), .init("Jam")]).passed)
         let kitchen = [.init("Kitchen, Connecting…"), control("Alerts", "off")], studio = [.init("Studio"), control("Alerts", "on")]
-        #expect(said(kitchen + studio, studio + [.init("Kitchen, Up"), control("Alerts", "off")]).passed, "a row that says more now, sorted")
-        #expect(said(kitchen + studio, studio + [.init("Kitchen, Up"), control("Alerts", "on")]).findings.count == 1)
-        let unclear = said([control("Alerts, Checking…", "off"), control("Alerts, Loading…", "on")], [control("Alerts, For you", "on"), control("Alerts, For the house", "off")])
-        #expect(!unclear.passed && unclear.detections.isEmpty, "which is which can't be told")
+        #expect(said(kitchen + studio, [.init("Kitchen, Up"), control("Alerts", "off")] + studio).passed, "a row that says more now")
+        #expect(said(kitchen + studio, [.init("Kitchen, Up"), control("Alerts", "on")] + studio).detections.count == 1)
     }
 
-    @Test func aRowsWordsCanComeAfterItsControl() {
-        func ticks(_ rows: [(String, Bool)]) -> [FeelKnown.Line] { rows.flatMap { [control("Done", picked: $1), .init($0)] } }
-        let milk = ("Milk", false), eggs = ("Eggs", true), jam = ("Jam", false)
-        for title in [[], [FeelKnown.Line("Shopping")]] {
-            for sorted in [said(title + ticks([milk, eggs]), title + ticks([eggs, milk])), said(title + ticks([milk, eggs, jam]), title + ticks([eggs, milk, jam]))] {
-                #expect(sorted.passed == title.isEmpty && sorted.detections.isEmpty, "only sorted; under a title it reads just as rows that turned over a footer")
-            }
-            #expect(said(title + ticks([milk, eggs]), title + ticks([eggs, ("Milk", true)])).findings.count == 1)
-        }
-    }
-
-    @Test func aTurnIsNeverPassedWhenRowsCanBeReadTwoWays() {
+    /// Neither a pass nor a turn: a person looks at the pictures.
+    @Test func whichIsWhichIsNeverGuessed() {
         let off = control("Favorite", picked: false), on = control("Favorite", picked: true), foot = FeelKnown.Line("Shared with Sam")
-        let cases: [([FeelKnown.Line], [FeelKnown.Line])] = [
-            ([.init("Milk"), off, .init("Eggs"), on, foot], [.init("Milk"), on, .init("Jam"), off, .init("Eggs"), on, foot]),
-            ([.init("Shopping"), off, .init("Milk"), on, .init("Eggs")], [.init("Shopping"), off, .init("Jam"), on, .init("Milk"), on, .init("Eggs")]),
-            ([.init("Milk"), off, .init("Eggs"), on, .init("Jam"), off, foot], [.init("Milk"), on, .init("Jam"), off, .init("Eggs"), off, foot]),
+        let milk = FeelKnown.Line("Milk"), eggs = FeelKnown.Line("Eggs"), jam = FeelKnown.Line("Jam"), title = FeelKnown.Line("Shopping")
+        let ann = FeelKnown.Line("Ann"), ben = FeelKnown.Line("Ben"), cleo = FeelKnown.Line("Cleo")
+        let cases: [(String, [FeelKnown.Line], [FeelKnown.Line])] = [
+            ("sorted", [milk, off, eggs, on], [eggs, on, milk, off]),
+            ("sorted, and both turned", [milk, off, eggs, on], [eggs, off, milk, on]),
+            ("sorted, with the words after", [title, off, milk, on, eggs], [title, on, eggs, off, milk]),
+            ("one turned, and a row came in below it", [milk, off, eggs, on, foot], [milk, on, jam, off, eggs, on, foot]),
+            ("a row came in, with the words after", [title, off, milk, on, eggs], [title, off, jam, on, milk, on, eggs]),
+            ("two turned, and the rows were sorted", [milk, off, eggs, on, jam, off, foot], [milk, on, jam, off, eggs, off, foot]),
+            ("a card came in, and the one above it turned", [ann, .init("5 minutes ago"), off, ben, .init("2 hours ago"), on],
+             [ann, .init("6 minutes ago"), on, cleo, .init("9 minutes ago"), off, ben, .init("3 hours ago"), on]),
+            ("a card came in, and nothing turned", [ann, .init("5 minutes ago"), off, ben, .init("2 hours ago"), on],
+             [ann, .init("6 minutes ago"), off, cleo, .init("9 minutes ago"), on, ben, .init("3 hours ago"), on]),
+            ("no words at all", [off, on], [on, off]),
+            ("a status went from one card to the other", [ann, .init("Online"), on, ben, off], [ann, off, ben, .init("Online"), on]),
         ]
-        for (before, after) in cases {
-            let result = said(before, after)
-            #expect(!result.passed && result.detections.isEmpty, "it can't be told, and that is said: \(result.text)")
-        }
-    }
-
-    /// Where the words and controls are on screen says which side of its control a row's words are on.
-    @Test func whereARowIsTellsWhichWordsAreIts() {
-        func placed(_ rows: [[FeelKnown.Line]]) -> [FeelKnown.Line] {
-            rows.enumerated().flatMap { row, lines in
-                lines.map { line in
-                    var line = line
-                    line.middle = Double(row * 44)
-                    return line
+        // A tab bar or a sidebar stays where it is and decides nothing.
+        for bar in [[], [FeelKnown.Line("Library"), control("Home", picked: true), control("Search", picked: false)]] {
+            for (name, before, after) in cases {
+                for (before, after) in [(before + bar, after + bar), (bar + before, bar + after)] {
+                    let result = said(before, after)
+                    #expect(!result.passed && result.detections.isEmpty, "\(name): \(result.text)")
                 }
             }
         }
-        let off = control("Favorite", picked: false), on = control("Favorite", picked: true)
-        let title = [FeelKnown.Line("Shopping")], foot = [FeelKnown.Line("Shared with Sam")]
-        let milk = FeelKnown.Line("Milk"), eggs = FeelKnown.Line("Eggs"), jam = FeelKnown.Line("Jam")
-        #expect(said(placed([title, [off, milk], [on, eggs], [off, jam]]), placed([title, [on, eggs], [off, milk], [off, jam]])).passed, "only sorted, under a title")
-        #expect(said(placed([[milk, off], [eggs, on], [jam, off], foot]), placed([[milk, on], [jam, off], [eggs, off], foot])).detections.count == 2, "two turned, over a footer")
-        #expect(said(placed([[milk, off], [eggs, on], foot]), placed([[milk, on], [jam, off], [eggs, on], foot])).detections.count == 1, "one turned, and a row came in below it")
-        #expect(said(placed([[milk, off], [eggs, on], foot]), placed([[milk, off], [jam, off], [eggs, on], foot])).passed, "a row came in, and nothing turned")
-        // A heading or a status line between two controls is no part of the next row.
-        let fruit = [[.init("Fruit")], [.init("Apple"), off], [.init("Veg")]] as [[FeelKnown.Line]]
-        let carrot = FeelKnown.Line("Carrot"), beet = FeelKnown.Line("Beet")
-        #expect(said(placed(fruit + [[carrot, on]]), placed(fruit + [[beet, off], [carrot, on]])).passed, "beet came in")
-        #expect(said(placed(fruit + [[carrot, on]]), placed(fruit + [[beet, on], [carrot, off]])).detections.count == 1, "beet came in, and the carrots' turned")
-        func at(_ line: FeelKnown.Line, _ middle: Double) -> FeelKnown.Line {
-            var line = line
-            line.middle = middle
-            return line
-        }
-        func home(_ name: String, _ control: FeelKnown.Line, _ status: String, _ top: Double) -> [FeelKnown.Line] { [at(.init(name), top), at(control, top), at(.init(status), top + 20)] }
-        let homes = home("Kitchen", off, "On Main Street", 0) + home("Studio", on, "In the garden", 80)
-        #expect(said(homes, home("Kitchen", off, "On Main Street", 0) + home("Attic", off, "Upstairs", 80) + home("Studio", on, "In the garden", 160)).passed)
-        #expect(said(homes, home("Kitchen", off, "On Main Street", 0) + home("Attic", on, "Upstairs", 80) + home("Studio", off, "In the garden", 160)).detections.count == 1)
-        // A name between two cards' controls can be either's, so what turned can't be told over a footer.
-        func cards(_ rows: [(String, FeelKnown.Line)]) -> [FeelKnown.Line] {
-            var lines: [FeelKnown.Line] = [], top = 0.0
-            for (name, control) in rows {
-                lines += [at(.init(name), top), at(control, top + 30)]
-                top += 80
-            }
-            return lines + [at(foot[0], top)]
-        }
-        for after in [[("Milk", off), ("Eggs", off), ("Jam", on)], [("Milk", off), ("Eggs", on), ("Jam", off)]] {
-            let result = said(cards([("Checking…", off), ("Eggs", on)]), cards(after))
-            #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
-        }
-        #expect(said([control("Alerts, Kitchen", "off"), control("Alerts, Studio", "on")], [control("Alerts, Studio", "on"), control("Alerts, Kitchen", "off")]).passed, "each says its own row")
-        // The footer finds one more row on the wrong side, where nothing turned.
-        #expect(said(placed([[FeelKnown.Line("Oat milk"), off], [eggs, on], foot]), placed([[milk, off], [eggs, off], [jam, on], foot])).detections.contains { $0.what.contains("\"Favorite\" said selected") }, "the eggs' own turned")
-    }
-
-    @Test func aControlFarDownItsSectionStaysInIt() {
-        func page(_ sections: [(String, String)]) -> [FeelKnown.Line] {
-            var lines: [FeelKnown.Line] = [], top = 0.0
-            func add(_ line: FeelKnown.Line, _ middle: Double) {
-                var line = line
-                line.middle = middle
-                lines.append(line)
-            }
-            for (name, alerts) in sections {
-                add(.init(name), top)
-                add(control("Doorbell", "on"), top + 44)
-                add(control("Visitors", "on"), top + 88)
-                add(control("Alerts", alerts), top + 132)
-                top += 188
-            }
-            add(.init("Alerts reach every phone in the house"), top - 18)
-            return lines
-        }
-        let before = page([("Kitchen", "on"), ("Studio", "on")])
-        #expect(!said(before, page([("Kitchen", "on"), ("Studio", "off"), ("Attic", "on")])).passed)
-        #expect(said(before, page([("Kitchen", "on"), ("Studio", "on"), ("Attic", "off")])).detections.isEmpty)
-        #expect(said(page([("Kitchen", "off"), ("Studio", "on")]), page([("Studio", "on"), ("Kitchen", "off")])).detections.isEmpty)
+        let gone = said([milk, on, eggs, off], [eggs, on, .init("Bread"), off])
+        #expect(!gone.passed && gone.detections.allSatisfy { !$0.what.contains("Favorite") }, "a row went and another came")
+        let unclear = said([control("Alerts, Checking…", "off"), control("Alerts, Loading…", "on")], [control("Alerts, For you", "on"), control("Alerts, For the house", "off")])
+        #expect(!unclear.passed && unclear.detections.isEmpty)
     }
 
     @Test func aStatusThatSwapsCardsDoesNotSwapTheirSwitches() {
-        /// `beside`: how far above its switch each card's name and status are.
-        func cards(_ rows: [(String, String, String)], beside: (Double, Double), foot: Bool) -> [FeelKnown.Line] {
-            var lines: [FeelKnown.Line] = [], middle = 60.0
-            func add(_ line: FeelKnown.Line, _ middle: Double) {
-                var line = line
-                line.middle = middle
-                lines.append(line)
-            }
-            for (name, status, alerts) in rows {
-                add(.init(name), middle - beside.0)
-                add(.init(status), middle - beside.1)
-                add(control("Alerts", alerts), middle)
-                middle += 100
-            }
-            if foot { add(.init("Shared with Sam"), middle - 40) }
-            return lines
-        }
-        for beside in [(44.0, 22.0), (22, 0), (60, 0)] {
-            for foot in [false, true] {
-                func turned(_ after: [(String, String, String)]) -> FeelResult {
-                    said(cards([("Kitchen", "Online", "on"), ("Studio", "Offline", "off")], beside: beside, foot: foot), cards(after, beside: beside, foot: foot))
-                }
-                #expect(!turned([("Kitchen", "Offline", "off"), ("Studio", "Online", "on")]).passed, "both turned: \(beside)")
-                #expect(turned([("Kitchen", "Offline", "on"), ("Studio", "Online", "off")]).detections.allSatisfy { !$0.what.contains("Alerts") }, "neither did: \(beside)")
-            }
+        func cards(_ rows: (String, String, String)...) -> [FeelKnown.Line] { rows.flatMap { [.init($0), .init($1), control("Alerts", $2)] } }
+        let before = cards(("Kitchen", "Online", "on"), ("Studio", "Offline", "off"))
+        for after in [cards(("Kitchen", "Offline", "off"), ("Studio", "Online", "on")), cards(("Studio", "Online", "on"), ("Kitchen", "Offline", "off")),
+                      cards(("Kitchen", "Offline", "on"), ("Studio", "Online", "off")), cards(("Studio", "Online", "off"), ("Kitchen", "Offline", "on"))] {
+            let result = said(before, after)
+            #expect(!result.passed && result.detections.isEmpty, "\(result.text)")
         }
         let own = said([.init("Kitchen"), control("Alerts, Online", "on"), .init("Studio"), control("Alerts, Offline", "off")],
                        [.init("Kitchen"), control("Alerts, Offline", "off"), .init("Studio"), control("Alerts, Online", "on")])

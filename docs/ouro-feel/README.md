@@ -1112,11 +1112,10 @@ since. When such a line is still there in another place or in other words, the c
 badge on a tab that stays picked, and a tab's place when another joins ("Tab 1 of 3"). A button that could be used and that the
 answers dim or take away is reported.
 
-Controls that share a name, such as the "Favorite" in every row, are matched by their row's words, before or after the control, so
-rows that are only sorted pass. Words level with a control are its row's. In cards and sections, where a name is above its
-controls or below them, the check reads the page both ways. When no row tells the controls apart, a change is reported if it is
-one whichever became which. If it may be none, if the two readings disagree, or if a status moved from one card to another, the
-check says it could not check that name.
+Controls that share a name, such as the "Favorite" in every row, are told apart by the words around them that stayed, for as long
+as those stay in the same order. When the answers sort the page, or bring a row in beside one, a change is reported only if it is
+one whichever control became which. If it may be none, the check says it could not tell which is which: look at the two pictures.
+A row that gives way to another in the same place is judged as that place.
 
 A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
 

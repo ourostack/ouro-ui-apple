@@ -38,19 +38,11 @@ extension OuroFeel {
     /// The words once two looks in a row find the same ones, or the last look when they never stop changing.
     private func settledLines(apart: TimeInterval, within: TimeInterval) -> [FeelKnown.Line]? {
         let start = Date()
-        // Where they are doesn't count: something may never stop moving.
-        func words(_ lines: [FeelKnown.Line]?) -> [FeelKnown.Line]? {
-            lines?.map { line in
-                var line = line
-                line.middle = nil
-                return line
-            }
-        }
         var last = lines()
         while Date().timeIntervalSince(start) < within {
             pause(apart)
             let now = lines()
-            if let now, !now.isEmpty, words(now) == words(last) { return now }
+            if let now, !now.isEmpty, now == last { return now }
             last = now
         }
         return last
@@ -85,11 +77,6 @@ extension OuroFeel {
         guard let root = readScreen() else { return nil }
         let window = Self.mainWindow(root)
         var found: [FeelKnown.Line] = []
-        func add(_ line: FeelKnown.Line, _ frame: CGRect) {
-            var line = line
-            line.middle = Double(frame.midY.rounded())
-            found.append(line)
-        }
         /// The name of the first spinner or loading line inside a control.
         func sign(in node: any XCUIElementSnapshot) -> String? {
             for child in node.children {
@@ -109,11 +96,11 @@ extension OuroFeel {
             if type == .other, FeelWholeLines.scrollBar(value: value, label: label) != nil { return }
             let onScreen = FeelCover.visible(frame.intersection(within), in: window)
             // A spinner says the app is still finding out, though its own name is iOS's.
-            if type == .activityIndicator { add(FeelKnown.Line("Loading…", onScreen: onScreen), frame); return }
+            if type == .activityIndicator { found.append(FeelKnown.Line("Loading…", onScreen: onScreen)); return }
             // A wheel seldom has a name of its own.
             if type == .pickerWheel {
                 let name = [words, picker ?? ""].first { !$0.isEmpty } ?? "Picker"
-                add(FeelKnown.Line(name, isControl: true, onScreen: onScreen, value: Self.value(type, raw, words: name, selected: selected), isPicked: nil, isEnabled: enabled), frame)
+                found.append(FeelKnown.Line(name, isControl: true, onScreen: onScreen, value: Self.value(type, raw, words: name, selected: selected), isPicked: nil, isEnabled: enabled))
                 return
             }
             // A picker is read by its wheels, or its date and time buttons, and by its own name when it has none.
@@ -129,12 +116,12 @@ extension OuroFeel {
                 var words = words
                 if isControl, let spinner = sign(in: node) { words = FeelKnown.words(words, holdingSpinner: spinner) }
                 if !words.isEmpty {
-                    add(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled), frame)
+                    found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled))
                 }
                 return
             }
             // A progress bar, a picture or a group can carry the loading line.
-            if FeelKnown.isWaiting(words) || FeelKnown.trailsOff(words) { add(FeelKnown.Line(words, onScreen: onScreen), frame) }
+            if FeelKnown.isWaiting(words) || FeelKnown.trailsOff(words) { found.append(FeelKnown.Line(words, onScreen: onScreen)) }
             let inside = Self.scrollTypes.contains(type) ? within.intersection(frame) : within
             for child in node.children { walk(child, within: inside, picker: picker) }
         }

@@ -8,6 +8,10 @@ import Testing
 /// core's words. Ported from core's `test/same-screen.test.mts` at 65555f6. The gallery's
 /// `testTheListJourneyReadsAsWebDoes` runs the list journey and reads it.
 @Suite struct SameScreenTests {
+    static let files = ["Tests/OuroHXTests/Specs/same-screen.cases.json", "Sources/OuroHXTesting/Resources/Journeys/list.journey.json", "Sources/OuroHXTesting/Resources/Journeys/list.web.json"]
+    /// The cases say what the Swift does, and the journey's files are what it reads: a core release can change the two together.
+    static var together: Bool { CoreRelease.apart(files) == nil }
+
     typealias JSON = OuroSameScreen.JSON
     typealias Node = OuroSameScreen.Node
     typealias Box = OuroSameScreen.Box
@@ -202,7 +206,7 @@ import Testing
         #expect(OuroSameScreen.sameScreenProblems(web: web, native: try Self.reading("android", [:])) == ["Android has no reading of step \"open\", which web read. Fix: read the screen after every step of the journey, on both."])
     }
 
-    @Test func journeyProblemsAcceptsTheListJourneyAndSaysWhatIsWrongWithAMalformedOneAndHowToFixIt() throws {
+    @Test(.enabled(if: SameScreenTests.together, "core's same-screen cases and its list journey wait at different core releases")) func journeyProblemsAcceptsTheListJourneyAndSaysWhatIsWrongWithAMalformedOneAndHowToFixIt() throws {
         let list = try Self.list()
         #expect(OuroSameScreen.journeyProblems(list) == [])
         #expect(list["name"]?.string == "list")
@@ -239,7 +243,7 @@ import Testing
         ])
     }
 
-    @Test func readingProblemsSaysWhatIsWrongWithAKitsReadingAndHowToFixIt() throws {
+    @Test(.enabled(if: SameScreenTests.together, "core's same-screen cases and its list journey wait at different core releases")) func readingProblemsSaysWhatIsWrongWithAKitsReadingAndHowToFixIt() throws {
         let list = try OuroSameScreen.Journey(json: try Self.list())
         let good = try Self.listReading("apple")
         #expect(OuroSameScreen.readingProblems(list, good) == [])
@@ -272,7 +276,7 @@ import Testing
 
     /// Not in core's tests: the JSON a reading is written as, which keeps its keys in order as JavaScript does and
     /// writes what `JSON.stringify` writes, so core's command reads Apple's reading as it reads web's.
-    @Test func aReadingIsWrittenAsJavaScriptWritesItAndReadsBackTheSame() throws {
+    @Test(.enabled(if: SameScreenTests.together, "core's same-screen cases and its list journey wait at different core releases")) func aReadingIsWrittenAsJavaScriptWritesItAndReadsBackTheSame() throws {
         let read = try JSON.parse(#"{"b": 1, "a": [true, null, "x\"y"], "b": 2.5, "c": {"é🍳": -0.25e1}}"#)
         #expect(read.keys == ["b", "a", "c"], "a duplicate key keeps its first place")
         #expect(read["b"] == 2.5, "and its last value")

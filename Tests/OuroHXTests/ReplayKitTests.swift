@@ -12,23 +12,40 @@ import Testing
 @MainActor struct ReplayKitTests {
     struct Case: CustomTestStringConvertible, Sendable {
         var spec: String
-        var replayed: BehaviourReplay.Case
-        nonisolated var testDescription: String { "\(spec)/\(replayed.id)" }
+        var id: String
+        /// Core's JSON for it, read when it runs, so one case this replay can't do never stops the others.
+        var json: Data
+        nonisolated var testDescription: String { "\(spec)/\(id)" }
     }
 
     nonisolated static let cases: [Case] = {
-        struct Spec: Decodable { var behaviour: [BehaviourReplay.Case]? }
         // Every spec with cases, so one core adds fails here until the stage has its page.
         let files = try! FileManager.default.contentsOfDirectory(at: ComponentSpecTests.root, includingPropertiesForKeys: nil)
         return files.filter { $0.lastPathComponent.hasSuffix(".spec.json") }.sorted { $0.path < $1.path }.flatMap { url in
-            let spec = try! JSONDecoder().decode(Spec.self, from: Data(contentsOf: url))
-            return (spec.behaviour ?? []).map { Case(spec: url.lastPathComponent.replacing(".spec.json", with: ""), replayed: $0) }
+            let spec = try! JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+            return (spec["behaviour"].map { $0 as! [Any] } ?? []).enumerated().map { index, one in
+                Case(spec: url.lastPathComponent.replacing(".spec.json", with: ""), id: (one as? [String: Any])?["id"] as? String ?? "case-\(index + 1)",
+                     json: try! JSONSerialization.data(withJSONObject: one, options: .fragmentsAllowed))
+            }
         }
     }()
 
+    /// A case with something this replay can't do waits, with a line that says so, while its spec is at another core release than
+    /// the replay's own cases (`replay.cases.json`): the comparison here is only as new as those. At one release it fails.
     @Test(arguments: ReplayKitTests.cases) func doesWhatTheSpecSays(_ one: Case) async {
-        let problems = await ReplayStage.problems(spec: one.spec, one.replayed)
-        print(BehaviourReplay.line(one.spec, one.replayed.id, problems))
+        let (replayed, unknown) = BehaviourReplay.read(one.json)
+        guard let replayed else {
+            let words = "this replay doesn't know \(unknown.joined(separator: ", "))"
+            if let apart = CoreRelease.apart(["Tests/OuroHXTests/Specs/replay.cases.json", "Tests/OuroHXTests/Specs/\(one.spec).spec.json"]) {
+                return print(BehaviourReplay.waitingLine(one.spec, one.id, "\(words): \(apart)"))
+            }
+            let problems = ["\(words). Fix: teach BehaviourReplay and ReplayStage."]
+            print(BehaviourReplay.line(one.spec, one.id, problems))
+            #expect(problems == [])
+            return
+        }
+        let problems = await ReplayStage.problems(spec: one.spec, replayed)
+        print(BehaviourReplay.line(one.spec, one.id, problems))
         #expect(problems == [])
     }
 

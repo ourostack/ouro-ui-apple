@@ -28,7 +28,7 @@ import Testing
         #expect(Self.cases.count == 21)
     }
 
-    @Test(arguments: cases) func resolvesToExpect(_ name: String) throws {
+    @Test(arguments: cases.filter { !NameRule.cases.contains($0) }) func resolvesToExpect(_ name: String) throws {
         let c = try Self.load("cases/\(name)")
         let catalog = try A2UICatalog(json: Self.load(c["catalog"]!.string!))
         let got: A2UIJSON
@@ -47,7 +47,7 @@ import Testing
     }
 
     /// Core's "every tree the A2UI adapter resolves passes the composed tree's own validator", for every valid case.
-    @Test(arguments: cases.filter { !$0.hasPrefix("invalid-") })
+    @Test(arguments: cases.filter { !$0.hasPrefix("invalid-") && !NameRule.cases.contains($0) })
     func everyResolvedTreePassesTheTreesValidator(_ name: String) throws {
         let c = try Self.load("cases/\(name)")
         let catalog = try A2UICatalog(json: Self.load(c["catalog"]!.string!))
@@ -56,6 +56,12 @@ import Testing
             #expect(ComposedTree.validate(tree, catalog: catalog) == [], "\(name) surface \(id)")
             #expect(try ComposedTree(tree: tree, catalog: catalog).root.json.serialized == tree.serialized)
         }
+    }
+
+    @Test(.enabled(if: NameRule.isHere, NameRule.waits), arguments: NameRule.cases)
+    func aCaseAboutNamesDoesTooAtTheNameRulesRelease(_ name: String) throws {
+        try resolvesToExpect(name)
+        if !name.hasPrefix("invalid-") { try everyResolvedTreePassesTheTreesValidator(name) }
     }
 
     @Test func numbersReadAsJavaScriptWritesThem() {

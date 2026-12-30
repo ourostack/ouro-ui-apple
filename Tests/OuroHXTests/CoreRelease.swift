@@ -12,12 +12,16 @@ enum CoreRelease {
         return (record["files"] as? [String: String])?[path] == nil ? nil : record["coreTag"] as? String
     }
 
-    /// Whether both files are at one release. A file the record doesn't name counts as the same, so the test runs.
-    static func same(_ one: String, _ other: String, in record: [String: Any]? = nil) -> Bool {
+    /// Which releases the files are at, when they aren't all at one. A file the record doesn't name counts as the same, so a
+    /// test that waits on this runs.
+    static func apart(_ paths: [String], in record: [String: Any]? = nil) -> String? {
         let record = record ?? vendored
-        guard let a = of(one, in: record), let b = of(other, in: record) else { return true }
-        return a == b
+        let at = paths.compactMap { path in of(path, in: record).map { (path: path, tag: $0) } }
+        return Set(at.map(\.tag)).count < 2 ? nil : at.map { "\($0.path) is at core \($0.tag)" }.joined(separator: " and ")
     }
+
+    /// Whether the files are at one release.
+    static func same(_ paths: String..., in record: [String: Any]? = nil) -> Bool { apart(paths, in: record) == nil }
 
     static var vendored: [String: Any] {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -35,10 +39,12 @@ enum CoreRelease {
         #expect(!CoreRelease.same("old.cases.json", "Tokens.swift", in: record))
         #expect(CoreRelease.same("new.cases.json", "Tokens.swift", in: record))
         #expect(CoreRelease.same("no-such-file", "Tokens.swift", in: record), "an unknown file never turns a test off")
+        #expect(!CoreRelease.same("new.cases.json", "Tokens.swift", "old.cases.json", in: record), "one file apart keeps all three waiting")
+        #expect(CoreRelease.apart(["old.cases.json", "Tokens.swift"], in: record) == "old.cases.json is at core v1.0.0 and Tokens.swift is at core v2.0.0")
     }
 
-    @Test func theFilesTheThemeTestComparesAreRecorded() {
-        for path in [SameTreeTests.cases, SameTreeTests.tokens] {
+    @Test func theFilesWhoseReleasesTestsCompareAreRecorded() {
+        for path in [SameTreeTests.cases, SameTreeTests.tokens, "Tests/OuroHXTests/Specs/replay.cases.json"] + SameScreenTests.files {
             #expect(CoreRelease.of(path, in: CoreRelease.vendored) != nil, "\(path)")
         }
     }

@@ -5,7 +5,9 @@ are tried again for a minute; a 4xx fails at once.
     python3 -I scripts/test-check-provenance.py
 """
 import importlib.util
+import copy
 import io
+import json
 import os
 import sys
 import urllib.error
@@ -127,5 +129,31 @@ missing = record()
 del missing["tree"]["files"][CASES]
 check("a vendored file the record leaves out is found", len(cp.record_findings(missing, package)) == 1)
 check("a file recorded from another of core's files is found", len(cp.record_findings(record(**{"from": "standard/hx/replay.cases.json"}), package)) == 1)
+
+root = os.path.dirname(here)
+with open(os.path.join(root, "core-provenance.json"), encoding="utf-8") as f:
+    real = json.load(f)
+files_here = cp.package_files(root)
+check("this package's own record is sound", cp.record_findings(real, files_here) == [])
+SECTIONS = {"files": lambda r: r["files"], "tree": lambda r: r["tree"]["files"], "assets": lambda r: r["assets"]}
+unseen, unmoved, unsourced = [], [], []
+for name, pins in SECTIONS.items():
+    for path in pins(real):
+        def after(change):
+            changed = copy.deepcopy(real)
+            change(changed)
+            return [f for f in cp.record_findings(changed, files_here) if f.startswith(path + ":")]
+        if len(after(lambda r: pins(r).pop(path))) != 1:
+            unseen.append(path)
+        for other, its in SECTIONS.items():
+            if other != name and len(after(lambda r: its(r).update({path: pins(r).pop(path)}))) == 0:
+                unmoved.append(f"{path} in {other}")
+        if name != "files":
+            key = "from" if name == "tree" else "asset"
+            if len(after(lambda r: pins(r)[path].update({key: "elsewhere/" + os.path.basename(path)}))) != 1:
+                unsourced.append(path)
+check(f"each of core's files here is found when the record leaves it out {unseen}", unseen == [])
+check(f"each is found when it is recorded in another section {unmoved}", unmoved == [])
+check(f"each is found when it is recorded from somewhere else {unsourced}", unsourced == [])
 
 sys.exit(1 if failures else 0)

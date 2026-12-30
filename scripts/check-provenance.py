@@ -132,6 +132,16 @@ VENDORED = {
     "Tests/OuroHXTests/Specs": ("standard/hx", "standard/hx/components",),
 }
 
+# The other files here that are core's, each with the section that records it and its path or asset in core.
+SINGLE = {
+    "Sources/OuroHX/Tokens/OuroTokens.swift": ("files", None),
+    "Sources/OuroAXTesting/Resources/apple.claims.json": ("files", None),
+    "Sources/OuroHXTesting/Resources/components.claims.json": ("files", None),
+    "Examples/OuroHXGallery/Sources/Actions/OuroActions.swift": ("tree", "test/fixtures/actions/generated/OuroActions.swift"),
+    "Sources/OuroA2UI/Resources/ouro-fluid.js": ("assets", "ouro-fluid.js"),
+    "Tests/OuroAppTests/Resources/app-host.cases.json": ("assets", "app-host.cases.json"),
+}
+
 
 def can_wait(path: str) -> bool:
     """Whether hand-written Swift must pass this file, so it can stay at the core release the Swift passes."""
@@ -142,19 +152,29 @@ def record_findings(provenance: dict, here: list[str]) -> list[str]:
     """What is wrong with the record itself: a vendored file it leaves out, one it says comes from somewhere else in
     core, and a coreTag that could move. `here` is every file in the package, as paths from its root."""
     tree, assets = provenance.get("tree", {"coreTag": provenance["coreTag"], "files": {}}), provenance.get("assets", {})
-    recorded = {**provenance["files"], **tree["files"], **assets}
-    found = [f"{path}: not recorded in core-provenance.json. Fix: record where in ouro-ui-core it comes from, or move it out of core's files."
-             for path in here if path not in recorded
-             and (path.endswith(".cases.json") or any(path.startswith(folder + "/") for folder in VENDORED))]
-    for path, pin in tree["files"].items():
+    sections = {"files": provenance["files"], "tree": tree["files"], "assets": assets}
+    found = []
+    for path in sorted({*here, *(path for pins in sections.values() for path in pins)}):
         folder = max((f for f in VENDORED if path.startswith(f + "/")), key=len, default=None)
+        within = [name for name, pins in sections.items() if path in pins]
+        section, source = SINGLE.get(path, ("tree" if folder else None, None))
+        if not within:
+            if section or path.endswith(".cases.json"):
+                found.append(f"{path}: not recorded in core-provenance.json. Fix: record where in ouro-ui-core it comes from, or move it out of core's files.")
+            continue
+        if within != [section or within[0]]:
+            found.append(f"{path}: recorded in {' and '.join(within)}, and belongs in {section or 'one of them'}. Fix: record it there alone.")
+            continue
+        if within == ["files"]:
+            continue
+        got = sections[within[0]][path]["from" if within == ["tree"] else "asset"]
         name = path[len(folder) + 1:] if folder else os.path.basename(path)
-        want = [f"{source}/{name}" for source in VENDORED[folder]] if folder else []
-        if pin["from"] not in want if want else os.path.basename(pin["from"]) != name:
-            found.append(f"{path}: recorded from {pin['from']}, and comes from {' or '.join(want) or 'a file named ' + name}. Fix: vendor that file.")
+        want = [source] if source else [f"{f}/{name}" for f in VENDORED[folder]] if folder else []
+        if got not in want if want else os.path.basename(got) != name:
+            found.append(f"{path}: recorded from {got}, and comes from {' or '.join(want) or 'a file named ' + name}. Fix: vendor that file.")
     tags = [("core-provenance.json", provenance["coreTag"], False), ("core-provenance.json's tree", tree["coreTag"], True)]
     tags += [(path, pin["coreTag"], not can_wait(path)) for path, pin in tree["files"].items() if "coreTag" in pin]
-    tags += [(path, pin["coreTag"], False) for path, pin in assets.items()]
+    tags += [(path, pin.get("coreTag"), False) for path, pin in assets.items() if isinstance(pin, dict)]
     for path, tag, commit in tags:
         if not (isinstance(tag, str) and (RELEASE.fullmatch(tag) or commit and COMMIT.fullmatch(tag))):
             found.append(f"{path}: its coreTag is {json.dumps(tag)}. Fix: name a core release such as v1.2.3{', or the whole commit that merged the file' if commit else ''}.")
@@ -227,7 +247,8 @@ def main(argv: list[str]) -> int:
         return 1
 
     findings = 0
-    for problem in record_findings(provenance, package_files(root)):
+    record = record_findings(provenance, package_files(root))
+    for problem in record:
         print(f"{TOOL}: {problem}")
         findings += 1
     for path in reader_files(root):
@@ -235,6 +256,9 @@ def main(argv: list[str]) -> int:
             for line, words in typed_core_versions(f.read()):
                 print(f"{TOOL}: {path}:{line}: \"{words}\" is wrong after the next core bump. Fix: leave the version out, and link to core-provenance.json where a reader needs it.")
                 findings += 1
+    if record:
+        print(f"{TOOL}: the files weren't compared with core, because the record above is wrong. Fix: correct it, then run this again.")
+        return 3
     manifest = None
     if not offline:
         try:

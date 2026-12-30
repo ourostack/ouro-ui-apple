@@ -9,6 +9,19 @@ import XCTest
 /// JSON, `list.apple.json`, attached to the test's result (and written to `OURO_SAME_SCREEN_DIR` when it is set).
 /// Decision: `docs/decisions/2026-12-14-same-screen.md`.
 extension ComponentClaimTests {
+    /// The core releases the same-screen files are at (core-provenance.json), when they aren't all at one. With no record to read,
+    /// or a file it leaves out, there is nothing to wait for and the test runs.
+    static func sameScreenFilesApart() -> String? {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let record = (try? Data(contentsOf: root.appending(path: "core-provenance.json"))).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        let tree = record?["tree"] as? [String: Any], files = tree?["files"] as? [String: [String: Any]] ?? [:]
+        let journeys = "Sources/OuroHXTesting/Resources/Journeys/"
+        let at = ["Tests/OuroHXTests/Specs/same-screen.cases.json", journeys + "list.journey.json", journeys + "list.web.json"].compactMap { path in
+            files[path].flatMap { $0["coreTag"] as? String ?? tree?["coreTag"] as? String }.map { (path: path, tag: $0) }
+        }
+        return Set(at.map(\.tag)).count < 2 ? nil : at.map { "\($0.path) is at core \($0.tag)" }.joined(separator: ", ")
+    }
+
     /// Runs core's list journey and reads the screen after each step: the reading is one core's `readingProblems`
     /// accepts, every node lies inside the journey's 390 × 600 screen, and the open screen reads as Apple's kit draws
     /// it. Each difference from web's reading (core's `journeys/list.web.json`, vendored beside the journey) that the
@@ -18,7 +31,10 @@ extension ComponentClaimTests {
     /// On iOS, without Full Keyboard Access, Tab moves only between text inputs, and this screen has none: no button
     /// takes keyboard focus, so Enter presses nothing and the reading shows no focus (iPhone 17 Pro, iOS 26.5 simulator).
     /// The decision record says why the reading keeps that rather than pressing New recipe some other way.
+    ///
+    /// It waits while the same-screen cases, which `OuroSameScreen` passes, and the journey's files are at different core releases.
     func testTheListJourneyIsReadAfterEveryStep() throws {
+        if let apart = Self.sameScreenFilesApart() { throw XCTSkip("The list journey waits: \(apart).") }
         let file = try OuroSameScreen.journeyFile(named: "list")
         XCTAssertEqual(OuroSameScreen.journeyProblems(file), [], "core's list journey, as vendored")
         let journey = try OuroSameScreen.Journey(json: file)

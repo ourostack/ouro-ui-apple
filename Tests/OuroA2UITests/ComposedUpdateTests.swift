@@ -18,7 +18,7 @@ import Testing
         #expect(Self.updates.count == 8)
     }
 
-    @Test(arguments: updates)
+    @Test(arguments: updates.filter { !NameRule.updates.contains($0) })
     func appliesToExpect(_ name: String) throws {
         let c = try ConformanceTests.load("updates/\(name)")
         let catalog = try A2UICatalog(json: ConformanceTests.load(c["catalog"]!.string!))
@@ -34,6 +34,9 @@ import Testing
         #expect(got.serialized == c["expect"]!.serialized, "\(name)")
         #expect(name.hasPrefix("invalid-") == (got["problems"] != nil))
     }
+
+    @Test(.enabled(if: NameRule.isHere, NameRule.waits), arguments: NameRule.updates)
+    func anUpdateAboutNamesDoesTooAtTheNameRulesRelease(_ name: String) throws { try appliesToExpect(name) }
 
     /// core's `replace-and-set.json`: its tree with its data, and its update.
     static func replaceAndSet() throws -> (tree: ComposedTree, update: A2UIJSON, expect: A2UIJSON) {

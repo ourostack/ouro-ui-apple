@@ -175,6 +175,88 @@ enum BehaviourReplay {
         return "behaviour \(spec)/\(id): FAIL: \(first)\(problems.count > 1 ? " (\(problems.count - 1) more)" : "")"
     }
 
+    /// The line for a case that waits. The grid reads only `pass` and `FAIL`, so it never counts this one.
+    static func waitingLine(_ spec: String, _ id: String, _ why: String) -> String { "behaviour \(spec)/\(id): not run, \(why)" }
+
+    /// The keys a replay can press, alone or with `Shift+` before them: each one's code on a Mac and what it types.
+    static let keys: [String: (code: UInt16, characters: String)] = [
+        "Tab": (48, "\t"), "Space": (49, " "), "Enter": (36, "\r"), "Escape": (53, "\u{1b}"),
+        "ArrowDown": (125, "\u{F701}"), "ArrowUp": (126, "\u{F700}"),
+    ]
+
+    /// A case from core's JSON, or why this replay can't do all of it: `Case` drops a key it doesn't know, so a case is never
+    /// replayed with a part of it left out.
+    static func read(_ data: Data) -> (one: Case?, unknown: [String]) {
+        let json = try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)
+        let unknown = Self.unknown(json as Any)
+        guard unknown.isEmpty else { return (nil, unknown) }
+        do {
+            return (try JSONDecoder().decode(Case.self, from: data), [])
+        } catch let error as DecodingError {
+            let at: DecodingError.Context? = switch error {
+            case .typeMismatch(_, let context), .valueNotFound(_, let context), .keyNotFound(_, let context), .dataCorrupted(let context): context
+            @unknown default: nil
+            }
+            let path = (at?.codingPath ?? []).map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+            return (nil, ["\(path.isEmpty ? "case" : path): \(at?.debugDescription ?? "it can't be read")"])
+        } catch {
+            return (nil, ["case: it can't be read"])
+        }
+    }
+
+    /// What a case says that this replay can't do or compare, each by where it is. A value of the wrong type is `read`'s to find.
+    private static func unknown(_ json: Any) -> [String] {
+        typealias Object = [String: Any]
+        var found: [String] = []
+        func said(_ value: Any?) -> String {
+            guard let value, let data = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys, .withoutEscapingSlashes]) else { return "is missing" }
+            return String(decoding: data, as: UTF8.self)
+        }
+        @discardableResult func object(_ at: String, _ value: Any?, _ known: [String]) -> Object {
+            guard let object = value as? Object else { found.append("\(at) \(said(value))"); return [:] }
+            for key in object.keys.sorted() where !known.contains(key) || object[key] is NSNull {
+                found.append(known.contains(key) ? "\(at).\(key) null" : "\(at).\(key)")
+            }
+            return object
+        }
+        func target(_ at: String, _ value: Any?) {
+            let target = object(at, value, ["role", "name", "slot"])
+            if !target.isEmpty, target["slot"] == nil, target["role"] == nil || target["name"] == nil { found.append("\(at) \(said(value))") }
+        }
+        func canPress(_ key: String) -> Bool {
+            let parts = key.split(separator: "+").map(String.init)
+            return parts.last.map { keys[$0] != nil } == true && (parts.count == 1 || parts.dropLast() == ["Shift"])
+        }
+
+        let one = object("case", json, ["id", "start", "steps"])
+        let start = object("start", one["start"], ["case", "opener", "state", "focus"])
+        if let state = start["state"] { object("start.state", state, stateKeys) }
+        for key in ["opener", "focus"] where start[key] != nil { target("start.\(key)", start[key]) }
+        for value in one["steps"] as? [Any] ?? [] {
+            let step = object("step", value, ["input", "then"])
+            let input = object("input", step["input"], ["origin", "key", "press", "dismiss"])
+            if input.count != 2 || input["origin"] == nil { found.append("input \(said(step["input"]))") }
+            var origins = ["pointer", "assistive-technology"]
+            if let key = input["key"] {
+                origins = ["keyboard"]
+                if let key = key as? String, !canPress(key) { found.append("input.key \(said(key))") }
+            }
+            if let press = input["press"] {
+                if press as? String == "outside" { origins = ["pointer"] } else { target("input.press", press) }
+            }
+            if let dismiss = input["dismiss"] {
+                origins = ["assistive-technology"]
+                if dismiss as? Bool != true { found.append("input.dismiss \(said(dismiss))") }
+            }
+            if let origin = input["origin"] as? String, !origins.contains(origin) { found.append("input.origin \(said(origin))") }
+            let then = object("then", step["then"], ["state", "fires", "focus", "announce"])
+            if let state = then["state"] { object("then.state", state, stateKeys) }
+            if let focus = then["focus"] { target("then.focus", focus) }
+            for fired in then["fires"] as? [Any] ?? [] { object("then.fires", fired, ["event", "value", "reason", "origin"]) }
+        }
+        return found
+    }
+
     /// Words as JSON writes them, as core's sentences do.
     static func quoted(_ words: String) -> String {
         let encoder = JSONEncoder()

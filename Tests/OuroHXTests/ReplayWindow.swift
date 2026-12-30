@@ -104,7 +104,7 @@ import SwiftUI
 
     func key(_ name: String) throws {
         let parts = name.split(separator: "+").map(String.init)
-        guard let last = parts.last, let (code, characters) = Self.keys[last] else { throw ReplayError("no key \(name)") }
+        guard let last = parts.last, let (code, characters) = BehaviourReplay.keys[last] else { throw ReplayError("no key \(name)") }
         let shift = parts.contains("Shift")
         let typed = shift && last == "Tab" ? "\u{19}" : characters
         for type in [NSEvent.EventType.keyDown, .keyUp] {
@@ -114,11 +114,6 @@ import SwiftUI
             NSApp.postEvent(try event.orThrow("no event for \(name)"), atStart: false)
         }
     }
-
-    private static let keys: [String: (UInt16, String)] = [
-        "Tab": (48, "\t"), "Space": (49, " "), "Enter": (36, "\r"), "Escape": (53, "\u{1b}"),
-        "ArrowDown": (125, "\u{F701}"), "ArrowUp": (126, "\u{F700}"),
-    ]
 
     /// Clicks at a point on screen, in the replay's window or a menu's.
     func click(at screen: CGPoint, in window: NSWindow? = nil) {

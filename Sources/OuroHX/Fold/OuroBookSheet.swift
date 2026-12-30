@@ -407,7 +407,7 @@ extension View {
     /// Around a system sheet's content.
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
-        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
+        background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item)).modifier(OuroKeyboardSpace())
         #else
         self
         #endif

@@ -1115,7 +1115,8 @@ answers dim or take away is reported.
 Controls that share a name, such as the "Favorite" in every row, are told apart by the words around them that stayed, for as long
 as those stay in the same order. When the answers sort the page, or bring a row in beside one, a change is reported only if it is
 one whichever control became which. If it may be none, the check says it could not tell which is which: look at the two pictures.
-A row that gives way to another in the same place is judged as that place.
+A row that gives way to another in the same place is judged as that place. When a control's name is left as plain words while
+another row brings a control of that name, it also says it could not tell.
 
 A control that moves by itself, such as a player's position, is named too: pass its name in `ignoring`.
 

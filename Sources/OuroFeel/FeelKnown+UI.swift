@@ -78,11 +78,11 @@ extension OuroFeel {
         let window = Self.mainWindow(root)
         var found: [FeelKnown.Line] = []
         /// The name of the first spinner or loading line inside a control.
-        func sign(in node: any XCUIElementSnapshot) -> String? {
+        func sign(in node: any XCUIElementSnapshot, called name: String) -> String? {
             for child in node.children {
                 let words = Self.said(child)
-                if child.elementType == .activityIndicator || FeelKnown.isWaiting(words) { return words }
-                if let words = sign(in: child) { return words }
+                if child.elementType == .activityIndicator || FeelKnown.isSign(words, inside: name) { return words }
+                if let words = sign(in: child, called: name) { return words }
             }
             return nil
         }
@@ -114,7 +114,7 @@ extension OuroFeel {
             // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
             if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
                 var words = words
-                if isControl, let spinner = sign(in: node) { words = FeelKnown.words(words, holdingSpinner: spinner) }
+                if isControl, let spinner = sign(in: node, called: words) { words = FeelKnown.words(words, holdingSpinner: spinner) }
                 if !words.isEmpty {
                     found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled))
                 }

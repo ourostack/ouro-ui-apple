@@ -178,6 +178,19 @@ struct FeelKnownTests {
         #expect(!unclear.passed && unclear.detections.isEmpty)
     }
 
+    /// The row that went can have taken its control along, so what the new row's says isn't a change.
+    @Test func aRowThatCameWhileAnotherWentIsNoChange() {
+        let off = control("Favorite", picked: false), on = control("Favorite", picked: true)
+        let title = FeelKnown.Line("Shopping"), milk = FeelKnown.Line("Milk"), eggs = FeelKnown.Line("Eggs"), jam = FeelKnown.Line("Jam")
+        for (before, after, both) in [([title, milk, off, eggs, off], [title, jam, on, milk, off], [title, jam, on, milk, on]),
+                                      ([title, off, milk, off, eggs], [title, on, jam, off, milk], [title, on, jam, on, milk])] {
+            let result = said(before, after)
+            #expect(!result.passed && result.detections.allSatisfy { !$0.what.contains("Favorite") }, "\(result.text)")
+            #expect(result.detections.contains { $0.what.contains("Eggs") })
+            #expect(said(before, both).detections.filter { $0.what.contains("Favorite") }.count == 1, "one of them stayed, and turned")
+        }
+    }
+
     @Test func aStatusThatSwapsCardsDoesNotSwapTheirSwitches() {
         func cards(_ rows: (String, String, String)...) -> [FeelKnown.Line] { rows.flatMap { [.init($0), .init($1), control("Alerts", $2)] } }
         let before = cards(("Kitchen", "Online", "on"), ("Studio", "Offline", "off"))
@@ -196,9 +209,25 @@ struct FeelKnownTests {
         #expect(said([alerts], [.init("Alerts"), .init("Managed by your school")]).findings.map(\.what)
             == ["\"Alerts\" could be used before any answer came, and only its name is left after, on a remembered Mac"])
         #expect(said([.init("Kitchen"), alerts, .init("Studio"), alerts], [.init("Kitchen"), alerts, .init("Studio"), .init("Alerts")]).findings.count == 1, "another row still has its own")
+        let words = [FeelKnown.Line("Alerts"), .init("Managed by your school")], studio = [FeelKnown.Line("Studio"), alerts], garage = [FeelKnown.Line("Garage"), alerts]
+        for (before, after) in [([.init("Kitchen"), alerts], [.init("Kitchen")] + words + studio), ([.init("Kitchen"), alerts] + studio, [.init("Kitchen")] + words + studio + garage)] {
+            let hidden = said(before, after)
+            #expect(!hidden.passed && hidden.findings.contains { $0.what.contains("Alerts") }, "another row brought one: \(hidden.text)")
+        }
+        #expect(said([.init("Kitchen"), alerts], [.init("Kitchen"), alerts] + studio).passed, "a row came, and nothing went")
+        #expect(said([alerts, .init("Kitchen")], [.init("Kitchen"), alerts]).passed, "it only moved")
         #expect(said([control("Studio")], [control("Studio, Up")]).passed)
         #expect(said([control("Studio")], [control("Studio", dimmed: true)]).findings.map(\.what)
             == ["\"Studio\" could be used before any answer came, and is dimmed after, on a remembered Mac"])
+    }
+
+    @Test func aNameThatSoundsLikeWaitingIsNoSpinner() {
+        #expect(!FeelKnown.isSign("Checking", inside: "Checking") && !FeelKnown.isSign("Finding Nemo", inside: "Finding Nemo, 3 new"))
+        #expect(FeelKnown.isSign("Checking…", inside: "Kitchen"))
+        let picks = [control("Checking", picked: true), control("Savings", picked: false)], after = [control("Checking", picked: false), control("Savings", picked: true)]
+        #expect(said(picks, after).findings.map(\.what)
+            == ["\"Checking\" said selected before any answer came, and not selected after, with \"Savings\" selected instead, on a remembered Mac"])
+        #expect(said(picks, after, ignoring: ["Checking", "Savings"]).passed)
     }
 
     @Test func aDimmedButtonHasToSayWhy() {

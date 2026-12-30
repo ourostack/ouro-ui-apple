@@ -7,7 +7,7 @@ import SwiftUI
 /// a list empty that hasn't loaded. `-kind switch` shows a switch off that the answer turns on, and `-kind dimmed` dims a
 /// button without saying why (ouro-ui-apple#813); fixed, the switch shows what was last known and the button's page says
 /// that it is connecting. `-kind favorite` marks something as not a favorite until the answer says it is, and `-kind tabs`
-/// opens on a tab the answer moves away from; fixed, another tab only joins them. `-kind spinner` dims a button that holds a
+/// opens on a tab the answer moves away from; fixed, another tab only joins them. `-kind checking` does so with a tab whose name sounds like waiting. `-kind spinner` dims a button that holds a
 /// spinner, `-kind arrives` shows a row whose spinner gives way to its answer, and `-kind bar` one under a progress bar: it is about something else in the bug build, and loading when fixed.
 /// `-kind wheel`, `-kind nameless` and `-kind date` show a pick that the answer changes; fixed, it is what was last known.
 struct KnownPage: View {
@@ -55,6 +55,9 @@ struct KnownPage: View {
                 if kind == "tabs" {
                     OuroTabs("Mail", selection: .constant(answered && bug ? 1 : 0),
                              tabs: ["Inbox", "Sent", "Later"].prefix(answered ? 3 : 2).enumerated().map { OuroTab($1, value: $0) }) { _ in EmptyView() }
+                }
+                if kind == "checking" {
+                    OuroTabs("Accounts", selection: .constant(answered && bug ? 1 : 0), tabs: [OuroTab("Checking", value: 0), OuroTab("Savings", value: 1)]) { _ in EmptyView() }
                 }
                 // Long enough to scroll once they're in, so its scroll bar changes too.
                 if answered { ForEach(1..<40) { Text("Message \($0)") } }

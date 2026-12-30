@@ -126,13 +126,21 @@ public enum FeelKnown {
         for (key, was) in before where was.contains(where: { isJudged(all[$0], ignored) }) {
             func costs(_ at: Int, _ now: Int) -> Bool { isJudged(all[at], ignored) && differ(at, now) }
             var gone: [Int] = [], came: [Int] = []
-            for place in places.split(was, after[key] ?? []) {
+            let now = after[key] ?? []
+            // A control whose name is only words now, while another row brought one of its name: which one went can't be told.
+            let lost = was.filter { isJudged(all[$0], ignored) && isGoneFromItsName(all[$0], all, then) }
+            let worded = lost.first.map { asWords(all[$0], then) - asWords(all[$0], all) } ?? 0
+            let hidden = max(0, min(worded, worded + now.count - was.count))
+            for place in places.split(was, now) {
                 // Which became which can't be told inside a place, so only what changed whichever did is named: what is left once
                 // as many as can be are matched with one that says the same.
                 let kept = match(place.was.map { at in place.now.indices.filter { !costs(at, place.now[$0]) } })
                 let changed = place.was.indices.filter { kept[$0] == nil }.map { place.was[$0] }
                 let free = place.now.indices.filter { !kept.values.contains($0) }.map { place.now[$0] }
-                for (at, now) in zip(changed, free) { judge(at, now: now) }
+                // Each row that may have given way to another could have taken its control along, and accounts for one change.
+                let pairs = Array(zip(changed, free)), certain = max(0, pairs.count - max(places.replaced, hidden))
+                for (at, now) in pairs.prefix(certain) { judge(at, now: now) }
+                for (at, _) in pairs.dropFirst(certain) { unsure[at] = whichIsWhich(at) }
                 if changed.isEmpty || free.isEmpty, let one = place.was.first(where: { at in place.now.contains { costs(at, $0) } }) {
                     unsure[one] = whichIsWhich(one)
                 }
@@ -142,6 +150,9 @@ public enum FeelKnown {
             if let one = gone.first(where: { at in came.contains { costs(at, $0) } }) { unsure[one] = whichIsWhich(one) }
             for at in gone where came.isEmpty && isJudged(all[at], ignored) && isGoneFromItsName(all[at], all, then) {
                 found[at] = ["\"\(all[at].words.prefix(120))\" could be used before any answer came, and only its name is left after"]
+            }
+            if hidden > 0, let one = lost.first(where: { found[$0] == nil && unsure[$0] == nil }) {
+                unsure[one] = "whether the answers left only the name of \"\(all[one].words.prefix(120))\", since another has it too"
             }
         }
 
@@ -167,6 +178,8 @@ public enum FeelKnown {
         private let old: [Int], new: [Int]
         /// Whether the answers changed the order of what stayed, so where a control was says nothing of where it is.
         private let sorted: Bool
+        /// On a page that was sorted, how many rows may have gone while others came: no more than the words that did.
+        let replaced: Int
 
         init(_ all: [Line], _ then: [Line]) {
             func counts(_ lines: [Line]) -> [String: Int] { lines.flatMap(\.parts).reduce(into: [:]) { $0[$1, default: 0] += 1 } }
@@ -182,6 +195,10 @@ public enum FeelKnown {
                 }
             }
             sorted = order(all) != order(then)
+            func more(_ some: [String: Int], than others: [String: Int]) -> Int {
+                some.reduce(0) { isWaiting($1.key) || carriesItsTime($1.key) ? $0 : $0 + max(0, $1.value - others[$1.key, default: 0]) }
+            }
+            replaced = sorted ? min(more(was, than: now), more(now, than: was)) : 0
             (old, new) = (places(all), places(then))
         }
 
@@ -223,10 +240,14 @@ public enum FeelKnown {
     /// Whether a control went and its words stayed, as words only. Words that went too are named as gone.
     private static func isGoneFromItsName(_ line: Line, _ all: [Line], _ then: [Line]) -> Bool {
         func times(_ part: String, _ lines: [Line]) -> Int { lines.filter { $0.parts.contains(part) }.count }
-        func asWords(_ lines: [Line]) -> Int { times(line.parts.first ?? "", lines.filter { !$0.isControl }) }
         return line.isControl && (line.isEnabled || line.value != nil) && !isWaiting(line.words)
             && line.parts.allSatisfy { part in times(part, then) >= times(part, all) }
-            && asWords(then) > asWords(all)
+            && asWords(line, then) > asWords(line, all)
+    }
+
+    /// How often a control's name is there as words only.
+    private static func asWords(_ line: Line, _ lines: [Line]) -> Int {
+        lines.filter { !$0.isControl && $0.parts.contains(line.parts.first ?? "") }.count
     }
 
     /// What it said and what it says now, when the answer took some of that back.
@@ -315,6 +336,12 @@ public enum FeelKnown {
         let name = NSRegularExpression.escapedPattern(for: spinner.isEmpty ? "In progress" : spinner)
         let said = words.replacingOccurrences(of: #"(^|,\s*)"# + name + #"(?=\s*(,|$))"#, with: "$1Loading…", options: [.regularExpression, .caseInsensitive])
         return parts(said).contains(where: isWaiting) ? said : said.isEmpty ? "Loading…" : "\(said), Loading…"
+    }
+
+    /// Whether text inside a control says that it loads, and the control's own words don't have it: a tab called "Checking"
+    /// holds that word too.
+    package static func isSign(_ text: String, inside control: String) -> Bool {
+        isWaiting(text) && !Set(parts(text)).isSubset(of: parts(control))
     }
 
     static func parts(_ words: String) -> [String] {

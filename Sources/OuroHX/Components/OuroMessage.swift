@@ -1,3 +1,4 @@
+import os
 public import SwiftUI
 
 /// Who a message is from, which places and colours it, as web's `Message` `role`.
@@ -242,7 +243,6 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.displayScale) private var scale
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.ouroReadersPlace) private var place
 
     public init(
         role: OuroMessageRole = .assistant,
@@ -317,7 +317,6 @@ public struct OuroMessage<Content: View, Footer: View>: View {
             }
         }
         .padding(.top, continued ? OuroMessageMetrics.continuedSpacing : OuroMessageMetrics.spacing)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(OuroReadersPlace.space)) } action: { was, now in place?.moved(from: was, to: now) }
         .task(id: delivery) {
             clockShown = false
             let before = drawn
@@ -503,9 +502,9 @@ extension OuroMessage where Footer == EmptyView {
 /// ```
 ///
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
-/// messages and streaming text; once they scroll up, nothing moves their view, not even older messages loading above, and a "Jump to latest" button appears in a
-/// row under the messages, never over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to
-/// both sides, under the bar's whole blur, keeps its words out of the safe area, and holds the navigation title in place.
+/// messages and streaming text; once they scroll up, nothing moves their view, and the row at the top of it stays put as older
+/// messages load above. A "Jump to latest" button appears in a row under the messages, never
+/// over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to both sides, under the bar's whole blur, keeps its words out of the safe area, and holds the navigation title in place.
 /// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
 /// When "Jump to latest" goes while it has the keyboard focus, the focus moves to the end of the messages, and Tab goes on
 /// from there.
@@ -557,12 +556,20 @@ public struct OuroMessageList<Content: View>: View {
         VStack(spacing: 0) {
             ScrollView {
                 // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
-                VStack(spacing: 0) { content }
+                Group(subviews: content) { rows in
+                    OuroMessageStack(place: place) {
+                        ForEach(rows) { $0.layoutValue(key: OuroRowID.self, value: AnyHashable($0.id)) }
+                        // It moves whenever the list has to follow the reader's row, which says so before the frame is drawn.
+                        Color.clear.accessibilityHidden(true)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OuroReadersPlace.space)).minY } action: { _ in
+                                if let to = place.follow() { spot.scrollTo(y: to) }
+                            }
+                    }
+                }
                     .padding(.leading, 16 + sides.leading)
                     .padding(.trailing, 16 + sides.trailing)
                     .padding(.bottom, 16)
                     .coordinateSpace(.named(OuroReadersPlace.space))
-                    .environment(\.ouroReadersPlace, place)
                     .overlay(alignment: .bottom) {
                         if catches {
                             Color.clear.frame(height: 16)
@@ -580,8 +587,7 @@ public struct OuroMessageList<Content: View>: View {
             .defaultScrollAnchor(.bottom)
             .scrollPosition($spot)
             .scrollDismissesKeyboard(.immediately)
-            .onAppear { place.scroll = { spot.scrollTo(y: $0) } }
-            .onChange(of: atEnd || arriving, initial: true) { _, following in place.isHeld = !following }
+            .onChange(of: atEnd || arriving, initial: true) { _, following in place.hold(!following) }
             .onScrollPhaseChange { _, now in
                 still = now == .idle
                 if arriving, now == .tracking || now == .interacting { arriving = false; reachEnd(!short) }
@@ -593,7 +599,7 @@ public struct OuroMessageList<Content: View>: View {
                 past = now.past
                 short = !now.atEnd
                 top = now.top
-                (place.top, place.inset, place.room) = (now.top, now.inset, now.room)
+                place.saw(top: now.top, inset: now.inset)
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
@@ -706,35 +712,98 @@ public struct OuroMessageList<Content: View>: View {
 }
 
 /// Where someone reading further up is in an ``OuroMessageList``. SwiftUI keeps the scroll's distance from the top, so older
-/// messages that load above would push theirs down by their whole height. Each message says when it has moved, and the list
-/// goes with the first one in view.
-@MainActor final class OuroReadersPlace {
-    nonisolated static let space = "ouro.messages"
-    /// Off while the list follows its end.
-    var isHeld = false
-    var top: CGFloat = 0
-    var inset: CGFloat = 0
-    var room: CGFloat = 0
-    var scroll: ((CGFloat) -> Void)?
-    /// The scroll's place before this update, and the highest message in view so far that spoke in it.
-    private var update: (top: CGFloat, first: CGFloat)?
+/// messages that load above would push theirs down by their whole height. The list goes with the row at the top of the view,
+/// whatever kind of row it is, and leaves what changes under it alone.
+///
+/// A layout can run off the main thread, so everything here is behind a lock.
+final class OuroReadersPlace: Sendable {
+    static let space = "ouro.messages"
+    struct Row { var id: AnyHashable?, top: CGFloat }
+    private struct State {
+        /// Off while the list follows its end.
+        var held = false
+        var top: CGFloat = 0
+        var inset: CGFloat = 0
+        var width: CGFloat = 0
+        var rows: [Row] = []
+        /// How far the reader's row has moved since the list last followed it.
+        var owed: CGFloat = 0
+        var turns = 0
+    }
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
-    func moved(from was: CGRect, to now: CGRect) {
-        // A new width lays every message out again, and SwiftUI keeps the place through that itself.
-        guard isHeld, was.width == now.width, was.height > 0 else { return }
-        let from = update?.top ?? top, line = from + inset
-        guard was.maxY > line, was.minY < line + room, was.minY < update?.first ?? .infinity else { return }
-        if update == nil { DispatchQueue.main.async { self.update = nil } }
-        update = (from, was.minY)
-        let to = from + now.minY - was.minY
-        guard to != top else { return }
-        top = to
-        scroll?(to)
+    func hold(_ held: Bool) { state.withLockUnchecked { $0.held = held } }
+
+    func saw(top: CGFloat, inset: CGFloat) { state.withLockUnchecked { ($0.top, $0.inset) = (top, inset) } }
+
+    /// The rows as they are now laid out. Returns how many times the list has had to follow the reader's row.
+    func laid(_ rows: [Row], width: CGFloat) -> Int {
+        state.withLockUnchecked { state in
+            // A new width lays every message out again, and SwiftUI keeps the place through that itself.
+            if state.held, state.width == width {
+                let moved = Self.move(from: state.rows, to: rows, line: state.top + state.inset + state.owed)
+                if moved != 0 { state.owed += moved; state.turns += 1 }
+            }
+            (state.rows, state.width) = (rows, width)
+            return state.turns
+        }
+    }
+
+    /// Where the list has to scroll to, if it has to.
+    func follow() -> CGFloat? {
+        state.withLockUnchecked { state in
+            defer { state.owed = 0 }
+            guard state.held, state.owed != 0 else { return nil }
+            state.top += state.owed
+            return state.top
+        }
+    }
+
+    /// How far the row at `line` moved. If it's gone, the next one that is still there takes its place.
+    static func move(from old: [Row], to new: [Row], line: CGFloat) -> CGFloat {
+        guard let first = old.lastIndex(where: { $0.top <= line }) ?? old.indices.first else { return 0 }
+        if first < new.count, let id = old[first].id, new[first].id == id { return new[first].top - old[first].top }
+        let tops = Dictionary(new.compactMap { row in row.id.map { ($0, row.top) } }, uniquingKeysWith: { first, _ in first })
+        let top = old[first...].lazy.compactMap { row in row.id.flatMap { tops[$0] } }.first
+        return top.map { $0 - old[first].top } ?? 0
     }
 }
 
-extension EnvironmentValues {
-    @Entry var ouroReadersPlace: OuroReadersPlace?
+private struct OuroRowID: LayoutValueKey {
+    static var defaultValue: AnyHashable? { nil }
+}
+
+/// A `VStack` that tells ``OuroReadersPlace`` where its rows are. Its last child is the mark that moves when the list has to
+/// follow the reader's row; it takes no room.
+private struct OuroMessageStack: Layout {
+    let place: OuroReadersPlace
+    private let stack = VStackLayout(spacing: 0)
+
+    init(place: OuroReadersPlace) { self.place = place }
+
+    static var layoutProperties: LayoutProperties { VStackLayout.layoutProperties }
+
+    func makeCache(subviews: Subviews) -> VStackLayout.Cache { stack.makeCache(subviews: subviews.dropLast()) }
+
+    func updateCache(_ cache: inout VStackLayout.Cache, subviews: Subviews) { stack.updateCache(&cache, subviews: subviews.dropLast()) }
+
+    func spacing(subviews: Subviews, cache: inout VStackLayout.Cache) -> ViewSpacing { stack.spacing(subviews: subviews.dropLast(), cache: &cache) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout VStackLayout.Cache) -> CGSize {
+        stack.sizeThatFits(proposal: proposal, subviews: subviews.dropLast(), cache: &cache)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout VStackLayout.Cache) {
+        let messages = subviews.dropLast()
+        stack.placeSubviews(in: bounds, proposal: proposal, subviews: messages, cache: &cache)
+        var top: CGFloat = 0
+        let rows = messages.map { message in
+            defer { top += message.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)).height }
+            return OuroReadersPlace.Row(id: message[OuroRowID.self], top: top)
+        }
+        let turns = place.laid(rows, width: bounds.width)
+        subviews.last?.place(at: CGPoint(x: bounds.minX, y: bounds.minY + CGFloat(turns)), proposal: .zero)
+    }
 }
 
 /// A list on its way to its end, looked at every tenth of a second: it is there once it has rested for ten looks. It rests when

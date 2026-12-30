@@ -19,7 +19,7 @@ every other agent that comes knocking.
 ```swift
 // Package.swift
 platforms: [.iOS(.v18), .macOS(.v15)],
-.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.26.0"),
+.package(url: "https://github.com/ourostack/ouro-ui-apple.git", exact: "1.27.0"),
 
 // your target
 .product(name: "OuroHX", package: "ouro-ui-apple"),
@@ -299,6 +299,10 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 ```
 
 `FluidConformanceTests` replays core's five Fluid cases through it, and `FluidBindingTests` checks the functions the cases don't replay (`runProblems`, `carryRun`, `fluidReads`, `updateBetween`). The cases and their catalog are vendored in `Tests/OuroA2UITests/Fluid` and pinned in `core-provenance.json`'s `tree`; the script is core's release asset `ouro-fluid.js`, pinned in its `assets` by tag and hash, and `sh scripts/fetch-fluid-engine.sh` downloads it again and keeps it only when the hash matches.
+
+## An app's pictures on its website
+
+Pictures of an app on its website go out of date each time the app changes. [`scripts/site-pictures.sh`](scripts/site-pictures.sh) keeps them current with nobody taking them: a UI test attaches each screen as `site-<name>`, CI puts the ones that changed on a branch of their own, and the site fetches them from there when it's checked and deployed. A page that names a picture the branch doesn't have fails its check. The script's first lines say how to call it, and [Poopalz's workflow](https://github.com/ourostack/poopalz/blob/main/.github/workflows/site-pictures.yml) is a whole example. Fetch the script at a fixed commit.
 
 ## The gallery
 

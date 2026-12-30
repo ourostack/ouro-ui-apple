@@ -286,6 +286,7 @@ private struct OuroSelectKeys: ViewModifier {
         nonisolated(unsafe) let menu = menu
         var looks = 0, kept = 0
         mover?.invalidate()
+        sent = []
         let timer = Timer(timeInterval: 0.03, repeats: true) { timer in
             nonisolated(unsafe) let timer = timer
             MainActor.assumeIsolated {
@@ -305,11 +306,27 @@ private struct OuroSelectKeys: ViewModifier {
         nonisolated(unsafe) var token: (any NSObjectProtocol)?
         token = NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: menu, queue: nil) { _ in
             if let token { NotificationCenter.default.removeObserver(token) }
-            MainActor.assumeIsolated { mover?.invalidate() }
+            MainActor.assumeIsolated {
+                mover?.invalidate()
+                takeBack()
+            }
         }
     }
 
     private static var mover: Timer?
+    /// When each key sent to the open menu was made, which tells it from one the person typed.
+    private static var sent: [TimeInterval] = []
+
+    /// Takes back the keys sent to a menu that closed before it read them. The select would open again on one, and whatever has
+    /// focus by then would take the others. Keys the person typed stay, in order.
+    private static func takeBack() {
+        var typed: [NSEvent] = []
+        while let event = NSApp.nextEvent(matching: [.keyDown, .keyUp], until: .distantPast, inMode: .default, dequeue: true) {
+            if !sent.contains(where: { abs($0 - event.timestamp) < 1e-6 }) { typed.append(event) }
+        }
+        sent = []
+        for event in typed.reversed() { NSApp.postEvent(event, atStart: true) }
+    }
 
     private static func post(_ code: UInt16, _ characters: String, to window: NSWindow, first: Bool = false) {
         let types: [NSEvent.EventType] = [.keyDown, .keyUp]
@@ -317,6 +334,7 @@ private struct OuroSelectKeys: ViewModifier {
             guard let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
+            if first { sent.append(event.timestamp) }
             NSApp.postEvent(event, atStart: first)
         }
     }

@@ -196,7 +196,6 @@ import SwiftUI
                 // A menu that opens again does it within a second of closing.
                 try await Task.sleep(for: .seconds(2))
                 if stage.stage.menu != nil { problems = ["Enter chose and the menu is open. \(stage.stage.menuStory)"] }
-                print("SELECTTRACE after \(wait): \(stage.stage.menuStory)")
             } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
             OuroAnnounce.heard = nil
             await stage.stage.close()

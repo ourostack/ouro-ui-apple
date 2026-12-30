@@ -3,6 +3,7 @@
 
     python3 -I scripts/ci-stop-failed-run.py     # GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID set; early in each Mac job
     python3 -I scripts/ci-stop-failed-run.py --watch    # the same; ci.yml's `ends` job, on Ubuntu
+    python3 -I scripts/ci-stop-failed-run.py --unjudged    # the same; a suite's summary job, when shards are missing
     python3 -I scripts/ci-stop-failed-run.py --selftest
 
 One push run goes on main at a time and only a commit whose whole run passed is released, so a run with a failed job
@@ -78,6 +79,21 @@ def main(read=read_run):
         with open(output, "a") as out:
             out.write("stopped=true\n")
     print(f"::error{title(jobs, failed)}::{STOPPED} ({'; '.join(failed)}), so it can't be released. Main's next run tests this.")
+    return 1
+
+
+def unjudged(read=read_run):
+    """A summary whose shards are missing: 1, with the title that blames no merge, when the run failed elsewhere and was ended.
+    Otherwise 0, and the summary judges as ever: a job ran out of time, or GitHub can't be read."""
+    try:
+        started, jobs = read()
+        failed = failed_jobs(jobs, started)
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
+        print(f"This run's jobs couldn't be read ({error}).")
+        return 0
+    if not failed or not title(jobs, failed):
+        return 0
+    print("::error title=infra::Not judged: this run ended before all of this ran.")
     return 1
 
 
@@ -192,6 +208,12 @@ def selftest():
             if kept is not None:
                 os.environ["GITHUB_OUTPUT"] = kept
 
+    quiet_cancel = [job(shard, "cancelled", ran=False), job("elsewhere", "failure")]
+    with contextlib.redirect_stdout(io.StringIO()) as said:
+        assert unjudged(lambda: (began, quiet_cancel)) == 1 and "title=infra" in said.getvalue()
+        assert unjudged(lambda: (began, [job(shard, "cancelled"), *quiet_cancel])) == 0, "a job that ran out of time is judged as ever"
+        assert unjudged(unread) == 0
+
     red, waiting, testing = job(shard, "failure"), job("queued for a Mac", None, ran=False), job("testing", None, status="in_progress")
     passed, me = job("passed", "success"), job(WATCH, None, status="in_progress")
 
@@ -247,6 +269,8 @@ if __name__ == "__main__":
         selftest()
     elif sys.argv[1:] == ["--watch"]:
         sys.exit(watch())
+    elif sys.argv[1:] == ["--unjudged"]:
+        sys.exit(unjudged())
     elif not sys.argv[1:]:
         sys.exit(main())
     else:

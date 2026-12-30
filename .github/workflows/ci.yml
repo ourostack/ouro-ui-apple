@@ -858,12 +858,19 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - if: cancelled()
-        # The run was ended, so what's missing says nothing of the code. A job that ran out of time doesn't make this true.
-        run: |
-          echo "::error title=infra::Not judged: this run was cancelled before all of this ran."
-          exit 1
+      # When the `ends` job has ended this run, what's missing says nothing of the code. `cancelled()` can't tell: it's false in a
+      # job that starts after the cancel, and a job that ran out of time is listed as cancelled too, which is the code's.
+      - id: missing
+        if: contains(needs.*.result, 'cancelled') || needs.gallery-requeue.result == 'skipped' && needs.gallery-requeue-plan.outputs.shards != '' && needs.gallery-requeue-plan.outputs.shards != '[]'
+        uses: actions/checkout@v4
+      - if: steps.missing.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-stop-failed-run.py --unjudged
       - name: Every shard passed
         env:
           PATHS: ${{ needs.paths.result }}
@@ -1399,12 +1406,19 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
-      - if: cancelled()
-        # The run was ended, so what's missing says nothing of the code. A job that ran out of time doesn't make this true.
-        run: |
-          echo "::error title=infra::Not judged: this run was cancelled before all of this ran."
-          exit 1
+      # When the `ends` job has ended this run, what's missing says nothing of the code. `cancelled()` can't tell: it's false in a
+      # job that starts after the cancel, and a job that ran out of time is listed as cancelled too, which is the code's.
+      - id: missing
+        if: contains(needs.*.result, 'cancelled') || needs.feel-requeue.result == 'skipped' && needs.feel-requeue-plan.outputs.shards != '' && needs.feel-requeue-plan.outputs.shards != '[]'
+        uses: actions/checkout@v4
+      - if: steps.missing.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-stop-failed-run.py --unjudged
       - name: Every shard passed
         env:
           PATHS: ${{ needs.paths.result }}

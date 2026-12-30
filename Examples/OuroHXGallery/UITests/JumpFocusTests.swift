@@ -51,7 +51,7 @@ final class JumpFocusTests: XCTestCase {
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200"]
+        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200", "-focusReadout", "1"]
         app.launch()
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "the Chat page never showed its message box")
         return app
@@ -74,9 +74,8 @@ final class JumpFocusTests: XCTestCase {
     }
 
     private func tabToJump(_ app: XCUIApplication) {
-        let onJump = app.buttons.matching(NSPredicate(format: "label == 'Jump to latest' AND hasKeyboardFocus == 1")).firstMatch
-        for _ in 0..<40 where !onJump.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
-        XCTAssertTrue(onJump.exists, "forty Tabs never reached \"Jump to latest\"; the focus is on \(focused(app))")
+        for _ in 0..<40 where focusedName(in: app) != "Jump to latest" { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
+        XCTAssertEqual(focusedName(in: app), "Jump to latest", "forty Tabs never reached it")
     }
 
     private func expectGoneWithFocusAtTheEnd(_ app: XCUIApplication) {
@@ -94,9 +93,6 @@ final class JumpFocusTests: XCTestCase {
         XCTAssertFalse(jump(app).exists, "moving the focus scrolled away from the end")
     }
 
-    private func focused(_ app: XCUIApplication) -> String {
-        let all = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).allElementsBoundByIndex
-        return all.isEmpty ? "nothing" : all.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.identifier)" }.joined(separator: ", ")
-    }
+    private func focused(_ app: XCUIApplication) -> String { focusedName(in: app) }
 }
 #endif

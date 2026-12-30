@@ -12,7 +12,7 @@ final class TabWalkTests: XCTestCase {
 
     func testTabWalksAPagesControlsInOrderAndBack() {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "forms", "-scheme", "light"]
+        app.launchArguments = ["-theme", "pearl", "-page", "forms", "-scheme", "light", "-focusReadout", "1"]
         app.launch()
         defer { app.terminate() }
         XCTAssertTrue(app.buttons["Increase servings"].waitForExistence(timeout: 30), "the Forms page never showed")
@@ -40,10 +40,15 @@ final class TabWalkTests: XCTestCase {
 
     /// The control with the keyboard, by the name the page gives it, or what else has it.
     private func focused(_ app: XCUIApplication) -> String {
-        let all = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).allElementsBoundByIndex
-        let labels = all.map(\.label)
-        return Self.controls.first { name in labels.contains { $0.hasPrefix(name) } }
-            ?? "nothing of the page: " + all.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.identifier)" }.joined(separator: ", ")
+        let name = focusedName(in: app)
+        return Self.controls.first { name.hasPrefix($0) } ?? "not one of the page's: \(name)"
     }
+}
+
+/// The name of what the app says has the keyboard, as VoiceOver hears it. Launch with `-focusReadout 1` (the gallery's
+/// `FocusReadout`, which says why this isn't `hasKeyboardFocus`).
+@MainActor func focusedName(in app: XCUIApplication) -> String {
+    let readout = app.descendants(matching: .any)["gallery.focused"].firstMatch
+    return readout.exists ? readout.value as? String ?? "a readout with no value" : "no readout"
 }
 #endif

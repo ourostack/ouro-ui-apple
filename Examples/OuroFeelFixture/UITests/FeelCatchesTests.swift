@@ -1347,16 +1347,7 @@ final class FeelCatchesTests: XCTestCase {
                 // Up by the last read, with a second to finish opening.
                 guard opens > end - seconds, opens < end - 1 else { continue }
                 feel.record(caught, name: "unasked-look-\(kind)")
-                if asked {
-                    // It has missed this on every CI run so far; why is still being found (#806).
-                    let missed = XCTExpectedFailure.Options()
-                    missed.isStrict = false
-                    XCTExpectFailure("a sheet that opens over a sheet already open is missed (#806)", options: missed) {
-                        XCTAssertEqual(caught.detections.count, 1, "\(kind): \(caught.text)")
-                    }
-                } else {
-                    XCTAssertEqual(caught.detections.count, 1, "\(kind): \(caught.text)")
-                }
+                XCTAssertEqual(caught.detections.count, 1, "\(kind): \(caught.text)")
                 judged = true
             }
             XCTAssertTrue(judged, "\(kind): nothing opened during a look in 3 tries")

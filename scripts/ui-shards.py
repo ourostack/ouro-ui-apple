@@ -72,6 +72,9 @@ SUITES = {
                           # on an iPhone 17 Pro simulator (iOS 26.5, Xcode 27.2). A 13-inch iPad simulator took 484 s
                           # on a Mac under a load average near 60, 458 s of it waiting for SpringBoard before the first key.
                           "ComponentClaimTests/testTheListJourneyIsReadAfterEveryStep": 29.2,
+                          # 14 and 26 launches, from run 52397615147, which had 24 of the 26 (406.2 s).
+                          "KeptPlaceTests/testASheetReportsThatItClosedOnceWhenTheLayoutIsSwapped": 189.7,
+                          "KeptPlaceTests/testASheetIsShownOnceAndClosesWheneverTheLayoutIsSwapped": 440.0,
                           # Skips before iOS 27 (190 to 203 s with VoiceOver on an iOS 27.2 simulator).
                           "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0,
                           # The idea board from every side, from run 52207081723.
@@ -106,9 +109,10 @@ SUITES = {
                           "ComponentClaimTests/testAToastShowsAboveASheet": 17.3,
                           "ComponentClaimTests/testATallSheetOpensAtItsTopAtTheLargestSize": 16.1,
                           "ComponentClaimTests/testAToastWithAnActionWaits": 21.2,
-                          # Not measured yet: one launch, and one that opens the sheet three times.
+                          # Not measured yet: one launch each, and the second opens the sheet three times.
                           "ComponentClaimTests/testCoresDragClosesTheSheet": 20.0,
                           "ComponentClaimTests/testAnAppHearsHowItsSheetClosed": 35.0,
+                          "ComponentClaimTests/testAnAppsOwnDismissIsNotADrag": 20.0,
                           "FeelTests/testAToastStackArrivesWithoutJumpsGhostsOrALongSettle": 8.4,
                           "ComponentClaimTests/testTheAuditWaitsOutASystemBanner": 20.7},
                 # The catch-all: it also audits every page no other shard names (UNMEASURED_PAGE seconds each in `plan`).

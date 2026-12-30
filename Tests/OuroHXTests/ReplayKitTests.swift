@@ -52,6 +52,13 @@ import Testing
         #"{"id":"a-press-never-hits-a-bar-over-the-page","start":{"case":"under-a-bar"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Course"}},"then":{"fires":[],"announce":[]}}]}"#,
     ]) func selectDoes(_ json: String) async throws { try await expect("select", json) }
 
+    /// Someone who knows the list presses Space and Enter in one go. The select is still moving to the chosen option then, and
+    /// must not press a key of its own once the menu has closed (#831).
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [0, 60, 150, 300, 450, 600])
+    func enterClosesTheMenuForGood(_ wait: Int) async {
+        #expect(await ReplayStage.choosesAtOnce(after: .milliseconds(wait)) == [])
+    }
+
     /// Core's button case adds an assistive press of its own, as core's action button does, and no core case has a checkbox.
     @Test(arguments: [
         ("button", #"{"id":"a-plain-button-takes-the-press","start":{"case":"plain"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Save"}},"then":{"fires":[{"event":"press"}],"announce":[]}}]}"#),

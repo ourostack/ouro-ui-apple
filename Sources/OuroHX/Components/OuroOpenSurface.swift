@@ -30,6 +30,9 @@ import AppKit
         guard order == nil else { return }
         Self.opened += 1
         order = Self.opened
+        #if os(macOS)
+        OuroEscapeKey.follow()
+        #endif
         Self.all.add(self)
     }
 
@@ -42,19 +45,41 @@ import AppKit
             Self.all.allObjects.filter { $0.order != nil && $0.view?.window === window }.max { ($0.order ?? 0) < ($1.order ?? 0) }
         }
         let closing = top ?? self
+        #if os(macOS)
+        OuroEscapeKey.answer()
+        #endif
         (closing.closeByEscape ?? closing.close)()
     }
 }
 
 #if os(macOS)
-/// Escape, or Command-period, as the key the app is answering now.
+/// Escape, or Command-period, as the key the app is answering now, however late it gets to it.
 @MainActor enum OuroEscapeKey {
+    /// AppKit keeps the last event as the current one, so an old Escape would answer for code that runs later. The app has
+    /// dealt with an event once its run loop has nothing left to do and waits for the next.
+    private final class Dealt: @unchecked Sendable {
+        var until: TimeInterval = 0
+        init() {
+            let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 0) { [unowned self] _, _ in
+                MainActor.assumeIsolated { if let event = NSApp?.currentEvent { self.until = max(self.until, event.timestamp) } }
+            }
+            CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+        }
+    }
+    private static let dealt = Dealt()
+
     static var isPressed: Bool {
-        guard let event = NSApp?.currentEvent, event.type == .keyDown || event.type == .keyUp else { return false }
-        // AppKit keeps the last event as the current one, so an old Escape would answer for code that runs later.
-        guard ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5 else { return false }
+        guard let event = NSApp?.currentEvent, event.type == .keyDown, event.timestamp > dealt.until else { return false }
         return event.keyCode == 53 || (event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == ".")
     }
+
+    /// A surface closes for this Escape, so nothing its app then closes is closed by it too.
+    static func answer() {
+        if isPressed, let event = NSApp?.currentEvent { dealt.until = event.timestamp }
+    }
+
+    /// Starts to keep track, before the first key it is asked about.
+    static func follow() { _ = dealt }
 }
 #endif
 

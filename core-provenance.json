@@ -259,6 +259,10 @@
       "Tests/OuroHXTests/Specs/sheet.spec.json": {
         "from": "standard/hx/components/sheet.spec.json",
         "sha256": "08fef81a71b8be93dbb352fd7a48cb8ecdce2053a732a2e3009759d701d0b89a"
+      },
+      "Tests/OuroHXTests/Specs/turn.cases.json": {
+        "from": "standard/hx/turn.cases.json",
+        "sha256": "ce3f5c381aaaf2c6d58ad31c09bf55f94af06c44c74c98449200c2f635f4a4e8"
       }
     }
   },

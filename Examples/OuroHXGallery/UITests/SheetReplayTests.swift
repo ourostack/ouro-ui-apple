@@ -42,6 +42,22 @@ extension ComponentClaimTests {
         XCTAssertEqual(try heard(app).fires.map(\.reason), ["close-button", "outside-press"])
     }
 
+    /// The app's own `dismiss()`, with a finger scrolling the sheet at that moment, is still the app's.
+    func testAnAppsOwnDismissIsNotADrag() throws {
+        try skipOnAnIPad()
+        let app = launch("sheet", open: false, extra: ["-sheetReplay", "1", "-sheetReplayDismiss", "1"])
+        let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened")
+        sleep(1)
+        let from = try scrolling(in: sheet).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -150)), withVelocity: 100, thenHoldForDuration: 2)
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "the app's dismiss() left the sheet open")
+        sleep(1)
+        let heard = try heard(app)
+        XCTAssertEqual(heard.fires.map(\.reason), [], "the app heard a person close the sheet it closed itself")
+        XCTAssertEqual(heard.gone, 1)
+    }
+
     private func reopen(_ app: XCUIApplication, _ sheet: XCUIElement, after reasons: [String]) throws {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "the sheet stayed open, where the app should hear \(reasons.last ?? "")")
         XCTAssertEqual(try heard(app).fires.map(\.reason), reasons)
@@ -101,6 +117,7 @@ extension ComponentClaimTests {
     private struct Heard: Decodable {
         var fires: [BehaviourReplay.Fired] = []
         var announce: [String] = []
+        var gone = 0
     }
 
     /// What the page behind the sheet says the app heard. It can be read once the sheet has gone.

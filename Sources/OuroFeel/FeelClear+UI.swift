@@ -93,7 +93,7 @@ extension OuroFeel {
         if let controls = corner.controls {
             chrome.append(FeelChrome(kind: .status, key: FeelChrome.windowControls, frame: controls))
             chrome += corner.under
-        } else {
+        } else if !root.children.contains(where: { $0.elementType == .window && $0.frame == window && Self.openSheet(in: $0) != nil }) {
             note = .note("no close, minimize or zoom button was on screen in \(pose)")
         }
         let titles = Self.windowTitles(root)

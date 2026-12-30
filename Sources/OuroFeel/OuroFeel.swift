@@ -58,7 +58,13 @@ public struct OuroFeel {
         return read(isEmpty: { (root: any XCUIElementSnapshot) in
             if blankCounts { return false }
             return !root.children.contains { $0.elementType == .window && !$0.children.isEmpty }
-        }, again: { pause(0.5) }) { try app.snapshot() }
+        }, again: { pause(0.5) }) {
+            #if os(macOS)
+            Self.inFront(try app.snapshot())
+            #else
+            try app.snapshot()
+            #endif
+        }
     }
 
     // MARK: Reports

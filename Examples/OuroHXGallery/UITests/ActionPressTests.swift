@@ -70,6 +70,30 @@ final class ActionPressTests: XCTestCase {
             }
         }
     }
+
+    /// With a sheet open, only the sheet is judged: a Mac keeps the page behind it in the tree, and that page's list and cut
+    /// words counted against the sheet. The sheet's own cut words still fail.
+    func testAnOpenSheetIsJudgedAndNotThePageBehindIt() {
+        continueAfterFailure = true
+        for (kind, cut) in [("sheet", nil), ("sheet-cut", "titled.sheet.cut")] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-titledWindow", kind]
+            app.launch()
+            XCTAssertTrue(app.textFields["titled.field"].waitForExistence(timeout: 30), "\(kind): the sheet never opened")
+            // It slides in.
+            _ = app.buttons["none"].waitForExistence(timeout: 2)
+            XCTAssertTrue(app.staticTexts["titled.behind"].exists, "\(kind): the page behind left the tree, so this proves nothing")
+            let results = OuroFeel(app).look(), said = "\(kind): \(results.map(\.text))\n\(app.debugDescription)"
+            let found = results.flatMap(\.detections).map(\.what)
+            XCTAssertEqual(found.map { what in cut.map(what.contains) ?? false }, cut == nil ? [] : [true], said)
+            XCTAssertFalse(results.flatMap(\.findings).contains { $0.what.contains("no close, minimize or zoom") }, said)
+            let picture = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            picture.name = "titled-\(kind).png"
+            picture.lifetime = .keepAlways
+            add(picture)
+            app.terminate()
+        }
+    }
     #endif
 
     /// A pointer, the button's shortcut (Command-K) and the accessibility tree's activate press it, one after another.

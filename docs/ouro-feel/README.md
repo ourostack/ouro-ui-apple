@@ -925,6 +925,9 @@ that isn't the title gets it judged. From Ouro MD, 2026-10-09: its
 page scrolled under the buttons and its sidebar button sat on them.
 The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`, `testTheWindowsOwnTitleIsNotTheAppsWords`).
 
+While a sheet is open on a Mac, every check judges the sheet and leaves out the page behind it, as on an iPhone. Close it
+to have the page judged (`testAnOpenSheetIsJudgedAndNotThePageBehindIt`).
+
 Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
 `chromeFloats` instead.
 

@@ -56,6 +56,8 @@ private struct EmptyFields: View {
             OuroTextField("Large", text: $typed, placeholder: "Harbour", size: .lg)
             OuroTextField("Secret", text: $typed, placeholder: "Harbour", type: .password)
             OuroTextField("Find", text: $typed, placeholder: "Harbour", type: .search)
+            OuroTextField("Bare", text: $typed)
+            OuroTextField("Hidden", text: $typed, hideLabel: true)
             OuroOtpField("Code", text: $typed, placeholder: "000000") { _ in }
             OuroComposer("Message", text: $typed, placeholder: "Harbour") { _ in }
         }

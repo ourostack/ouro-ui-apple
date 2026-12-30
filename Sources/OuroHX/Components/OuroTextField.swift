@@ -120,7 +120,8 @@ public enum OuroTextContentType: String, Sendable { case emailAddress, password,
 /// ```
 ///
 /// VoiceOver names it by its label (kept even with `hideLabel`), then reads its error and description. A placeholder
-/// is an example of what to type, never its name.
+/// is an example of what to type, never its name: without one the field is empty, unless `hideLabel` leaves its label
+/// nowhere else to be seen.
 public struct OuroTextField: View {
     let label: String
     @Binding var text: String
@@ -288,7 +289,8 @@ public struct OuroTextField: View {
     }
 
     @ViewBuilder private func input(_ palette: OuroTextFieldPalette) -> some View {
-        let prompt = placeholder.map { Text($0).foregroundStyle(Color(palette.placeholder)) }
+        // Always given: with no prompt the system repeats the label in the field, in a pale grey of its own (#882).
+        let prompt = Text(verbatim: placeholder ?? (hideLabel ? label : "")).foregroundStyle(Color(palette.placeholder))
         Group {
             if type == .password && !revealed {
                 SecureField(label, text: $text, prompt: prompt)

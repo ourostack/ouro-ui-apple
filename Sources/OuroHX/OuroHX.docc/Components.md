@@ -46,7 +46,7 @@ struct SettingsScreen: View {
 | `Button` | ``OuroButton``, ``OuroButtonStyle`` (`.buttonStyle(.ouro())`) | Any action. Tones, variants (`solid`, `soft`, `outline`, `plain`, `glass`), sizes and a `pill` shape. `role: .destructive` draws the destructive tone. `.ouroAction(light:dark:)` paints solid primary buttons in the app's own main-action colours, web's `--ouro-action`. |
 | `Badge` | ``OuroBadge`` | A short label or a count beside something else. Tones and variants (`solid`, `soft`, `outline`); secondary solid by default, as on web. It is words, not a control: a chip someone presses is an ``OuroButton`` at size `.sm`. |
 | `Card` | ``OuroCard`` | A surface that groups one thing: a title (a heading for VoiceOver), a description, an action beside them, a body and a footer. `outline` (the theme's card colour with an edge) or `plain`; `md` or `sm` padding. The action goes under the title at the accessibility sizes. No media slot yet. |
-| `Item`, `ItemGroup` | ``OuroItem``, ``OuroItemGroup`` | A row: a title, a description, leading media (an icon tile or a picture at `sm`, `md` or `lg`) and trailing actions. A row with `onPress` is one button, at least 44 points tall, and its actions stay their own. At the accessibility sizes the actions go under the words and a picture above them. A group names its rows with a label (a heading) and divides them (`divided`), frames them (`outline`) or neither (`plain`). |
+| `Item`, `ItemGroup` | ``OuroItem``, ``OuroItemGroup`` | A row: a title, a description, leading media (an icon tile or a picture at `sm`, `md` or `lg`) and trailing actions. A row with `onPress` is one button, at least 44 points tall; a tap anywhere on the row presses it, except on its actions, which stay their own (a badge there lets the tap through; give other words or pictures there `.allowsHitTesting(false)` to do the same). The row fills under a pointer and while it is held. At the accessibility sizes the actions go under the words and a picture above them. A group names its rows with a label (a heading) and divides them (`divided`), frames them (`outline`) or neither (`plain`). |
 | `Avatar` | ``OuroAvatar`` | A person's or a thing's picture (`url` or `image`), or their initials on a colour that is theirs: the same hue web picks for the same name (`colorful`), or `brand` or `neutral`. Sizes `xs` to `xxxl` (24 to 112 points; web's `2xl` and `3xl` are `xxl` and `xxxl`); `circle`, `square` or `agent`; a presence dot with its own glyph. VoiceOver reads the name, then the presence; `alt: ""` when the name is beside it. |
 | `Separator` | ``OuroSeparator`` | A line between groups: horizontal or vertical, a word in its middle (`label: "or"`), an accent `tone`. Silent to VoiceOver; a label is read as text. |
 | `DescriptionList` | ``OuroDescriptionList`` | Pairs of a term and its details. Stacked below 448 points of its own width (`stackBelow: .md` is 512) and at the accessibility sizes; side by side above, terms in a `min(40%, 224)` column. Each pair is heard as one. |
@@ -58,6 +58,7 @@ struct SettingsScreen: View {
 | `Switch` | ``OuroSwitch`` | A setting that takes effect at once, its label to the right, with `description`, `error`, `required` and `hideLabel`. A 52 by 32 track to touch (40 by 24 with a pointer) in a 44-point row; the thumb springs across and stretches while pressed; a light tap to feel. VoiceOver hears the label, "On" or "Off", as a toggle. |
 | `Select` | ``OuroSelect`` | A labelled list of ``OuroSelectOption``s that opens as the system's menu from a box drawn like ``OuroTextField``'s, with a `placeholder` for no choice yet, `description`, `error` and `required`. VoiceOver hears the label, the choice (or "No selection") and the hint. |
 | `Tabs` | ``OuroTabs`` | Tabs that switch the panel beneath in place, a line sliding to the selected one, 44 points to touch, arrows, Home and End on a keyboard (skipping disabled tabs). VoiceOver finds a tab bar of selectable tabs that say their place ("Tab 2 of 3"). |
+| `Ring` | ``OuroRing`` | **A preview.** Things round a centre, turned until one clicks into place at the top, by core's [Turn](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/turn.md) rule: drag it, flick it, or tap a thing. An option can show a `mark`, such as a letter or an emoji, for its name. An app with a wheel of its own look draws each thing itself and sets the `diameter`; `hideLabel` leaves the label to VoiceOver. A selection tick for each thing that passes the top, no coast under Reduce Motion, the arrow keys, Home and End. The middle turns nothing. VoiceOver hears one adjustable control, with its label and the chosen thing or "No selection". |
 | `Sidebar` | ``OuroSidebar`` | The column of links down the side of an app, in sections, the current page marked with a fill and a bar at the start edge (distinct from hover and press), badges read after the label ("Inbox, 12"), one level of nested items, and a collapse to a rail of icons. 44 points to touch; VoiceOver hears "Current page". |
 | `ConversationList` | ``OuroConversationList`` | Conversations to choose from: avatar, title, time and a line of the latest message, an unread dot and bold title, a draft, sections that open and close, the open row marked. Up, Down, Home and End move between rows. VoiceOver hears "Ana Lind, unread, 9:41 AM, Lunch?". |
 | `Message` | ``OuroMessage`` | One message: the person's own at the end in the primary colour, a reply at the start on the page with its avatar, a centred system note. `streaming` pulses three dots (a still ellipsis under Reduce Motion); `.pending` shows a clock once a send takes a second, `.failed` says "Not sent" with Retry, Edit and Delete, `.unconfirmed` says it may not have been sent, with no Retry; text and edges land on whole pixels; mirrors in right-to-left. |
@@ -66,7 +67,7 @@ struct SettingsScreen: View {
 | `ReactionBar` | ``OuroReactionBar`` | Reaction pills with counts, the person's own tinted and selected, quick reactions and "Add reaction". A toggle to VoiceOver ("Like, 3"), a selection tick and "Added Like" announced; read-only without `onReact`. |
 | `Markdown` | ``OuroMarkdown`` | An agent's reply written in Markdown: headings, lists, quotes, tables, code with Copy, bold, italic, strikethrough and links to web and mail addresses only. HTML shows as text and images as links. Web's `streaming` and `onLinkClick` have no counterpart: use SwiftUI's `openURL` for links. |
 | `Table` | ``OuroTable`` | A caption, column headers and rows that scroll sideways in their own region. A sortable header sorts ascending then reverses, and says "Sorted ascending" to VoiceOver; numbers sort as numbers; `striped`, `dense`, `hideCaption`. |
-| `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and it is modal to VoiceOver. Fades and grows over `slow`; only fades under Reduce Motion. |
+| `Dialog` | ``OuroDialog`` | A panel with a title, description, content and actions, presented with `.ouroDialog` over a scrim: Escape, VoiceOver's escape and an outside press close it, and `onClose` hears which. It is modal to VoiceOver, and on a Mac Tab stays inside it, focus goes back to what had it when the dialog opened, and its title and description are announced. `hideTitle` hides the title from view and still names the dialog. Fades and grows over `slow`; only fades under Reduce Motion. |
 | `ConfirmDialog` | ``OuroConfirmDialog`` | A question that names its action, with Cancel focused first, presented with `.ouroConfirmDialog`. An outside press does not close it; `onConfirm` may be async, showing progress, closing on success and staying open on failure; a destructive `tone` warns with a haptic. |
 | `Skeleton` | ``OuroSkeleton`` | The outline of what is loading, in its place: `rect`, `text` (lines, the last shorter), `circle`, `row` (an ``OuroItem``'s height) or `card`. Holds still for a second, then breathes; still under Reduce Motion. VoiceOver hears one "Loading". |
 | `Spinner` | ``OuroSpinner`` | The system's activity indicator at web's sizes (16, 20, 32 points), named by what it waits for. |
@@ -131,18 +132,18 @@ What the components don't do for you, and how to match them:
   `@main`, but `@Environment(\.ouroToast)` only reaches views inside the toaster: a toast sent from the same view's
   body is dropped, with a fault in the log. Put the content in a child view and send from there. A toaster inside
   another one takes over for the views inside it.
-- **A page you push.** On iOS 27.2, a page pushed by `navigationDestination` that reads `@Environment(\.ouroToast)`
-  itself could freeze for as long as SwiftUI's own background work was held up. SwiftUI's `\.dismiss` and
-  `\.dynamicTypeSize` did the same, and making the page `Equatable` didn't help. Push a small view that reads nothing
-  from the environment and let it make the page; the page can then read what it likes. Or read the value in the small
-  view inside the page that uses it.
+- **A page you push.** Make it in ``OuroPushedPage``, with its modifiers inside. A page pushed by `navigationDestination`
+  that has an `@Environment` itself could freeze for as long as SwiftUI's own background work was held up: on iOS 27.2
+  with `\.ouroToast`, `\.dismiss` or `\.dynamicTypeSize`, and on iOS 26.5 with the app's model (`AppModel.self`), in
+  [6 of 6 opens](https://github.com/ourostack/poopalz/actions/runs/52250500009).
+  ``OuroKeptState`` and `@ScaledMetric`, which read the environment inside, did the same, and making the page `Equatable`
+  didn't help. ``OuroPushedPage`` reads nothing from the environment, so the page inside it can read what it likes.
+  It stops the rebuilding, not every stall: with that background work held up on iOS 26.5, Poopalz's push of one line of
+  text under its own top bar still [stalled for about 20 seconds](https://github.com/ourostack/poopalz/actions/runs/52286485657), and why isn't known yet.
 
   ```swift
-  .navigationDestination(isPresented: $inSettings) { SettingsScreen() }
-
-  /// Reads nothing itself, so SwiftUI can't take the pushed page as changed again and again.
-  struct SettingsScreen: View {
-      var body: some View { SettingsPage() }
+  .navigationDestination(isPresented: $inSettings) {
+      OuroPushedPage { SettingsPage().navigationTitle("Settings") }
   }
   ```
 - **A sheet with a field.** At the accessibility sizes the whole sheet scrolls, title and actions too; while the
@@ -315,6 +316,10 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroSelect``
 - ``OuroSelectOption``
 - ``OuroSelectMetrics``
+- ``OuroRing``
+- ``OuroRingOption``
+- ``OuroRingPalette``
+- ``OuroRingMetrics``
 
 ### Tabs and dialogs
 
@@ -323,6 +328,7 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroTabsPalette``
 - ``OuroTabsMetrics``
 - ``OuroDialog``
+- ``OuroDialogCloseReason``
 - ``OuroConfirmDialog``
 - ``OuroDialogMetrics``
 
@@ -381,6 +387,10 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroSyncStatusLabels``
 - ``OuroSyncStatusPalette``
 - ``OuroSyncStatusMetrics``
+
+### Pushed page
+
+- ``OuroPushedPage``
 
 ### Page header
 

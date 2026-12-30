@@ -46,6 +46,9 @@ public struct IdeasSpotCaption: View {
                 IdeasFrame(ideas: ideas, landing: landing).onDisappear { ideas.left(spot) }
             } else if let new = ideas.page?.new, new.spot == spot {
                 Text("New: \(new.name)").font(.footnote).ideasQuiet()
+                    // Not a view's task: leaving at once would cancel it.
+                    .onAppear { Task { await ideas.met(new) } }
+                    .onDisappear { ideas.left(new) }
             }
         }
     }
@@ -100,9 +103,11 @@ private struct IdeasFrame: View {
                     .padding(9)
                     .background(Color(.sRGB, red: 0.541, green: 0.353, blue: 0.204))
                     .border(Color(.sRGB, red: 0.373, green: 0.231, blue: 0.122), width: 1)
+                    // One shadow for the whole frame, or the words get one each.
+                    .compositingGroup()
                     .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
             }
-            Text(landing.isYours ? "Your idea" : "You wanted this, and it's in").font(.headline)
+            Text(landing.isYours ? "Your idea" : "You wanted this too").font(.headline)
         }
         .accessibilityElement(children: .combine)
     }

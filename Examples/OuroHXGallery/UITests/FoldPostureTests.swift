@@ -18,19 +18,51 @@ import XCTest
 ///   a book it rests on one page, never across the fold.
 /// - **Item and card.** No posture of their own: placed in one pane, they lay out in its width. In a book's leading
 ///   page every control stays left of the fold, and the page passes the accessibility audit and VoiceOver's checks.
+/// - **Keyboard.** It changes no posture: not coming, not going, and not across a turn made while it is up.
 ///
 /// One test, in order, because the hinge is the simulator's state: open flat (a book), turned a quarter (one tall
 /// page) and bent (a tabletop). Device Hub shots of each posture are kept in the request directory's `shots/`.
 @MainActor
 final class FoldPostureTests: XCTestCase {
-    private var hinge: OuroDuoHinge!
+    private var hinge: Hinge!
 
     override func setUp() async throws {
         continueAfterFailure = true
         guard ProcessInfo.processInfo.environment["OURO_DUO_POSTURE_DIR"] != nil else {
             throw XCTSkip("Needs an iPhone Duo and ouro-devicehub serve; CI's Duo job runs it.")
         }
-        hinge = try OuroDuoHinge()
+        hinge = Hinge(duo: try OuroDuoHinge())
+    }
+
+    override func tearDown() async throws {
+        // After a failure nobody knows how the Duo is held, so the next test presses whatever it asks for.
+        if (testRun?.totalFailureCount ?? 0) > 0 { Hinge.held = nil }
+    }
+
+    /// The Duo's hinge, without the press that asks for the posture an earlier one left: each takes nine seconds, and one
+    /// test ends as the next begins (#793).
+    @MainActor private struct Hinge {
+        static var held: OuroDuoHinge.Posture?
+        let duo: OuroDuoHinge
+
+        func set(_ posture: OuroDuoHinge.Posture, file: StaticString = #filePath, line: UInt = #line) throws {
+            guard Self.held != posture else { return }
+            Self.held = nil
+            try duo.set(posture, file: file, line: line)
+            Self.held = posture
+        }
+
+        func set(_ posture: OuroDuoHinge.Posture, file: StaticString = #filePath, line: UInt = #line, whileMoving look: @escaping () -> Void) throws {
+            Self.held = nil
+            try duo.set(posture, file: file, line: line, whileMoving: look)
+            Self.held = posture
+        }
+
+        func rotateRight(file: StaticString = #filePath, line: UInt = #line) throws { try duo.rotateRight(file: file, line: line) }
+        func shot(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws { try duo.shot(name, file: file, line: line) }
+        func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
+            try duo.appHasKeys(bundleID, file: file, line: line)
+        }
     }
 
     private func launch(_ page: String, _ extra: [String] = []) -> XCUIApplication {
@@ -63,6 +95,48 @@ final class FoldPostureTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
     }
 
+    /// A web page in the app is told where the fold is (`ouroReportsFold(to:)`): the line it draws there lies on the
+    /// app's own fold, held wide and flat, then in the same page held tall and bent, then in a page that opens held
+    /// that way. It does whether the page runs under the safe area, starts below it or inside the app's own insets, is zoomed, or sits to one
+    /// side in a right-to-left app.
+    func testAWebPageDrawsItsFoldWhereTheAppsIs() throws {
+        try hinge.set(.open)
+        for fit in ["cover", "auto", "zoomed", "rtl", "inset"] {
+            var app = launch("buttons", ["-webFold", fit])
+            var line: XCUIElement { app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Page's fold")).firstMatch }
+            func check(_ name: String, hinge kind: String) {
+                let told = NSPredicate(format: "label == %@", "Page's fold, \(kind)")
+                XCTAssertTrue(line.waitForExistence(timeout: 20), "\(fit), \(name): the page drew no fold")
+                XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: told, evaluatedWith: line)], timeout: 20), .completed, "\(fit), \(name): the page says \(line.label)")
+                let held = posture(app), drawn = name == "book" ? line.frame.midX : line.frame.midY
+                print("[web-fold] \(fit), \(name): page's line \(line.frame), app's fold \(held)")
+                XCTAssertEqual(held.name, name)
+                XCTAssertEqual(drawn, (held.from + held.to) / 2, accuracy: 2, "\(fit), \(name): the page's fold is off the app's")
+                guard fit == "inset" else { return }
+                // Without its insets the page would pass as `cover` does.
+                let corner = app.descendants(matching: .any)["Page's corner"].firstMatch.frame, window = app.windows.firstMatch.frame
+                print("[web-fold] \(fit), \(name): page's corner \(corner), window \(window)")
+                XCTAssertEqual(corner.minX - window.minX, 60, accuracy: 2, "\(name): the insets didn't move the page across")
+                XCTAssertEqual(corner.minY - window.minY, 100, accuracy: 2, "\(name): the insets didn't move the page down")
+            }
+            check("book", hinge: "fullyOpen")
+            try hinge.shot("web-fold-\(fit)-book")
+            try hinge.rotateRight()
+            try hinge.set(.partiallyOpen)
+            check("tabletop", hinge: "partiallyOpen")
+            try hinge.shot("web-fold-\(fit)-tabletop")
+            app.terminate()
+            app = launch("buttons", ["-webFold", fit])
+            check("tabletop", hinge: "partiallyOpen")
+            app.terminate()
+            try hinge.set(.open)
+            // Wide again, the other way up: one turn, where going back takes three, at eleven seconds each (#793).
+            try hinge.rotateRight()
+        }
+        // Ten turns so far; two more hold the Duo as it was.
+        for _ in 0..<2 { try hinge.rotateRight() }
+    }
+
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
     /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
     func testAChatOnOnePageKeepsItsLastMessage() throws {
@@ -89,6 +163,113 @@ final class FoldPostureTests: XCTestCase {
         }
     }
 
+    /// The keyboard never changes the posture: not as it comes, not as it goes, not when the Duo is turned with it up.
+    /// What it leaves of an open Duo held tall is wider than it is tall, which gave another posture, another layout and
+    /// no box (#740).
+    func testTheKeyboardNeverChangesThePosture() throws {
+        try hinge.set(.open)
+        let app = launch("colors", ["-foldTyping", "1"])
+        let box = app.textFields["fold.typing.box"].firstMatch, reader = app.staticTexts["fold.typing.posture"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 10), "no box to type in")
+        var turns = 0
+        func turn() throws {
+            try hinge.rotateRight()
+            turns += 1
+            sleep(2)
+        }
+        defer {
+            try? hinge.set(.open)
+            for _ in 0..<((4 - turns % 4) % 4) { try? hinge.rotateRight() }
+        }
+        func given() -> String { reader.value as? String ?? "" }
+        /// The names of the postures given since `all`.
+        func names(since all: String) -> [String] {
+            XCTAssertTrue(given().hasPrefix(all), "the reader forgot the postures it gave")
+            return given().dropFirst(all.count).split(separator: "|").map { String($0.prefix { $0 != "(" }) }
+        }
+        var onTheWay: [String: [String]] = [:]
+        /// Turns the Duo with no keyboard, and remembers what the reader gives on the way: iOS lays a turn out in
+        /// steps, and says where the fold is only after the first.
+        func turnsBare(to name: String) throws {
+            let all = given()
+            try turn()
+            onTheWay[name] = names(since: all)
+            XCTAssertEqual(onTheWay[name]?.last, name, "turning with no keyboard")
+            print("[fold-typing] to \(name), no keyboard: \(onTheWay[name] ?? [])")
+        }
+        func bringUp(_ when: String) {
+            box.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): no keyboard")
+            sleep(2)
+        }
+        func putAway(_ when: String) {
+            app.typeText("\n")
+            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 10), "\(when): the keyboard is still up")
+            sleep(2)
+        }
+        /// Brings the keyboard up, types and puts it away. The reader gives no other posture on the way.
+        func types(_ letter: String, _ name: String, _ when: String) throws {
+            sleep(2)
+            let before = reader.label, all = given(), words = box.value as? String
+            XCTAssertTrue(before.hasPrefix(name), "\(when): the Duo should read as \(name), not \(before)")
+            XCTAssertTrue(all.hasSuffix(before), "\(when): the box says nothing of the postures it was given")
+            bringUp(when)
+            try hinge.shot("typing-\(when)")
+            XCTAssertEqual(reader.label, before, "\(when): the keyboard coming changed the posture")
+            XCTAssertTrue(box.exists && keyboard.exists, "\(when): the box or the keyboard went away by itself")
+            box.typeText(letter)
+            XCTAssertNotEqual(box.value as? String, words, "\(when): nothing was typed")
+            XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
+            putAway(when)
+            XCTAssertEqual(reader.label, before, "\(when): the keyboard going changed the posture")
+            XCTAssertEqual(given(), all, "\(when): the reader gave another posture while the keyboard came and went")
+        }
+        /// Whether `way` goes through `bare`'s postures in their order. The same one given again is no change, and one
+        /// may be left out, but going back to one it had left is a change the bare turn doesn't show.
+        func isInOrder(_ way: [String], within bare: [String]) -> Bool {
+            func changes(_ names: [String]) -> [String] {
+                names.reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+            }
+            var left = changes(bare)[...]
+            return changes(way).allSatisfy { name in
+                guard let next = left.firstIndex(of: name) else { return false }
+                left = left[(next + 1)...]
+                return true
+            }
+        }
+        /// Turns the Duo with the keyboard up. What the reader gives then is what it gives once the keyboard is gone,
+        /// by way of nothing the same turn doesn't show without one, and the box still takes what is typed.
+        func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
+            bringUp(when)
+            let all = given()
+            try turn()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): the keyboard should stay up through the turn")
+            try hinge.shot("typing-\(when)")
+            let up = reader.label
+            XCTAssertTrue(up.hasPrefix(name), "\(when): the Duo should read as \(name), not \(up)")
+            let way = names(since: all)
+            print("[fold-typing] to \(name), keyboard up: \(way)")
+            XCTAssertTrue(isInOrder(way, within: onTheWay[name] ?? []), "\(when): the turn went by way of \(way), and with no keyboard by way of \(onTheWay[name] ?? [])")
+            box.typeText(letter)
+            XCTAssertTrue((box.value as? String ?? "").localizedCaseInsensitiveContains(letter), "\(when): the box should hold \(letter)")
+            putAway(when)
+            XCTAssertEqual(reader.label, up, "\(when): the posture under the keyboard was not the Duo's")
+        }
+
+        try types("a", "book", "open-wide")
+        try turnsBare(to: "tabletop")
+        try types("b", "tabletop", "open-tall")
+        try turnsBare(to: "book")
+        try turnsBare(to: "tabletop")
+        try turnsWhileTyping(to: "book", "e", "turned-wide")
+        try turnsWhileTyping(to: "tabletop", "f", "turned-tall")
+        try hinge.set(.partiallyOpen)
+        try types("c", "tabletop", "on-a-table")
+        try hinge.set(.closed)
+        try types("d", "closed", "shut")
+    }
+
     /// Ouro Feel's stray tap reaches the app on the open Duo. Aimed at the app it went nowhere, so a check that a stray
     /// tap keeps your place passed with nothing tapped (ourostack/anyhoo#418). Here it lands on a message box, which
     /// brings up the keyboard.
@@ -102,6 +283,66 @@ final class FoldPostureTests: XCTestCase {
         _ = OuroFeel(app).placeHeld(across: [.strayTap(at: at)], read: { box.exists ? "chat" : "" })
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Feel's tap at \(at) never reached the message box")
         app.terminate()
+    }
+
+    /// Ouro Feel's check that what you're typing survives a new shape, through real folds, on a sheet whose layout is built
+    /// again at each (#694). `-caretIn` puts the caret mid-word, which no key does on a Duo. Another go when iOS kept the keys
+    /// (#460); scripts/ci-ui-infra.sh reads the third's words to rerun the job on a fresh Mac: change both together.
+    func testTypingSurvivesTheFold() throws {
+        let hinge = try XCTUnwrap(self.hinge)
+        defer { try? hinge.set(.open) }
+        for go in 1...3 {
+            // Open first: launched shut with these layouts, the page is built twice at once and its sheet is gone.
+            try hinge.set(.open)
+            let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1", "-caretIn", "24|68"])
+            let feel = OuroFeel(app)
+            let result = feel.typingSurvives([
+                FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+                FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
+            ], in: "fold.sheet.own.name", appHasKeys: { try? hinge.appHasKeys("bot.ouro.hx.gallery") })
+            app.terminate()
+            guard result.detections.isEmpty, result.findings.contains(where: { $0.what.contains("iOS kept the keys from the app") }) else {
+                feel.expect(result)
+                XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
+                return
+            }
+            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)")
+        }
+        XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
+    }
+
+    /// Ouro Feel judges each page of an open Duo as a page: its rows may scroll out from under its own button, words that
+    /// never move may not lie under one, and a white clock on the white inner screen is too faint (#486).
+    func testFeelJudgesEachPageOfTheOpenDuo() throws {
+        for pose in [OuroDuoHinge.Posture.open, .partiallyOpen] {
+            try hinge.set(pose)
+            for kind in ["plain", "layers", "stuck", "short", "faint"] {
+                let app = launch("colors", ["-foldPages", kind]), feel = OuroFeel(app), name = "\(pose.rawValue), \(kind)"
+                try hinge.shot("pages-\(pose.rawValue)-\(kind)")
+                // What Feel once failed: a row under a button too narrow to run across the window.
+                // Read in one go: asking each of a page's words for its label and frame took half a minute (#793).
+                var rows: [CGRect] = []
+                func walk(_ e: any XCUIElementSnapshot) {
+                    if e.elementType == .staticText, e.label.contains(" row ") { rows.append(e.frame) }
+                    e.children.forEach(walk)
+                }
+                walk(try app.snapshot())
+                for button in ["Ask about the house", "Restart the Mac"] {
+                    let frame = app.buttons[button].frame
+                    XCTAssertLessThan(frame.width, app.windows.firstMatch.frame.width * FeelClear.across, "\(name): \(button) runs across the window")
+                    XCTAssertTrue(rows.contains { $0.intersection(frame).height > 1 }, "\(name): no row is under \(button), \(frame)")
+                }
+                let clear = feel.record(feel.clearOfChrome(), name: "\(name) chrome")
+                let clock = feel.record(feel.clockStaysReadable(swipes: 1), name: "\(name) clock")
+                XCTAssertEqual(clear.passed, kind != "stuck" && kind != "short", "\(name): \(clear.text)")
+                XCTAssertEqual(clear.detections.filter { $0.what.contains("words that never move") }.count, kind == "stuck" ? 2 : 0, "\(name): \(clear.text)")
+                XCTAssertEqual(clear.findings.contains { $0.note && $0.what.contains("The whole page") }, kind == "layers", "\(name): \(clear.text)")
+                XCTAssertEqual(clock.passed, kind != "faint", "\(name): \(clock.text)")
+                XCTAssertEqual(clock.detections.isEmpty, kind != "faint", "\(name), a clock that wasn't read proves nothing: \(clock.text)")
+                app.terminate()
+            }
+        }
+        try hinge.set(.open)
     }
 
     // Reads Ouro Feel's internals, which a Release build (the hitch probe's) doesn't open to tests.
@@ -140,6 +381,23 @@ final class FoldPostureTests: XCTestCase {
     }
     #endif
 
+    /// A sheet opened at launch stays open as the shut Duo's layout changes to tabs.
+    func testAShutDuoOpensItsSheetWhileChoosingALayout() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+        defer { app.terminate() }
+        let field = app.textFields["fold.sheet.own.name"].firstMatch
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "shut, the app's own sheet did not open")
+        sleep(8)
+        XCTAssertTrue(field.isHittable, "shut, the app's own sheet did not stay open")
+        XCTAssertEqual(app.textFields.matching(identifier: "fold.sheet.own.name").count, 1)
+        guard done.waitForExistence(timeout: 5) else { XCTFail("the sheet has no Done button"); return }
+        done.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Done should close the sheet")
+        XCTAssertEqual(posture(app).name, "closed")
+    }
+
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
     /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).
     func testAShutDuosSheetHasEvenSides() throws {
@@ -161,6 +419,43 @@ final class FoldPostureTests: XCTestCase {
             app.terminate()
         }
         XCTAssertLessThan(try XCTUnwrap(closeEnds["large"]), try XCTUnwrap(closeEnds["medium"]), "at full height, Close should stand beside the clock")
+    }
+
+    /// On the shut Duo, a sheet pulled up from below the clock to beside it keeps its words wrapped as they were, and they
+    /// slide clear of the clock. They wrapped again in one step as it arrived (#648).
+    func testAShutDuosSheetKeepsItsWordsAsItIsPulledUp() throws {
+        try hinge.set(.closed)
+        for (detents, kind) in [("both", "kit"), ("custom", "kit"), ("grows", "kit"), ("both", "own"), ("grows", "own")] {
+            let own = kind == "own", button = own ? "Done" : "Save", name = "\(kind)-\(detents)"
+            let app = launch("sheet", [own ? "-foldSheet" : "-open", "1", "-sheetDetent", detents, "-sheetRecord", "1"])
+            let save = app.buttons[button].firstMatch, places = app.descendants(matching: .any).matching(identifier: "sheet.places").firstMatch
+            XCTAssertTrue(save.waitForExistence(timeout: 10), "\(name): the sheet did not open")
+            func seen() -> [(x: Int, width: Int)] {
+                (places.value as? String ?? "").split(separator: "|").map { $0.split(separator: " ").compactMap { Int($0) } }
+                    .filter { $0.count == 2 }.map { ($0[0], $0[1]) }
+            }
+            func sides() -> (left: CGFloat, right: CGFloat) {
+                (save.frame.minX, app.windows.firstMatch.frame.maxX - save.frame.maxX)
+            }
+            // Its second height comes two seconds after it opens, and the sheet narrows then, before anyone pulls it.
+            if detents == "grows" { sleep(3) }
+            let before = detents == "grows" ? max(0, seen().count - 1) : 0
+            let low = sides(), words = app.staticTexts[own ? "Its header and actions are the app's. In a book it rests on one page." : "Pick where this recipe lives."].firstMatch, top = words.frame.minY
+            try hinge.shot("0-shut-pulled-\(name)-low")
+            XCTAssertEqual(low.left, low.right, accuracy: 1, "\(name), below the clock: \(button) has \(low.left) points on its left and \(low.right) on its right")
+            let from = words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40 - top)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            sleep(2)
+            try hinge.shot("0-shut-pulled-\(name)-high")
+            let high = sides(), all = Array(seen().dropFirst(before))
+            print("[sheet-pulled] \(name): description from \(top) to \(words.frame.minY), \(button)'s sides \(low) then \(high), rows drawn at \(all)")
+            XCTAssertLessThan(words.frame.minY, top - 100, "\(name): the sheet was not pulled up")
+            XCTAssertGreaterThan(high.right, high.left + 1, "\(name), at full height: \(button) should keep clear of the clock's strip")
+            let widths = Set(all.map(\.width)), first = all.first?.x ?? 0, last = all.last?.x ?? 0
+            XCTAssertLessThanOrEqual((widths.max() ?? .max) - (widths.min() ?? 0), 1, "\(name): the words wrapped again: \(all)")
+            XCTAssertTrue(all.contains { $0.x < first - 2 && $0.x > last + 2 }, "\(name): the words did not slide, they jumped: \(all)")
+            app.terminate()
+        }
     }
 
     /// On the shut Duo a sheet that fits its content shows all of it, as it opens and after the keyboard goes. The naming
@@ -259,15 +554,12 @@ final class FoldPostureTests: XCTestCase {
                 // ComponentClaimTests.
                 let excused = GalleryPageClaims.named(page)?.excuse(app)
                 let excuse: (XCUIAccessibilityAuditIssue) -> Bool = { $0.element?.identifier == "fold.posture" || excused?($0) == true }
-                // On the Duo (Xcode 27.1), XCUITest's screenshots come back black while Device Hub shows the app
-                // (run 43730530316): contrast measured on a black picture means nothing, so it is left out here and
-                // said so. The gallery's own audit checks contrast on every page, on iPhone and iPad.
+                // On the open Duo (Xcode 27.1), the audit judges contrast on a picture of the front screen, which is black
+                // (#178). The window's own picture shows the inner screen, so the words' contrast is measured on that.
                 var types = XCUIAccessibilityAuditType.all
                 if Self.screenshotIsBlack() {
                     types.remove(.contrast)
-                    let note = XCTAttachment(string: "\(page): XCUITest's screenshot of the Duo is black, so this audit leaves out contrast")
-                    note.lifetime = .keepAlways
-                    add(note)
+                    checkContrast(app, page: page, of: controls)
                 }
                 do { try app.ouroAccessibilityAudit(for: types, excuse: excuse) } catch { XCTFail("\(page) in a book: \(error)") }
             }
@@ -383,7 +675,7 @@ final class FoldPostureTests: XCTestCase {
             }
             let focused = app.textFields.matching(NSPredicate(format: "identifier == 'fold.sheet.own.name' AND hasKeyboardFocus == true")).firstMatch
             XCTAssertTrue(focused.waitForExistence(timeout: 10), "\(posture): the field should still have the keyboard")
-            focused.typeText(letter)
+            withoutTheLongWait(app) { focused.typeText(letter) }
             typed = then
             _ = ComponentClaimTests.waitUntil(5) { focused.value as? String == typed }
             XCTAssertEqual(focused.value as? String, typed, "\(posture): the caret should be where it was")
@@ -393,13 +685,76 @@ final class FoldPostureTests: XCTestCase {
         XCTAssertLessThanOrEqual(field.frame.maxX, book.from + 0.5, "opened with the sheet up, it should rest on one page (\(field.frame), fold from \(book.from))")
         // Shut again, the sheet closes and another opens: no sheet a layout left behind is in the way.
         try hinge.set(.closed)
-        app.buttons["Done"].firstMatch.tap()
+        let feel = OuroFeel(app)
+        feel.tap(app.buttons["Done"].firstMatch)
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "shut again, the sheet should close")
-        app.buttons["sheet.open"].firstMatch.tap()
+        feel.tap(app.buttons["sheet.open"].firstMatch)
         XCTAssertTrue(app.buttons["Save"].firstMatch.waitForExistence(timeout: 10), "after the folds, the next sheet should open")
         app.terminate()
         try hinge.set(.open)
         return true
+    }
+
+    /// After a fold that builds a screen with tabs, XCTest can wait 60 seconds before each key press and 60 after it, for
+    /// animations that never end (#793). A Release build, where Feel's internals are shut to tests, keeps the wait.
+    private func withoutTheLongWait(_ app: XCUIApplication, _ act: () -> Void) {
+        #if DEBUG
+        OuroFeel(app).withoutAnimationWait(act)
+        #else
+        act()
+        #endif
+    }
+
+    /// Every word of `controls` that shows whole and isn't off reads at 4.5:1 or more in the window's picture.
+    private func checkContrast(_ app: XCUIApplication, page: String, of controls: [any XCUIElementSnapshot]) {
+        #if DEBUG
+        // The measure itself first. Words too faint to read must fail it and legible ones pass, on the page and on a
+        // badge's own fill, where the white past its corners or darker words beside them must not carry them.
+        func sample(_ words: UIColor, on fill: UIColor = .white, border: UIColor? = nil, beside: String = "") -> Double {
+            let box = CGRect(x: 0, y: 0, width: beside.isEmpty ? 45 : 90, height: 24)
+            let image = UIGraphicsImageRenderer(bounds: box).image { drawn in
+                UIColor.white.setFill()
+                drawn.fill(box)
+                fill.setFill()
+                UIBezierPath(roundedRect: box, cornerRadius: 12).fill()
+                border?.setStroke()
+                if border != nil { UIBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 11.5).stroke() }
+                let font = UIFont.systemFont(ofSize: 12, weight: .medium)
+                ("New" as NSString).draw(at: CGPoint(x: 9, y: 5), withAttributes: [.font: font, .foregroundColor: words])
+                (beside as NSString).draw(at: CGPoint(x: 45, y: 5), withAttributes: [.font: font, .foregroundColor: UIColor.black])
+            }
+            return ComponentClaimTests.faintestInkContrast(image, in: box)
+        }
+        let tint = UIColor(red: 0xdb / 255, green: 0xea / 255, blue: 0xf8 / 255, alpha: 1)
+        let faint = UIColor(red: 0x12 / 255, green: 0x71 / 255, blue: 0xd0 / 255, alpha: 1)
+        let legible = UIColor(red: 0, green: 0x5a / 255, blue: 0xb4 / 255, alpha: 1)
+        for (what, ratio) in [("on the page", sample(UIColor(white: 0.6, alpha: 1))), ("on a badge", sample(faint, on: tint)),
+                              ("in a border", sample(UIColor(white: 0.6, alpha: 1), border: .black)),
+                              ("beside darker words", sample(faint, on: tint, beside: "Mine"))] {
+            XCTAssertLessThan(ratio, 4.5, "faint words \(what) pass, so this shows nothing")
+        }
+        XCTAssertGreaterThanOrEqual(sample(UIColor(white: 0.3, alpha: 1)), 4.5, "legible words fail, so this shows nothing")
+        XCTAssertGreaterThanOrEqual(sample(legible, on: tint), 4.5, "a legible badge fails, so this shows nothing")
+
+        let window = app.windows.firstMatch.frame
+        guard let picture = OuroFeel(app).picture(), window.width > 0 else {
+            return XCTFail("\(page): the Duo's window gave no picture, so contrast is not checked")
+        }
+        let image = UIImage(cgImage: picture, scale: CGFloat(picture.width) / window.width, orientation: .up)
+        let measured = XCTAttachment(image: image)
+        measured.name = "\(page), the picture its contrast is measured on"
+        measured.lifetime = .keepAlways
+        add(measured)
+        let words = controls.filter { !$0.label.isEmpty && $0.isEnabled && [.button, .staticText].contains($0.elementType) && !$0.frame.isEmpty && window.contains($0.frame) }
+        XCTAssertGreaterThan(words.count, 3, "\(page): too few words to check")
+        for word in words {
+            let contrast = ComponentClaimTests.faintestInkContrast(image, in: word.frame)
+            print("[duo-contrast] \(page): \"\(word.label)\" \((contrast * 10).rounded() / 10):1")
+            XCTAssertGreaterThanOrEqual(contrast, 4.5, "\(page) in a book: \"\(word.label)\" is hard to read at \(contrast):1 (\(word.frame))")
+        }
+        #else
+        XCTFail("\(page): contrast on the Duo is checked only in a Debug build")
+        #endif
     }
 
     /// Whether XCUITest's screenshot of the screen is black throughout: drawn at 16x16, no pixel above 8 of 255.

@@ -130,12 +130,20 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public let good: String
     public let principle: FeelPrinciple
     public let calls: [String]
+    /// For a check every app should run that ``OuroFeel/look(on:floating:)`` can't run for it: where the call goes, and the
+    /// line. Ouro UI's daily sweep names each app whose tests lack the call and gives it this.
+    public let everyApp: String?
 
     public init(name: String, good: String, principle: FeelPrinciple, calls: [String]) {
+        self.init(name: name, good: good, principle: principle, calls: calls, everyApp: nil)
+    }
+
+    public init(name: String, good: String, principle: FeelPrinciple, calls: [String], everyApp: String?) {
         self.name = name
         self.good = good
         self.principle = principle
         self.calls = calls
+        self.everyApp = everyApp
     }
 
     public init(_ genre: FeelGenre) {
@@ -256,6 +264,14 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
         principle: .canvas, calls: ["feel.opensOnWholeLines(on:)"])
 
+    /// An app says only what it knows. From Housesitter, 2026-12-27 (ouro-ui-apple#666): until a Mac answered, its owner read
+    /// that only its owner could see its screen.
+    public static let saysOnlyWhatItKnows = FeelCheck(
+        name: "an app says only what it knows",
+        good: "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+        principle: .canvas, calls: ["feel.saysOnlyWhatItKnows(when:ignoring:answers:)"],
+        everyApp: "On a screen opened with its answers held back: `feel.record(feel.saysOnlyWhatItKnows(when: \"a first launch\") { letTheAnswersIn() })`")
+
     /// Rows keep one rhythm. From a recipe of Spoonjoy's, 2026-10-11: an ingredient that wrapped sat closer to its
     /// neighbours than the rest.
     public static let rowsKeepRhythm = FeelCheck(
@@ -310,7 +326,8 @@ public struct FeelCheck: Hashable, Codable, Sendable {
     public static let nothingOpensUnasked = FeelCheck(
         name: "nothing opens unasked",
         good: "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
-        principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"])
+        principle: .intent, calls: ["feel.nothingOpensUnasked(for:ignoring:)"],
+        everyApp: "Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`")
 
     /// A page stays until you close it. From Poopalz's "How was it?", which closed itself after one answer (Ari, 2026-12-26).
     public static let pageStaysOpen = FeelCheck(
@@ -330,11 +347,38 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done.",
         principle: .intent, calls: ["feel.sheetShowsAWayOut()"])
 
+    /// A tapped notification opens what it is about. From Housesitter, which iOS 27 closed on the tap (2026-12-27, ouro-ui-apple#664).
+    public static let notificationOpens = FeelCheck(
+        name: "a tapped notification opens what it is about",
+        good: "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
+        principle: .intent, calls: ["feel.notificationOpens(in:payload:landing:leave:)"])
+
     /// A movement carries on when interrupted. From Ari, 2026-12-27, about Smooth's motion tests.
     public static let movementCarriesOn = FeelCheck(
         name: "a movement carries on when interrupted",
         good: "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
-        principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"])
+        principle: .motion, calls: ["feel.keepsMoving(_:whenPressing:_:)"],
+        everyApp: "For each panel, drawer or card that moves: `feel.expect(feel.keepsMoving(\"drawer\", whenPressing: \"drawer.close\") { app.buttons[\"drawer.open\"].tap() })`")
+
+    /// Nothing jumps and comes back. From Poopalz (2026-12-27, ouro-ui-apple#631).
+    public static let nothingJumpsAndComesBack = FeelCheck(
+        name: "nothing jumps and comes back",
+        good: "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
+        principle: .motion, calls: ["feel.nothingJumpsAndComesBack(for:ignoring:during:)", "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"])
+
+    /// One picture moves on to the next. From the poo in Poopalz's wheel, who hard cut to another (2026-12-29).
+    public static let picturesMoveOn = FeelCheck(
+        name: "one picture moves on to the next",
+        good: "Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next.",
+        principle: .motion, calls: ["feel.picturesMoveOn(for:takes:during:)", "feel.picturesMoveOn()"],
+        everyApp: "On every main screen, with the recorder in the app: `feel.expect(feel.picturesMoveOn())`")
+
+    /// What you're typing survives a new shape. From Spoonjoy, 2026-12-28 (ouro-ui-apple#694): opening an iPhone Duo with the
+    /// caret in Search quit the app.
+    public static let typingSurvives = FeelCheck(
+        name: "what you're typing survives a new shape",
+        good: "Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was.",
+        principle: .place, calls: ["feel.typingSurvives(_:in:typing:appHasKeys:)"])
 
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
@@ -345,5 +389,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         listStaysFilled, listReachesTheSides, keyboardHasAWayDown, clockStaysReadable,
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
         movementCarriesOn,
+        nothingJumpsAndComesBack, typingSurvives, saysOnlyWhatItKnows, notificationOpens, picturesMoveOn,
     ]
 }

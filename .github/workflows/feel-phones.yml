@@ -41,7 +41,17 @@ on:
       # The app's pages for whoever ships it (#578), not a check: a test that fails is a warning, and no job is named "on" a
       # phone, since apple-distribution-kit takes a failure under such a name as a reason not to send the build.
       pages-only: { description: "Only save the app's pages (feel.savePages(), feel.savePage(_:)) and show the review of them in the run's summary. Never fails. Give it a name of its own, such as Poopalz pages: the artifacts are kept by name.", type: boolean, default: false }
+      # With the pages saved, a fresh reader reads the ones whose words nobody has read (#744). It needs the secret below.
+      purpose: { description: "With pages-only: what the app is for, in one line, as the reader of its words is told it, such as: an app that shows how the Macs at home are doing.", type: string, default: "" }
+      reader: { description: "With pages-only: who holds the phone, in plain facts, as that reader is told it, such as: somebody with a few Macs at home, who has this app on their iPhone. Never what to look for, and nothing about a real person.", type: string, default: "" }
       break-phone: { description: "For testing the requeue: the phone, as named in phones, whose first runner is treated as broken.", type: string, default: "" }
+    secrets:
+      COPILOT_GITHUB_TOKEN: { description: "With pages-only: a token that may only make Copilot requests, for the fresh reader of the app's words. Without it the review says nobody read them. The pages it reads hold made-up content only.", required: false }
+    # A phone GitHub never gave a Mac leaves this workflow cancelled for good, though phone-again then passed it, so a job
+    # that ships after a passing check goes by this. phone also succeeds when a broken runner tested nothing, so what
+    # phone-again did counts too. With several phones, phone's failure may be another phone's tests, so it stays a failure.
+    outputs:
+      passed: { description: "true when every phone passed, or the only phone did on a fresh runner.", value: "${{ !inputs.pages-only && ((jobs.phone-again.result == 'success' && (jobs.phone.result == 'success' || fromJSON(inputs.phones)[1] == null)) || (jobs.phone-again.result == 'skipped' && jobs.phone.result == 'success' && jobs.broken.result == 'success')) }}" }
 
 env:
   # Once connected, git gives up on a server that says nothing for 30 seconds, and actions/checkout then tries again, three
@@ -68,6 +78,14 @@ jobs:
           ref: ${{ inputs.tooling-ref }}
           path: tooling
           persist-credentials: false
+      # Only in this repository's own CI. Main's next run waits for this one's last job (#779).
+      - &halt
+        name: Stop here if this main run has already failed
+        if: github.repository == 'ourostack/ouro-ui-apple' && github.event_name == 'push'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: if [ -f tooling/scripts/ci-stop-failed-run.py ]; then python3 -I tooling/scripts/ci-stop-failed-run.py; fi
       - &xcode
         name: The newest Xcode on this runner
         run: sh tooling/scripts/select-xcode.sh 26.0
@@ -75,6 +93,11 @@ jobs:
         uses: actions/checkout@v4
         if: env.BUILD_HERE == '1' || inputs.before-tests != ''
         with: { repository: "${{ inputs.app-repo || github.repository }}", ref: "${{ inputs.app-ref }}", path: app, persist-credentials: false }
+      # Before the build, so a page that can freeze is named in seconds. The app's own release may lack the script.
+      - &pushes
+        name: Pushed pages that can freeze as they open
+        if: env.BUILD_HERE == '1' && !inputs.pages-only
+        run: if [ -f tooling/scripts/pushed-pages.py ]; then python3 -I tooling/scripts/pushed-pages.py app; fi
       # From its own release, not Homebrew, whose sandbox check fails on some runners (#318).
       - &xcodegen
         name: XcodeGen, for a project made from project.yml
@@ -117,6 +140,11 @@ jobs:
         if: env.BUILD_HERE == '1'
         continue-on-error: true
         run: python3 -I tooling/scripts/feel-shapes.py app >> "$GITHUB_STEP_SUMMARY"
+      - &notifications
+        name: Notifications no test taps
+        if: env.BUILD_HERE == '1'
+        continue-on-error: true
+        run: if [ -f tooling/scripts/feel-notifications.py ]; then python3 -I tooling/scripts/feel-notifications.py app >> "$GITHUB_STEP_SUMMARY"; fi
       # For the job that publishes this build's commit (.github/actions/tested-packages), so TestFlight gets these versions.
       - &versions
         name: The package versions tested
@@ -163,24 +191,28 @@ jobs:
     # was wrong with the app (2026-12-23, poopalz run 51251322036).
     steps: &phone-steps
       - *tooling
+      - *halt
       - *xcode
       - *app
+      - *pushes
       - *xcodegen
       - *prepare
       # Before the simulator starts: a build beside a first boot took three to six times as long (#524).
       - *build
       - *shapes
+      - *notifications
       - *versions
       - *packages
       - name: A simulator of this phone, booting while the build downloads
         working-directory: tooling
         env:
           BREAK: ${{ inputs.break-phone }}
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
         run: |
           if [ "${OURO_REQUEUED:-0}" != 1 ] && [ -n "$BREAK" ] && [ "$BREAK" = "$OURO_SIM_DEVICE" ]; then
             sh scripts/ci-broken-runner.sh "The caller asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-feel-phone || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-feel-phone --no-first-boot-jobs || python3 -I scripts/ci-simulator.py start ouro-feel-phone || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       # A runner's network can fail where GitHub is fine ("ListArtifacts: ETIMEDOUT", poopalz job 158353784774). The
       # download can also stop partway and still report success (run 51283801009: three phones, each cut off at a
@@ -237,6 +269,8 @@ jobs:
           if [ -z "$xctestrun" ]; then echo "::error::The build made no .xctestrun."; exit 1; fi
           set -- -xctestrun "$xctestrun"
           for selector in $ONLY_TESTING; do set -- "$@" "-only-testing:$selector"; done
+          # Sends the notifications a test asks for (`feel.notificationOpens`, #664), which the test can't do from the simulator.
+          if [ -f tooling/scripts/simulator-push.py ]; then python3 -I tooling/scripts/simulator-push.py > "$out/simulator-push.log" 2>&1 & fi
           # At its own limit this step would stop with no fresh runner asked for (#558). So the tests stop 3 minutes before.
           stop="$(($(date +%s) + ${FEEL_SECONDS:-2220}))"
           left() { echo $((stop - $(date +%s))); }
@@ -265,7 +299,7 @@ jobs:
               if [ -e "$each" ]; then mv "$each" "$out/test-attempt-$1$(basename "$each" | sed 's/^test//')" || true; fi
             done
             if [ -e "$out/feel.xcresult" ]; then mv "$out/feel.xcresult" "$out/feel-attempt-$1.xcresult"; fi
-            stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"
+            OURO_STALL_CAUSE="$cause" stalled report "$1" "$out/test-attempt-$1.log" "$out/feel-attempt-$1.xcresult"
           }
           status=0; feel "$@" || status=$?
           said
@@ -294,7 +328,9 @@ jobs:
             status=0; feel "$@" || status=$?
             said
             # A second go that ran nothing would hide the lost test behind the first go's passes (#393).
-            if ! ran || { [ "$status" -ne 0 ] && cause="$(infra)"; }; then
+            again="$(if [ "$status" -ne 0 ]; then infra; fi)" || again=""
+            if ! ran || [ -n "$again" ]; then
+              cause="${again:-it ran no test}"
               set_aside 2
               sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
             fi
@@ -449,7 +485,9 @@ jobs:
     if: always() && inputs.pages-only && needs.phone.result != 'skipped' && needs.phone.result != 'cancelled'
     runs-on: ubuntu-latest
     continue-on-error: true
-    timeout-minutes: 5
+    timeout-minutes: 65  # the reader has 53 of them, and seldom needs 5
+    env:
+      CAN_READ: ${{ secrets.COPILOT_GITHUB_TOKEN != '' }}
     steps:
       - *tooling
       - uses: actions/download-artifact@v4
@@ -462,6 +500,41 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           GREW: ${{ runner.temp }}/grew.md
         run: sh tooling/scripts/feel-pages-report.sh "$RUNNER_TEMP/pages" | tee -a "$GITHUB_STEP_SUMMARY"  # in the log too, which an agent can read
+      # Then a fresh reader reads the words nobody has read (#744). Whatever can't be fetched for it, the script says that nobody
+      # read them, and the next build tries again.
+      - if: env.CAN_READ == 'true'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with: { repository: ourostack/ouro-ui, path: ouro-ui, sparse-checkout: feel/critic, persist-credentials: false }
+      - if: env.CAN_READ == 'true'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - if: env.CAN_READ == 'true'
+        continue-on-error: true
+        run: npm install --prefix "$RUNNER_TEMP/copilot" --no-save --no-audit --no-fund @github/copilot@1.0.129
+      - continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          RUN_ID: ${{ github.run_id }}
+          COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
+          OURO_FEEL_COPILOT: ${{ runner.temp }}/copilot/node_modules/.bin/copilot
+          NAME: ${{ inputs.name }}
+          PURPOSE: ${{ inputs.purpose }}
+          READER: ${{ inputs.reader }}
+        run: |
+          why="this app's version of the scripts can't"
+          if [ -f tooling/scripts/feel-pages-read.py ]; then
+            why="the step stopped with an error, which its log shows"
+            if python3 -I tooling/scripts/feel-pages-read.py "$RUNNER_TEMP/pages" --critic ouro-ui/feel/critic/critic.mts --record "$RUNNER_TEMP/read/read.json" --grew "$RUNNER_TEMP/grew.md" > "$RUNNER_TEMP/words.md"; then why=""; fi
+            cat "$RUNNER_TEMP/words.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$why" ]; then printf '\n**Nobody read the words on these pages**: %s.\n' "$why" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          saved="$(find "$RUNNER_TEMP/pages" -mindepth 1 -maxdepth 1 -name 'feel-pages-*' | sort | head -1)"
+          echo "RECORD=feel-read-$(basename "$saved" | sed 's/^feel-pages-//')" >> "$GITHUB_ENV"
       # Nobody opens a green run's summary, so what asks more of people goes on an issue too. Not for a branch being tried.
       - if: github.ref_name == github.event.repository.default_branch
         env:
@@ -470,7 +543,12 @@ jobs:
           TITLE: "${{ inputs.name }}: does it ask too much of people?"
           RUN_ID: ${{ github.run_id }}
           APP_REF: ${{ inputs.app-ref || github.sha }}
+          READ: ${{ runner.temp }}/read/read.json
         run: sh tooling/scripts/feel-pages-tell.sh "$RUNNER_TEMP/grew.md"
+      # Last, and not when the issue couldn't be written, so a line counts as told only once it is on the issue.
+      - if: env.RECORD != ''
+        uses: actions/upload-artifact@v4
+        with: { name: "${{ env.RECORD }}", path: "${{ runner.temp }}/read/read.json", if-no-files-found: ignore, overwrite: true }
 
   # Each stall goes on one open issue of the app's, so a check that keeps needing a second go is seen (#558). It has the
   # calling job's permissions, and only writes when the app grants `issues: write` there.

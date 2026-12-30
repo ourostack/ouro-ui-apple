@@ -32,6 +32,16 @@ public struct OuroBadgePalette: Sendable {
     }
 }
 
+extension OuroBadgePalette {
+    /// The same badge on a pressable row's fill (``OuroItem``): an `outline` badge's words are raised to read there.
+    func on(row fill: Color.Resolved?, _ style: OuroHXStyle) -> Self {
+        guard let fill, self.fill == nil else { return self }
+        var raised = self
+        raised.label = OuroInk.readable(label, on: fill, style)
+        return raised
+    }
+}
+
 /// Metrics every ``OuroBadge`` shares, as data.
 public enum OuroBadgeMetrics {
     /// Web's default tone: a quiet neutral label.
@@ -68,6 +78,8 @@ public struct OuroBadge: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.ouroBadgeLetsTapsThrough) private var letsTapsThrough
+    @Environment(\.ouroRowFill) private var rowFill
 
     public init(_ text: String, systemImage: String? = nil, tone: OuroTone = OuroBadgeMetrics.defaultTone, variant: OuroBadgeVariant = OuroBadgeMetrics.defaultVariant) {
         self.text = text
@@ -77,7 +89,8 @@ public struct OuroBadge: View {
     }
 
     public var body: some View {
-        let palette = OuroBadgePalette(tone: tone, variant: variant, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let look = OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast)
+        let palette = OuroBadgePalette(tone: tone, variant: variant, style: look).on(row: rowFill, look)
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroBadgeMetrics.radius), style: .continuous)
         let width = OuroButtonMetrics.outlineWidth(contrast: contrast)
         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -103,5 +116,11 @@ public struct OuroBadge: View {
             if let border = palette.border { shape.strokeBorder(Color(border), lineWidth: width) }
         }
         .accessibilityElement(children: .combine)
+        .allowsHitTesting(!letsTapsThrough)
     }
+}
+
+extension EnvironmentValues {
+    /// Whether a badge lets a tap through to what is behind it: in a pressable ``OuroItem``, whose press area is there.
+    @Entry var ouroBadgeLetsTapsThrough = false
 }

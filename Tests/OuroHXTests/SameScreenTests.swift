@@ -221,7 +221,8 @@ import Testing
         #expect(broken { $0["steps"]?[1]?["key"] = nil } == ["steps[1] does nothing. Fix: give it one key or one press."])
         #expect(broken { $0["steps"]?[1]?["press"] = ["role": "button", "name": "New recipe"] } == ["steps[1] presses a key and a node. Fix: give it one key or one press."])
         #expect(broken { $0["steps"]?[1]?["key"] = "Return" } == ["steps[1]'s key is \"Return\". Fix: one of \(keys)."])
-        #expect(broken { $0["steps"]?[2]?["id"] = "open" } == ["steps[2]'s id \"open\" is used twice. Fix: give each step its own id."])
+        // Without the allowances, which can name the step that lost its id.
+        #expect(broken { $0["steps"]?[2]?["id"] = "open"; $0["platforms"]?["apple"] = ["conventions": [], "gaps": []] } == ["steps[2]'s id \"open\" is used twice. Fix: give each step its own id."])
         #expect(broken { $0["steps"]?[2]?["person"] = "" } == ["steps[2] doesn't say what a person sees. Fix: say it in a sentence."])
         #expect(broken { $0["platforms"]?["web"] = ["conventions": [], "gaps": []] } == ["platforms.web isn't a native platform. Fix: one of apple, windows, android; web is what each is compared with."])
         #expect(broken { $0["platforms"]?["apple"]?["conventions"] = [["field": "box", "why": "Fonts.", "until": "2027-01-31"]] } == ["platforms.apple.conventions[0] is a convention with until. Fix: a convention is meant and has no end; make it a gap if it's owed a fix."])

@@ -1,0 +1,39 @@
+name: Start CI when a cloud pull request is ready
+
+# Marking a same-repository PR ready is the human's authorization to run its
+# branch's CI; the script, always main's own copy, checks that person's access.
+# `pull_request`, because GitHub refuses `pull_request_target` in a public
+# repository by default: every run ended in startup_failure (#746). A fork's
+# token stays read-only under it, and a PR that conflicts with main starts no run.
+on:
+  pull_request:
+    types: [ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: copilot-branch-ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: >-
+      github.event.sender.type == 'User' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      startsWith(github.event.pull_request.head.ref, 'copilot/') &&
+      github.event.pull_request.base.ref == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Start the branch's CI once, only when it changes tested inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/copilot-branch-ci.py

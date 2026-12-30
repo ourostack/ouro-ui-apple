@@ -67,8 +67,13 @@ public final class Ideas {
     var isAddingPicture = false
     /// Goes up with every change made here, so a page loaded before one isn't shown.
     @ObservationIgnored private var changes = 0
-    /// What was last sent from the paper with no answer back.
-    @ObservationIgnored private var tried: IdeasDraft?
+    /// The words last searched for, and the ideas the service found for them.
+    private var found: (words: String, ids: Set<String>)?
+    /// What was last sent from the paper with no answer back, and whether its words may have changed there since.
+    @ObservationIgnored private var tried: (idea: IdeasDraft, isChanged: Bool)?
+    /// About how long the service takes to read an idea.
+    @ObservationIgnored var readTime: Duration = .seconds(12)
+    @ObservationIgnored private var reload: Task<Void, Never>?
     /// Whether "Tell me on my phone" can be offered.
     private(set) var canAskPhone = false
 
@@ -137,8 +142,10 @@ public final class Ideas {
         return nil
     }
 
-    /// The page in the order it reads.
-    var sections: IdeasSections { IdeasSections(yours: yours, others: others) }
+    /// The page in the order it reads, with what the paper's words find.
+    var sections: IdeasSections {
+        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [])
+    }
 
     /// Whether the row shows its "New" dot.
     public var hasUnseen: Bool { yours.contains(where: \.unseen) || others.contains { $0.wanted && $0.unseen } }
@@ -156,8 +163,8 @@ public final class Ideas {
         return nil
     }
 
-    /// Whether "Take back my ideas" has anything to take back.
-    var hasSomethingToTakeBack: Bool { !yours.isEmpty || others.contains(where: \.wanted) }
+    /// Whether there's an idea of theirs for "Take back my ideas" to take back. Tapping a want again undoes it.
+    var hasSomethingToTakeBack: Bool { !yours.isEmpty }
 
     // MARK: Opening
 
@@ -172,8 +179,9 @@ public final class Ideas {
                 await quiet()
                 let before = changes
                 let loaded = try await store.load()
+                let looked = await search(loaded)
                 guard before == changes, isQuiet else { continue }
-                page = loaded
+                show(looked, on: loaded)
                 isPartial = false
                 break
             }
@@ -182,6 +190,46 @@ public final class Ideas {
             didNotLoad = true
         }
         canAskPhone = await phone?.canAsk() ?? false
+    }
+
+    /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.
+    func find() async {
+        for _ in 0..<3 {
+            await quiet()
+            guard let page, found?.words != trimmedDraft, !Task.isCancelled else { return }
+            let before = changes
+            guard let looked = await search(page), !Task.isCancelled else { return }
+            // An idea reported while it looked would come back, so it's looked for again.
+            guard before == changes, isQuiet else { continue }
+            // Another page may have loaded while it looked.
+            if let page = self.page { show(looked, on: page) }
+            return
+        }
+    }
+
+    /// What the service finds for the words on the paper, or nil when there's nothing to look for or it didn't answer.
+    private func search(_ page: IdeasPage) async -> (words: String, others: [IdeasOther])? {
+        let words = trimmedDraft
+        guard page.more, let find = store.find, parts.contains(.board), !isRewording, !IdeasText.keys(words).isEmpty,
+              let others = try? await find(words).others, words == trimmedDraft else { return nil }
+        return (words, others)
+    }
+
+    /// Puts `page` on screen with what a search found. With nothing new, what the last one found for the same words stays.
+    private func show(_ looked: (words: String, others: [IdeasOther])?, on page: IdeasPage) {
+        var page = page
+        var others: [IdeasOther] = []
+        if let looked {
+            others = looked.others
+            found = (looked.words, Set(others.map(\.id)))
+        } else if page.more, let found, found.words == trimmedDraft {
+            others = self.others.filter { found.ids.contains($0.id) }
+        } else {
+            found = nil
+        }
+        let held = Set(page.others.map(\.id))
+        page.others += others.filter { !held.contains($0.id) }
+        self.page = page
     }
 
     private var isQuiet: Bool { busy.isEmpty && !isSending && !isTakingBack }
@@ -226,6 +274,18 @@ public final class Ideas {
         if landing?.spot == spot { landing = nil }
     }
 
+    /// The person has met the newest thing in the app. Its line stays until they leave it, and never comes back.
+    func met(_ new: IdeasNew) async {
+        // Lost, it only shows the line once more.
+        try? await store.saw([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
+    }
+
+    func left(_ new: IdeasNew) {
+        guard page?.new == new else { return }
+        page?.new = nil
+        changes += 1
+    }
+
     /// The person has seen these, so the row stops lighting up for them.
     public func saw(_ ids: [String]) async {
         let fresh = unseen.filter { ids.contains($0.id) }
@@ -234,7 +294,7 @@ public final class Ideas {
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
         // Lost, it only lights the row once more.
-        try? await store.seen(fresh)
+        try? await store.saw(fresh)
     }
 
     var unseen: [IdeasSeen] {
@@ -254,6 +314,8 @@ public final class Ideas {
         guard canSend else { return }
         let text = trimmedDraft
         let changing: String? = if case .rewording(let id) = screen { id } else { nil }
+        // Sent again, the page may still show the first try, in one piece or several.
+        let isAgain = changing == nil && tried != nil
         isSending = true
         failure = nil
         do {
@@ -273,6 +335,7 @@ public final class Ideas {
                 justSent = sent.id
             }
             isSending = false
+            reloadOnceRead()
         } catch {
             isSending = false
             failed(.send, error)
@@ -284,22 +347,50 @@ public final class Ideas {
                 screen = .board
             }
             await refresh()
+            return
         }
-        if isPartial { await refresh() }
+        if isPartial || isAgain { await refresh() }
     }
 
-    /// Sends a new idea. When an earlier try may have arrived and the words have changed since, the words change there,
-    /// so nobody's idea is on the board twice.
+    /// Sends a new idea. When an earlier try may have arrived, that one is changed or replaced, so nobody's idea is on
+    /// the board twice, and nothing the person has since taken off the paper is sent again.
     private func deliver(_ idea: IdeasDraft) async throws -> IdeasMine {
-        if let tried, tried != idea {
-            let arrived = try await store.load().yours.contains { $0.id == tried.id }
-            if arrived, tried.photo == idea.photo { return try await store.changeWords(tried.id, idea.words) }
-            if arrived { try await store.takeDown(tried.id) }
+        let earlier = tried
+        if let tried {
+            do {
+                if tried.idea.photo != idea.photo {
+                    try await store.takeDown(tried.idea.id)
+                } else if tried.idea == idea, !tried.isChanged {
+                    return try await store.send(idea)
+                } else {
+                    self.tried?.isChanged = true
+                    return try await store.changeWords(tried.idea.id, idea.words)
+                }
+            } catch is IdeasRefusal {
+                // It never arrived, was taken back or has its answer, so this is an idea of its own.
+            }
             draftID = UUID().uuidString
         }
         let idea = IdeasDraft(id: draftID, words: idea.words, photo: idea.photo)
-        tried = idea
-        return try await store.send(idea)
+        tried = (idea, false)
+        do {
+            return try await store.send(idea)
+        } catch let refusal as IdeasRefusal {
+            // This one isn't there, and an earlier one still may be.
+            tried = earlier
+            throw refusal
+        }
+    }
+
+    /// Loads the page once the service has read what was sent, because it makes one Send with two ideas in it into two.
+    private func reloadOnceRead() {
+        reload?.cancel()
+        reload = Task { [weak self, readTime] in
+            guard (try? await Task.sleep(for: readTime)) != nil, !Task.isCancelled else { return }
+            // From here another Send mustn't stop it, or it would say the page didn't load.
+            self?.reload = nil
+            await self?.refresh()
+        }
     }
 
     /// Sends `text` as a new idea of its own, and leaves what's on the paper alone.
@@ -317,7 +408,10 @@ public final class Ideas {
     private func apart(_ id: String, _ work: () async throws -> Void) async throws {
         busy.insert(id)
         defer { busy.remove(id) }
-        do { try await work() } catch {
+        do {
+            try await work()
+            reloadOnceRead()
+        } catch {
             throw IdeasReinsError(description: (error as? IdeasRefusal)?.says ?? IdeasText.problem(.send) ?? "")
         }
     }
@@ -505,13 +599,16 @@ struct IdeasSections: Equatable {
 
     /// What shows while `draft` is being written. A short board never changes under somebody writing; a cut one shows
     /// what their words find, once they find something.
-    func showing(_ draft: String) -> IdeasSections {
+    /// `ids` are the ones the service found for the same words, by its own search.
+    func showing(_ draft: String, found ids: Set<String> = []) -> IdeasSections {
         guard [new, building, ideas].contains(where: { $0.count > Self.limit }) else { return self }
         var shown = self
-        let found = IdeasText.matching(draft, in: new + building + ideas)
+        let all = new + building + ideas
+        let here = Set(IdeasText.matching(draft, in: all).map(\.id))
+        let found = here.union(ids.intersection(all.map(\.id)))
         shown.isCut = found.isEmpty
         func cut(_ section: [IdeasOther]) -> [IdeasOther] {
-            guard found.isEmpty else { return section.filter { idea in found.contains { $0.id == idea.id } } }
+            guard found.isEmpty else { return section.filter { found.contains($0.id) } }
             // One they wanted is never held back.
             var room = Self.limit
             return section.filter { idea in
@@ -560,7 +657,7 @@ enum IdeasText {
     static func status(_ other: IdeasOther) -> String? {
         switch other.place {
         case .idea, .building: wanted(other)
-        case .in: other.update ? newer : other.wanted ? "You wanted this" : nil
+        case .in: other.update ? newer : other.wanted ? "You wanted this too" : nil
         case .no: other.answer
         }
     }
@@ -617,7 +714,7 @@ enum IdeasText {
         "some", "there", "they", "them", "then", "than", "app", "please", "into", "just", "also", "how", "who", "why", "all",
     ]
 
-    private static func keys(_ text: String) -> [String] {
+    static func keys(_ text: String) -> [String] {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             .split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 && !common.contains($0) }
     }

@@ -1,4 +1,4 @@
-// Ouro UI core v1.17.15: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
+// Ouro UI core v1.18.7: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
 // globalThis.OuroFluid to every export. Never edit it: vendor it from a release by its hash.
 (function (root) {
 "use strict";
@@ -220,6 +220,16 @@ const pressOf = (consent         )        => (consent === "person-only" ? "hando
                                             
                                          
  
+
+/**
+ * The components an agent's catalog may never hold: a dot in a name means a part of an app's own screens
+ * (src/screen.mts), which a card could use to pretend to be the app. Whatever takes an agent's catalog checks it.
+ */
+function agentCatalogProblems(cat                             )                {
+  return Object.keys(cat.components ?? {})
+    .filter((name) => name.includes("."))
+    .map((name) => ({ path: `/components/${name}`, message: `${name} is a screen part, not for an agent's catalog. Fix: remove it from the agent's catalog.` }));
+}
 
 /**
  * HX's components, plus ActionButton when the catalog has actions, plus the app's own `local` components. A catalog
@@ -826,6 +836,8 @@ function personPress(button              , confirmed          , data       , ori
  * sender checks this; `applyTreeUpdate` checks it too, then the ids and the tree it gives.
  */
 function treeUpdateProblems(cat         , update         )                {
+  const catalogProblems = agentCatalogProblems(cat);
+  if (catalogProblems.length) return catalogProblems;
   const shape = "An update is { nodes?, data? }: nodes replace the tree's nodes by id, and data sets values by JSON pointer.";
   if (!isObj(update)) return [{ path: "", message: shape }];
   // Checked first, without recursion, so the walks below can't exhaust the stack.
@@ -957,7 +969,7 @@ const mcpAppToolMeta = (uri        ) => ({ ui: { resourceUri: uri } });
 function mcpAppTreeResult(args                                                                    ) {
   // The data is held to the depth every write to it is, so applying an update to it can't exhaust the stack (#205).
   const deep = args.data === undefined ? undefined : tooNestedAt(args.data, "/data");
-  const problems = [...validateTree(args.catalog, args.tree), ...(deep === undefined ? [] : [tooNested(deep)])];
+  const problems = [...agentCatalogProblems(args.catalog), ...validateTree(args.catalog, args.tree), ...(deep === undefined ? [] : [tooNested(deep)])];
   if (problems.length) throw new Error(`the composed tree doesn't validate: ${problems.map((p) => `${p.path} ${p.message}`).join("; ")}`);
   return {
     content: [{ type: "text"         , text: args.text }],
@@ -2325,6 +2337,11 @@ function compileSteps(v      , at        , cx     , views                     ) 
  * or every problem with its path in the program, and nothing that can run. ViewButton joins the catalog (`fluidCatalog`).
  */
 function compileFluid(cat         , program         )                                                          {
+  if (!isObj(cat) || typeof cat.catalogId !== "string" || !isObj(cat.components) || !isObj(cat.actions)) {
+    return { problems: [{ path: "/catalog", message: "Expected a loaded catalog. Fix: pass the A2UI catalog JSON through loadCatalog before compileFluid." }] };
+  }
+  const catalogProblems = agentCatalogProblems(cat);
+  if (catalogProblems.length) return { problems: catalogProblems };
   const shape = 'A program is { "fluid": 1, "start": view, "views": { view: [blocks] }, "state"?: { name: { type: start } }, "on"?: { event: [steps] } }.';
   if (!isObj(program)) return { problems: [{ path: "", message: shape }] };
   const deep = tooDeep(program);
@@ -3019,5 +3036,5 @@ function updateBetween(prevTree              , prevData     , nextTree          
   return { update: { ...(nodes.length ? { nodes } : {}), ...(data.length ? { data } : {}) } };
 }
 
-root.OuroFluid = Object.freeze({ COMPOSED_VERSION, COMPONENTS, INPUT_COMPONENTS, ACTION_BUTTON, VIEW_BUTTON, pressOf, componentsFor, localComponentProblems, agentPressProblem, machineIdIn, nameWords, nameProblems, nameFault, isBinding, isSafePointer, isDataPointer, getPointer, setPointer, asText, actionButtonProps, isObj, own, MAX_NESTING, tooNestedAt, tooNested, writeTooNested, validateTree, PRESS_ORIGINS, resolveButton, personPress, treeUpdateProblems, applyTreeUpdate, MCP_APP_MIME, mcpAppResource, mcpAppToolMeta, mcpAppTreeResult, mcpAppTreeUpdateResult, A2UI_VERSION, HX_CATALOG_ID, EXTENSION, ACTION_EXTENSION, MAX_DEPTH, MAX_NODES, MAX_SIZE, loadCatalog, functionCallProblem, validateMessages, applyMessages, resolveSurface, resolveMessages, actionMessage, mcpAppToolResult, FLUID_VERSION, FLUID_BACK, FLUID_MAX_NODES, FLUID_MAX_BLOCKS, FLUID_MAX_STACK, FLUID_MAX_BYTES, FLUID_MAX_DEPTH, FLUID_STATE_ROOT, FLUID_ROOT, fluidCatalog, FLUID_BLOCKS, FLUID_BLOCK_MODS, FLUID_STEPS, compileFluid, startRun, runProblems, renderFluid, fluidReads, pressFluid, writeFluid, carryRun, patchFluid, updateBetween });
+root.OuroFluid = Object.freeze({ COMPOSED_VERSION, COMPONENTS, INPUT_COMPONENTS, ACTION_BUTTON, VIEW_BUTTON, pressOf, agentCatalogProblems, componentsFor, localComponentProblems, agentPressProblem, machineIdIn, nameWords, nameProblems, nameFault, isBinding, isSafePointer, isDataPointer, getPointer, setPointer, asText, actionButtonProps, isObj, own, MAX_NESTING, tooNestedAt, tooNested, writeTooNested, validateTree, PRESS_ORIGINS, resolveButton, personPress, treeUpdateProblems, applyTreeUpdate, MCP_APP_MIME, mcpAppResource, mcpAppToolMeta, mcpAppTreeResult, mcpAppTreeUpdateResult, A2UI_VERSION, HX_CATALOG_ID, EXTENSION, ACTION_EXTENSION, MAX_DEPTH, MAX_NODES, MAX_SIZE, loadCatalog, functionCallProblem, validateMessages, applyMessages, resolveSurface, resolveMessages, actionMessage, mcpAppToolResult, FLUID_VERSION, FLUID_BACK, FLUID_MAX_NODES, FLUID_MAX_BLOCKS, FLUID_MAX_STACK, FLUID_MAX_BYTES, FLUID_MAX_DEPTH, FLUID_STATE_ROOT, FLUID_ROOT, fluidCatalog, FLUID_BLOCKS, FLUID_BLOCK_MODS, FLUID_STEPS, compileFluid, startRun, runProblems, renderFluid, fluidReads, pressFluid, writeFluid, carryRun, patchFluid, updateBetween });
 })(globalThis);

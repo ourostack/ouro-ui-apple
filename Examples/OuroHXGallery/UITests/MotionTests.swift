@@ -10,8 +10,9 @@ import XCTest
 /// and presentation) counts too. On a device, `testTransitionsOnDevice` also reports the same windows through
 /// `XCTOSSignpostMetric`; the simulator does not report hitch metrics, so it skips there.
 ///
-/// Frame timing on a simulator depends on the Mac running it. CI runs these on a fresh hosted macos-26 VM, in Release,
-/// and reports them there without gating: that VM has no GPU and its timing swings run to run (#25). A local run on a
+/// Frame timing on a simulator depends on the Mac running it. CI runs these on a fresh hosted macos-26 VM, in Release.
+/// The button press and the toast swipe gate there; the rest are reported, because that VM has no GPU and their timing
+/// swings run to run (#25). A local run on a
 /// busy Mac can fail without the components being at fault too.
 @MainActor
 final class MotionTests: XCTestCase {
@@ -95,10 +96,11 @@ final class MotionTests: XCTestCase {
     func testASheetOpensAndClosesSmoothly() { check("sheet") { demo("sheet", page: "sheet") } }
     func testAnEmptyStateArrivesSmoothly() { check("empty") { demo("empty", page: "empty") } }
 
-    /// Opens `page` with a probe window `delay` seconds after it appears, lasting `seconds`, for a gesture inside it.
+    /// Opens `page` with a probe window for a gesture: it lasts `seconds` from the first touch to land once `delay` seconds
+    /// have passed since the page appeared, so XCUITest's own work before it puts the touch down isn't timed (#25).
     private func window(_ page: String, open: Bool = false, delay: Double, seconds: Double) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", page, "-open", open ? "1" : "0", "-probe", "1",
+        app.launchArguments = ["-theme", "pearl", "-page", page, "-open", open ? "1" : "0", "-probe", "1", "-probeTouch", "1",
                                "-probeDelay", String(delay), "-probeSeconds", String(seconds)]
         app.launch()
         return app
@@ -112,8 +114,7 @@ final class MotionTests: XCTestCase {
 
     func testAButtonPressesAndReleasesSmoothly() {
         check("press") {
-            // The window opens 5 s after the page appears, once finding the button (which takes the app's main
-            // thread) is done, and lasts 8 s; the press lands about 1 to 3 s in, and the result is read after it ends.
+            // The first press after 5 s starts the window, which lasts 8 s; the result is read after it ends.
             // As for the demos, one press first, unmeasured: on CI's GPU-less VM a process's first press stalls on
             // drawing, which a Mac's simulator never showed (W8 round 7).
             let app = window("buttons", delay: 5, seconds: 8)

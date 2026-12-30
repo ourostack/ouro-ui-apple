@@ -36,8 +36,12 @@ let package = Package(
         .library(name: "OuroReins", targets: ["OuroReins"]),
         // Ouro HX for agent-composed UI: renders Ouro HX's A2UI catalog with the action model's consent.
         .library(name: "OuroA2UI", targets: ["OuroA2UI"]),
+        // The host for an app whose behaviour is shared code. A preview: docs/ouro-app/README.md.
+        .library(name: "OuroApp", targets: ["OuroApp"]),
         // "Got an idea?": the idea board any app can put in, over the app's own store.
         .library(name: "OuroIdeas", targets: ["OuroIdeas"]),
+        // The store that connects the board to Ouro's own idea service, for an app that keeps its board there.
+        .library(name: "OuroIdeasService", targets: ["OuroIdeasService"]),
     ],
     targets: [
         // Ouro HX for Apple: tokens (vendored from ouro-ui-core), theme, colour, motion, haptics, fold posture.
@@ -102,9 +106,16 @@ let package = Package(
         .target(name: "OuroA2UI", dependencies: ["OuroHX"], resources: [.copy("Resources/ouro-fluid.js")], swiftSettings: strict),
         .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance"), .copy("Fluid")], swiftSettings: strict),
 
+        // The host for an app's shared code: what core's app-host.md says a host does, checked against core's own cases.
+        .target(name: "OuroApp", dependencies: ["OuroA2UI"], swiftSettings: strict),
+        .testTarget(name: "OuroAppTests", dependencies: ["OuroApp", "OuroA2UI"], resources: [.copy("Resources/app-host.cases.json")], swiftSettings: strict),
+
         // The idea board's screens and model. It keeps nothing and sends nothing: an IdeasStore is the app's functions.
         .target(name: "OuroIdeas", dependencies: ["OuroHX", "OuroReins"], swiftSettings: strict),
         .testTarget(name: "OuroIdeasTests", dependencies: ["OuroIdeas", "OuroHX", "OuroReins"], swiftSettings: strict),
+        // Ouro's own idea service as an IdeasStore: the one place with a web address, so an app that keeps its ideas elsewhere never links it.
+        .target(name: "OuroIdeasService", dependencies: ["OuroIdeas"], swiftSettings: strict),
+        .testTarget(name: "OuroIdeasServiceTests", dependencies: ["OuroIdeasService", "OuroIdeas"], swiftSettings: strict),
 
         // `__Snapshots__/macOS-<major>` holds the component snapshot references, one folder per host macOS major.
         .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),

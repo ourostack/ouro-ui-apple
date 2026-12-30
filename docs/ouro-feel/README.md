@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.24.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.27.0")
 ```
 
 ```swift
@@ -98,8 +98,23 @@ jobs:
       only-testing: PoopalzUITests/PagesUITests  # the test that calls savePages() and savePage(_:)
       prepare: xcodegen generate
       phones: '["iPhone 17"]'
+      purpose: an app that sends a small poop picture to your friends   # what the reader of its words is told, and all of it
+      reader: somebody with this app on their iPhone, and two friends who have it too
+    secrets:
+      COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
     permissions: { contents: read, issues: write, actions: read }   # actions: read finds the last run's pages
 ```
+
+A fresh reader then reads the words: a model that has never seen the app gets every saved page in order, `purpose` and `reader`,
+and nothing about what to look for. The first time it answers for every page, and after that for the ones whose words no reader
+has read, with every page in front of it (or fewer, down to one, when it can't answer for all at once), so a build nobody could read
+is read with the next one. A change of a time, a date or a number isn't new words, and nothing sees a change in words that are
+only in the picture, with no label. The lines it couldn't make sense of go on the same issue, each with its page, and once (now and then twice, when it first quoted only a word or two that several lines share, or copied a line wrongly); the
+run's summary holds the rest of what it said. It blocks nothing, and when no reader could run, the summary says nobody read the
+words. So save the pages people see before an answer comes and when none does, wherever the app has them: loading, slow,
+offline, empty and not allowed. Those are the ones nobody opens by hand. `COPILOT_GITHUB_TOKEN` is a token whose only permission
+is "Copilot Requests". The pictures go to that model, so the pages hold made-up people and words only, and so do `purpose` and
+`reader`.
 
 The workflow that sends the build starts it once the build is out, in a job with `actions: write`:
 
@@ -170,7 +185,10 @@ A jank report no check caught is the usual start, and adding a check should take
 5. **Prove it on the fixture:** a page in `Examples/OuroFeelFixture` with the bug behind `-bug 1`, and a test in
    `FeelCatchesTests` that sees it fail with the bug and pass without it. CI's last Feel shard runs any test the shard
    plan doesn't name, so a new test needs no plan edit.
-6. **Write it down:** run `OURO_FEEL_WRITE_CATALOG=1 swift test --filter CatalogTests` to update `checks.json`, add its
+6. **Get it to every app.** A check that needs only a look at the screen joins `look()`, and apps have it when they upgrade.
+   One that needs a step of the app's own sets `everyApp`: where the call goes, and the line. Ouro UI's daily sweep then opens an
+   issue in each app that lacks it. The check is done when the apps run it, not when it merges.
+7. **Write it down:** run `OURO_FEEL_WRITE_CATALOG=1 swift test --filter CatalogTests` to update `checks.json`, add its
    row
    to the principle's table above and its section below, and say where it came from.
 
@@ -186,6 +204,7 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   (`scripts/ci-ui-infra.sh`), what has not passed runs once more there, then the whole run on a fresh runner, all in the same run.
   An app that froze itself gets no other go: two looks at it, at least 20 seconds apart, both found its main thread busy in the same function
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
+  A test that lost a tap to the simulator while the app went on answering is named in the run's warning and not on that issue.
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
@@ -197,6 +216,8 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   the versions can't be the tested ones.
 - [`duo-tour.yml`](../../.github/workflows/duo-tour.yml), on `main`, releases and on demand: the iPhone Duo, folded by a
   real hinge. Its cover puts the clock and the tabs in a column at the side, so run `clearOfChrome` on every tab there.
+  While it is open, swipe from `app.windows.firstMatch`: `app.swipeUp()` moved nothing in Housesitter's test, and the next
+  tap was lost (#486).
 
 ## Your intent is the unit
 
@@ -214,6 +235,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | nothing opens unasked | Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer. | `feel.nothingOpensUnasked(for:ignoring:)` |
 | a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
 | a page stays until you close it | Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it. | `feel.staysOpen(afterPicking:with:for:)` |
+| a tapped notification opens what it is about | Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open. | `feel.notificationOpens(in:payload:landing:leave:)` |
 
 ### The way back
 
@@ -450,14 +472,19 @@ app.launch()
 feel.expect(feel.nothingOpensUnasked())
 ```
 
-It can't see a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
+`feel.look()` watches too, on iPhone and iPad: it fails when a sheet, cover, alert, dialog, popover or iOS question opens over the
+screen between its first check and its last, a few seconds with nothing tapped. So a walk that looks at every screen catches a
+pop-up on a timer with no line of its own. It can't tell a pop-up at launch from one the test asked for, nor does it look for cards, so the line above stays.
+
+Neither sees a card on a page with nothing that scrolls, one whose button is named in another language, or a pop-up an app
 draws in a window of its own. A button that is there because the person asked, such as Close over the book they left open, goes
 in `ignoring:`.
 
 From Poopalz, 2026-12-25 (Ari): a news sheet opened at launch after an update. "popups just answer a question nobody had asked
 yet." The rule for every platform is core's
 [things open when asked](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/opens-when-asked.md). The fixture's
-`unasked` page opens each kind by itself (`testNothingOpensUnasked`).
+`unasked` page opens each kind by itself (`testNothingOpensUnasked`), or while
+it is looked at (`testOneLookCatchesWhatOpensMeanwhile`).
 
 ### A page stays until you close it
 
@@ -487,6 +514,34 @@ them is judged. It reads English names only, and doesn't press the button: `feel
 
 From Poopalz's send sheet, 2026-12-25. The fixture's `wayout` page shows neither in its bug build (`testASheetShowsAWayOut`).
 
+### A tapped notification opens what it is about
+
+Proves: the banner of a real notification, tapped with the app closed and again with it in the background, opens the app, which is
+still in front five seconds later with what the notification was about on screen.
+
+```swift
+// First have the test do what makes the app ask to send notifications. The check presses Allow.
+feel.expect(feel.notificationOpens(in: "bot.ouro.housesitter", payload: ["kind": "answer"], landing: app.textFields["Message"]))
+```
+
+`payload:` is what the app reads from its own notifications; the banner's words are the check's. `landing:` names something only on
+the screen it opens. iOS starts a closed app with none of the test's launch arguments, so it must be there without them.
+An app that opens where you left it also needs `leave:`, which takes it off that screen before each notification.
+
+**Run it on iOS 27,** as the iPhone Duo jobs do. An `async` delegate method that isn't on the main actor answers UIKit off the main thread, and iOS 27 then
+closes the app ([cause and fix](https://9io.ai/blog/ios-27-notification-tap-crash)). iOS 26 keeps it open, so a pass there says so. Write
+`userNotificationCenter(_:didReceive:withCompletionHandler:)` and call its handler on the main thread. `feel-phones.yml` warns an app that
+handles notifications and never runs this check, and names each `async` method not marked `@MainActor` (`scripts/feel-notifications.py`).
+
+It needs a simulator, and `python3 -I scripts/simulator-push.py` from this repository running on the Mac: a test can't reach the
+Mac's simulator service from inside a simulator, so that sends its notification with `simctl push`. `feel-phones.yml` and
+`duo-tour.yml` start it. It says nothing about whether a real push arrives; the
+[two-phone walk](../../README.md#apps-walk-their-first-run-on-two-phones) does that. On the Lock Screen and in Notification Center, taps opened no app on an iOS 27.2
+simulator (the same write-up), so only banners are checked.
+
+From Housesitter, 2026-12-27, which closed when a tester tapped its notification. The fixture's `tapped` page loses the message or stops
+in its bug builds (`testATappedNotificationOpensWhatItIsAbout`).
+
 ## Your place is yours
 
 Where you are reading or working stays put through relaunches, turns, stray touches and late replies.
@@ -497,6 +552,7 @@ Where you are reading or working stays put through relaunches, turns, stray touc
 | place kept through stray input | A stray tap (the middle, the top edge), an edge swipe that goes nowhere, a swipe across and back, dismissing a sheet or leaving the app never moves your place. | `feel.placeHeld(across:reads:between:read:)`; for a reader, `across: FeelPlaceStep.strayReading` |
 | navigation that fights you | After you move, your place stays where you put it: no late restore, re-sent jump or sync landing moves it again. | `feel.placeFights(_:reads:hold:between:read:)` |
 | your place survives a turn | After a turn, the first words on screen are within a line of the first words before it, however you scrolled since the last turn. | `feel.placeSurvivesTurns(_:within:line:between:read:)` |
+| what you're typing survives a new shape | Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was. | `feel.typingSurvives(_:in:typing:appHasKeys:)` |
 
 ### Place stability
 
@@ -577,6 +633,43 @@ From Gatefold, 2026-11-27 (ourostack/gatefold#650): in scroll mode, rotating aft
 previous rotation's place, a screen and a half earlier. The fixture's `turn-place` page saves its place at the first
 turn only in its bug build, and runs under the status bar in both (`testYourPlaceSurvivesATurn`).
 
+### What you're typing survives a new shape
+
+Proves: open, shut or turn the device while you type, and the app is still running, the field has your words, and what you
+type next lands where the caret was. It goes through every change twice, first with the field as it is and then with words in
+it, and the report says which of the three was lost. Name the field, or put the caret in one first. By default the device
+turns on its side and back:
+
+```swift
+feel.expect(feel.typingSurvives(in: "search.field"))
+```
+
+On an iPhone Duo, in the app's Duo tour, give it the folds:
+
+```swift
+let hinge = try OuroDuoHinge()
+try hinge.set(.closed)
+feel.expect(feel.typingSurvives([
+    FeelPlaceStep("opening the Duo") { _ in try? hinge.set(.open) },
+    FeelPlaceStep("shutting the Duo") { _ in try? hinge.set(.closed) },
+], in: "search.field", appHasKeys: { try? hinge.appHasKeys("com.example.app") }))
+```
+
+After a fold, iOS now and then keeps the keys for itself (#460). `appHasKeys` tells that from an app that lost the caret, and
+the check then says "could not check". Any other change goes in the same way, as a step of your own; nothing here has tried an
+iPad window's new size yet. When the app quits, XCTest adds a failure of its own that the app crashed.
+
+It types digits, which iOS never corrects, and leaves them in the field, so choose one that sends nothing as you type. Arrow
+keys put the caret mid-word. They do nothing on an iPhone Duo's simulator, so there the caret is at the end, and a note says
+that one put back at the end would not show. A field that hides or rewrites what is typed can't be checked.
+
+From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search quit the app. The fixture's `typing` page
+quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
+and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
+The gallery's Duo job runs it through real folds.
+The fixture's page can also lose the first text typed, or quit on it: the report blames iOS only when `appHasKeys` says iOS had
+the keys (`testAFirstTextThatNeverShowsSaysWhoHadTheKeys`).
+
 ## The content is the canvas
 
 What you read fills its space and stays there: inside the window, still on every axis it doesn't scroll, and never
@@ -601,6 +694,7 @@ covered or crowded out by chrome.
 | a list reaches both sides | What scrolls under a bar runs as wide as the bar, so the bar's blur never stops partway across. | `feel.listReachesTheSides(_:)` |
 | curves meet smoothly | Where a shape the app draws runs into or out of a curve, it carries straight on or turns a corner anyone can see was meant. | `FeelOutline.check(_:named:)` |
 | a sheet sits even | A sheet below the clock leaves the same room on both sides of what is in it, on a shut iPhone Duo too. | `feel.sheetSitsEven()` |
+| an app says only what it knows | Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a "no", a "none" or a button that the answer takes back. | `feel.saysOnlyWhatItKnows(when:ignoring:answers:)` |
 
 ### Inside the window
 
@@ -608,10 +702,12 @@ Proves: every enabled control's frame lies inside the window frame in portrait, 
 the round trip (`FeelPose.roundTrip`). It compares frames and never asks `isHittable`, because the simulator accepts
 XCUITest taps past the window's edge where no finger can reach. A control scrolled out of view passes when its scroll
 view is inside the window and the control is off only along the way it scrolls. Accessibility does not say which way
-that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off its
-sides, and it is under 60% of the window's height; any other is a list, which never excuses a control off the side. A
-full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without one, or
-read the finding. When the app stays portrait as the device turns, the report adds a note, marked as inference, and the check still passes.
+that is, so a scroll view counts as a sideways carousel only when it is wider than it is tall, its content runs off
+its sides, and it is under 60% of the window's height, or it's shorter than the list it's in and the control is at
+least half its height, as a book cover is; any other is a list, which never excuses a control off the side. A
+full-screen sideways pager therefore fails with its next page off the side: check it with `poses:` on a screen without
+one, or read the finding. When the app stays portrait as the device turns, the report adds a note, marked as
+inference, and the check still passes.
 
 ```swift
 feel.expect(feel.insideWindow())                     // portrait, landscape, portrait again
@@ -814,15 +910,26 @@ its `links` page has the link that did nothing on Poopalz's sign-in screen (`tes
 
 Proves: in each pose, no words and no control sit under the status area, a rail of tabs or a floating control, and no
 bar, row or card ends behind the clock's column or the rail. You name nothing: the check finds the chrome. It reads the
-clock and battery's own frames from SpringBoard, wherever the device draws them; the system's bars, measured by their
-controls when their frame claims the whole screen; and every control outside a scroll view that sits over one.
+clock and battery's own frames from SpringBoard, wherever the device draws them, the open iPhone Duo's too; the system's
+bars, measured by their controls when their frame is too thick to be a bar; and every control outside a scroll view that
+sits over one. A control that covers the whole of one page, where the window shows several (an open iPhone Duo, an iPad's
+split view), is a layer over that page: the check notes it and judges nothing against it, the clock included. One over the whole window is judged like any other, so name a
+button you mean to be there in `ignoring:`.
 
-Content in a scroll view may pass under a bar that runs across the window (80% of its width or more), and under nothing
-else, because beside a rail or a button it doesn't come out the other side. Floating controls side by side (24 pt apart
-or less), such as a search field and its Close, count as one bar. A row's words can keep clear of the tabs
-while its colour runs under them, which no frame shows, so the check also reads one column of the picture between the
-chrome and the screen's side: a flat colour that stops and another that starts is marked inference. A photo or a gradient
-there passes. A status area that is there but can't be placed is "could not check", which fails; hidden, it is a note.
+Content in a scroll view may pass under a bar that runs across the window or across that scroll view (80% of its width
+or more, not counting the clock's column), and under nothing else, because beside a rail or a button it doesn't come out
+the other side. So each page of an open iPhone Duo can have its own bar (#486), as long as bars leave half the page's
+height clear and the page can bring out what its bar hides. No frame says how far a page goes, so on iPhone and iPad the
+check pulls the page a little, looks, and puts it back, or fails as "could not check". It pulls nothing while the keyboard
+is up, and notes how much a page's own bar hides. A pass says nothing about the page's end, so leave room under the last row
+for the bar (`safeAreaInset` or `safeAreaBar`). A page that fits, a pager, a shelf that scrolls sideways and a page
+already at its end leave the row where it was, and it fails. Floating
+controls side by side (24 pt apart or less), such as a search field and its Close, count as one bar. A row's words can
+keep clear of the tabs while its colour runs under them, which no frame shows, so the check also reads one column of the
+picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
+With the keyboard up it reads that column only above the keyboard, whose keys would look like rows ending.
+A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
+hidden, it is a note.
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides
@@ -957,6 +1064,49 @@ From Poopalz, 2026-12-27 ([#562](https://github.com/ourostack/ouro-ui-apple/issu
 [decision](../decisions/2026-12-27-a-page-opens-on-whole-lines.md)). The fixture's `opens` page slices its last line in its
 bug build (`testAPageOpensOnWholeLines`).
 
+### An app says only what it knows
+
+Finds: words and buttons an app shows while it waits for an answer, which the answer takes back. Open a screen with every
+answer from outside held back, then let them in:
+
+```swift
+// The app's test server holds its answers until it is asked for this.
+hold()
+app.launch()
+app.buttons["Studio"].tap()
+feel.record(feel.saysOnlyWhatItKnows(when: "a remembered Mac") {
+    release()
+    return app.buttons["Control Studio"].waitForExistence(timeout: 20)
+})
+```
+
+It reads the words and buttons on screen, lets the answers in, touches nothing, reads again, and names each one that went.
+Do it on a first launch and on one with what the last launch remembered, for every screen that shows something from outside.
+
+It reports, so use `record`, which never fails the test. Whether a line was a guess is for a person or an agent, from the
+pictures it saves before and after. These pass:
+
+- words that start by saying the app is still finding out: loading, connecting, checking; or a sentence, though not a button, that ends in "…".
+  Not when they also say "no", as "Connecting isn't allowed" and "No Macs yet…" do;
+- words that carry their time: "Last heard from it 5 minutes ago", "Updated 3:14 PM";
+- anything the page still reads out afterwards. A lazy list (`List`, `LazyVStack`) leaves out rows far out of view, so a row the
+  answers pushed that far is reported: the pictures show it.
+
+It knows the words for waiting and for time in English only. A row is judged by the parts VoiceOver reads, so "Studio, Connecting…" becoming
+"Studio, Up" passes, and "Studio, Offline" becoming "Studio, Up" is reported while another Mac is still offline. A count that
+went up is reported too: name words like that in `ignoring:`. If the answers changed nothing, a note says to make sure they were
+held back.
+
+It compares words, so it can't see a switch that was off and turns on, a dimmed button that wakes up, or a picture's name.
+Look for those in the two pictures.
+
+To fix a finding, treat "not known yet" as its own state. Say what was last
+known and when, or that it is loading.
+
+From Housesitter, 2026-12-27 ([#666](https://github.com/ourostack/ouro-ui-apple/issues/666)). The fixture's `known` page says
+it in its bug build (`testAnAppSaysOnlyWhatItKnows`). On the web, Ouro check's `first-paint-swap` catches a control that
+changes in a page's first frames.
+
 ### Curves meet smoothly
 
 A shape the app draws itself can bend where two of its lines meet: too much to look smooth, too little to look like a
@@ -1079,14 +1229,18 @@ was or where it is going. No ghost, no jump, no snap, no flicker, no stall.
 | hitches (a measure) | Motion runs at the display's pace with no visible stall. | `FeelHitches.analyze(timestamps:refresh:)`, `film.hitches()`, `feel.measureHitches(in:)` |
 | the screen shows only the before, the after or a veil | Through a turn or a jump the screen rests only on the old view, the new one or a veil (a blank, or the old view dimmed): never a stretched, squeezed, shrunken or blended picture, a band, or another page. | `feel.beforeAfterOrVeil(_:veils:settle:)`, `film.beforeAfterOrVeil(veils:later:uniform:stable:merge:run:)` |
 | the clock stays readable | The clock and battery stand out from what the app paints behind them, at rest and while the page scrolls. | `feel.clockStaysReadable(scrolling:swipes:)` |
+| nothing jumps and comes back | While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back. | `feel.nothingJumpsAndComesBack(for:ignoring:during:)`, `film.nothingJumpsAndComesBack(limit:ignoring:tabs:)` |
+| one picture moves on to the next | Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next. | `feel.picturesMoveOn(for:takes:during:)`, `feel.picturesMoveOn()` |
 
 ### The clock stays readable
 
-Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while
-a finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
-readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture could
-be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down closes
-the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't check.
+Proves: each part of the status area stands out at 3:1 or more from what is painted behind it, at rest and while a
+finger pulls the list past its top, then drags it up and down. While the page moves, one low picture between two
+readable ones is iOS fading from one colour to the other; two in a row fail, and so does one at rest. If no picture
+could be taken while the page moved, the result is "could not check". In a sheet it only drags up, because a drag down
+closes the sheet. Don't call it on a page where the app hides the clock on purpose: with no clock to read, it can't
+check. On a shut iPhone Duo iOS draws the battery as a ring around the Wi-Fi symbol and gives it no name, so its top
+half is read by its place, as `battery`.
 
 ```swift
 feel.expect(feel.clockStaysReadable())      // the biggest list on screen; `scrolling:` names another
@@ -1097,6 +1251,72 @@ scroll edge effect picks the clock's colour from the rows passing behind, not fr
 that paints its own colour there hides the effect with `.scrollEdgeEffectHidden(true, for: .top)`: on a shut Duo
 simulator (iOS 27.2) the clock then never changed, and with the effect left on it went black in every run
 ([probe](https://github.com/ourostack/ouro-ui-apple/actions/runs/51693245331)).
+
+### Nothing jumps and comes back
+
+Proves: through a tap and three seconds after it, no two things that start and end in the same place went up or down
+together by 4 points or more in between, and that nothing on its own, at rest and keeping its width, went 20 points or more away in a single frame. The app films each frame it draws, because a picture before and after shows
+nothing; one held for over 0.3 s could hide a jump, and one thing found elsewhere after nothing was drawn for over 0.06 s could have glided there, so then it says "could not check". Call it for the tap the app is opened for, on a page that stays open through it, or one that another page slides over, as what is still drawn behind that counts too:
+
+```swift
+feel.expect(feel.nothingJumpsAndComesBack { app.buttons["Send"].tap() })
+```
+
+The app films itself, so it needs [the recorder](#motion-double-draw-jump-after-landing-chrome-snap-settle), linked or
+injected; without it, or on a device, the result says "could not check". It says nothing about a move that stays (a row
+put in for good), one thing alone that moves less than that, glides there or goes on by a quarter or more within the next 0.1 s, gets wider or narrower, changes height first or keeps its top or bottom within 20 points, or had moved a little already (the button you pressed), a move only sideways, or a name shown in two places at once.
+Nor about a jump that isn't back when the film ends: where a send takes longer than three seconds, pass a longer `for:`,
+under 20 s with the tap. Name in `ignoring:` what is meant to move and come back, such as a card that bounces or a field that
+rides the keyboard. Name the buttons of a tab bar you drew yourself there too: they stay put when a page is replaced, and the
+check knows only the system's tab bar. And name there what moves on a page that something opaque already covered
+before the tap: the check can take it for something you can see.
+
+From Poopalz, 2026-12-27: as a poo was sent, "How was the … one?" appeared for a moment and everything under it jumped
+([poopalz#285](https://github.com/ourostack/poopalz/pull/285)).
+
+### One picture moves on to the next
+
+Proves: when a picture on the screen becomes another one, something is drawn between the two. The poo in the middle of
+Poopalz's wheel was another one from one frame to the next in build 76 (2026-12-29), and every check here passed it: no element moved.
+
+```swift
+if let recorder = OuroFeel.injectedRecorderEnvironment { app.launchEnvironment.merge(recorder) { $1 } }
+app.launch()
+feel.expect(feel.picturesMoveOn())                                   // on every main screen: turns what can be turned
+feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() })   // for a tap or a swipe that changes a picture
+```
+
+The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
+VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction` and an
+`accessibilityValue`, which VoiceOver needs too: one already at its end is turned back and on again, but with no value nobody can tell, and it is left a step back. The system's slider is left out, since
+what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
+
+Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
+that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:
+
+- words, which cover little of the room they take;
+- nearly one even colour before or after: a photo arriving where a blank was, a swatch, a page that empties;
+- another tab, another page (fewer than half of the places on it still hold something), and most of the screen at once, such as dark mode;
+- a thing you pick or unpick, by its Selected trait: a custom card that lights up needs `.isSelected`, which VoiceOver needs too;
+- what goes back to how it was within 0.6 s: a press, or a flicker, which has its own check;
+- what goes on changing: a picture you press dims at once, then fades into the next;
+- the edge of something on its way across, since the frames close by uncover what touches it.
+
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. It turns things again, three times in all, or
+repeats your step as often as `takes` says (once, unless you know it can be done over). Then it notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
+Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
+
+It misses a picture smaller than that, one that moves or shimmers all over as it cuts (a slow zoom, falling snow), one that bounces in after the cut,
+one replaced by a picture nearly like it,
+and two cuts within 0.6 s, as when a finger spins a wheel past several kinds. A picture that changes by itself, such as an animated GIF whose frames each last, counts as a cut: film a step that doesn't include it.
+
+Usual causes: a drawing in a `Canvas` that switches on a state, `.id(…)` or a `switch` with no `.transition`, a change made outside `withAnimation`,
+and `imageView.image = …` outside `UIView.transition`.
+
+Prior art: Ouro UI for the web asks a model that reads recordings the same question (`missing-motion` in
+[`classes.json`](https://github.com/ourostack/ouro-ui/blob/main/feel/critic/classes.json)); video editors find cuts by how much two frames differ
+([PySceneDetect](https://www.scenedetect.com/docs/latest/api/detectors.html), borrowed: comparing neighbours; no code). Both look at whole pictures, where here
+only a part of one changes.
 
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 
@@ -1187,7 +1407,7 @@ feel.expect(feel.keepsMoving("drawer", whenPressing: "drawer.close") { app.butto
 
 The recorder presses the control itself as soon as the movement is under way, so a slow test runner can't press too late. The check fails when a frame moves the thing further than its speed that way explains (it allows half as far again, over one more frame, and 8 pt), and when it goes on the same way but nearly stops first. A film in which the app froze or nothing could be interrupted is taken again, up to five times, and then says it could not be checked. It follows the layer that draws the element, so it sees SwiftUI's offsets and transitions too.
 
-Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
+Call it for each movement a person can change their mind about: a drawer, a panel, a keyboard, a page that slides in. It doesn't see a finger catching something mid-flight, and it judges only the place, not the speed, of a movement that turns back, because a spring sheds its speed within three frames. It misses a jump split evenly over two frames, and a quick movement that snaps ahead to where it was already going, or shows it for one frame, can pass. So can one frame back where it was when it was interrupted, which a busy simulator draws by itself, and one frame up to 16 pt back as it comes to rest, which the simulator reports without showing it. Something that disappears the moment it is interrupted, or snaps after it has come to rest, reads as could not be checked: look at it yourself, because that can be a real snap. The fixture's `interruption` page has the bugs. Usual causes: a change made without an animation while another is running, `removeAllAnimations()` before a new one, and two halves of one change of which only one is animated.
 
 Prior art: borrowed from [Smooth](https://github.com/fursonek/smooth)'s `interrupting_does_not_jump` test (the rule; no code), and beside Ouro UI for the web's `motionInterruption`, which measures a finger catching a drag as it settles.
 

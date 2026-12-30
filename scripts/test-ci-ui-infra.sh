@@ -39,6 +39,24 @@ check "Ouro Feel's read of an app that hung" fail "$R Unable to perform work on 
 check "Ouro Feel's lost read next to a fault it found" fail "$R Timed out while evaluating UI query." "$E"
 check "a fault Ouro Feel found on a screen it then couldn't read" fail \
   "/x/FeelUITests.swift:73: error: -[G testA] : failed - FAIL targets big enough: 1 target is too small" "  - reading the screen failed: Timed out while evaluating UI query. (not checked)"
+# Spoonjoy run 52201223455 (#676): a read of the app hung for 30 s and came back empty, then its picture failed.
+S="    t =     0.00s Start Test at 2026-12-28 03:20:01.100"
+H="    t =   469.92s     Find the Target Application 'app.spoonjoy'"
+N="    t =   500.13s     Requesting snapshot of accessibility hierarchy for app with pid 27903"
+P="/x/FeelWhole+UI.swift:61: error: -[G testA] : Element Target Application 'app.spoonjoy' cannot request screenshot data because it has an empty frame"
+check "an empty frame straight after a read that hung (#676)" retry "$S" "$H" "$N" "$P"
+# An open iPhone Duo's picture is its window's.
+W="/x/FeelWhole+UI.swift:118: error: -[G testA] : Element Window (First Match) cannot request screenshot data because it has an empty frame"
+check "a window with an empty frame straight after its read hung" retry "$S" "    t =   469.92s     Find the Window (First Match)" "$N" "$W"
+check "a window with an empty frame and no read held up" fail "$S" "    t =   499.90s     Find the Window (First Match)" "$N" "$W"
+check "the same, in Ouro Feel's words" retry "$R a read of the app hung for 30 s and came back empty"
+check "the same, then again in that test with no read held up" fail "$S" "$H" "$N" "$P" "    t =   900.00s     Find the Target Application 'app.spoonjoy'" "    t =   900.10s     Checking" "$P"
+check "the same next to a real assertion" fail "$S" "$H" "$N" "$P" "$E"
+check "an empty frame with no read held up" fail "$S" "    t =   499.90s     Find the Target Application 'app.spoonjoy'" "$N" "$P"
+check "the same, in Ouro Feel's words" fail "$S" "$H" "$N" "$R the app came back with an empty frame, twice"
+check "an empty frame long after the read that hung" fail "$S" "$H" "$N" "    t =   540.00s Swipe up" "    t =   541.00s Checking" "$P"
+check "an empty frame after a long step that was no read" fail "$S" "    t =   469.92s     Synthesize event" "$N" "$P"
+check "an empty frame in the test after the one whose read hung" fail "$S" "$H" "$N" "$S" "    t =     1.00s Launch app.spoonjoy" "$P"
 check "a read of an app that hung (#393)" fail \
   "<unknown>:0: error: -[G testA] : Failed to get matching snapshots: Unable to perform work on main run loop, process main thread busy for 30.0s"
 check "an unanswered read of the screen next to a real assertion" fail \
@@ -154,6 +172,15 @@ went a 0 'Tap \"Flush\" Button'; went b 20 'Tap \"Send\" Button'
 taps "a tap cancelled with the finger down (poopalz runs 51906739089 and 51970032227)" retry "$FA"
 taps "the same, in the results' own words" retry "UITests: error: -[G/testA()] : XCTAssertTrue failed"
 taps "the same beside an unanswered read" retry "$FA" "<unknown>:0: error: -[U.G testC] : Failed to get matching snapshots: Timed out while evaluating UI query."
+taps "a cancelled tap in an app that then crashed (run 52233678162)" fail "$FA" "<unknown>:0: error: -[U.G testA] : bot.ouro.housesitter crashed"
+NOTIFIED="/x/T.swift:21: error: -[U.G testA] : failed - FAIL a tapped notification opens what it is about: 1 of 2 tapped notifications didn't open what they were about"
+taps "a cancelled tap on a banner that opened the app" fail "$NOTIFIED" '  - with the app closed, a tapped notification opened the app, but "Dinner?" never showed'
+taps "a cancelled tap on a banner that never opened the app" retry "$NOTIFIED" "  - with the app closed, a tapped notification didn't open the app"
+PASSED='[ouro-feel] PASS a tapped notification opens what it is about: a tapped notification opened "Chat", with the app closed and in the background'
+taps "a banner's tap that opened the app, then a failure in the same test" fail "Test Case '-[U.G testA]' started." "$PASSED" "$FA"
+taps "a lost tap after another test's notification opened the app" retry "Test Case '-[U.G testC]' started." "$PASSED" \
+  '  - with the app closed, a tapped notification opened the app, but "Dinner?" never showed' \
+  "Test Case '-[U.G testC]' passed (9.1 seconds)." "Test Case '-[U.G testA]' started." "$FA"
 taps "a healthy tap, then a failed assertion" fail "$FB"
 taps "a lost tap in one test and a real failure in another (#393)" fail "$FA" "$FB"
 { touches 02 105F65E000097 empty; touches 22 105F65E000098 healthy; } > "$work/phone/touches"
@@ -217,6 +244,41 @@ if ls "$work"/pair-look-* 2>/dev/null; then echo "FAIL: with two apps on the pho
 else echo "ok: with two apps on the phone, neither is looked at"; fi
 sed -i.old '$d' "$work/processes"
 
+# The Duo's after-tests step aims to leave five minutes for its artifact, and lets a longer photo tour finish (#518).
+awk '/^      - name: Leave time to upload the result$/ { found=1; next }
+     found && /^        run: \|$/ { on=1; next }
+     on && /^          / { print substr($0, 11); next }
+     on { exit }' "$here/../.github/workflows/duo-tour.yml" > "$work/after-time.sh"
+printf '#!/bin/sh\necho "$NOW"\n' > "$work/bin-date"
+mkdir -p "$work/clock"; cp "$work/bin-date" "$work/clock/date"; chmod +x "$work/clock/date"
+after_time() {
+  NOW="$1" JOB_MINUTES=60 JOB_BEGAN=1000 GITHUB_OUTPUT="$work/after-output" PATH="$work/clock:$PATH" \
+    bash "$work/after-time.sh" > "$work/after-said" 2>&1
+}
+: > "$work/after-output"
+if [ -s "$work/after-time.sh" ] && after_time 2000 && grep -qx 'minutes=15' "$work/after-output"; then
+  echo "ok: a long after-tests tour has at most 15 minutes"
+else echo "FAIL: the after-tests cap"; failures=$((failures + 1)); fi
+: > "$work/after-output"
+if after_time 4000 && grep -qx 'minutes=5' "$work/after-output"; then
+  echo "ok: after-tests leaves five minutes to upload"
+else echo "FAIL: the after-tests upload reserve"; failures=$((failures + 1)); fi
+: > "$work/after-output"
+if ! after_time 4241 && [ ! -s "$work/after-output" ] && grep -q 'Not enough time' "$work/after-said"; then
+  echo "ok: after-tests fails instead of using the upload reserve"
+else echo "FAIL: the after-tests deadline"; failures=$((failures + 1)); fi
+if ruby -e '
+  require "yaml"
+  steps = YAML.load_file(ARGV[0]).fetch("jobs").fetch("duo-tour").fetch("steps")
+  budget = steps.find { |s| s["id"] == "after-time" }
+  after = steps.find { |s| s["name"] == "After the tests" }
+  upload = steps.find { |s| s["id"] == "upload-duo" }
+  abort unless budget["if"].include?("always()") && after["if"].include?("steps.after-time.outcome == \047success\047") &&
+    after["timeout-minutes"] == "${{ fromJSON(steps.after-time.outputs.minutes) }}" && upload["if"] == "always()"
+' "$here/../.github/workflows/duo-tour.yml"; then
+  echo "ok: the budget gates after-tests and the upload still runs"
+else echo "FAIL: the after-tests workflow wiring"; failures=$((failures + 1)); fi
+
 # A run that goes quiet leaves what was stuck beside its log, even when one process never answers (#518).
 printf '#!/bin/sh\necho 21; echo 22\n' > "$work/stuck/pgrep"; printf '#!/bin/sh\necho picture > "$2"\n' > "$work/stuck/screencapture"
 printf '#!/bin/sh\n[ "$1" = 22 ] && exec sleep 90\necho "sampled $1"\n' > "$work/stuck/sample"; chmod +x "$work"/stuck/*
@@ -261,6 +323,11 @@ requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 
 phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
 phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
 goes 2 "it runs them again on the same runner"
+says() { if grep -q "after a reboot: \"[^\"]*$1" "$work/said"; then echo "ok: $2"; else echo "FAIL: $2"; cat "$work/said"; failures=$((failures + 1)); fi; }
+phone "two tests stall, and the second go is cut off before a test ends (#558)" fresh 65 "$stalled" 124 "$cut"
+says "still running after 343 s" "it names the cut, not the first go's stall"
+phone "two tests stall, and the second go runs none" fresh 65 "$stalled" 0 "Executed 0 tests, with 0 failures\n"
+says "it ran no test" "it says the second go ran no test"
 # The same stall, with the app's own code on a processor in both looks at it (#477).
 cat > "$work/bin/looks" <<'LOOKS'
 #!/bin/sh
@@ -304,4 +371,27 @@ for each in "probe/a-tap no" "someone/a-fix yes" "main yes"; do
   if [ "$got" = "$2" ] && grep -q "Stalled in" "$work/summary"; then echo "ok: a stall on $1 opens an issue: $2"
   else echo "FAIL: a stall on $1 opens an issue: $2 (got $got)"; cat "$work/said"; failures=$((failures + 1)); fi
 done
+# A test that stops two fresh Macs is named, and that failure asks for no rerun (#632). Another test's failure still does.
+twice() {
+  what="$1" want="$2" why="$3" first="$4" second="$5"
+  printf '%b' "$first" > "$work/first.log"; printf '%b' "$second" > "$work/second.log"
+  said="$(GITHUB_ENV="$work/env" sh scripts/ci-broken-runner.sh "$why" "$work/first.log" | tr '\n' ' ')"
+  on="$(SAID="$said" python3 -I -c '
+import importlib.util, os
+spec = importlib.util.spec_from_file_location("plan", "scripts/ci-requeue-plan.py")
+plan = importlib.util.module_from_spec(spec); spec.loader.exec_module(plan)
+job = {"id": 1, "name": "Ouro Feel shard 2 of 3 (free)", "conclusion": "success", "run_attempt": 1, "started_at": "1"}
+print(plan.plan("feel", [job], lambda i: os.environ["SAID"])[0].get("stopped", ""))')"
+  again="$(OURO_REQUEUED=1 OURO_STOPPED_ON="$on" GITHUB_ENV="$work/env" sh scripts/ci-broken-runner.sh "$why" "$work/second.log")" && again="it passed"
+  case "$again" in *"stopped on two fresh Macs"*"rerun it on"*) got=both ;; *"$want stopped on two fresh Macs"*) got="$want" ;; *"rerun it on a fresh runner (#74)"*) got=runner ;; *) got="$again" ;; esac
+  if [ "$got" = "$want" ]; then echo "ok: $what"; else echo "FAIL: $what: $again"; failures=$((failures + 1)); fi
+}
+fell() { printf "<unknown>:0: error: -[FixtureUITests.Catches %s] : Failed to get matching snapshot: Timed out while evaluating UI query.\\\\nTest Case '-[FixtureUITests.Catches %s]' failed (181.8 seconds).\\\\n" "$1" "$1"; }
+long="xcodebuild was still running after 2700 s"; quiet="xcodebuild wrote nothing for 600 s"
+running="Test Case '-[FixtureUITests.Catches testA]' started.\nTest Case '-[FixtureUITests.Catches testA]' passed (2.0 seconds).\nTest Case '-[FixtureUITests.Catches testB]' started.\n"
+twice "the same test fails on two Macs" Catches/testA "$long" "$(fell testA)" "$(fell testZ)$(fell testA)"
+twice "different tests fail on two Macs" runner "Timed out" "$(fell testA)" "$(fell testB)"
+twice "the same test hangs on two Macs" Catches/testB "$quiet" "$running" "$running"
+twice "two slow Macs run out of time in the same test" runner "$long" "$running" "$running"
+twice "no test ran on either" runner "The simulator did not boot" "" ""
 test "$failures" -eq 0

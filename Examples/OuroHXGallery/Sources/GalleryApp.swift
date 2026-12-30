@@ -6,7 +6,7 @@ import UIKit
 
 /// Launch arguments pick what to show, so screenshots and UI tests need no taps: `-theme abyss -page pairs`,
 /// `-page sheet -open 1` (opens the sheet, or sends the sample toasts), `-scheme dark`, `-banner 1` (``GalleryBanner``),
-/// `-settings 1` (switch theme, scheme, contrast and text size without a relaunch, ``GalleryLook``).
+/// `-ideas asked -crowd lots -signal lost` (a pretend app with an idea board, ``IdeasScene``), `-settings 1` (switch theme, scheme, contrast and text size without a relaunch, ``GalleryLook``).
 @main
 struct GalleryApp: App {
     init() {
@@ -18,19 +18,33 @@ struct GalleryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            #if os(iOS)
-            if CrowdedBar.isOn { CrowdedBar() } else { screen }
-            #else
-            screen
-            #endif
+            Group {
+                #if os(iOS)
+                if CrowdedBar.isOn { CrowdedBar() } else { screen }
+                #else
+                screen
+                #endif
+            }
+            // `-reduceMotion 1` draws the gallery as Reduce Motion does, which a UI test can't turn on in Settings.
+            .transformEnvironment(\._accessibilityReduceMotion) { if UserDefaults.standard.bool(forKey: "reduceMotion") { $0 = true } }
         }
     }
 
     @ViewBuilder private var screen: some View {
-        if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
+        if UserDefaults.standard.bool(forKey: "immersiveQuarters") {
+            ImmersiveControlsQuarters()
+        } else if let journey = GalleryJourney(named: UserDefaults.standard.string(forKey: "journey") ?? "") {
             GalleryJourneyScreen(journey: journey)
                 .ouroTheme(GalleryLook.shared.theme)
                 .preferredColorScheme(GalleryLook.shared.scheme)
+        } else if let scene = IdeasSceneApp.named(.standard) {
+            IdeasSceneApp(scene: scene)
+                .ouroTheme(GalleryLook.shared.theme)
+                .preferredColorScheme(GalleryLook.shared.scheme)
+        } else if FoldPages.kind != nil {
+            FoldPages()
+        } else if FoldTyping.isOn {
+            FoldTyping()
         } else {
             GalleryScreen(
                 look: GalleryLook.shared,
@@ -196,8 +210,14 @@ struct GalleryScreen: View {
         // As an app would: the fold reader around the pages, so a sheet held as a tabletop rests below the fold
         // (FoldPostureTests, on an iPhone Duo).
         OuroFoldReader { posture, _ in
-            ThemedPage(theme: look.theme, page: $page, pickTheme: { look.theme = $0 })
-                .modifier(FoldPane(posture: posture))
+            Group {
+                if WebFoldPage.fit != nil {
+                    WebFoldPage()
+                } else {
+                    ThemedPage(theme: look.theme, page: $page, pickTheme: { look.theme = $0 })
+                        .modifier(FoldPane(posture: posture))
+                }
+            }
                 .overlay { if FoldProbe.isOn { GeometryReader { FoldProbe(posture: posture, origin: $0.frame(in: .global).origin) } } }
         }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -219,6 +239,11 @@ struct GalleryScreen: View {
                 while !DemoWarmup.done, defaults.string(forKey: "demo") != nil { try? await Task.sleep(for: .milliseconds(50)) }
                 try? await Task.sleep(for: .seconds(defaults.object(forKey: "probeDelay") == nil ? 1 : defaults.double(forKey: "probeDelay")))
                 probe.start()
+                #if canImport(UIKit)
+                if FrameProbe.startsAtTouch {
+                    guard await probe.waitForTouch() else { return probe.giveUp() }
+                }
+                #endif
                 try? await Task.sleep(for: .seconds(max(6, UserDefaults.standard.double(forKey: "probeSeconds"))))
                 probe.stop()
                 print("PROBE \(probe.summary) \(probe.hitchLog)")
@@ -285,7 +310,7 @@ private struct ThemedPage: View {
                     .frame(minHeight: 44)
             }
             .accessibilityIdentifier("gallery.theme")
-            Text("\(scheme == .dark ? "Dark" : "Light")\(contrast == .increased ? ", increased contrast" : "") · ouro-ui-core v0.14.0")
+            Text("\(scheme == .dark ? "Dark" : "Light")\(contrast == .increased ? ", increased contrast" : "") · ouro-ui-core")
                 .font(.subheadline)
                 .foregroundStyle(colors.mutedForeground)
                 // The gallery's chrome, which names the setting: the same-tree test leaves it out.
@@ -515,10 +540,14 @@ struct FoldProbe: View {
 /// tabletop's lower half. Other postures keep the whole screen.
 /// `-foldLayouts 1`: a layout each for shut (tabs), one page and a book (a split view), as an app has.
 /// `-swapLayouts 1`: tabs, and a navigation stack once Swap is pressed, for a device that doesn't fold (KeptPlaceTests).
+/// `-swapAfter 0.2` presses it that many seconds after launch, and `-swapAgain 0.05` once more that long after.
 struct FoldPane: ViewModifier {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "foldPane") }
+    /// Posted in the same update as `-swapAfter`'s swap.
+    static let swaps = Notification.Name("gallery.swaps")
     let posture: OuroFoldPosture
     @State private var swapped = false
+    @State private var swaps = 0
 
     func body(content: Content) -> some View {
         if UserDefaults.standard.bool(forKey: "swapLayouts") {
@@ -526,8 +555,19 @@ struct FoldPane: ViewModifier {
                 if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
             }
             .ouroKeepsState(layout: swapped)
+            .onChange(of: swapped) { swaps += 1 }
+            .task {
+                guard UserDefaults.standard.object(forKey: "swapAfter") != nil else { return }
+                try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAfter")))
+                NotificationCenter.default.post(name: Self.swaps, object: nil)
+                // `-swapAnimated 1` fades from one to the other for a second, so the old layout is slow to go.
+                withAnimation(UserDefaults.standard.bool(forKey: "swapAnimated") ? .linear(duration: 1) : nil) { swapped = true }
+                guard UserDefaults.standard.object(forKey: "swapAgain") != nil else { return }
+                try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAgain")))
+                swapped = false
+            }
             .overlay(alignment: .topTrailing) {
-                Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap")
+                Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap").accessibilityValue("\(swaps)")
             }
         } else if UserDefaults.standard.bool(forKey: "foldLayouts") {
             switch posture {

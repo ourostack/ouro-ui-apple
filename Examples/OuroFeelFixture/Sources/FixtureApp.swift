@@ -1,4 +1,5 @@
 import OuroFeelRecorder
+import OuroHX
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
@@ -8,12 +9,14 @@ import UIKit.UIGestureRecognizerSubclass
 struct FixtureApp: App {
     init() {
         OuroFeelRecorder.installIfRequested()
+        Tapped.start()
     }
 
     var body: some Scene {
         WindowGroup {
-            switch UserDefaults.standard.string(forKey: "page") ?? "nav" {
+            switch UserDefaults.standard.string(forKey: "page") ?? (Tapped.isRemembered ? "tapped" : "nav") {
             case "window": WindowPage()
+            case "status-button": StatusButtonPage()
             case "taps": TapsPage()
             case "motion": MotionPage()
             case "place": PlacePage()
@@ -41,6 +44,7 @@ struct FixtureApp: App {
             case "fold": FoldPage()
             case "relayout": RelayoutPage()
             case "turn-place": TurnPlacePage()
+            case "typing": TypingPage()
             case "jump": JumpPage()
             case "hit": HitPage()
             case "notice": NoticePage()
@@ -60,12 +64,33 @@ struct FixtureApp: App {
             case "clock": ClockPage()
             case "clock-sheet": ClockSheetPage()
             case "unasked": UnaskedPage()
+            case "known": KnownPage()
             case "sides": SheetSidesPage()
             case "stays": StaysPage()
             case "wayout": SheetWayOutPage()
             case "interruption": InterruptionPage()
+            case "brief": BriefJumpPage()
+            case "brief-springs": BriefJumpPage(springs: true)
+            case "brief-covers": BriefJumpPage(covers: true)
+            case "brief-behind": BriefJumpPage(covers: true, behind: true)
+            case "brief-behind-kept": BriefJumpPage(covers: true, behind: true, kept: true)
+            case "brief-covers-plain": BriefJumpPage(covers: true, plain: true)
+            case "brief-behind-plain": BriefJumpPage(covers: true, behind: true, plain: true)
+            case "brief-covers-uikit": BriefJumpPage(covers: true, uikit: true)
+            case "brief-behind-uikit": BriefJumpPage(covers: true, behind: true, uikit: true)
+            case "brief-asks": BriefAskPage()
+            case "brief-asks-near": BriefAskPage(near: true)
+            case "brief-words": BriefWordsPage()
+            case "brief-words-emptied": BriefWordsPage(after: ["", "", "", ""])
+            case "brief-words-reused": BriefWordsPage(after: ["Edit the words", "Add a note", "See it", "Done"])
+            case "picture": PicturePage()
+            case "picture-canvas": PicturePage(isDrawn: true)
+            case "picture-uikit": PicturePage(isUIKit: true)
+            case "picture-end": PicturePage(isAtEnd: true)
+            case "picture-fine": PictureFinePage()
             case "links": LinksPage()
             case "opens": OpensPage()
+            case "tapped": TappedPage()
             default: NavPage()
             }
         }
@@ -74,6 +99,24 @@ struct FixtureApp: App {
 
 var bug: Bool { UserDefaults.standard.bool(forKey: "bug") }
 
+struct StatusButtonPage: View {
+    var body: some View {
+        GeometryReader { proxy in
+            VStack(alignment: .leading) {
+                Button("Close") {}
+                    .frame(width: 100, height: 44)
+                    // In a shape: a plain colour runs on under the status bar, and the button's frame with it.
+                    .background(.blue, in: .rect)
+                    .accessibilityIdentifier("status-button.close")
+                    .offset(y: bug ? -proxy.safeAreaInsets.top : 0)
+                Spacer()
+                Text("Words on the page")
+                Spacer()
+            }
+        }
+    }
+}
+
 /// Inside the window. The bug: the panel is pushed most of the way off the trailing edge, as Gatefold build 19's
 /// portrait Fine-Tune panel was.
 struct WindowPage: View {
@@ -81,7 +124,7 @@ struct WindowPage: View {
     var body: some View {
         ZStack {
             // A shelf with a "Reading Now" row, as Gatefold's: a horizontal ScrollView of covers inside a vertical
-            // one. Covers past the side are a carousel's, in both builds (#67).
+            // one, the covers its size. Covers past the side are a carousel's, in both builds (#67).
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Color.clear.frame(height: 340)
@@ -91,7 +134,7 @@ struct WindowPage: View {
                             ForEach(1...6, id: \.self) { i in
                                 Button { } label: {
                                     RoundedRectangle(cornerRadius: 8).fill(.orange.opacity(0.4))
-                                        .frame(width: 150, height: 220)
+                                        .frame(width: 150, height: 272)
                                         .overlay(Text("Book \(i)"))
                                 }
                                 .accessibilityIdentifier("window.cover.\(i)")
@@ -326,7 +369,7 @@ struct NavPage: View {
                 }
                 NavigationLink("Pancakes") { Text("Pancakes recipe").navigationTitle("Pancakes") }
                     .accessibilityIdentifier("nav.recipe")
-                NavigationLink("Chef Ada") { ChefPage() }.accessibilityIdentifier("nav.chef")
+                NavigationLink("Chef Ada") { OuroPushedPage { ChefPage() } }.accessibilityIdentifier("nav.chef")
                 // A row whose only key is its long label, as a recipe card that reads out its whole description: the
                 // walk must find it by a label over XCUITest's 128-character query limit.
                 NavigationLink("Focaccia, from the last of the cold-fermented pizza dough, baked at 450°F for twenty-five minutes in a nine-inch pan, dimpled with olive oil and flaky salt") {

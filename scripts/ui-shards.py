@@ -58,7 +58,7 @@ SUITES = {
         "audit": {"test": "ComponentClaimTests/testEveryComponentPagePassesTheAccessibilityAudit",
                   "pages_in": PAGE, "app_dir": "Examples/OuroHXGallery/Sources"},
         # Seconds from #61's run 42432765989. The keyboard-sheet test (272 s) is the floor, so shard 1 holds it and
-        # little else, and runs no audit pages.
+        # the idea board's scenes, and runs no audit pages.
         "shards": {
             1: {"tests": {"ComponentClaimTests/testASheetWithTheKeyboardUpKeepsItsFieldAndActionInSight": 272.5,
                           "ComponentClaimTests/testAnEmptyStatesSymbolSitsAboveItsTitle": 24.8,
@@ -72,8 +72,25 @@ SUITES = {
                           # on an iPhone 17 Pro simulator (iOS 26.5, Xcode 27.2). A 13-inch iPad simulator took 484 s
                           # on a Mac under a load average near 60, 458 s of it waiting for SpringBoard before the first key.
                           "ComponentClaimTests/testTheListJourneyIsReadAfterEveryStep": 29.2,
+                          # 14 and 26 launches, from run 52397615147, which had 24 of the 26 (406.2 s).
+                          "KeptPlaceTests/testASheetReportsThatItClosedOnceWhenTheLayoutIsSwapped": 189.7,
+                          "KeptPlaceTests/testASheetIsShownOnceAndClosesWheneverTheLayoutIsSwapped": 440.0,
                           # Skips before iOS 27 (190 to 203 s with VoiceOver on an iOS 27.2 simulator).
-                          "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0},
+                          "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0,
+                          # The idea board from every side, from run 52207081723.
+                          "IdeasSceneTests/testNothingOpensByItself": 47.0,
+                          "IdeasSceneTests/testEverySideReadsAsItShould": 140.0,
+                          "IdeasSceneTests/testANewThingGetsOneLineUnderItAndNothingOverIt": 9.0,
+                          "IdeasSceneTests/testAnIdeaIsSentAndStaysAtTheTop": 15.0,
+                          "IdeasSceneTests/testWithNoSignalNothingWrittenIsLost": 11.0,
+                          "IdeasSceneTests/testWantingShowsTheCountOnTheSameRowAndUndoes": 13.0,
+                          "IdeasSceneTests/testALostSignalPutsAWantBack": 11.0,
+                          "IdeasSceneTests/testAReportedIdeaGoesAtOnceAndOursHasNoReport": 12.0,
+                          "IdeasSceneTests/testTheQuestionIsAnsweredInOnePress": 10.0,
+                          "IdeasSceneTests/testChangingYourWordsHandsThemBack": 12.0,
+                          "IdeasSceneTests/testYourIdeaIsFramedOnce": 10.0,
+                          "IdeasSceneTests/testTakingEverythingBackAsksOnceMoreAndEmptiesIt": 12.0,
+                          "IdeasSceneTests/testEveryPagePassesTheAccessibilityAudit": 124.0},
                 "pages": {}},
             # Shards 2 to 4 rebalanced on main's run 49307608163 (iPhone): shard 2 ran its tests in 440 s, shard 3 in
             # 1118 s and the catch-all in 1712 s, 1045 s of them auditing 19 pages. That run's catch-all lost its first
@@ -101,7 +118,7 @@ SUITES = {
     "feel": {
         "tests_dir": "Examples/OuroFeelFixture/UITests",
         "target": "OuroFeelFixtureUITests",
-        "skipped_classes": set(),
+        "skipped_classes": {"FeelIPadTests"},
         "audit": None,
         # The slower of two runs, 52056107560 and 52055938648 (one simulator, serial), for each test over 45 s.
         # testTheClockIsReadInAnAppThatNeverComesToRest is from run 52058198034.

@@ -286,7 +286,7 @@ public enum OuroToastMetrics {
 
 /// Sends toasts: `@Environment(\.ouroToast) private var toast`, then `toast("Saved")`. `.ouroToaster()` at the app's
 /// root installs a working one; without it, sending a toast logs the fix and shows nothing.
-/// A page you push reads it in a small view inside it, or is made by one that reads nothing: see <doc:Components>.
+/// Make a page you push in ``OuroPushedPage``, so reading this can't rebuild it without end: see <doc:Components>.
 public struct OuroToaster: Sendable {
     /// Nothing but this reference, which is the same each time `.ouroToaster()` is built: with a flag and closures in
     /// here, SwiftUI could call the toaster changed when it wasn't, and rebuild every page that reads it (#598).
@@ -658,7 +658,7 @@ struct OuroToastView: View {
         .frame(maxWidth: large ? .infinity : nil)
         .modifier(ToastSurface(shape: shape, palette: p, solid: solid, casts: OuroToastMetrics.castsShadow(tucked: tucked != nil), tucked: tucked != nil, shade: shade, edge: OuroToastMetrics.edgeOpacity(scheme: scheme), rendersGlass: rendersGlass))
         .offset(y: drag)
-        .opacity(reduceMotion ? 1 - min(0.7, abs(drag) / 90) : 1)
+        .opacity(reduceMotion ? 1 - min(0.7, Double(abs(drag)) / 90) : 1)
         .gesture(
             DragGesture(minimumDistance: 8)
                 .updating($dragging) { _, state, _ in state = true }

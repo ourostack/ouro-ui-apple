@@ -14,6 +14,8 @@ public struct FeelElement: Codable, Equatable, Sendable {
     /// frame of the outer one: a cover past the window's side is the row's to excuse, and past its top or bottom the
     /// shelf's (#67).
     public var outerScroll: CGRect? = nil
+    /// Whether a pull on its page brought it out from under the page's own bar (``FeelClear/underPageBars(_:chrome:window:)``).
+    public var comesClear = false
 
     public init(key: String, type: String, frame: CGRect, scroll: CGRect? = nil, scrollsHorizontally: Bool = false) {
         self.key = key
@@ -31,7 +33,9 @@ public struct FeelElement: Codable, Equatable, Sendable {
 /// `isHittable`. A control scrolled out of view is fine when the scroll view around it is itself inside the window and
 /// the control is off only along the axis it scrolls: a vertical list does not excuse a control off the side. A
 /// scroll view marked as scrolling sideways counts as a carousel only while it is under 60% of the window's height, so
-/// a list filling a landscape window (wide and short, like a carousel) never excuses a control off the side.
+/// a list filling a landscape window (wide and short, like a carousel) never excuses a control off the side. Taller
+/// than that, it still counts for a control at least half its height when it's shorter than the scroll view it's in: book
+/// covers fill their row, which is most of a phone's height in landscape (#67), and a list's switch doesn't fill its list.
 public enum FeelLayout {
     /// Half a point of slack for rounding at the window's edge.
     public static let tolerance: CGFloat = 0.5
@@ -44,7 +48,9 @@ public enum FeelLayout {
             counted += 1
             if slack.contains(control.frame) { continue }
             if let scroll = control.scroll {
-                let carousel = control.scrollsHorizontally && scroll.height < window.height * 0.6
+                let carousel = control.scrollsHorizontally
+                    && (scroll.height < window.height * 0.6
+                        || (scroll.height < (control.outerScroll?.height ?? 0) - tolerance && control.frame.height >= scroll.height / 2))
                 if slack.contains(scroll) {
                     let across = carousel
                         ? control.frame.minY >= slack.minY && control.frame.maxY <= slack.maxY

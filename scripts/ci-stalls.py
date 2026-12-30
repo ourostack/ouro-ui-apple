@@ -10,11 +10,15 @@ what was being read), and what the app's main thread was doing. `hung` prints th
 itself hung, and nothing when there are none. `froze` says in a line which of the app's own functions kept it from
 answering, and exits 0; it exits 1 when nothing proves one did.
 
+`report` leaves out a test that lost a tap while the app went on answering, since nothing stalled (ourostack/poopalz#358).
+scripts/ci-ui-infra.sh names the tests that lost one, in the cause the caller puts in OURO_STALL_CAUSE.
+
 What the main thread was doing comes from macOS's spindump reports. XCUITest in Xcode 27 attaches one to the failed test when it
 gives up on an app. Xcode 26 attaches none, so scripts/ci-quiet-watch.sh takes them too, beside the log.
 """
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
@@ -27,6 +31,11 @@ ERROR = re.compile(r": error: -\[(?:[^\].]+\.)?([^\] ]+) ([^\]]+)\] : (.*)")
 BEGAN = re.compile(r"^\s*t = +[\d.]+s Start Test at (\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)")
 ENDED = re.compile(r"^Test Case '-\[(?:[^\].]+\.)?([^\] ]+) ([^\]]+)\]' \w+ \(([\d.]+) seconds\)")
 HUNG = "process main thread busy"
+LOST = "The simulator lost a tap in "
+STARTED = re.compile(r"^Test Case '-\[(?:[^\].]+\.)?([^\] ]+) ([^\]]+)\]' started")
+# XCUITest writes a step about once a second while the app answers. In the run of poopalz#358, the test that lost a tap was never
+# quiet for more than 3.5 s, and one that passed was for 7.5 s. In runs that had poopalz#289's freeze, it left 20 to 151 s.
+QUIET = 10
 # On the processor this much of the time, twice: a Mac short of processors would have given the thread less.
 BUSY = 0.8
 # Two looks at least this many seconds apart are two looks at one freeze, not at one passing piece of work.
@@ -229,11 +238,36 @@ def load(log, test):
     return f"The Mac's load was {loads[len(loads) // 2]:.0f} through most of this test and {loads[-1]:.0f} at its highest, on {rows[-1][2]} processors."
 
 
+def silences(log):
+    """The longest each test that ended went without a step, in seconds."""
+    longest, name, last, gap = {}, None, 0.0, 0.0
+    for line in log.splitlines():
+        if found := STARTED.match(line):
+            name, last, gap = f"{found[1]}/{found[2]}", 0.0, 0.0
+        elif found := STEP.match(line):
+            gap, last = max(gap, float(found[1]) - last), float(found[1])
+        elif (found := ENDED.match(line)) and name == f"{found[1]}/{found[2]}":
+            longest[name] = max(longest.get(name, 0.0), gap, float(found[3]) - last)
+            name = None
+    return longest
+
+
+def only_lost_a_tap(name, test, mine, cause, quiet):
+    """Whether the simulator lost one of this test's taps and nothing shows the app not answering. A test can lose one tap and
+    then find a real freeze, so its errors, its looks and its steps must all be clear of one."""
+    return (cause.startswith(LOST) and name in cause[len(LOST):].split() and quiet.get(name, QUIET) < QUIET
+            and not any(map(busy, mine)) and not re.search(rf"{HUNG}|Timed out|froze", test["all"]))
+
+
 def report(where, log, bundle=None, hung=False):
-    out, seen = [], looks(log, bundle)
-    for name, test in stalls(Path(log).read_text(errors="replace")).items():
+    out, seen, cause = [], looks(log, bundle), os.environ.get("OURO_STALL_CAUSE", "")
+    text = Path(log).read_text(errors="replace")
+    quiet = silences(text)
+    for name, test in stalls(text).items():
         mine = during(test, seen)
         if hung and not froze(test, mine) and HUNG not in test["all"]:
+            continue
+        if not hung and only_lost_a_tap(name, test, mine, cause, quiet):
             continue
         out.append(f"- `{name}`: {test['said'].replace('`', '')}. The step before it: `{test['step'].replace('`', '')}`")
         out += [f"  - {say(each)}" for each in mine]

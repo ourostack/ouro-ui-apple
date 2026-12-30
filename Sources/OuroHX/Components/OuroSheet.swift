@@ -81,7 +81,7 @@ public enum OuroSheetMetrics {
         return detents == nil ? min(fitted, room) : room
     }
 
-    /// Whether a sheet `height` points tall lays its content out to both edges. On a shut iPhone Duo iOS keeps a strip
+    /// Whether a sheet `height` points tall gives its content the same margin on both sides. On a shut iPhone Duo iOS keeps a strip
     /// down one side for the clock, all the way down, so a sheet that opens below the clock sits off centre. It does when
     /// the sides differ and nothing in `occlusions` (in the sheet's points) reaches the sheet; not when nobody can say
     /// where the clock is.
@@ -93,15 +93,18 @@ public enum OuroSheetMetrics {
     /// What a sheet's sides are judged from: its height, where its bottom is in the window, whether the clock reaches it, and ``evensSides(_:height:occlusions:)``.
     struct Sides: Equatable, Sendable {
         var height: CGFloat, bottom: CGFloat, clock: Bool, even: Bool
+        var leading: CGFloat, trailing: CGFloat
 
         init(_ insets: EdgeInsets, height: CGFloat, bottom: CGFloat, occlusions: [CGRect]?) {
             self.height = height.rounded()
             self.bottom = bottom.rounded()
+            leading = insets.leading
+            trailing = insets.trailing
             even = OuroSheetMetrics.evensSides(insets, height: height, occlusions: occlusions)
             clock = !even && occlusions != nil && insets.leading != insets.trailing
         }
 
-        /// Whether the sheet lays out to both edges now. iOS tells it about the clock only while the two touch, so a sheet
+        /// Whether the sheet's two sides are the same now. iOS tells it about the clock only while the two touch, so a sheet
         /// sliding away seems clear of it (#556). `besideClock` is the height the sheet had when they last touched. Sliding
         /// keeps that height and takes the sheet past the bottom of its window. A sheet the keyboard had lifted keeps its
         /// height too, but comes back to rest inside the window, clear of the clock, and is even from then on. `window` is the
@@ -110,6 +113,30 @@ public enum OuroSheetMetrics {
             let leaving = window.map { bottom > $0 + 1 } ?? true
             if clock { besideClock = height } else if !leaving { besideClock = nil }
             return even && besideClock != height
+        }
+
+        /// The margins the sheet keeps itself, or nil to leave them to iOS. A sheet that can be pulled to another height
+        /// (`resizes`) is as wide below the clock as beside it, so its words wrap the same at every height and only slide
+        /// across as the two meet (#648). That holds even when none of its heights reaches the clock: iOS's own heights
+        /// crash when asked how tall they are. Any other sheet below the clock lays out to both edges.
+        func margins(even isEven: Bool, resizes: Bool) -> SideMargins? {
+            guard even || clock else { return nil }
+            guard resizes else { return isEven ? SideMargins(leading: 0, trailing: 0) : nil }
+            let half = (leading + trailing) / 2
+            return isEven ? SideMargins(leading: half, trailing: half) : SideMargins(leading: leading, trailing: trailing)
+        }
+    }
+
+    /// What a sheet keeps clear at its sides, in points.
+    struct SideMargins: Equatable, Sendable {
+        var leading: CGFloat, trailing: CGFloat
+        var total: CGFloat { leading + trailing }
+
+        /// Only a slide is animated: as wide before as after, so nothing wraps again on the way. None under Reduce Motion,
+        /// where the kit's animation is a fade, which would still draw the move.
+        static func animation(from old: SideMargins?, to new: SideMargins?, reduceMotion: Bool) -> Animation? {
+            guard let old, old.total == new?.total, !reduceMotion else { return nil }
+            return OuroMotion.animation(.layout, reduceMotion: false)
         }
     }
 
@@ -281,7 +308,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     /// sheet would sit across the fold.
     private var onBookPage: Bool { bookSheets != nil && posture.book != nil }
 
-    private func close() { withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = false } }
+    private func close() { bookSheet.close() }
 
     /// Hands the fold reader the sheet as it is now. Called as this view is drawn, so the sheet shows what the view
     /// holds; the reader draws it again on the next turn of the run loop.
@@ -289,7 +316,6 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         guard shown, onBookPage else { return }
         let item = bookSheet
         let scope = self.scope
-        item.close = close
         item.make = { page in
             AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer, bookPage: page)
                 .environment(\.ouroKeptScope, scope)
@@ -302,28 +328,45 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
     /// opened it, as after a system sheet.
     private func placeBookSheet() {
         if shown { OuroBookSheetFault.report(modifier: ".ouroSheet", posture: posture, insideReader: bookSheets != nil) }
-        guard let bookSheets else { return }
-        let was = bookSheets.holds(bookSheet)
-        if shown, onBookPage { bookSheets.show(bookSheet) } else { bookSheets.hide(bookSheet) }
-        if was, !shown { focusReturn.restore(); onDismiss?() }
+        let was = bookSheets?.holds(bookSheet) ?? false
+        if shown, onBookPage { bookSheets?.show(bookSheet); bookSheet.movesToPage() } else { bookSheets?.hide(bookSheet) }
+        if !shown, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 
+    private func reportDismissal() { if bookSheet.takeDismissal() { onDismiss?() } }
+
     func body(content: Content) -> some View {
-        let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let bookSheet = self.bookSheet
+        let _ = bookSheet.close = { [weak bookSheet, shown = $shown, reduceMotion] in
+            withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown.wrappedValue = false }
+            bookSheet?.closesNext()
+        }
+        let _ = refreshBookSheet()
         let _ = bookSheet.onPage = onBookPage
+        let _ = bookSheet.isPresented = { [presented = $isPresented] in presented.wrappedValue }
+        // Read here, so the view is drawn again once the last layout's sheet has gone.
+        let waits = bookSheet.waits || bookSheet.waitsUnplaced(behind: kept?.held(scope))
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { bookSheet.gone = false; shown = isPresented; if shown { kept?.hold(scope, bookSheet) }; placeBookSheet() }
-            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
+            .onAppear {
+                bookSheet.arrives(in: kept?.places.swaps ?? 0)
+                shown = isPresented
+                if shown { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
+                placeBookSheet()
+            }
+            .onDisappear {
+                bookSheets?.hide(bookSheet)
+                if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
+                if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
+            }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now { focusReturn.remember() }
                 // Not as `shown` changes: a layout swapped for another shows a sheet that was open already.
                 kept?.forget(scope: scope)
-                if now { kept?.hold(scope, bookSheet) }
+                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) } else { bookSheet.closes() }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
@@ -333,8 +376,8 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             }
             // However it closed, focus goes back to what opened it once it has gone. (Leaving for a book's page, as
             // the Duo is opened flat with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false } }),
-                   onDismiss: { if !shown { focusReturn.restore(); onDismiss?() } }) {
+            .sheet(isPresented: Binding(get: { shown && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { shown = false; bookSheet.closesNext() } }),
+                   onDismiss: { if !shown { focusReturn.restore(); reportDismissal() } }) {
                 OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: close, content: sheetContent, footer: footer)
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
@@ -404,6 +447,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @State private var visible = false
     /// Whether a dialog presented inside the sheet is open, which then takes Escape.
     @State private var dialogOpen = false
+    @State private var surface = OuroOpenSurface()
 
     /// The title, description and close button.
     private var headerRow: some View {
@@ -426,7 +470,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: close) {
+            Button(action: surface.escape) {
                 // A round close button, a solid muted disc as on Apple's own opaque sheets (glass would not show on
                 // an opaque surface); drawn smaller than its target, which stays the full size.
                 // A fixed glyph: it stays inside its disc at every text size; the button's name is what VoiceOver
@@ -440,6 +484,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.ouroPress)
+            .ouroReturnPresses(surface.escape)
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
             // Escape, or Command-period, closes it wherever focus is, or with none.
@@ -574,6 +619,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
 
     var body: some View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
+        let _ = surface.close = close
         layout
         .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
         #if !os(macOS)
@@ -593,6 +639,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
+        .ouroWindow(of: surface)
+        .onAppear { surface.open() }
     }
 }
 

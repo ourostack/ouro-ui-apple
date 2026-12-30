@@ -40,7 +40,7 @@ permissions:
 # One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
 # contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
 # behind them. A run that has started is never replaced, so main's newest passed commit is always there to release
-# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one, whatever parts each runs, unless it was started with `keep`; a rerun waits instead.
+# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). Once a job has failed, the run's other Mac jobs end as they start (scripts/ci-stop-failed-run.py, #779). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one, whatever parts each runs, unless it was started with `keep`; a rerun waits instead.
 concurrency:
   group: >-
     ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
@@ -99,7 +99,7 @@ jobs:
         run: |
           set -eu
           # The two-phone walk on Xcode 27 runs only on a push that changes the walk's own files: it takes a scarce Mac, and the walk on
-          # macos-26 covers the rest. It looks at everything since the last commit whose run finished, since a newer push replaces a waiting
+          # macos-26 covers the rest. It looks at everything since the last commit whose run passed, since a newer push replaces a waiting
           # one, and runs when that can't be told. The list is the walk's own files, on purpose: not all
           # it builds (OuroHX, OuroDeviceHub, the rest of OuroHXTesting), since these Macs are scarce.
           if [ "$EVENT" = push ]; then
@@ -126,11 +126,21 @@ jobs:
       - name: The workflows apps call still work with the newest release's scripts
         run: python3 -I scripts/check-app-workflows.py --selftest && python3 -I scripts/check-app-workflows.py
 
+  lockfiles:
+    uses: ourostack/.github/.github/workflows/lockfiles-reusable.yml@main
+    with:
+      install: scripts/voiceover-pass
+
   provenance:
     name: Core provenance
+    needs: lockfiles
+    # A skipped check counts as passed, so this one runs whatever the lockfile check says, and fails with it.
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: The lockfile check passed
+        run: test "${{ needs.lockfiles.result }}" = success
       - uses: actions/checkout@v4
       - name: Downloads retry GitHub's own failures, never a missing file
         run: python3 -I scripts/test-check-provenance.py
@@ -161,11 +171,15 @@ jobs:
           test "$status" -eq 3
       - name: A Mac suite is skipped only when exactly what it reads has passed
         run: python3 -I scripts/ci-proof.py selftest
+      - name: A ready cloud pull request starts branch CI once, only for tested inputs
+        run: python3 -I scripts/test-copilot-branch-ci.py
       - name: Shards find their build, including after "re-run failed jobs"
         run: sh scripts/test-ci-wait-for-build.sh
       - name: The release gate reads main's macOS proof
         run: sh scripts/test-release-gate.sh
-      - name: The last finished commit on main is found
+      - name: A main run that has failed starts no more Mac jobs
+        run: python3 -I scripts/ci-stop-failed-run.py --selftest
+      - name: The last commit that passed on main is found
         run: sh scripts/test-last-finished-main.sh
       - name: The next release is the newest commit that passed
         run: python3 -I scripts/test-next-release.py
@@ -173,6 +187,10 @@ jobs:
         run: bash scripts/test-api-break.sh
       - name: UI shards retry the machine's failures, never the app's
         run: sh scripts/test-ci-ui-infra.sh && python3 -I scripts/test-ci-stalls.py
+      - name: An app's pictures reach its website, and only when they changed
+        run: sh scripts/test-site-pictures.sh
+      - name: The X-ray tries again when the simulator never registered the app, and doesn't blame the app
+        run: sh scripts/test-xray-probe.sh
       - name: The record of a Mac leaves it while the tests run, and shows a pause
         run: sh scripts/test-ci-mac-record.sh
       - name: The report of what a stranger made of a screen says what they got wrong
@@ -183,6 +201,12 @@ jobs:
         run: python3 -I scripts/two-phones.py --selftest
       - name: A shape no test checks is listed
         run: python3 -I scripts/feel-shapes.py --selftest
+      - name: An app whose notifications no test taps is told
+        run: python3 -I scripts/feel-notifications.py --selftest
+      - name: The helper that sends a test's notifications passes its own test
+        run: python3 -I scripts/simulator-push.py --selftest
+      - name: A pushed page that can freeze as it opens is named, and ours can't
+        run: python3 -I scripts/pushed-pages.py --selftest && python3 -I scripts/pushed-pages.py Examples && python3 -I scripts/pushed-pages.py Sources
       - name: The simulator script passes its own test, as an iPhone shard and as an iPad shard
         run: |
           OURO_SIM_FAMILY=iPhone python3 -I scripts/ci-simulator.py --selftest
@@ -195,8 +219,20 @@ jobs:
     if: github.event_name == 'push'
     runs-on: xcode-27
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - &halt
+        id: halt
+        name: Stop here if this main run has already failed (#779)
+        # Main's next run waits for this one's last job, and nothing of a failed run is released.
+        if: github.event_name == 'push'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-stop-failed-run.py
       # Exactly 27.2, not the newest: the tests load AppIntentsTesting from Xcode into the runner's macOS 27.0.1, and
       # the image of 2026-12-16 added Xcode 27.3, whose AppIntentsTesting needs symbols that macOS lacks (OuroAXTests
       # failed to dlopen, run 50639872139). Move to a newer Xcode when the image's macOS moves.
@@ -207,6 +243,15 @@ jobs:
         run: swift build --build-tests -Xswiftc -DOURO_REQUIRE_HINGE
       - name: swift test
         run: swift test -Xswiftc -DOURO_REQUIRE_HINGE
+      # Only this job draws on macOS 27 and it runs only on main, so a change to a component's look deletes its macOS-27
+      # references; the tests draw them here, and this puts them in the artifact below to record from (#732).
+      - name: Name each macOS 27 snapshot that had no reference
+        if: always()
+        run: |
+          git ls-files --others --exclude-standard -- Tests/OuroHXTests/__Snapshots__ | while IFS= read -r drawn; do
+            cp "$drawn" "${drawn%.png}.actual.png"
+            echo "::warning::$drawn has no reference, so nothing checked it. Record it from the snapshots-actual-xcode-27 artifact."
+          done
       - id: upload1
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true
@@ -236,8 +281,12 @@ jobs:
         xcode: ["27.0", "27.1"]
     runs-on: xcode-27
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - name: Select Xcode ${{ matrix.xcode }}
         run: sh scripts/select-xcode.sh --exact ${{ matrix.xcode }}
       - name: SwiftUICore versions in this Xcode's SDKs
@@ -267,8 +316,12 @@ jobs:
     if: needs.paths.outputs.readme == 'true'
     runs-on: macos-26
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - name: Toolchain
         run: xcodebuild -version && swift --version
       - name: Build the README's first screen as a new app
@@ -282,10 +335,14 @@ jobs:
     if: github.event_name != 'pull_request' && needs.paths.outputs.api == 'true'
     runs-on: macos-26
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - *halt
       - name: diagnose-api-breaking-changes against the newest vX.Y.Z tag
         run: scripts/api-break.sh
 
@@ -298,8 +355,12 @@ jobs:
     if: github.event_name != 'pull_request' && needs.paths.outputs.swift == 'true'
     runs-on: macos-26
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - name: Toolchain
         run: xcodebuild -version && swift --version
       - name: swift build
@@ -307,10 +368,34 @@ jobs:
       - name: swift test
         run: OURO_CASE_RESULTS="$RUNNER_TEMP/cases.tsv" swift test --skip ComponentSnapshotTests
       - name: Core's conformance cases, per case
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.halt.outcome != 'failure' }}
         run: |
           { echo "### Core's conformance cases, per case"; echo; echo "| Case | Result |"; echo "| --- | --- |"
             sort "$RUNNER_TEMP/cases.tsv" | awk -F'\t' '{print "| " $1 " | " $2 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
+      # One line per case, such as "behaviour dialog/tab-stays-inside: pass": web's cross-kit grid reads them from this job's
+      # log (ourostack/ouro-ui#6207). Without keyboard navigation (System Settings, Keyboard) a Mac's buttons take no focus.
+      # A test process whose outermost run loop is stopped exits 0 with nothing run, so this counts the lines too.
+      # A failure here fails the job in the last step, so the checks below still run.
+      - name: Core's behaviour cases, done with real input in a Mac window
+        id: replay
+        if: ${{ !cancelled() && steps.halt.outcome != 'failure' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          defaults write -g AppleKeyboardUIMode -int 2
+          OURO_REPLAY=1 swift test --skip-build --filter ReplayKitTests 2>&1 | tee "$RUNNER_TEMP/behaviour.txt"
+          cases=$(jq -s '[.[] | (.behaviour // []) | length] | add' Tests/OuroHXTests/Specs/*.spec.json)
+          lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
+          [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
+          for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()' \
+            'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases'; do
+            grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
+          done
+          # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
+          defaults write -g AppleKeyboardUIMode -int 0
+          OURO_REPLAY=1 swift test --skip-build --filter tabStaysInsideWithKeyboardNavigationOff 2>&1 | tee "$RUNNER_TEMP/behaviour-off.txt"
+          grep -q 'tabStaysInsideWithKeyboardNavigationOff() passed' "$RUNNER_TEMP/behaviour-off.txt" || { echo "::error::The dialog's Tab test with keyboard navigation off never ran."; exit 1; }
       # A missing or changed component snapshot fails the job (in the last step, so the builds and DocC below still
       # run); its render goes up as an artifact to record from.
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)
@@ -396,6 +481,11 @@ jobs:
         run: |
           echo "::error::A component snapshot is missing or changed. Record it from the snapshots-actual-macos-26 artifact into Tests/OuroHXTests/__Snapshots__/macOS-26."
           exit 1
+      - name: Core's behaviour cases passed
+        if: ${{ !cancelled() && steps.halt.outcome != 'failure' && steps.replay.outcome != 'success' && steps.replay.outcome != 'skipped' }}
+        run: |
+          echo "::error::A behaviour case failed, never ran or hung. The step \"Core's behaviour cases, done with real input in a Mac window\" says which."
+          exit 1
 
   gallery-build:
     name: Gallery build for testing (free macos-26, Xcode 26)
@@ -405,8 +495,15 @@ jobs:
     if: needs.paths.outputs.gallery == 'true'
     runs-on: macos-26
     timeout-minutes: 30
+    outputs:
+      stopped: ${{ steps.halt.outputs.stopped }}
+      mac: ${{ steps.mac.outcome }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - id: key
         name: The build's name, by commit, Xcode and run attempt
         run: |
@@ -432,27 +529,44 @@ jobs:
           retention-days: 2
           compression-level: 1
           if-no-files-found: error
+      # A pull request never waits for a Mac, so an author reads this on the branch before merging (#718). On main, gallery-mac-presses.yml
+      # builds it and presses its buttons. A failure here goes red in the Gallery UI check, so the phones' shards still run and say theirs.
+      - id: mac
+        name: The gallery builds for the Mac too
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: |
+          mkdir -p .build
+          status=0
+          xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
+            -destination 'platform=macOS' -derivedDataPath .build/gallery-mac CODE_SIGN_IDENTITY=- > .build/gallery-mac.log 2>&1 || status=$?
+          grep -E "error:|TEST BUILD (SUCCEEDED|FAILED)" .build/gallery-mac.log | sort -u | head -40
+          exit "$status"
 
   gallery-motion:
-    name: Gallery Release build, and its hitch probe (main, probe report only)
+    name: Gallery Release build, and its hitch probe (main, report only except the press and the swipe)
     # MotionTests in a Release build, as people run it: a Debug SwiftUI build hitches where the shipped one does not.
-    # Reported, not gated, on this hosted VM: it has no GPU, and its frame timing swings run to run. On one commit
-    # (a41b0ae vs 8c02d4e's identical components), sheet, toast and stack passed in one run and failed all three tries in
-    # the next (#25). The 5 ms/s limit is unchanged and gates on a Mac's simulator and on device; a failure here leaves a
-    # warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
+    # The button press and the toast swipe gate here: they are timed from the touch, and passed in each of six full runs in a
+    # row (#25). The other transitions are reported: this hosted VM has no GPU, the sheet was over the limit in all six (#738),
+    # and the toast and the stack in two each. The 5 ms/s limit is unchanged and gates all of them on a Mac's simulator and on
+    # device; a failure here leaves a warning and the result bundle. Not on pull requests: its Release build cost each one 9 minutes. The Gallery UI
     # check does not wait for it.
     # The build does gate: only it compiles the gallery and Ouro Feel for Release, and #270's first fix compiled in every job but this one.
     needs: paths
     if: needs.paths.outputs.motion == 'true'
     runs-on: macos-26
     timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
     outputs:
       passed: ${{ steps.probe.outputs.passed }}
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - name: A simulator, booting while the build runs
         continue-on-error: true
-        run: python3 -I scripts/ci-simulator.py start ouro-hx-motion
+        run: python3 -I scripts/ci-simulator.py start ouro-hx-motion --no-first-boot-jobs
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
       - name: Build the gallery for Release
@@ -486,7 +600,7 @@ jobs:
           lines=$(grep -E "error|failed|passed|skipped|Executed|TEST" .build/gallery-motion.log | tail -60)
           echo "$lines"
           {
-            echo "### Hitch probe (report only)"
+            echo "### Hitch probe (the press and the swipe gate, the rest is a report)"
             echo
             if [ "$status" -eq 0 ]; then echo "MotionTests passed."; else echo "MotionTests failed (exit $status); the 5 ms/s limit is unchanged and gates on a Mac's simulator and on device."; fi
             echo
@@ -511,6 +625,15 @@ jobs:
           if-no-files-found: ignore
       - if: always() && steps.upload4.outcome == 'failure'
         run: echo "::warning::The gallery-motion-xcresult artifact did not upload (see the step's log); the job's result stands without it."
+      - name: The press and the swipe are smooth
+        # It reads the log itself, so a later test that hangs the probe can't hide a hitch. MotionTests' `check` writes these words only
+        # when all three tries were over the limit; a press it couldn't measure is reported, not failed.
+        if: steps.phone.outcome == 'success'
+        run: |
+          if grep -E "(press|swipe) (hitches|stalls a frame): " .build/gallery-motion.log; then
+            echo "::error title=A press or a swipe hitches::It was over 5 ms/s, or stalled a frame, in all three tries. See gallery-motion.xcresult."
+            exit 1
+          fi
 
   gallery-shard:
     name: Gallery UI shard ${{ matrix.shard }} of 4 on ${{ matrix.device }} (free macos-26, Xcode 26)
@@ -526,6 +649,8 @@ jobs:
     # Room for setup and one run, which scripts/ci-quiet-watch.sh stops after 45 minutes. A second run never fits, so
     # it gets a fresh runner (#299).
     timeout-minutes: 75
+    outputs:
+      stopped: ${{ steps.halt.outputs.stopped }}
     permissions:
       contents: read
       actions: read
@@ -540,6 +665,7 @@ jobs:
     # (scripts/ci-broken-runner.sh), skips its other steps and ends, and gallery-requeue runs it on a fresh runner.
     steps: &gallery-shard-steps
       - uses: actions/checkout@v4
+      - *halt
       - name: A simulator for this shard, booting while the build downloads
         env:
           BREAK: ${{ inputs.break_shard }}
@@ -550,7 +676,7 @@ jobs:
           if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $BREAK " | grep -q " gallery-$SHARD-$OURO_SIM_FAMILY "; then
             sh scripts/ci-broken-runner.sh "A manual run asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-hx-ui || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       - id: key
         if: env.OURO_BROKEN_RUNNER != '1'
@@ -619,7 +745,7 @@ jobs:
           grep -E "error|failed|passed|Executed|TEST" ".build/$name.log" | grep -v IDELaunchParametersSnapshot | tail -80
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh ".build/$name.log" ".build/$name.xcresult")"; then
-            sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\""; exit $?
+            sh scripts/ci-broken-runner.sh "Gallery UI shard $SHARD: \"$cause\"" ".build/$name.log"; exit $?
           fi
           if [ "$status" -eq 0 ]; then
             # A shard that ran nothing, or an audit that ran no page, would pass on nothing: what ran must be the plan.
@@ -676,6 +802,8 @@ jobs:
     if: always() && needs.gallery-requeue-plan.result == 'success' && needs.gallery-requeue-plan.outputs.shards != '[]'
     runs-on: macos-26
     timeout-minutes: 75
+    outputs:
+      stopped: ${{ steps.halt.outputs.stopped }}
     permissions:
       contents: read
       actions: read
@@ -686,6 +814,7 @@ jobs:
     env:
       OURO_SIM_FAMILY: ${{ matrix.device }}
       OURO_REQUEUED: "1"
+      OURO_STOPPED_ON: ${{ matrix.stopped }}
     steps: *gallery-shard-steps
 
   gallery-ui:
@@ -704,6 +833,8 @@ jobs:
           PATHS: ${{ needs.paths.result }}
           GALLERY: ${{ needs.paths.outputs.gallery }}
           BUILD: ${{ needs.gallery-build.result }}
+          MAC: ${{ needs.gallery-build.outputs.mac }}
+          STOPPED: ${{ needs.gallery-build.outputs.stopped || needs.gallery-shard.outputs.stopped || needs.gallery-requeue.outputs.stopped }}
           SHARDS: ${{ needs.gallery-shard.result }}
           PLAN: ${{ needs.gallery-requeue-plan.result }}
           REQUEUED: ${{ needs.gallery-requeue-plan.outputs.shards }}
@@ -713,6 +844,9 @@ jobs:
           echo "paths=$PATHS gallery=$GALLERY build=$BUILD shards=$SHARDS plan=$PLAN requeued=$REQUEUED requeue=$REQUEUE"
           if [ "$PATHS" != success ]; then echo "::error::The paths job ended $PATHS"; exit 1; fi
           if [ "$GALLERY" = false ]; then echo "Nothing to run: a pull request, a part nobody asked for, or inputs that passed already (the paths job's summary says which)."; exit 0; fi
+          # Red, and titled so red-main blames no merge for it: the job that failed first says why (scripts/ci-stop-failed-run.py).
+          if [ "$STOPPED" = true ] && [ "$BUILD $SHARDS $REQUEUE" != "${BUILD%failure} ${SHARDS%failure} ${REQUEUE%failure}" ]; then echo "::error title=infra::Not judged: this main run had already failed, so some of this never ran."; exit 1; fi
+          if [ "$MAC" = failure ]; then echo "::error::The gallery doesn't build for the Mac: its errors are in the step 'The gallery builds for the Mac too' of the gallery's build job. The shards ended $SHARDS."; exit 1; fi
           if [ "$BUILD" != success ] || [ "$SHARDS" != success ]; then echo "::error::Build $BUILD, shards $SHARDS"; exit 1; fi
           if [ "$PLAN" != success ]; then echo "::error::Could not tell which shards a broken runner stopped (plan $PLAN)"; exit 1; fi
           if [ "$REQUEUED" = "[]" ]; then echo "The build and every shard this run asked for passed."; exit 0; fi
@@ -739,6 +873,8 @@ jobs:
         PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      # The tests alone take about 45 minutes, and the tour stops them 8 minutes before this limit.
+      timeout-minutes: 80
       tooling-ref: ${{ github.sha }}
 
   two-phones:
@@ -801,6 +937,9 @@ jobs:
     if: needs.paths.outputs.xray == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -814,6 +953,7 @@ jobs:
           # lane proves the refusal is reported as a skip with the fix, not as the app failing ("refused").
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - name: Use Xcode ${{ matrix.xcode }}, or the macOS host's own version, for this job only
         run: |
           set -eu
@@ -922,8 +1062,12 @@ jobs:
     if: github.event_name == 'push'
     runs-on: xcode-27
     timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - name: Find Xcode 27.3 or later
         id: find
         run: |
@@ -951,14 +1095,21 @@ jobs:
     if: needs.paths.outputs.feel == 'true'
     runs-on: macos-26
     timeout-minutes: 30
+    outputs:
+      stopped: ${{ steps.halt.outputs.stopped }}
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
+      - *halt
       - id: key
         name: The build's name, by commit, Xcode and run attempt
         run: |
           set -eu
           xcode="$(xcodebuild -version | tr -s ' \n' '-' | sed 's/-$//; s/^Xcode-//; s/-Build-version-/-/')"
           echo "artifact=feel-tests-$GITHUB_SHA-xcode-$xcode-attempt-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "ipad-artifact=feel-ipad-tests-$GITHUB_SHA-xcode-$xcode-attempt-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
       - name: Build the fixture and its UI tests once
@@ -969,12 +1120,24 @@ jobs:
             -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" \
             -derivedDataPath .build/feel-fixture CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
           ls .build/feel-fixture/Build/Products/*.xctestrun
+          xcodebuild build-for-testing -project Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj -scheme OuroFeelFixture \
+            -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" TARGETED_DEVICE_FAMILY=1,2 \
+            -derivedDataPath .build/feel-fixture-ipad CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+          ls .build/feel-fixture-ipad/Build/Products/*.xctestrun
           # Uncompressed: the upload compresses it, and a single-threaded gzip here would hold the shards up.
           tar -cf .build/feel-products.tar -C .build/feel-fixture/Build Products
+          tar -cf .build/feel-ipad-products.tar -C .build/feel-fixture-ipad/Build Products
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.key.outputs.artifact }}
           path: .build/feel-products.tar
+          retention-days: 2
+          compression-level: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.key.outputs.ipad-artifact }}
+          path: .build/feel-ipad-products.tar
           retention-days: 2
           compression-level: 1
           if-no-files-found: error
@@ -984,12 +1147,14 @@ jobs:
     # FeelCatchesTests split three ways by measured time (scripts/ui-shards.py); each test launches its own app, so
     # order does not matter. Each shard starts once the build has passed (as the gallery's shards do, for the same
     # reason), boots its simulator while it fetches the build's products, then tests them.
-    # The `ipad` lane runs only the clock-blanking tests on an iPad, where the fixture, an iPhone app, runs in
-    # compatibility mode in a window smaller than the screen, to prove a screen film still blanks the clock (#73, item 2).
+    # The `ipad` lane also runs a native iPad build for the status-bar fixture. The clock-blanking tests keep the
+    # iPhone build in compatibility mode to prove a screen film still blanks the clock (#73, item 2).
     needs: [paths, feel-build]
     if: needs.paths.outputs.feel == 'true'
     runs-on: macos-26
     timeout-minutes: 75
+    outputs:
+      stopped: ${{ steps.halt.outputs.stopped }}
     permissions:
       contents: read
       actions: read
@@ -1002,6 +1167,7 @@ jobs:
     # A broken simulator service (#74) requeues the shard on a fresh runner, as the gallery's shards do.
     steps: &feel-shard-steps
       - uses: actions/checkout@v4
+      - *halt
       - name: A fresh simulator for this shard, booting while the build downloads
         env:
           BREAK: ${{ inputs.break_shard }}
@@ -1011,7 +1177,7 @@ jobs:
           if [ "${OURO_REQUEUED:-0}" != 1 ] && echo " $BREAK " | grep -q " feel-$SHARD "; then
             sh scripts/ci-broken-runner.sh "A manual run asked to treat this runner as broken"
           else
-            python3 -I scripts/ci-simulator.py start ouro-feel-ci || sh scripts/ci-broken-runner.sh "The simulator could not be created"
+            python3 -I scripts/ci-simulator.py start ouro-feel-ci --no-first-boot-jobs || sh scripts/ci-broken-runner.sh "The simulator could not be created"
           fi
       - id: key
         if: env.OURO_BROKEN_RUNNER != '1'
@@ -1073,6 +1239,7 @@ jobs:
             only="$(python3 -I scripts/ui-shards.py feel args "$SHARD")"
           fi
           echo "Shard $SHARD runs:"; echo "$only"
+          python3 -I scripts/simulator-push.py > .build/feel-fixture-push.log 2>&1 &
           status=0
           # shellcheck disable=SC2086
           sh scripts/ci-quiet-watch.sh 600 .build/feel-fixture.log xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
@@ -1080,7 +1247,7 @@ jobs:
           grep -E "\[ouro-feel\]|error|failed|passed|Executed|TEST" .build/feel-fixture.log || true
           # The machine's failure, not the app's (scripts/ci-ui-infra.sh): the shard runs again on a fresh runner.
           if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-fixture.log .build/feel-fixture.xcresult)"; then
-            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\""; exit $?
+            sh scripts/ci-broken-runner.sh "Ouro Feel shard $SHARD: \"$cause\"" .build/feel-fixture.log; exit $?
           fi
           # A shard that ran nothing would pass on nothing: what ran must be the plan.
           if [ "$status" -eq 0 ] && [ "$SHARD" = ipad ]; then
@@ -1088,11 +1255,49 @@ jobs:
             if [ "$ran" != "2 2" ]; then echo "::error::The iPad lane ran and passed \"$ran\" (tests, passed), not its 2 clock tests"; status=1; fi
           elif [ "$status" -eq 0 ]; then python3 -I scripts/ui-shards.py feel ran "$SHARD" .build/feel-fixture.xcresult || status=1; fi
           exit "$status"
+      - id: ipad-artifact
+        if: matrix.shard == 'ipad' && env.OURO_BROKEN_RUNNER != '1'
+        name: The native iPad build
+        env:
+          ARTIFACT: ${{ steps.artifact.outputs.name }}
+        run: echo "name=feel-ipad-tests-${ARTIFACT#feel-tests-}" >> "$GITHUB_OUTPUT"
+      - id: ipad-download
+        uses: actions/download-artifact@v4
+        if: matrix.shard == 'ipad' && env.OURO_BROKEN_RUNNER != '1'
+        continue-on-error: true
+        with:
+          name: ${{ steps.ipad-artifact.outputs.name }}
+          path: .build
+      - name: Requeue a failed native iPad build download
+        if: env.OURO_BROKEN_RUNNER != '1' && steps.ipad-download.outcome == 'failure'
+        run: sh scripts/ci-broken-runner.sh "The native iPad build artifact could not be downloaded"
+      - name: Native iPad status bar fixture
+        if: matrix.shard == 'ipad' && env.OURO_BROKEN_RUNNER != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          sh scripts/ci-unpack-build.sh .build/feel-ipad-products.tar .build/feel-fixture-ipad/Build "${{ steps.ipad-artifact.outputs.name }}"
+          set -- .build/feel-fixture-ipad/Build/Products/*.xctestrun
+          xctestrun="$1"; test -f "$xctestrun"
+          python3 -I scripts/ui-shards.py feel env "$xctestrun" "OURO_FEEL_REPORT_DIR=$PWD/.build/feel-reports"
+          status=0
+          sh scripts/ci-quiet-watch.sh 600 .build/feel-ipad.log xcodebuild test-without-building -xctestrun "$xctestrun" \
+            -destination "id=$UDID" -resultBundlePath .build/feel-ipad.xcresult \
+            -only-testing:OuroFeelFixtureUITests/FeelIPadTests/testButtonUnderStatusBarOnBothSides || status=$?
+          if [ "$status" -ne 0 ] && cause="$(sh scripts/ci-ui-infra.sh .build/feel-ipad.log .build/feel-ipad.xcresult)"; then
+            sh scripts/ci-broken-runner.sh "Ouro Feel native iPad: \"$cause\"" .build/feel-ipad.log; exit $?
+          fi
+          if [ "$status" -ne 0 ]; then exit "$status"; fi
+          ran="$(xcrun xcresulttool get test-results summary --path .build/feel-ipad.xcresult | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d["totalTestCount"], d["passedTests"])')"
+          if [ "$ran" != "1 1" ]; then echo "::error::The native iPad fixture ran and passed \"$ran\" (tests, passed), not its status bar test"; exit 1; fi
       - if: always()
         name: Pack the reports and result bundle
         run: |
           mkdir -p .build/feel-reports
           test -d .build/feel-fixture.xcresult && tar -czf .build/feel-reports/feel-fixture-xcresult.tgz -C .build feel-fixture.xcresult || true
+          test -d .build/feel-ipad.xcresult && tar -czf .build/feel-reports/feel-ipad-xcresult.tgz -C .build feel-ipad.xcresult || true
+          test -f .build/feel-ipad.log && cp .build/feel-ipad.log .build/feel-reports/ || true
           cp .build/feel-fixture*.log .build/feel-fixture-*.txt .build/feel-reports/ 2>/dev/null || true
       - id: upload6
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
@@ -1133,6 +1338,8 @@ jobs:
     if: always() && needs.feel-requeue-plan.result == 'success' && needs.feel-requeue-plan.outputs.shards != '[]'
     runs-on: macos-26
     timeout-minutes: 75
+    outputs:
+      stopped: ${{ steps.halt.outputs.stopped }}
     permissions:
       contents: read
       actions: read
@@ -1142,6 +1349,7 @@ jobs:
         include: ${{ fromJSON(needs.feel-requeue-plan.outputs.shards) }}
     env:
       OURO_REQUEUED: "1"
+      OURO_STOPPED_ON: ${{ matrix.stopped }}
       OURO_SIM_FAMILY: ${{ matrix.shard == 'ipad' && 'iPad' || 'iPhone' }}
     steps: *feel-shard-steps
 
@@ -1161,6 +1369,7 @@ jobs:
           PATHS: ${{ needs.paths.result }}
           FEEL: ${{ needs.paths.outputs.feel }}
           BUILD: ${{ needs.feel-build.result }}
+          STOPPED: ${{ needs.feel-build.outputs.stopped || needs.feel-shard.outputs.stopped || needs.feel-requeue.outputs.stopped }}
           SHARDS: ${{ needs.feel-shard.result }}
           PLAN: ${{ needs.feel-requeue-plan.result }}
           REQUEUED: ${{ needs.feel-requeue-plan.outputs.shards }}
@@ -1170,6 +1379,8 @@ jobs:
           echo "paths=$PATHS feel=$FEEL build=$BUILD shards=$SHARDS plan=$PLAN requeued=$REQUEUED requeue=$REQUEUE"
           if [ "$PATHS" != success ]; then echo "::error::The paths job ended $PATHS"; exit 1; fi
           if [ "$FEEL" = false ]; then echo "Nothing to run: a pull request, a part nobody asked for, or inputs that passed already (the paths job's summary says which)."; exit 0; fi
+          # Red, and titled so red-main blames no merge for it: the job that failed first says why (scripts/ci-stop-failed-run.py).
+          if [ "$STOPPED" = true ] && [ "$BUILD $SHARDS $REQUEUE" != "${BUILD%failure} ${SHARDS%failure} ${REQUEUE%failure}" ]; then echo "::error title=infra::Not judged: this main run had already failed, so some of this never ran."; exit 1; fi
           if [ "$BUILD" != success ] || [ "$SHARDS" != success ]; then echo "::error::Build $BUILD, shards $SHARDS"; exit 1; fi
           if [ "$PLAN" != success ]; then echo "::error::Could not tell which shards a broken runner stopped (plan $PLAN)"; exit 1; fi
           if [ "$REQUEUED" = "[]" ]; then echo "The build and every shard this run asked for passed."; exit 0; fi

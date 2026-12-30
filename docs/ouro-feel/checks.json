@@ -58,6 +58,7 @@
           "calls" : [
             "feel.nothingOpensUnasked(for:ignoring:)"
           ],
+          "everyApp" : "Straight after `app.launch()`: `feel.expect(feel.nothingOpensUnasked())`",
           "good" : "Until you do something, nothing opens over your screen: no sheet, alert, card or iOS question at launch, after an update or on a timer.",
           "name" : "nothing opens unasked"
         },
@@ -74,6 +75,13 @@
           ],
           "good" : "Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it.",
           "name" : "a page stays until you close it"
+        },
+        {
+          "calls" : [
+            "feel.notificationOpens(in:payload:landing:leave:)"
+          ],
+          "good" : "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
+          "name" : "a tapped notification opens what it is about"
         }
       ],
       "id" : "intent",
@@ -109,6 +117,13 @@
           ],
           "good" : "After a turn, the first words on screen are within a line of the first words before it, however you scrolled since the last turn.",
           "name" : "your place survives a turn"
+        },
+        {
+          "calls" : [
+            "feel.typingSurvives(_:in:typing:appHasKeys:)"
+          ],
+          "good" : "Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was.",
+          "name" : "what you're typing survives a new shape"
         }
       ],
       "id" : "place",
@@ -236,6 +251,14 @@
           ],
           "good" : "A page that all but fits above a button that stays put never opens with its last line sliced through its letters.",
           "name" : "a page opens on whole lines"
+        },
+        {
+          "calls" : [
+            "feel.saysOnlyWhatItKnows(when:ignoring:answers:)"
+          ],
+          "everyApp" : "On a screen opened with its answers held back: `feel.record(feel.saysOnlyWhatItKnows(when: \"a first launch\") { letTheAnswersIn() })`",
+          "good" : "Until something from outside has answered, the screen says it is still finding out, or what was last known and when: never a \"no\", a \"none\" or a button that the answer takes back.",
+          "name" : "an app says only what it knows"
         }
       ],
       "id" : "canvas",
@@ -340,8 +363,26 @@
           "calls" : [
             "feel.keepsMoving(_:whenPressing:_:)"
           ],
+          "everyApp" : "For each panel, drawer or card that moves: `feel.expect(feel.keepsMoving(\"drawer\", whenPressing: \"drawer.close\") { app.buttons[\"drawer.open\"].tap() })`",
           "good" : "Change your mind halfway and what is moving goes on from where it is: it never jumps, or stops and starts again.",
           "name" : "a movement carries on when interrupted"
+        },
+        {
+          "calls" : [
+            "feel.nothingJumpsAndComesBack(for:ignoring:during:)",
+            "film.nothingJumpsAndComesBack(limit:ignoring:tabs:)"
+          ],
+          "good" : "While a tap is handled, what you didn't touch stays where it is: nothing makes room for a moment and takes it back.",
+          "name" : "nothing jumps and comes back"
+        },
+        {
+          "calls" : [
+            "feel.picturesMoveOn(for:takes:during:)",
+            "feel.picturesMoveOn()"
+          ],
+          "everyApp" : "On every main screen, with the recorder in the app: `feel.expect(feel.picturesMoveOn())`",
+          "good" : "Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next.",
+          "name" : "one picture moves on to the next"
         }
       ],
       "id" : "motion",

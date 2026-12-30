@@ -21,6 +21,7 @@ public import SwiftUI
 ///   sheet opens empty the next time; in an ``SwiftUICore/View/ouroKeptPage(_:)``, once the person
 ///   has left the page; anywhere else, set it back yourself. A view that appears with its sheet already open is taken
 ///   for a swapped layout, and the sheet keeps what it held.
+/// - A page you push that has one goes in ``OuroPushedPage``, or SwiftUI can rebuild it without end as it opens.
 @propertyWrapper public struct OuroKeptState<Value>: DynamicProperty {
     private let name: String
     @Environment(\.ouroKeptStates) private var states
@@ -94,20 +95,31 @@ private struct OuroKeepsState: ViewModifier {
 final class OuroKeptStates {
     /// The scroll places and the focused field.
     let places = OuroKeptPlaces()
-    private struct Holder { weak var sheet: OuroBookSheetItem? }
+    private struct Holder {
+        weak var sheet: OuroBookSheetItem?
+        /// The same one while it is open: a layout can come and go before its sheet is shown, and the next needs it.
+        var open: OuroBookSheetItem?
+    }
     private var boxes: [String: AnyObject] = [:]
     /// The view that last had each sheet open, by the sheet's scope.
     private var holders: [String: Holder] = [:]
 
     /// `sheet`'s view has it open now. The layout that had it before takes its own system sheet away once it has gone.
-    @MainActor func hold(_ scope: String, _ sheet: OuroBookSheetItem) {
+    /// Returns that layout's sheet.
+    @MainActor func hold(_ scope: String, _ sheet: OuroBookSheetItem) -> OuroBookSheetItem? {
         let last = holders[scope]?.sheet
-        holders[scope] = Holder(sheet: sheet)
+        holders[scope] = Holder(sheet: sheet, open: sheet)
         sheet.replaced = false
-        guard let last, last !== sheet else { return }
+        sheet.next = nil
+        guard let last, last !== sheet else { return nil }
         last.replaced = true
+        last.next = sheet
         last.leaveIfReplaced()
+        return last
     }
+
+    /// The sheet last open in `scope`, if it hasn't closed.
+    func held(_ scope: String) -> OuroBookSheetItem? { holders[scope]?.open }
 
     func box<Value>(_ key: String, initial: Value) -> OuroKeptBox<Value> {
         if let kept = boxes[key] as? OuroKeptBox<Value> { return kept }
@@ -119,6 +131,7 @@ final class OuroKeptStates {
     func forget(scope: String) {
         boxes = boxes.filter { !$0.key.hasPrefix(scope) }
         places.forget(scope: scope)
+        holders[scope]?.open = nil
     }
 
     /// The scope of a sheet, by its content's type: the same sheet in either layout. Rows that each have the sheet share

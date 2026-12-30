@@ -32,7 +32,7 @@ SHARDS = {"gallery-iPhone": ["1", "2", "3", "4"], "gallery-iPad": ["1", "2", "3"
 # The package's own jobs, which a run by hand can also name.
 PACKAGE = ["swift", "api", "readme"]
 # What a run by hand leaves to main unless it's named: from 24 to 27 December the iPad's only failures on a branch that the iPhone
-# didn't share were one test that also fails by itself on main's iPhone, the hitch probe only reports, and no two-phone walk failed.
+# didn't share were one test that also fails by itself on main's iPhone, the hitch probe only reported then, and no two-phone walk failed.
 LEFT_TO_MAIN = {"gallery-iPad": "the iPad", "motion": "the hitch probe", "phones": "the two-phone walk", "xray": "the X-ray"}
 WALK = ("scripts/two-phones.py", ".github/workflows/two-phones.yml", "Examples/OuroTwoPhonesFixture/", "Sources/OuroHXTesting/OuroPhone")
 
@@ -62,7 +62,8 @@ SUITES = {
 NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "LICENSE",
               ".gitignore", "scripts/test-*", "scripts/feel-*", "scripts/next-release.py", "scripts/release-gate.sh",
               "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/docc.sh", "scripts/readme-app.sh",
-              "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py"]
+              "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py",
+              "scripts/copilot-branch-ci.py"]
 # Folders with one suite's files each, so the others don't read them.
 APPS = ["Examples/*", "Templates/*"]
 
@@ -277,7 +278,7 @@ def passed(needs, keys):
     ran = {"gallery-iPhone": gallery, "gallery-iPad": gallery, "feel": feel, "motion": ["gallery-motion"], "duo": ["gallery-duo"], "phones": ["two-phones"], "xray": ["xray"],
            "feel-phones": ["feel-phones"]}
     done = [suite for suite in keys if all(needs[name]["result"] == "success" for name in ran[suite])]
-    # The hitch probe only reports, so its job passes whatever it found; it says itself whether the tests did.
+    # The hitch probe's job can pass with a transition over the limit, so it says itself whether every test did.
     if (needs["gallery-motion"].get("outputs") or {}).get("passed") != "true":
         done = [suite for suite in done if suite != "motion"]
     return {suite: f"proof-{suite}-{keys[suite]}" for suite in done}
@@ -290,9 +291,10 @@ def selftest():
     # What each suite links, by hand, so a mistake in reading Package.swift fails here.
     for suite, yes, no in [
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
+                            "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/",
                             "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py"],
-         ["Sources/OuroAX/", "Sources/OuroReins/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
-        ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAX/"]),
+         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
+        ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAXTesting/"]),
         ("feel", ["Sources/OuroHX/", "Sources/OuroFeel/", "Sources/OuroFeelCore/", "Sources/OuroFeelRecorder/", "Examples/OuroFeelFixture/"],
          ["Sources/OuroHXTesting/", "Examples/OuroHXGallery/"]),
         ("phones", ["Sources/OuroHXTesting/", "Sources/OuroHX/", "Examples/OuroTwoPhonesFixture/", "scripts/two-phones.py",
@@ -324,7 +326,7 @@ def selftest():
     before = key("gallery-iPad", "HEAD")
     assert before == key("gallery-iPad", "HEAD") != key("gallery-iPhone", "HEAD")
     for path, moves in [("Sources/OuroHX/Tokens/OuroTokens.swift", True), ("Examples/OuroHXGallery/project.yml", True), ("README.md", False),
-                        ("Sources/OuroReins/" + next(p for p in files if p.startswith("Sources/OuroReins/")).split("/", 2)[2], False)]:
+                        (next(p for p in files if p.startswith("Sources/OuroA2UI/")), False)]:
         assert (key("gallery-iPad", "HEAD", {**files, path: "100644 blob changed"}) != before) == moves, path
 
     # A new release is a new key for the suite that runs its scripts, and for no other. Made-up ones: this job's checkout has no tags.

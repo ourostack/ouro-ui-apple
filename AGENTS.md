@@ -1,6 +1,6 @@
 # Ouro UI for Apple
 
-This repository is the Swift package for Ouro HX for Apple (`OuroHX`, `OuroHXTesting`) and Ouro AX for Apple (`OuroAX`, `OuroAXTesting`, the `ouro-ax-xray` X-ray and its probe, the `ouro-ax-skills` linter and its build-tool plugin). What is true on every platform lives in core, not here.
+This repository is the Swift package for Ouro HX for Apple (`OuroHX`, `OuroHXTesting`, `OuroApp`) and Ouro AX for Apple (`OuroAX`, `OuroAXTesting`, the `ouro-ax-xray` X-ray and its probe, the `ouro-ax-skills` linter and its build-tool plugin). What is true on every platform lives in core, not here.
 
 **"Ouro UI" means the whole family:** `ouro-ui-core`, `ouro-ui` (web), `ouro-ui-apple`, `ouro-ui-windows`, `ouro-ui-android` and `flow-review`, never one repository of it. When an Ouro UI requirement belongs in a different one of these repositories than the one you are in, route it there and ship it there (open the pull request or issue in that repository and link it); never mark it skipped, dropped or out of scope because it doesn't fit here.
 
@@ -28,18 +28,20 @@ Meerkat mode: look around first. Before you design or build something new (a com
 - **A token bump** is its own PR:
   1. Download `OuroTokens.swift` from the new core release (`gh release download vX.Y.Z -R ourostack/ouro-ui-core -p OuroTokens.swift`).
   2. Copy it over the vendored file, set `coreTag` and the file's hash (from the release's `dist-manifest.json`) in `core-provenance.json`.
-  3. Run `swift test` and the gallery captures; name the core tag in the PR title and in the README's "Meets core" line.
+  3. Run `swift test` and the gallery captures; name the core tag in the PR title. Don't type it in anything that describes the package today, where the next bump makes it wrong: point to `core-provenance.json`. `check-provenance.py` fails on "core v1.9.0" in the README, or in a `.md` or `.swift` file under `Sources` or `Examples`. "Before core v1.9.0" and "since core v1.9.0" pass, because they stay true. A dated decision record may name the version it was written against.
 - A token change starts in core (and, while web still owns its CSS, in web first). A missing token is a core PR, never a Swift constant here.
 
 ## Names match web
 
 - A component or helper that exists on web keeps web's name: `Button`, `Dialog`, `EmptyState`, `Banner`, `Sheet`, `Toast`. Colour names are HX's CSS variables in camel case (`--primary-foreground` is `primaryForeground`).
 - Every public type starts with `Ouro`, lives under `OuroAX`, or, in a kit named `Ouro<Kit>`, starts with the kit's name: `Feel*` in `OuroFeel`, `Reins*` in `OuroReins`. A name never carries a platform: it is `OuroHX`, not `OuroHXApple`, and "Apple" appears only after "for" in prose.
+- Adding a parameter to a public initialiser or function removes the old one, even when the new parameter has a default, and `main` then can't be released. Keep the old declaration beside the new one, and give the new parameter no default there, so a call without it still means the old one.
 
 ## Components
 
+- **A new part, or a change to one, is one piece of work for web, Apple, Android and Windows** (Ari, 2026-12-28: "whole point of ouro hx is to have the component libs be native and have parity from day 1"). It starts with core's spec and its cases, wherever the idea came from, this repository included. Then start all four platforms at the same time, by as many agents as it takes, without waiting to be asked: when you can't build one yourself, open an issue in that kit's repository that links the spec. If you can't write to another of these repositories, open one issue here instead, naming the platforms left and linking the new or changed cases, so that a session which can write there takes them on. If you can't write to core either, put the cases in that issue as you'd write them, and name core as the first step. Say on your pull request, for each platform, whether its work is started, asked for (with the issue's link; it isn't started until somebody claims that issue) or doesn't apply. The same goes for a change to a part's API, states, behaviour or motion. A part is done on a platform when its spec's cases pass there, not when a type with its name exists. For a platform that will never have it, add the reason to `scripts/parity-data/gaps.json` in `ourostack/ouro-ui`, which the [parity page](https://github.com/ourostack/ouro-ui/blob/main/docs/platforms/parity.md) shows. None of this blocks a merge.
 - For SwiftUI authoring, follow [the guide](docs/swiftui/README.md) and [agent skill](docs/swiftui/SKILL.md).
-- `Sources/OuroHX/Components/` holds `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet`, the toast and `.ouroImmersiveControls` (which draws no colour of its own: its bars hold the app's glass controls). Each
+- `Sources/OuroHX/Components/` holds `OuroButton`, `OuroBadge`, `OuroCard`, `OuroItem`, `OuroTextField`, `OuroOtpField`, `OuroSegmentedControl`, `OuroCheckbox`, `OuroRing` (a preview), `OuroSeparator`, `OuroDescriptionList`, `OuroAvatar`, `OuroSkeleton`, `OuroSpinner`, `OuroProgress`, `OuroPageHeader`, `OuroEmptyState`, `OuroBanner`, `OuroSyncStatus`, `.ouroSheet`, the toast and `.ouroImmersiveControls` (which draws no colour of its own: its bars hold the app's glass controls). Each
   resolves its colours as a palette value (`OuroButtonPalette` and friends) that raises every label to 5:1, a margin over 4.5 (7:1
   under Increase Contrast) on what is behind it; a new component does the same, and `ContrastTests` covers it in
   every theme.
@@ -47,18 +49,22 @@ Meerkat mode: look around first. Before you design or build something new (a com
   vendored as `Sources/OuroHXTesting/Resources/components.claims.json`. A new claim starts in core. Every claim needs
   a named Swift test, listed in `Tests/OuroHXTests/ClaimCoverageTests.swift`, which fails on a claim with none. A test
   for a claim core has merged but not yet released goes in its `ahead` list until the claim set that holds it is vendored.
+- A spec's `behaviour` cases run on the kit's own components in a Mac window with real keys, clicks and assistive presses
+  (`Tests/OuroHXTests/ReplayStage.swift`), and CI prints one line per case for core's cross-kit grid. A new case needs its
+  page there. Run them with `OURO_REPLAY=1 swift test --filter ReplayKitTests`, in CI only: they need keyboard navigation on,
+  and their menus show on screen. Decision: `docs/decisions/2026-12-27-mac-behaviour-replay.md`.
 - A component checks every name it speaks for a control, a picture or an option where it is built, with `OuroAccessibleName.check(_:visible:as:)` (core's `name.well-formed`), so a debug build stops on a bad one. A control that can show no words takes its name as a required parameter, never an optional one (`OuroButton(name:…)`). A new component does the same, and `Tests/OuroHXTests/ComponentNameTests.swift` builds it with a bad name. Decision: `docs/decisions/2026-12-14-accessible-names.md`.
 - A theme, the colour scheme and Increase Contrast change only how a component looks: never pick a view, its words,
   role, states, actions or focus order by them (core's `theme.same-tree`). The gallery's
   `testEveryPageReadsTheSameTreeInEveryTheme` reads every page's VoiceOver tree under core's 14 settings and fails on
   any difference `OuroSameTree` finds.
-- A screen reads as its web version: core's same-screen rule (`standard/hx/same-screen.md`). Core's journeys are vendored in `Sources/OuroHXTesting/Resources/Journeys/` and pinned in `core-provenance.json`; never edit them. A journey's screen is one file in `Examples/OuroHXGallery/Sources/Journeys/`, opened with `-journey <name>`. `testTheListJourneyIsReadAfterEveryStep` runs the list journey's steps, reads the screen after each and, once web's reading (`<name>.web.json`) is vendored beside the journey, fails on each difference the journey's `platforms.apple` doesn't allow (`OuroSameScreen`, which passes core's `same-screen.cases.json`). A difference Apple keeps goes into the journey's `platforms.apple` in core, by pull request, as a convention or a gap.
+- A screen reads as its web version: core's same-screen rule (`standard/hx/same-screen.md`). Core's journeys are vendored in `Sources/OuroHXTesting/Resources/Journeys/` and pinned in `core-provenance.json`; never edit them. A journey's screen is one file in `Examples/OuroHXGallery/Sources/Journeys/`, opened with `-journey <name>`. `testTheListJourneyIsReadAfterEveryStep` runs the list journey's steps, reads the screen after each and fails on each difference from web's reading (`<name>.web.json`, vendored beside the journey) that the journey's `platforms.apple` doesn't allow (`OuroSameScreen`, which passes core's `same-screen.cases.json`). A difference Apple keeps goes into the journey's `platforms.apple` in core, by pull request, as a convention or a gap.
 - A component that opens something (a sheet, a dialog, a menu) closes it on Escape (`.keyboardShortcut(.cancelAction)` on its close or cancel button), reads its Close last (`.accessibilitySortPriority(-1)`), and gives VoiceOver back to the control that opened it however it closes (`OuroFocusReturn`): core's `keyboard.operable`, `focus.order` and `focus.returns`, which `UITests/KeyboardAndFocusTests.swift` checks. A UI test presses Escape as Command-period: XCUITest's own Escape key didn't reach the app on iOS 26.5 and 27.2 simulators or on CI's macOS 26 runner. On that runner, a launch after the first can get its first modified key without the modifier (the simulator keeps the Command or Shift, #457), so the keyboard tests open each launch with `launchForKeys`, which presses Command-period once with nothing open, and press Escape with `pressEscape(_:closing:)`, which presses again while what it closes stays open; a new test that presses Command keys does the same. Before iOS 27 the select's Escape step is an expected failure (`docs/decisions/2026-12-14-keyboard-and-focus.md`, decision 4).
 - A component change runs the unit tests, the snapshots (`__Snapshots__/macOS-<major>`) and the gallery UI tests
   (README, "The gallery"), and adds its page to the gallery: one file in `Examples/OuroHXGallery/Sources/Pages/`
   (a `GalleryComponentPage` subclass) and one in `UITests/Pages/` (a `GalleryPageClaims` subclass with its VoiceOver
   checks and any audit excuse). Both register themselves; don't add the page to a shared list.
-- Pull requests run none of the macOS tests, so before you merge a change to Swift code, its tests included, start CI on its branch (`gh workflow run ci.yml --ref <branch>`), read the result, and only then turn auto-merge on: green checks on the pull request don't mean it builds. #436 and #663 merged without a passing one, and nothing merged after them could be released until their fixes. That runs the package's checks and the suites your change touches; `main` adds the iPad, the hitch probe and the two-phone walk after the merge. To check one fix, name the part: `-f only=gallery-2-iPhone` (a shard), `-f only=duo`, `-f only='swift feel'`. For a change to how something lays out on an iPad, also start `-f only=gallery-iPad -f keep=true`. `-f only=everything` runs every part a run by hand can, except suites whose inputs passed in the last 24 hours. A newer run replaces an older one on the branch, unless the newer one has `-f keep=true`.
+- Pull requests run none of the macOS tests in their ordinary PR run. For a same-repository `copilot/` branch targeting `main`, a person with write access marking it ready starts `ci.yml` automatically when tested inputs changed, unless that commit already has a branch dispatch or a run on `main` (`.github/workflows/copilot-branch-ci.yml`, `scripts/test-copilot-branch-ci.py`, #746); cloud agents needn't start it. Other branches still start CI before merging Swift code, its tests included (`gh workflow run ci.yml --ref <branch>`). Read the branch run's result, and only then turn auto-merge on: green Linux PR checks don't mean it builds. A failed or cancelled run is not automatically dispatched again; use the same command when another run is needed. #436 and #663 merged without a passing one, and nothing merged after them could be released until their fixes. That runs the package's checks and the suites your change touches, and builds the gallery for the Mac when it touches the gallery; `main` adds the iPad, the hitch probe and the two-phone walk after the merge. To check one fix, name the part: `-f only=gallery-2-iPhone` (a shard), `-f only=duo`, `-f only='swift feel'`. For a change to how something lays out on an iPad, also start `-f only=gallery-iPad -f keep=true`. `-f only=everything` runs every part a run by hand can, except suites whose inputs passed in the last 24 hours. A newer run replaces an older one on the branch, unless the newer one has `-f keep=true`.
 - The gallery's Actions page draws core's generated `OuroActions.swift` (core's shopping fixture, vendored in `Examples/OuroHXGallery/Sources/Actions/` and pinned in `core-provenance.json`'s `tree`): re-vendor it, never edit it. `ActionPressTests` presses its button by pointer, keyboard and the accessibility tree and fails unless every press makes one identical call. The Mac gallery runs it in `.github/workflows/gallery-mac-presses.yml`, which turns on keyboard navigation (`AppleKeyboardUIMode`) for the Space press: do that only on a throwaway runner, never on a shared Mac.
 - Spacing follows web's metrics until core has spacing tokens. Decisions: `docs/decisions/2026-11-04-hx-components.md`.
 
@@ -113,11 +119,21 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - A component joins only when core's catalog has it and web renders it too.
 - A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
 
+## The host for shared code
+
+`Sources/OuroApp` runs an app whose behaviour is shared code. It's a preview. Guide: [docs/ouro-app/README.md](docs/ouro-app/README.md); decision: `docs/decisions/2026-12-29-ouro-app.md`.
+
+- What happens next is `OuroAppDecisions`, a port of core's `src/app-host-reference.mts`, with no clock, files or screen. A change to it starts in core; then vendor `app-host.cases.json` into `Tests/OuroAppTests/Resources` and its hash into `core-provenance.json`. Every case must pass: name one that can't in `ReferenceCaseTests.pending`, with why.
+- `OuroAppEngine` never waits for the main thread, because the main thread waits for it.
+- It knows no language or script engine, and touches the store only through `OuroAppStorage`, `OuroAppInbox` and `asks/`, where another copy of the app asks for the store.
+- `.github/workflows/app-host.yml` runs its tests on a Mac and an iPhone simulator, and the example app, on pull requests too.
+
 ## The idea board
 
 `Sources/OuroIdeas` is "Got an idea?" for every app. Decision: `docs/decisions/2026-12-28-ouro-ideas.md`.
 
 - It never saves or sends anything: a new need is a function on `IdeasStore`, which the app writes. No web address goes in here.
+- `Sources/OuroIdeasService` is that store over Ouro's own service, for apps that keep their board there. Its calls follow `docs/idea-board.md` in [ourostack/ouro-work-substrate](https://github.com/ourostack/ouro-work-substrate/blob/main/docs/idea-board.md), and it stays a separate library, so an app that must keep its ideas elsewhere has no way to send them to us.
 - Never add a sender, a ranking, or a count before the person wants the idea. Never open, present or navigate from loading the page, only from a press. `Tests/OuroIdeasTests` fails on a sender, an early count and a screen that moves by itself.
 - Anything a button does is a method on `Ideas`, and an action in `IdeasReins.swift` too, except adding a picture and the iPhone's notification question. An agent never changes what's on the person's paper.
 
@@ -159,18 +175,21 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
 - **A jank report is first a missing check.** Write the Feel check that would have caught it and see it fail; then the
   app's fix makes it pass. If no check covers the report, add one here, named for the invariant it holds rather than
   the bug, under the principle it serves (the guide's "Add a check": a `FeelCheck`, a judge in `OuroFeelCore` with a
-  unit test, a fixture page, and `checks.json` rewritten). Never add a case to `FeelGenre`: that breaks apps' code.
+  unit test, a fixture page, and `checks.json` rewritten). A check every app needs joins `feel.look()`, or sets `everyApp`,
+  which Ouro UI's daily sweep reads: the check is done when the apps run it. Never add a case to `FeelGenre`: that breaks apps' code.
 - **Before a taste review, run the checks.** A reviewer never re-tests by hand a genre Feel covers; what is left for a
   person is [docs/ouro-feel/taste-rubric.md](docs/ouro-feel/taste-rubric.md).
 - **Principles and their checks** (the guide's tables, and `docs/ouro-feel/checks.json`, which ui.ouroboros.bot reads):
   - *your intent is the unit:* the way back (`feel.wayBack`), overlay dismissal (`feel.overlays`), tap landing
     (`feel.tapLanding`, `feel.osBaseline`), one action finishes the intent (`feel.finishesIntent`), a jump lands on
     its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`), nothing opens unasked
-    (`feel.nothingOpensUnasked`, straight after each launch), a page stays until you close it (`feel.staysOpen`), a sheet shows a way out
+    (`feel.nothingOpensUnasked`, straight after each launch, and `feel.look()` while it looks), a page stays until you close it (`feel.staysOpen`), a tapped notification opens what it is
+    about (`feel.notificationOpens`, on iOS 27), a sheet shows a way out
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights
-    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`);
+    you (`feel.placeFights`), your place survives a turn (`feel.placeSurvivesTurns`), what you're typing survives a new shape
+    (`feel.typingSurvives`, through turns, folds or window sizes);
   - *the content is the canvas:* content keeps clear of the chrome (`feel.clearOfChrome`), words are whole
     (`feel.wordsAreWhole`), inside the window (`feel.insideWindow`, with `also:` for what you read, and
     `feel.uncovered` for chrome over the text or under the status bar), viewport holds still (`feel.viewportHolds`, with
@@ -179,13 +198,15 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     sides (`feel.wordsKeepMargin`), words are for people (`feel.wordsAreForPeople`), curves meet smoothly
     (`FeelOutline.check`, a unit test for each shape the app draws), a sheet sits even (`feel.sheetSitsEven`, which
     `feel.look()` runs whenever a sheet is open), a page that all but fits opens on whole lines
-    (`feel.opensOnWholeLines`, which `feel.look()` runs);
+    (`feel.opensOnWholeLines`, which `feel.look()` runs), an app says only what it knows (`feel.saysOnlyWhatItKnows`, with
+    `feel.record`: it reports, and you judge from its pictures);
   - *posture changes re-lay out in place:* content clears the fold (`feel.clearsTheFold`, on a fold the app declares
     as `ouro.fold`), a turn lays out like a fresh launch (`feel.laysOutFresh`);
   - *motion and chrome never surprise:* double-draw (`film.doubleDraws`), jump after landing, late or lingering chrome, snap with no transition and
     settle time (`feel.film` then `jumps`, `chrome`, `snaps`, `settles`), flicker (`flickers`, and
     `feel.stillWhileIdle`), a movement carries on when interrupted (`feel.keepsMoving`), the screen shows only the before, the after or a veil (`feel.screenFilm(cover: true)` then
-    `feel.beforeAfterOrVeil(film)`), and hitches as a measure (`FeelHitches`, `measureHitches`).
+    `feel.beforeAfterOrVeil(film)`), nothing jumps and comes back (`feel.nothingJumpsAndComesBack`, around the tap the app is
+    opened for), and hitches as a measure (`FeelHitches`, `measureHitches`).
 - **Copy-paste:** `let feel = OuroFeel(app); feel.expect(feel.wayBack(from: [.launch]))`. `expect` fails the test;
   `record` reports without failing.
 - **Cold, not warm:** `scripts/ouro-feel-cold.sh --project P --scheme S --test Target/Class/method --runs 5`. A result
@@ -223,4 +244,6 @@ decision: `docs/decisions/2026-11-05-ouro-reins.md`.
 4. Write how fresh people or fresh agents doing a real job will prove it, and rerun them after each small change.
 5. Before you show a scope or design, follow the [`the-bar` skill](.agents/skills/the-bar/SKILL.md): a fresh agent that didn't write it checks every item against these steps, and you fix what it finds.
 6. Never write a page's own layout: start from [Ouro UI's start](https://ui.ouroboros.bot/docs/installing/#start-a-new-app), whose page brings its column, margins and type, and give it your brand through tokens. Before you open a pull request, run [Ouro check](https://ui.ouroboros.bot/docs/guardrails/#the-screen-check) on every page you touched, at a phone's sizes first, and fix what it finds instead of waiving it.
+
+**Asked to create a new app, site or service, separate from this repository's own?** Open [what a new app starts with](https://github.com/ourostack/.github/blob/main/agents/new-app-stack.md) before you answer. In your first reply, name the choices it lists and say which of them, if any, it marks as still open, even if you also have to ask what the app does or where it goes; leave out only the parts you know it won't have. A new app doesn't take this repository's stack by default. Running, changing or splitting up what is already here isn't a new app.
 <!-- /ouro-ui:bar -->

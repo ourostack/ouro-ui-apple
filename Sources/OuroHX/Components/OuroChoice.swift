@@ -406,6 +406,7 @@ public struct OuroCheckbox: View {
         .accessibilityValue(Text(OuroChoiceMetrics.checkboxValue(isOn: isOn, indeterminate: indeterminate)))
         .accessibilityHint(Text(OuroChoiceMetrics.hint(error: error, description: description)))
         .accessibilityAddTraits(.isToggle)
+        .ouroAssistivePresses { if isEnabled { isOn.toggle() } }
     }
 }
 

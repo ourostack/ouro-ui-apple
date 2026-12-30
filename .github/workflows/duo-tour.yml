@@ -71,12 +71,21 @@ jobs:
       DUO_VARIABLE: ${{ inputs.variable }}
       JOB_MINUTES: ${{ inputs.timeout-minutes }}
     steps:
+      - name: Start the job's clock
+        run: echo "JOB_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           repository: ourostack/ouro-ui-apple
           ref: ${{ inputs.tooling-ref }}
           path: tooling
           persist-credentials: false
+      # Only in this repository's own CI. Main's next run waits for this one's last job (#779).
+      - name: Stop here if this main run has already failed
+        if: github.repository == 'ourostack/ouro-ui-apple' && github.event_name == 'push'
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: if [ -f tooling/scripts/ci-stop-failed-run.py ]; then python3 -I tooling/scripts/ci-stop-failed-run.py; fi
       - uses: actions/checkout@v4
         with:
           repository: ${{ inputs.app-repo || github.repository }}
@@ -91,7 +100,6 @@ jobs:
           if [ -n "$PROJECT" ]; then echo "CONTAINER=-project" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$PROJECT" >> "$GITHUB_ENV"; fi
           if [ -n "$WORKSPACE" ]; then echo "CONTAINER=-workspace" >> "$GITHUB_ENV"; echo "CONTAINER_PATH=$WORKSPACE" >> "$GITHUB_ENV"; fi
           if [ -z "$(printf '%s' "$ONLY_TESTING" | tr -d '[:space:]')" ]; then echo "::error::only-testing is empty: name the UI tests that fold the Duo, such as MyAppUITests/DuoJourneys."; exit 1; fi
-          echo "JOB_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
           echo "DUO_DIR=$RUNNER_TEMP/duo" >> "$GITHUB_ENV"
           echo "DERIVED=$RUNNER_TEMP/duo-build" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/duo" "$RUNNER_TEMP/duo-out"
@@ -128,17 +136,31 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" CODE_SIGNING_ALLOWED=NO \
             "$@" > "$RUNNER_TEMP/duo-out/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/duo-out/build.log"; exit 1; }
           tail -5 "$RUNNER_TEMP/duo-out/build.log"
+      # Building it takes over a minute of every job and its source seldom changes, so the last job's is used while it is the same.
+      - name: The ouro-devicehub an earlier job built
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/devicehub/ouro-devicehub
+          key: ouro-devicehub-${{ runner.os }}-${{ runner.arch }}-xcode-${{ inputs.xcode }}-${{ hashFiles('tooling/Package.swift', 'tooling/Sources/OuroDeviceHub/**', 'tooling/Sources/ouro-devicehub/**') }}
       - name: Build ouro-devicehub
         working-directory: tooling
         run: |
           set -eo pipefail
-          swift build -c release --product ouro-devicehub
-          echo "HUB=$(swift build -c release --show-bin-path)/ouro-devicehub" >> "$GITHUB_ENV"
+          hub="$RUNNER_TEMP/devicehub/ouro-devicehub"
+          if [ ! -x "$hub" ]; then
+            swift build -c release --product ouro-devicehub
+            mkdir -p "$RUNNER_TEMP/devicehub"
+            cp "$(swift build -c release --show-bin-path)/ouro-devicehub" "$hub"
+          fi
+          echo "HUB=$hub" >> "$GITHUB_ENV"
       # After both builds: a new simulator's first boot takes the runner's 3 cores, and the app's build beside it took 173
       # to 310 s against 46 to 64 s alone (drift-remote#44).
       - name: An iPhone Duo starts booting
         working-directory: tooling
-        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour
+        env:
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
+        run: python3 -I scripts/ci-simulator.py start ouro-duo-tour --no-first-boot-jobs || python3 -I scripts/ci-simulator.py start ouro-duo-tour
       - name: The iPhone Duo finished booting
         timeout-minutes: 24
         working-directory: tooling
@@ -172,6 +194,8 @@ jobs:
           set +e +o pipefail -u
           "$HUB" serve "$DUO_DIR" > "$RUNNER_TEMP/duo-out/devicehub.log" 2>&1 &
           serve=$!
+          # Sends the notifications a test asks for (`feel.notificationOpens`, #664), which the test can't do from the simulator.
+          if [ -f ../tooling/scripts/simulator-push.py ]; then python3 -I ../tooling/scripts/simulator-push.py > "$RUNNER_TEMP/duo-out/simulator-push.log" 2>&1 & fi
           # xcodebuild hands a test only the variables that start TEST_RUNNER_, with the prefix taken off.
           export "TEST_RUNNER_$DUO_VARIABLE=$DUO_DIR"
           while IFS= read -r line; do
@@ -220,8 +244,21 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
-      - name: After the tests
+      - name: Leave time to upload the result
+        id: after-time
         if: always() && inputs.after != '' && steps.tests.conclusion != 'skipped'
+        run: |
+          # The clock starts just after the runner's setup, so this reserve is an approximation.
+          left=$(( (JOB_MINUTES * 60 - $(date +%s) + JOB_BEGAN - 300) / 60 ))
+          if [ "$left" -lt 1 ]; then
+            echo "::error::Not enough time left to run after-tests and upload the result."
+            exit 1
+          fi
+          [ "$left" -le 15 ] || left=15
+          echo "minutes=$left" >> "$GITHUB_OUTPUT"
+      - name: After the tests
+        if: always() && inputs.after != '' && steps.tests.conclusion != 'skipped' && steps.after-time.outcome == 'success'
+        timeout-minutes: ${{ fromJSON(steps.after-time.outputs.minutes) }}
         working-directory: app
         env:
           AFTER: ${{ inputs.after }}

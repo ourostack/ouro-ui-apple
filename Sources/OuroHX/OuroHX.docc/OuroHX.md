@@ -1,6 +1,6 @@
 # ``OuroHX``
 
-Ouro HX for Apple: the tokens from ouro-ui-core v0.14.0 and the SwiftUI pieces that use them.
+Ouro HX for Apple: the tokens from ouro-ui-core and the SwiftUI pieces that use them.
 
 ## Overview
 
@@ -71,6 +71,7 @@ hash and CI checks it against the core release.
 - ``OuroFoldRegion``
 - ``OuroHinge``
 - ``OuroFoldReader``
+- ``SwiftUICore/View/ouroReportsFold(to:)``
 - ``OuroKeptState``
 - ``SwiftUICore/View/ouroKeepsState()``
 - ``SwiftUICore/View/ouroFoldSheet(isPresented:surface:closeLabel:onDismiss:content:)``

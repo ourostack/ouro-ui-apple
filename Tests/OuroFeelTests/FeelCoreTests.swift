@@ -345,6 +345,15 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
         #expect(!film([nil, 800, 800, 800, 800, 700, 600, 500, 400, 400]).snaps(of: "panel", appearing: true).passed)
         #expect(film([nil, 800, 800, 800, 700, 600, 500, 400, 400]).snaps(of: "panel", appearing: true).passed)
         #expect(film([nil, 800, 770, 770, 740, 710, 680, 650, 650]).snaps(of: "panel", appearing: true).passed)
+        // Seen once, a long frame on, that one repeated, then the rest of the way (CI run 52633325537); and ones that jumped there and then did something else.
+        #expect(film([nil, nil, 690, 637, 637, 522, 479, 479, 464, 452, 443, 431, 416, 416]).snaps(of: "panel", appearing: true).passed)
+        #expect(!film([nil, nil, 690, 637, 637, 637, 637]).snaps(of: "panel", appearing: true).passed)
+        for after in [[401, 401, 401, 401], [380, 360, 340, 340, 340], [500, 600, 700, nil]] as [[Double?]] {
+            #expect(!film([nil, 800, 400, 400] + after).snaps(of: "panel", appearing: true).passed, "\(after)")
+        }
+        // Back the other way, and past where it came from; and the same way again, but only once it had come to rest.
+        #expect(!film([nil, 700, 640, 640, 700, 760, 820, nil]).snaps(of: "panel", appearing: true).passed)
+        #expect(!film([nil, 800, 700, 700, 680, 655, 655, 655, 655, 655, 640, 620, 600]).snaps(of: "panel", appearing: true).passed)
     }
 
     /// Mid-animation, SwiftUI's accessibility frame stretches from where the element is drawn to where it is going
@@ -668,6 +677,32 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
         var shifted = cover
         shifted.scroll = CGRect(x: 600, y: 384, width: 874, height: 220)
         #expect(!FeelLayout.check([shifted], window: landscape, pose: "landscape").passed)
+    }
+}
+
+/// #67: Gatefold's covers, 150 by 272, in a row of a shelf that scrolls up and down.
+@Suite struct TallRowTests {
+    private func cover(_ x: CGFloat, y: CGFloat, in window: CGRect, shelf: CGRect?) -> FeelElement {
+        let row = CGRect(x: 0, y: y, width: window.width, height: 272)
+        var cover = FeelElement(key: "Frankenstein, 66%", type: "button", frame: CGRect(x: x, y: y, width: 150, height: 271.667),
+                                scroll: row, scrollsHorizontally: true)
+        cover.outerScroll = shelf
+        return cover
+    }
+
+    @Test func aRowThatFillsMostOfALandscapePhoneIsStillARow() {
+        let landscape = CGRect(x: 0, y: 0, width: 874, height: 402)
+        #expect(FeelLayout.check([cover(908, y: 100, in: landscape, shelf: landscape)], window: landscape, pose: "landscape").passed)
+        #expect(!FeelLayout.check([cover(908, y: 100, in: landscape, shelf: nil)], window: landscape, pose: "landscape").passed)
+    }
+
+    /// A switch doesn't fill the list it's in, so off its side it's off the window, whatever that list is in.
+    @Test(arguments: [402.0, 342.0]) func aListInAnotherIsNoRow(height: CGFloat) {
+        let landscape = CGRect(x: 0, y: 0, width: 874, height: 402)
+        let list = CGRect(x: 0, y: 402 - height, width: 874, height: height)
+        var off = FeelElement(key: "t", type: "switch", frame: CGRect(x: 900, y: 200, width: 51, height: 31), scroll: list, scrollsHorizontally: true)
+        off.outerScroll = landscape
+        #expect(!FeelLayout.check([off], window: landscape, pose: "landscape").passed)
     }
 }
 

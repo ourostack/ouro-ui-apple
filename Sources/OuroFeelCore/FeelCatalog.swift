@@ -8,6 +8,7 @@ public struct FeelCatalog: Codable, Equatable, Sendable {
         public var name: String
         public var good: String
         public var calls: [String]
+        public var everyApp: String?
     }
 
     public struct Principle: Codable, Equatable, Sendable {
@@ -22,7 +23,7 @@ public struct FeelCatalog: Codable, Equatable, Sendable {
     public static var current: FeelCatalog {
         FeelCatalog(principles: FeelPrinciple.all.map { p in
             Principle(id: p.id, name: p.name, promise: p.promise,
-                      checks: p.checks.map { Check(name: $0.name, good: $0.good, calls: $0.calls) })
+                      checks: p.checks.map { Check(name: $0.name, good: $0.good, calls: $0.calls, everyApp: $0.everyApp) })
         })
     }
 

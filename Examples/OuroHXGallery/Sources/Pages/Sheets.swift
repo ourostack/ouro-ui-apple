@@ -5,16 +5,124 @@ final class SheetsGalleryPage: GalleryComponentPage {
     override class var page: String { "sheet" }
     override class var title: String { "Sheets" }
     override class var aliases: [String] { ["sheets"] }
-    @MainActor override class var content: AnyView { AnyView(SheetsPage()) }
+    @MainActor override class var content: AnyView {
+        AnyView(Group { if SheetHandover.kind == "rows" { SheetRows() } else if SheetHandover.kind != nil { SheetHandover() } else { SheetsPage() } })
+    }
+}
+
+/// `-handover ours` (`.ouroSheet`) or `own` (`.ouroFoldSheet`): one sheet, open from launch, whose page counts the
+/// times it was told the sheet closed, for KeptPlaceTests. `-handoverClose 0.7` has the app close it that long after the
+/// page first appears, and `-handoverCloseWithSwap 1` in the same update as the swap. `-handoverLate 0.5` has each layout after the first open it that long after it appears.
+/// `-handoverPersonCloses 2.5` closes it from inside that long after the page first appears, as a swipe does, and with
+/// `-handoverAppButton 1` as a button of the app's own does.
+private struct SheetHandover: View {
+    static var kind: String? { UserDefaults.standard.string(forKey: "handover") }
+    private static func seconds(_ key: String) -> Double? {
+        UserDefaults.standard.object(forKey: key) == nil ? nil : UserDefaults.standard.double(forKey: key)
+    }
+    @OuroKeptState private var closes = 0
+    @OuroKeptState private var began: Date? = nil
+    @OuroKeptState private var kept = true
+    @State private var local = false
+
+    private var open: Binding<Bool> { Self.seconds("handoverLate") == nil ? $kept : $local }
+
+    var body: some View {
+        Text("Closed \(closes) times").accessibilityIdentifier("handover.closes")
+            .ouroSheet(isPresented: Self.kind == "ours" ? open : .constant(false), title: "Handover", onDismiss: { closes += 1 }) {
+                Inside(began: began, open: open)
+            }
+            .ouroFoldSheet(isPresented: Self.kind == "own" ? open : .constant(false), onDismiss: { closes += 1 }) {
+                VStack {
+                    Inside(began: began, open: open)
+                    Button("Close") { open.wrappedValue = false }
+                }
+            }
+            // `-handoverCloseOnArrival 1`: the layout after the first closes it as it appears.
+            .onAppear { if began != nil, UserDefaults.standard.bool(forKey: "handoverCloseOnArrival") { open.wrappedValue = false } }
+            .onReceive(NotificationCenter.default.publisher(for: FoldPane.swaps)) { _ in
+                if UserDefaults.standard.bool(forKey: "handoverCloseWithSwap") { open.wrappedValue = false }
+            }
+            .task {
+                let first = began == nil, start = began ?? .now
+                began = start
+                if let late = Self.seconds("handoverLate") {
+                    if !first { try? await Task.sleep(for: .seconds(late)) }
+                    local = true
+                }
+                guard let close = Self.seconds("handoverClose") else { return }
+                try? await Task.sleep(for: .seconds(max(0, close + start.timeIntervalSinceNow)))
+                if !Task.isCancelled { open.wrappedValue = false }
+            }
+    }
+}
+
+/// What the handover's sheet holds. Only a copy that is up by then closes itself, so one that rises later is seen.
+private struct Inside: View {
+    let began: Date?
+    @Binding var open: Bool
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Text("In the sheet").accessibilityIdentifier("handover.inside")
+            .task(id: began) {
+                guard let began, UserDefaults.standard.object(forKey: "handoverPersonCloses") != nil else { return }
+                let left = UserDefaults.standard.double(forKey: "handoverPersonCloses") + began.timeIntervalSinceNow
+                guard left > 0 else { return }
+                try? await Task.sleep(for: .seconds(left))
+                guard !Task.isCancelled else { return }
+                if UserDefaults.standard.bool(forKey: "handoverAppButton") { open = false } else { dismiss() }
+            }
+    }
+}
+
+/// `-handover rows`: two rows, each with a sheet of the same type. Next closes the first's and opens the second's while
+/// the first is still leaving; Both opens the second's with the first's still open. The
+/// second row is added a second after the first. Each row counts the times it was told its own closed.
+private struct SheetRows: View {
+    @State private var loaded = false
+
+    var body: some View {
+        VStack { Row(name: "First", opens: true); if loaded { Row(name: "Second", opens: false) } }
+            .task { try? await Task.sleep(for: .seconds(1)); loaded = true }
+    }
+
+    private struct Row: View {
+        static let next = Notification.Name("gallery.handover.next")
+        let name: String
+        @State var opens: Bool
+        @State private var closes = 0
+
+        var body: some View {
+            Text("\(name) closed \(closes) times").accessibilityIdentifier("handover.\(name)")
+                .ouroSheet(isPresented: $opens, title: name, onDismiss: { closes += 1 }) {
+                    Button("Next") {
+                        opens = false
+                        Task {
+                            try? await Task.sleep(for: .seconds(0.1))
+                            NotificationCenter.default.post(name: Self.next, object: nil)
+                        }
+                    }
+                    Button("Both") { NotificationCenter.default.post(name: Self.next, object: nil) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: Self.next)) { _ in if name == "Second" { opens = true } }
+        }
+    }
 }
 
 struct SheetsPage: View {
+    // `-openLate 1` opens it just after the page appears, for KeptPlaceTests.
     @State private var open = opensAtLaunch
+    private static var opensLate: Bool { UserDefaults.standard.bool(forKey: "openLate") }
     @State private var filters = false
-    private static var saveDetents: Set<PresentationDetent>? {
+    @State private var grown = false
+    private var saveDetents: Set<PresentationDetent>? {
         switch UserDefaults.standard.string(forKey: "sheetDetent") {
         case "large": [.large]
         case "medium": [.medium]
+        case "both": [.medium, .large]
+        case "custom": [.height(300), .fraction(0.95)]
+        case "grows": grown ? [.medium, .large] : [.medium]
         default: nil
         }
     }
@@ -31,6 +139,12 @@ struct SheetsPage: View {
     @OuroKeptState private var own = UserDefaults.standard.string(forKey: "foldSheet") != nil
     @Environment(\.ouroToast) private var toast
 
+    private func grow() async {
+        guard UserDefaults.standard.string(forKey: "sheetDetent") == "grows" else { return }
+        try? await Task.sleep(for: .seconds(2))
+        grown = true
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             OuroButton("Save to cookbook", systemImage: "book") { open = true }
@@ -40,9 +154,10 @@ struct SheetsPage: View {
             RecipeFeed()
         }
         // `-sheetDetent large` shows it at full height, where iOS draws it unscaled, for the audit's clipped-text check;
-        // `-sheetDetent medium` at half height, shorter than its content at the largest sizes.
+        // `-sheetDetent medium` at half height, shorter than its content at the largest sizes; `both` and `custom` can be
+        // pulled up, and `grows` only from two seconds after it opens. `-sheetRecord 1` keeps every place its rows are drawn in, for FoldPostureTests.
         .ouroSheet(isPresented: $open, title: "Save to cookbook", description: "Pick where this recipe lives.",
-                   detents: Self.saveDetents) {
+                   detents: saveDetents) {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(["Weeknights", "Sunday bakes", "Party food"], id: \.self) { name in
                     CookbookRow(name: name, picked: $picked)
@@ -53,15 +168,20 @@ struct SheetsPage: View {
                 // page's header, and its marker, from accessibility.
                 GallerySettingMarker()
             }
+            #if os(iOS)
+            .background { if UserDefaults.standard.bool(forKey: "sheetRecord") { DrawnPlaces() } }
+            #endif
+            .task { await grow() }
         } footer: {
             OuroButton("Save", fullWidth: true) {
                 open = false
                 toast("Saved to \(picked)", tone: .success)
             }
         }
+        .task { if Self.opensLate { open = true } }
         .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
         .ouroFoldSheet(isPresented: $own) {
-            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents([.medium]) }
+            if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents(saveDetents ?? [.medium]).task { await grow() } }
         }
         // A sheet with a field that takes focus, the keyboard up: with it, at the largest sizes, the words above scroll
         // and the action keeps its height.
@@ -92,6 +212,39 @@ struct SheetsPage: View {
         }
     }
 }
+
+#if os(iOS)
+/// Keeps each place it is drawn in while on screen, frame by frame: its left edge in the window, and its width before the
+/// sheet's own scaling. Its accessibility value is "66 334|60 334", oldest first.
+private struct DrawnPlaces: UIViewRepresentable {
+    func makeUIView(context: Context) -> Recorder { Recorder() }
+    func updateUIView(_ view: Recorder, context: Context) {}
+    static func dismantleUIView(_ view: Recorder, coordinator: ()) { view.link?.invalidate() }
+
+    final class Recorder: UIView {
+        fileprivate var link: CADisplayLink?
+        private var places: [String] = []
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            isAccessibilityElement = true
+            accessibilityIdentifier = "sheet.places"
+            isUserInteractionEnabled = false
+            link?.invalidate()
+            link = window == nil ? nil : CADisplayLink(target: self, selector: #selector(look))
+            link?.add(to: .main, forMode: .common)
+        }
+
+        @objc private func look() {
+            guard let window else { return }
+            let shown = layer.presentation() ?? layer, frame = shown.convert(shown.bounds, to: window.layer.presentation() ?? window.layer)
+            guard shown.bounds.width > 0, frame.minY < window.bounds.height else { return }
+            let place = "\(Int(frame.minX.rounded())) \(Int(shown.bounds.width.rounded()))"
+            if places.last != place { places.append(place); accessibilityValue = places.joined(separator: "|") }
+        }
+    }
+}
+#endif
 
 /// A sheet's text field, focused as it appears, as a naming sheet's usually is.
 private struct NameField: View {
@@ -240,6 +393,9 @@ private struct OwnSheet: View {
                         .accessibilityIdentifier("fold.sheet.own.name")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                #if os(iOS)
+                .background { if UserDefaults.standard.bool(forKey: "sheetRecord") { DrawnPlaces() } }
+                #endif
             }
             .accessibilityIdentifier("fold.sheet.own.card")
             OuroButton("Done", fullWidth: true) { close() }

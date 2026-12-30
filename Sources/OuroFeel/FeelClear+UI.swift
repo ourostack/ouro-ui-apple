@@ -300,7 +300,7 @@ extension OuroFeel {
         return (controls, held.filter { item in controls.map { $0.insetBy(dx: 1, dy: 1).intersects(item.frame) } ?? false })
     }
 
-    /// Where macOS draws the main window's title: the system places it, so it isn't the app's to keep clear.
+    /// Where macOS draws the main window's title and subtitle: the system places it, so it isn't the app's to keep clear.
     static func windowTitles(_ root: any XCUIElementSnapshot, bars: [CGRect]) -> [CGRect] {
         let main = mainWindow(root)
         var found: [CGRect] = []

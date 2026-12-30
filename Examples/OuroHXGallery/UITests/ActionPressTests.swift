@@ -51,7 +51,6 @@ final class ActionPressTests: XCTestCase {
                 // Full screen slides in.
                 if kind == "full" { _ = app.buttons["none"].waitForExistence(timeout: 3) }
                 let window = app.windows.containing(.staticText, identifier: "titled.body").firstMatch.debugDescription
-                print("TREE \(name)\n\(window)")
                 let result = OuroFeel(app).clearOfChrome()
                 XCTAssertEqual(result.passed, !covered, "\(name): \(result.text)\n\(window)")
                 XCTAssertEqual(result.detections.map { $0.what.contains("titled.covered") }, covered ? [true] : [], "\(name): \(result.text)")

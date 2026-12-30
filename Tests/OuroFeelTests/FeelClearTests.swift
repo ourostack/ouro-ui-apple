@@ -522,6 +522,11 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!isTitle("Recipes", drawn))
         #expect(!isTitle("", drawn, of: ""))
         #expect(!isTitle("Kitchen", drawn, bars: []))
+        // A subtitle is part of what the window is called, and each half is drawn by itself.
+        let both = "Kitchen – Garlic noodles"
+        #expect(isTitle("Kitchen", drawn, of: both) && isTitle("Garlic noodles", drawn, of: both))
+        #expect(!isTitle("Garlic", drawn, of: both) && !isTitle("noodles", drawn, of: both) && !isTitle("", drawn, of: both))
+        #expect(!isTitle("Kitchen", CGRect(x: 140, y: 18, width: 60, height: 16), of: both))
         // The app's own words are still judged when they say the same, level with the buttons or not.
         #expect(!isTitle("Kitchen", CGRect(x: 140, y: 18, width: 60, height: 16)))
         #expect(!isTitle("Kitchen", CGRect(x: 140, y: 0, width: 60, height: 16)))

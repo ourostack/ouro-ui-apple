@@ -1319,7 +1319,8 @@ final class FeelCatchesTests: XCTestCase {
     func testOneLookCatchesWhatOpensMeanwhile() {
         for (kind, asked) in [("sheet", false), ("alert", false), ("uikit", true)] {
             // It opens partway through the next look's watch, timed by the last. A slow Mac can miss, and that try says nothing.
-            let judged = (0..<3).contains { _ in
+            var judged = false
+            for _ in 0..<3 where !judged {
                 let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
                 defer { app.terminate() }
                 XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
@@ -1338,16 +1339,16 @@ final class FeelCatchesTests: XCTestCase {
                 DispatchQueue.global().asyncAfter(deadline: .now() + wait) {
                     CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
                 }
-                let caught = looked(), end = Date()
-                guard let caught, let seconds = caught.measures["seconds"] else {
+                let result = looked(), end = Date()
+                guard let caught = result, let seconds = caught.measures["seconds"] else {
                     XCTFail("\(kind): look() didn't check it")
-                    return true
+                    return
                 }
                 // Up by the last read, with a second to finish opening.
-                guard opens > end - seconds, opens < end - 1 else { return false }
+                guard opens > end - seconds, opens < end - 1 else { continue }
                 feel.record(caught, name: "unasked-look-\(kind)")
                 XCTAssertEqual(caught.detections.count, 1, "\(kind): \(caught.text)")
-                return true
+                judged = true
             }
             XCTAssertTrue(judged, "\(kind): nothing opened during a look in 3 tries")
         }

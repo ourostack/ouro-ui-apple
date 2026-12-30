@@ -1190,7 +1190,10 @@ final class FeelCatchesTests: XCTestCase {
             let results = feel.look(on: "panel")
             for result in results { XCTAssertFalse(result.text.contains("of the page behind the panel"), result.text) }
             if !isBugBuild(app) {
-                for result in feel.look(on: "no such panel") { XCTAssertFalse(result.passed, result.text) }
+                // What opened by itself is judged over the whole screen, so a missing panel leaves it passing.
+                for result in feel.look(on: "no such panel") where result.check != FeelCheck.nothingOpensUnasked.name {
+                    XCTAssertFalse(result.passed, result.text)
+                }
             }
             return (results[0], nil)
         }
@@ -1352,20 +1355,39 @@ final class FeelCatchesTests: XCTestCase {
     /// One look at a screen also catches what opens over it meanwhile, on a page and over a sheet the test opened itself.
     func testOneLookCatchesWhatOpensMeanwhile() {
         for (kind, asked) in [("sheet", false), ("alert", false), ("uikit", true)] {
-            let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
-            XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
-            if asked { app.buttons["unasked.ask"].tap() }
-            func looked() -> FeelResult? { feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name } }
-            // A quiet look passes, with the asked-for sheet still opening, and says when in the next one to open something.
-            let start = Date(), quiet = looked(), took = Date().timeIntervalSince(start)
-            XCTAssertEqual(quiet?.passed, true, "\(kind): \(quiet?.text ?? "look() didn't check it")")
-            DispatchQueue.global().asyncAfter(deadline: .now() + took - (quiet?.measures["seconds"] ?? 0) / 2) {
-                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+            // It opens partway through the next look's watch, timed by the last. A slow Mac can miss, and that try says nothing.
+            var judged = false
+            for _ in 0..<3 where !judged {
+                let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1"])
+                defer { app.terminate() }
+                XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
+                func looked() -> FeelResult? { feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name } }
+                func quietly() -> TimeInterval {
+                    let start = Date(), quiet = looked(), took = Date().timeIntervalSince(start)
+                    XCTAssertEqual(quiet?.passed, true, "\(kind): \(quiet?.text ?? "look() didn't check it")")
+                    return took - (quiet?.measures["seconds"] ?? 0) * 0.6
+                }
+                if asked {
+                    // Quiet with the asked-for sheet still opening, which takes longer than a look at one that's open.
+                    app.buttons["unasked.ask"].tap()
+                    _ = quietly()
+                }
+                let wait = quietly(), opens = Date(timeIntervalSinceNow: wait)
+                DispatchQueue.global().asyncAfter(deadline: .now() + wait) {
+                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+                }
+                let result = looked(), end = Date()
+                guard let caught = result, let seconds = caught.measures["seconds"] else {
+                    XCTFail("\(kind): look() didn't check it")
+                    return
+                }
+                // Up by the last read, with a second to finish opening.
+                guard opens > end - seconds, opens < end - 1 else { continue }
+                feel.record(caught, name: "unasked-look-\(kind)")
+                XCTAssertEqual(caught.detections.count, 1, "\(kind): \(caught.text)")
+                judged = true
             }
-            let caught = looked()
-            if let caught { feel.record(caught, name: "unasked-look-\(kind)") }
-            XCTAssertEqual(caught?.detections.count, 1, "\(kind): \(caught?.text ?? "look() didn't check it")")
-            app.terminate()
+            XCTAssertTrue(judged, "\(kind): nothing opened during a look in 3 tries")
         }
     }
 

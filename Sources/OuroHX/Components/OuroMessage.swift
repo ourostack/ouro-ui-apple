@@ -812,6 +812,8 @@ final class OuroReadersPlace: Sendable {
         let seen = after.first { $0.top < edge - hair }
         /// The last thing in view that new rows came in over, down to the first message.
         func under(_ place: CGFloat) -> CGFloat? {
+            // With no message yet, the first one to come isn't an older one.
+            guard first <= opening, opening < was.count else { return nil }
             var place = place, found: CGFloat?
             for row in old where row.id != read?.id && row.top - line > -hair && row.top < edge - hair {
                 guard let there = next[row.id]?.top else { continue }
@@ -827,31 +829,39 @@ final class OuroReadersPlace: Sendable {
         }
 
         // What is being read went, or the list can't see it. The last thing over it that is still there says where it was.
+        let kept = was[..<first].lastIndex { next[$0.id] != nil }
         var over = (was: start, now: head)
-        if let row = was[..<first].last(where: { next[$0.id] != nil }), let there = next[row.id] { over = (row.bottom, there.bottom) }
+        if let kept, let there = next[was[kept].id] { over = (was[kept].bottom, there.bottom) }
         if let group = old.last(where: { $0.kind == .group && $0.top - line <= hair && $0.bottom - line > hair && next[$0.id] != nil }),
            let there = next[group.id], group.top >= over.was { over = (group.top, there.top) }
-        if read == nil, first <= opening, let moved = under(over.now) { return moved }
-        if let seen, read != nil { return moved(seen) }
+        // Where the rows that went from there on began, and where that is now.
+        let went = was[(kept.map { $0 + 1 } ?? 0)...].prefix { next[$0.id] == nil }.filter { $0.top > over.was - hair }
+        let begin = went.first.map { min($0.top, read?.top ?? $0.top) } ?? over.was
+        let top = over.now + begin - over.was
+        if read == nil || first < opening, let moved = under(over.now) { return moved }
 
         let below = after.first
         let last = below.flatMap { next[$0.id]?.top } ?? foot
-        // What went, or for something unseen all there was, and what else the app has there.
-        let gone = read.map { ($0.top, was[first...].prefix { next[$0.id] == nil }.last?.bottom ?? $0.bottom) } ?? (over.was, below?.top ?? end)
-        let before = gone.0 - over.was, rest = (below?.top ?? end) - gone.1
-        let came = now.contains { !known.contains($0.id) && $0.top > over.now - hair && $0.top < last - hair }
-        let stays = over.now - over.was
-        if read == nil {
-            if came || last - over.now - (line - over.was) > hair { return stays }
-            return seen.map(moved) ?? within(last - line)
+        let came = now.filter { !known.contains($0.id) && $0.top > over.now - hair && $0.top < last - hair }
+        /// As far into what is there now as they were, or its end when it is too short for that.
+        func into(_ height: CGFloat, _ bottom: CGFloat) -> CGFloat {
+            let stays = over.now - over.was
+            return bottom - top > height - 1 ? stays : min(stays, max(top, bottom - room) - line)
         }
-        let top = over.now + before
-        if came || last - top - rest > hair {
-            let bottom = last - rest
-            return bottom - top > gone.1 - gone.0 - 1 ? stays : min(stays, max(top, bottom - room) - line)
+
+        guard read != nil else {
+            // It is still there if the app has room for it after a row.
+            let from = first > 0 ? max(was[first - 1].bottom, over.was) : over.was
+            for (start, end) in zip([top] + came.map(\.bottom), came.map(\.top) + [last]) where end - start - (line - from) > hair { return start - from }
+            if let seen { return moved(seen) }
+            return came.isEmpty ? within(last - line) : into((below?.top ?? end) - over.was, last)
         }
+        if let seen { return moved(seen) }
+        // What else the app has after what went.
+        let gone = went.last?.bottom ?? line, rest = (below?.top ?? end) - gone
+        if !came.isEmpty || last - top - rest > hair { return into(gone - begin, last - rest) }
         // Nothing took its place. What the app has after it stays if it was in view, and comes to the top if not.
-        return within(gone.1 < edge - hair ? top - gone.1 : top - line)
+        return within(gone < edge - hair ? top - gone : top - line)
     }
 }
 

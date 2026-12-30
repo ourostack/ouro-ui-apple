@@ -186,7 +186,8 @@ extension ReplayKitTests {
                 try await tab(to: name, stage)
                 let ring = try ringed(stage)
                 try save(stage, "ring-\(name)")
-                #expect(ring > before + 60, "\(name): \(ring) ring pixels, \(before) before, after a key: \(OuroLastInput.shared.isKey), the page's colours: \(try colors(stage))")
+                let seen = try colors(stage)
+                #expect(ring > before + 60, "\(name): \(ring) ring pixels, \(before) before, after a key: \(OuroLastInput.shared.isKey), the page's colours: \(seen)")
                 try await click("Backups", stage)
                 try await click("Backups", stage)
                 #expect(try ringed(stage) == before, "\(name)'s ring after a click")
@@ -271,13 +272,17 @@ extension ReplayKitTests {
 
     @Test func aTabAKeyChoosesComesIntoSight() async throws {
         try await inPantry { pantry, stage in
-            func frame(_ name: String) throws -> CGRect { try #require(stage.nodes.first { $0.name == name && $0.role != "AXStaticText" }).frame }
+            func frame(_ name: String) throws -> CGRect {
+                let node = stage.nodes.first { $0.name == name && $0.role != "AXStaticText" }
+                return try #require(node).frame
+            }
             try await tab(to: "Monday", stage)
             let left = try frame("Monday").minX
             try await press("End", stage)
             try await Task.sleep(for: .milliseconds(600))
             #expect(pantry.day == "friday" && spoken(stage) == "Friday")
-            #expect(try frame("Friday").maxX <= left + 261, "Friday ends at \(try frame("Friday").maxX), and the row at \(left + 260)")
+            let end = try frame("Friday").maxX
+            #expect(end <= left + 261, "Friday ends at \(end), and the row at \(left + 260)")
         }
     }
 

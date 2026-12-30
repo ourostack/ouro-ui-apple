@@ -29,8 +29,21 @@ import Testing
     /// How far the newest message is from being in view.
     private func left(_ scroll: NSScrollView) -> CGFloat { (scroll.documentView?.frame.height ?? 0) - scroll.contentView.bounds.maxY }
 
-    private func settle(_ window: NSWindow, _ seconds: Double) async throws {
-        for _ in 0..<Int(seconds * 50) { window.contentView?.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
+    /// Lays the window out 50 times for each second. On a busy Mac a pass takes far longer than its 20 ms, so it stops once the
+    /// seconds have passed and the list has rested for ten passes less than `within` points from its end. A list anywhere else
+    /// gets every pass. So does one that must have stopped watching its end (`everyPass`).
+    private func settle(_ window: NSWindow, _ seconds: Double, within: CGFloat = 40, everyPass: Bool = false) async throws {
+        let start = ContinuousClock.now
+        var rested = 0, last: CGFloat?
+        for _ in 0..<Int(seconds * 50) {
+            window.contentView?.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(20))
+            guard !everyPass, let scroll = window.contentView.flatMap(scroller) else { continue }
+            let top = scroll.contentView.bounds.minY
+            rested = top == last && abs(left(scroll)) < within ? rested + 1 : 0
+            last = top
+            if rested >= 10, start.duration(to: .now) >= .seconds(seconds) { return }
+        }
     }
 
     /// A wheel, as a person scrolls: a list may take back what is only set.
@@ -197,7 +210,7 @@ import Testing
         let scroll = try #require(scroller(window.contentView!))
         let clip = scroll.contentView, before = clip.bounds.minY
         send(chat)
-        try await settle(window, 3)
+        try await settle(window, 3, everyPass: true)
         #expect(abs(left(scroll)) < 40, "it came to rest \(left(scroll)) points from the end")
         let taken = ContinuousClock.now
         chat.sent = nil
@@ -216,7 +229,7 @@ import Testing
         let chat = Chat()
         let (window, scroll) = try await open(chat, .large)
         send(chat)
-        try await settle(window, 3)
+        try await settle(window, 3, everyPass: true)
         try await scrollUp(scroll, 750, in: window)
         try await settle(window, 0.3)
         let place = scroll.contentView.bounds.minY
@@ -283,7 +296,7 @@ import Testing
         for past in [44, 20] as [CGFloat] {
             clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + left(scroll) + past))
             #expect(left(scroll) < -10, "the test left it past its end")
-            try await settle(window, 1)
+            try await settle(window, 1, within: 2)
             #expect(abs(left(scroll)) < 2, "left \(past) past, it rests at \(left(scroll))")
         }
     }

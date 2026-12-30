@@ -135,4 +135,157 @@ tell "$work/grew.md" "a shorter main job"
 [ ! -s "$work/told" ] || fail "a shorter main job: it told somebody"
 tell "$work/no-such-file" "a report that stopped"
 [ ! -s "$work/told" ] || fail "a report that stopped: it told somebody"
+
+# The words nobody has read are read by a fresh reader, and a line that stops it is told once (#744).
+spoken() {  # spoken <folder> <page>=<line>...: a page that says one line, or <page>=<line>|<what its picture shows>
+  rm -rf "$1"; mkdir -p "$1"; folder="$1"; shift; n=0; list=""
+  for page in "$@"; do
+    n=$((n + 1))
+    printf 'Window (Main), 0x1, {{0.0, 0.0}, {400.0, 800.0}}\n  StaticText, 0x2, {{20.0, 90.0}, {300.0, 20.0}}, label: '"'%s'"'\n' "$(printf '%s' "${page#*=}" | cut -d'|' -f1)" > "$folder/$n.txt"; printf '%s' "${page##*[=|]}" > "$folder/$n.png"
+    part="$(printf '%s' "$list" | grep -o "feel-page ${page%%=*} [0-9]*.txt" | wc -l | tr -d ' ')"  # a page given twice is a long one, in two parts
+    for kind in txt png; do list="$list,{\"suggestedHumanReadableName\":\"feel-page ${page%%=*} $part.$kind\",\"exportedFileName\":\"$n.$kind\",\"timestamp\":$n}"; done
+  done
+  printf '[{"attachments":[%s]}]' "${list#,}" > "$folder/manifest.json"
+}
+cat > "$work/bin/gh" <<'GH'
+#!/bin/sh
+if [ "$1" = api ]; then [ -f "$WORK/records.json" ] || exit 1; cat "$WORK/records.json"; exit; fi
+if [ "$1 $2 $3" = "run download 7" ]; then while [ "$1" != --dir ]; do shift; done; cp "$WORK/last.json" "$2/read.json"; exit; fi
+exit 1
+GH
+# The critic: it can't make sense of any line with "owner" in it, and reads no picture that says "unreadable".
+cat > "$work/critic.mjs" <<'JS'
+import fs from 'node:fs';
+const [flow, ...rest] = process.argv.slice(2), flag = (name) => rest[rest.indexOf(`--${name}`) + 1];
+fs.writeFileSync(`${process.env.WORK}/asked`, JSON.stringify([...process.argv.slice(3), process.env.GH_TOKEN ?? 'no GitHub token']));
+const frames = fs.readdirSync(flow).sort().map((file, i) => ({ id: `s1-f${i + 1}`, says: fs.readFileSync(`${flow}/${file}`, 'utf8') }));
+const read = frames.filter((f) => f.says !== 'unreadable');
+const confusing = read.filter((f) => /owner|soon|^[^a-z]*$|Jan/.test(f.says)).map((f) => ({ quote: f.says, why: 'Who is @that &commat;x? www.a.example https://b.example/x GH-12', stopped: /owner|^[^a-z]*$|Jan/.test(f.says), frames: [f.id] }));
+fs.mkdirSync(flag('out'), { recursive: true });
+fs.writeFileSync(`${flag('out')}/reader-report.json`, JSON.stringify({ frames, errors: read.length < frames.length ? [{ error: 'no answer' }] : [], reader: read.length ? [{ frames: read.map((f) => f.id), confusing, unnecessary: [], forNow: [], questions: ['Whose is it?'] }] : [] }));
+process.exit(1);
+JS
+read_words() { rm -f "$work/asked" "$work/new.json"; : > "$work/grew.md"; WORK="$work" PATH="$work/bin:$PATH" GH_REPO=o/shop GH_TOKEN=writes BRANCH=main MAIN=main RUN_ID=9 NAME="Shop pages" PURPOSE="sells hats" READER="You like hats." COPILOT_GITHUB_TOKEN="${KEY-key}" \
+  python3 -I "$here/feel-pages-read.py" "$work/said" --critic "$work/critic.mjs" --record "$work/new.json" --grew "$work/grew.md" > "$work/out" 2>"$work/err" || fail "$1: it stopped with an error: $(cat "$work/err")"; }
+next() { cp "$work/new.json" "$work/last.json"; printf '{"artifacts":[%s]}' "$(one false 2026-12-02T00:00:00Z 7 main)" > "$work/records.json"; }
+told() { [ "$(grep -c "^- On" "$work/grew.md")" = "$2" ] || { cat "$work/grew.md"; fail "$1: it didn't tell $2 lines"; }; }
+said="$work/said/$name"
+spoken "$said" "Home=Hats, 3 left" "Slow=Only the owner can see it" "Sent=Coming soon"
+
+read_words "a record it cannot list"
+says "a record it cannot list" "**Nobody read this build's words**"
+[ ! -e "$work/asked" ] && [ ! -e "$work/new.json" ] || fail "a record it cannot list: it read, or forgot what had been read"
+
+echo '{"artifacts":[]}' > "$work/records.json"
+KEY=''; read_words "no key"; unset KEY
+says "no key" "**Nobody read the words on these pages**: \`Home\`, \`Slow\`, \`Sent\`"
+says "no key" 'passes no `COPILOT_GITHUB_TOKEN`'
+told "no key" 0; next
+
+read_words "the first read, after a build nobody could read"
+told "the first read" 1
+grep -q "no GitHub token" "$work/asked" || fail "the first read: the reader was given the token that writes issues"
+says "the first read" "- On \`Slow\`: \`Only the owner can see it\` Who is that & commat;x? … … GH 12"
+says "the first read" "Coming soon"
+grep -q '"--purpose","sells hats","--reader","You like hats."' "$work/asked" && grep -q '"--app","Shop"' "$work/asked" || fail "the first read: the reader wasn't told what the app is and who holds the phone"
+next
+
+spoken "$said" "Home=Hats, 2 left" "Slow=Only the owner can see it" "Sent=Coming soon"
+read_words "only a number changed"
+says "only a number changed" "nobody read them again"
+[ ! -e "$work/asked" ] || fail "only a number changed: it asked a reader"
+
+spoken "$said" "Home=Caps" "Slow=Only the owner can see it" "Sent=Ask the owner"
+read_words "two pages changed"
+told "two pages changed" 1
+grep -q "Ask the owner" "$work/grew.md" || fail "two pages changed: it told the wrong line"
+next
+
+spoken "$said" "Home=Caps" "Slow=Wait a moment" "Sent=Ask the owner"
+read_words "a line taken out"; told "a line taken out" 0; next
+spoken "$said" "Home=Caps" "Slow=Only the owner can see it" "Sent=Ask the owner"
+read_words "the line comes back"; told "the line comes back" 0; next
+
+spoken "$said" "Home=Gloves for an owner" "Slow=unreadable"; : > "$said/partial"
+read_words "half a read of half a run"
+told "half a read of half a run" 1
+says "half a read of half a run" "**Nobody read the words on this page**: \`Slow\`"
+next; spoken "$said" "Home=Gloves for an owner" "Slow=unreadable" "Sent=Ask the owner"
+read_words "the rest of it"
+says "the rest of it" "**Nobody read the words on this page**: \`Slow\`"
+told "the rest of it" 0
+
+# What a reader is stopped by is told whichever page it is on, once, and only a line on the issue counts as told.
+echo '{"artifacts":[]}' > "$work/records.json"
+spoken "$said" "Home=Our own Mac" "Sent=Hats"; read_words "a line the first reader passed over"; told "a line the first reader passed over" 0; next
+spoken "$said" "Home=Our own Mac|Our owner" "Sent=Caps"; read_words "a page read before"; told "a page read before" 1; next
+read_words "the same picture again"; told "the same picture again" 0
+spoken "$said" "Home=Ask the owner" "Sent=Caps"; read_words "a short line"; told "a short line" 1; next
+spoken "$said" "Home=Ask the owner of the relay for its key" "Sent=Caps"; read_words "a longer line that holds it"; told "a longer line that holds it" 1; next
+spoken "$said" "Home=Ask the owner of the relay for its key" "Sent=Gloves"
+read_words "a rerun of the run that told it"; told "a rerun of the run that told it" 0; next
+spoken "$said" "Home=Boots"; read_words "an old build run again"; next; read_words "an old build run a third time"; next
+spoken "$said" "Home=Ask the owner of the relay for its key" "Sent=Gloves"; read_words "the newest build after it"; told "the newest build after it" 0
+[ ! -e "$work/asked" ] || fail "the newest build after it: it forgot what had been read"
+spoken "$said" "Home=Ask the owner of the relay for its key|Ask the owner … its key"; rm -f "$work/last.json"; echo '{"read":[],"told":["asktheowneroftherelayforitskey"]}' > "$work/last.json"
+read_words "a quote that skips the middle"; told "a quote that skips the middle" 0
+spoken "$said" "Home=Ask the owner of the relay for its key|Ask an owner of the relay for its key"
+read_words "a quote with a slip in it"; told "a quote with a slip in it" 0
+for line in "Ask the owner of the relay not for its key" "Ask the owner of the relay for its key Relay"; do
+  spoken "$said" "Home=Ask the owner of the relay for its key|$line"; read_words "$line"; told "$line" 1
+done
+
+spoken "$said" "Home=Boots" "Sent=The owner"
+read_words "an issue nobody can write to"; told "an issue nobody can write to" 1
+WORK="$work" PATH="$work/bin:$PATH" GH_REPO=o/shop RUN_ID=9 APP_REF=abc TITLE="Shop pages: too much?" READ="$work/new.json" sh "$here/feel-pages-tell.sh" "$work/grew.md" > "$work/log" 2>&1 || fail "an issue nobody can write to: it stopped with an error"
+[ ! -e "$work/new.json" ] || fail "an issue nobody can write to: its lines count as told"
+
+# A page nobody can read by its words is still read, or named.
+echo '{"artifacts":[]}' > "$work/records.json"
+spoken "$said" "Home=|Drawn by its owner" "Offline=No answer"; rm "$said/2.png"
+python3 -I - "$said/manifest.json" <<'PY'
+import json, sys
+tests = json.load(open(sys.argv[1]))
+tests[0]["attachments"] = [a for a in tests[0]["attachments"] if a["exportedFileName"] != "2.png"]
+json.dump(tests, open(sys.argv[1], "w"))
+PY
+read_words "words only in the picture"; told "words only in the picture" 1
+says "words only in the picture" "**Nobody could read \`Offline\`**"
+next; read_words "words only in the picture, again"; told "words only in the picture, again" 0
+[ ! -e "$work/asked" ] || fail "words only in the picture, again: it asked a reader"
+says "words only in the picture, again" "Nothing here can tell whether words that are only in a picture changed"
+
+# A line with no letters is a line too, but a date that moves on isn't a new one.
+echo '{"artifacts":[]}' > "$work/records.json"
+for line in "Sat 3 Jan" "404" "👻"; do spoken "$said" "Home=Hats $line x|$line"; rm -f "$work/asked"; read_words "$line"; told "$line" 1; next; done
+spoken "$said" "Home=Boots|Sun 4 Jan"; read_words "the next day"; told "the next day" 0
+
+# A quote counts as told only when the line it is of was told, and a longer number isn't a new line.
+seen() { rm -f "$work/last.json" "$work/new.json"; echo "{\"read\":[],\"told\":[\"$1\"]}" > "$work/new.json"; next; }
+seen send; spoken "$said" "Home=Send|Only the sender or owner can open it"; read_words "a line that holds a told word"; told "a line that holds a told word" 1
+seen ownerkey; spoken "$said" "Home=Owner key" "Relay=Owner cannot be reached by anyone here|owner"
+printf "    StaticText, 0x3, {{20.0, 190.0}, {300.0, 20.0}}, label: 'Owner key'\n" >> "$said/2.txt"
+read_words "a word of a told line and a new one"; told "a word of a told line and a new one" 1; next
+spoken "$said" "Home=Boots|Owner key" "Relay=Hats"; read_words "the told line"; told "the told line" 0
+seen 0; spoken "$said" "Home=Boots 10|10"; read_words "a number with another digit"; told "a number with another digit" 0
+
+# What a reader said is in the summary even when no unread page was finished, with only the pages it had.
+seen nothing; spoken "$said" "Home=Boots" "Slow=unreadable"; read_words "one of two pages"; next
+spoken "$said" "Home=Boots|Boots for an owner" "Slow=unreadable"; read_words "a line on a page read before"; told "a line on a page read before" 1
+says "a line on a page read before" "- On \`Home\`: \`Boots for an owner\`"
+says "a line on a page read before" "had never seen the app read one page: \`Home\`"
+if grep -q "nobody read them again" "$work/out"; then fail "a line on a page read before: it says nobody read it"; fi
+
+# Half of a long page without its picture isn't a page somebody read.
+spoken "$said" "Long=Gloves" "Long=Mittens"; sed 's/,{"suggestedHumanReadableName":"feel-page Long 1.png","exportedFileName":"2.png","timestamp":2}//' "$said/manifest.json" > "$work/m" && mv "$work/m" "$said/manifest.json"
+read_words "half a page"; says "half a page" "**Nobody could read \`Long\` (only a part of it was read)**"; says "half a page" "read one page: part of \`Long\`"
+spoken "$said" "Long=Gloves" "Long=unreadable"; read_words "half an answer"; next
+says "half an answer" "this page**: \`Long\` (only a part of it was read)."; says "half an answer" "read one page: part of \`Long\`"
+spoken "$said" "Long=Gloves" "Long=Mittens"; read_words "all of the page"; says "all of the page" "had never seen the app read one page: \`Long\`"
+
+spoken "$said" "Home=Hats"; read_words "a field"; next
+printf "    TextField, 0x3, {{20.0, 290.0}, {300.0, 40.0}}, placeholderValue: 'Only the owner can type'\n" >> "$said/1.txt"
+read_words "a field that asks for something new"
+[ -e "$work/asked" ] || fail "a field that asks for something new: nobody read it"
+
 echo "The report of an app's pages compares with the last build and never fails: passed"

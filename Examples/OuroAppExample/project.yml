@@ -1,0 +1,86 @@
+# A shopping list run by OuroApp: its rules are one actor that knows only messages. Generate with `xcodegen generate`.
+name: OuroAppExample
+options:
+  bundleIdPrefix: bot.ouro.app-example
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  OuroUIApple:
+    path: ../..
+settings:
+  base:
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    SWIFT_VERSION: "6.0"
+    GENERATE_INFOPLIST_FILE: YES
+targets:
+  OuroAppExample:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    dependencies:
+      - package: OuroUIApple
+        product: OuroApp
+      - package: OuroUIApple
+        product: OuroHX
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.app-example
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Shopping list
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
+  # A push extension as an app would write it. It's here to be built, so OuroApp is known to link into one; the example doesn't ship it.
+  OuroAppExamplePush:
+    type: app-extension
+    platform: iOS
+    sources: [PushExtension]
+    dependencies:
+      - package: OuroUIApple
+        product: OuroApp
+    info:
+      path: PushExtension/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PushExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.app-example.push
+        APPLICATION_EXTENSION_API_ONLY: YES
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+  OuroAppExampleUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: OuroAppExample
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.app-example.uitests
+        TEST_TARGET_NAME: OuroAppExample
+  # The package's own host tests, on iOS, where it runs, and the example's shared code. They run in the example app's process.
+  OuroAppHostTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: ../../Tests/OuroAppTests
+        excludes: [ReferenceCaseTests.swift, Resources]
+      - Tests
+    dependencies:
+      - target: OuroAppExample
+      - package: OuroUIApple
+        product: OuroApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.app-example.hosttests
+schemes:
+  OuroAppExample:
+    build:
+      targets:
+        OuroAppExample: all
+        OuroAppExamplePush: all
+    test:
+      targets: [OuroAppHostTests, OuroAppExampleUITests]

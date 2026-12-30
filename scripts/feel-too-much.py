@@ -25,6 +25,7 @@ ROW = re.compile(r"^( *)(?:→)?(\w[\w ()]*?), 0x[0-9a-f]+(?:, pid: \d+)?(.*)$")
 FRAME = re.compile(r"\{\{(-?[\d.]+), (-?[\d.]+)\}, \{([\d.]+), ([\d.]+)\}\}")
 LABEL = re.compile(r"label: '(.*?)'(?=, (?:identifier|value|placeholderValue|title|Selected|Disabled|Keyboard|Focused)|$)")
 IDENTIFIER = re.compile(r"identifier: '(.*?)'(?:, |$)")
+TYPED = re.compile(r"\b(?:value|placeholderValue): (?:'(.*?)'|(.*?))(?=, (?:identifier|label|value|placeholderValue|title|Selected|Disabled|Keyboard|Focused)|$)")
 PRESS = {"Button", "Link", "Switch", "Toggle", "Slider", "TextField", "SecureTextField", "SearchField", "TextView", "Stepper",
          "MenuButton", "PopUpButton", "Segmented Control", "DatePicker", "PickerWheel"}
 SCROLL = {"ScrollView", "Table", "CollectionView", "WebView"}
@@ -64,7 +65,7 @@ def parse(tree):
         frame, label = FRAME.search(rest), LABEL.search(rest)
         id = IDENTIFIER.search(rest)
         node = {"depth": depth, "kind": kind, "id": id[1] if id else "", "over": tuple(up), "frame": tuple(map(float, frame.groups())) if frame else None,
-                "name": label[1].replace("\ufe0f", "").strip() if label else "", "off": bool(re.search(r"(?:^|, )Disabled\b", LABEL.sub("", rest))),
+                "name": label[1].replace("\ufe0f", "").strip() if label else "", "typed": [a or b for a, b in TYPED.findall(LABEL.sub("", rest))], "off": bool(re.search(r"(?:^|, )Disabled\b", LABEL.sub("", rest))),
                 "up": {a["kind"] for a in up}, "in": [(a["name"], a["frame"]) for a in reversed(up) if a["frame"]]}
         if window is None and kind.startswith("Window") and node["frame"] and node["frame"][2] > 0:
             window = node

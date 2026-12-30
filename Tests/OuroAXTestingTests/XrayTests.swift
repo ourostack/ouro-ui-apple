@@ -153,6 +153,8 @@ private func verdicts(_ results: [AXXray.CheckResult], _ claim: String) -> [Stri
 
 private let readPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [.init(typeName: "NoteEntity", indexed: false, transferable: false, stringSearchable: false, enumerable: false)], refusals: [])
 private let refusalPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], refusals: [.init(intent: "StopIntent", entityParameters: ["draft": "DraftEntity"])])
+private let skippedPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], refusals: [.init(intent: "MixIntent", entityParameters: ["a": "A", "b": "B", "c": "C"])])
+private let mixedPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], refusals: skippedPlan.refusals + refusalPlan.refusals)
 
 @Suite struct BehaviourCheckTests {
     func probe(_ steps: [AXXray.ProbeResult.Step], refusals: Bool = true) -> AXXray.ProbeResult {
@@ -265,7 +267,7 @@ private let refusalPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], 
     }
 
     // #823: these answers were held against the app.
-    @Test(arguments: [(readPlan, "NoteEntity"), (refusalPlan, "DraftEntity")])
+    @Test(arguments: [(readPlan, "NoteEntity"), (refusalPlan, "DraftEntity"), (mixedPlan, "DraftEntity")])
     func anAppTheDeviceNeverRegistersIsAskedNothing(plan: AXXray.ProbePlan, entity: String) async {
         var asked: Set<String> = [], waited = 0, probed = false
         let steps = await plan.stepsOnceRegistered(refusalsAllowed: true, upTo: 180, pause: { waited += $0 }, isRegistered: { asked.insert($0); return false }, steps: { probed = true; return [.init(subject: "x", probe: "all", error: "b is not present")] })
@@ -280,9 +282,10 @@ private let refusalPlan = AXXray.ProbePlan(bundleIdentifier: "b", entities: [], 
         #expect(steps == [step] && waited == 10)
     }
 
-    @Test func aPlanWithNothingToAskDoesNotWait() async {
+    @Test(arguments: [(refusalPlan, false), (skippedPlan, true)])
+    func aPlanWithNothingToAskDoesNotWait(plan: AXXray.ProbePlan, refusalsAllowed: Bool) async {
         var waited = 0
-        _ = await refusalPlan.stepsOnceRegistered(refusalsAllowed: false, upTo: 180, pause: { waited += $0 }, isRegistered: { _ in false }, steps: { [] })
+        _ = await plan.stepsOnceRegistered(refusalsAllowed: refusalsAllowed, upTo: 180, pause: { waited += $0 }, isRegistered: { _ in false }, steps: { [] })
         #expect(waited == 0)
     }
 

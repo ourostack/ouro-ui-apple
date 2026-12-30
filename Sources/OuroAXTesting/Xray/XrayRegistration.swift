@@ -23,10 +23,11 @@ extension AXXray {
 
 extension AXXray.ProbePlan {
     /// The entity type to ask about first, to learn whether App Intents knows the app: one the plan reads, or else one a
-    /// refusal is given, since a plan leaves out transient entities. Nil when there is nothing to ask the app.
+    /// refusal is given, since a plan leaves out transient entities. Nil when there is nothing to ask the app: the probe skips
+    /// a refusal that takes more than two entities.
     package func registrationEntity(refusalsAllowed: Bool) -> String? {
         if let first = entities.first { return first.typeName }
-        return refusalsAllowed ? refusals.lazy.compactMap { $0.entityParameters.values.min() }.first : nil
+        return refusalsAllowed ? refusals.first { (1...2).contains($0.entityParameters.count) }?.entityParameters.values.min() : nil
     }
 
     /// The probe's steps, once App Intents knows the app. When it never does, prints the unregistered line and returns no

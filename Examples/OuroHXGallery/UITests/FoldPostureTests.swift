@@ -376,7 +376,10 @@ final class FoldPostureTests: XCTestCase {
             for frame in frames { XCTAssertEqual(drawn(frame, words), words.count, "\(held): the film misses words on the screen") }
             XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
         }
+        // A picture of the window would fail the test once the app is gone, so these ask the app nothing (#799).
+        let camera = feel.camera(open: true, readings: 1), before = camera().size
         app.terminate()
+        XCTAssertEqual(camera().size, before, "with the app gone, the inner screen's picture changed size")
         for _ in 0..<3 { try hinge.rotateRight() }
     }
     #endif

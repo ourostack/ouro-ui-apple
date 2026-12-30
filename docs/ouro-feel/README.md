@@ -637,7 +637,8 @@ turn only in its bug build, and runs under the status bar in both (`testYourPlac
 
 Proves: open, shut or turn the device while you type, and the app is still running, the field has your words, and what you
 type next lands where the caret was. It goes through every change twice, first with the field as it is and then with words in
-it, and the report says which of the three was lost. Name the field, or put the caret in one first. By default the device
+it, and the report says which of the three was lost. The first time it types one character before the changes and after each,
+and deletes it again, so a field that stops taking typing is caught while it's still empty. Name the field, or put the caret in one first. By default the device
 turns on its side and back:
 
 ```swift
@@ -665,7 +666,8 @@ that one put back at the end would not show. A field that hides or rewrites what
 
 From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search quit the app. The fixture's `typing` page
 quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
-and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
+and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit), or stops taking typing
+(`testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing`).
 The gallery's Duo job runs it through real folds.
 The fixture's page can also lose the first text typed, or quit on it: the report blames iOS only when `appHasKeys` says iOS had
 the keys (`testAFirstTextThatNeverShowsSaysWhoHadTheKeys`).

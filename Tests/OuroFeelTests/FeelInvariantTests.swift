@@ -285,6 +285,11 @@ private func text(_ key: String, _ frame: CGRect) -> FeelElement { FeelElement(k
         #expect(FeelPrinciple.all.flatMap(\.checks).count == FeelCheck.all.count)
         #expect(Set(FeelCheck.all.map(\.name)).count == FeelCheck.all.count, "every check has its own name")
         for check in FeelCheck.all { #expect(!check.calls.isEmpty, "\(check.name) names the calls that run it") }
+        // The sweep finds an app's call by the first one's name, so the line it gives must hold it.
+        for check in FeelCheck.all {
+            guard let line = check.everyApp, let call = check.calls.first?.prefix(while: { $0 != "(" }) else { continue }
+            #expect(line.contains(call + "("), "\(check.name)'s line calls \(call)")
+        }
         #expect(FeelCheck.all.prefix(FeelGenre.allCases.count).map(\.name) == FeelGenre.allCases.map(\.rawValue))
     }
 

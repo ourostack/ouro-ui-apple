@@ -149,24 +149,48 @@ import Testing
     }
 
     /// On a Mac too busy to draw, SwiftUI puts the old place back late. The list had forgotten that place by then, took it for a
-    /// person's scroll, and left the newest message out of view by the room it lost and "Jump to latest" (#843).
-    @Test func aPlacePutBackLateAsTheRoomShrinksDoesNotLeaveYouThere() async throws {
+    /// person's scroll, and left the newest message out of view by the room it lost and "Jump to latest" (#843). `again`: the
+    /// message box grows while the list still settles, and the place from just before that comes back.
+    @Test(arguments: [false, true])
+    func aPlacePutBackLateAsTheRoomShrinksDoesNotLeaveYouThere(again: Bool) async throws {
         let chat = Chat(), room = Room()
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
         window.contentView = NSHostingView(rootView: Card(chat: chat, room: room).ouroTheme(.pearl))
         try await settle(window, 0.5)
         let scroll = try #require(scroller(window.contentView!))
-        let clip = scroll.contentView, before = clip.bounds.minY
+        let clip = scroll.contentView
+        var before = clip.bounds.minY
         room.height -= 250
         try await settle(window, 0.1)
         for _ in 0..<2 {
             _ = usleep(600_000)
-            try await settle(window, 0.04)
+            try await settle(window, 0.02)
+        }
+        if again {
+            before = clip.bounds.minY
+            room.height -= 50
+            try await settle(window, 0.06)
         }
         clip.scroll(to: CGPoint(x: 0, y: before))
         #expect(left(scroll) > 40, "the test moved it back")
         try await settle(window, 1.5)
         #expect(abs(left(scroll)) < 40, "it rests \(left(scroll)) points from the end")
+    }
+
+    @Test func aScrollUpJustAfterTheRoomShrinksStays() async throws {
+        let chat = Chat(), room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Card(chat: chat, room: room).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        room.height -= 250
+        try await settle(window, 0.1)
+        _ = usleep(600_000)
+        try await scrollUp(scroll, 750, in: window)
+        let there = scroll.contentView.bounds.minY
+        #expect(left(scroll) > 400, "scrolled up, \(left(scroll)) to go")
+        try await settle(window, 1.5)
+        #expect(abs(scroll.contentView.bounds.minY - there) < 2, "it moved \(scroll.contentView.bounds.minY - there) points")
     }
 
     struct Sending: View {

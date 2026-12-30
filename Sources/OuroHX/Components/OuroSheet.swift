@@ -531,7 +531,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 headerRow
-                ScrollView { bodyContent.environment(\.ouroSheetScroll, wholeSheetScrolls ? scrollHost : nil) }
+                // `scrollDisabled` reaches every scroll view inside it: one of the app's own in the body still scrolls.
+                ScrollView { bodyContent.environment(\.ouroSheetScroll, wholeSheetScrolls ? scrollHost : nil).scrollDisabled(false) }
                     .scrollBounceBehavior(.basedOnSize)
                     // At its full height when the whole sheet scrolls.
                     .scrollDisabled(wholeSheetScrolls)
@@ -759,6 +760,10 @@ import UIKit
     var onEdit: () -> Bool = { false }
 
     var scroll: UIScrollView? { whole ? probe?.enclosingScrollView : nil }
+
+    /// Whether the keyboard covers enough of the sheet for the sheet to place itself. Over less than that, as on an iPad's
+    /// form sheet, a field in it scrolls it as it would a page.
+    var steered: Bool { scroll.map { $0.adjustedContentInset.bottom > OuroSheetMetrics.keyboardInset } ?? false }
 
     /// The person typed in a field in the sheet, or went to one.
     func edited() {

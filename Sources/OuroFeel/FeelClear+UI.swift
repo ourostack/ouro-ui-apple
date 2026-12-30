@@ -126,8 +126,11 @@ extension OuroFeel {
             if !Self.keyboardIsDocked(root, window: window) {
                 result.findings.append(.note("the keyboard floated in \(pose), so nothing was judged against it"))
             } else if fields.isEmpty {
-                if let line = typedLine(in: root, on: panel, ignoring: ignoring) {
-                    result.findings += [FeelClear.unsaidUnderKeyboard(line, keyboardTop: top, pose: pose)].compactMap { $0 }
+                switch typedField(in: root, on: panel, ignoring: ignoring) {
+                case .none: break
+                case .unread: result.findings.append(.couldNotCheck("the field you're typing in moved or went while it was read in \(pose), so it wasn't judged against the keyboard"))
+                case .at(let line, let scrolls, let manyLines):
+                    result.findings += [FeelClear.unsaidUnderKeyboard(line, scrolls: scrolls, manyLines: manyLines, keyboardTop: top, pose: pose)].compactMap { $0 }
                 }
             } else {
                 result.findings += FeelClear.underKeyboard(fields, keyboardTop: top, pose: pose)
@@ -273,14 +276,17 @@ extension OuroFeel {
         return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
     }
 
-    static let fieldTypes: Set<XCUIElement.ElementType> = [.textField, .secureTextField, .textView]
+    static let fieldTypes: Set<XCUIElement.ElementType> = [.textField, .secureTextField, .textView, .searchField]
 
     /// What each focused field says it paints, on `panel` when there is one, less those a test ignores by the field's
     /// identifier or label. Each one's room starts at the foot of the bars, or at the top of the scroll view it is in.
     static func painted(_ root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>, below bars: CGFloat) -> [FeelPaintedField] {
         var found: [FeelPaintedField] = [], ignored: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot, top: CGFloat) {
-            if ignoring.contains(node.identifier) || ignoring.contains(said(node)) { ignored.append(node.frame); return }
+            if ignoring.contains(node.identifier) || ignoring.contains(said(node)) {
+                if fieldTypes.contains(node.elementType) { ignored.append(node.frame) }
+                return
+            }
             if let field = FeelPaintedField(identifier: node.identifier, value: node.value as? String, frame: node.frame, roomTop: top) { found.append(field) }
             let top = scrollTypes.contains(node.elementType) ? max(top, node.frame.minY) : top
             for child in node.children { walk(child, top: top) }
@@ -301,22 +307,34 @@ extension OuroFeel {
         return docked
     }
 
-    /// The field with the keyboard, when it is in a scroll view: a composer pinned over the keys is where it belongs.
-    func typedLine(in root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>) -> CGRect? {
+    enum TypedField { case none, unread, at(CGRect, scrolls: Bool, manyLines: Bool) }
+
+    /// The field with the keyboard, less one a test ignores or that is on another panel than the one judged.
+    func typedField(in root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>) -> TypedField {
         let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
-        guard focused.exists, Self.fieldTypes.contains(focused.elementType) else { return nil }
-        let frame = focused.frame
-        var line: CGRect?
-        func walk(_ node: any XCUIElementSnapshot, scrolls: Bool) {
-            // A web page's own fields are the web view's to scroll.
-            if node.elementType == .webView || ignoring.contains(node.identifier) || ignoring.contains(Self.said(node)) { return }
-            if scrolls, Self.fieldTypes.contains(node.elementType), node.frame == frame { line = node.frame; return }
-            let inside = scrolls || (Self.scrollTypes.contains(node.elementType) && node.elementType != .textView)
-            for child in node.children { walk(child, scrolls: inside) }
+        guard focused.exists else { return .none }
+        guard let field = try? focused.snapshot() else { return .unread }
+        guard Self.fieldTypes.contains(field.elementType) else { return .none }
+        var found: [(name: String, frame: CGRect, scrolls: Bool, counts: Bool)] = []
+        let sought = field.identifier + "|" + field.label, kind = field.elementType
+        func walk(_ node: any XCUIElementSnapshot, scrolls: Bool, web: Bool, counts: Bool) {
+            // Read first: `&&` and `||` take their right side as a closure, and one that captures the snapshot fails a Release build.
+            let type = node.elementType, identifier = node.identifier, said = Self.said(node)
+            let ignored = ignoring.contains(identifier) || ignoring.contains(said)
+            let counts = (counts || identifier == panel) && !ignored
+            // A web page scrolls its own fields, and a search field's frame is the whole of its box.
+            let web = web || type == .webView
+            if type == kind { found.append((identifier + "|" + node.label, node.frame, scrolls && !web && type != .searchField, counts)) }
+            let inside = scrolls || (Self.scrollTypes.contains(type) && type != .textView)
+            for child in node.children { walk(child, scrolls: inside, web: web, counts: counts) }
         }
-        guard let start = panel == nil ? root : panel.flatMap({ Self.named($0, in: root) }) else { return nil }
-        walk(start, scrolls: false)
-        return line
+        walk(root, scrolls: false, web: false, counts: panel == nil)
+        // The page is read a moment before the field is, and either can be a fraction of a point out.
+        func apart(_ a: CGRect, _ b: CGRect) -> CGFloat { max(abs(a.minX - b.minX), abs(a.minY - b.minY), abs(a.width - b.width), abs(a.height - b.height)) }
+        let at = field.frame, named = found.filter { $0.name == sought && sought != "|" }
+        guard let match = found.first(where: { apart($0.frame, at) <= 1 }) ?? (named.count == 1 ? named[0] : nil) else { return .unread }
+        guard match.counts else { return .none }
+        return .at(match.frame, scrolls: match.scrolls, manyLines: kind == .textView)
     }
 
     /// The first element with this identifier.

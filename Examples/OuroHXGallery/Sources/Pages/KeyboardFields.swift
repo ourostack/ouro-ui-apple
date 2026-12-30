@@ -31,8 +31,8 @@ struct KeyboardFieldsPage: View {
 }
 
 /// A field in the places where it can't simply all be shown: too tall for the room above the keyboard (`tall`), in a sheet
-/// (`sheet`), in a scroll view inside a sheet (`nested`), in a sheet opened from that sheet (`inner`), and in a page whose
-/// app changes the text by itself (`app`).
+/// (`sheet`), in a scroll view inside a sheet (`nested`), in a sheet opened from that sheet (`inner`), in a page whose
+/// app changes the text by itself (`app`), and in a short scroll view low on such a page (`short`).
 private struct KeyboardFieldsCase: View {
     let name: String
     @OuroKeptState private var first = ""
@@ -44,20 +44,24 @@ private struct KeyboardFieldsCase: View {
     var body: some View {
         switch name {
         case "tall": page { OuroTextField("First", text: $first, description: long, error: "Say a little more.") }
-        case "app":
+        case "app": page { OuroTextField("First", text: $first).task { await addDots() } }
+        case "short":
             page {
-                OuroTextField("First", text: $first)
-                    .task {
-                        while !Task.isCancelled {
-                            try? await Task.sleep(for: .seconds(5))
-                            if !first.isEmpty { first += "." }
-                        }
+                ScrollView {
+                    VStack(alignment: .leading) {
+                        Color.clear.frame(height: 120)
+                        OuroTextField("First", text: $first, error: "Say a little more.").task { await addDots() }
+                        Color.clear.frame(height: 200)
                     }
+                    .padding(8)
+                }
+                .frame(height: 180)
+                .accessibilityIdentifier("keyboard.inner")
             }
         default:
             Color.clear.frame(height: 200).ouroSheet(isPresented: $open, title: "Recipe") {
                 switch name {
-                case "nested": ScrollView { page { OuroTextField("First", text: $first, description: "In a list of its own.") } }.frame(height: 300)
+                case "nested": ScrollView { page { OuroTextField("First", text: $first, description: "In a list of its own.") } }.frame(height: 300).accessibilityIdentifier("keyboard.inner")
                 case "inner":
                     OuroButton("Open") { inner = true }
                         .sheet(isPresented: $inner) {
@@ -70,6 +74,13 @@ private struct KeyboardFieldsCase: View {
                     }
                 }
             }
+        }
+    }
+
+    private func addDots() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(5))
+            if !first.isEmpty { first += "." }
         }
     }
 

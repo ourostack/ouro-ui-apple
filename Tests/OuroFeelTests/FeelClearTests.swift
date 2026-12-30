@@ -47,6 +47,18 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(judge(200) == nil)
     }
 
+    /// On a page that doesn't scroll, a covered field is a fault and a composer pinned over the keys is where it belongs.
+    @Test func aFieldOnAFixedPageIsJudgedByItsFrame() {
+        func judge(_ y: CGFloat, _ height: CGFloat = 22, manyLines: Bool = false) -> FeelFinding? {
+            FeelClear.unsaidUnderKeyboard(CGRect(x: 16, y: y, width: 370, height: height), scrolls: false, manyLines: manyLines, keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(490)?.unchecked == false && judge(700, manyLines: true)?.unchecked == false)
+        #expect(judge(470) == nil)
+        // A notes page the size of the screen scrolls its own lines clear.
+        #expect(FeelResult.judged(check: "c", passing: "p", failing: { _ in "f" }, findings: [judge(60, 700, manyLines: true)].compactMap { $0 }).passed)
+        #expect(judge(60, 700) != nil && judge(60, 700, manyLines: true) != nil)
+    }
+
     /// Ouro HX's says it in its value, which an app's own identifier on the field leaves alone; an app's own field by its frame.
     @Test func aFocusedFieldSaysWhatItPaints() {
         let (dot, field) = (CGRect(x: 16, y: 450, width: 1, height: 1), CGRect(x: 16, y: 450.5, width: 370, height: 66))
@@ -59,6 +71,9 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(read("16 450.5 370 66") == nil && read(nil) == nil && read(said + " here") == nil)
         #expect(read(said + " 566.0")?.keyboardTop == 566)
         #expect(read(said + " - 470 20 455 50 scrolled") == FeelPaintedField(frame: field, line: 470...490, box: 455...505, scrolled: true))
+        // Its own word on where its room starts comes before what the check could see.
+        let inner = FeelPaintedField(identifier: "app.field", value: said + " 566 470 20 455 50 300", frame: dot, roomTop: 60)
+        #expect(inner == FeelPaintedField(frame: field, line: 470...490, box: 455...505, keyboardTop: 566, roomTop: 300))
     }
 
     @Test func rowsUnderTheRailFailEvenInAScrollView() {

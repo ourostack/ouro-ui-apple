@@ -1507,6 +1507,12 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         // Its box and error, not its top: the label leaves the view.
         #expect(field.hidden(top: 0, bottom: 200) == 100)
     }
+
+    @Test func itComesBackDownFromAboveTheTop() {
+        #expect(field.hidden(top: 40, bottom: 400) == -40)
+        // Only as far as keeps its foot above the keyboard.
+        #expect(field.hidden(top: 230, bottom: 310) == -10)
+    }
 }
 
 /// Where a whole-sheet scroll goes as the keyboard comes up at the accessibility sizes: as far toward its end (the

@@ -140,13 +140,20 @@ public enum FeelClear {
     /// under the keys. iOS leaves the line it scrolls clear right above them.
     public static let unsaid: CGFloat = 120
 
-    /// A field in a page that scrolls has the keyboard and doesn't say what it draws: an app's own, or Ouro HX's in an app
-    /// that wasn't started with `launch()`. Its line under the keys is a fault, and one just above them can't be judged.
-    public static func unsaidUnderKeyboard(_ line: CGRect, keyboardTop: CGFloat, pose: String) -> FeelFinding? {
+    /// A field has the keyboard and doesn't say what it draws: an app's own, or Ouro HX's in an app that wasn't started
+    /// with `launch()`. Its line under the keys is a fault wherever it is. One just above them can't be judged in a page
+    /// that scrolls, and belongs there in one that doesn't: a composer pinned over the keys, a search field in a bar.
+    /// - Parameters:
+    ///   - scrolls: whether it is in a page that scrolls.
+    ///   - manyLines: whether it holds several lines, which it scrolls itself, so the frame isn't the line you're typing.
+    public static func unsaidUnderKeyboard(_ line: CGRect, scrolls: Bool = true, manyLines: Bool = false, keyboardTop: CGFloat, pose: String) -> FeelFinding? {
         if line.maxY > keyboardTop + tolerance {
+            if manyLines, !scrolls, line.minY < keyboardTop - unsaid {
+                return .note("the text you're typing in runs on under the keyboard and scrolls itself, so the line you're typing wasn't judged in \(pose)")
+            }
             return FeelFinding(what: "the field you're typing in is under the keyboard by \(Int((line.maxY - keyboardTop).rounded())) pt in \(pose)")
         }
-        guard line.maxY > keyboardTop - unsaid else { return nil }
+        guard scrolls, line.maxY > keyboardTop - unsaid else { return nil }
         return .couldNotCheck("the field you're typing in is just above the keyboard and doesn't say what it draws, so its box, error and description weren't judged in \(pose): start the app with launch(), or draw an element for a field of your own (the guide's \"content keeps clear of the chrome\")")
     }
 
@@ -600,7 +607,7 @@ public struct FeelPaintedField: Sendable, Equatable {
 
     /// An element identified ``name`` says it by its frame. One whose value starts with that name says it in words:
     /// `x y width height`, then, if it can, where the keyboard starts (`-` when it doesn't know), the line's top and
-    /// height with the box's, and `scrolled`. Nil for any other element.
+    /// height with the box's, where the room the field can be shown in starts, and `scrolled`. Nil for any other element.
     public init?(identifier: String, value: String?, frame: CGRect, roomTop: CGFloat = 0) {
         var words = (value ?? "").split(separator: " ")
         guard words.first == Substring(Self.name) else {
@@ -611,14 +618,14 @@ public struct FeelPaintedField: Sendable, Equatable {
         words.removeFirst()
         let scrolled = words.last == "scrolled"
         if scrolled { words.removeLast() }
-        guard [4, 5, 9].contains(words.count) else { return nil }
+        guard [4, 5, 9, 10].contains(words.count) else { return nil }
         let n = words.enumerated().map { $0 == 4 && $1 == "-" ? Double.nan : Double($1) }
         guard !n.contains(nil) else { return nil }
         let at = n.compactMap { $0.map { CGFloat($0) } }
         func heights(_ i: Int) -> ClosedRange<CGFloat> { at[i]...(at[i] + max(0, at[i + 1])) }
-        self.init(frame: CGRect(x: at[0], y: at[1], width: at[2], height: at[3]), line: at.count == 9 ? heights(5) : nil,
-                  box: at.count == 9 ? heights(7) : nil, keyboardTop: at.count > 4 && !at[4].isNaN ? at[4] : nil,
-                  scrolled: scrolled, roomTop: roomTop)
+        self.init(frame: CGRect(x: at[0], y: at[1], width: at[2], height: at[3]), line: at.count >= 9 ? heights(5) : nil,
+                  box: at.count >= 9 ? heights(7) : nil, keyboardTop: at.count > 4 && !at[4].isNaN ? at[4] : nil,
+                  scrolled: scrolled, roomTop: at.count == 10 ? at[9] : roomTop)
     }
 
     /// What has to be in view in this much room: all of it where it fits, else the most that does with the line being

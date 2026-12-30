@@ -71,7 +71,7 @@ final class KeyboardFieldTests: XCTestCase {
     }
 
     /// The numbers the focused field says, once they stay the same: x, y, width and height, where the keyboard starts,
-    /// then its line and its box. The keyboard's edge is iOS's own; the line is checked by the field's accessible frame.
+    /// then its line and its box, and where the room it can be shown in starts. The keyboard's edge is iOS's own; the line is checked by the field's accessible frame.
     private func said(_ app: XCUIApplication, _ what: String) -> [CGFloat] {
         let mark = app.descendants(matching: .any).matching(NSPredicate(format: "value BEGINSWITH %@", "ouro.painted.field ")).firstMatch
         guard mark.waitForExistence(timeout: 10) else { XCTFail("\(what): no field says it has the keyboard"); return [] }
@@ -83,7 +83,7 @@ final class KeyboardFieldTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.3)
         }
         let numbers = last.split(separator: " ").compactMap { Double($0).map { CGFloat($0) } }
-        guard numbers.count == 9 else { XCTFail("\(what): the field doesn't say where the keyboard and its line are: \(last)"); return [] }
+        guard numbers.count == 10 else { XCTFail("\(what): the field doesn't say where the keyboard and its line are: \(last)"); return [] }
         return numbers
     }
 
@@ -95,17 +95,23 @@ final class KeyboardFieldTests: XCTestCase {
         shot.name = "keyboard, \(what)"
         shot.lifetime = .keepAlways
         add(shot)
-        guard numbers.count == 9 else { return .zero }
+        guard numbers.count == 10 else { return .zero }
         let frame = field.frame
         XCTAssertLessThanOrEqual(frame.maxY, numbers[4] + 1, "\(what): the line you're typing is under the keyboard")
         XCTAssertGreaterThanOrEqual(frame.minY, app.frame.minY + 20, "\(what): the line you're typing is off the top")
         if box { XCTAssertLessThanOrEqual(numbers[7] + numbers[8], numbers[4] + 1, "\(what): its box is under the keyboard") }
+        // In a scroll view of the app's own, what is above the keyboard can still be cut off by that view's edges.
+        let inner = app.scrollViews["keyboard.inner"].firstMatch
+        if box, inner.exists {
+            XCTAssertGreaterThanOrEqual(numbers[7], inner.frame.minY - 1, "\(what): its box is cut off by the top of its scroll view")
+            XCTAssertLessThanOrEqual(numbers[7] + numbers[8], inner.frame.maxY + 1, "\(what): its box is cut off by the foot of its scroll view")
+        }
         return frame
     }
 
-    private func scrollDown(_ app: XCUIApplication, from: CGFloat = 0.25, to: CGFloat = 0.45) {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)), withVelocity: .slow, thenHoldForDuration: 0.2)
+    private func scrollDown(_ app: XCUIApplication, from: CGFloat = 0.25, to: CGFloat = 0.45, x: CGFloat = 0.5) {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: from))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: to)), withVelocity: .slow, thenHoldForDuration: 0.2)
         Thread.sleep(forTimeInterval: 1)
     }
 
@@ -177,14 +183,48 @@ final class KeyboardFieldTests: XCTestCase {
         scrollDown(app)
         let scrolled = first.frame.minY, before = first.value as? String ?? ""
         XCTAssertGreaterThan(scrolled, start + 20, "the page didn't scroll by hand, so this shows nothing")
-        let changed = NSPredicate { _, _ in first.value as? String != before }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: nil)], timeout: 20), .completed, "the app didn't change the text")
-        Thread.sleep(forTimeInterval: 1)
+        waitForTheApp(toChange: first, from: before)
         XCTAssertEqual(first.frame.minY, scrolled, accuracy: 2, "the page moved when the app changed the text")
         let feel = OuroFeel(app)
         feel.expect(feel.clearOfChrome())
         app.typeText("s")
         expectLine(of: first, in: app, box: true, "app, typing after a scroll")
+        // The other way: off the top, dragging beside the field and never in it.
+        for _ in 0..<3 { scrollDown(app, from: 0.35, to: 0.12, x: 0.02) }
+        XCTAssertLessThan(first.frame.maxY, app.frame.minY + 60, "the field didn't scroll off the top, so this shows nothing")
+        app.typeText("t")
+        expectLine(of: first, in: app, box: true, "app, typing after a scroll off the top")
+    }
+
+    private func waitForTheApp(toChange field: XCUIElement, from before: String) {
+        let changed = NSPredicate { _, _ in field.value as? String != before }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: changed, object: nil)], timeout: 20), .completed, "the app didn't change the text")
+        Thread.sleep(forTimeInterval: 1)
+    }
+
+    /// A short scroll view low on a page: both scroll until its field and the error under it are above the keyboard, and a
+    /// scroll of the page by hand stands when the app changes the text.
+    func testAFieldInAShortScrollViewLowOnAPageIsAboveTheKeyboard() {
+        let app = open("short")
+        let first = field("First", in: app), inner = app.scrollViews["keyboard.inner"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
+        XCTAssertTrue(inner.exists, "no inner scroll view, so this shows nothing")
+        first.tap()
+        first.typeText("Pie")
+        let start = expectLine(of: first, in: app, box: true, "short").minY
+        let numbers = said(app, "short")
+        if numbers.count == 10 {
+            XCTAssertLessThanOrEqual(numbers[1] + numbers[3], min(numbers[4], inner.frame.maxY) + 1, "the error is covered")
+        }
+        let feel = OuroFeel(app)
+        feel.expect(feel.clearOfChrome())
+        scrollDown(app, from: 0.18, to: 0.33)
+        let scrolled = first.frame.minY
+        XCTAssertGreaterThan(scrolled, start + 20, "the page didn't scroll by hand, so this shows nothing")
+        waitForTheApp(toChange: first, from: first.value as? String ?? "")
+        XCTAssertEqual(first.frame.minY, scrolled, accuracy: 2, "the page moved when the app changed the text")
+        app.typeText("s")
+        expectLine(of: first, in: app, box: true, "short, typing after a scroll")
     }
 
     /// An app's identifier on a field finds that field alone, and a field that doesn't say what it draws isn't passed.

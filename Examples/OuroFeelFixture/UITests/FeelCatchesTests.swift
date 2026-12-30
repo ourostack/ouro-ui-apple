@@ -1187,6 +1187,22 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A field that says nothing is judged by its own frame, on a page that doesn't scroll too: a covered one fails and a
+    /// composer pinned over the keys passes. Ignoring a button in a field's box doesn't leave the field out.
+    func testAFieldThatSaysNothingIsJudgedByItsFrame() {
+        for (kind, bug) in [("fixed", true), ("search", true), ("composer", false), ("button", true)] {
+            both("covered", ["-kind", kind], builds: [bug]) { app, feel in
+                _ = app.staticTexts["covered.heading"].waitForExistence(timeout: 10)
+                (kind == "search" ? app.searchFields : app.textFields).firstMatch.tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "\(kind): the keyboard is not up")
+                Thread.sleep(forTimeInterval: 2)
+                let result = feel.clearOfChrome(ignoring: kind == "button" ? ["covered.clear"] : [])
+                if bug { XCTAssertTrue(result.detections.contains { !$0.unchecked && $0.what.contains("under the keyboard") }, "\(kind): \(result.text)") }
+                return (result, nil)
+            }
+        }
+    }
+
     /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
     func testNoLooseLettersInABar() {
         both("bar") { app, feel in

@@ -4,11 +4,37 @@ import SwiftUI
 /// A field low on a page that scrolls, typed in with the keyboard up. The bug is a field of the app's own, with a box
 /// drawn well past its line of text: iOS scrolls only the line clear of the keyboard. It says what it paints, as
 /// `clearOfChrome` asks of such a field. The fixed build is Ouro HX's field, which scrolls its whole box clear (#765).
+///
+/// `-kind` picks another field: `fixed` and `search`, low on a page that doesn't make room for the keyboard; `composer`,
+/// which is pinned over the keys; and `button`, the bug's with a button in its box.
 struct CoveredPage: View {
     @State private var words = ""
     @FocusState private var typing: Bool
+    private let kind = UserDefaults.standard.string(forKey: "kind")
 
     var body: some View {
+        switch kind {
+        case "fixed", "search":
+            VStack(alignment: .leading) {
+                Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
+                Spacer()
+                if kind == "search" { SearchField().frame(height: 44) } else { TextField("Dish", text: $words).frame(height: 44) }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .ignoresSafeArea(.keyboard)
+        case "composer":
+            VStack(alignment: .leading) {
+                Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
+                Spacer()
+                TextField("Dish", text: $words).frame(height: 44)
+            }
+            .padding(.horizontal, 24)
+        default: scrolling
+        }
+    }
+
+    private var scrolling: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
@@ -21,6 +47,9 @@ struct CoveredPage: View {
                         .padding(.bottom, 60)
                         .padding(.horizontal, 12)
                         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary))
+                        .overlay(alignment: .bottomTrailing) {
+                            if kind == "button" { Button("Clear") { words = "" }.padding(12).accessibilityIdentifier("covered.clear") }
+                        }
                         .background {
                             if typing {
                                 Color.clear.accessibilityElement().accessibilityIdentifier("ouro.painted.field")
@@ -34,4 +63,9 @@ struct CoveredPage: View {
             .padding(24)
         }
     }
+}
+
+private struct SearchField: UIViewRepresentable {
+    func makeUIView(context: Context) -> UISearchTextField { UISearchTextField() }
+    func updateUIView(_ view: UISearchTextField, context: Context) {}
 }

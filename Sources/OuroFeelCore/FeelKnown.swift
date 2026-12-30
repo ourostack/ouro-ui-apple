@@ -127,7 +127,7 @@ public enum FeelKnown {
             var gone: [Int] = [], came: [Int] = []
             let now = after[key] ?? []
             // A control whose name is only words now, while another row brought one of its name: which one went can't be told.
-            let lost = was.filter { isJudged(all[$0], ignored) && isGoneFromItsName(all[$0], all, then) && !isStillThere($0, now, all, then) }
+            let lost = was.filter { isJudged(all[$0], ignored) && isGoneFromItsName(all[$0], all, then) && !isStillThere($0, now, all, then, alone: was.count == 1 && now.count == 1) }
             let worded = lost.first.map { asWords(all[$0], then) - asWords(all[$0], all) } ?? 0
             let hidden = max(0, min(lost.count, worded, worded + now.count - was.count))
             for place in places.split(was, now) {
@@ -137,8 +137,9 @@ public enum FeelKnown {
                 let changed = place.was.indices.filter { kept[$0] == nil }.map { place.was[$0] }
                 let free = place.now.indices.filter { !kept.values.contains($0) }.map { place.now[$0] }
                 // Each row that may have given way to another could have taken its control along, and accounts for one change. So
-                // does each control lost here whose place another took. The only one of its name is still that one.
-                let replaced = was.count == 1 && now.count == 1 ? 0 : places.replaced
+                // does each control lost here whose place another took. The only one of its name is still that one,
+                // unless only it moved: its row may have gone, and one that came elsewhere brought another.
+                let replaced = was.count == 1 && now.count == 1 && !places.onlyItMoved(name(all[was[0]])) ? 0 : places.replaced
                 let taken = min(hidden, max(0, place.was.filter(lost.contains).count - max(0, place.was.count - place.now.count)))
                 let pairs = Array(zip(changed, free)), certain = max(0, pairs.count - replaced - taken)
                 for (at, now) in pairs.prefix(certain) { judge(at, now: now) }
@@ -182,6 +183,8 @@ public enum FeelKnown {
         private let sorted: Bool
         /// On a page that was sorted, how many rows may have gone while others came: no more than the words that did.
         let replaced: Int
+        /// The words that stayed, in their order before and after.
+        private let orders: (old: [String], new: [String])
 
         init(_ all: [Line], _ then: [Line]) {
             func counts(_ lines: [Line]) -> [String: Int] { lines.flatMap(\.parts).reduce(into: [:]) { $0[$1, default: 0] += 1 } }
@@ -196,14 +199,27 @@ public enum FeelKnown {
                     return sum
                 }
             }
-            sorted = order(all) != order(then)
+            orders = (order(all), order(then))
+            sorted = orders.old != orders.new
             func more(_ some: [String: Int], than others: [String: Int]) -> Int {
-                // "3 items" that became "4 items" is no row.
-                func isNoRow(_ part: String) -> Bool { isWaiting(part) || carriesItsTime(part) || isCount(part) || isNone(part) }
+                func counted(_ part: String) -> String? {
+                    guard isCount(part) || isNone(part) else { return nil }
+                    let what = part.drop { !$0.isLetter }
+                    return String(what.hasSuffix("s") ? what.dropLast() : what)
+                }
+                // "3 items" that became "4 items" is no row. "6 eggs" that became "2 lemons" is.
+                let same = Set(others.keys.compactMap(counted))
+                func isNoRow(_ part: String) -> Bool { isWaiting(part) || carriesItsTime(part) || counted(part).map(same.contains) ?? false }
                 return some.reduce(0) { isNoRow($1.key) ? $0 : $0 + max(0, $1.value - others[$1.key, default: 0]) }
             }
             replaced = sorted ? min(more(was, than: now), more(now, than: was)) : 0
             (old, new) = (places(all), places(then))
+        }
+
+        /// Whether this went past words that all stayed in their order.
+        func onlyItMoved(_ called: String) -> Bool {
+            orders.old.firstIndex(of: called) != orders.new.firstIndex(of: called)
+                && orders.old.filter { $0 != called } == orders.new.filter { $0 != called }
         }
 
         /// Those with one name, by the place they are in. All in one when the page was sorted.
@@ -262,8 +278,9 @@ public enum FeelKnown {
     }
 
     /// Whether a control whose name came as words too is one of `now`, and the words are a heading or a title: they are right
-    /// above one of its name, or one of its name is nearer than they are to what was beside it.
-    private static func isStillThere(_ at: Int, _ now: [Int], _ all: [Line], _ then: [Line]) -> Bool {
+    /// above one of its name, or one of its name is nearer than they are to what was beside it. With nothing beside it to go by,
+    /// one that is `alone` with its name before and after is the same one.
+    private static func isStillThere(_ at: Int, _ now: [Int], _ all: [Line], _ then: [Line], alone: Bool) -> Bool {
         func beside(_ lines: [Line], _ at: Int, _ step: Int) -> String? {
             guard lines.indices.contains(at + step) else { return nil }
             let said = name(lines[at + step])
@@ -282,6 +299,7 @@ public enum FeelKnown {
             return run(1) || run(-1)
         }
         let before = beside(all, at, -1), after = beside(all, at, 1), called = name(all[at])
+        if alone, before == nil, after == nil { return true }
         func near(_ here: Int) -> Int {
             (before != nil && before == beside(then, here, -1) ? 1 : 0) + (after != nil && after == beside(then, here, 1) ? 1 : 0)
         }

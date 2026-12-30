@@ -191,6 +191,29 @@ struct FeelKnownTests {
         }
     }
 
+    /// A name can start with a number, and is no count of the other.
+    @Test func aRowWhoseNameStartsWithANumberIsARow() {
+        let off = control("Favorite", picked: false), on = control("Favorite", picked: true)
+        let title = FeelKnown.Line("Shopping"), milk = FeelKnown.Line("Milk"), lemons = FeelKnown.Line("2 lemons")
+        for went in ["6 eggs", "Eggs"].map({ FeelKnown.Line($0) }) {
+            for (before, after, both) in [([title, milk, off, went, off], [title, lemons, on, milk, off], [title, lemons, on, milk, on]),
+                                          ([title, off, milk, off, went], [title, on, lemons, off, milk], [title, on, lemons, on, milk])] {
+                let result = said(before, after)
+                #expect(!result.passed && result.detections.allSatisfy { !$0.what.contains("Favorite") }, "\(result.text)")
+                #expect(said(before, both).detections.filter { $0.what.contains("Favorite") }.count == 1, "one of them stayed, and turned")
+            }
+        }
+    }
+
+    /// The only control of its name went with its row, and a row that came somewhere else brought one.
+    @Test func theOnlyOneOfItsNameCanBeAnotherRows() {
+        let off = control("Favorite", picked: false), on = control("Favorite", picked: true)
+        let title = FeelKnown.Line("Shopping"), rest = [FeelKnown.Line("Recipes"), .init("Soup")]
+        let result = said([title, .init("Milk"), off] + rest, [title] + rest + [.init("Jam"), on])
+        #expect(!result.passed && result.detections.allSatisfy { !$0.what.contains("Favorite") }, "\(result.text)")
+        #expect(said([title, off] + rest, [title] + rest + [on]).detections.count == 1, "no row went, so it is the same one")
+    }
+
     @Test func aStatusThatSwapsCardsDoesNotSwapTheirSwitches() {
         func cards(_ rows: (String, String, String)...) -> [FeelKnown.Line] { rows.flatMap { [.init($0), .init($1), control("Alerts", $2)] } }
         let before = cards(("Kitchen", "Online", "on"), ("Studio", "Offline", "off"))
@@ -230,6 +253,11 @@ struct FeelKnownTests {
         #expect(said([kitchen, on], [title, kitchen, on]).passed)
         #expect(said([kitchen, off], [title, kitchen, on]).detections.count == 1)
         #expect(said([on], [title, on]).passed)
+        let heard = [kitchen, FeelKnown.Line("Last heard 5 minutes ago")], hears = [kitchen, FeelKnown.Line("Last heard just now")]
+        for (before, after) in [([FeelKnown.Line("Connecting…")], [title, .init("Choose what you hear about")]), (heard, [title] + hears)] {
+            #expect(said(before + [on], after + [on]).passed, "nothing that stayed is beside it")
+            #expect(said(before + [off], after + [on]).detections.count == 1)
+        }
         let inbox = control("Inbox", picked: true), sent = control("Sent", picked: false)
         let nowInbox = control("Inbox", picked: false), nowSent = control("Sent", picked: true)
         #expect(said([inbox, sent], [inbox, sent, .init("Inbox")]).passed)

@@ -26,7 +26,13 @@ import os
     @ObservationIgnored private var systemClose: (asked: Bool, wasLeaving: Bool) = (false, false)
 
     /// The system tells SwiftUI the sheet is closed. An app's own `dismiss()` says so too, but before the sheet leaves.
-    func systemCloses() { systemClose = (true, leaving) }
+    func systemCloses() {
+        systemClose = (true, leaving)
+        #if os(macOS)
+        // AppKit can close a sheet for Escape itself, before any button hears the key.
+        if reason == nil, OuroEscapeKey.isPressed { reason = .escape }
+        #endif
+    }
 
     /// How the person closed it, once: nil when the app did.
     func takeReason() -> OuroSheetCloseReason? {

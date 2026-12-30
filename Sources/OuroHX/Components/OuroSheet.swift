@@ -377,7 +377,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let scope = self.scope
         item.close = close
         item.make = { page in
-            AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { close(.closeButton) }, content: sheetContent, footer: footer, bookPage: page, onEscape: { close(.escape) })
+            AnyView(OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { close(.closeButton) }, content: sheetContent, footer: footer, bookPage: page, onEscape: { close(.escape) }, tellsEscape: onClose != nil)
                 .environment(\.ouroKeptScope, scope)
                 .environment(\.self, item.around.withLockUnchecked { $0 }))
         }
@@ -422,7 +422,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             // the Duo is opened flat with the sheet up, is not closing.)
             .sheet(isPresented: Binding(get: { shown && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { if shown { bookSheet.systemCloses() }; shown = false } }),
                    onDismiss: { if !shown { closed() } }) {
-                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { close(.closeButton) }, content: sheetContent, footer: footer, onEscape: { close(.escape) })
+                OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { close(.closeButton) }, content: sheetContent, footer: footer, onEscape: { close(.escape) }, tellsEscape: onClose != nil)
                     #if os(macOS)
                     .environment(\.ouroFocusEdges, focusReturn.edges)
                     .onAppear {
@@ -452,8 +452,10 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     let footer: () -> Footer
     /// The height of the book's page the sheet rests on, when a fold reader draws it there and not the system.
     var bookPage: CGFloat? = nil
-    /// Closes the sheet for Escape, so the app hears it apart from the close button, which takes Escape without it.
+    /// Closes the sheet for Escape.
     var onEscape: (() -> Void)? = nil
+    /// Whether the app hears Escape apart from the close button.
+    var tellsEscape = false
     #if os(macOS)
     @Environment(\.ouroFocusEdges) private var edges
     #endif
@@ -547,7 +549,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
             // Escape, or Command-period, closes it wherever focus is, or with none.
-            .keyboardShortcut(dialogOpen || onEscape != nil ? nil : .cancelAction)
+            .keyboardShortcut(dialogOpen || hasEscapeKey ? nil : .cancelAction)
             // Drawn at the top, read last: after the content and the actions, as web's is.
             .accessibilitySortPriority(-1)
             // The disc's edge 17 points in from the sheet's, where iOS 26 sets its own.
@@ -687,15 +689,30 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     }
     #endif
 
-    /// Without `onEscape` this button has Escape's shortcut too, so what is on top closes.
-    private func pressClose() {
-        if onEscape == nil { surface.escape() } else { close() }
+    /// Whether Escape has a button of its own. iOS doesn't say which key or finger pressed a button, so only a second one
+    /// can tell them apart; a Mac does (``OuroEscapeKey``).
+    private var hasEscapeKey: Bool {
+        #if os(macOS)
+        false
+        #else
+        tellsEscape
+        #endif
     }
 
-    /// Takes Escape for the close button, so the app hears which of the two closed it.
+    /// The close button has Escape's shortcut too, unless Escape has its own button, and Escape closes what is on top.
+    private func pressClose() {
+        #if os(macOS)
+        let escape = !tellsEscape || OuroEscapeKey.isPressed
+        #else
+        let escape = !hasEscapeKey
+        #endif
+        if escape { surface.escape() } else { close() }
+    }
+
+    /// As big as a control, though nobody sees or touches it: XCTest's audits read it all the same.
     @ViewBuilder private var escapeKey: some View {
-        if onEscape != nil {
-            Button(action: surface.escape) { Color.clear.frame(width: 1, height: 1) }
+        if hasEscapeKey {
+            Button(action: surface.escape) { Color.clear.frame(width: OuroSheetMetrics.closeTarget, height: OuroSheetMetrics.closeTarget) }
                 .buttonStyle(.plain)
                 .keyboardShortcut(dialogOpen ? nil : .cancelAction)
                 .focusable(false)

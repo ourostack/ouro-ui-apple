@@ -46,6 +46,18 @@ import AppKit
     }
 }
 
+#if os(macOS)
+/// Escape, or Command-period, as the key the app is answering now.
+@MainActor enum OuroEscapeKey {
+    static var isPressed: Bool {
+        guard let event = NSApp?.currentEvent, event.type == .keyDown || event.type == .keyUp else { return false }
+        // AppKit keeps the last event as the current one, so an old Escape would answer for code that runs later.
+        guard ProcessInfo.processInfo.systemUptime - event.timestamp < 0.5 else { return false }
+        return event.keyCode == 53 || (event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == ".")
+    }
+}
+#endif
+
 #if canImport(UIKit)
 private struct OuroSurfaceWindow: UIViewRepresentable {
     let surface: OuroOpenSurface

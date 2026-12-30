@@ -18,8 +18,8 @@ private struct SheetReplay: View {
     }
 
     @State private var open = false
-    /// The sheet's height: whatever makes its body show 240 points on screen, 250 before iOS draws it at 96%.
-    @State private var height: CGFloat = 324
+    /// The sheet's height, which SheetReplayTests sets so that its body shows 240 points on screen.
+    private let height = UserDefaults.standard.object(forKey: "sheetReplayHeight") == nil ? 324 : CGFloat(UserDefaults.standard.double(forKey: "sheetReplayHeight"))
     @State private var heard = Heard()
     private let cookbooks = ["Apple", "Apricot", "Berry", "Bread", "Cake", "Citrus", "Dinner", "Lunch", "Pasta", "Salad", "Soup", "Supper"]
 
@@ -32,10 +32,6 @@ private struct SheetReplay: View {
         .ouroSheet(isPresented: $open, title: "Choose a cookbook", detents: [.height(height)], onClose: { heard.fires.append(.init(reason: $0.rawValue)) }) {
             VStack(spacing: 0) {
                 ForEach(cookbooks, id: \.self) { Row(name: $0) { open = false } }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.bounds(of: .scrollView)?.height ?? 0 } action: { shown in
-                let short = 240 / OuroSheetMetrics.drawnScale - shown
-                if shown > 50, abs(short) > 1 { height = min(max(height + short, 200), 600) }
             }
         }
         .onAppear {

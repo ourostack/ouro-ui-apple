@@ -26,7 +26,7 @@ extension ComponentClaimTests {
         let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
         XCTAssertTrue(sheet.waitForExistence(timeout: 10), "the sheet never opened")
 
-        let body = sheet.scrollViews.firstMatch
+        let body = try scrolling(in: sheet)
         let from = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
         from.press(forDuration: 0, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 40)), withVelocity: 100, thenHoldForDuration: 0.5)
         sleep(1)
@@ -52,14 +52,19 @@ extension ComponentClaimTests {
 
     private func replay(_ one: BehaviourReplay.Case) throws -> [BehaviourReplay.Observation] {
         guard one.start.case == "scrolling-cookbooks", one.start.state == nil else { throw Unsent("the gallery has no page for \(one.start.case)") }
-        let app = launch("sheet", open: false, extra: ["-sheetReplay", "1"])
-        let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
-        guard sheet.waitForExistence(timeout: 10) else { throw Unsent("the sheet never opened") }
+        var height: CGFloat = 324
+        var (app, sheet) = try opened(height)
+        let short = 240 - (try scrolling(in: sheet)).frame.height
+        if abs(short) > 2 {
+            height += short / OuroSheetMetrics.drawnScale
+            app.terminate()
+            (app, sheet) = try opened(height)
+        }
         return try one.steps.map { step in
             guard let drag = step.input.drag, drag.target.slot == "content", drag.direction == "down", drag.scroll == "top" else {
                 throw Unsent("an iPhone's replay does only a drag down from the top of the content, not \(step.input.words)")
             }
-            let body = sheet.scrollViews.firstMatch, shown = body.frame, row = app.buttons["Apple"].frame
+            let body = try scrolling(in: sheet), shown = body.frame, row = app.buttons["Apple"].frame
             print("sheet/\(one.id): the body shows \(shown.height) points, a row is \(row.height)")
             guard abs(shown.height - 240) <= 8, abs(row.height - 44) <= 1 else {
                 throw Unsent("the body shows \(shown.height) points and a row is \(row.height), where the case has 240 and 44")
@@ -74,6 +79,23 @@ extension ComponentClaimTests {
             let heard = closed ? try heard(app) : Heard()
             return BehaviourReplay.Observation(state: ["open": .bool(!closed)], fires: heard.fires, focus: nil, announce: heard.announce)
         }
+    }
+
+    private func opened(_ height: CGFloat) throws -> (XCUIApplication, XCUIElement) {
+        let app = launch("sheet", open: false, extra: ["-sheetReplay", "1", "-sheetReplayHeight", "\(height)"])
+        let sheet = app.descendants(matching: .any)[OuroSheetMetrics.accessibilityIdentifier].firstMatch
+        guard sheet.waitForExistence(timeout: 10) else { throw Unsent("the sheet never opened") }
+        sleep(1)
+        return (app, sheet)
+    }
+
+    /// The part of the sheet that scrolls: the innermost scroll view, inside the one the whole sheet scrolls in at the
+    /// accessibility sizes.
+    private func scrolling(in sheet: XCUIElement) throws -> XCUIElement {
+        let all = sheet.scrollViews.allElementsBoundByIndex
+        print("the sheet's scroll views: \(all.map(\.frame))")
+        guard let body = all.last else { throw Unsent("the sheet has no scroll view") }
+        return body
     }
 
     private struct Heard: Decodable {

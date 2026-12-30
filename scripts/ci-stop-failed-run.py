@@ -144,7 +144,7 @@ def watch(read=read_run, waits=newer_waits, stop=cancel, sleep=time.sleep, clock
                     asked = True  # GitHub may do it and its answer get lost.
                     stop()
                     return ended(failed)
-            if state == "over" and asked:
+            if state == "over" and asked and any(job["conclusion"] == "cancelled" and not job["ran"] for job in jobs):
                 return ended(failed)
             # A job that waits for another is listed only once that one ends, so a passing run is over at the second look.
             if state == "over" and (failed or seen_over):
@@ -265,6 +265,7 @@ def selftest():
 
     code, said, cancels, _ = watched([red, waiting], [red, waiting], [red, job("queued for a Mac", "cancelled", ran=False)], stop=lost)
     assert (code, cancels) == (0, 1) and ENDED in said, "the cancel went through and only its answer was lost"
+    assert ENDED not in watched([red, waiting], [red, waiting], [red, passed], stop=lost)[1], "GitHub refused the cancel, so the run ended by itself"
     code, said, cancels, _ = watched(*[[job(shard, "cancelled"), waiting]] * 2)
     assert (code, cancels) == (1, 1) and f"::error::{STOPPED}" in said, "red-main must see that a job ran out of time"
     with tempfile.NamedTemporaryFile("r") as output:

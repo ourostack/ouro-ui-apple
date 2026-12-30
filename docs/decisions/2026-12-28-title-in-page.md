@@ -10,7 +10,7 @@ The system's large title starts at the navigation bar's edge. Spoonjoy's Recipes
 
 1. **`.ouroTitleInPage()` goes on the page.** The bar shows no title while the page's heading is in view, and the page's `navigationTitle` once the heading has scrolled under it. The page keeps `navigationTitle`, which also names the next page's back button.
 2. **The heading is `OuroPageHeader` at level 1, or any view with `.ouroPageTitle()`,** which makes it VoiceOver's level 1 heading too.
-3. **The page is measured, not its scroll view,** so a `ScrollView` and a `List` work alike.
+3. **The page is measured, not its scroll view,** so a `ScrollView` and a `List` work alike. The bar gives its title up only while a heading says it is in view, because a `List` or a lazy stack doesn't build a heading that is off screen.
 4. **It takes a Bool,** so an app can use it only in the windows that need it and the page keeps its state as they change. When to use it is the app's choice.
 5. **It does nothing on a Mac,** whose window has its own title.
 
@@ -26,5 +26,5 @@ Checked 2026-12-28.
 
 ## Consequences
 
-- A page with this on must draw its heading, while it loads too, or it shows no title.
-- `TitleInPageTests` checks it in the gallery (`-titleInPage 1`): where the title starts, what the bar shows before and after a scroll, the back button's name, the header trait, turning it off and on, and a header in a sheet.
+- A page that draws no heading keeps the bar's small title, so draw the heading while the page loads too, or the title moves when it arrives.
+- `TitleInPageTests` checks it in the gallery (`-titleInPage 1`): where the title starts, what the bar shows before and after a scroll, the back button's name, the header trait, turning it off and on, a header in a sheet, and a `List`, whose heading may not be built when it is turned on.

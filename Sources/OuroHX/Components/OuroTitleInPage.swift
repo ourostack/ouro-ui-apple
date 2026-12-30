@@ -1,9 +1,11 @@
 public import SwiftUI
 
-/// Whether a page's heading has scrolled under the bar. One for each page with `ouroTitleInPage(_:)`.
+/// The heading a page shows below its bar, if it shows one. One for each page with `ouroTitleInPage(_:)`.
 @MainActor @Observable final class OuroPageTitlePlace {
     nonisolated static let space = "ouro.titleInPage"
-    var isUnderBar = false
+    /// Nil until a heading says it is in view: a `List` or a lazy stack doesn't build a heading that is off screen, and
+    /// the bar must then keep the title.
+    var headingInView: UUID?
 }
 
 extension EnvironmentValues {
@@ -34,8 +36,8 @@ extension View {
     ///
     /// - Keep `navigationTitle`: the bar shows it after the scroll, and the back button of a page opened from this one is
     ///   named by it.
-    /// - The heading is an ``OuroPageHeader`` at level 1, or your own view with `ouroPageTitle()`. The page needs one:
-    ///   until it has one, neither the page nor the bar shows a title.
+    /// - The heading is an ``OuroPageHeader`` at level 1, or your own view with `ouroPageTitle()`. While
+    ///   the page has none, or a `List` or lazy stack hasn't built it, the bar keeps the title.
     /// - `isOn` can change while the page is open, such as when an iPad turns, and the page keeps its state. While it is
     ///   off, the bar is the system's, so give the page the title display mode it should have then and leave out the
     ///   heading if the bar shows the title large.
@@ -65,7 +67,7 @@ private struct OuroTitleInPage: ViewModifier {
         content
             .environment(\.ouroPageTitlePlace, place)
             .coordinateSpace(.named(OuroPageTitlePlace.space))
-            .toolbar(removing: isOn && !place.isUnderBar ? .title : nil)
+            .toolbar(removing: isOn && place.headingInView != nil ? .title : nil)
         #else
         content
         #endif
@@ -75,14 +77,31 @@ private struct OuroTitleInPage: ViewModifier {
 struct OuroReportsTitlePlace: ViewModifier {
     var isPageTitle = true
     @Environment(\.ouroPageTitlePlace) private var place
+    @State private var id = UUID()
+    /// Nil outside the page.
+    @State private var isUnderBar: Bool?
 
     func body(content: Content) -> some View {
-        content.onGeometryChange(for: Bool?.self) { heading in
-            // A sheet opened from the page inherits its environment but isn't in its space: its header says nothing.
-            guard heading.bounds(of: .named(OuroPageTitlePlace.space)) != nil else { return nil }
-            return heading.frame(in: .named(OuroPageTitlePlace.space)).maxY <= 0
-        } action: { isUnderBar in
-            if isPageTitle, let isUnderBar { place?.isUnderBar = isUnderBar }
+        content
+            .onGeometryChange(for: Bool?.self) { heading in
+                // A sheet opened from the page inherits its environment but isn't in its space: its header says nothing.
+                guard heading.bounds(of: .named(OuroPageTitlePlace.space)) != nil else { return nil }
+                return heading.frame(in: .named(OuroPageTitlePlace.space)).maxY <= 0
+            } action: {
+                isUnderBar = $0
+                report($0)
+            }
+            // Coming back from a pushed page, the heading appears where it was, so its geometry reports no change.
+            .onAppear { report(isUnderBar) }
+            .onDisappear { report(nil) }
+    }
+
+    private func report(_ isUnderBar: Bool?) {
+        guard isPageTitle, let place else { return }
+        if isUnderBar == false {
+            place.headingInView = id
+        } else if place.headingInView == id {
+            place.headingInView = nil
         }
     }
 }

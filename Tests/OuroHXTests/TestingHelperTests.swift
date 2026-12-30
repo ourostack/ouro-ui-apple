@@ -114,6 +114,20 @@ private func scratch() throws -> URL {
         #expect(OuroDuoRequests.defaultVariable == "OURO_DUO_POSTURE_DIR")
     }
 
+    @MainActor @Test("A log that doesn't say who has the keys isn't read as the app having them (#795)")
+    func unreadKeys() throws {
+        let dir = try scratch(), variable = "OURO_DUO_TEST_UNREAD_KEYS"
+        setenv(variable, dir.path, 1)
+        defer { unsetenv(variable) }
+        let hinge = try OuroDuoHinge(variable: variable)
+        for (name, answer) in [("01", "ok"), ("02", OuroDuoDriver.keysElsewhere), ("03", "failed: the simulator's log doesn't say where the keys go")] {
+            try Data(answer.utf8).write(to: dir.appendingPathComponent("\(name).done"))
+        }
+        #expect(try hinge.appHasKeys("app.example"))
+        #expect(try !hinge.appHasKeys("app.example"))
+        #expect(throws: (any Error).self) { try hinge.appHasKeys("app.example") }
+    }
+
     @Test("The log's last route says whether the app gets the keys after a fold (#460)")
     func keysRoute() {
         let toApp = """

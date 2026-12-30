@@ -447,7 +447,7 @@ extension OuroAppEngine {
     private func tryToOpen() {
         guard let opening else { return }
         if opening.inBack { askToStay() }
-        if var read = takeLock() {
+        if !isLeftToAnother(), var read = takeLock() {
             let link = opening.link
             // These come next, as the links and pushes they are. One that another process has tried is an errand now, or gone.
             early.formIntersection(read.inbox.filter { $0.tries == 0 }.map(\.id))
@@ -460,6 +460,15 @@ extension OuroAppEngine {
             openBusy()
         } else {
             queue.asyncAfter(deadline: .now() + min(pace.lockTry, pace.lockBusy).interval) { [weak self] in self?.tryToOpen() }
+        }
+    }
+
+    /// Whether somebody chose to carry on in another host a moment ago. A request left by a process that died soon stops counting.
+    private func isLeftToAnother() -> Bool {
+        let left = (try? FileManager.default.contentsOfDirectory(at: asks, includingPropertiesForKeys: nil)) ?? []
+        return left.contains { ask in
+            guard let made = try? FileManager.default.attributesOfItem(atPath: ask.path)[.modificationDate] as? Date else { return false }
+            return (0 ..< pace.lockLeft.interval).contains(Date().timeIntervalSince(made))
         }
     }
 

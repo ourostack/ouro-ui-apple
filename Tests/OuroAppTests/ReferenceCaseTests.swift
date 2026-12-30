@@ -17,7 +17,7 @@ import Testing
         #expect(packets.count >= 22)
         for packet in packets {
             let why = Comment(rawValue: packet["why"]?.string ?? ""), value = try #require(packet["value"]), json = try #require(packet["json"])
-            let bytes = try #require(packet["bytes"]?.array).map { try #require(Data(base64Encoded: #require($0.string))) }
+            let bytes = try #require(packet["bytes"]?.array).map { try #require($0.string.flatMap { Data(base64Encoded: $0) }) }
             if packet["to"] == "brain" {
                 // Reading a message is the brain's side.
                 guard packet["only"] == nil else { continue }
@@ -138,7 +138,7 @@ enum CaseJSON {
         case .array(let items): return .array(try items.map(withBytes))
         case .object(let members):
             guard let text = members["$bytes"] else { return .object(try members.mapValues(withBytes)) }
-            return .bytes(try #require(Data(base64Encoded: #require(text.string))))
+            return .bytes(try #require(text.string.flatMap { Data(base64Encoded: $0) }))
         default: return value
         }
     }

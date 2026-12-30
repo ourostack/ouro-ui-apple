@@ -55,7 +55,7 @@ import Testing
         third.open()
         try await until("the page, in the third host") { third.fallbacks == [.storeInUse] }
         first.engine.send(OuroAppEvent(id: "button", "press", value: ["endless": true]), drawn: try #require(first.tree))
-        try await until("the first of many saves") { first.words == "again" }
+        try await until("the first of many saves") { first.words == "again" && first.answers["job-1"] == .ok(.null) }
 
         third.engine.carryOn()
         try await until("the screen, in the third host") { third.words == "again" }
@@ -64,6 +64,19 @@ import Testing
         await first.close()
         await second.close()
         await third.close()
+    }
+
+    /// The lock is free, but somebody has just chosen to carry on in another host that hasn't tried for it yet.
+    @Test func aHostThatIsOpeningLeavesTheStoreToTheOneWhereSomebodyTapped() async throws {
+        let place = try TestPlace()
+        let asks = place.store.hostFolder.appending(path: "asks", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: asks, withIntermediateDirectories: true)
+        try Data().write(to: asks.appending(path: "another"))
+        let host = TestHost(place)
+        host.open()
+        try await until("the screen, once the other had its turn") { host.words == "none" }
+        #expect(host.fallbacks == [.storeInUse])
+        await host.close()
     }
 
     @Test func anErrandLeftByAnotherProcessArrivesAtOnce() async throws {

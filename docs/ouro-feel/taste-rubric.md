@@ -29,7 +29,25 @@ the review which device or simulator you used, cold or warm, and which observati
       if i asked him" Go through it once as each person, and ask: **would they know what this is about if somebody brought
       it up?** The rule is core's
       [when somebody else is in it](https://github.com/ourostack/ouro-ui-core/blob/main/standard/hx/other-people.md).
+- [ ] Every character in a scene acts alive. Ari, 2026-12-28, about a second character standing beside a lively one: "it can't just
+      be static cuz that's weird!" Take each one by itself, the quiet ones first: watch it, then touch it.
+      Ask: **what here looks as if it has a life, but doesn't act that way?** Name each one whose face and pose never change by
+      themselves, or that does nothing when you touch it. Give it a finding of its own: taking away its touch, or sending a poke to the right
+      one, still leaves it frozen. One that changes by itself and answers a touch is alive. It needn't talk, or answer every
+      choice you make or everything the others do. A changed face or pose is enough, and is all it should do with Reduce Motion
+      on. A face in a logo, an avatar or an emoji is a picture, and stays one.
 - [ ] Each symbol means one thing in the whole app, and a control does what it says when you press it.
+
+The item about characters was tried on fresh reviewers before it was added (2026-12-29): two made-up scenes, two models, four
+tries each. When the frozen character simply ignored them, the rubric without the item named it in
+[6 of 16 reviews](https://github.com/ourostack/ouro-ui/actions/runs/52495041364), never as a finding of its own. With the item
+it was named in [16 of 16](https://github.com/ourostack/ouro-ui/actions/runs/52683384226), each time as its own finding. So was
+one whose poke moved the other character, and one that stood still until poked, 16 of 16 each. In 48 reviews of scenes with
+nothing frozen, none said a character didn't act alive (the model sorting the reports flagged two; read by hand, both were
+passes). An
+[earlier wording](https://github.com/ourostack/ouro-ui/actions/runs/52516983015) drew 11 false complaints in 48: 5 because it
+asked too much of a character, and 6 because the trial's own scene sent some pokes to the wrong one. Both were fixed and tried
+again on these same scenes, so they are a friendly test. When a real screen gets past it, add what happened here.
 
 ## Before you start
 

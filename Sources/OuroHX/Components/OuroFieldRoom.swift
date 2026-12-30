@@ -274,7 +274,12 @@ struct OuroKeyboardRoom: UIViewRepresentable {
 
         @objc private func keyboardMoved() { follow() }
 
-        @objc private func panned() { scrolledByPerson = true }
+        /// One before the keyboard is up doesn't count: its arrival shows the field.
+        @objc private func panned() {
+            guard let window, OuroKeyboardPlace.shared.top(in: window) != nil else { return }
+            scrolledByPerson = true
+            if let host, host.follows { host.onScroll() }
+        }
 
         @objc private func inputChanged(_ note: Notification) {
             guard let changed = note.object as? UIView, holds(changed) else { return }
@@ -329,7 +334,7 @@ struct OuroKeyboardRoom: UIViewRepresentable {
             let ours = scrollViews(below: steered ? host?.scroll : nil)
             watch(ours + [host?.scroll].compactMap { $0 })
             guard !scrolledByPerson, !watched.allObjects.contains(where: { $0.isTracking || $0.isDragging }) else { return }
-            scroll(ours, in: window)
+            scroll(ours, in: window, lift: steered ? .infinity : 0)
             if steered, let host, host.follows { host.keepFocusedFieldInView(animated: animated, onlyIfHidden: true) }
         }
 
@@ -337,15 +342,18 @@ struct OuroKeyboardRoom: UIViewRepresentable {
         /// for what they can't show.
         func revealInside(_ sheet: UIScrollView) {
             guard let window, !scrolledByPerson else { return }
-            scroll(scrollViews(below: sheet), in: window)
+            scroll(scrollViews(below: sheet), in: window, lift: .infinity)
         }
 
         /// From the nearest out, each counting on where those before it are going (``UIScrollView/ouroLeft``).
-        private func scroll(_ ours: [UIScrollView], in window: UIWindow) {
+        /// Each goes only as far as its own edges ask when those around it can lift it clear of the keyboard: one that went
+        /// by the sliver of it that shows now would cut off the top of the field. `lift` is how far what is around them all goes.
+        private func scroll(_ ours: [UIScrollView], in window: UIWindow, lift: CGFloat) {
             guard let keys = OuroKeyboardPlace.shared.top(in: window), let input = window.ouroFirstResponder, holds(input) else { return }
-            for found in ours where !found.isTracking && !found.isDragging {
+            for (index, found) in ours.enumerated() where !found.isTracking && !found.isDragging {
+                let around = ours[(index + 1)...].reduce(lift) { $0 + max(0, Self.end(of: $1) - $1.contentOffset.y - $1.ouroLeft) }
                 let room = Self.room(of: found), rise = found.ouroRise()
-                let under = shown(in: nil).hidden(top: room.lowerBound - rise, bottom: min(keys - Self.gap, room.upperBound - rise))
+                let under = shown(in: nil).hidden(top: room.lowerBound - rise, bottom: min(keys - Self.gap + around, room.upperBound - rise))
                 let from = found.contentOffset.y + found.ouroLeft
                 let y = under > 0 ? max(from, min(from + under, Self.end(of: found))) : min(from, max(from + under, -found.adjustedContentInset.top))
                 if abs(y - from) > 0.5 { found.ouroScroll(toY: y, animated: animated) }

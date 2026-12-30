@@ -949,8 +949,10 @@ starts (a short scroll view may not come up to the bars), then `scrolled` once t
 A field too tall for the room is judged by that line and as much under it as fits, and is "could
 not check" when it doesn't give one. So is a field that says nothing and ends just above the keyboard in a page that scrolls:
 an app's own, or an Ouro HX one in an app started with `activate()`, by a link or by a notification, which `launch()` alone
-tells to speak. On a page that doesn't scroll, in a web page or in a search field, one that says nothing is judged by its
-frame: covered, it fails, and just above the keys it passes, as a composer does. Text of several lines that starts above the keys
+tells to speak. A field that says nothing and is under the keys in a page that scrolls is "could not check" too, because you may
+have scrolled it there. On a page that doesn't scroll it is judged by its frame: covered, it fails, and just above the keys it
+passes, as a composer does. A search field or a web page's field just above the keys passes on any page. A floating keyboard
+over the field is "could not check": move the keyboard off it. Text of several lines that starts above the keys
 and runs on under them is "could not check", because nothing says which line you're on, and so is anything else that has the
 keyboard and isn't a field to a test. Name a field in `ignoring:` to leave it out. The fixture's
 `covered` page holds the bug (`testTheFieldYouTypeInIsAboveTheKeyboard`, from

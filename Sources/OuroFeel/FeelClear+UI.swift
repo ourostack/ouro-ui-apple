@@ -123,15 +123,28 @@ extension OuroFeel {
             let fields = Self.painted(root, on: panel, ignoring: ignoring, below: bars)
             // The suggestions over the keys are part of the keyboard, and it is drawn from above the keys' own element.
             let top = ([keys, Self.named("SystemInputAssistantView", in: root)?.frame.minY].compactMap { $0 } + fields.compactMap(\.keyboardTop)).min() ?? keys
-            if !Self.keyboardIsDocked(root, window: window) {
-                result.findings.append(.note("the keyboard floated in \(pose), so nothing was judged against it"))
+            if let floating = Self.floatingKeyboard(root, window: window) {
+                var typed = fields.map(\.frame), lost = false
+                if typed.isEmpty {
+                    switch typedField(in: root, on: panel, ignoring: ignoring) {
+                    case .none: break
+                    case .unfound, .unread: lost = true
+                    case .at(let line, _, _, _): typed = [line]
+                    }
+                }
+                if lost {
+                    result.findings.append(.couldNotCheck("the keyboard floated in \(pose) and the field you're typing in wasn't found, so it wasn't judged against it"))
+                } else {
+                    result.findings.append(FeelClear.underFloatingKeyboard(typed, keyboard: floating, pose: pose)
+                        ?? .note("the keyboard floated in \(pose), so nothing but the field you're typing in was judged against it"))
+                }
             } else if fields.isEmpty {
                 switch typedField(in: root, on: panel, ignoring: ignoring) {
                 case .none: break
                 case .unfound: result.findings.append(.couldNotCheck("the keyboard was up in \(pose) and no field said it had it, so what you're typing in wasn't judged against it"))
                 case .unread: result.findings.append(.couldNotCheck("the field you're typing in moved or went while it was read in \(pose), so it wasn't judged against the keyboard"))
-                case .at(let line, let scrolls, let manyLines):
-                    result.findings += [FeelClear.unsaidUnderKeyboard(line, scrolls: scrolls, manyLines: manyLines, keyboardTop: top, pose: pose)].compactMap { $0 }
+                case .at(let line, let scrolls, let moves, let manyLines):
+                    result.findings += [FeelClear.unsaidUnderKeyboard(line, scrolls: scrolls, moves: moves, manyLines: manyLines, keyboardTop: top, pose: pose)].compactMap { $0 }
                 }
             } else {
                 result.findings += FeelClear.underKeyboard(fields, keyboardTop: top, pose: pose)
@@ -284,7 +297,9 @@ extension OuroFeel {
     static func painted(_ root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>, below bars: CGFloat) -> [FeelPaintedField] {
         var found: [FeelPaintedField] = [], ignored: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot, top: CGFloat) {
-            if ignoring.contains(node.identifier) || ignoring.contains(said(node)) {
+            // Read first, as in ``typedField(in:on:ignoring:)``.
+            let identifier = node.identifier, words = Self.said(node)
+            if ignoring.contains(identifier) || ignoring.contains(words) {
                 if fieldTypes.contains(node.elementType) { ignored.append(node.frame) }
                 return
             }
@@ -297,18 +312,22 @@ extension OuroFeel {
         return found.filter { field in !ignored.contains { field.frame.contains(CGPoint(x: $0.midX, y: $0.midY)) } }
     }
 
-    /// Whether the keyboard is along the foot of the window: an iPad's floating one covers what you put it over.
-    static func keyboardIsDocked(_ root: any XCUIElementSnapshot, window: CGRect) -> Bool {
-        var docked = false
+    /// Where an iPad's keyboard floats, which covers what you put it over; nil for one along the foot of the window.
+    static func floatingKeyboard(_ root: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
+        var floating: CGRect?, docked = false
         func walk(_ node: any XCUIElementSnapshot) {
-            if node.elementType == .keyboard, node.frame.width > 0 { docked = docked || node.frame.width > window.width * 0.7; return }
+            let frame = node.frame
+            if node.elementType == .keyboard, frame.width > 0 {
+                if frame.width > window.width * 0.7 { docked = true } else { floating = frame }
+                return
+            }
             node.children.forEach(walk)
         }
         walk(root)
-        return docked
+        return docked ? nil : floating
     }
 
-    enum TypedField { case none, unread, unfound, at(CGRect, scrolls: Bool, manyLines: Bool) }
+    enum TypedField { case none, unread, unfound, at(CGRect, scrolls: Bool, moves: Bool, manyLines: Bool) }
 
     /// The field with the keyboard, less one a test ignores or that is on another panel than the one judged. What has the
     /// keyboard and isn't a field (an app's own drawing of one) is `unfound`.
@@ -316,7 +335,7 @@ extension OuroFeel {
         let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
         guard focused.exists else { return .unfound }
         guard let field = try? focused.snapshot() else { return .unread }
-        var found: [(name: String, frame: CGRect, scrolls: Bool, counts: Bool)] = []
+        var found: [(name: String, frame: CGRect, scrolls: Bool, moves: Bool, counts: Bool)] = []
         let sought = field.identifier + "|" + field.label, kind = field.elementType
         func walk(_ node: any XCUIElementSnapshot, scrolls: Bool, web: Bool, counts: Bool) {
             // Read first: `&&` and `||` take their right side as a closure, and one that captures the snapshot fails a Release build.
@@ -325,7 +344,7 @@ extension OuroFeel {
             let counts = (counts || identifier == panel) && !ignored
             // A web page scrolls its own fields, and a search field's frame is the whole of its box.
             let web = web || type == .webView
-            if type == kind { found.append((identifier + "|" + node.label, node.frame, scrolls && !web && type != .searchField, counts)) }
+            if type == kind { found.append((identifier + "|" + node.label, node.frame, scrolls && !web && type != .searchField, scrolls || web, counts)) }
             let inside = scrolls || (Self.scrollTypes.contains(type) && type != .textView)
             for child in node.children { walk(child, scrolls: inside, web: web, counts: counts) }
         }
@@ -336,7 +355,7 @@ extension OuroFeel {
         guard let match = found.first(where: { apart($0.frame, at) <= 1 }) ?? (named.count == 1 ? named[0] : nil) else { return .unread }
         guard match.counts else { return .none }
         guard Self.fieldTypes.contains(kind) else { return .unfound }
-        return .at(match.frame, scrolls: match.scrolls, manyLines: kind == .textView)
+        return .at(match.frame, scrolls: match.scrolls, moves: match.moves, manyLines: kind == .textView)
     }
 
     /// The first element with this identifier.

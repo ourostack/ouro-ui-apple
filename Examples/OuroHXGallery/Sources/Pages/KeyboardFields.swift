@@ -68,6 +68,13 @@ private struct KeyboardFieldsCase: View {
                     ScrollView { page { OuroTextField("First", text: $first, description: "In a list of its own.") } }.frame(height: 300).accessibilityIdentifier("keyboard.inner")
                 case "lines":
                     OuroTextField("First", text: $first).task { await addDots() }
+                        // And soon after each key, as an app that saves as you type does.
+                        .onChange(of: first) {
+                            Task {
+                                try? await Task.sleep(for: .milliseconds(500))
+                                ticks += 1
+                            }
+                        }
                     Text(Array(repeating: "Saved.", count: 1 + ticks).joined(separator: "\n")).accessibilityIdentifier("keyboard.lines")
                 case "inner":
                     OuroButton("Open") { inner = true }

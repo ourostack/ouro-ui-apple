@@ -577,18 +577,19 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         }
         // At the accessibility sizes, as the keyboard arrives, the whole sheet scrolls as far toward its actions as
         // keeps the field being typed in wholly in view (`OuroSheetMetrics.keyboardOffset`), and keeps doing so as the
-        // room changes size (a taller keyboard) or what someone types makes the content taller, until they scroll it
-        // themselves. Lines the app adds move nothing; a field's new error is followed by the field. iOS 27
+        // room changes size (a taller keyboard, a narrower window). What someone types moves it only when the field no longer
+        // shows, until they scroll it themselves. Lines the app adds move nothing; a field's new error is followed by the field. iOS 27
         // keeps the offset as the keyboard's inset arrives, and iOS 26's bottom anchor went to the end whatever field
         // had focus, so the sheet places itself.
         .onScrollGeometryChange(for: KeyboardRoom.self) { g in
             KeyboardRoom(up: g.contentInsets.bottom > OuroSheetMetrics.keyboardInset,
-                         content: g.contentSize.height.rounded(), room: (g.containerSize.height - g.contentInsets.bottom).rounded())
+                         content: g.contentSize.height.rounded(), width: g.containerSize.width.rounded(), room: (g.containerSize.height - g.contentInsets.bottom).rounded())
         } action: { was, now in
             guard now.up, wholeSheetScrolls else { return stopFollowingKeyboard() }
             if !was.up { followsKeyboard = true }
-            guard followsKeyboard, !was.up || was.room != now.room || scrollHost.resizedByPerson else { return }
-            Task { @MainActor in scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }
+            let hasNewRoom = !was.up || was.room != now.room || was.width != now.width
+            guard followsKeyboard, hasNewRoom || scrollHost.resizedByPerson else { return }
+            Task { @MainActor in scrollHost.keepFocusedFieldInView(animated: !reduceMotion, onlyIfHidden: !hasNewRoom) }
         }
         // With the keyboard still up: back at an ordinary size the sheet is fitted again, and a tail would squeeze it;
         // at an accessibility size again, it follows the field as when the keyboard arrived.
@@ -605,6 +606,11 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         .onAppear {
             scrollHost.whole = wholeSheetScrolls
             scrollHost.onTail = { keyboardTail = $0 }
+            scrollHost.onScroll = {
+                followsKeyboard = false
+                scrollHost.follows = false
+                scrollHost.scrolledByPerson = true
+            }
             // Typing, or going to another field, brings the sheet back to what is being typed.
             scrollHost.onEdit = {
                 guard room.bottom > OuroSheetMetrics.keyboardInset else { return false }
@@ -684,6 +690,7 @@ private struct SheetRoom: Equatable {
 private struct KeyboardRoom: Equatable {
     var up: Bool
     var content: CGFloat
+    var width: CGFloat
     var room: CGFloat
 }
 
@@ -762,6 +769,8 @@ import UIKit
     var scrolledByPerson = false
     /// Whether the whole sheet scrolls, so this has a scroll view to place.
     var whole = false
+    /// The person scrolled something around the field in the sheet, with the keyboard up: the sheet follows it no more.
+    var onScroll: () -> Void = {}
     /// Asks the sheet to follow the keyboard again; false when none is up.
     var onEdit: () -> Bool = { false }
 

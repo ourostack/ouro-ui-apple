@@ -42,9 +42,20 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         func judge(_ y: CGFloat) -> FeelFinding? {
             FeelClear.unsaidUnderKeyboard(CGRect(x: 16, y: y, width: 370, height: 22), keyboardTop: 505, pose: "p")
         }
-        #expect(judge(490)?.unchecked == false)
+        #expect(judge(490)?.unchecked == true, "the person may have scrolled it there")
         #expect(judge(470)?.unchecked == true)
         #expect(judge(200) == nil)
+        func search(_ y: CGFloat) -> FeelFinding? {
+            FeelClear.unsaidUnderKeyboard(CGRect(x: 16, y: y, width: 370, height: 22), scrolls: false, moves: true, keyboardTop: 505, pose: "p")
+        }
+        #expect(search(490)?.unchecked == true && search(470) == nil, "a search field in a page that scrolls")
+    }
+
+    @Test func aFloatingKeyboardOverTheFieldIsNoPass() {
+        let keys = CGRect(x: 40, y: 400, width: 320, height: 260)
+        #expect(FeelClear.underFloatingKeyboard([CGRect(x: 60, y: 500, width: 200, height: 22)], keyboard: keys, pose: "p")?.unchecked == true)
+        #expect(FeelClear.underFloatingKeyboard([CGRect(x: 60, y: 300, width: 200, height: 22)], keyboard: keys, pose: "p") == nil)
+        #expect(FeelClear.underFloatingKeyboard([], keyboard: keys, pose: "p") == nil)
     }
 
     /// On a page that doesn't scroll, a covered field is a fault and a composer pinned over the keys is where it belongs.

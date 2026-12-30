@@ -136,24 +136,36 @@ public enum FeelClear {
         }
     }
 
+    /// A field that a floating keyboard covers. Whoever put the keyboard there can move it, so it is neither a fault nor a pass.
+    public static func underFloatingKeyboard(_ fields: [CGRect], keyboard: CGRect, pose: String) -> FeelFinding? {
+        guard fields.contains(where: { $0.insetBy(dx: tolerance, dy: tolerance).intersects(keyboard) }) else { return nil }
+        return .couldNotCheck("a floating keyboard covers the field you're typing in, in \(pose): move the keyboard off it")
+    }
+
     /// How close to the keyboard a field in a page that scrolls can be before a box or words it doesn't speak of may be
     /// under the keys. iOS leaves the line it scrolls clear right above them.
     public static let unsaid: CGFloat = 120
 
     /// A field has the keyboard and doesn't say what it draws: an app's own, or Ouro HX's in an app that wasn't started
-    /// with `launch()`. Its line under the keys is a fault wherever it is. One of several lines that starts above the keys
-    /// and runs on under them can't be judged, because nothing says which line you're on. One just above them can't be
+    /// with `launch()`. Its line under the keys is a fault in a page that doesn't scroll, and can't be
+    /// judged in one that does, because it can't say that the person scrolled it there. One of several lines that starts
+    /// above the keys and runs on under them can't be judged, because nothing says which line you're on. One just above them can't be
     /// judged in a page that scrolls, and belongs there in one that doesn't: a composer pinned over the keys, a search
     /// field in a bar.
     /// - Parameters:
-    ///   - scrolls: whether it is in a page that scrolls.
+    ///   - scrolls: whether it is in a page that scrolls, and may draw more than its frame.
+    ///   - moves: whether a page that scrolls can have taken it under the keys; `scrolls` when nil. A search field's frame is
+    ///     all it draws, wherever it is.
     ///   - manyLines: whether it holds several lines, which it scrolls itself, so the frame isn't the line you're typing.
-    public static func unsaidUnderKeyboard(_ line: CGRect, scrolls: Bool = true, manyLines: Bool = false, keyboardTop: CGFloat, pose: String) -> FeelFinding? {
+    public static func unsaidUnderKeyboard(_ line: CGRect, scrolls: Bool = true, moves: Bool? = nil, manyLines: Bool = false, keyboardTop: CGFloat, pose: String) -> FeelFinding? {
         if line.maxY > keyboardTop + tolerance {
             if manyLines, line.minY < keyboardTop - tolerance {
                 return .couldNotCheck("the text you're typing in runs on under the keyboard and doesn't say which line you're on, so it wasn't judged in \(pose): draw an element for it (the guide's \"content keeps clear of the chrome\"), or name it in ignoring:")
             }
-            return FeelFinding(what: "the field you're typing in is under the keyboard by \(Int((line.maxY - keyboardTop).rounded())) pt in \(pose)")
+            let under = "the field you're typing in is under the keyboard by \(Int((line.maxY - keyboardTop).rounded())) pt"
+            // iOS scrolls the line clear itself, so on a page that scrolls the person may have moved it since.
+            return moves ?? scrolls ? .couldNotCheck("\(under) and doesn't say whether you scrolled it there, in \(pose): type a letter before you look, or name it in ignoring:")
+                : FeelFinding(what: "\(under) in \(pose)")
         }
         guard scrolls, line.maxY > keyboardTop - unsaid else { return nil }
         return .couldNotCheck("the field you're typing in is just above the keyboard and doesn't say what it draws, so its box, error and description weren't judged in \(pose): start the app with launch(), or draw an element for a field of your own (the guide's \"content keeps clear of the chrome\")")

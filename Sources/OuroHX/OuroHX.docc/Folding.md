@@ -93,7 +93,8 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
   A pane that only one layout shows keeps its place until the ``SwiftUICore/View/ouroKeptPage(_:)`` or Ouro sheet it is in is left.
 - ``SwiftUICore/View/ouroKeepsLine(_:)`` keeps the line in a long text when one page becomes two panes, such as a step
   above its ingredients on a shut Duo and beside them on an open one. The scroll views need `.ouroKeepsScroll` too. Back
-  on one page, it is where the person last scrolled of the two panes. Not for a text in a lazy stack.
+  on one page, it is where the person last scrolled of the two panes. Scrolling on to the marked rows below the text
+  leaves the line where they last stopped to read. Not for a text in a lazy stack.
 - `.ouroKeepsFocus` keeps the focused field focused and, on iPhone and iPad, its caret or selection where it was.
   ``OuroTextField`` does this itself.
   A field with a focus of its own (a `Bool`) that was on screen also stays in view: where the new layout would leave it
@@ -102,6 +103,7 @@ TextField("Note", text: $note).focused($focused).ouroKeepsFocus($focused)
 
 All three are for a layout taking over from another, which ``OuroFoldReader`` and size class tell. A layout chosen by anything
 else says so with ``SwiftUICore/View/ouroKeepsState(layout:)``: a page left and opened again starts at its top, with no keyboard.
+A scroll view given another name, such as the next step's, is not taken to a place left under that name: scroll it to its top.
 
 ## The components
 

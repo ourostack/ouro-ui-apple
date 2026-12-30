@@ -507,6 +507,11 @@ struct OuroScrollPlace: Equatable {
     /// scroll view it was in before can have another name.
     private var texts: [String: ClosedRange<CGFloat>] = [:]
     private var textLeases: [String: OuroKeptLease] = [:]
+    /// The line of each text where the person last stayed to read. Scrolling through the rest of a text to the rows below
+    /// it isn't reading it.
+    private var linesRead: [String: OuroScrollPlace] = [:]
+    /// The scroll view went on to show something else, such as the next step.
+    private var hasGoneOn = false
     private var places: OuroKeptPlaces?
     private var inAPage = false
     /// When the person last scrolled this view, and where the page was then.
@@ -547,19 +552,24 @@ struct OuroScrollPlace: Equatable {
     var space: ObjectIdentifier { .init(self) }
     /// How long a page may take to grow long enough for its place, unless the person scrolls first.
     nonisolated static let patience: Duration = .seconds(10)
+    /// How long a page rests at a line the person reads: longer than between two swipes.
+    nonisolated static let reading: Duration = .seconds(2)
 
     func hold(_ name: String, inAPage: Bool, in places: OuroKeptPlaces) {
+        hasGoneOn = lease != nil
         lease?.drop()
         let lease = places.take(name, inAPage: inAPage)
         if isShown { lease.shows(true) }
         self.lease = lease
-        place = lease.replaces ? places.scrolls[name] : nil
+        // Another page may have shown this as the layout changed, such as the preview of the next step. Going on to it is a
+        // new visit all the same.
+        place = lease.replaces && !hasGoneOn ? places.scrolls[name] : nil
         save = { places.scrolls[name] = $0 }
         (returnsUntil, isRestored) = (nil, false)
         if place != nil { goBack() }
         (self.places, self.inAPage) = (places, inAPage)
         // A scroll view that goes on to show something else is a new visit to its texts too.
-        textLeases = [:]
+        (textLeases, linesRead) = ([:], [:])
         (scrolled, rested) = (nil, nil)
         follow()
     }
@@ -659,6 +669,11 @@ struct OuroScrollPlace: Equatable {
                 places.scrolls[name] = nil
                 continue
             }
+            // A new visit starts at the top of the text, here and in the next layout.
+            guard !hasGoneOn else {
+                places.scrolls[name] = OuroScrollPlace(mark: nil, toNext: 0, overall: 0, line: .init(text: name, read: 0), scrolled: .now)
+                continue
+            }
             guard scrolled == nil, let read = places.scrolls[name], reads(read, before: place) else { continue }
             // The mark stays, for the pane that shows the rows when there are two again.
             var next = place ?? read
@@ -686,6 +701,10 @@ struct OuroScrollPlace: Equatable {
         let now = resting(page)
         if let rested, abs(rested.length - now.length) <= 1, rested.width == now.width {
             guard abs(rested.top - now.top) > 1 else { return }
+            // Before this scroll is saved: where the texts were until now.
+            if scrolled.map({ $0.duration(to: .now) >= Self.reading }) ?? true {
+                for name in textLeases.keys { linesRead[name] = places?.scrolls[name] }
+            }
             scrolled = .now
             isRestored = false
         }
@@ -761,8 +780,14 @@ struct OuroScrollPlace: Equatable {
             // A pane that shows the whole text can't scroll to the line, and leaves it as it was.
             guard scrolled != nil, !isRestored else { return }
             for (name, lease) in textLeases where lease.isShown && page.texts[name] != nil {
+                let line = page.line(of: name, at: 0)
+                // At the rows below the text: a pane of its own opens at the line that was read, not at the text's end.
+                if line?.read == 1, !page.marks.isEmpty {
+                    places?.scrolls[name] = linesRead[name]
+                    continue
+                }
                 var read = now
-                (read.mark, read.toNext, read.line) = (nil, 0, page.line(of: name, at: 0))
+                (read.mark, read.toNext, read.line) = (nil, 0, line)
                 places?.scrolls[name] = read
             }
         }

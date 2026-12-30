@@ -819,6 +819,57 @@ import AppKit
         #expect(abs(frames.rows.minY + row) < 2, "the rows are at \(frames.rows.minY)")
     }
 
+    /// On the one page the rows are below the words, so getting to them scrolls all the words away.
+    @Test(arguments: [true, false]) func lookingAtTheRowsKeepsTheLine(readBefore: Bool) async throws {
+        let (window, shell, frames) = try await openStep(scrolledTo: 0)
+        var line: CGFloat = 0
+        if readBefore {
+            try await swap(window, shell, wide: true)
+            try scroll(window, pane: 1, to: frames.words.height * 0.5)
+            try await settle(window)
+            line = read(frames)
+            #expect(line > 0.2, "the pane did not scroll")
+            try await swap(window, shell, wide: false)
+            #expect(abs(read(frames) - line) < 0.03, "at \(read(frames)), was at \(line)")
+        }
+        // Down to the twelfth row, by way of the words that are left.
+        let row = CGFloat(80 + 40 * 12)
+        let words = 30 + frames.words.height
+        for y in [words * 0.7, words * 0.9, words + 20, words + row] {
+            try scroll(window, pane: 0, to: y)
+            try await settle(window, for: 10)
+        }
+        try await settle(window)
+        let before = frames.rows.minY
+        #expect(frames.words.maxY < 0 && before < -400, "the page is not at the rows")
+        for wide in [true, false, true] {
+            try await swap(window, shell, wide: wide)
+            #expect(abs(frames.rows.minY - before) < 2, "wide: \(wide), the rows are at \(frames.rows.minY), were at \(before)")
+            if wide { #expect(abs(read(frames) - line) < 0.03, "at \(read(frames)), was at \(line)") }
+        }
+    }
+
+    /// Stopping to read moves the line; the scroll on to the rows doesn't.
+    @Test func aLineReadOnTheWayToTheRowsIsKept() async throws {
+        let (keeper, places) = (OuroScrollKeeper(), OuroKeptPlaces())
+        func lay(_ y: CGFloat) async throws {
+            keeper.pageMoved(top: -y, end: 2000 - y, insets: EdgeInsets(), width: 300, isAtEnd: false)
+            keeper.markMoved("row", to: 1100 - y, width: 300)
+            keeper.textMoved("line/step", to: -y...(1000 - y), width: 300)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        keeper.hold("page", inAPage: false, in: places)
+        keeper.shows(true)
+        for y in [0, 300, 600] as [CGFloat] { try await lay(y) }
+        try await Task.sleep(for: OuroScrollKeeper.reading + .milliseconds(100))
+        for y in [800, 950, 1050, 1200] as [CGFloat] { try await lay(y) }
+        #expect(places.scrolls["line/step"]?.line?.read == 0.6)
+        #expect(places.scrolls["page"]?.mark == AnyHashable("row"))
+        // Back in the text, it is where the page is.
+        try await lay(400)
+        #expect(places.scrolls["line/step"]?.line?.read == 0.4)
+    }
+
     /// The pane beside the words was left at its top, so only the line says the page is scrolled.
     @Test func aLineTakenOverIsKeptWhenTheWidthChangesAgain() async throws {
         let (window, shell, frames) = try await openStep(scrolledTo: 0)
@@ -869,6 +920,44 @@ import AppKit
         try await lay("line/two", top: 0, length: 1400)
         let place = try #require(places.scrolls["two"])
         #expect(place.line == nil && place.overall == 0, "at \(place)")
+    }
+
+    /// The next step's page was on screen beside this one, read to its middle, when the layout changed.
+    @Test func goingOnToAStepReadBeforeStartsAtItsTop() async throws {
+        let places = OuroKeptPlaces()
+        let preview = OuroScrollKeeper()
+        func lay(_ keeper: OuroScrollKeeper, _ text: String, top: CGFloat) async throws {
+            keeper.pageMoved(top: top, end: top + 1000, insets: EdgeInsets(), width: 300, isAtEnd: false)
+            keeper.textMoved(text, to: top...(top + 1000), width: 300)
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        preview.hold("step two", inAPage: false, in: places)
+        preview.shows(true)
+        try await lay(preview, "line/two", top: 0)
+        try await lay(preview, "line/two", top: -500)
+        #expect(places.scrolls["line/two"]?.line?.read == 0.5)
+        places.swap()
+        let pane = OuroScrollKeeper()
+        var moved: [CGFloat] = []
+        pane.scroll = { moved.append($0) }
+        pane.hold("words one", inAPage: false, in: places)
+        pane.shows(true)
+        try await lay(pane, "line/one", top: 0)
+        pane.textGone("line/one")
+        pane.hold("words two", inAPage: false, in: places)
+        try await lay(pane, "line/two", top: 0)
+        // The pane of its rows has the name that page had.
+        let rows = OuroScrollKeeper()
+        rows.scroll = { moved.append($0) }
+        rows.hold("step one", inAPage: false, in: places)
+        rows.shows(true)
+        rows.pageMoved(top: 0, end: 1000, insets: EdgeInsets(), width: 300, isAtEnd: false)
+        try await Task.sleep(for: .milliseconds(50))
+        rows.hold("step two", inAPage: false, in: places)
+        rows.pageMoved(top: 0, end: 1200, insets: EdgeInsets(), width: 300, isAtEnd: false)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(moved.isEmpty, "scrolled to \(moved)")
+        #expect(places.scrolls["line/two"]?.line?.read ?? 0 == 0, "the next layout would open it partway")
     }
 
     @Test(arguments: [true, false]) func scrollingBackToTheTopIsKept(whenWide: Bool) async throws {

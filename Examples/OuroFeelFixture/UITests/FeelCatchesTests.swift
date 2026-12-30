@@ -1479,6 +1479,18 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A wheel already at its end can only be turned back, and is put there again.
+    func testAWheelAtItsEndIsTurnedToo() {
+        both("picture-end") { app, feel in
+            let end = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 2'")).firstMatch
+            XCTAssertTrue(end.waitForExistence(timeout: 30))
+            let turned = feel.picturesMoveOn()
+            if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("hard cut") }, turned.text) }
+            XCTAssertTrue(end.exists, "it was left as it was found")
+            return (turned, nil)
+        }
+    }
+
     /// What is right at once, or moves by itself, is nobody's hard cut.
     func testWhatIsRightAtOnceIsNoHardCut() {
         let (app, feel) = launch("picture-fine", bug: false)

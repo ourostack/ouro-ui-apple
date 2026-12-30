@@ -132,8 +132,9 @@ extension FeelPictures {
             if isBlank { return judged([Self.blank], "") }
             if let ended { return judged([.couldNotCheck("the film stopped before the test was done: \(ended)")], "") }
             // A slider's knob is less than that, and it isn't a picture either.
-            return turned.isEmpty ? judged([.couldNotCheck("nothing as big as a picture changed on screen")], "")
-                : judged(turnedAll, "nothing as big as a picture changed when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned")
+            if turned.isEmpty, notTurned == 0 { return judged([.couldNotCheck("nothing as big as a picture changed on screen")], "") }
+            let when = turned.isEmpty ? "" : " when \(turned.map { "\"\($0)\"" }.joined(separator: ", ")) was turned"
+            return judged(turnedAll, "nothing as big as a picture changed\(when)")
         }
         let cuts = cuts(), sure = cuts.filter(isSure)
         let unsure = cuts.count - sure.count
@@ -179,10 +180,12 @@ extension FeelPictures {
         } * 2 < page.count
     }
 
-    /// Whether there were pictures enough around a cut to call it one: across it, into the last old one, and out of the first new one. After a
+    /// Whether there were pictures enough around a cut to call it one: of the old picture at rest, since the film can start halfway through a
+    /// fade; across it, into the last old one, and out of the first new one. After a
     /// wait the old picture can be filmed once more though the change is under way, and one that took long to take shows a later time than its own.
     func isSure(_ cut: Cut) -> Bool {
-        gap(cut) <= Self.quick && (cut.from == 0 || pictures[cut.from].t - pictures[cut.from - 1].t <= Self.wait)
+        gap(cut) <= Self.quick && cut.from > 0 && pictures[cut.from].t - pictures[0].t >= Self.held
+            && pictures[cut.from].t - pictures[cut.from - 1].t <= Self.wait
             && (cut.to + 1 == pictures.count || pictures[cut.to + 1].t - pictures[cut.to].t <= Self.wait)
     }
 

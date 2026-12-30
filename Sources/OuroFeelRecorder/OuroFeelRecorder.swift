@@ -271,6 +271,7 @@ final class Recorder: NSObject {
         pictures.turn(at: t) { element(named: $0) }
         let isDone = pictures.isDone(at: t) && stopAt.map { link.timestamp - $0 >= restAfterStop } == true
         guard isDone || t >= cap || !isSameShape else { return }
+        pictures.putBack { element(named: $0) }
         self.link?.invalidate()
         self.link = nil
         self.pictures = nil

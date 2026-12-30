@@ -18,13 +18,15 @@ final class PictureFilm {
     struct Turnable {
         var name: String
         weak var element: NSObject?
-        /// Its value before it was turned one on, so one at its end isn't turned back. Nil when it has none, and then nobody can tell.
+        /// Its value before it was turned one on, so one that was at its end is put back there. Nil when it has none, and then nobody can tell.
         var was: String?
         /// It had gone by the time it was due.
         var isGone = false
     }
-    /// What's left to turn, and whether it's a step on.
-    private var turns: [(which: Int, isOn: Bool)] = []
+    /// One on, then one back. One that was at its end only went back, so that goes on again.
+    private enum Step { case on, back, onAgain }
+    /// What's left to turn.
+    private var turns: [(which: Int, step: Step)] = []
     private var turnables: [Turnable]
     private var nextTurn = 0.6
     private var hasLooked = false
@@ -53,7 +55,7 @@ final class PictureFilm {
         self.turnables = Array(turnables.prefix(Self.mostTurned))
         film.turned = self.turnables.map(\.name)
         film.notTurned = turnables.count - film.turned.count
-        turns = film.turned.indices.flatMap { [($0, true), ($0, false)] }
+        turns = film.turned.indices.flatMap { [($0, .on), ($0, .back)] }
     }
 
     /// Whether there's nothing left to turn, and the last turn has been watched.
@@ -72,18 +74,32 @@ final class PictureFilm {
     func turn(at t: Double, find: (String) -> NSObject?) {
         guard t >= nextTurn, !turns.isEmpty else { return }
         (nextTurn, hasLooked) = (t + Self.turnEvery, false)
-        let (which, isOn) = turns.removeFirst()
+        let (which, step) = turns.removeFirst()
         guard !turnables[which].isGone else { return }
         guard let element = turnables[which].element ?? find(turnables[which].name) else {
-            turnables[which].isGone = isOn
+            turnables[which].isGone = step == .on
             return
         }
-        if isOn {
-            turnables[which].was = element.accessibilityValue
+        let now = element.accessibilityValue
+        switch step {
+        case .on:
+            turnables[which].was = now
             element.accessibilityIncrement()
-        } else if turnables[which].was == nil || turnables[which].was != element.accessibilityValue {
+        case .back:
+            // It was at its end, so nothing has shown another picture yet: this step back is the one to watch.
+            if now != nil, now == turnables[which].was { turns.insert((which, .onAgain), at: 0) }
             element.accessibilityDecrement()
+        case .onAgain:
+            if now != turnables[which].was { element.accessibilityIncrement() }
         }
+    }
+
+    /// Puts back what is still a step off when the film has to end.
+    func putBack(find: (String) -> NSObject?) {
+        guard let (which, step) = turns.first, step != .on, !turnables[which].isGone,
+              let element = turnables[which].element ?? find(turnables[which].name),
+              turnables[which].was == nil || turnables[which].was != element.accessibilityValue else { return }
+        if step == .back { element.accessibilityDecrement() } else { element.accessibilityIncrement() }
     }
 
     /// Takes a picture of these windows, from the back to the front.
@@ -124,8 +140,9 @@ final class PictureFilm {
             }
             return .init(t: t, pixels: Data(three))
         }
-        film.turned = turnables.filter { !$0.isGone }.map(\.name)
-        film.notTurned += (turns.count { !turnables[$0.which].isGone } + 1) / 2 + turnables.count { $0.isGone }
+        let missed = Set(turns.map(\.which)).union(turnables.indices.filter { turnables[$0].isGone })
+        film.turned = turnables.indices.filter { !missed.contains($0) }.map { turnables[$0].name }
+        film.notTurned += missed.count
         looked(things, at: t)
         return film
     }

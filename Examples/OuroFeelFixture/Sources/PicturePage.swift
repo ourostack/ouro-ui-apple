@@ -4,10 +4,11 @@ import SwiftUI
 /// is another picture, colour, scenery and all, from one frame to the next, as Poopalz's was in build 76.
 ///
 /// `isDrawn` draws it in one canvas on its own clock, as Poopalz does, so no view and no layer changes. `isUIKit` puts another image
-/// in an image view.
+/// in an image view. `isAtEnd` opens it on the last kind, where its wheel stops.
 struct PicturePage: View {
     var isDrawn = false
     var isUIKit = false
+    var isAtEnd = false
     @State private var kind = 0
     @State private var last = 0
     @State private var since = Date.distantPast
@@ -40,14 +41,22 @@ struct PicturePage: View {
             .frame(width: 240, height: 240)
             .clipShape(.rect(cornerRadius: 24))
             .accessibilityIdentifier("picture")
-            Stepper("Kind \(kind)", value: Binding { kind } set: { new in turn(to: (new + 3) % 3) })
+            if isAtEnd { Text("Kind \(kind)") } else { Stepper("Kind \(kind)", value: Binding { kind } set: { new in turn(to: (new + 3) % 3) }) }
             Button("Next") { turn(to: (kind + 1) % 3) }.buttonStyle(.borderedProminent)
-            Circle().fill(.quaternary).frame(width: 60, height: 60)
-                .accessibilityElement().accessibilityLabel("Wheel").accessibilityIdentifier("wheel")
-                .accessibilityAdjustableAction { turn(to: (kind + ($0 == .increment ? 1 : 2)) % 3) }
+            if isAtEnd { wheel.accessibilityValue("\(kind)") } else { wheel }
         }
         .padding()
+        .onAppear { if isAtEnd { (kind, last) = (2, 2) } }
         .accessibilityElement(children: .contain)
+    }
+
+    private var wheel: some View {
+        Circle().fill(.quaternary).frame(width: 60, height: 60)
+            .accessibilityElement().accessibilityLabel("Wheel").accessibilityIdentifier("wheel")
+            .accessibilityAdjustableAction { way in
+                let step = way == .increment ? 1 : -1
+                turn(to: isAtEnd ? min(2, max(0, kind + step)) : (kind + step + 3) % 3)
+            }
     }
 
     private func turn(to new: Int) {

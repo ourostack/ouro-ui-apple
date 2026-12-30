@@ -86,6 +86,7 @@ struct FixtureApp: App {
             case "picture": PicturePage()
             case "picture-canvas": PicturePage(isDrawn: true)
             case "picture-uikit": PicturePage(isUIKit: true)
+            case "picture-end": PicturePage(isAtEnd: true)
             case "picture-fine": PictureFinePage()
             case "links": LinksPage()
             case "opens": OpensPage()

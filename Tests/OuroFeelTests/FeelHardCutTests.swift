@@ -102,6 +102,15 @@ import Testing
         #expect(twice.picturesMoveOn().detections.count == 1, "\(twice.picturesMoveOn().text)")
     }
 
+    /// A photo was still fading in as the film began, and nothing shows it had.
+    @Test func aFilmThatStartsHalfwayThroughAFadeIsNeverACut() {
+        let result = film(15) { $0.show(mix(0.7 + $1 / 0.2), at: $1) }.picturesMoveOn()
+        #expect(result.passed && result.text.contains("could not tell for 1 change"), "\(result.text)")
+        // Seen at rest first, the same step is one.
+        let rested = film(15) { $0.show(mix($1 < 0.19 ? 0.7 : 1), at: $1) }.picturesMoveOn()
+        #expect(rested.detections.count == 1, "\(rested.text)")
+    }
+
     /// What should change at once.
     @Test func whatIsRightAtOncePasses() {
         func passes(_ what: String, chosen: Bool = false, _ draw: @escaping (inout Page, Double) -> Void) {
@@ -260,6 +269,10 @@ import Testing
         // Black from part way, over a cut nobody could see.
         let covered = film { page, t in if t < 0.7 { page.show(Self.green, at: t) } else { page.fill(0..<100, 0..<200, (0, 0, 0)) } }.picturesMoveOn()
         #expect(!covered.passed && covered.detections.isEmpty && covered.text.contains("in one colour"), "\(covered.text)")
+        // The only wheel had gone by its turn: that's no reason to fail, and no reason to say there was none.
+        var gone = film { $0.show(Self.green, at: 0 * $1) }
+        gone.notTurned = 1
+        #expect(gone.picturesMoveOn().passed && gone.picturesMoveOn().text.contains("1 more could be turned"), "\(gone.picturesMoveOn().text)")
         var short = film { $0.show(Self.green, at: 0 * $1) }
         (short.turned, short.ended) = (["wheel"], "the screen changed size")
         #expect(!short.picturesMoveOn().passed && short.picturesMoveOn().text.contains("the screen changed size"))

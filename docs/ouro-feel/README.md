@@ -1273,7 +1273,7 @@ feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() })   // fo
 
 The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
 VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction` and an
-`accessibilityValue`, which VoiceOver needs too: with no value, one already at its end is left a step back. The system's slider is left out, since
+`accessibilityValue`, which VoiceOver needs too: one already at its end is turned back and on again, but with no value nobody can tell, and it is left a step back. The system's slider is left out, since
 what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
 
 Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
@@ -1287,7 +1287,7 @@ that held one picture for 0.1 s, held another in the very next picture taken, an
 - what goes on changing: a picture you press dims at once, then fades into the next;
 - the edge of something on its way across, since the frames close by uncover what touches it.
 
-It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it. It turns things again, three times in all, or
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. It turns things again, three times in all, or
 repeats your step as often as `takes` says (once, unless you know it can be done over). Then it notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
 Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
 

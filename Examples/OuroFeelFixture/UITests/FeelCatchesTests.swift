@@ -22,6 +22,12 @@ final class FeelIPadTests: XCTestCase {
                 XCTAssertGreaterThan(app.frame.width, app.frame.height, "\(side): the native iPad window is landscape")
                 XCTAssertGreaterThan(app.frame.height, 600, "\(side): the window is iPhone-sized, not native iPad")
                 let feel = OuroFeel(app)
+                // Straight after a launch iOS can still be placing the status bar: it is read once it has settled (#890).
+                let settled = Date().addingTimeInterval(10)
+                while Date() < settled {
+                    if case .at(let status) = feel.clockArea(window: app.frame).area, button.frame.intersects(status) == bug { break }
+                    Thread.sleep(forTimeInterval: 0.3)
+                }
                 guard case .at(let status) = feel.clockArea(window: app.frame).area else {
                     XCTFail("\(side): the status area could not be read")
                     continue

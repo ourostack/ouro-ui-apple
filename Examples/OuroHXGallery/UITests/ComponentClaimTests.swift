@@ -185,18 +185,37 @@ final class ComponentClaimTests: XCTestCase {
     }
 
     /// Claim contrast.text, for the example in an empty field: iOS drew it in its own pale grey whatever colour it was
-    /// given (#882), so it is measured as it shows. Only the start of the field is read, where the words are.
-    @MainActor static func checkPlaceholder(of field: XCUIElement, in app: XCUIApplication, _ name: String) {
+    /// given (#882), so it is measured as it shows. The kit picks a colour of at least 5:1, or 7:1 under Increase
+    /// Contrast; drawing thin letters can cost a little of it.
+    @MainActor static func checkPlaceholder(of field: XCUIElement, in app: XCUIApplication, _ name: String, promised: Double = 5) {
         guard field.exists else { return XCTFail("\(name): no empty field to read the placeholder of") }
         let window = app.windows.firstMatch.frame
         func shows() -> Bool { field.frame.minY > window.minY + 100 && field.frame.maxY < window.maxY - 40 }
         for _ in 0..<8 where !shows() { app.swipeUp(velocity: .slow) }
         guard shows() else { return XCTFail("\(name): \(field.label) never scrolled into view, at \(field.frame)") }
-        let frame = field.frame
-        let start = CGRect(x: frame.minX, y: frame.minY, width: min(frame.width, 120), height: frame.height)
-        let ratio = inkContrast(app.windows.firstMatch.screenshot().image, in: start)
+        let ratio = faintestInkContrast(app.windows.firstMatch.screenshot().image, in: field.frame)
         print("PLACEHOLDER \(name) | \(field.label) | \(String(format: "%.2f", ratio)):1")
-        XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name): the placeholder of \(field.label) reads at \(ratio):1")
+        XCTAssertGreaterThanOrEqual(ratio, promised - 0.2, "\(name): the placeholder of \(field.label) reads at \(ratio):1")
+    }
+
+    /// Claim contrast.text: the example in every kind of empty field, in light and dark, with and without Increase Contrast.
+    func testTheExampleInEveryEmptyFieldIsReadable() {
+        let app = launch("textfields", open: false, extra: ["-emptyFields", "1", "-settings", "1"])
+        for setting in GallerySetting.all where setting.theme == .pearl {
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName(setting.notification as CFString), nil, nil, true)
+            let shown = app.staticTexts.matching(NSPredicate(format: "identifier == 'gallery.drawn' AND label == %@", setting.name)).firstMatch
+            guard shown.waitForExistence(timeout: 20) else { XCTFail("the gallery never showed \(setting.name)"); continue }
+            waitForTheScreenToHoldStill(app)
+            for label in ["Plain", "Outlined", "Large", "Secret", "Find", "Code", "Message"] {
+                let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", label, [XCUIElement.ElementType.textField, .secureTextField, .searchField, .textView].map(\.rawValue))).firstMatch
+                Self.checkPlaceholder(of: field, in: app, setting.name, promised: setting.increasedContrast ? 7 : 5)
+                XCTAssertEqual(field.placeholderValue, label == "Code" ? "000000" : "Harbour", "\(label): VoiceOver and tests still find the example")
+            }
+            let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            shot.name = "empty-fields-\(setting.name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
     }
 
     /// The lowest contrast of any line of ink in `rect`: rows that hold ink, split wherever a row holds none, each

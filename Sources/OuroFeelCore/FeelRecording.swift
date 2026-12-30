@@ -13,6 +13,7 @@ public enum FeelRecording {
     /// id, so a film that a timed-out request finishes late is never read as the next request's.
     public static func recordingFile(_ id: String) -> String { "recording-\(id)" }
     public static func filmFile(_ id: String) -> String { "film-\(id).json" }
+    public static func picturesFile(_ id: String) -> String { "pictures-\(id)" }
     /// Also how a film is known to be one sample per frame: `FeelFilm.hitches` reads only films with exactly this.
     public static let timedBy = "the app's display (an in-app sample every frame, CADisplayLink)"
 
@@ -41,6 +42,10 @@ public enum FeelRecording {
         public var interruptedBy: String?
         /// Whether to film what was there at the start for as long as it is drawn, behind a page that takes it from VoiceOver too.
         public var covered = false
+        /// Film pictures of the screen instead of where things are (``FeelPictures``).
+        public var pictures = false
+        /// With `pictures`: turn everything that can be turned, one step on and one back.
+        public var turns = false
         public init(id: String = UUID().uuidString, keys: [String], copies: Bool = false) {
             self.id = id
             self.keys = keys
@@ -54,6 +59,8 @@ public enum FeelRecording {
             copies = try c.decodeIfPresent(Bool.self, forKey: .copies) ?? false
             interruptedBy = try c.decodeIfPresent(String.self, forKey: .interruptedBy)
             covered = try c.decodeIfPresent(Bool.self, forKey: .covered) ?? false
+            pictures = try c.decodeIfPresent(Bool.self, forKey: .pictures) ?? false
+            turns = try c.decodeIfPresent(Bool.self, forKey: .turns) ?? false
         }
     }
 }

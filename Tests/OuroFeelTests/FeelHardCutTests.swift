@@ -257,6 +257,9 @@ import Testing
             black.turned = turned
             #expect(!black.picturesMoveOn().passed && black.picturesMoveOn().text.contains("in one colour"), "\(black.picturesMoveOn().text)")
         }
+        // Black from part way, over a cut nobody could see.
+        let covered = film { page, t in if t < 0.7 { page.show(Self.green, at: t) } else { page.fill(0..<100, 0..<200, (0, 0, 0)) } }.picturesMoveOn()
+        #expect(!covered.passed && covered.detections.isEmpty && covered.text.contains("in one colour"), "\(covered.text)")
         let empty = FeelPictures(width: 100, height: 200, screen: .zero).picturesMoveOn()
         #expect(!empty.passed && empty.text.contains("recorded no pictures"))
         var cut = film { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }

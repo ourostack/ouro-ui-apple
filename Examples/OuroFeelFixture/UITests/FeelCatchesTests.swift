@@ -1466,6 +1466,7 @@ final class FeelCatchesTests: XCTestCase {
                 XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 0'")).firstMatch.exists, "it was left as it was found")
                 // The keyboard's own window stays when it goes, over the whole app.
                 app.textFields["Words"].tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
                 app.textFields["Words"].typeText("hello\n")
                 let tapped = feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() }
                 // Caught for what it is, not because it could not be checked.

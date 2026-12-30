@@ -38,7 +38,7 @@ extension OuroFeel {
                 result = FeelPictures(width: 0, height: 0, screen: .zero).picturesMoveOn()
                 break
             }
-            if turns, film.turned.isEmpty {
+            if turns, film.turned.isEmpty, film.ended == nil, !film.pictures.isEmpty {
                 return FeelResult.judged(check: FeelCheck.picturesMoveOn.name, passing: "nothing on this screen can be turned", failing: { _ in "" }, findings: [])
             }
             result = film.picturesMoveOn()

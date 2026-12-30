@@ -278,12 +278,10 @@ final class Recorder: NSObject {
         try? pictures.finished(things(), at: t, ended: ended).packed?.write(to: directory.appendingPathComponent(FeelRecording.picturesFile(id)), options: .atomic)
     }
 
-    /// The app's own windows in the scene in front, on its own screen, from the back to the front. Not UIKit's, which hold the keyboard and
-    /// stay once it's gone: drawn, one of those is black all over, and it lies over the whole app.
+    /// The windows of the scene in front, on its own screen, from the back to the front.
     private var inFront: [UIWindow] {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }, theirs = Bundle(for: UIWindow.self)
-        return ((scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? [])
-            .filter { !$0.isHidden && (type(of: $0) == UIWindow.self || Bundle(for: type(of: $0)) != theirs) }.sorted { $0.windowLevel < $1.windowLevel }
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return ((scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? []).filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
     }
 
     /// What's on screen by name, for a film of pictures.

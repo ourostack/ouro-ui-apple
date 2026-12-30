@@ -28,6 +28,9 @@ final class PictureFilm {
     /// The pictures so far, four bytes a pixel.
     private var shots: [(t: Double, pixels: [UInt8])] = []
     private let picture: UIGraphicsImageRenderer
+    /// For a window over another: `drawHierarchy` puts a clear one's emptiness over what's there, so it's drawn apart and laid on top.
+    /// UIKit's own, which holds the keyboard, stays over the whole app once that's gone, and every picture came out black.
+    private let clear: UIGraphicsImageRenderer
     private let size: CGSize
 
     init(screen: CGSize, turning turnables: [Turnable], _ things: [FeelPictures.Thing]) {
@@ -37,6 +40,9 @@ final class PictureFilm {
         let format = UIGraphicsImageRendererFormat()
         (format.scale, format.opaque, format.preferredRange) = (1, true, .standard)
         picture = UIGraphicsImageRenderer(size: size, format: format)
+        let see = UIGraphicsImageRendererFormat()
+        (see.scale, see.opaque, see.preferredRange) = (1, false, .standard)
+        clear = UIGraphicsImageRenderer(size: size, format: see)
         film = FeelPictures(width: width, height: height, screen: screen)
         film.moments = [.init(t: 0, things: things)]
         film.isStill = UIAccessibility.isReduceMotionEnabled
@@ -76,11 +82,13 @@ final class PictureFilm {
     /// Takes a picture of these windows, from the back to the front.
     func shoot(_ windows: [UIWindow], at t: Double) {
         let image = picture.image { _ in
-            for window in windows {
+            for (n, window) in windows.enumerated() {
                 let place = window.convert(window.bounds, to: window.screen.coordinateSpace)
                 let across = size.width / film.screen.width, down = size.height / film.screen.height
                 // What is on screen now, halfway through whatever is moving.
-                window.drawHierarchy(in: CGRect(x: place.minX * across, y: place.minY * down, width: place.width * across, height: place.height * down), afterScreenUpdates: false)
+                let on = CGRect(x: place.minX * across, y: place.minY * down, width: place.width * across, height: place.height * down)
+                func draw() { window.drawHierarchy(in: on, afterScreenUpdates: false) }
+                if n == 0 { draw() } else { clear.image { _ in draw() }.draw(at: .zero) }
             }
         }
         guard let image = image.cgImage else { return }

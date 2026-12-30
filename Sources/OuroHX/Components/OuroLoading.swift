@@ -314,6 +314,7 @@ public struct OuroProgress: View {
         let palette = OuroLoadingPalette(style: style)
         let fraction = OuroLoadingMetrics.fraction(value, min: min, max: max)
         let text = OuroLoadingMetrics.valueText(value, min: min, max: max, indeterminateText: indeterminateText)
+        let reach: CGFloat = hideLabel && !showValue ? 12 : 0
         VStack(alignment: .leading, spacing: 6) {
             if !hideLabel || showValue {
                 HStack(alignment: .firstTextBaseline) {
@@ -346,10 +347,14 @@ public struct OuroProgress: View {
             }
             .frame(height: OuroLoadingMetrics.barHeight)
         }
+        // A bar with no words above it is 8 points tall, too thin to find by touch with VoiceOver, so its element reaches
+        // past it to the 32 points of a labelled one. What is drawn, and where, stays the same.
+        .padding(.vertical, reach)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
         .accessibilityValue(Text(text))
         .accessibilityAddTraits(.updatesFrequently)
+        .padding(.vertical, -reach)
         .task(id: fraction == nil && !reduceMotion) {
             guard fraction == nil, !reduceMotion else { return }
             phase = 0

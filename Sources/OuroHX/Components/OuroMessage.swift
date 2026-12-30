@@ -668,9 +668,11 @@ public struct OuroMessageList<Content: View>: View {
         guard before == nil else { return }
         before = top
         Task {
-            try? await Task.sleep(for: .seconds(0.05))
-            if atEnd, still { spot.scrollTo(edge: .bottom) }
-            try? await Task.sleep(for: .seconds(0.45))
+            // Half a second in ten waits: SwiftUI gets a turn between two of them, however late its frames come (#843).
+            for turn in 0..<10 {
+                try? await Task.sleep(for: .seconds(0.05))
+                if turn == 0, atEnd, still { spot.scrollTo(edge: .bottom) }
+            }
             before = nil
         }
     }

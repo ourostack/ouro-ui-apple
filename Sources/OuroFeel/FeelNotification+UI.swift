@@ -63,6 +63,8 @@ extension OuroFeel {
         }
         // A banner is up for about five seconds, which a busy Mac can miss, so it is sent again.
         var tapped = false
+        // In the background it runs already.
+        let seen = SeenRunning(start == .background)
         // One that quits when it leaves the screen can do so at any moment before the tap, which would then start it afresh.
         let quit = "the app quit when it left the screen, so nothing was tapped with it there"
         for _ in 0..<3 where !tapped {
@@ -72,27 +74,33 @@ extension OuroFeel {
             let banner = springboard.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
             guard banner.waitForExistence(timeout: 15), banner.isHittable else { continue }
             if start == .background, app.state == .notRunning { tap.problem = quit; return (tap, nil) }
+            // The tap can take seconds to come back, and an app that closes on it has come and gone by then.
+            let look = Timer(timeInterval: 0.05, repeats: true) { [app = self.app] _ in
+                MainActor.assumeIsolated { if app.state.rawValue > XCUIApplication.State.notRunning.rawValue { seen.ran = true } }
+            }
+            RunLoop.main.add(look, forMode: .common)
             banner.tap()
+            look.invalidate()
             tapped = true
         }
         guard tapped else { tap.problem = "the notification's banner never showed"; return (tap, nil) }
-        tap.opened = wait(20) { app.state == .runningForeground }
-        guard tap.opened else { return (tap, nil) }
-        let opened = Date()
-        tap.stayed = true
-        // Five seconds in front, and up to fifteen more for what it is about to show. The app can close at any moment of it, and
-        // `exists` then fails the test by itself, so what shows is read with `snapshot()`, which only throws.
-        var words: String?
-        repeat {
-            pause(0.25)
-            tap.stayed = app.state == .runningForeground
-            tap.watched = Date().timeIntervalSince(opened)
-            if tap.stayed, tap.watched >= 5 { words = (try? landing.snapshot())?.label }
-        } while tap.stayed && words == nil && tap.watched < 20
-        // It can also have closed as it was read.
-        if app.state != .runningForeground { tap.stayed = false }
-        tap.landed = tap.stayed && words != nil
-        return (tap, tap.landed ? words : nil)
+        tap.opened = wait(20) {
+            if app.state.rawValue > XCUIApplication.State.notRunning.rawValue { seen.ran = true }
+            return app.state == .runningForeground
+        }
+        guard tap.opened else {
+            tap.closedUnseen = seen.ran && app.state == .notRunning
+            return (tap, nil)
+        }
+        // `exists` fails the test by itself once the app has closed, so what shows is read with `snapshot()`, which only throws.
+        return FeelNotification.follow(start, now: { Date().timeIntervalSinceReferenceDate }, isInFront: { app.state == .runningForeground },
+                                       pause: { pause($0) }, read: { try landing.snapshot().label })
+    }
+
+    /// Whether the app was seen running, for a timer to write while the tap is under way.
+    @MainActor private final class SeenRunning {
+        var ran: Bool
+        init(_ ran: Bool) { self.ran = ran }
     }
 
     /// Nil once the simulator took the notification; otherwise why it didn't. A simulator's processes share the Mac's files

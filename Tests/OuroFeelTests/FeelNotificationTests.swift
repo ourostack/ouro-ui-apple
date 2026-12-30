@@ -19,6 +19,44 @@ import Testing
                                                   "with the app in the background, a tapped notification opened the app, but \"Chat\" never showed"])
     }
 
+    /// An app can be gone before the tap has come back, and that is told from one the tap never opened.
+    @Test func anAppGoneBeforeItShowedIsToldAsClosed() {
+        var gone = Tap(start: .background)
+        gone.closedUnseen = true
+        #expect(judge([Tap(start: .closed), gone]).detections.map(\.what) == [
+            "with the app closed, a tapped notification didn't open the app",
+            "with the app in the background, a tapped notification made the app close before it showed anything"])
+    }
+
+    private struct Said: Error, CustomStringConvertible { var description: String }
+
+    /// Follows a tap whose reads each take `seconds` and give what `reads` says; the last answer repeats.
+    private func follow(_ reads: [Result<String, Said>], taking seconds: Double = 0.1, closesAt end: Double = .infinity) -> (tap: Tap, words: String?) {
+        var clock = 0.0, asked = 0
+        return FeelNotification.follow(.closed, now: { clock }, isInFront: { clock < end }, pause: { clock += $0 }) {
+            clock += seconds
+            defer { asked += 1 }
+            return try reads[min(asked, reads.count - 1)].get()
+        }
+    }
+
+    @Test func whatCouldNotBeReadIsNotCalledMissing() {
+        let absent = Said(description: "Failed to get matching snapshot: No matches found for \"Chat\"")
+        let twice = Said(description: "Failed to get matching snapshot: Multiple matching elements found for \"Chat\"")
+        let hung = Said(description: "Failed to get snapshot: timed out")
+
+        #expect(follow([.failure(absent)]).tap == Tap(start: .closed, opened: true, stayed: true, watched: follow([.failure(absent)]).tap.watched))
+        #expect(follow([.failure(twice)]).tap.problem?.contains("Multiple matching") == true)
+        // One hung read uses up the time. It is made once more, and that answer stands.
+        #expect(follow([.failure(hung)], taking: 20).tap.problem?.contains("timed out") == true)
+        #expect(follow([.failure(hung), .success("Dinner?")], taking: 20).words == "Dinner?")
+        #expect(follow([.failure(hung), .failure(absent)], taking: 20).tap.problem == nil)
+        // It shows late, or the app closes as it is read.
+        #expect(follow([.failure(absent), .failure(absent), .success("Dinner?")]).tap.landed)
+        let closed = follow([.failure(hung)], closesAt: 6).tap
+        #expect(!closed.stayed && closed.problem == nil)
+    }
+
     /// A banner that never came says nothing about the app, and half a check is no pass.
     @Test func whatWasNotTappedIsNotJudged() {
         for taps in [[good(.closed), Tap(start: .background, problem: "the notification's banner never showed")], [good(.closed)]] {

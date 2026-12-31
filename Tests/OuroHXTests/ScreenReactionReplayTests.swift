@@ -13,6 +13,7 @@ extension ReplayKitTests {
         var behind = 0
         var typed = ""
         var dialog = false
+        var asksForField = false
         var focus: OuroScreenFocus?
         var tree: ComposedNode
 
@@ -22,6 +23,7 @@ extension ReplayKitTests {
     private struct ReactionScreen: View {
         @Bindable var app: ReactionApp
         let direction: LayoutDirection
+        @FocusState private var field: Bool
 
         var body: some View {
             VStack(alignment: .leading) {
@@ -34,6 +36,8 @@ extension ReplayKitTests {
                 Spacer()
                 Button("Behind ring") { app.behind += 1 }
                 TextField("Note", text: $app.typed)
+                    .focused($field)
+                    .onChange(of: app.asksForField) { field = true }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .environment(\.layoutDirection, direction)
@@ -91,7 +95,8 @@ extension ReplayKitTests {
         for _ in 0..<160 {
             if let view = window.firstResponder as? NSView, view !== window.contentView {
                 let frame = window.convertToScreen(view.convert(view.bounds, to: nil))
-                if frame.intersects(node.frame) { return }
+                // The view that has the keyboard is the control's own, never one around it.
+                if node.frame.insetBy(dx: -4, dy: -4).contains(frame) { return }
             }
             try await Task.sleep(for: .milliseconds(50))
         }
@@ -340,8 +345,7 @@ extension ReplayKitTests {
         _ = try await button("Raised hands", in: stage)
         try await Task.sleep(for: .milliseconds(300))
         try stage.key("a")
-        // An app can ask for the field while the ring is open, as a click between two reactions can leave focus on neither.
-        window.makeFirstResponder(field.object as? NSView ?? window.contentView)
+        app.asksForField = true
         try await Task.sleep(for: .milliseconds(200))
         for key in ["a", "Tab", "a"] { try stage.key(key) }
         try await Task.sleep(for: .milliseconds(300))
@@ -387,6 +391,27 @@ extension ReplayKitTests {
         for _ in 0..<60 where isThere("Raised hands", in: stage) { try await Task.sleep(for: .milliseconds(50)) }
         #expect(!isThere("Raised hands", in: stage))
         #expect(app.dialog)
+        try await Task.sleep(for: .milliseconds(400))
+        try stage.key("Space")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!isThere("Raised hands", in: stage), "the button behind the dialog has no keyboard")
+        if app.dialog { try stage.key("Escape") }
+        for _ in 0..<60 where app.dialog { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!app.dialog)
+        await stage.close()
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func aFieldBehindThatAsksForFocusGivesItBackToTheReaction() async throws {
+        let (app, stage) = try await showReactionScreen(ring(of: ["One", "Two", "Three"]))
+        try await click("React", in: stage)
+        try await focus("One", in: stage)
+        try stage.key("Tab")
+        try await focus("Two", in: stage)
+        app.asksForField = true
+        try await Task.sleep(for: .milliseconds(400))
+        try await focus("Two", in: stage)
+        try stage.key("Space")
+        try await untilPressed(app, expected: ["Two"])
         await stage.close()
     }
 

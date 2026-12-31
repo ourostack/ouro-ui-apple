@@ -6,25 +6,44 @@ import AppKit
 #endif
 
 #if canImport(UIKit)
-/// Ends editing in a field behind an open ring, so a hardware keyboard types nothing there.
-@MainActor private final class OuroReactionRingTyping: NSObject {
+/// Takes the keyboard back from anything behind an open ring: a field a hardware keyboard would type in, or a control Space
+/// would press. A sheet over the ring keeps its own.
+@MainActor private final class OuroReactionRingGuard: NSObject {
     private weak var ring: UIView?
+    private let enter: () -> Void
 
-    init(ring: UIView) {
+    init(ring: UIView, enter: @escaping () -> Void) {
         self.ring = ring
+        self.enter = enter
         super.init()
         for name in [UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(began), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(moved), name: UIFocusSystem.didUpdateNotification, object: nil)
         DispatchQueue.main.async { [weak self] in self?.ring?.window?.endEditing(true) }
     }
 
+    private func isBehind(_ view: UIView) -> Bool {
+        guard let ring, let window = ring.window, view.window === window,
+              let its = window.subviews.firstIndex(where: { view.isDescendant(of: $0) }),
+              let own = window.subviews.firstIndex(of: ring) else { return false }
+        return its < own
+    }
+
     @objc private func began(_ note: Notification) {
-        guard let ring, let field = note.object as? UIView, field.window === ring.window, !field.isDescendant(of: ring) else { return }
-        // A sheet over the ring keeps its own typing.
-        guard let window = ring.window, let at = window.subviews.firstIndex(where: { field.isDescendant(of: $0) }),
-              let own = window.subviews.firstIndex(of: ring), at < own else { return }
-        DispatchQueue.main.async { field.endEditing(true) }
+        guard let field = note.object as? UIView, isBehind(field) else { return }
+        DispatchQueue.main.async { [enter] in
+            field.endEditing(true)
+            enter()
+        }
+    }
+
+    @objc private func moved(_ note: Notification) {
+        guard let ring, var item: any UIFocusEnvironment = UIFocusSystem.focusSystem(for: ring)?.focusedItem else { return }
+        // SwiftUI's controls aren't views, so find the view around the one that has focus.
+        while !(item is UIView), let parent = item.parentFocusEnvironment { item = parent }
+        guard let view = item as? UIView, isBehind(view) else { return }
+        enter()
     }
 }
 #elseif os(macOS)
@@ -66,6 +85,8 @@ private final class OuroReactionRingRest: NSView {
         guard let window, let ring, isOnTop, window.firstResponder !== self else { return }
         if (window.firstResponder as? NSView)?.isDescendant(of: ring) == true { return }
         window.makeFirstResponder(self)
+        // Back to the reaction the person was on, when the Mac's keyboard goes to buttons at all.
+        enter()
     }
 }
 #endif
@@ -77,7 +98,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
-    let focusReturn: OuroFocusReturn
+    let opened: (OuroOpenSurface.PlatformWindow) -> Void
     /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
     let enter: () -> Void
     let escape: () -> Void
@@ -113,7 +134,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
         weak var anchor: Anchor?
         var content: OuroReactionRingPopup?
         private var host: UIHostingController<Popup>?
-        private var typing: OuroReactionRingTyping?
+        private var guardian: OuroReactionRingGuard?
 
         func update() {
             guard let content, content.isPresented, let anchor, let window = anchor.window else { return remove() }
@@ -131,7 +152,8 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
                 host.view.frame = window.bounds
                 host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 window.addSubview(host.view)
-                typing = OuroReactionRingTyping(ring: host.view)
+                guardian = OuroReactionRingGuard(ring: host.view) { [weak self] in self?.content?.enter() }
+                content.opened(window)
             }
         }
 
@@ -146,7 +168,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
         func remove() {
             guard let host else { return }
             self.host = nil
-            typing = nil
+            guardian = nil
             let window = anchor?.window
             let frame = anchor.map { UIAccessibility.convertToScreenCoordinates($0.bounds, in: $0) }
             host.view.removeFromSuperview()
@@ -163,7 +185,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
-    let focusReturn: OuroFocusReturn
+    let opened: (OuroOpenSurface.PlatformWindow) -> Void
     /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
     let enter: () -> Void
     let escape: () -> Void
@@ -233,7 +255,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
                 // Once the ring has remembered what had focus.
                 DispatchQueue.main.async { [weak self] in
                     guard let self, let rest = self.rest, let window = rest.window else { return }
-                    self.content?.focusReturn.opened(in: window)
+                    self.content?.opened(window)
                     rest.hold()
                 }
             }

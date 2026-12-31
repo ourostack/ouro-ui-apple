@@ -301,6 +301,9 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         let _ = surface.close = { finish(.escape) }
+        #if os(macOS)
+        let _ = surface.enter = { focusReturn.enter() }
+        #endif
         content
             .accessibilityHidden(isPresented)
             .overlay {

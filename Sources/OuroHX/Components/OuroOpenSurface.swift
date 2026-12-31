@@ -11,8 +11,10 @@ import AppKit
 @MainActor final class OuroOpenSurface {
     #if canImport(UIKit)
     typealias PlatformView = UIView
+    typealias PlatformWindow = UIWindow
     #elseif os(macOS)
     typealias PlatformView = NSView
+    typealias PlatformWindow = NSWindow
     #endif
 
     private static let all = NSHashTable<OuroOpenSurface>.weakObjects()
@@ -24,6 +26,8 @@ import AppKit
     var overPage = false
     /// Closes this surface for a person. Set each time the surface is drawn, so it runs what the app gave last.
     var close: () -> Void = {}
+    /// Takes the keyboard's focus and VoiceOver into this surface.
+    var enter: () -> Void = {}
 
     /// Puts it on top, unless it is open already: a view can appear again, as after a full-screen cover, without opening.
     func open() {
@@ -34,6 +38,15 @@ import AppKit
     }
 
     func closed() { order = nil }
+
+    /// What still covers the button that opened this surface, now that it shuts in `window`: a surface opened after it, or
+    /// one over the whole page.
+    func covering(in window: PlatformWindow?) -> OuroOpenSurface? {
+        guard let window, let order else { return nil }
+        let top = Self.all.allObjects.filter { $0 !== self && $0.order != nil && $0.view?.window === window }
+            .max { ($0.layer, $0.order ?? 0) < ($1.layer, $1.order ?? 0) }
+        return top.flatMap { ($0.order ?? 0) > order || $0.overPage ? $0 : nil }
+    }
 
     private var layer: Int {
         #if canImport(UIKit)

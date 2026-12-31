@@ -50,6 +50,7 @@ public struct OuroReactionRing<Center: View>: View {
     @State private var ownPlace = OuroReactionRingPlace()
     /// The open ring is a disc around its button, which its Close stands in for, and not a panel.
     @State private var showsDisc = false
+    @State private var window = OuroWeakWindow()
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100
     private var assistivePress: ((String) -> Void)?
     private var givenPlace: OuroReactionRingPlace?
@@ -128,7 +129,7 @@ public struct OuroReactionRing<Center: View>: View {
         .disabled(disabled || !isEnabled)
         .accessibilityHidden(isOpen)
         .background {
-            OuroReactionRingPopup(isPresented: isOpen, openerEnabled: !disabled && isEnabled, label: label, position: position, focusReturn: focusReturn, enter: takeFocus, escape: surface.escape, close: close) { opener in
+            OuroReactionRingPopup(isPresented: isOpen, openerEnabled: !disabled && isEnabled, label: label, position: position, opened: opened, enter: takeFocus, escape: surface.escape, close: close) { opener in
                 presentation(palette, opener: opener)
                     .environment(\.self, environment)
             }
@@ -213,6 +214,7 @@ public struct OuroReactionRing<Center: View>: View {
         .ouroWindow(of: surface)
         .onAppear {
             surface.overPage = true
+            surface.enter = takeFocus
             surface.open()
         }
         .background {
@@ -221,8 +223,11 @@ public struct OuroReactionRing<Center: View>: View {
         }
         .task { takeFocus() }
         .onDisappear {
+            let over = surface.covering(in: window.value)
             surface.closed()
-            if disabled || !isEnabled {
+            if let over {
+                over.enter()
+            } else if disabled || !isEnabled {
                 focused = nil
                 spoken = nil
             } else {
@@ -337,6 +342,13 @@ public struct OuroReactionRing<Center: View>: View {
     private func toggle() { if !disabled && isEnabled { isOpen.toggle() } }
     private func close() { isOpen = false }
 
+    private func opened(in window: OuroOpenSurface.PlatformWindow) {
+        self.window.value = window
+        #if os(macOS)
+        focusReturn.opened(in: window)
+        #endif
+    }
+
     private func press(_ reaction: OuroReactionRingItem, assistive: Bool = false) {
         guard isOpen, isEnabled, !disabled, !reaction.disabled else { return }
         close()
@@ -376,6 +388,10 @@ enum OuroReactionRingFocus: Hashable {
     var spoken: OuroReactionRingFocus?
 
     package init() {}
+}
+
+@MainActor private final class OuroWeakWindow {
+    weak var value: OuroOpenSurface.PlatformWindow?
 }
 
 /// A reaction that shrinks while it's held, as every button here does, and whose fill deepens, which is all that shows

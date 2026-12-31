@@ -279,25 +279,31 @@ private struct OuroSelectKeys: ViewModifier {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { stop() }
     }
 
-    /// Sends Down until the menu highlights its first option, then on to the chosen one. macOS 26 drops a key that comes before
-    /// the menu is drawn, and can clear the first highlight as it finishes drawing, so this looks again every 30 milliseconds
-    /// until a highlight has stayed for half a second, or the menu closes. It counts looks and not time, for a Mac slow to draw.
+    /// Sends Down until the menu highlights its first option, and on to the chosen one. macOS 26 adds an item of its own to a menu
+    /// it has just opened, which clears the highlight, so the keys wait for that item, or for ten looks where none comes. A
+    /// highlight lost at any other time is the menu closing on a choice or the pointer leaving it, and a key sent then would
+    /// outlive the menu and open it again (#873). It counts looks and not time, for a Mac slow to draw.
     private static func moveDown(_ chosen: Int, in menu: NSMenu, from window: NSWindow) {
         nonisolated(unsafe) let menu = menu
-        var looks = 0, kept = 0
+        let opened = menu.items.count
+        var items = opened, looks = 0, asked = -4, shown = false
         mover?.invalidate()
         sent = []
         let timer = Timer(timeInterval: 0.03, repeats: true) { timer in
             nonisolated(unsafe) let timer = timer
             MainActor.assumeIsolated {
                 looks += 1
-                guard kept < 16, looks < 50 else { return timer.invalidate() }
+                if menu.items.count != items { (items, asked, shown) = (menu.items.count, -4, false) }
                 if menu.highlightedItem != nil {
-                    if kept == 0 { for _ in 0..<chosen { post(125, "\u{F701}", to: window, first: true) } }
-                    kept += 1
-                } else if NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false) == nil {
-                    kept = 0
-                    post(125, "\u{F701}", to: window, first: true)
+                    shown = true
+                    if items != opened { timer.invalidate() }
+                } else if shown || looks > 100 {
+                    timer.invalidate()
+                } else if items != opened || looks > 10, looks - asked >= 4,
+                          NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false) == nil {
+                    asked = looks
+                    // All at once, so none is left to send once the menu can take a choice.
+                    for _ in 0...chosen { post(125, "\u{F701}", to: window, first: true) }
                 }
             }
         }

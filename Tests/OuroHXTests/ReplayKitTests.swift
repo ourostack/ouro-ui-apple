@@ -43,8 +43,8 @@ import Testing
     ]) func selectDoes(_ json: String) async throws { try await expect("select", json) }
 
     /// Someone who knows the list presses Space and Enter in one go. The select is still moving to the chosen option then, and
-    /// must not press a key of its own once the menu has closed (#831).
-    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [0, 60, 150, 300, 450, 600])
+    /// must not press a key of its own once Enter has chosen (#831, #873).
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [0, 15, 30, 60, 150, 300, 450, 600])
     func enterClosesTheMenuForGood(_ wait: Int) async {
         // Read first, since #expect prints only the call when the answer is awaited inside it.
         let problems = await ReplayStage.choosesAtOnce(after: .milliseconds(wait))

@@ -181,7 +181,7 @@ import SwiftUI
     }
 
     /// Opens a select with Space and chooses with Enter this long after its menu shows a highlighted option, as a quick typist
-    /// does. The menu must stay closed.
+    /// does. The menu must stay closed, on the option it opened on.
     static func choosesAtOnce(after wait: Duration) async -> [String] {
         do {
             try await ReplayWindow.runEvents()
@@ -196,6 +196,8 @@ import SwiftUI
                 // A menu that opens again does it within a second of closing.
                 try await Task.sleep(for: .seconds(2))
                 if stage.stage.menu != nil { problems = ["Enter chose and the menu is open. \(stage.stage.menuStory)"] }
+                let value = stage.observe().state["value"]
+                if value != .string("Dessert") { problems.append("Enter chose \(value?.said ?? "nothing"), not the option the menu opens on. \(stage.stage.menuStory)") }
             } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
             OuroAnnounce.heard = nil
             await stage.stage.close()

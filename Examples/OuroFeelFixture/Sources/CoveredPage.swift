@@ -84,6 +84,8 @@ private struct DrawnField: UIViewRepresentable {
         override init(frame: CGRect) {
             super.init(frame: frame)
             backgroundColor = .secondarySystemBackground
+            // A view that takes keys is a text view to a test, unless it is out of the tree.
+            accessibilityElementsHidden = true
             addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pressed)))
         }
 

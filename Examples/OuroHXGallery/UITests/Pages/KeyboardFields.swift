@@ -285,6 +285,32 @@ final class KeyboardFieldTests: XCTestCase {
         XCTAssertEqual(place("lines, added"), start, accuracy: 4, "the sheet scrolled when the app added lines")
     }
 
+    /// Lines the app adds above the field push it under the keyboard in a sheet that can't grow, and the sheet brings it back.
+    /// Once the person has scrolled away, it stays where they put it.
+    func testLinesTheAppAddsAboveASheetsFieldLeaveItInView() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "An iPad's keyboard covers too little of a sheet for it to place itself")
+        let app = open("above", size: Self.largest)
+        let first = field("First", in: app), lines = app.staticTexts["keyboard.above"]
+        XCTAssertTrue(first.waitForExistence(timeout: 20), "no field")
+        first.tap()
+        expectLine(of: first, in: app, box: true, "above, focused")
+        func waitForLines(after key: String) {
+            let before = lines.label.count
+            app.typeText(key)
+            if key == "i" { scrollDown(app, from: 0.2, to: 0.5) }
+            XCTAssertEqual(lines.label.count, before, "the app added its lines too soon, so this shows nothing")
+            let grown = NSPredicate { _, _ in lines.label.count > before }
+            XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: grown, object: nil)], timeout: 20), .completed, "the app added no lines")
+            Thread.sleep(forTimeInterval: 1)
+        }
+        waitForLines(after: "P")
+        expectLine(of: first, in: app, box: true, "above, lines added")
+        waitForLines(after: "i")
+        let numbers = said(app, "above, lines added after a scroll")
+        guard numbers.count == 10 else { return }
+        XCTAssertGreaterThan(first.frame.maxY, numbers[4] + 1, "the sheet went back to the field after the person scrolled away")
+    }
+
     /// An app's identifier on a field finds that field alone, and a field that doesn't say what it draws isn't passed.
     func testTheElementForFeelTakesNoNameAndIsMissedWhenAbsent() {
         let app = XCUIApplication()

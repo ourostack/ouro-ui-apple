@@ -33,7 +33,7 @@ struct KeyboardFieldsPage: View {
 /// A field in the places where it can't simply all be shown: too tall for the room above the keyboard (`tall`), in a sheet
 /// (`sheet`), in a scroll view inside a sheet (`nested`), in a sheet opened from that sheet (`inner`), in a page whose
 /// app changes the text by itself (`app`), in a short scroll view low on such a page, whose error changes too (`short`),
-/// and in a short sheet the app adds lines to (`lines`).
+/// in a short sheet the app adds lines to (`lines`), and in a full-height one where it adds them above the field (`above`).
 private struct KeyboardFieldsCase: View {
     let name: String
     @OuroKeptState private var first = ""
@@ -61,7 +61,7 @@ private struct KeyboardFieldsCase: View {
                 .accessibilityIdentifier("keyboard.inner")
             }
         default:
-            Color.clear.frame(height: 200).ouroSheet(isPresented: $open, title: "Recipe") {
+            Color.clear.frame(height: 200).ouroSheet(isPresented: $open, title: "Recipe", detents: name == "above" ? [.large] : nil) {
                 switch name {
                 case "nested":
                     TurnsCounted()
@@ -76,6 +76,18 @@ private struct KeyboardFieldsCase: View {
                             }
                         }
                     Text(Array(repeating: "Saved.", count: 1 + ticks).joined(separator: "\n")).accessibilityIdentifier("keyboard.lines")
+                case "above":
+                    // Enough of them to fill the room above the keyboard, long enough after a key that they aren't its doing.
+                    Text(Array(repeating: "Saved.", count: 1 + ticks * 12).joined(separator: "\n")).accessibilityIdentifier("keyboard.above")
+                    page {
+                        OuroTextField("First", text: $first)
+                            .onChange(of: first) {
+                                Task {
+                                    try? await Task.sleep(for: .seconds(6))
+                                    ticks += 1
+                                }
+                            }
+                    }
                 case "inner":
                     OuroButton("Open") { inner = true }
                         .sheet(isPresented: $inner) {

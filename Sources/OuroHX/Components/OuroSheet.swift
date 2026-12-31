@@ -596,7 +596,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         // At the accessibility sizes, as the keyboard arrives, the whole sheet scrolls as far toward its actions as
         // keeps the field being typed in wholly in view (`OuroSheetMetrics.keyboardOffset`), and keeps doing so as the
         // room changes size (a taller keyboard, a narrower window). What someone types moves it only when the field no longer
-        // shows, until they scroll it themselves. Lines the app adds move nothing; a field's new error is followed by the field. iOS 27
+        // shows, until they scroll it themselves. Lines the app adds move it only when they push the field out of view; a field's new error is followed by the field. iOS 27
         // keeps the offset as the keyboard's inset arrives, and iOS 26's bottom anchor went to the end whatever field
         // had focus, so the sheet places itself.
         .onScrollGeometryChange(for: KeyboardRoom.self) { g in
@@ -608,7 +608,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             if !was.up { followsKeyboard = true }
             let hasNewRoom = scrollHost.hasNewRoom(arrived: !was.up, resized: was.width != now.width || was.keys != now.keys,
                                                    room: was.room != now.room, content: was.content != now.content)
-            guard followsKeyboard, hasNewRoom || scrollHost.resizedByPerson else { return }
+            guard followsKeyboard else { return }
+            guard hasNewRoom || scrollHost.resizedByPerson else { return scrollHost.contentChanged(animated: !reduceMotion) }
             Task { @MainActor in scrollHost.keepFocusedFieldInView(animated: !reduceMotion, onlyIfHidden: !hasNewRoom) }
         }
         // With the keyboard still up: back at an ordinary size the sheet is fitted again, and a tail would squeeze it;
@@ -831,6 +832,26 @@ import UIKit
         }
     }
 
+    /// The field that had the keyboard when the sheet was last placed, and where its top was in the sheet's content.
+    private var placedField: (input: ObjectIdentifier, top: CGFloat)?
+
+    private func top(of input: UIView, in scroll: UIScrollView) -> (input: ObjectIdentifier, top: CGFloat) {
+        (ObjectIdentifier(input), Self.shown(input, in: scroll).field.lowerBound)
+    }
+
+    /// The app changed what is in the sheet. What it put above the field can have pushed the field under the keyboard; what it
+    /// put in the field or below it can't have moved the field, and leaves the sheet where it is.
+    func contentChanged(animated: Bool) {
+        Task { @MainActor [weak self] in
+            // A sheet that can still grow makes room for the new lines itself.
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self, self.follows, let scroll = self.scroll, let input = scroll.ouroFirstResponder, let was = self.placedField else { return }
+            let now = self.top(of: input, in: scroll)
+            guard now.input == was.input, abs(now.top - was.top) > 0.5 else { return }
+            self.keepFocusedFieldInView(animated: animated, onlyIfHidden: true)
+        }
+    }
+
     /// The tail has been laid out at a new height: place the sheet now that the content holds it.
     func tailLaidOut() {
         guard tail > 0, follows else { return }
@@ -843,6 +864,7 @@ import UIKit
     func keepFocusedFieldInView(animated: Bool, onlyIfHidden: Bool = false) {
         animates = animated
         guard let scroll = probe?.enclosingScrollView else { return }
+        placedField = scroll.ouroFirstResponder.map { top(of: $0, in: scroll) }
         // A tail asked for but not laid out yet: wait for it (``tailLaidOut()``), as the content's size is stale.
         let laidTail = tailView.flatMap { $0.window == nil ? nil : $0.bounds.height } ?? 0
         guard abs(laidTail - tail) <= 0.5 else { return }

@@ -290,7 +290,8 @@ struct OuroKeyboardRoom: UIViewRepresentable {
         }
 
         @objc private func panned() {
-            guard hasKeys else { return }
+            // An iPad's bar of shortcuts counts too: the field is kept above that as well.
+            guard let window, OuroKeyboardPlace.shared.top(in: window) != nil else { return }
             scrolledByPerson = true
             if let host, host.follows { host.onScroll() }
         }

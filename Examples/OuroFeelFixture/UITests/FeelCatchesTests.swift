@@ -1270,7 +1270,7 @@ final class FeelCatchesTests: XCTestCase {
     /// Text that runs on under the keys, and what has the keyboard and tells a test nothing, can't be judged: neither a pass
     /// nor a fault.
     func testWhatCannotBePlacedAgainstTheKeyboardIsNotPassed() {
-        for kind in ["notes", "drawn"] {
+        for (kind, reason) in [("notes", "doesn't say which line you're on"), ("drawn", "no field said it had it")] {
             both("covered", ["-kind", kind], builds: [true]) { app, feel in
                 XCTAssertTrue(app.staticTexts["covered.heading"].waitForExistence(timeout: 20), "\(kind): no page")
                 // Both fill the page under its heading.
@@ -1281,7 +1281,7 @@ final class FeelCatchesTests: XCTestCase {
                     XCTAssertGreaterThan(app.textViews["covered.notes"].frame.maxY, app.keyboards.firstMatch.frame.minY, "the text ends above the keys, so this shows nothing")
                 }
                 let result = feel.clearOfChrome()
-                XCTAssertTrue(result.findings.contains { $0.unchecked && $0.what.contains("typing in") }, "\(kind): \(result.text)")
+                XCTAssertTrue(result.findings.contains { $0.unchecked && $0.what.contains(reason) }, "\(kind): \(result.text)")
                 XCTAssertFalse(result.detections.contains { !$0.unchecked && $0.what.contains("typing in") }, "\(kind): \(result.text)")
                 return (result, nil)
             }

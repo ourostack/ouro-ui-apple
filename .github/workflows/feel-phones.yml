@@ -460,7 +460,7 @@ jobs:
     permissions: { contents: read }
     name: ${{ inputs.name }} ${{ inputs.pages-only && 'from' || 'on' }} ${{ matrix.phone }}, on a fresh runner${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: broken
-    if: always() && needs.broken.result == 'success' && needs.broken.outputs.phones != '' && needs.broken.outputs.phones != '[]'
+    if: ${{ !cancelled() && needs.broken.result == 'success' && needs.broken.outputs.phones != '' && needs.broken.outputs.phones != '[]' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: *phone-minutes
     continue-on-error: ${{ inputs.pages-only }}

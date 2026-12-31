@@ -70,8 +70,7 @@ private struct IdeasSceneCook: View {
             } else {
                 VStack(spacing: 24) {
                     IdeasSceneRecipe()
-                    timer
-                    IdeasSpotCaption("recipe.timer", ideas)
+                    IdeasSpot("recipe.timer", ideas) { timer }
                 }
             }
         }

@@ -66,6 +66,16 @@ import Testing
         #expect(ideas.landing?.id == "brick")
     }
 
+    @Test func theDrawingColoursInOncePerVisit() async {
+        let (ideas, _) = await board(IdeasPage(yours: [Self.brick]))
+        await ideas.show("brick")
+        #expect(!ideas.hasColouredIn)
+        ideas.colouredIn(on: ideas.visit)
+        #expect(ideas.hasColouredIn)
+        await ideas.show("brick")
+        #expect(!ideas.hasColouredIn)
+    }
+
     @Test func aNewThingIsMetOnlyOnceSomebodyHasReadItsLine() async {
         let (ideas, service) = await board(IdeasPage(new: Self.gold))
         let caption = Ideas.Caption.new(id: "gold"), copy = UUID()

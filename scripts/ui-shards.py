@@ -92,6 +92,7 @@ SUITES = {
                           "IdeasSceneTests/testShowMeLandsInATabThatIsNotInFront": 60.0,
                           "IdeasSceneTests/testANewThingWaitsInATabThatIsNotInFront": 45.0,
                           "IdeasSceneTests/testAVeryLongIdeaIsCutToFit": 35.0,
+                          "IdeasSceneTests/testAVeryLongIdeaIsCutOnAPageThatScrolls": 12.0,
                           "IdeasSceneTests/testTakingEverythingBackAsksOnceMoreAndEmptiesIt": 12.0,
                           "IdeasSceneTests/testEveryPagePassesTheAccessibilityAudit": 124.0},
                 "pages": {}},

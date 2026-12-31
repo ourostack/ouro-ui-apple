@@ -1,0 +1,35 @@
+name: Probe the release's jump check and Duo typing
+on: push
+permissions: { contents: read, actions: read }
+jobs:
+  jump:
+    name: jump ${{ matrix.version }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy: { fail-fast: false, matrix: { version: [1.26.0, 1.27.0] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash install-xcodegen.sh
+      - run: sed -i '' "s/OURO_VERSION/${{ matrix.version }}/; s/OURO_FLAG/$([ ${{ matrix.version }} = 1.26.0 ] || echo NEW)/" project.yml && xcodegen generate
+      - name: Build and try
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Probe.xcodeproj -scheme Probe -destination 'generic/platform=iOS Simulator' -derivedDataPath dd -quiet 2>&1 | tail -60
+          grep -A6 '"ouro-ui-apple"' Probe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for k,v in sorted(json.load(sys.stdin)['devices'].items()) for d in v if d['name'].startswith('iPhone 17 Pro')][-1])")
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+          xcodebuild test-without-building -project Probe.xcodeproj -scheme Probe -destination "id=$id" -derivedDataPath dd -only-testing:ProbeUITests/JumpTests 2>&1 | grep -E "PROBE|error:|Test Case.*(passed|failed)|Executed"
+  duo:
+    name: duo ${{ matrix.version }}
+    strategy: { fail-fast: false, matrix: { include: [{ version: 1.26.0, flag: "" }, { version: 1.27.0, flag: NEW }] } }
+    uses: ourostack/ouro-ui-apple/.github/workflows/duo-tour.yml@main
+    with:
+      name: Probe-${{ matrix.version }}
+      project: Probe.xcodeproj
+      scheme: Probe
+      only-testing: ProbeUITests/DuoTests
+      prepare: |
+        sed -i '' "s/OURO_VERSION/${{ matrix.version }}/; s/OURO_FLAG/${{ matrix.flag }}/" project.yml
+        xcodegen generate
+      after: grep -A6 '"ouro-ui-apple"' Probe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      timeout-minutes: 55

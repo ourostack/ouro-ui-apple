@@ -8,6 +8,14 @@ import Testing
 @MainActor @Suite struct KeptStateTests {
     @Observable final class Shell { var wide = false }
     final class Seen { var values: [Int] = [] }
+    final class Dismissals {
+        var rows: [Int: Int] = [:]
+        func report(for row: Int) { rows[row, default: 0] += 1 }
+    }
+
+    private func open(_ sheet: OuroBookSheetItem, for row: Int, in kept: OuroKeptStates, dismissals: Dismissals) {
+        sheet.opens(after: kept.hold("row", sheet), onDismiss: { dismissals.report(for: row) })
+    }
 
     /// Counts its own appearances in kept state and in plain `@State`.
     struct Page: View {
@@ -203,8 +211,11 @@ import Testing
     @Test func aSheetIsReportedOnceByTheLayoutThatHasIt() async {
         let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
         tabs.opens(after: kept.hold("sheet", tabs))
-        page.arrives(in: 1)
+        tabs.shows()
+        kept.places.swap()
+        page.arrives(in: kept.places)
         page.opens(after: kept.hold("sheet", page))
+        page.shows()
         await nextTurn()
         // The new layout's closes while the old one is still fading out, which then goes with the sheet closed.
         page.closes()
@@ -224,27 +235,135 @@ import Testing
     @Test func rowsWithTheirSheetsOpenTogetherEachReport() async {
         let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
         first.opens(after: kept.hold("row", first))
+        first.shows()
         await nextTurn()
         second.opens(after: kept.hold("row", second))
+        second.shows()
         await nextTurn()
         #expect(first.takeDismissal() && second.takeDismissal())
+    }
+
+    /// Two rows keep their own reports when layout changes while both sheets are open or waiting.
+    @Test func rowsOpenAcrossALayoutChangeReportOnlyShownSheetsToTheirOwners() async {
+        let (kept, reports, now) = (OuroKeptStates(), Dismissals(), ContinuousClock.Instant.responsive)
+        let (first, second, nextFirst, nextSecond) = (OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
+        first.arrives(in: kept.places, at: now - .seconds(20))
+        open(first, for: 1, in: kept, dismissals: reports)
+        first.shows()
+        second.arrives(in: kept.places, at: now - .seconds(20))
+        open(second, for: 2, in: kept, dismissals: reports)
+        second.shows()
+
+        kept.places.swap(at: now)
+        _ = first.ownerWent(open: true)
+        _ = second.ownerWent(open: true)
+        nextFirst.arrives(in: kept.places, at: now)
+        open(nextFirst, for: 1, in: kept, dismissals: reports)
+        nextSecond.arrives(in: kept.places, at: now)
+        open(nextSecond, for: 2, in: kept, dismissals: reports)
+        await nextTurn()
+
+        first.leaves()
+        second.leaves()
+        #expect(!nextFirst.waitsBehindPrevious)
+        nextFirst.shows()
+        #expect(nextSecond.waitsBehindPrevious)
+        nextFirst.closes()
+        nextFirst.leaves()
+        nextFirst.reportDismissal()
+        #expect(!nextSecond.waitsBehindPrevious)
+        nextSecond.shows()
+        nextSecond.closes()
+        nextSecond.leaves()
+        nextSecond.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [1, 1])
+    }
+
+    @Test func dismissalUsesTheOwnersCurrentCallback() {
+        let (sheet, reports) = (OuroBookSheetItem(), Dismissals())
+        sheet.opens(after: nil, onDismiss: { reports.report(for: 1) })
+        sheet.refreshDismissal { reports.report(for: 2) }
+        sheet.shows()
+        sheet.closes()
+        sheet.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [0, 1])
+    }
+
+    /// A removed row's shown sheet reports to that row, not the next row in the same layout.
+    @Test func removingARowDoesNotGiveItsDismissalToTheNextRow() async {
+        let (kept, reports) = (OuroKeptStates(), Dismissals())
+        let (removed, next) = (OuroBookSheetItem(), OuroBookSheetItem())
+        removed.arrives(in: kept.places)
+        open(removed, for: 1, in: kept, dismissals: reports)
+        removed.shows()
+        #expect(removed.ownerWent(open: true))
+        removed.notifyDismissal()
+
+        next.arrives(in: kept.places)
+        open(next, for: 2, in: kept, dismissals: reports)
+        await nextTurn()
+        next.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [1, 0])
+
+        open(next, for: 2, in: kept, dismissals: reports)
+        next.shows()
+        next.closes()
+        next.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [1, 1])
+    }
+
+    @Test func aPageSheetDoesNotBlockAnotherRowsSystemSheet() {
+        let (kept, page, system) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        page.opens(after: kept.hold("row", page))
+        page.movesToPage()
+        system.opens(after: kept.hold("row", system))
+        #expect(!system.waitsBehindPrevious)
+    }
+
+    /// Of three rows opened together, a refused sheet never reports a close that nobody saw.
+    @Test func threeOpenRowsOnlyReportSheetsThatWereShown() async {
+        let (kept, reports) = (OuroKeptStates(), Dismissals())
+        let (first, second, third) = (OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
+        for (row, sheet) in [(1, first), (2, second), (3, third)] {
+            sheet.arrives(in: kept.places)
+            open(sheet, for: row, in: kept, dismissals: reports)
+        }
+        first.shows()
+        #expect(second.waitsBehindPrevious && third.waitsBehindPrevious)
+        first.leaves()
+        #expect(!second.waitsBehindPrevious && third.waitsBehindPrevious)
+        first.closes()
+        first.reportDismissal()
+        await nextTurn()
+        second.shows()
+        #expect(third.waitsBehindPrevious)
+        second.leaves()
+        second.closes()
+        #expect(!third.waitsBehindPrevious)
+        second.reportDismissal()
+        #expect(!third.ownerWent(open: false))
+        third.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0], reports.rows[3, default: 0]] == [1, 1, 0])
     }
 
     /// A fade that turns back half way, from the next layout or from a third with the second gone: the old layout never left,
     /// so its view isn't told, and has its sheet again (#741).
     @Test(arguments: [false, true]) func aLayoutThatComesBackReportsItsSheet(throughAnother: Bool) async {
         let (kept, old, between, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
-        old.arrives(in: kept.places.swaps)
+        old.arrives(in: kept.places)
         old.opens(after: kept.hold("sheet", old))
+        old.shows()
         if throughAnother {
             kept.places.swap()
-            between.arrives(in: kept.places.swaps)
+            between.arrives(in: kept.places)
             between.opens(after: kept.hold("sheet", between))
+            between.shows()
             await nextTurn()
         }
         kept.places.swap()
-        new.arrives(in: kept.places.swaps)
+        new.arrives(in: kept.places)
         new.opens(after: kept.hold("sheet", new))
+        new.shows()
         await nextTurn()
         #expect(!between.ownerWent(open: true) && between.handsBack() == nil)
         #expect(!new.ownerWent(open: true))
@@ -271,6 +390,7 @@ import Testing
     @Test func aSheetThatClosedAsItsViewWentIsReported() {
         let sheet = OuroBookSheetItem()
         sheet.opens(after: nil)
+        sheet.shows()
         #expect(sheet.ownerWent(open: false))
         #expect(!sheet.ownerWent(open: false) && !sheet.takeDismissal())
     }

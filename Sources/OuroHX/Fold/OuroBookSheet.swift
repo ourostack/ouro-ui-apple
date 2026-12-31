@@ -1,6 +1,10 @@
 import SwiftUI
 import os
 
+private final class OuroBookSheetPeers {
+    var count = 2
+}
+
 /// One `.ouroSheet` that is open while the fold reader around it reads a book. A system sheet is centred on the
 /// whole screen, across the fold, and cannot be moved to one side; so in a book the fold reader draws the sheet
 /// itself, on the page that opened it (``OuroSheetMetrics/bookPage(_:presenter:)``).
@@ -12,10 +16,9 @@ import os
     @ObservationIgnored let around = OSAllocatedUnfairLock(uncheckedState: EnvironmentValues())
     /// Whether the sheet's owner is on a book's page now. A class holds it so that a closure SwiftUI kept from an
     /// earlier draw (a system sheet's binding, as that sheet is withdrawn for the page) reads what is true now.
-    @ObservationIgnored var onPage = false
-    /// Whether the view that owns the sheet has gone, its layout swapped for another. The system then takes its sheet
-    /// away, which is not the person closing it: the same sheet in the new layout stays open.
-    @ObservationIgnored var gone = false
+    var onPage = false
+    /// Whether the view that owns the sheet has gone, either because its row was removed or its layout swapped.
+    var gone = false
     /// Whether another layout has the sheet open now.
     @ObservationIgnored var replaced = false
     /// The same sheet in the layout that has it open now, once that is another. Held, so that the way to the last
@@ -24,28 +27,35 @@ import os
     /// Whether the sheet has been open here and nobody has been told that it closed.
     @ObservationIgnored private var owesDismissal = false
     /// Whether the sheet has not been closed here since it was opened here.
-    @ObservationIgnored private var isOpen = false
+    private var isOpen = false
+    /// Whether this presentation was actually shown.
+    @ObservationIgnored private var wasShown = false
+    /// The open sheets in this scope that make its layout handoff ambiguous.
+    @ObservationIgnored private var peers: OuroBookSheetPeers?
+    @ObservationIgnored private var onDismiss: (() -> Void)?
+    /// Whether this layout's system sheet has started to rise.
+    var rose = false
+    /// Whether the system sheet is up, from when it starts to rise until it has gone.
+    var up = false
+    /// The sheet this one is waiting behind, if any.
+    var ahead: OuroBookSheetItem?
     /// What the sheet's owner says now, even once it is on its way out and hears of no change.
     @ObservationIgnored var isPresented: @MainActor () -> Bool = { true }
     /// The sheet last open in the same scope, until the update that opened this one is over.
     @ObservationIgnored private var last: OuroBookSheetItem?
     /// The sheet last open in the same scope, for as long as its view is there: a layout that is fading out can come back.
     @ObservationIgnored private weak var before: OuroBookSheetItem?
-    /// How often the layout had changed when the view that owns the sheet came on screen: the same for two rows of one
-    /// layout, and different for one sheet in two.
+    /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
+    @ObservationIgnored private weak var places: OuroKeptPlaces?
     @ObservationIgnored private var layout = 0
+    /// The change of layout that view came with, or nil when it was loaded into one.
+    @ObservationIgnored private var cameWithLayout: ContinuousClock.Instant?
     /// Whether the sheet was already open in the layout before, whose report this one makes.
     @ObservationIgnored private var inherited = false
     /// Whether the sheet has been on a book's page since it was opened here.
-    @ObservationIgnored private var wasOnPage = false
+    private var wasOnPage = false
     #if os(iOS)
-    /// Whether this layout's own system sheet has started to rise since the sheet was opened here.
-    @ObservationIgnored fileprivate var rose = false
     @ObservationIgnored fileprivate weak var system: OuroSystemSheet.Controller?
-    /// Whether the system sheet is up, from when it starts to rise until it has gone.
-    fileprivate var up = false
-    /// The sheet of the layout before, which was still rising or leaving when this one was due.
-    fileprivate var ahead: OuroBookSheetItem?
     /// Goes up as the system sheet joins its window, when its heights are known, and each time it is given new ones.
     fileprivate var seated = 0
     #endif
@@ -68,10 +78,21 @@ import os
     /// nothing asks again (#704).
     var waits: Bool {
         #if os(iOS)
-        ahead?.up ?? false
+        waitsBehindPrevious
         #else
         false
         #endif
+    }
+
+    /// Whether another sheet in this scope must leave, or get its turn, first.
+    var waitsBehindPrevious: Bool {
+        var previous = ahead
+        var visited: Set<ObjectIdentifier> = [id]
+        while let sheet = previous, visited.insert(sheet.id).inserted {
+            if sheet.up || !sheet.rose && sheet.isOpen && !sheet.gone && !sheet.onPage { return true }
+            previous = sheet.ahead
+        }
+        return false
     }
 
     /// Whether the sheet closed here before this layout could show it. The system never presented it, so it reports
@@ -94,15 +115,66 @@ import os
     func closes() {
         // Closed as soon as it opened, which closes it for the layout before too.
         inherit()
-        isOpen = false
+        stopBeingOpen()
         isPlaced = false
         closesNext()
     }
 
-    /// The view that owns the sheet has come on screen, once the layout had changed `layout` times.
-    func arrives(in layout: Int) {
+    /// The view that owns the sheet has come on screen.
+    func arrives(in places: OuroKeptPlaces?, at now: ContinuousClock.Instant = .responsive) {
         gone = false
-        self.layout = layout
+        self.places = places
+        layout = places?.swaps ?? 0
+        cameWithLayout = places?.swapped(within: OuroKeptPlaces.arrival, of: now) == true ? places?.lastSwap : nil
+    }
+
+    /// Two sheets open in one layout are different rows, not one sheet changing layouts.
+    func sharesOpenScope(with last: OuroBookSheetItem) {
+        guard last.isOpen, layout == last.layout else { return }
+        if let peers = last.peers, peers.count > 1 {
+            guard self.peers !== peers else { return }
+            stopSharingOpenScope()
+            self.peers = peers
+            peers.count += 1
+        } else {
+            stopSharingOpenScope()
+            last.stopSharingOpenScope()
+            let peers = OuroBookSheetPeers()
+            last.peers = peers
+            self.peers = peers
+        }
+    }
+
+    private var hasOpenPeers: Bool { peers.map { $0.count > 1 } ?? false }
+
+    private func stopSharingOpenScope() {
+        guard let peers else { return }
+        peers.count -= 1
+        self.peers = nil
+    }
+
+    private func stopBeingOpen() {
+        guard isOpen else { return }
+        isOpen = false
+        stopSharingOpenScope()
+    }
+
+    /// A system sheet that appeared is a dismissal the person can report.
+    func shows() {
+        wasShown = true
+        rose = true
+        up = true
+    }
+
+    func leaves() { up = false }
+
+    /// Whether this is the same sheet in another layout, rather than a row beside it.
+    private func follows(_ last: OuroBookSheetItem) -> Bool {
+        guard layout != last.layout, !hasOpenPeers, !last.hasOpenPeers else { return false }
+        func isFresh(_ one: OuroBookSheetItem) -> Bool {
+            one.cameWithLayout.map { $0.duration(to: .responsive) < .seconds(2) } ?? false
+        }
+        return isFresh(self) || isFresh(last) && (places?.swaps ?? 0) > last.layout
     }
 
     /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,
@@ -125,14 +197,17 @@ import os
     private func inherit() {
         guard let last else { return }
         self.last = nil
-        guard last.gone || last.layout != layout, last.isOpen, last.takeDismissal() else { return }
-        last.isOpen = false
+        guard follows(last), last.isOpen, last.wasShown, last.takeDismissal() else { return }
+        last.stopBeingOpen()
         inherited = true
+        wasShown = last.wasShown
     }
 
     /// The fold reader draws the sheet on a book's page now, so its system sheet, if it had one, goes.
     func movesToPage() {
+        onPage = true
         wasOnPage = true
+        wasShown = true
         #if os(iOS)
         rose = false
         #endif
@@ -142,13 +217,45 @@ import os
     /// never sees its system sheet go: take away one that iOS would leave up, and report it here.
     func ownerWent(open: Bool) -> Bool {
         gone = true
-        guard !open, owesDismissal else { leaveIfReplaced(); return false }
+        if open {
+            let sameLayout = places.map { $0.swaps == layout } ?? true
+            guard sameLayout else { leaveIfReplaced(); return false }
+            let didReport = wasShown && takeDismissal()
+            if !wasShown { owesDismissal = false }
+            stopBeingOpen()
+            leaveIfReplaced()
+            return didReport
+        }
+        guard owesDismissal else { stopBeingOpen(); leaveIfReplaced(); return false }
+        guard wasShown || inherited else { owesDismissal = false; stopBeingOpen(); return false }
         #if os(iOS)
         if system?.isLeaving != true { replaced = true; leaveIfReplaced() }
         // Closed before anyone saw it.
-        guard rose || wasOnPage || inherited else { owesDismissal = false; return false }
+        guard rose || wasOnPage || inherited else { owesDismissal = false; stopBeingOpen(); return false }
         #endif
-        return takeDismissal()
+        let didReport = takeDismissal()
+        if didReport { stopBeingOpen() }
+        return didReport
+    }
+
+    /// Reports this presentation once, only if its sheet appeared.
+    func reportDismissal() {
+        let didReport = takeDismissal()
+        stopBeingOpen()
+        guard didReport else { return }
+        guard wasShown || inherited else { return }
+        notifyDismissal()
+    }
+
+    /// Reports a dismissal already taken by ``ownerWent(open:)``.
+    func notifyDismissal() {
+        let callback = onDismiss
+        onDismiss = nil
+        callback?()
+    }
+
+    func refreshDismissal(_ onDismiss: (() -> Void)?) {
+        self.onDismiss = onDismiss
     }
 
     /// This one's view has gone with its sheet open while one before is still on screen, as when a fade turns back half
@@ -173,9 +280,10 @@ import os
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. While that one is up
     /// this one waits, and asks iOS for nothing: iOS refuses a second sheet, then may show it once the first has gone, by
     /// when it may have been closed here, and nothing takes it away (#741).
-    func opens(after last: OuroBookSheetItem?) {
+    func opens(after last: OuroBookSheetItem?, onDismiss: (() -> Void)? = nil) {
         self.last = last
         before = last
+        self.onDismiss = onDismiss
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.
         if let last {
             Task { @MainActor in
@@ -187,17 +295,19 @@ import os
         inherited = false
         replaced = false
         owesDismissal = true
+        wasShown = false
         wasOnPage = false
-        #if os(iOS)
+        ahead = nil
         rose = false
         // This layout came back before its sheet, hidden for the next layout's, had finished rising.
+        #if os(iOS)
         system?.show()
-        guard let last else { return }
-        // A layout that came and went while waiting never showed its own.
-        let moving = last.waits ? last.ahead : last.up ? last : nil
-        // The layout that came back is this one, with its sheet still up: nothing to wait for.
-        ahead = moving === self ? nil : moving
         #endif
+        guard let last else { return }
+        // Keep each open row behind the one immediately before it. A layout that has gone can still defer to the
+        // system sheet it was already waiting behind.
+        let moving = last.gone ? (last.waits ? last.ahead : last.up ? last : nil) : last
+        ahead = moving === self ? nil : moving
     }
 
     #if os(iOS)
@@ -342,6 +452,7 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
             item.system = self
             item.up = true
             item.rose = true
+            item.shows()
             item.ahead = nil
             item.holdNextBack()
             item.leaveIfReplaced()
@@ -375,7 +486,7 @@ struct OuroSystemSheet: UIViewControllerRepresentable {
         /// On the next turn of the run loop: UIKit hasn't finished with the dismissal here.
         override func viewDidDisappear(_ animated: Bool) {
             super.viewDidDisappear(animated)
-            Task { @MainActor [item] in item.up = false }
+            Task { @MainActor [item] in item.leaves() }
         }
 
         fileprivate var isLeaving: Bool { sheet.isBeingDismissed }

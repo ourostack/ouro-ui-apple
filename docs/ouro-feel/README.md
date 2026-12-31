@@ -1302,7 +1302,7 @@ feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() })   // fo
 The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
 VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction` and an
 `accessibilityValue`, which VoiceOver needs too: one already at its end is turned back and on again, but with no value nobody can tell, and it is left a step back. The system's slider is left out, since
-what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so, which tells you nothing about the screen. The second is for a change you start another way, on a page that stays open: a tap that opens another page always passes. Check that the tap did its job too, since anything else that moves counts as a change.
+what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so, which tells you nothing about the screen. The second is for a change you start another way, on a page that stays open: a tap that opens another page is let through. Check that the tap did its job too, since anything else that changes on screen can count as the change.
 
 Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
 that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:

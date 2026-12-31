@@ -380,7 +380,7 @@
             "feel.picturesMoveOn(for:takes:during:)",
             "feel.picturesMoveOn()"
           ],
-          "everyApp" : "Where a picture becomes another and the page stays, with the recorder in the app: `feel.expect(feel.picturesMoveOn())` turns a wheel or a set of pages, and `feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons[\"Next\"].tap() })` watches a tap. On a screen with neither it passes without judging anything",
+          "everyApp" : "Where a picture becomes another and the page stays, with the recorder in the app: `feel.expect(feel.picturesMoveOn())` turns a wheel, a picker or a set of pages, and `feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons[\"Next\"].tap() })` watches a tap. The first passes without judging anything where nothing can be turned. If the app has no such picture, write `// No feel.picturesMoveOn: <reason>` instead",
           "good" : "Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next.",
           "name" : "one picture moves on to the next"
         }

@@ -14,4 +14,10 @@ final class AppScreenPageClaims: GalleryPageClaims {
         XCTAssertTrue(app.buttons["Sent"].waitForExistence(timeout: 4), "screen: a press didn't change the button")
         XCTAssertFalse(app.buttons["Sent"].isEnabled, "screen: the button the app turned off can still be pressed")
     }
+
+    /// A busy button hides its words behind the spinner, and the audit measures them as if they showed. `BusyButtonTests`
+    /// measures the spinner itself, in every tone and variant.
+    @MainActor override class func excuse(_ app: XCUIApplication) -> ((XCUIAccessibilityAuditIssue) -> Bool)? {
+        { $0.auditType == .contrast && $0.element?.label == "Saving" }
+    }
 }

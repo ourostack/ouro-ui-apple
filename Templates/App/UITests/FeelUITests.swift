@@ -17,7 +17,10 @@ final class FeelUITests: XCTestCase {
         feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]))
         feel.expect(feel.look(on: "settings"))
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Got an idea?'")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Everyone can see your idea, without your name."].waitForExistence(timeout: 60), "the board never came up")
-        feel.expect(feel.look(on: "ideas"))
+        let paper = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Your idea' AND elementType IN %@",
+                                                                         [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]))
+        XCTAssertTrue(paper.firstMatch.waitForExistence(timeout: 60), "the board never came up")
+        // Tells only: it has whatever made-up ideas are on the board that day.
+        feel.record(feel.look(on: "ideas"))
     }
 }

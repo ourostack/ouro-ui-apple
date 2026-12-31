@@ -64,7 +64,9 @@ extension OuroFeel {
         if areas.isEmpty { areas = [window] }
         #endif
         for area in areas {
-            var last = Self.rows(first, in: area).shown, still = 0, left = 40
+            let top = Self.rows(first, in: area)
+            // Whether each look had something of the one before in it. If not, a row could have gone by unseen.
+            var last = top.shown, still = 0, left = 40, whole = !top.above
             while still < 2 {
                 guard left > 0 else { return .gaveUp }
                 left -= 1
@@ -73,16 +75,17 @@ extension OuroFeel {
                 #else
                 point(area.midX, area.minY + area.height * 0.75)
                     .press(forDuration: 0.05, thenDragTo: point(area.midX, area.minY + area.height * 0.15),
-                           withVelocity: .fast, thenHoldForDuration: 0)
+                           withVelocity: .default, thenHoldForDuration: 0.2) // Held, so it stops with the finger.
                 #endif
                 pause(0.6)
                 guard let root = readScreen() else { continue }
                 if there(root) { return .there }
                 let now = Self.rows(root, in: area)
                 still = now.shown == last ? still + 1 : 0
+                if !Self.follows(now.shown, last) { whole = false }
                 last = now.shown
                 // It holds still with more below: the scroll never reached it.
-                if still == 2, now.more { return .gaveUp }
+                if still == 2, now.below || !whole { return .gaveUp }
             }
         }
         return .end
@@ -102,21 +105,33 @@ extension OuroFeel {
         return Array(found.sorted { $0.width * $0.height > $1.width * $1.height }.prefix(3))
     }
 
-    /// The words in `area` and where they are, and whether any wait below it.
-    private static func rows(_ root: any XCUIElementSnapshot, in area: CGRect) -> (shown: [String], more: Bool) {
-        var shown: [String] = [], more = false
+    private struct Row: Equatable { var words: String, frame: CGRect }
+
+    /// Whether `now` is `last` scrolled by less than a screenful: a row in both that moved. A title that stays put says nothing.
+    private static func follows(_ now: [Row], _ last: [Row]) -> Bool {
+        last.isEmpty || now == last || now.contains { row in
+            last.contains { $0.words == row.words && $0.frame.minX == row.frame.minX && $0.frame.minY != row.frame.minY }
+        }
+    }
+
+    /// The words in `area` and where they are, and whether any wait above or below it.
+    private static func rows(_ root: any XCUIElementSnapshot, in area: CGRect) -> (shown: [Row], above: Bool, below: Bool) {
+        var shown: [Row] = [], above = false, below = false
         func walk(_ node: any XCUIElementSnapshot, _ scrolls: Bool) {
             if node.elementType == .statusBar { return }
             let frame = node.frame, words = said(node)
             let inside = scrolls || (scrollTypes.contains(node.elementType) && frame.intersects(area))
             if !words.isEmpty, !frame.isEmpty {
-                if frame.intersects(area) { shown.append("\(words) \(frame)") }
-                if inside, frame.minY >= area.maxY, frame.midX > area.minX, frame.midX < area.maxX { more = true }
+                if frame.intersects(area) { shown.append(Row(words: words, frame: frame)) }
+                if inside, frame.midX > area.minX, frame.midX < area.maxX {
+                    if frame.minY >= area.maxY { below = true }
+                    if frame.maxY <= area.minY { above = true }
+                }
             }
             for child in node.children { walk(child, inside) }
         }
         walk(root, false)
-        return (shown, more)
+        return (shown, above, below)
     }
 
     /// A line under the control is read with it: "Got an idea?, There's an answer".

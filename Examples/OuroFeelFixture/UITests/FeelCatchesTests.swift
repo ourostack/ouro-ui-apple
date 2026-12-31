@@ -1442,6 +1442,13 @@ final class FeelCatchesTests: XCTestCase {
             XCTAssertTrue(kind == "far" || result.text.contains("couldn't be pressed"), result.text)
             app.terminate()
         }
+        // Partway down a long page, it's never scrolled past.
+        for row in ["23", "60", "137"] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", "far", "-at", row])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-at-\(row)")
+            XCTAssertTrue(result.passed, "after row \(row): \(result.text)")
+            app.terminate()
+        }
     }
 
     /// A page stays until you close it, when an answer is picked on it.

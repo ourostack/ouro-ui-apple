@@ -44,32 +44,74 @@ into=${into:-$slug}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
+again="$root/scripts/new-app.sh \"$name\" --repo $repo --owner \"$owner\" --only-board"
+if [ $make = yes ]; then nothing=" Nothing was made."; else nothing=""; fi
+
+if [ $make = yes ] && [ -e "$into" ]; then
+  if [ $board = no ]; then fail "$into is already there"; fi
+  fail "$into is already there. If that is this app, and only its board is missing, run:
+  $again"
+fi
+
+# This app's line in a list of boards, whoever's it is.
+entry() { grep -E "^  \"?$slug\"?: \{" || true; }
+taken() {
+  local then="Pick another name.$nothing"
+  if [ $make = no ]; then then="Make this app again under another name."; fi
+  fail "$1 $then"
+}
+# Before anything is made, so nobody is left with an app whose name can't have a board.
+state=none
+if [ $board = yes ]; then
+  list=apps/idea-board/src/boards.ts
+  { gh repo clone ourostack/ouro-work-substrate "$work/service" -- --quiet --depth 1 \
+    && branch=$(git -C "$work/service" ls-remote --heads origin "refs/heads/board-$slug"); } \
+    || fail "couldn't look at the service's boards.$nothing Run this again."
+  line=$(entry < "$work/service/$list")
+  if [ -n "$line" ]; then
+    grep -qF "repo: \"$repo\"" <<< "$line" || taken "Another app already has a board called $slug: ${line#  }"
+    state=there
+  elif [ -n "$branch" ]; then
+    # Somebody asked for a board of this name, and may have added to it, so the branch is never pushed over.
+    git -C "$work/service" fetch --quiet --depth 1 origin "refs/heads/board-$slug" \
+      || fail "couldn't look at the service's boards.$nothing Run this again."
+    line=$(git -C "$work/service" show "FETCH_HEAD:$list" | entry)
+    [ -n "$line" ] || taken "The service has a branch board-$slug that adds no board called $slug."
+    grep -qF "repo: \"$repo\"" <<< "$line" || taken "Another app has asked for a board called $slug: ${line#  }"
+    state=branch
+  fi
+fi
+
 if [ $make = yes ]; then
-  if [ -e "$into" ]; then fail "$into is already there"; fi
   version=$(sed -nE 's/.*ouro-ui-apple\.git", exact: "([^"]+)".*/\1/p' "$root/README.md" | head -1)
   # The template the version came with, or the app could ask for something that isn't released. Only what git knows is copied.
   if [ -n "$package" ]; then
     package=$(cd "$package" && pwd)
     (cd "$package" && git ls-files -z Templates/App | xargs -0 tar -cf -) | tar -xf - -C "$work"
   else
-    git -C "$root" rev-parse -q --verify "refs/tags/v$version" > /dev/null \
-      || git -C "$root" fetch --quiet --depth 1 origin "refs/tags/v$version:refs/tags/v$version" \
-      || fail "couldn't get Ouro UI $version, and nothing was made. Run this again."
-    [ -n "$(git -C "$root" ls-tree "v$version" Templates/App)" ] \
+    from=$root
+    if ! git -C "$root" rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+      # Somewhere of its own: fetched into this clone, it would cut the clone's history short.
+      from="$work/release"
+      { git init --quiet "$from" \
+        && git -C "$from" fetch --quiet --depth 1 "$(cd "$root" && git remote get-url origin)" "refs/tags/v$version:refs/tags/v$version"; } \
+        || fail "couldn't get Ouro UI $version, and nothing was made. Run this again."
+    fi
+    [ -n "$(git -C "$from" ls-tree "v$version" Templates/App)" ] \
       || fail "Ouro UI $version, the newest release, came before this template. Run this again after the next release. Nothing was made."
-    git -C "$root" archive "v$version" Templates/App | tar -xf - -C "$work"
+    git -C "$from" archive "v$version" Templates/App | tar -xf - -C "$work"
   fi
   python3 -I - "$work/Templates/App" "$name" "$slug" "$code" "$version" "$package" <<'PY'
 import pathlib, re, sys
 made, name, slug, code, version, package = sys.argv[1:]
+words = {"OURO_UI_VERSION": version, "Starter App": name, "StarterApp": code, "starter-app": slug}
 for path in sorted(pathlib.Path(made).rglob("*")):
     if not path.is_file():
         continue
-    text = path.read_text(encoding="utf-8")
+    # In one pass, so a name with the template's own words in it is left as it was typed.
+    text = re.sub("|".join(words), lambda found: words[found.group()], path.read_text(encoding="utf-8"))
     if package and path.name == "project.yml":
-        text = re.sub(r"url: https://github\.com/ourostack/ouro-ui-apple\.git\n\s+exactVersion: OURO_UI_VERSION", lambda _: f'path: "{package}"', text)
-    for old, new in [("OURO_UI_VERSION", version), ("Starter App", name), ("StarterApp", code), ("starter-app", slug)]:
-        text = text.replace(old, new)
+        text = re.sub(r"url: https://github\.com/ourostack/ouro-ui-apple\.git\n\s+exactVersion: \S+", lambda _: f'path: "{package}"', text)
     path.write_text(text, encoding="utf-8")
 PY
   mkdir -p "$(dirname "$into")"
@@ -77,21 +119,20 @@ PY
   echo "new-app: made $name in $into"
 fi
 if [ $board = no ]; then exit 0; fi
+if [ $state = there ]; then echo "new-app: $name already has its board"; exit 0; fi
 
 ask_for_board() {
   local open
-  gh repo clone ourostack/ouro-work-substrate "$work/service" -- --quiet --depth 1 || return
   cd "$work/service" || return
-  python3 -I - "$slug" "$repo" "$owner" <<'PY'
+  if [ $state = branch ]; then
+    # A run that stopped partway may have left the pull request, or only its branch.
+    open=$(gh pr list --head "board-$slug" --state open --json url,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .url') || return
+    if [ -n "$open" ]; then echo "new-app: its board is already asked for, in $open"; return 0; fi
+  else
+    python3 -I - "$slug" "$repo" "$owner" "$list" <<'PY' || return
 import re, sys
-slug, repo, owner = sys.argv[1:]
-path = "apps/idea-board/src/boards.ts"
+slug, repo, owner, path = sys.argv[1:]
 text = open(path, encoding="utf-8").read()
-there = re.search(rf'^  "?{re.escape(slug)}"?: \{{.*', text, re.M)
-if there and f'repo: "{repo}"' in there.group():
-    sys.exit(3)
-if there:
-    sys.exit(f"new-app: another app already has a board called {slug}, so this one needs another name")
 key = slug if re.fullmatch(r"[a-z][a-z0-9]*", slug) else f'"{slug}"'
 start = "export const BOARDS: Record<string, BoardConfig> = {\n"
 if start not in text:
@@ -100,18 +141,6 @@ if start not in text:
 line = f'  {key}: {{ owner: "{owner}", repo: "{repo}", builds: false }},\n'
 open(path, "w", encoding="utf-8").write(text.replace(start, start + line))
 PY
-  case $? in 0) ;; 3) echo "new-app: $name already has its board"; return 0 ;; *) return 1 ;; esac
-  # A run that stopped partway may have left the pull request, or only its branch.
-  open=$(gh pr list --head "board-$slug" --state open --json url --jq '.[].url') || return
-  if [ -n "$open" ]; then echo "new-app: its board is already asked for, in $open"; return 0; fi
-  if [ -n "$(git ls-remote --heads origin "refs/heads/board-$slug")" ]; then
-    # Never pushed over: somebody may have added to it.
-    git fetch --quiet --depth 1 origin "refs/heads/board-$slug" || return
-    if ! git show FETCH_HEAD:apps/idea-board/src/boards.ts | grep -qF "repo: \"$repo\""; then
-      echo "new-app: the service already has a branch board-$slug without this app's board, so look at that first" >&2
-      return 1
-    fi
-  else
     git switch --quiet -c "board-$slug" && git commit --quiet -am "Add $name's idea board" \
       && git push --quiet -u origin "board-$slug" || return
   fi
@@ -122,7 +151,7 @@ PY
 }
 if ! ask_for_board; then
   fail "the app is made, but its board isn't asked for yet. Once what went wrong above is fixed, run:
-  $root/scripts/new-app.sh \"$name\" --repo $repo --owner \"$owner\" --only-board"
+  $again"
 fi
 cat <<DONE
 new-app: its board works once that pull request is merged and deployed. Then:

@@ -29,7 +29,7 @@ jobs:
           T=OuroHXGalleryUITests/IdeasSceneTests
           xcodebuild test-without-building -xctestrun "$(ls .build/gallery/Build/Products/*.xctestrun)" -destination "id=$UDID" \
             -only-testing:$T/testYourIdeaIsFramedOnce -only-testing:$T/testShowMeLandsInATabThatIsNotInFront -only-testing:$T/testANewThingWaitsInATabThatIsNotInFront \
-            -only-testing:$T/testAVeryLongIdeaIsCutToFit -only-testing:$T/testANewThingGetsOneLineUnderItAndNothingOverIt \
+            -only-testing:$T/testAVeryLongIdeaIsCutToFit -only-testing:$T/testAVeryLongIdeaIsCutOnAPageThatScrolls -only-testing:$T/testANewThingGetsOneLineUnderItAndNothingOverIt \
             -test-iterations 5 -resultBundlePath .build/try.xcresult > .build/try.log 2>&1; status=$?
           grep -E "error:|Test Case.*(passed|failed)|Executed" .build/try.log
           exit $status

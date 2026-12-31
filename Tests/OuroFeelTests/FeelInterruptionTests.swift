@@ -116,6 +116,25 @@ struct FeelInterruptionTests {
         #expect(result.passed, "\(result.text)")
     }
 
+    /// Read off CI's iOS 26.5: the place it skipped after one it held, where the step before had skipped a place as well.
+    @Test func aPlaceItSkippedAfterOneItHeldIsNotAJump() {
+        let before = [21.89, 37.6, 49.9, 66.36, 66.36, 82.27, 82.27, 91.77, 91.72, 89.1, 85.36, 80.77, 76.74, 70.43, 65.17, 60.04,
+                      56.11, 50.55, 46.28, 43.1, 38.75, 35.48, 32.54, 30.4, 27.52, 25.41]
+        let after = [19.09, 17.94, 17.13, 16.05, 15.27, 14.72, 14, 13.48, 13.02, 12.7, 12.28, 11.98, 11.72, 11.54, 11.29, 11.12,
+                     10.97, 10.87, 10.73, 10.63, 10.55, 10.47, 10.41, 10.36, 10.32, 10.27, 10.23]
+        func judged(_ held: [Double], _ old: Double) -> FeelResult {
+            film(before + held + after + [old, 10.2, 10.18, 10, 10, 10], interruptedAt: 2).keepsMoving("card")
+        }
+        let result = judged([22.18, 22.18], 20.39)
+        #expect(result.passed, "\(result.text)")
+        // Had it drawn that place for one frame, or for three, it skipped nothing there.
+        #expect(!judged([22.18], 20.39).detections.isEmpty)
+        #expect(!judged([22.18, 22.18, 22.18], 20.39).detections.isEmpty)
+        // The place it held is a jump, and so is one in the step before.
+        #expect(!judged([22.18, 22.18], 22.18).detections.isEmpty)
+        #expect(!judged([22.18, 22.18], 23.8).detections.isEmpty)
+    }
+
     /// Something that goes on the same way never turned, so a frame back where it was is a jump.
     @Test func goingBackAFrameWithoutTurningIsAJump() {
         for old in [76.0, 90] {

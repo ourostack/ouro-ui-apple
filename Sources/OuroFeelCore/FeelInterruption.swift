@@ -98,7 +98,8 @@ extension FeelFilm {
 
         // As a movement comes to rest, the simulator can report a place late, for one frame that the screen never shows: one it
         // skipped on its way, 6 to 21 pt back. Once only, within 1 pt of rest, no further than three times `limit`, and only
-        // between two places a frame apart, in a step half as long again as those around it. Anywhere else is a jump.
+        // between two places a frame apart, in a step half as long again as those around it, or as one of them where the place
+        // before it was drawn for a frame too many: that frame is the one it skipped. Anywhere else is a jump.
         if let end = track.last?.frame {
             let strays = track.indices.dropFirst().dropLast().filter { i in
                 let place = track[i].frame
@@ -106,9 +107,10 @@ extension FeelFilm {
                       Self.distance(place, end) > 1, Self.distance(place, end) <= 3 * limit, track[i + 1].t - track[i - 1].t < 0.1 else { return false }
                 let way = Self.steps(track[..<i])
                 return way.indices.dropFirst().dropLast().contains { j in
-                    let skipping = way[j]
-                    return skipping.start > cut && skipping.end - skipping.left < 0.03
-                        && skipping.length >= 1.5 * max(way[j - 1].length, way[j + 1].length)
+                    let skipping = way[j], around = [way[j - 1].length, way[j + 1].length]
+                    let held = skipping.left - skipping.start
+                    let usual = held > 0 && held < 0.03 ? min(around[0], around[1]) : max(around[0], around[1])
+                    return skipping.start > cut && skipping.end - skipping.left < 0.03 && skipping.length >= 1.5 * usual
                         && Self.passes(place, from: skipping.from, to: skipping.to)
                         && Self.distance(place, skipping.from) > 0.1 && Self.distance(place, skipping.to) > 0.1
                 }

@@ -489,10 +489,9 @@ struct OuroToastHost: ViewModifier {
                         .frame(maxWidth: .infinity)
                         .padding(.top, below)
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
-                        .onChange(of: visible.map(\.id)) { old, ids in
-                            sizes = sizes.filter { ids.contains($0.key) }
-                            if ids.contains(where: { !old.contains($0) }) { onArrival() }
-                        }
+                        .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
+                        // By showing, so one that takes the place of a toast with its id arrives too.
+                        .onChange(of: visible.map(\.showing)) { old, now in if now.contains(where: { !old.contains($0) }) { onArrival() } }
                     }
                 }
                 .onChange(of: room(model), initial: true) { _, room in onRoom(room) }

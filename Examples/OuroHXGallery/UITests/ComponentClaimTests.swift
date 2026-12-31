@@ -678,6 +678,7 @@ final class ComponentClaimTests: XCTestCase {
             field.typeText("!")
             XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "\(name): the sheet sent no toast")
             XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "\(name): after a toast, at \(toasts(in: app)), the field is at \(field.frame)")
+            checkToastShows("Name checked", above: field, in: app, name)
             let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
             shot.name = "typing-on-its-side-\(name)"
             shot.lifetime = .keepAlways
@@ -705,6 +706,41 @@ final class ComponentClaimTests: XCTestCase {
         shot.name = "toast-in-a-scrolled-sheet"
         shot.lifetime = .keepAlways
         add(shot)
+    }
+
+    /// At the largest text size, a toast that arrives while someone types in a short sheet shows, as far as the field
+    /// leaves it room (#881).
+    func testAToastThatArrivesWhileTypingInAShortSheetIsSeen() {
+        for upFirst in [false, true] {
+            let name = upFirst ? "after another" : "alone"
+            let app = launchAsking(["-sheetAsksHeight", "360", "-sheetAsksName", "1"], size: Self.largest)
+            if !upFirst { app.buttons.matching(identifier: "Dismiss").firstMatch.tap() }
+            let field = app.textFields["Its name"]
+            for _ in 0..<12 where !isClear(field, in: app) { drag(app, by: -45) }
+            field.tap()
+            field.typeText("Weeknights!")
+            XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "\(name): the sheet sent no toast")
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertTrue(isClear(field, in: app), "\(name): the toasts at \(toasts(in: app)) hide the field at \(field.frame)")
+            checkToastShows("Name checked", above: field, in: app, name)
+            let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+            shot.name = "typing-in-a-short-sheet-\(name)"
+            shot.lifetime = .keepAlways
+            add(shot)
+            app.terminate()
+        }
+    }
+
+    /// Whether the toast with these words is wholly on the sheet, or, with less room than that above `field`, fills it.
+    private func checkToastShows(_ words: String, above field: XCUIElement, in app: XCUIApplication, _ name: String) {
+        let toast = app.descendants(matching: .any).matching(identifier: OuroToastMetrics.toastIdentifier).containing(.staticText, identifier: words).firstMatch
+        let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+        func top() -> CGFloat { max(sheet.frame.minY, app.windows.firstMatch.frame.minY) }
+        XCTAssertTrue(Self.waitUntil(3) {
+            let frame = toast.frame
+            if frame.height + 24 <= field.frame.minY - top() { return frame.minY >= top() - 1 }
+            return frame.maxY >= field.frame.minY - 40
+        }, "\(name): the toast at \(toast.frame) is out of sight, with the sheet from \(top()) and the field at \(field.frame)")
     }
 
     /// In a note taller than its room, a toast leaves the line being typed, the last, in sight above the actions (#881).

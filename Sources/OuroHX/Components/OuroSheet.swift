@@ -499,9 +499,6 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         scrolledByHand = true
         showsField?.cancel()
         showsField = nil
-        #if os(iOS) || os(visionOS)
-        scrollHost.target = nil
-        #endif
     }
 
     private func showField() {
@@ -514,7 +511,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 #if os(macOS)
                 surface.showFocusedField()
                 #else
-                scrollHost.showFocusedField(animated: !reduceMotion)
+                placeField()
                 #endif
             }
             showsField = nil
@@ -522,6 +519,16 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     }
 
     #if os(iOS) || os(visionOS)
+    /// Brings the field being typed in into view: as the sheet follows the keyboard, or just far enough when its toasts
+    /// leave little room.
+    private func placeField() {
+        if followsKeyboard, wholeSheetScrolls, !toastsScroll {
+            scrollHost.keepFocusedFieldInView(animated: !reduceMotion)
+        } else {
+            scrollHost.showFocusedField(animated: !reduceMotion)
+        }
+    }
+
     private func tookFocus(_ field: Any?) {
         guard let field = field as? UIView, scrollHost.holds(field) else { return }
         scrolledByHand = false
@@ -680,10 +687,9 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                       offset: toastsScroll ? g.contentOffset.y + g.contentInsets.top : nil)
         } action: { was, now in
             room = now
-            if let target = scrollHost.target {
-                // Bringing the field back moves the sheet under the toasts, not the toasts away.
-                if let offset = now.offset, abs(offset - target) < 1 { scrollHost.target = nil }
-            } else if was.offset != nil, now.offset != nil {
+            // A person's scroll moves the toasts away; the sheet's own, to the field being typed in, leaves them. A
+            // scroll with VoiceOver or Switch Control doesn't say it is a person's.
+            if scrolling || UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning, was.offset != nil, now.offset != nil {
                 let past = pastToasts(now.offset)
                 toastsHidden = min(max(0, toastsHidden + past - pastToasts(was.offset)), past, toastRoom)
             }
@@ -694,7 +700,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                 keyboardCover = cover
                 scrollHost.keyboardCover = cover
                 // The keyboard's real cover can settle after its inset does: place the sheet again by it.
-                if followsKeyboard, wholeSheetScrolls { scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }
+                if followsKeyboard, wholeSheetScrolls { placeField() }
             }
         }
         // At the accessibility sizes, as the keyboard arrives, the whole sheet scrolls as far toward its actions as
@@ -711,7 +717,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             guard now.up, wholeSheetScrolls else { return stopFollowingKeyboard() }
             if !was.up { followsKeyboard = true }
             guard followsKeyboard else { return }
-            Task { @MainActor in scrollHost.keepFocusedFieldInView(animated: !reduceMotion) }
+            Task { @MainActor in placeField() }
         }
         // With the keyboard still up: back at an ordinary size the sheet is fitted again, and a tail would squeeze it;
         // at an accessibility size again, it follows the field as when the keyboard arrived.
@@ -872,8 +878,6 @@ import UIKit
     var toasts = Toasts()
     /// Asks for this much of the toasts to move off the top, where they and the field being typed in don't both fit.
     var onToastsHide: (CGFloat) -> Void = { _ in }
-    /// How far the sheet will be scrolled once ``showFocusedField(animated:)`` has brought the field back.
-    var target: CGFloat?
     /// The room added after the actions so the sheet can scroll to an offset past its end, and how to ask for it.
     var tail: CGFloat = 0
     var onTail: (CGFloat) -> Void = { _ in }
@@ -886,7 +890,7 @@ import UIKit
 
     /// The tail has been laid out at a new height: place the sheet now that the content holds it.
     func tailLaidOut() {
-        guard tail > 0, follows else { return }
+        guard tail > 0, follows, !toasts.scroll else { return }
         DispatchQueue.main.async { [weak self] in self.map { $0.keepFocusedFieldInView(animated: $0.animates) } }
     }
 
@@ -898,9 +902,13 @@ import UIKit
         // A tail asked for but not laid out yet: wait for it (``tailLaidOut()``), as the content's size is stale.
         let laidTail = tailView.flatMap { $0.window == nil ? nil : $0.bounds.height } ?? 0
         guard abs(laidTail - tail) <= 0.5 else { return }
-        let field = Self.firstResponder(in: scroll).map { $0.convert($0.bounds, to: scroll) }
         let inset = scroll.adjustedContentInset
         let bottom = covered(scroll)
+        // A field taller than its room follows the line being typed.
+        let field = Self.firstResponder(in: scroll).map { field in
+            let fits = field.bounds.height <= scroll.bounds.height - inset.top - toasts.room - bottom
+            return field.convert(fits ? field.bounds : Self.line(of: field), to: scroll)
+        }
         let actionsFrame = actions.map { $0.convert($0.bounds, to: scroll) }
         // The header's words, and the gaps between their lines: each text's height over its font's line height.
         var words: CGRect?
@@ -917,7 +925,7 @@ import UIKit
         let viewport = scroll.bounds.height
         let y = max(-inset.top, OuroSheetMetrics.keyboardOffset(field: field, actions: actionsFrame.map { $0.minY...$0.maxY },
                                                 header: words.map { $0.minY...$0.maxY }, stops: stops,
-                                                contentHeight: content, viewport: viewport, topInset: inset.top + (toasts.scroll ? 0 : toasts.room),
+                                                contentHeight: content, viewport: viewport, topInset: inset.top + toasts.room,
                                                 bottomInset: bottom))
         // Past the end, the content grows to hold it first, and the sheet comes back here once it has (SwiftUI put a
         // scroll begun before the content grew back at the top).
@@ -1000,7 +1008,6 @@ import UIKit
                 if over > 0.5 { onToastsHide(over) }
             }
             guard abs(y - was) > 0.5 else { continue }
-            if isSheet { self.target = y + inset.top }
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: animated)
             if animated { ahead += y - was }
         }

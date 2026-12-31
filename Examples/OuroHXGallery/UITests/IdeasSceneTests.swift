@@ -91,6 +91,8 @@ final class IdeasSceneTests: XCTestCase {
             ("no", "three", "There's an answer", "The heart already keeps"),
             ("kept", "three", "There's an answer", "This one isn't going on the board"),
             ("wanted-no", "three", "There's news on one you wanted", "Somebody would have to come last"),
+            // On its row at once, with nothing to press.
+            ("wanted-answer", "three", "There's news on one you wanted", "It's after cups to grams."),
             ("taken-back", "three", nil, "The list would sort itself by aisle."),
             ("shut", "three", nil, "We're behind, so this is shut for now."),
         ]
@@ -284,7 +286,23 @@ final class IdeasSceneTests: XCTestCase {
         XCTAssertEqual(row(app).label, "Got an idea?", "the row still has news")
     }
 
-    /// The drawings above it come two seconds after the board opens. One is wide and one never comes.
+    /// A tap on the status bar goes up to the paper, and the drawings that come after it leave the page there.
+    func testDrawingsThatComeLateNeverPullThePageBack() {
+        let app = launch("under-drawings")
+        row(app).tap()
+        let answer = app.staticTexts["It's in the newest version. Update the app to get it."]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertTrue(isOnScreen(app, answer), "the board didn't start at the answer")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0)).withOffset(CGVector(dx: 0, dy: 12)).tap()
+        let first = app.staticTexts["Yours"]
+        sleep(1)
+        XCTAssertTrue(first.isHittable, "a tap on the status bar didn't go to the top")
+        sleep(7)
+        XCTAssertTrue(first.isHittable, "a drawing pulled the page back down")
+    }
+
+    /// The drawings above it come six seconds after the board opens. One is wide and one never comes.
     func testDrawingsThatComeLateLeaveTheAnswerOnScreen() {
         defer { XCUIDevice.shared.orientation = .portrait }
         for (size, side) in [(nil, .portrait), ("UICTContentSizeCategoryAccessibilityXXXL", .portrait), (nil, .landscapeLeft)] as [(String?, UIDeviceOrientation)] {
@@ -297,7 +315,7 @@ final class IdeasSceneTests: XCTestCase {
             XCTAssertTrue(answer.waitForExistence(timeout: 10))
             sleep(1)
             let before = answer.frame
-            sleep(4)
+            sleep(8)
             XCTAssertTrue(isOnScreen(app, answer), "\(which): the answer is off the screen, at \(answer.frame)")
             if size == nil { XCTAssertEqual(answer.frame.minY, before.minY, accuracy: 1, "\(which): the answer moved as the drawings came") }
             keep(app, "under-drawings-\(which)")

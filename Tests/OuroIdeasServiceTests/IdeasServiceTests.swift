@@ -13,6 +13,8 @@ import OuroIdeas
     private final class Line: Sendable {
         let sent = Mutex<[URLRequest]>([])
         let id = Mutex<String?>(nil)
+        /// What the phone remembers of the address it gave.
+        let given = Mutex<String?>(nil)
         let made = Mutex(0)
         let status: Int
         let reply: String
@@ -27,7 +29,8 @@ import OuroIdeas
                 self.made.withLock { $0 += 1 }
                 self.id.withLock { $0 = id }
             })
-            return .service(IdeasService(board: "poopalz", version: "2.1", phoneID: phone, address: URL(string: "https://ideas.ouro.bot")!) { request in
+            let given = IdeasPhoneID(read: { self.given.withLock { $0 } }, keep: { hash in self.given.withLock { $0 = hash } })
+            return .service(IdeasService(board: "poopalz", version: "2.1", phoneID: phone, given: given, address: URL(string: "https://ideas.ouro.bot")!) { request in
                 self.sent.withLock { $0.append(request) }
                 return (Data(self.reply.utf8), HTTPURLResponse(url: request.url!, statusCode: self.status, httpVersion: nil, headerFields: nil)!)
             })
@@ -73,7 +76,7 @@ import OuroIdeas
     @Test func anIDThatCannotBeReadIsNeverReplaced() async {
         let kept = Mutex(false)
         let phone = IdeasPhoneID(read: { throw CocoaError(.fileReadNoPermission) }, keep: { _ in kept.withLock { $0 = true } })
-        let store = IdeasStore.service(IdeasService(board: "a", version: nil, phoneID: phone, address: URL(string: "https://ideas.ouro.bot")!) { _ in
+        let store = IdeasStore.service(IdeasService(board: "a", version: nil, phoneID: phone, given: phone, address: URL(string: "https://ideas.ouro.bot")!) { _ in
             Issue.record("sent without the phone's id")
             throw URLError(.unknown)
         })
@@ -132,6 +135,38 @@ import OuroIdeas
         #expect(line.body as? [String: String] == ["to": address])
         try await news(nil)
         #expect(line.body?["to"] is NSNull)
+    }
+
+    /// It's still known after the app is closed, and only for the id it was given for. What's kept isn't the id.
+    @Test func thePhoneRemembersThatItGaveAnAddress() async throws {
+        let line = Line(#"{"ok": true}"#)
+        let address = String(repeating: "a", count: 32)
+        let gave = try #require(line.store.gaveAddress)
+        line.id.withLock { $0 = "secret" }
+        #expect(!gave())
+        try await line.store.news?(address)
+        #expect(gave())
+        #expect(line.given.withLock { $0 }?.contains("secret") == false)
+        line.id.withLock { $0 = "another account" }
+        #expect(!gave())
+        line.id.withLock { $0 = "secret" }
+        try await line.store.takeDown("A")
+        #expect(gave())
+        try await line.store.news?(nil)
+        #expect(!gave())
+        try await line.store.news?(address)
+        try await line.store.takeAllBack()
+        #expect(!gave())
+    }
+
+    /// Lost on the way back, it may have arrived. Turned down, it didn't.
+    @Test(arguments: [(500, "<html>"), (409, #"{"ok": false, "code": "no_news"}"#)])
+    func anAddressThatMayHaveArrivedIsRemembered(status: Int, reply: String) async throws {
+        let line = Line(reply, status: status)
+        line.id.withLock { $0 = "secret" }
+        await #expect(throws: (any Error).self) { try await line.store.news?(String(repeating: "a", count: 32)) }
+        let gave = try #require(line.store.gaveAddress)
+        #expect(gave() == (status == 500))
     }
 
     @Test func aNoFromTheServiceSaysWhy() async {

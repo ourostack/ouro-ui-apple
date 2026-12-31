@@ -68,8 +68,9 @@ This library keeps nothing and sends nothing. ``IdeasStore`` is a set of functio
 ## Rules it keeps
 
 - Nothing opens or moves by itself. Loading changes what the row says, the "New: the timer" line under the newest finished thing, and what's on a board that's already open.
-- A press on the row goes to the news: a question waiting for the person opens on its own page, and a finished idea opens where it is in the app. For any other news the board starts where that idea is on screen. With no news it starts at the top.
+- A press on the row goes to the news: a question waiting for the person opens on its own page (one they've already read, only when nothing else is new), and a finished idea opens where it is in the app. For any other news the board starts where that idea is on screen. With no news it starts at the top.
 - The row says there's news until the person has had each answer on screen.
+- A question is read on its own page, once its drawing is there or the words that stand in for it are.
 - Nobody is told who sent an idea, and how many others want one shows only after you've wanted it too.
 - With Reduce Motion on, a sent paper goes straight up and a finished thing is there in full at once.
 
@@ -84,6 +85,10 @@ This library keeps nothing and sends nothing. ``IdeasStore`` is a set of functio
 - ``Ideas``
 - ``IdeasWords``
 - ``IdeasParts``
+
+### Tell people on their phones
+
+- <doc:Notifications>
 - ``IdeasPhone``
 
 ### Views

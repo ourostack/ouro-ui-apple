@@ -1,6 +1,29 @@
 import Foundation
 @testable import OuroIdeas
 
+/// Holds a call until the test lets it through.
+actor Gate {
+    private var isOpen = false
+    private var isReached = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        isReached = true
+        if !isOpen { await withCheckedContinuation { waiting.append($0) } }
+    }
+
+    func open() {
+        isOpen = true
+        waiting.forEach { $0.resume() }
+        waiting = []
+    }
+
+    /// Returns once something waits here, or after half a minute, when the test's own checks fail.
+    func reached() async {
+        for _ in 0..<600 where !isReached { try? await Task.sleep(for: .milliseconds(50)) }
+    }
+}
+
 /// A board's service, in memory.
 actor Service {
     struct Down: Error {}
@@ -14,6 +37,7 @@ actor Service {
     /// The parts it makes of the newest idea, once it's asked for the page again.
     private var readsInto: [String]?
     private var gone: Set<String> = []
+    private var losesSignal = false
     private var searchFails = false
     private var holdsReport = false
     /// Others the page leaves out, which only a search finds.
@@ -28,6 +52,8 @@ actor Service {
     private var reply: String?
     /// How long a "seen" takes to arrive. One that's stopped on its way never does.
     private var seesAfter: Duration = .zero
+    /// How long a drawing takes not to come.
+    private var picturesAfter: Duration = .zero
 
     init(_ page: IdeasPage) { self.page = page }
 
@@ -55,8 +81,14 @@ actor Service {
         return try answer { IdeasPage(others: others, more: true) }
     }
     func set(down: Bool) { isDown = down }
+    func goDownAfterTakingBack() { losesSignal = true }
     func replyNext(_ says: String) { reply = says }
     func see(after: Duration) { seesAfter = after }
+    func losePictures(after: Duration) { picturesAfter = after }
+    private func picture() async throws -> Data {
+        try await Task.sleep(for: picturesAfter)
+        throw Down()
+    }
     func refuse(_ says: String?) { refusal = says.map(IdeasRefusal.init) }
     func set(_ page: IdeasPage) { self.page = page }
 
@@ -124,6 +156,7 @@ actor Service {
             page.yours = []
             page.others = page.others.map { $0.wanting(false) }
         }
+        if losesSignal { isDown = true }
     }
     func want(_ id: String, _ wanted: Bool) throws -> IdeasOther {
         if let left = rest.firstIndex(where: { $0.id == id }) { page.others.append(rest.remove(at: left)) }
@@ -155,7 +188,7 @@ actor Service {
             load: { try await self.load() }, send: { try await self.send($0) }, yes: { try await self.yes($0) },
             changeWords: { try await self.change($0, $1) }, takeDown: { try await self.takeDown($0) },
             takeAllBack: { try await self.takeAllBack() }, want: { try await self.want($0, $1) },
-            report: { try await self.report($0) }, saw: { try await self.see($0) }, picture: { _ in throw Down() },
+            report: { try await self.report($0) }, saw: { try await self.see($0) }, picture: { _ in try await self.picture() },
             find: { try await self.find($0) }
         )
     }

@@ -665,9 +665,14 @@ final class ComponentClaimTests: XCTestCase {
     /// typed in in sight, clear of the toasts and the keyboard (#881).
     func testAToastNeverHidesTheFieldBeingTypedInOnAPhoneOnItsSide() {
         defer { XCUIDevice.shared.orientation = .portrait }
-        for size in [nil, Self.largest] {
-            let name = size == nil ? "default" : "largest"
+        // At the largest size one toast shows at a time, so one that arrives waits for the one that is up.
+        let runs: [(String, String?, Bool)] = [("default", nil, false), ("largest", Self.largest, false), ("largest, none up", Self.largest, true)]
+        for (name, size, dismissed) in runs {
             let app = launchAsking(["-sheetAsksName", "1"], size: size)
+            if dismissed {
+                app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "\(name): its Dismiss closes it")
+            }
             XCUIDevice.shared.orientation = .landscapeLeft
             let field = app.textFields["Its name"]
             XCTAssertTrue(Self.waitUntil(10) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }, "\(name): the phone never turned")
@@ -676,9 +681,10 @@ final class ComponentClaimTests: XCTestCase {
             field.typeText("Weeknights")
             XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "\(name): typing under a toast that was up, at \(toasts(in: app)), the field is at \(field.frame)")
             field.typeText("!")
-            XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "\(name): the sheet sent no toast")
+            let arrives = size == nil || dismissed
+            if arrives { XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "\(name): the sheet sent no toast") }
             XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "\(name): after a toast, at \(toasts(in: app)), the field is at \(field.frame)")
-            checkToastShows("Name checked", above: field, in: app, name)
+            if arrives { checkToastShows("Name checked", above: field, in: app, name) }
             let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
             shot.name = "typing-on-its-side-\(name)"
             shot.lifetime = .keepAlways
@@ -711,24 +717,21 @@ final class ComponentClaimTests: XCTestCase {
     /// At the largest text size, a toast that arrives while someone types in a short sheet shows, as far as the field
     /// leaves it room (#881).
     func testAToastThatArrivesWhileTypingInAShortSheetIsSeen() {
-        for upFirst in [false, true] {
-            let name = upFirst ? "after another" : "alone"
-            let app = launchAsking(["-sheetAsksHeight", "360", "-sheetAsksName", "1"], size: Self.largest)
-            if !upFirst { app.buttons.matching(identifier: "Dismiss").firstMatch.tap() }
-            let field = app.textFields["Its name"]
-            for _ in 0..<12 where !isClear(field, in: app) { drag(app, by: -45) }
-            field.tap()
-            field.typeText("Weeknights!")
-            XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "\(name): the sheet sent no toast")
-            Thread.sleep(forTimeInterval: 1.5)
-            XCTAssertTrue(isClear(field, in: app), "\(name): the toasts at \(toasts(in: app)) hide the field at \(field.frame)")
-            checkToastShows("Name checked", above: field, in: app, name)
-            let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
-            shot.name = "typing-in-a-short-sheet-\(name)"
-            shot.lifetime = .keepAlways
-            add(shot)
-            app.terminate()
-        }
+        let app = launchAsking(["-sheetAsksHeight", "360", "-sheetAsksName", "1"], size: Self.largest)
+        app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
+        let field = app.textFields["Its name"]
+        for _ in 0..<12 where !isClear(field, in: app) { drag(app, by: -45) }
+        field.tap()
+        field.typeText("Weeknights!")
+        XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "the sheet sent no toast")
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(isClear(field, in: app), "the toast at \(toasts(in: app)) hides the field at \(field.frame)")
+        checkToastShows("Name checked", above: field, in: app, "short, largest")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "typing-in-a-short-sheet"
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     /// Whether the toast with these words is wholly on the sheet, or, with less room than that above `field`, fills it.

@@ -1,0 +1,35 @@
+name: Probe the release's rows, halves and idea board
+on: push
+permissions: { contents: read }
+jobs:
+  try:
+    name: ${{ matrix.version }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { version: [1.26.0, 1.27.0] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash install-xcodegen.sh
+      - run: sed -i '' "s/OURO_VERSION/${{ matrix.version }}/" project.yml && xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project Probe.xcodeproj -scheme Probe -destination 'generic/platform=iOS Simulator' -derivedDataPath dd -quiet 2>&1 | tail -60
+          grep -A6 '"ouro-ui-apple"' Probe.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+      - name: iPhone and iPad
+        run: |
+          xcrun simctl list devices available | grep -E "iPhone 17 Pro|iPad Pro 13"
+          mkdir -p out; code=0
+          for want in "iPhone 17 Pro" "iPad Pro 13"; do
+            id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for k,v in sorted(json.load(sys.stdin)['devices'].items()) for d in v if d['name'].startswith(sys.argv[1])][-1])" "$want")
+            tag=$(echo "$want" | tr ' ' '-'); mkdir -p "out/$tag"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" -b > /dev/null
+            t() { xcodebuild test-without-building -project Probe.xcodeproj -scheme Probe -destination "id=$id" -derivedDataPath dd -resultBundlePath "out/$tag/$1.xcresult" "${@:2}" 2>&1 | grep -E "PROBE|error:|Test Case.*(passed|failed)|Executed" || true; }
+            bash hold.sh "out/$tag" & t hold -only-testing:ProbeUITests/ProbeTests/testRowHeld; wait
+            t rest -skip-testing:ProbeUITests/ProbeTests/testRowHeld
+            xcrun xcresulttool export attachments --path "out/$tag/rest.xcresult" --output-path "out/$tag/pictures" > /dev/null || true
+            xcrun xcresulttool export attachments --path "out/$tag/hold.xcresult" --output-path "out/$tag/pictures-hold" > /dev/null || true
+            rm -rf out/$tag/*.xcresult; xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "pictures-${{ matrix.version }}", path: out, retention-days: 7 }

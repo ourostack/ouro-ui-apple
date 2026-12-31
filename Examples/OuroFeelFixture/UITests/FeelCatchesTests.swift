@@ -1079,6 +1079,15 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    func testProbeAFieldUnderABar() {
+        both("typing", ["-loses", "bar"], builds: [true]) { _, feel in
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: { false })
+            print("PROBE860 bar shapes \(result.measures["shapes"] ?? -1)\n\(result.text)")
+            XCTAssertGreaterThan(result.measures["shapes"] ?? 0, 1, result.text)
+            return (result, nil)
+        }
+    }
+
     private func typingLoses(_ loses: String, _ said: String, appHasKeys: (() -> Bool?)? = nil) {
         both("typing", ["-loses", loses], builds: [true]) { app, feel in
             let result = feel.typingSurvives(in: "typing.field", appHasKeys: appHasKeys)

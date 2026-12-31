@@ -1010,7 +1010,7 @@ final class FeelCatchesTests: XCTestCase {
     }
 
     /// A field that takes no more typing after a change is the app's doing while it's still empty too, but not when iOS had
-    /// the keys, when nobody could tell, or when the field never took any (#802).
+    /// the keys or when nobody could tell (#802).
     func testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing() {
         typingLoses("keys", "an empty field left a caret that takes no typing", appHasKeys: { true })
         // iOS has the keys at the change that loses the caret, and the app has them once the caret is back.
@@ -1021,7 +1021,7 @@ final class FeelCatchesTests: XCTestCase {
             return (result, nil)
         }
         let unchecked: [(String, String, () -> Bool?)] = [
-            ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }), ("everything", "never showed what was typed", { true }),
+            ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }),
         ]
         for (loses, said, appHasKeys) in unchecked {
             both("typing", ["-loses", loses], builds: [true]) { _, feel in
@@ -1054,12 +1054,13 @@ final class FeelCatchesTests: XCTestCase {
         _ = XCTWaiter().wait(for: [reported], timeout: 60)
     }
 
-    /// A first text that never shows is put down to iOS only when iOS had the keys (#797). On a Duo that earns another go.
+    /// A first text that never shows is put down to iOS only when iOS had the keys (#797), and never to the app (#802). On a Duo
+    /// iOS's earns another go.
     func testAFirstTextThatNeverShowsSaysWhoHadTheKeys() {
         for appHasKeys in [false, true] {
             both("typing", ["-loses", "everything"], builds: [true]) { _, feel in
                 let result = feel.typingSurvives(in: "typing.field", appHasKeys: { appHasKeys })
-                XCTAssertTrue(result.summary.contains("never showed what was typed"), result.text)
+                XCTAssertTrue(result.detections.isEmpty && result.summary.contains("never showed what was typed"), result.text)
                 XCTAssertEqual(result.text.contains("iOS kept the keys"), !appHasKeys, result.text)
                 return (result, nil)
             }

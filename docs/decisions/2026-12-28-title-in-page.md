@@ -10,7 +10,7 @@ The system's large title starts at the navigation bar's edge. Spoonjoy's Recipes
 
 1. **`.ouroTitleInPage()` goes on the page.** The bar shows no title while the page's heading is in view, and the page's `navigationTitle` once the heading has scrolled under it. The page keeps `navigationTitle`, which also names the next page's back button.
 2. **The heading is `OuroPageHeader` at level 1, or any view with `.ouroPageTitle()`,** which makes it VoiceOver's level 1 heading too.
-3. **The page is measured, not its scroll view,** so a `ScrollView` and a `List` work alike. The bar gives its title up only while a heading says it is in view, because a `List` or a lazy stack doesn't build a heading that is off screen.
+3. **The page is measured, not its scroll view,** so a `ScrollView` and a `List` work alike. The bar gives its title up only while a heading says it is in view, because a `List` or a lazy stack doesn't build a heading that is off screen. The heading compares its place with the page's own frame, not the page's with the heading's, which SwiftUI answers with nil inside a `List`'s row. It also says when its row goes, because a `List` keeps a removed row hidden in the window.
 4. **It takes a Bool,** so an app can use it only in the windows that need it and the page keeps its state as they change. When to use it is the app's choice.
 5. **It does nothing on a Mac,** whose window has its own title.
 

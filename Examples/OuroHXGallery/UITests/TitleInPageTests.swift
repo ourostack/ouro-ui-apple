@@ -75,7 +75,10 @@ final class TitleInPageTests: XCTestCase {
         XCTAssertFalse(barTitle(app).waitForNonExistence(timeout: 3), "turned on over a scrolled list, no title shows")
         backToTheTop(app)
         expect(barTitle(app), exists: false, "back at the top, the bar repeats the page's title")
-        XCTAssertTrue(heading(app).isHittable, "back at the top, the heading isn't on screen")
+        // Not `isHittable`: a `List` gives the heading its whole row's frame, whose middle is empty, and that is where it asks.
+        let shown = heading(app).frame
+        XCTAssertGreaterThanOrEqual(shown.minY, app.navigationBars.firstMatch.frame.maxY - 1, "back at the top, the heading is under the bar")
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(shown), "back at the top, the heading (\(shown)) isn't on screen")
     }
 
     /// A sheet's own header is not the page's title, though the sheet inherits the page's environment.

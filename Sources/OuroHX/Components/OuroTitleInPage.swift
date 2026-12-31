@@ -1,11 +1,18 @@
 public import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// The heading a page shows below its bar, if it shows one. One for each page with `ouroTitleInPage(_:)`.
 @MainActor @Observable final class OuroPageTitlePlace {
     nonisolated static let space = "ouro.titleInPage"
     /// Nil until a heading says it is in view: a `List` or a lazy stack doesn't build a heading that is off screen, and
     /// the bar must then keep the title.
-    var headingInView: UUID?
+    var headingInView: ObjectIdentifier?
+    #if os(iOS)
+    /// In the page, so a heading can tell whether it is on the same screen.
+    @ObservationIgnored weak var page: UIView?
+    #endif
 }
 
 extension EnvironmentValues {
@@ -36,8 +43,8 @@ extension View {
     ///
     /// - Keep `navigationTitle`: the bar shows it after the scroll, and the back button of a page opened from this one is
     ///   named by it.
-    /// - The heading is an ``OuroPageHeader`` at level 1, or your own view with `ouroPageTitle()`. While
-    ///   the page has none, or a `List` or lazy stack hasn't built it, the bar keeps the title.
+    /// - The heading is an ``OuroPageHeader`` at level 1, or your own view with `ouroPageTitle()`. While the
+    ///   page has none, or a `List` or lazy stack hasn't built it, the bar keeps the title.
     /// - `isOn` can change while the page is open, such as when an iPad turns, and the page keeps its state. While it is
     ///   off, the bar is the system's, so give the page the title display mode it should have then and leave out the
     ///   heading if the bar shows the title large.
@@ -67,6 +74,7 @@ private struct OuroTitleInPage: ViewModifier {
         content
             .environment(\.ouroPageTitlePlace, place)
             .coordinateSpace(.named(OuroPageTitlePlace.space))
+            .background { OuroTitlePageMarker(place: place).allowsHitTesting(false).accessibilityHidden(true) }
             .toolbar(removing: isOn && place.headingInView != nil ? .title : nil)
         #else
         content
@@ -76,32 +84,97 @@ private struct OuroTitleInPage: ViewModifier {
 
 struct OuroReportsTitlePlace: ViewModifier {
     var isPageTitle = true
+    #if os(iOS)
     @Environment(\.ouroPageTitlePlace) private var place
-    @State private var id = UUID()
-    /// Nil outside the page.
     @State private var isUnderBar: Bool?
+    /// A `List` keeps a removed row hidden in the window for its next one, so leaving the window isn't enough to tell.
+    @State private var isShown = true
+    #endif
 
     func body(content: Content) -> some View {
+        #if os(iOS)
         content
-            .onGeometryChange(for: Bool?.self) { heading in
-                // A sheet opened from the page inherits its environment but isn't in its space: its header says nothing.
-                guard heading.bounds(of: .named(OuroPageTitlePlace.space)) != nil else { return nil }
-                return heading.frame(in: .named(OuroPageTitlePlace.space)).maxY <= 0
-            } action: {
-                isUnderBar = $0
-                report($0)
+            .background {
+                if isPageTitle, let place {
+                    OuroTitleHeadingReader(place: place, isInView: isShown && isUnderBar == false)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
-            // Coming back from a pushed page, the heading appears where it was, so its geometry reports no change.
-            .onAppear { report(isUnderBar) }
-            .onDisappear { report(nil) }
+            .onGeometryChange(for: Bool.self) {
+                $0.frame(in: .named(OuroPageTitlePlace.space)).maxY <= 0
+            } action: { isUnderBar = $0 }
+            .onAppear { isShown = true }
+            .onDisappear { isShown = false }
+        #else
+        content
+        #endif
+    }
+}
+
+#if os(iOS)
+private struct OuroTitlePageMarker: UIViewRepresentable {
+    let place: OuroPageTitlePlace
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        place.page = view
+        return view
     }
 
-    private func report(_ isUnderBar: Bool?) {
-        guard isPageTitle, let place else { return }
-        if isUnderBar == false {
-            place.headingInView = id
-        } else if place.headingInView == id {
-            place.headingInView = nil
+    func updateUIView(_ view: UIView, context: Context) { place.page = view }
+}
+
+/// Says when the heading is on the page's own screen, which the header of a sheet the page opened isn't, though it
+/// inherits the page's environment.
+private struct OuroTitleHeadingReader: UIViewRepresentable {
+    let place: OuroPageTitlePlace
+    let isInView: Bool
+
+    func makeUIView(context: Context) -> Reader { Reader() }
+
+    func updateUIView(_ view: Reader, context: Context) {
+        view.place = place
+        view.isInView = isInView
+        view.setNeedsLayout()
+    }
+
+    static func dismantleUIView(_ view: Reader, coordinator: ()) { view.withdraw() }
+
+    final class Reader: UIView {
+        var place: OuroPageTitlePlace?
+        var isInView = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if window == nil { withdraw() } else { setNeedsLayout() }
+        }
+
+        /// Read in the layout pass, not in the middle of SwiftUI's own update, when its state mustn't change.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let place else { return }
+            if window != nil, isInView, let screen, screen === place.page?.screen {
+                if place.headingInView != ObjectIdentifier(self) { place.headingInView = ObjectIdentifier(self) }
+            } else {
+                withdraw()
+            }
+        }
+
+        func withdraw() {
+            if place?.headingInView == ObjectIdentifier(self) { place?.headingInView = nil }
         }
     }
 }
+
+extension UIView {
+    /// The outermost view controller this view is in: a sheet's is not its page's.
+    fileprivate var screen: UIViewController? {
+        var responder: UIResponder? = self
+        while let next = responder, !(next is UIViewController) { responder = next.next }
+        var controller = responder as? UIViewController
+        while let parent = controller?.parent { controller = parent }
+        return controller
+    }
+}
+#endif

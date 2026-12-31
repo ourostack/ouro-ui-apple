@@ -132,6 +132,10 @@ extension OuroScreenCatalog {
         for field in fields {
             if let fault = fault(field, node, value[field.name]) { return no("/value/\(field.name)", "\(field.name) \(fault)") }
         }
+        if part.isTyping(event), let edit = value["edit"]?.number,
+           edit < 0 || edit > 999_999_999_999_999 || edit.rounded(.towardZero) != edit {
+            return no("/value/edit", "edit is a whole number from 0, of up to 15 digits.")
+        }
         return []
     }
 

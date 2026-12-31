@@ -1586,7 +1586,9 @@ final class FeelCatchesTests: XCTestCase {
     /// A picture that is another one in the next frame (#819), however it's drawn, turned by itself and by a tap.
     func testOnePictureMovesOnToTheNext() {
         for page in ["picture", "picture-canvas", "picture-uikit"] {
-            both(page) { app, feel in
+            both(page) { app, plain in
+                var feel = plain
+                feel.keepsEveryFilm = isBugBuild(app)
                 XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 30))
                 let turned = feel.picturesMoveOn()
                 if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("picture") && $0.what.contains("hard cut") }, turned.text) } else { feel.expect(turned) }
@@ -1605,6 +1607,23 @@ final class FeelCatchesTests: XCTestCase {
                 return (tapped, nil)
             }
         }
+    }
+
+    /// A film that begins with the keyboard up, which then goes: the page sits lower after, and it's still the same page (#905).
+    func testAPictureThatCutsAsTheKeyboardGoesIsNeverSilent() {
+        let (app, plain) = launch("picture-uikit", bug: true)
+        var feel = plain
+        feel.keepsEveryFilm = true
+        let words = app.textFields["Words"]
+        XCTAssertTrue(words.waitForExistence(timeout: 30))
+        words.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
+        let result = feel.picturesMoveOn {
+            words.typeText("\n")
+            app.buttons["Next"].tap()
+        }
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 1'")).firstMatch.exists, "the tap changed the picture")
+        XCTAssertTrue(result.text.contains("could not tell") || !result.detections.isEmpty, result.text)
     }
 
     /// A wheel already at its end can only be turned back, and is put there again.

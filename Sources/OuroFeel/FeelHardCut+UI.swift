@@ -45,7 +45,7 @@ extension OuroFeel {
         } while result.measures["too slow to tell", default: 0] > 0 && result.detections.isEmpty && takes < most
         result.measures["takes"] = Double(takes)
         // The pictures it was judged from, for whoever wants to know why.
-        if let film, !result.passed || !result.findings.isEmpty { keep(film) }
+        if let film, keepsEveryFilm || !result.passed || !result.findings.isEmpty { keep(film) }
         return result
     }
 

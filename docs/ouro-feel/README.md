@@ -1310,7 +1310,7 @@ that held one picture for 0.1 s, held another in the very next picture taken, an
 - what goes on changing: a picture you press dims at once, then fades into the next;
 - the edge of something on its way across, since the frames close by uncover what touches it.
 
-It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. It turns things again, three times in all, or
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. Nor when the whole page moved in the film, as when the keyboard was still leaving as it began. It turns things again, three times in all, or
 repeats your step as often as `takes` says (once, unless you know it can be done over). Then it notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
 Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
 

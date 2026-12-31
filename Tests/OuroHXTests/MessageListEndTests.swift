@@ -682,6 +682,14 @@ import Testing
         #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2900), row("n", 2900, 3000)], 1900) == 500)
         #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 200) == 0)
         #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 1900) == -2000)
+        // Stopped, it is too short to reach the view.
+        #expect(move(tall, [row("a", 0, 100), row("stopped", 100, 160), row("n", 160, 260), row("o", 260, 960)], 1900) == -1940)
+        // The first messages come back under new ids, with nothing over them.
+        let greeting = [row("hello", 0, 400), row("n", 400, 500)]
+        #expect(move(greeting, [row("done", 0, 700), row("n", 700, 800)], 100) == 0)
+        #expect(move(greeting, [row("done", 0, 200), row("n", 200, 300)], 100) == 0)
+        #expect(move(greeting, [row("n", 0, 100)], 100) == -400)
+        #expect(move(tall, [row("asked", 0, 100), row("done", 100, 2400), row("n", 2400, 2500)], 1900) == 0)
     }
 
     /// An older message from the same person takes the name and the space from the message that was first.

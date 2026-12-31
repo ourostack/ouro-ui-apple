@@ -16,6 +16,7 @@ struct TypingPage: View {
     @State private var outOfReach = false
     @State private var outOfSight = false
     @State private var covered = false
+    @State private var underBar = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -28,6 +29,15 @@ struct TypingPage: View {
                 } else if covered {
                     ScrollView { field }
                         .overlay { Button {} label: { Text("Loading").frame(maxWidth: .infinity, maxHeight: .infinity).background(.background) } }
+                } else if underBar {
+                    GeometryReader { page in
+                        ScrollView {
+                            Color.clear.frame(height: page.size.height - 80)
+                            field
+                            Color.clear.frame(height: 1000)
+                        }
+                        .overlay(alignment: .bottom) { Button {} label: { Text("Bar").frame(maxWidth: .infinity).frame(height: 160).background(.background) } }
+                    }
                 } else if outOfSight {
                     ScrollView {
                         Color.clear.frame(height: 3000)
@@ -76,6 +86,9 @@ struct TypingPage: View {
         case "sight":
             typing = false
             outOfSight = true
+        case "bar":
+            typing = false
+            underBar = true
         case "cover":
             typing = false
             covered = true

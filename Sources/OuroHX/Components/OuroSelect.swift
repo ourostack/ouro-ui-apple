@@ -252,13 +252,14 @@ private struct OuroSelectPress: ViewModifier {
 private struct OuroSelectKeys<Value: Hashable>: ViewModifier {
     @Binding var selection: Value?
     let options: [OuroSelectOption<Value>]
-    @State private var place = OuroSelectPlace()
+    @State private var holder = OuroSelectPlace<Value>.Holder()
 
     func body(content: Content) -> some View {
-        content.background(place).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .down) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let view = place.holder.view, view.window != nil,
+        content.background(OuroSelectPlace(holder: holder, options: options)).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: [.down, .repeat]) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let view = holder.view, view.window != nil,
                   let chosen = OuroSelectMetrics.highlighted(selection, options: options) else { return .ignored }
-            open(on: options.indices.filter { !options[$0].disabled }[chosen], over: view)
+            // A key still held once the menu has closed must not open it again.
+            if press.phase == .down { open(on: options.indices.filter { !options[$0].disabled }[chosen], over: view) }
             return .handled
         }
     }
@@ -283,7 +284,10 @@ private struct OuroSelectKeys<Value: Hashable>: ViewModifier {
         view.addSubview(button)
         button.performClick(nil)
         button.removeFromSuperview()
-        if let index = picked.index, options[index].value != selection { selection = options[index].value }
+        // The app may have taken the option away while the menu was open.
+        guard let index = picked.index, case let value = options[index].value, value != selection,
+              holder.options.contains(where: { $0.value == value && !$0.disabled }) else { return }
+        selection = value
     }
 }
 
@@ -293,15 +297,20 @@ private final class OuroSelectPicked: NSObject {
     @MainActor @objc func pick(_ button: NSPopUpButton) { index = button.indexOfSelectedItem }
 }
 
-private struct OuroSelectPlace: NSViewRepresentable {
-    final class Holder { weak var view: NSView? }
-    let holder = Holder()
+/// The box's view, which the menu opens over, and the options as they are now.
+private struct OuroSelectPlace<Value: Hashable>: NSViewRepresentable {
+    final class Holder {
+        weak var view: NSView?
+        var options: [OuroSelectOption<Value>] = []
+    }
+    let holder: Holder
+    let options: [OuroSelectOption<Value>]
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         holder.view = view
         return view
     }
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: NSView, context: Context) { holder.options = options }
 }
 #endif

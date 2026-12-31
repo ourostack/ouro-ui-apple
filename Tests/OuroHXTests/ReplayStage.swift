@@ -62,9 +62,9 @@ import SwiftUI
                     OuroSelectOption("Starter", value: "starter", disabled: true), OuroSelectOption("Main", value: "main"), OuroSelectOption("Dessert", value: "dessert"),
                 ])
             }
-        case ("select", "far-down"), ("select", "long"):
+        case ("select", "far-down"), ("select", "none-chosen"), ("select", "long"):
             let names = start == "long" ? (1...400).map { "Option \($0)" } : ["Soup", "Salad", "Fish", "Pasta", "Pie", "Cake", "Fruit", "Cheese"]
-            app.value = start == "long" ? "Option 350" : "Cheese"
+            app.value = ["far-down": "Cheese", "long": "Option 350"][start]
             page = Bound(app: app) { app in
                 OuroSelect("Course", selection: Binding(get: { app.value }, set: { app.value = $0; app.fires.append(.init(event: "change", value: $0.map { .words($0) })) }),
                            options: names.map { OuroSelectOption($0, value: $0, disabled: $0 == "Salad" || $0 == "Option 20") })
@@ -188,23 +188,25 @@ import SwiftUI
     }
 
     /// Opens a select with a key and presses Enter this long after, or in the same go for zero, as a quick typist does. The menu
-    /// must close for good and leave the option it opened on.
-    static func choosesAtOnce(opening key: String, after wait: Duration) async -> [String] {
+    /// must open once, close for good and choose the option it opened on: Cheese when it is chosen, or the first with none chosen.
+    static func choosesAtOnce(opening key: String, chosen: Bool = true, after wait: Duration) async -> [String] {
         do {
             try await ReplayWindow.runEvents()
-            let stage = try ReplayStage(spec: "select", start: "far-down")
+            let start = chosen ? "far-down" : "none-chosen", stage = try ReplayStage(spec: "select", start: start)
             var problems: [String] = []
             do {
-                try await stage.start(.init(case: "far-down", focus: .node("button", "Course")))
+                try await stage.start(.init(case: start, focus: .node("button", "Course")))
                 try stage.stage.key(key)
                 if wait > .zero { try await Task.sleep(for: wait) }
                 try stage.stage.key("Enter")
                 // A menu that opens again does it within a second of closing.
                 try await Task.sleep(for: .seconds(2))
                 if stage.stage.menu != nil { problems = ["Enter chose and the menu is open."] }
-                if stage.app.value != "Cheese" { problems.append("Enter chose \(stage.app.value ?? "nothing"), not the option the menu opens on.") }
-                if !stage.stage.menuStory.contains("menu 1 opened") { problems.append("The menu never opened.") }
-                if !problems.isEmpty { problems.append(stage.stage.menuStory) }
+                let value = stage.app.value ?? "nothing", changes = stage.app.fires.count, story = stage.stage.menuStory
+                if value != (chosen ? "Cheese" : "Soup") || changes != (chosen ? 0 : 1) { problems.append("Enter chose \(value) with \(changes) changes, not the option the menu opens on.") }
+                let (opened, closed) = (story.components(separatedBy: " opened").count - 1, story.components(separatedBy: " closed").count - 1)
+                if opened != 1 || closed != 1 { problems.append("The menu opened \(opened) times and closed \(closed).") }
+                if !problems.isEmpty { problems.append(story) }
             } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
             OuroAnnounce.heard = nil
             await stage.stage.close()

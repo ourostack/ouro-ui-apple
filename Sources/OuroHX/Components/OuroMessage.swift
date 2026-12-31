@@ -824,13 +824,15 @@ final class OuroReadersPlace: Sendable {
         }
 
         if let read, let stays = moved(was[read]) { return stays }
-        let over = was[..<first].last { next[$0.id] != nil }.flatMap { row in next[row.id].map { (was: row.bottom, now: $0.bottom) } }
+        let over = was[..<first].last { next[$0.id] != nil }.flatMap { row in next[row.id].map { (was: row.bottom, now: $0.bottom) } } ?? (0, 0)
         if let read, let seen = was[read...].first(where: { $0.top < edge - hair && next[$0.id] != nil }), let there = next[seen.id] {
-            // An answer that comes back finished under a new id is still being read.
-            let replaced = over.map { over in now.contains { !known.contains($0.id) && $0.top > over.now - hair && $0.top < there.top - hair } } ?? false
+            // An answer that comes back finished under a new id is still being read, unless it now ends over the view.
+            let replaced = now.contains {
+                !known.contains($0.id) && $0.top > over.now - hair && $0.top < there.top - hair && $0.bottom - over.now > line - over.was + hair
+            }
             if !replaced { return moved(seen) ?? 0 }
         }
-        return over.map { $0.now - $0.was } ?? 0
+        return over.now - over.was
     }
 }
 

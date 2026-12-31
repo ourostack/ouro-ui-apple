@@ -149,6 +149,10 @@ import OuroIdeas
         #expect(line.given.withLock { $0 }?.contains("secret") == false)
         line.id.withLock { $0 = "another account" }
         #expect(!gave())
+        // Each account is remembered by itself.
+        try await line.store.news?(address)
+        try await line.store.takeAllBack()
+        #expect(!gave())
         line.id.withLock { $0 = "secret" }
         try await line.store.takeDown("A")
         #expect(gave())
@@ -167,6 +171,24 @@ import OuroIdeas
         await #expect(throws: (any Error).self) { try await line.store.news?(String(repeating: "a", count: 32)) }
         let gave = try #require(line.store.gaveAddress)
         #expect(gave() == (status == 500))
+    }
+
+    /// A new phone set up from this one's backup didn't give the address, so it can't take it away.
+    @Test func aCopyOnAnotherPhoneRemembersNothing() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "poopalz.news")
+        let given = IdeasPhoneID.file(at: file, isBackedUp: false)
+        func store(on disk: String) -> IdeasStore {
+            .service(IdeasService(board: "poopalz", version: nil, phoneID: IdeasPhoneID(read: { "secret" }, keep: { _ in }), given: given, disk: disk,
+                                  address: URL(string: "https://ideas.ouro.bot")!) { request in
+                (Data(#"{"ok": true}"#.utf8), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!)
+            })
+        }
+        try await store(on: "old").news?(String(repeating: "a", count: 32))
+        #expect(store(on: "old").gaveAddress?() == true)
+        #expect(store(on: "new").gaveAddress?() == false)
+        #expect(try URL(filePath: file.path()).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     }
 
     @Test func aNoFromTheServiceSaysWhy() async {

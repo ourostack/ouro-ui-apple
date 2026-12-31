@@ -373,7 +373,7 @@ import Testing
         // It ends by loading the page itself, so this load can't wait for the end of it.
         await service.onLoad {
             Task { await ideas.takeAllBack() }
-            while await service.page.others.contains(where: \.wanted) { await Task.yield() }
+            for _ in 0..<600 where await service.page.others.contains(where: \.wanted) { try? await Task.sleep(for: .milliseconds(50)) }
         }
         await ideas.refresh()
         #expect(ideas.others.allSatisfy { !$0.wanted })
@@ -623,7 +623,7 @@ import Testing
         // The report starts first. Unless the search waits for it, it finishes while the search looks.
         await service.holdReport()
         let reporting = Task { await ideas.report("hat") }
-        while ideas.others.contains(where: { $0.id == "hat" }) { await Task.yield() }
+        for _ in 0..<3000 where ideas.others.contains(where: { $0.id == "hat" }) { try? await Task.sleep(for: .milliseconds(10)) }
         await service.onFind { await reporting.value }
         await ideas.find()
         #expect(!ideas.others.contains { $0.id == "hat" })

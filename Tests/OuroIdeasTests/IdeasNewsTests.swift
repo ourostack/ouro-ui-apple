@@ -8,7 +8,7 @@ import SwiftUI
 #endif
 
 /// What the service hears about where a person's notifications go.
-@MainActor @Suite(.serialized) struct IdeasNewsTests {
+@MainActor @Suite(.serialized, .timeLimit(.minutes(5))) struct IdeasNewsTests {
     /// The app's side: where this copy's notifications go, or nowhere.
     private actor Phone {
         struct NoSignal: Error {}
@@ -36,11 +36,14 @@ import SwiftUI
         var calls: [String] = []
         var isDown = false
         var refuses = false
+        /// The next call about where to tell them arrives, and the phone never hears so.
+        var losesReply = false
         /// How many "seen"s get lost first.
         var losesSeen = 0
         var news: Gate?, seen: Gate?, allBack: Gate?
         func set(down: Bool) { isDown = down }
         func refuse() { refuses = true }
+        func loseReply() { losesReply = true }
         func loseSeen(_ times: Int) { losesSeen = times }
         func hold(news: Gate? = nil, seen: Gate? = nil, allBack: Gate? = nil) {
             self.news = news
@@ -52,6 +55,10 @@ import SwiftUI
             if isDown { throw Service.Down() }
             calls.append("news \(address ?? "nowhere")")
             if refuses { throw IdeasRefusal("This app's server doesn't take news yet.") }
+            if losesReply {
+                losesReply = false
+                throw Service.Down()
+            }
         }
         func saw(_ ids: String) async throws {
             await seen?.wait()
@@ -69,7 +76,7 @@ import SwiftUI
     private static let answered = IdeasMine(id: "a", words: "a hat", state: .no, answer: "It's too big.", unseen: true)
 
     /// `gave` is what the phone remembers from before the app was last closed.
-    private func make(_ page: IdeasPage, _ phone: Phone, _ heard: Heard, gave: Bool? = nil,
+    private func make(_ page: IdeasPage, _ phone: Phone, _ heard: Heard, gave: Bool? = nil, losesBackReply: Bool = false,
                       show: (@MainActor (String) -> Void)? = nil) -> (Ideas, Service) {
         let service = Service(page)
         var store = service.store
@@ -83,6 +90,7 @@ import SwiftUI
             await heard.takingAllBack()
             try await service.takeAllBack()
             await heard.tookAllBack()
+            if losesBackReply { throw Service.Down() }
         }
         let ideas = Ideas(words: IdeasWords(app: "Poopalz", questions: ["a?"], readBy: []), store: store,
                           phone: IdeasPhone(canAsk: { await phone.address == nil }, ask: { await phone.turnOn() },
@@ -238,6 +246,21 @@ import SwiftUI
         #expect(await comes { await heard.calls == ["news phone"] })
     }
 
+    /// They change their mind before the try after a call that arrived with no answer back.
+    @Test(arguments: [(nil, "phone", nil), (nil, "phone", "phone 2"), ("phone", nil, "phone"), ("phone", "phone 2", "phone")] as [(String?, String?, String?)])
+    func aChoiceChangedBackAfterALostReplyArrives(_ first: String?, _ lost: String?, _ last: String?) async {
+        let phone = Phone(first), heard = Heard()
+        let (ideas, _) = make(IdeasPage(yours: [Self.mine]), phone, heard)
+        ideas.retellsAfter = [.seconds(600)]
+        await refresh(ideas)
+        await phone.set(lost)
+        await heard.loseReply()
+        await refresh(ideas)
+        await phone.set(last)
+        await refresh(ideas)
+        #expect(await heard.calls.suffix(2) == ["news \(lost ?? "nowhere")", "news \(last ?? "nowhere")"])
+    }
+
     // MARK: What's on screen
 
     /// Or the phone would buzz about what they're looking at. Each window has a board of its own.
@@ -298,7 +321,7 @@ import SwiftUI
         window.contentView = NSHostingView(rootView: IdeasBoard(ideas).ouroTheme(.pearl))
         window.layoutIfNeeded()
         defer { window.close() }
-        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await comes { !ideas.places.isEmpty })
         await find.open()
         #expect(await comes { await heard.calls.contains("news phone") })
         #expect(await heard.calls == ["seen a", "news phone"])
@@ -339,6 +362,60 @@ import SwiftUI
         await ideas.send()
         await ideas.telling?.value
         #expect(await heard.calls == ["news phone", "all back", "news phone"])
+    }
+
+    /// Everything is gone, the reply is lost, and no page has loaded since.
+    @Test func theNextWantSaysItAtOnceThoughTakingBackNeverAnswered() async {
+        let heard = Heard()
+        let (ideas, service) = make(IdeasPage(yours: [Self.mine], others: [IdeasTests.gold]), Phone("phone"), heard, losesBackReply: true)
+        ideas.retellsAfter = [.seconds(600)]
+        await refresh(ideas)
+        await service.goDownAfterTakingBack()
+        await ideas.takeAllBack()
+        await ideas.telling?.value
+        await service.set(down: false)
+        await ideas.want("gold", true)
+        await ideas.telling?.value
+        #expect(await heard.calls == ["news phone", "all back", "news phone"])
+    }
+
+    @Test func takingBackThatFailedStillLetsThemTurnThemOff() async {
+        let phone = Phone("phone"), heard = Heard()
+        let (ideas, service) = make(IdeasPage(yours: [Self.mine]), phone, heard)
+        ideas.retellsAfter = [.seconds(600)]
+        await refresh(ideas)
+        await service.set(down: true)
+        await ideas.takeAllBack()
+        await ideas.telling?.value
+        await phone.set(nil)
+        await service.set(down: false)
+        await refresh(ideas)
+        #expect(await heard.calls == ["news phone", "news nowhere"])
+    }
+
+    /// Sent now, it would be deleted with the rest.
+    @Test func nothingIsSentWhileEverythingIsBeingDeleted() async {
+        let heard = Heard(), allBack = Gate()
+        await heard.hold(allBack: allBack)
+        let (ideas, service) = make(IdeasPage(yours: [Self.mine]), Phone(nil), heard)
+        await refresh(ideas)
+        let taking = Task { await ideas.takeAllBack() }
+        await allBack.reached()
+        ideas.draft = "a cap"
+        #expect(!ideas.canSend)
+        await ideas.send()
+        await #expect(throws: IdeasReinsError.self) { try await ideas.sendApart("a scarf") }
+        // An agent asked for the same thing hears how it went.
+        let again = Task {
+            await ideas.takeAllBack()
+            return ideas.yours.isEmpty
+        }
+        await aMoment()
+        await allBack.open()
+        #expect(await again.value)
+        await taking.value
+        #expect(await service.sent.isEmpty)
+        #expect(ideas.canSend)
     }
 
     /// The address was asked for before they took everything back, and comes once they've sent something new.
@@ -434,6 +511,33 @@ import SwiftUI
         #expect(await ideas.openFromNotification() == false)
         #expect(shown == ["hats"])
         await loading?.value
+    }
+
+    /// Their phone would buzz about what they're on the way to.
+    @Test func aTapIsReadBeforeAnyAddressGoes() async {
+        let heard = Heard()
+        let (ideas, _) = make(IdeasPage(yours: [Self.answered]), Phone("phone"), heard)
+        #expect(await ideas.openFromNotification())
+        await aMoment()
+        #expect(await heard.calls.isEmpty)
+        let board = UUID()
+        ideas.place(UUID(), shows: "a")
+        ideas.drew(board)
+        await ideas.saw(["a"])
+        ideas.drew(board)
+        await ideas.telling?.value
+        #expect(await heard.calls == ["seen a", "news phone"])
+    }
+
+    /// The board is still open where they scrolled to, and starts at the same idea again.
+    @Test func openingItAgainAtTheSameNewsStartsThereAgain() async {
+        let (ideas, _) = make(IdeasPage(yours: [Self.answered]), Phone(nil), Heard())
+        await ideas.refresh()
+        #expect(await ideas.open())
+        let start = ideas.start
+        #expect(await ideas.open())
+        #expect(ideas.start.id == "a")
+        #expect(ideas.start != start)
     }
 
     /// With no signal, or a page that never comes.

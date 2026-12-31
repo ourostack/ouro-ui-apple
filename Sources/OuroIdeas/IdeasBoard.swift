@@ -43,8 +43,8 @@ private struct IdeasBoardBody: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(20)
                 // Only as far as it takes to show it, so an answer that's already in view moves nothing.
-                .onChange(of: ideas.opensAt, initial: true) { _, id in
-                    startedAt = id
+                .onChange(of: ideas.start, initial: true) { _, begins in
+                    startedAt = begins.id
                     start(page)
                 }
                 // Only a drawing whose words need more room than it had moves anything, and never once the person has.

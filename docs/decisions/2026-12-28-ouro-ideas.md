@@ -19,10 +19,12 @@ Our apps took ideas through an email link at the bottom of Settings. Ari approve
 9. **With our service, the phone makes its random id the first time there's something to remember,** such as an idea sent or wanted. Opening the board makes none. The id is a small file with the app's own data: it moves to a new phone with the backup, and an iPhone or iPad deletes it with the app. "Take back my ideas" deletes the ideas and keeps the id. An app with accounts can keep the id with the account instead.
 10. **Only our service can say no.** A hotel's sign-in page or a server that's down isn't an answer, so the person is told to check their connection and their words stay on the paper.
 11. **The app's own server sends the notifications, and the library says where.** The design: "If you already get the app's notifications, you get one for an answer and one when it's in, only ever about something you asked for, and you can turn those off by themselves." The app gives `IdeasPhone` an `address`: a random one its server made for this copy, nil when the person doesn't get these, or an error when it can't find out, which changes nothing. The library passes it on because it needs the phone's id.
-    - **Who:** only somebody with something on the board, or who gave an address before. "Nowhere" is sent only by a copy that gave one, so a phone that never turned these on can't turn off another's.
+    - **Who:** only somebody with something on the board, or who gave an address before. "Nowhere" is sent only by a copy that gave one, so a phone that never turned these on can't turn off another's. What this phone gave is remembered in a file that stays out of the backup and is tied to its disk, so a phone set up from another's backup counts as one that never did.
+    - **Accounts:** the service has one address for an id. When that's an account's, the address is the account's too, and nil means none of its phones gets these.
+    - **A call with no answer** may have arrived, so the next choice is always sent, even one that goes back to what was heard before.
     - **When:** each time the app opens, and when the answer changes. One that doesn't arrive is tried again by itself.
     - **What's on screen comes first.** The phone never buzzes about what the person is looking at. A "seen" that keeps getting lost is waited for three times, and then their other news matters more.
-    - **"Take back my ideas":** an address on its way arrives before everything is deleted, and none goes after it until they send or want something again.
+    - **"Take back my ideas":** an address on its way arrives before everything is deleted, and none goes after it until they send or want something again. Nothing can be sent while it's going through, or it would be deleted too.
     - **"Tell me on my phone"** isn't offered when the service needs an address and the app gives none.
 
 ## Prior art

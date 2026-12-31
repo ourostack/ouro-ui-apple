@@ -48,6 +48,13 @@ public final class Ideas {
     public private(set) var landing: Landing?
     /// The idea with the news that opened the board, so the board starts where it's on screen.
     private(set) var opensAt: String?
+    /// How often the board was opened, so opening it again at the same news goes back there.
+    private var openings = 0
+    struct Start: Equatable {
+        var id: String?
+        var opening: Int
+    }
+    var start: Start { Start(id: opensAt, opening: openings) }
     /// The ideas whose news was read on this visit, so none leaves the board while somebody looks at it.
     private var read: Set<String> = []
     public private(set) var failure: Failure? { didSet { if failure == nil { refusal = nil } } }
@@ -89,9 +96,11 @@ public final class Ideas {
     @ObservationIgnored private var loads = 0
 
     /// The boards on screen, and the page each has drawn. There's one for each window that shows it.
-    @ObservationIgnored private var boards: [UUID: Int] = [:]
+    @ObservationIgnored private(set) var boards: [UUID: Int] = [:]
+    /// When somebody tapped a notification, until the board they asked for is on screen.
+    @ObservationIgnored private var tapped: ContinuousClock.Instant?
     /// The places on screen where an idea's news is read.
-    @ObservationIgnored private var places: [UUID: String] = [:]
+    @ObservationIgnored private(set) var places: [UUID: String] = [:]
     /// How many "seen"s are on their way, and the ones that never arrived.
     @ObservationIgnored private var seeing = 0
     @ObservationIgnored private var unheard: [IdeasSeen] = []
@@ -109,8 +118,11 @@ public final class Ideas {
     @ObservationIgnored var patience: Duration = .seconds(10)
     /// The longest somebody who tapped a notification waits for the board.
     @ObservationIgnored var longestTap: Duration = .seconds(5)
-    /// What the service was last told since the app opened: an address, or nil inside for nowhere.
+    /// What the service last said it heard since the app opened: an address, or nil inside for nowhere. Nil when we
+    /// can't be sure, such as after a call with no answer.
     @ObservationIgnored private var told: String??
+    /// An address was sent since the app opened, and the service may still have it.
+    @ObservationIgnored private var mayHaveAddress = false
     /// "Take back my ideas" failed, and may have arrived all the same.
     @ObservationIgnored private var mayBeTakenBack = false
 
@@ -145,7 +157,7 @@ public final class Ideas {
     public var isOpen: Bool { page?.open ?? true }
 
     /// Whether Send works: there are words, and nothing is on its way.
-    public var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isAddingPicture && (isRewording || isOpen) }
+    public var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isTakingBack && !isAddingPicture && (isRewording || isOpen) }
 
     /// Whether the board is still waiting for its page.
     var needsLoad: Bool { page == nil || isPartial }
@@ -246,9 +258,9 @@ public final class Ideas {
         } catch {
             didNotLoad = true
         }
+        canAskPhone = await canAsk()
         // Without a page too, so turning them off doesn't wait for one.
         tellPhone()
-        canAskPhone = await canAsk()
     }
 
     /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.
@@ -314,6 +326,7 @@ public final class Ideas {
             return false
         }
         opensAt = nextNews()
+        openings += 1
         return true
     }
 
@@ -322,12 +335,15 @@ public final class Ideas {
     /// long to come, the board opens without it.
     public func openFromNotification() async -> Bool {
         let next = loads + 1
-        Task { await refresh() }
         let start = ContinuousClock.now
+        tapped = start
+        Task { await refresh() }
         while loads < next || isLoading, ContinuousClock.now - start < longestTap {
             guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { break }
         }
-        return await open()
+        let opens = await open()
+        tapped = opens ? .now : nil
+        return opens
     }
 
     /// The news the board starts at, which is never what the person has just come from.
@@ -344,7 +360,10 @@ public final class Ideas {
     }
 
     /// A board is on screen, with the page as it is now.
-    func drew(_ board: UUID) { boards[board] = revision }
+    func drew(_ board: UUID) {
+        boards[board] = revision
+        tapped = nil
+    }
 
     func closed(_ board: UUID) {
         boards[board] = nil
@@ -534,6 +553,7 @@ public final class Ideas {
     }
 
     private func apart(_ id: String, _ work: () async throws -> Void) async throws {
+        guard !isTakingBack else { throw IdeasReinsError.isTakingBack }
         busy.insert(id)
         defer { busy.remove(id) }
         do {
@@ -605,18 +625,23 @@ public final class Ideas {
         }
     }
 
-    /// Deletes everything the person sent and wanted.
+    /// Deletes everything the person sent and wanted. Asked for again while it's going through, it waits for the first.
     public func takeAllBack() async {
-        guard !isTakingBack else { return }
-        // Something still going through would arrive after everything was deleted.
-        await quiet()
+        guard !isTakingBack else {
+            while isTakingBack, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
+            return
+        }
+        // From here nothing new goes out, or it would be deleted with the rest.
         isTakingBack = true
-        while isGivingAddress, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
+        if failure == .takeAllBack { failure = nil }
+        // Something still going through would arrive after everything was deleted.
+        while !busy.isEmpty || isSending || isGivingAddress, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         do {
             try await store.takeAllBack()
             failure = nil
             // The service forgot the phone too.
             told = nil
+            mayHaveAddress = false
             mayBeTakenBack = false
             changes += 1
             if var left = page {
@@ -653,6 +678,7 @@ public final class Ideas {
                 isOwn = wanted && now.unseen && now.place == other.place && now.answer == other.answer
                 if isOwn { now.unseen = false }
                 self.replace(now)
+                if wanted { self.mayBeTakenBack = false }
             } catch {
                 self.replace(other)
                 throw error
@@ -703,9 +729,7 @@ public final class Ideas {
 
     /// Whether this copy of the app gave the service an address that it may still have.
     private var gaveAddress: Bool {
-        if let gave = store.gaveAddress { return gave() }
-        if case .some(.some) = told { return true }
-        return false
+        store.gaveAddress?() ?? mayHaveAddress
     }
 
     /// Tells the service where this person's notifications go, when that isn't what it last heard. Nobody waits for it,
@@ -761,12 +785,18 @@ public final class Ideas {
         guard !tellsAgain, !isTakingBack, address == nil || hasSomethingToHear else { return true }
         isGivingAddress = true
         defer { isGivingAddress = false }
+        let had = mayHaveAddress
+        if address != nil { mayHaveAddress = true }
+        // It can arrive with no answer back, so what the service knows isn't sure until it answers.
+        told = nil
         do {
             try await news(address)
             told = .some(address)
+            mayHaveAddress = address != nil
         } catch is IdeasRefusal {
             // The app's server doesn't take news yet, so there's nothing to try again until the app next opens.
             told = .some(address)
+            mayHaveAddress = had
         } catch {
             return false
         }
@@ -793,6 +823,7 @@ public final class Ideas {
 
     /// Whether something on screen is about to be marked as seen.
     private var isReading: Bool {
+        if boards.isEmpty, let tapped, ContinuousClock.now - tapped < patience { return true }
         let news = Set(unseen.map(\.id))
         return boards.values.contains { $0 < revision } || places.values.contains(where: news.contains)
     }

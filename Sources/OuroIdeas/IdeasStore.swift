@@ -208,11 +208,15 @@ public struct IdeasPhone: Sendable {
     public var canAsk: @Sendable () async -> Bool
     /// Asks. True when the app can now tell the person.
     public var ask: @Sendable () async -> Bool
-    /// Where to send this copy's notifications about ideas, or nil when the person doesn't get them: the app's are off,
-    /// or they turned these off. Throw when you can't find out just now, and nothing changes until you can.
+    /// Where to send this person's notifications about ideas, or nil when they don't get them: the app's are off, or they
+    /// turned these off. Throw when you can't find out just now, and nothing changes until you can.
+    ///
+    /// Nil stops them for every phone that shares the board's id. So when that id is an account's, give the account's
+    /// address for as long as any of its phones gets these, and nil only when none does.
     ///
     /// It's 32 to 200 letters, digits, `-` or `_`, made up by your server, which has to know the phone by the time it
-    /// answers. This is called straight after ``ask``, so wait here for the phone's token to reach your server. It's
+    /// answers. This is called straight after ``ask``, so wait here for the phone's token to reach your server, and
+    /// throw if that takes more than half a minute, because a later choice isn't heard until this ends. It's
     /// called only for somebody with something on the board, or whose address this copy gave before, and never shows the
     /// iPhone's question. Anybody who has the address can make the phone buzz, so keep it out of logs.
     public var address: (@Sendable () async throws -> String?)?

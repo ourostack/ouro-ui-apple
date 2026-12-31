@@ -255,12 +255,13 @@ SPELT = r"(?:(?:twenty|thirty|forty|fifty)(?:-\w+)?|one|two|three|four|five|six|
 MORE = rf"(?:,|\sand|,\sand)?\s{SPAN}"
 # "2 hours" by itself can be how long a thing takes, so it needs its "ago" or its "in", unless it's short, as a running time is: "2 hr, 5 min".
 # A list shortens an age to "2h" or "3d". "3D" is a word.
-SHORT = r"(?-i:\d+(?:[smhdwy]|mo|yr|wk|hr|min))"
+SHORT = r"(?-i:\d+(?:[smhdwy]|(?:mo|yr|wk|hr|min|sec)s?))"
 # "Midnight Sun" is a name.
-PART = (r"(?:this|yesterday|tomorrow)\s(?:morning|afternoon|evening)|(?:last|tomorrow)\snight|tonight|noon|midnight(?!\s(?-i:[A-Z]))"
-        r"|(?:last|next|this)\s(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|weekend)|(?:last|next)\s(?-i:Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)")
-AGO = (rf"(?:{SPAN}(?:{MORE}){{0,3}}|(?:an?|half\san|a\sfew|a\scouple\sof|{SPELT})\s{UNIT}|(?:a\s)?moments?)\sago|(?:in\s(?:(?:half\san|a\sfew|a\scouple\sof|{SPELT})\s{UNIT}|{SPAN}(?:{MORE}){{0,3}})|{SPAN}(?:,\s{SPAN}){{1,3}}|\d+\s(?:hr|min|sec)\b|{SHORT})(?!\sof\b)"
-       rf"|{PART}|just\snow|(?:last|next)\s(?:week|month|year)|today|yesterday|tomorrow")
+WEEKDAY = r"(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|(?-i:Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun))"
+PART = (rf"(?:this|yesterday|tomorrow|{WEEKDAY})\s(?:morning|afternoon|evening)|(?:last|yesterday|tomorrow|{WEEKDAY})\snight|tonight|noon|midnight(?!\s(?-i:[A-Z]))"
+        rf"|(?:last|next|this)\s(?:{WEEKDAY}|weekend)")
+AGO = (rf"(?:{SPAN}(?:{MORE}){{0,3}}|(?:an?|half\san|a\sfew|a\scouple\sof|{SPELT})\s{UNIT}|(?:a\s)?moments?)\sago|(?:in\s(?:(?:half\san|a\sfew|a\scouple\sof|{SPELT})\s{UNIT}|{SPAN}(?:{MORE}){{0,3}})|{SPAN}(?:,\s{SPAN}){{1,3}}|\d+\s(?:hr|min|sec)s?\b|{SHORT})(?!\sof\b)"
+       rf"|{PART}|just\snow|(?:last|next|this)\s(?:week|month|year)|today|yesterday|tomorrow")
 ONE = rf"(?:{CLOCK}|{DATE}|{AGO}|{DAY})(?!\w)"
 # A day and its time are one thing, with whatever joins or ends them: "Tuesday 14 April, 2027 at 6:30 PM."
 WHEN = re.compile(rf"\b(?:(?:at|on)\s)?{ONE}(?:(?:\s?[,·•–-]\s?|\s)(?:(?:at|on)\s)?{ONE})*[.,;:!?]*", re.I)
@@ -496,8 +497,8 @@ def selftest():
     # Whatever a time turns into later, the count holds (#724), by itself and in a line.
     for later in ("Yesterday", "Today at 18:30", "18:30", "9:05 a.m.", "Tue", "Wed", "Wed, Apr 15", "Sat, Apr 18", "Sun, Apr 18 at 6:30 PM", "TUE, APR 14", "Sat, 9:05 AM", "Tuesday 14 April", "2 hours ago", "two hours ago",
                   "an hour ago", "5m ago", "1 hour, 5 minutes ago", "2 hr, 5 min", "in 2 hours", "in 2 hours, 5 minutes", "in two hours", "thirteen minutes ago", "twenty-three minutes ago", "12 sec", "just now", "last week", "April 14, 2027", "Apr 14", "May 5", "5 May 2027", "March 14 at 6:30\u202fPM",
-                  "14 April at 6:30 PM", "Tuesday, April 14, 2027 at 6:30 PM", "4/14/27", "2027-04-14", "This morning", "yesterday evening", "Tonight", "last night", "Last Tuesday", "next Fri", "this weekend", "Noon", "midnight",
-                  "2h", "3d", "45m", "2h 5m", "3mo", "a few minutes ago", "half an hour ago", "a moment ago", "in a few minutes"):
+                  "14 April at 6:30 PM", "Tuesday, April 14, 2027 at 6:30 PM", "4/14/27", "2027-04-14", "This morning", "yesterday evening", "Tonight", "last night", "Last Tuesday", "next Fri", "this weekend", "Tuesday morning", "Tue morning", "Friday night", "Sat night", "2 mins", "This week", "last month", "Noon", "midnight",
+                  "2h", "3d", "45m", "1hr", "2hrs", "45mins", "2wks", "2h 5m", "3mo", "a few minutes ago", "half an hour ago", "a moment ago", "in a few minutes"):
         for line in ("%s", "Frozen since %s", "Frozen since %s until noon", "Sent %s by Josh", "Saved %s."):
             assert when("StaticText", line % later)["words"] == when("StaticText", line % "9:05 AM")["words"], line % later
     for line in ("%s", "Frozen since %s until noon", "Updated %s", "Notes · %s", "%s · Notes", "Saved %s."):  # in the middle of a line, "Sun" can be the sun

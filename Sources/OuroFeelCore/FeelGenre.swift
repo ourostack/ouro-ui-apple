@@ -371,7 +371,7 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         name: "one picture moves on to the next",
         good: "Change what a picture shows and it moves or fades into the next: it never is one thing in this frame and another in the next.",
         principle: .motion, calls: ["feel.picturesMoveOn(for:takes:during:)", "feel.picturesMoveOn()"],
-        everyApp: "On every main screen, with the recorder in the app: `feel.expect(feel.picturesMoveOn())`")
+        everyApp: "Where a picture becomes another and the page stays, with the recorder in the app: `feel.expect(feel.picturesMoveOn())` turns a wheel or a set of pages, and `feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons[\"Next\"].tap() })` watches a tap. On a screen with neither it passes without judging anything")
 
     /// What you're typing survives a new shape. From Spoonjoy, 2026-12-28 (ouro-ui-apple#694): opening an iPhone Duo with the
     /// caret in Search quit the app.

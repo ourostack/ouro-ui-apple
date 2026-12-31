@@ -1,0 +1,47 @@
+name: Try the frame
+on:
+  push:
+    branches: [arimendelow/try-954]
+permissions:
+  contents: read
+jobs:
+  try:
+    name: ${{ matrix.code }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [as-is, fixed]
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - if: matrix.code == 'as-is'
+        run: git checkout origin/main -- Sources/OuroIdeas
+      - run: scripts/install-xcodegen.sh
+      - run: python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs
+      - run: |
+          set -o pipefail
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+      - run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 --no-first-boot-jobs
+      - run: |
+          T=OuroHXGalleryUITests/IdeasSceneTests
+          xcodebuild test-without-building -xctestrun "$(ls .build/gallery/Build/Products/*.xctestrun)" -destination "id=$UDID" \
+            -only-testing:$T/testYourIdeaIsFramedOnce -only-testing:$T/testShowMeLandsInATabThatIsNotInFront -only-testing:$T/testANewThingWaitsInATabThatIsNotInFront \
+            -only-testing:$T/testAVeryLongIdeaIsCutToFit -only-testing:$T/testANewThingGetsOneLineUnderItAndNothingOverIt \
+            -test-iterations 5 -resultBundlePath .build/try.xcresult > .build/try.log 2>&1; status=$?
+          grep -E "error:|Test Case.*(passed|failed)|Executed" .build/try.log
+          exit $status
+      - if: always()
+        run: xcrun xcresulttool export attachments --path .build/try.xcresult --output-path .build/shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "shots-${{ matrix.code }}", path: .build/shots}
+  unit:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/select-xcode.sh 26
+      - run: swift test --filter OuroIdeasTests

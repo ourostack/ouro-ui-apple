@@ -39,14 +39,14 @@ def value(text, key, indent):
 def holds(expression, **known):
     """A GitHub expression, worked out in Python, with known's dots written as __ and dashes as _."""
     text = re.sub(r"^\$\{\{ (.*) \}\}$", r"\1", expression)
-    text = re.sub(r"\bfromJSON\(inputs\.phones\)\[1\]", "second_phone", text).replace("&&", " and ").replace("||", " or ").replace("null", "None")
+    text = text.replace("&&", " and ").replace("||", " or ")
     text = re.sub(r"!(?!=)", " not ", text).replace("inputs.pages-only", "False")
     text = re.sub(r"\b(?:needs|env)\.[\w.-]+", lambda name: name.group(0).replace(".", "__").replace("-", "_"), text)
     return bool(eval(text, {"always": lambda: True, "success": lambda: False, "cancelled": lambda: False, **known}))
 
 
 STEPS = re.findall(r"^      - name: (.*)$", job("phone"), re.M)
-MARKER = next((name for name in STEPS if "Mac failed" in name), "")
+MARKER = next((name for name in STEPS if "no result" in name), "")
 MARKED = value(flow.split(f"      - name: {MARKER}\n", 1)[1], "if", 8)
 AT = "a" * 40
 
@@ -58,8 +58,8 @@ def name(phone, go=1, app="App", ref=AT, caller="Feel"):
 
 
 def went(phone, tests="success", attempt=1, go=1, broken=False, **more):
-    """One job as GitHub's record has it. broken: its Mac failed, as the marker step's own condition decides it."""
-    marked = holds(MARKED, env__OURO_BROKEN_RUNNER="1" if broken and go == 1 else "", env__OURO_RUNNER_FAILED="1" if broken and go == 2 else "")
+    """One job as GitHub's record has it. broken: its tests gave no result, however their step ended."""
+    marked = holds(MARKED, env__OURO_NO_VERDICT="1" if broken else "")
     ends = {"The app's Ouro Feel tests": tests, MARKER: "success" if marked else "skipped", **more.pop("ends", {})}
     return {"name": name(phone, go, **more), "run_attempt": attempt, "status": "completed", "runner_name": "GitHub Actions 7", "conclusion": "success" if tests == "success" else "failure",
             "steps": [{"name": step, "conclusion": ends.get(step, "success")} for step in STEPS]}
@@ -69,8 +69,8 @@ def no_mac(phone, attempt=1, go=1, **more):
     return {**went(phone, attempt=attempt, go=go, **more), "conclusion": "cancelled", "runner_name": "", "steps": []}
 
 
-results = job("results")
-SAYS = "\n".join(line[10:] for line in results.split("        run: |\n", 1)[1].split("\n  # ", 1)[0].split("\n"))
+results = job("stalls")
+SAYS = "\n".join(line[10:] for line in results.split("      - name: What each phone did\n", 1)[1].split("        run: |\n", 1)[1].split("\n      - ", 1)[0].split("\n"))
 
 
 class GitHub(http.server.BaseHTTPRequestHandler):
@@ -98,7 +98,7 @@ server = http.server.HTTPServer(("127.0.0.1", 0), GitHub)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
-def run(what, jobs, title, *words, phones=PHONES, attempt=1, build="success", passed=False, without=(), ref=AT, answers=None):
+def run(what, jobs, title, *words, phones=PHONES, attempt=1, build="success", passed=False, without=(), ref=AT, answers=None, phone="failure", again=()):
     """jobs: the record. answers: several in turn, when it changes while the step waits. None is a refusal."""
     own = {"name": f"Feel / {value(results, 'name', 4)}".replace("${{ inputs.name }}", "App"), "run_attempt": attempt, "status": "in_progress", "runner_name": "GitHub Actions 9", "steps": []}
     GitHub.answers = [None if each is None else each + [own] for each in (answers or [jobs])]
@@ -106,7 +106,7 @@ def run(what, jobs, title, *words, phones=PHONES, attempt=1, build="success", pa
     with tempfile.TemporaryDirectory() as temp:
         summary = os.path.join(temp, "summary.md")
         done = subprocess.run([sys.executable, "-I", "-c", SAYS], capture_output=True, text=True, env={
-            "PATH": os.environ["PATH"], "GITHUB_STEP_SUMMARY": summary, "APP_NAME": "App", "APP_REF": ref, "PHONES": json.dumps(phones), "BUILD": build,
+            "PATH": os.environ["PATH"], "GITHUB_STEP_SUMMARY": summary, "APP_NAME": "App", "APP_REF": ref, "PHONES": json.dumps(phones), "BUILD": build, "PHONE": phone, "AGAIN": json.dumps(list(again)),
             "PASSED": "true" if passed else "false", "GH_TOKEN": "t", "GITHUB_API_URL": f"http://127.0.0.1:{server.server_port}", "GITHUB_REPOSITORY": "o/app",
             "GITHUB_RUN_ID": "5", "GITHUB_RUN_ATTEMPT": str(attempt), "RUNNER_NAME": "GitHub Actions 9", "WAIT": "0"})
         said = done.stdout + (open(summary, encoding="utf-8").read() if os.path.exists(summary) else "")
@@ -117,7 +117,8 @@ def run(what, jobs, title, *words, phones=PHONES, attempt=1, build="success", pa
 
 
 ALL = "notice title=Every phone passed"
-FAILED, UNTESTED = f"error title=Failed on {SE}", f"warning title=Not tested on {SE}"
+FAILED, UNTESTED, UNKNOWN = f"error title=Failed on {SE}", f"warning title=Not tested on {SE}", f"warning title=Not known for {SE}"
+STOPPED = "stopped before its tests passed or failed"
 one = {"phones": [SE], "build": "skipped"}
 # The five runs of the issue.
 run("52662413437: two phones got no Mac, and passed on a fresh one", [went(each) for each in (AIR, BASE, E, MINI)] + [no_mac(MAX), no_mac(SE), went(MAX, go=2), went(SE, go=2)],
@@ -129,18 +130,21 @@ run("52377847876: the SE failed, and three others passed on a fresh Mac", [went(
     FAILED, "5 of 6 phones passed", "**failed**", without=["Every phone", "every phone", "Not tested"])
 run("52320387057: the SE never got a Mac, twice", [went(AIR), went(E), no_mac(SE), no_mac(SE, go=2)] + [each for phone in (MAX, BASE, MINI) for each in (no_mac(phone), went(phone, go=2))],
     UNTESTED, "it never got a Mac", "Not a pass", without=["Every phone", "every phone", "ailed on"])
-run("52296828199: the build never got a Mac", [], "warning title=No phone was tested", "never finished", build="cancelled", without=["passed"])
+run("52296828199: the build never got a Mac", [], "warning title=No phone was tested", "never finished", build="cancelled", phone="skipped", without=["passed"])
 
 run("one failed and one was never tested", [went(each) for each in (AIR, BASE, E, MINI)] + [went(SE, "failure"), no_mac(MAX)],
     [FAILED, "warning title=Not tested on iPhone 18 Pro Max or iPhone 17 Pro Max"], "4 of 6")
-run("a broken Mac, whose tests' step passes, then a pass", [went(SE, broken=True), went(SE, go=2)], ALL, **one)
-run("a broken Mac, and the run was cancelled before a fresh one", [went(SE, broken=True)], UNTESTED, "its Mac failed, not the app", **one)
-run("a broken Mac twice", [went(SE, "skipped", broken=True), went(SE, "failure", go=2, broken=True)], UNTESTED, "its Mac failed", without=["ailed on"], **one)
-run("a job that stopped before its tests", [went(SE, "skipped")], UNTESTED, "before the tests", **one)
-run("tests that were cancelled", [went(SE, "cancelled")], UNTESTED, "never finished", **one)
-run("a Mac that was lost during its tests", [went(SE, None, ends={MARKER: None})], UNTESTED, "never finished", **one)
-run("a Mac that was lost before it could say it had failed", [went(SE, ends={MARKER: None})], UNTESTED, "whether its Mac had failed", **one)
-run("a failure whose phone ran again and passed still failed", [went(SE, "failure"), went(SE, go=2)], FAILED, passed=True, **one)
+run("a Mac that broke, whose tests' step passes, then a pass", [went(SE, broken=True), went(SE, go=2)], ALL, again=[SE], **one)
+run("a Mac that broke, and the run was cancelled before a fresh one", [went(SE, broken=True)], UNTESTED, STOPPED, **one)
+run("no result twice, whatever the reason", [went(SE, "skipped"), went(SE, "failure", go=2, broken=True)], UNTESTED, STOPPED, without=["ailed on", "Mac", "the app"], again=[SE], **one)
+run("a Mac that broke, then none", [went(SE, broken=True), no_mac(SE, go=2)], UNTESTED, STOPPED, without=["never got"], again=[SE], **one)
+run("no Mac, then one that broke", [no_mac(SE), went(SE, "failure", go=2, broken=True)], UNTESTED, STOPPED, without=["never got"], again=[SE], **one)
+run("a Mac that broke, and a rerun with none", [went(SE, broken=True), no_mac(SE, attempt=2)], UNTESTED, STOPPED, without=["never got"], attempt=2, **one)
+run("tests that were cancelled", [went(SE, "cancelled")], UNTESTED, STOPPED, **one)
+run("a Mac that was lost during its tests", [went(SE, None, ends={MARKER: None})], UNKNOWN, without=["passed |", "ailed on"], **one)
+run("a Mac that was lost right after its tests' step", [went(SE, ends={MARKER: None})], UNKNOWN, **one)
+run("the same after a failure", [no_mac(SE), went(SE, "failure", go=2, ends={MARKER: None})], UNKNOWN, without=["ailed on"], again=[SE], **one)
+run("a failure whose phone ran again and passed still failed", [went(SE, "failure"), went(SE, go=2)], FAILED, again=[SE], **one)
 run("a rerun that passed", [went(SE, "failure"), went(SE, attempt=2)], ALL, attempt=2, **one)
 run("a rerun that failed", [went(SE), went(SE, "failure", attempt=2)], FAILED, attempt=2, **one)
 run("a rerun that got no Mac takes no pass back", [went(SE), no_mac(SE, attempt=2), no_mac(SE, attempt=2, go=2)], ALL, attempt=2, **one)
@@ -151,27 +155,38 @@ run("a record a moment behind the jobs", None, ALL, answers=[[], [{**went(SE, No
 run("a refusal, then the record", None, FAILED, answers=[None, [went(SE, "failure")]], **one)
 run("another check of the same phone in the run", [went(SE), went(SE, "failure", caller="Pro feel"), went(SE, "failure", app="App pages")], ALL, **one)
 run("no app-ref, and a phone whose name begins another's", [went(BASE, ref=""), went(E, "failure", ref="")], "error title=Failed on iPhone 17e or iPhone 16e", "1 of 2", phones=[BASE, E], ref="")
-run("a record without the phone", [], UNTESTED, "has no job for it", **one)
+run("a record that never catches up", [{**went(SE, None), "status": "in_progress"}], UNKNOWN, **one)
+run("a record that never catches up, then refusals", None, UNKNOWN, answers=[[{**went(SE, None), "status": "in_progress"}], None], **one)
+run("a record without this attempt's job", [went(SE)], UNKNOWN, without=["very phone passed"], attempt=2, **one)
+run("a record without the fresh Mac's job", [no_mac(SE)], UNKNOWN, again=[SE], **one)
+run("a phone that never started this time keeps its result", [went(SE, "failure")], FAILED, attempt=2, phone="skipped", **one)
 run("every phone passed, though GitHub gave no record", None, ALL, passed=True, answers=[None])
-run("no record at all", None, "warning title=Nobody can say what each phone did", "actions: read", answers=[None], without=["passed"])
-run("a build that failed", [], "warning title=No phone was tested", "the build failed", build="failure")
+run("no record at all", None, "warning title=This note can't say what each phone did", "actions: read", answers=[None], without=["passed"])
+run("a build that failed", [], "warning title=No phone was tested", "the build failed", build="failure", phone="skipped")
+run("a build that failed, and no record", None, "warning title=No phone was tested", answers=[None], build="failure", phone="skipped")
+for build in ("failure", "cancelled"):
+    run(f"a rerun whose build ended in {build}, after a failure", [went(SE, "failure")] + [went(each) for each in PHONES[:5]], FAILED, "5 of 6", attempt=2, build=build, phone="skipped")
+    run(f"a rerun whose build ended in {build}, after every phone passed", [went(each) for each in PHONES], ALL, attempt=2, build=build, phone="skipped")
 
 # What the workflow says without a record, and when it says it.
 PASSED = value(results, "PASSED", 10)
 
 
-def passes(phone, again, broken="success", phones="[]", second="another"):
-    return holds(PASSED, needs__phone__result=phone, needs__phone_again__result=again, needs__broken__result=broken, needs__broken__outputs__phones=phones, second_phone=second)
+def passes(phone, again, broken="success", phones="[]"):
+    return holds(PASSED, needs__phone__result=phone, needs__phone_again__result=again, needs__broken__result=broken, needs__broken__outputs__phones=phones)
 
 
 check("without a record, every phone passed when none waited, or the waiting ones then passed",
-      passes("success", "skipped") and passes("success", "success", phones='["x"]') and passes("cancelled", "success", second=None))
+      passes("success", "skipped") and passes("success", "success", phones='["x"]'))
 check("without a record, it calls nothing else a pass", not any((
     passes("success", "skipped", phones='["x"]'), passes("success", "skipped", broken="failure"), passes("success", "failure", phones='["x"]'),
-    passes("success", "cancelled", phones='["x"]'), passes("failure", "skipped"), passes("failure", "success", phones='["x"]'), passes("cancelled", "skipped", broken="skipped", phones=""))))
-check("it runs after a phone that failed or got no Mac", holds(value(results, "if", 4)), value(results, "if", 4))
-check("a sound Mac isn't called a failed one", not holds(MARKED, env__OURO_BROKEN_RUNNER="", env__OURO_RUNNER_FAILED=""))
-# apple-distribution-kit takes a job named "on" a phone as that phone's result, and an app may not grant more than it has.
+    passes("success", "cancelled", phones='["x"]'), passes("failure", "skipped"), passes("failure", "success", phones='["x"]'), passes("cancelled", "success", phones='["x"]'), passes("cancelled", "skipped", broken="skipped", phones=""))))
+for ended in ("success", "failure", "cancelled", "skipped"):
+    check(f"it runs when the phones ended in {ended}", holds(value(results, "if", 4), needs__phone__result=ended), value(results, "if", 4))
+check("tests that gave a result aren't said to have given none", not holds(MARKED, env__OURO_NO_VERDICT=""))
+# apple-distribution-kit takes a job named "on" a phone as that phone's result, and an app may not grant more than it has. One more job is
+# one more GitHub may never give a machine, which turns a run red.
 check("its name is no phone's, it can't turn a run red, and it asks for no permission",
-      " on " not in value(results, "name", 4) and "    continue-on-error: true\n" in results and "permissions:" not in results)
+      " on " not in value(results, "name", 4) and "\n    continue-on-error: true\n" in results and "\n    permissions:" not in results
+      and re.findall(r"^  ([a-z-]+):$", flow.split("\njobs:\n", 1)[1], re.M) == ["build", "phone", "broken", "phone-again", "pages", "stalls"])
 sys.exit(1 if failures else 0)

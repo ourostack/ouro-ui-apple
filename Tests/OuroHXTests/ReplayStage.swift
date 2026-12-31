@@ -19,7 +19,7 @@ import SwiftUI
         var closed: Set = ["Salad", "Option 20"]
         var off = false
         var gone = false
-        /// The Down and Up presses and repeats the select left to the page around it.
+        /// The presses and repeats the select left to the page around it.
         var passedOn = 0
     }
 
@@ -76,7 +76,7 @@ import SwiftUI
                 if !app.gone {
                     OuroSelect("Course", selection: Binding(get: { app.value }, set: { app.value = $0; app.fires.append(.init(event: "change", value: $0.map { .words($0) })) }),
                                options: app.courses.map { OuroSelectOption($0, value: $0, disabled: app.closed.contains($0)) }).disabled(app.off)
-                        .onKeyPress(keys: [.downArrow, .upArrow], phases: [.down, .repeat]) { _ in app.passedOn += 1; return .handled }
+                        .onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: [.down, .repeat]) { _ in app.passedOn += 1; return .ignored }
                 }
             }
         case ("select", "scrolled-away"):
@@ -235,7 +235,7 @@ import SwiftUI
             try stage.stage.send(key, .keyUp)
             stage.app.closed = closed
             try await Task.sleep(for: .seconds(1))
-            let problems = stage.menuProblems(opened: 1)
+            let problems = stage.menuProblems(opened: 1) + (stage.app.passedOn == 0 ? [] : ["\(stage.app.passedOn) repeats got past the select."])
             guard problems.isEmpty else { return problems }
             try stage.stage.key(key)
             try await stage.until("a fresh press opened no menu") { stage.stage.menu != nil }
@@ -276,16 +276,24 @@ import SwiftUI
         }
     }
 
-    /// Holds an arrow on a select with nothing to choose: the page around it gets the press and each of its five repeats.
+    /// The page around a select gets each repeat of a combination held since before the select had focus, and, with nothing to
+    /// choose, a held arrow's press and repeats, even as another arrow is let go.
     static func passesOnAHeldArrow(_ key: String, noOptions: Bool) async -> [String] {
         await onSelect("far-down") { stage in
+            for _ in 0..<3 { try stage.stage.send("Shift+\(key)", .keyDown, isARepeat: true) }
+            try stage.stage.send(key, .keyUp)
+            try await Task.sleep(for: .milliseconds(300))
+            guard stage.app.passedOn == 3 else { return ["The page got \(stage.app.passedOn) of 3 repeats of a combination."] }
             if noOptions { stage.app.courses = [] } else { stage.app.closed = Set(stage.app.courses) }
             try await Task.sleep(for: .milliseconds(300))
+            let other = key == "ArrowUp" ? "ArrowDown" : "ArrowUp"
+            try stage.stage.send(other, .keyDown)
             try stage.stage.send(key, .keyDown)
+            try stage.stage.send(other, .keyUp)
             for _ in 0..<5 { try stage.stage.send(key, .keyDown, isARepeat: true) }
             try stage.stage.send(key, .keyUp)
             try await Task.sleep(for: .seconds(1))
-            return stage.menuProblems(opened: 0) + (stage.app.passedOn == 6 ? [] : ["The page got \(stage.app.passedOn) of 6."])
+            return stage.menuProblems(opened: 0) + (stage.app.passedOn == 10 ? [] : ["The page got \(stage.app.passedOn - 3) of 7."])
         }
     }
 

@@ -264,12 +264,13 @@ private struct OuroSelectKeys<Value: Hashable>: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background(OuroSelectPlace(holder: holder)).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .all) { press in
-            // A key still held once the menu has closed must not open it again, whether it opened the menu or chose in it.
-            if press.phase == .repeat { return holder.passedOn == press.key ? .ignored : .handled }
-            holder.passedOn = press.phase == .down ? press.key : nil
-            guard press.phase == .down, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
-                  let view = holder.view, view.window != nil, let chosen = OuroSelectMetrics.highlighted(selection, options: options) else { return .ignored }
-            holder.passedOn = nil
+            let plain = press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), chosen = OuroSelectMetrics.highlighted(selection, options: options)
+            // A held key never opens the menu by repeating, and the one that opened it does nothing more until it is let go. SwiftUI's
+            // `Menu` would open on a repeated Space, whatever is held with it. Any other repeat is for whoever else wants it.
+            if press.phase == .repeat { return holder.opener == press.key || (chosen != nil && (plain || press.key == .space)) ? .handled : .ignored }
+            if press.phase == .down || holder.opener == press.key { holder.opener = nil }
+            guard press.phase == .down, plain, let chosen, let view = holder.view, view.window != nil else { return .ignored }
+            holder.opener = press.key
             open(on: options.indices.filter { !options[$0].disabled }[chosen], over: view)
             return .handled
         }
@@ -315,8 +316,8 @@ private final class OuroSelectPicked: NSObject {
 private struct OuroSelectPlace: NSViewRepresentable {
     final class Holder {
         weak var view: NSView?
-        /// The held key whose press the select left to others, as its repeats are too.
-        var passedOn: KeyEquivalent?
+        /// The key that last opened the menu, which may still be held.
+        var opener: KeyEquivalent?
     }
     let holder: Holder
 

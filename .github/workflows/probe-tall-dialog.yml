@@ -17,6 +17,10 @@ jobs:
           - { name: after-1, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testADialogThatFitsLooksAsItsPanelDoes TallDialogTests/testASheetsFieldStaysInSightAfterAQuestionAndAToast TallDialogTests/testAToastThatComesWhileADialogIsOpen TallDialogTests/testAllOfATallDialogCanBeReachedWithTheKeyboardUp" }
           - { name: after-2, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testAToastCoversNoneOfADialog TallDialogTests/testAllOfATallDialogCanBeReachedOnAPhoneOnItsSide" }
           - { name: after-3, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testAConfirmationInsideADialogAnswers TallDialogTests/testADialogThatFitsIsOnlyAsTallAsItsParts TallDialogTests/testADialogWithFieldsLeavesItsSheetWhereItWas TallDialogTests/testAllOfADialogInsideAShortOuroSheetCanBeReached TallDialogTests/testAllOfADialogOverAShortSheetCanBeReached TallDialogTests/testAnEditorInADialogThatFitsScrolls TallDialogTests/testEveryButtonOfATallDialogWorks" }
+          - { name: before-1, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testADialogThatFitsLooksAsItsPanelDoes TallDialogTests/testASheetsFieldStaysInSightAfterAQuestionAndAToast TallDialogTests/testAToastThatComesWhileADialogIsOpen TallDialogTests/testAllOfATallDialogCanBeReachedWithTheKeyboardUp" }
+          - { name: before-2, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testAToastCoversNoneOfADialog TallDialogTests/testAllOfATallDialogCanBeReachedOnAPhoneOnItsSide" }
+          - { name: before-3, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testAConfirmationInsideADialogAnswers TallDialogTests/testADialogThatFitsIsOnlyAsTallAsItsParts TallDialogTests/testADialogWithFieldsLeavesItsSheetWhereItWas TallDialogTests/testAllOfADialogInsideAShortOuroSheetCanBeReached TallDialogTests/testAllOfADialogOverAShortSheetCanBeReached TallDialogTests/testAnEditorInADialogThatFitsScrolls TallDialogTests/testEveryButtonOfATallDialogWorks" }
+          - { name: unsettled, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testASheetsFieldStaysInSightAfterAQuestionAndAToast" }
     env:
       OURO_SIM_FAMILY: iPhone
     steps:
@@ -25,7 +29,9 @@ jobs:
           ref: ${{ matrix.ref }}
           fetch-depth: 0
       - run: git log --oneline -1
-      - if: matrix.name == 'before'
+      - if: matrix.name == 'unsettled'
+        run: sed -i '' 's/for wait in \[100, 500, 600\]/for wait in [100, 500]/' Sources/OuroHX/Components/OuroSheet.swift && git diff --stat && ! git diff --quiet
+      - if: startsWith(matrix.name, 'before')
         run: git checkout 9467a369 -- Sources && git status --short
       - run: python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs
       - run: scripts/install-xcodegen.sh
@@ -51,7 +57,7 @@ jobs:
           only=()
           for t in ${{ matrix.only }}; do only+=("-only-testing:OuroHXGalleryUITests/$t"); done
           xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination "id=$UDID" -derivedDataPath .build/gallery -resultBundlePath .build/t.xcresult "${only[@]}" CODE_SIGNING_ALLOWED=NO > .build/test.log 2>&1 && status=0 || status=$?
-          grep -iE "error:|Test Case.*(passed|failed)|Executed|tall-dialog .*last drag" .build/test.log | sort -u | head -120
+          grep -iE "error:|Test Case.*(passed|failed)|Executed|tall-dialog (.*last drag|field|never)" .build/test.log | sort -u | head -120
           exit $status
       - name: Pictures
         if: always()

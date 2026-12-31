@@ -17,6 +17,7 @@ and the suite's project.yml. So a new file counts until someone says it doesn't.
 import datetime
 import fnmatch
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -316,7 +317,30 @@ def selftest():
         for script in set(re.findall(r"scripts/[\w./-]+\.(?:py|sh|mjs)", text)):
             assert script in read[suite], f"{suite} runs {script}, which its key leaves out"
         assert reads(suite, "HEAD", {"tools/unheard-of.txt": ""}) == ["tools/unheard-of.txt"], "a new file counts"
-    # So does its list of shards: a branch that drops one can't prove the whole suite.
+    # The API and README checks run once each whenever they're asked for: in the `swift` job when it runs, else in their own (#916).
+    def says(condition, event, asked):
+        condition = re.sub(r"needs\.paths\.outputs\.(\w+)", lambda m: repr(json.dumps(m[1] in asked)), condition.strip().removeprefix("${{").removesuffix("}}"))
+        condition = condition.replace("github.event_name", repr(event)).replace("steps.halt.outcome", "'skipped'").replace("!cancelled()", "True")
+        return eval(condition.replace("&&", " and ").replace("||", " or ").strip())
+    for event in EVENTS:
+        for asked in ([part for part, bit in zip(PACKAGE, bits) if bit] for bits in itertools.product((0, 1), repeat=len(PACKAGE))):
+            for part, script in (("api", "scripts/api-break.sh"), ("readme", "scripts/readme-app.sh")):
+                places = 0
+                for name in ("swift", "api-break", "readme-app"):
+                    step = next((step for step in re.split(r"(?m)^      - ", ci[name]) if re.search(rf"run: {script}", step)), None)
+                    whens = re.findall(r"(?m)^ +if: (.+)$", ci[name].split("    steps:")[0] + (step or ""))
+                    places += step is not None and all(says(when, event, asked) for when in whens)
+                wanted = part in asked and (event != "pull_request" or part == "readme")
+                assert places == wanted, f"{script} runs in {places} jobs on a {event} that asks for {asked}"
+    # A hang ends at its step's own limit, never at the job's, which would skip the API and README checks at the end.
+    halt = int(re.search(r"(?s)- &halt.*?timeout-minutes: (\d+)", git("show", f"HEAD:{WORKFLOW}"))[1])
+    before, steps = ci["swift"].split("    steps:\n")
+    limits = [halt if step.startswith("*halt") else int((re.search(r"(?m)^        timeout-minutes: (\d+)$", step) or [0, 0])[1])
+              for step in re.split(r"(?m)^      - ", steps)[1:]]
+    assert all(limits), "a step of the swift job has no time limit"
+    assert sum(limits) < int(re.search(r"(?m)^    timeout-minutes: (\d+)$", before)[1]), "the swift job can end before its steps' limits do"
+    assert re.search(r'api-break\.sh "\$RUNNER_TEMP/', steps), "the API check waits for .build, which a hung swift command keeps locked"
+    # A suite's list of shards is in its key too: a branch that drops one can't prove the whole suite.
     for suite, shards in list(SHARDS.items()):
         whole = key(suite, "HEAD")
         SHARDS[suite] = shards[:-1]

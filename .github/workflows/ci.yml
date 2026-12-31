@@ -345,8 +345,10 @@ jobs:
     name: The README's first screen, as a new app (free macos-26)
     # A newcomer's path: a new app from the README's Install lines and its "A first screen", built for the Mac and the
     # iOS Simulator against this checkout. Runs when the README, OuroHX or the workflow changes, and on every push.
+    # When the `swift` job runs, it does this in its last steps instead: on its own this took under 3 minutes and waited an hour and a half
+    # for a Mac (#916). A pull request keeps it here, so its required `swift` check never waits for one.
     needs: paths
-    if: needs.paths.outputs.readme == 'true'
+    if: needs.paths.outputs.readme == 'true' && (github.event_name == 'pull_request' || needs.paths.outputs.swift != 'true')
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -364,8 +366,9 @@ jobs:
     name: Public API against the last release (free macos-26)
     # README, "Source stability": a source break waits for the next major. On main and by hand, so a release needs its pass
     # (release-gate.yml). It ran on pull requests, and 52 of 55 merged before it finished (2026-12-25).
+    # When the `swift` job runs, it does this in its last steps instead (#916, as for readme-app above).
     needs: paths
-    if: github.event_name != 'pull_request' && needs.paths.outputs.api == 'true'
+    if: github.event_name != 'pull_request' && needs.paths.outputs.api == 'true' && needs.paths.outputs.swift != 'true'
     runs-on: macos-26
     timeout-minutes: 45
     permissions:
@@ -387,21 +390,29 @@ jobs:
     needs: paths
     if: github.event_name != 'pull_request' && needs.paths.outputs.swift == 'true'
     runs-on: macos-26
-    timeout-minutes: 60
+    # More than all the steps' own limits together, so a step that hangs fails alone and the last two checks still run (#916).
+    timeout-minutes: 235
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
       - *halt
       - name: Toolchain
+        timeout-minutes: 5
         run: xcodebuild -version && swift --version
       - name: swift build
+        timeout-minutes: 15
         run: swift build --build-tests
       - name: swift test
+        timeout-minutes: 30
         run: OURO_CASE_RESULTS="$RUNNER_TEMP/cases.tsv" swift test --skip ComponentSnapshotTests
       - name: Core's conformance cases, per case
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' }}
+        timeout-minutes: 2
         run: |
           { echo "### Core's conformance cases, per case"; echo; echo "| Case | Result |"; echo "| --- | --- |"
             sort "$RUNNER_TEMP/cases.tsv" | awk -F'\t' '{print "| " $1 " | " $2 " |"}'; } >> "$GITHUB_STEP_SUMMARY"
@@ -434,25 +445,30 @@ jobs:
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)
         id: snapshots
         continue-on-error: true
+        timeout-minutes: 15
         run: OURO_SNAPSHOT_RECORD=never swift test --filter ComponentSnapshotTests
       - id: upload2
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true
         if: always()
+        timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
           name: snapshots-actual-macos-26
           path: Tests/OuroHXTests/__Snapshots__/**/*.actual.png
           if-no-files-found: ignore
       - if: always() && steps.upload2.outcome == 'failure'
+        timeout-minutes: 1
         run: echo "::warning::The snapshots-actual-macos-26 artifact did not upload (see the step's log); the job's result stands without it."
       - name: The skills linter, as an agent runs it
+        timeout-minutes: 10
         run: |
           set -u
           swift run ouro-ax-skills lint Tests/OuroAXSkillsLintTests/Fixtures/Good/Skills.skillsbundle --json
           swift run ouro-ax-skills lint Tests/OuroAXSkillsLintTests/Fixtures/Bad/Skills.skillsbundle --json && status=0 || status=$?
           test "$status" -eq 3
       - name: Ouro Reins, as an agent runs it (ls, do, a refusal, the exit codes)
+        timeout-minutes: 10
         run: |
           set -u
           swift build --product ouro-reins-sample
@@ -479,19 +495,25 @@ jobs:
           print("reins: ls/do round trip and refusals as documented")
           PY
       - name: Ouro Reins' debug socket is compiled out of release
+        timeout-minutes: 10
         run: sh scripts/check-reins-release.sh
       - name: Build for iOS Simulator
+        timeout-minutes: 20
         run: |
           set -o pipefail
           xcodebuild build -scheme OuroUIApple-Package -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath .build/xcode CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
       - name: DocC
+        timeout-minutes: 20
         run: sh scripts/docc.sh .build/docc
       - name: Install XcodeGen
+        timeout-minutes: 5
         run: scripts/install-xcodegen.sh
       - name: TestFlight gets the package versions Ouro Feel tested
+        timeout-minutes: 5
         run: bash scripts/test-tested-packages.sh
       - name: Build the gallery app
+        timeout-minutes: 20
         run: |
           set -o pipefail
           (cd Examples/OuroHXGallery && xcodegen generate)
@@ -499,26 +521,41 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
       # DocC file names hold colons, which upload-artifact refuses, so the archives go up as one tarball.
       - name: Pack DocC
+        timeout-minutes: 5
         run: tar -czf .build/docc.tgz -C .build docc
       - id: upload3
         # A copy of what the job built: a storage outage must not turn a passing job red (#35).
         continue-on-error: true
+        timeout-minutes: 5
         uses: actions/upload-artifact@v4
         with:
           name: docc
           path: .build/docc.tgz
       - if: steps.upload3.outcome == 'failure'
+        timeout-minutes: 1
         run: echo "::warning::The docc artifact did not upload (see the step's log); the job's result stands without it."
       - name: Component snapshots matched
         if: steps.snapshots.outcome == 'failure'
+        timeout-minutes: 1
         run: |
           echo "::error::A component snapshot is missing or changed. Record it from the snapshots-actual-macos-26 artifact into Tests/OuroHXTests/__Snapshots__/macOS-26."
           exit 1
       - name: Core's behaviour cases passed
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' && steps.replay.outcome != 'success' && steps.replay.outcome != 'skipped' }}
+        timeout-minutes: 1
         run: |
           echo "::error::A behaviour case failed, never ran or hung. The step \"Core's behaviour cases, done with real input in a Mac window\" says which."
           exit 1
+      # The api-break and readme-app jobs, on the Mac this job already has (#916). They run whatever failed above, so one fault never hides another.
+      - name: Public API against the last release
+        if: ${{ !cancelled() && steps.halt.outcome != 'failure' && needs.paths.outputs.api == 'true' }}
+        timeout-minutes: 15
+        # Its own build folder: a `swift test` stopped at its limit can live on and keep .build locked.
+        run: scripts/api-break.sh "$RUNNER_TEMP/api-build"
+      - name: The README's first screen, as a new app
+        if: ${{ !cancelled() && steps.halt.outcome != 'failure' && needs.paths.outputs.readme == 'true' }}
+        timeout-minutes: 10
+        run: scripts/readme-app.sh "$RUNNER_TEMP/readme-app"
 
   gallery-build:
     name: Gallery build for testing (free macos-26, Xcode 26)

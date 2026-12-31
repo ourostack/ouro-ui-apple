@@ -526,8 +526,12 @@ public final class Ideas {
     }
 
     /// Adds a picture to the paper it was picked for, which may be another one by the time it opens.
-    func addPicture(to key: UUID, _ open: @escaping () async -> Data?) {
+    func addPicture(to picked: UUID, _ open: @escaping () async -> Data?) {
         let picture = UUID()
+        // The page can show that what was on that paper arrived while they were still choosing. Then it goes on the one
+        // they came back to.
+        let isThere = paper.key == picked || waiting.contains { $0.key == picked }
+        let key = isThere || isRewording ? picked : paper.key
         change(key) { $0.adding = picture; $0.pictureFailed = false }
         Task {
             let photo = await open()

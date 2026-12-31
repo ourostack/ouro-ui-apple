@@ -184,6 +184,17 @@ import Testing
         #expect(ideas.photo == Data([1]))
     }
 
+    @Test func aPictureChosenWhileThePaperWasLetGoIsKept() async {
+        let (ideas, _) = await lost()
+        ideas.takePaper()
+        let picked = ideas.paper.key
+        await ideas.refresh()
+        #expect(ideas.draft.isEmpty)
+        ideas.addPicture(to: picked) { Data([1]) }
+        for _ in 0..<600 where ideas.photo == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        #expect(ideas.photo == Data([1]))
+    }
+
     // MARK: An agent's
 
     private func ids(_ service: Service) async -> [String] { await service.sent.map(\.id) }

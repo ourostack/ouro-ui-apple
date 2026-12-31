@@ -158,7 +158,12 @@ jobs.kind("App.Photo", limit: .seconds(60)) { _ in .string(try await camera.save
 `OuroAppParts` draws the tree with Ouro's parts, and `OuroScreenCatalog` is the rules for it. Give the host the catalog and you write no view and no rules:
 
 ```swift
-static let host = OuroAppHost(store: store, rules: OuroScreenCatalog()) { await brain.reply(to: $0) }
+static let host = makeHost()
+
+static func makeHost() -> OuroAppHost {
+    let brain = ListBrain()
+    return OuroAppHost(store: store, rules: OuroScreenCatalog()) { await brain.reply(to: $0) }
+}
 
 OuroApp(host) { screen in
     OuroAppParts(screen)

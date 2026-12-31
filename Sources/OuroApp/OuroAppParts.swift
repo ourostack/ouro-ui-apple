@@ -6,7 +6,12 @@ public import SwiftUI
 /// Give the host the same catalog as its rules, so that a tree with a part neither has is never drawn:
 ///
 /// ```swift
-/// static let host = OuroAppHost(store: store, rules: OuroScreenCatalog()) { await brain.reply(to: $0) }
+/// static let host = makeHost()
+///
+/// static func makeHost() -> OuroAppHost {
+///     let brain = ListBrain()
+///     return OuroAppHost(store: store, rules: OuroScreenCatalog()) { await brain.reply(to: $0) }
+/// }
 ///
 /// OuroApp(host) { screen in
 ///     OuroAppParts(screen)

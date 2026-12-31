@@ -2,11 +2,12 @@ import OuroHX
 import SwiftUI
 import WebKit
 
-/// `-webFold cover`, `auto`, `zoomed`, `rtl` or `inset`: a web page in place of the gallery's, told the fold by `ouroReportsFold(to:)`.
+/// `-webFold cover`, `auto`, `zoomed`, `rtl`, `inset` or `hook`: a web page in place of the gallery's, told the fold by `ouroReportsFold(to:)`.
 /// The page draws a line where it was told the fold is, for FoldPostureTests to find on the screen. With `cover` the
 /// page runs under the safe area (`viewport-fit=cover`); with `auto` WebKit starts it below; `zoomed` is `cover` at one and a half times the size;
 /// `rtl` is `cover` in a right-to-left app, with a gap on the right so the fold is off the web view's centre;
-/// `inset` is `cover` with `obscuredContentInsets`, set once the page has its first report.
+/// `inset` is `cover` with `obscuredContentInsets`, set once the page has its first report;
+/// `hook` is the page Examples/WebFoldHook builds with Ouro HX for web's own fold hook.
 struct WebFoldPage: View {
     static var fit: String? { UserDefaults.standard.string(forKey: "webFold") }
     @State private var webView = WKWebView()
@@ -19,6 +20,14 @@ struct WebFoldPage: View {
             .environment(\.layoutDirection, Self.fit == "rtl" ? .rightToLeft : .leftToRight)
             .task {
                 if Self.fit == "zoomed" { webView.pageZoom = 1.5 }
+                if Self.fit == "hook" {
+                    guard let page = Bundle.main.url(forResource: "web-fold-hook", withExtension: "html") else {
+                        webView.loadHTMLString("<p>Not built. Fix: npm ci && npm run build in Examples/WebFoldHook, then xcodegen generate.</p>", baseURL: nil)
+                        return
+                    }
+                    webView.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+                    return
+                }
                 webView.loadHTMLString(Self.html, baseURL: nil)
                 #if os(iOS)
                 if Self.fit == "inset", #available(iOS 26.0, *) {

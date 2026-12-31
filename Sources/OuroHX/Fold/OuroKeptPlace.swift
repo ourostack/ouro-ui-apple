@@ -89,8 +89,13 @@ final class OuroKeptPlaces {
     private(set) var focus: Focus?
     /// The field that had focus when the layout was swapped, until one has it again.
     private var returning: (focus: Focus, until: ContinuousClock.Instant)?
+    /// How long after a swap the new layout's own views come on screen. One that comes later was loaded into it.
+    static let arrival: Duration = .seconds(1)
+
+    /// How often the layout has changed.
+    private(set) var swaps = 0
     /// The last swap, and how often focus has been given back since they began to follow one another.
-    private var lastSwap: ContinuousClock.Instant?
+    private(set) var lastSwap: ContinuousClock.Instant?
     private var givenBack = 0
     /// A keyboard makes a page shorter, which can change its layout, which takes the keyboard away, and so on without end.
     static let mostGivenBack = 4
@@ -106,9 +111,15 @@ final class OuroKeptPlaces {
     /// Each scroll view's place, by its name.
     var scrolls: [String: OuroScrollPlace] = [:]
 
+    /// Whether the last swap was less than `time` ago.
+    func swapped(within time: Duration, of now: ContinuousClock.Instant = .responsive) -> Bool {
+        lastSwap.map { $0.duration(to: now) < time } ?? false
+    }
+
     /// The app gives its pages another layout now. Opening a Duo does so more than once, over some seconds: what is still
     /// on its way to the last layout goes on to this one.
     func swap(at now: ContinuousClock.Instant = .responsive) {
+        swaps += 1
         OuroResponsiveTime.follow()
         for seat in seats.values where seat.holder != nil && (seat.dropped == nil || seat.isSwapping(now)) { seat.swapped = now }
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }

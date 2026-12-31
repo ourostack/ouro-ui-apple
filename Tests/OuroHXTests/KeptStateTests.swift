@@ -199,6 +199,141 @@ import Testing
         #expect([tabs, page, other].map(\.replaced) == [false, true, false])
     }
 
+    /// A sheet that closed is reported once, by the layout that has it, and another row's sheet reports for itself (#741).
+    @Test func aSheetIsReportedOnceByTheLayoutThatHasIt() async {
+        let (kept, tabs, page) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        tabs.opens(after: kept.hold("sheet", tabs))
+        kept.places.swap()
+        page.arrives(in: kept.places)
+        page.opens(after: kept.hold("sheet", page))
+        await nextTurn()
+        // The new layout's closes while the old one is still fading out, which then goes with the sheet closed.
+        page.closes()
+        #expect(page.takeDismissal())
+        #expect(!tabs.ownerWent(open: false) && !page.takeDismissal())
+
+        let (first, second) = (OuroBookSheetItem(), OuroBookSheetItem())
+        first.opens(after: kept.hold("row", first))
+        second.opens(after: kept.hold("row", second))
+        first.closes()
+        await nextTurn()
+        #expect(second.takeDismissal())
+        #expect(first.takeDismissal())
+    }
+
+    /// A row's sheet opened while the row beside it still has its own open is another sheet: each is reported (#741).
+    @Test func rowsWithTheirSheetsOpenTogetherEachReport() async {
+        let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        first.opens(after: kept.hold("row", first))
+        await nextTurn()
+        second.opens(after: kept.hold("row", second))
+        await nextTurn()
+        #expect(first.takeDismissal() && second.takeDismissal())
+    }
+
+    /// The first row stays on screen through a change of layout, and the second's sheet opens over it: one loaded a moment
+    /// after the change, or one that came with it and opens long after (#791).
+    @Test(arguments: [(2.0, 2.0), (2.5, 0.9), (3, 0), (6, 0)]) func aRowThatStayedThroughAChangeKeepsItsReport(changed: Double, arrived: Double) async {
+        let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        first.arrives(in: kept.places, at: now - .seconds(20))
+        first.opens(after: kept.hold("row", first))
+        await nextTurn()
+        kept.places.swap(at: now - .seconds(changed))
+        second.arrives(in: kept.places, at: now - .seconds(changed - arrived))
+        second.opens(after: kept.hold("row", second))
+        await nextTurn()
+        #expect(first.takeDismissal() && second.takeDismissal())
+    }
+
+    /// The second row came with one change of layout and both rows stay through the next, just before its sheet opens (#791).
+    @Test func rowsFromTwoLayoutsThatStayKeepTheirReports() async {
+        let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        first.arrives(in: kept.places, at: now - .seconds(100))
+        kept.places.swap(at: now - .seconds(60))
+        second.arrives(in: kept.places, at: now - .seconds(60))
+        first.opens(after: kept.hold("row", first))
+        await nextTurn()
+        kept.places.swap(at: now - .milliseconds(500))
+        second.opens(after: kept.hold("row", second))
+        await nextTurn()
+        #expect(first.takeDismissal() && second.takeDismissal())
+    }
+
+    /// Opening a Duo changes the layout more than once: the view that came with the first change still has the sheet of the
+    /// one it replaced, after the second.
+    @Test func aLayoutKeepsItsSheetThroughASecondChange() async {
+        let (kept, old, new, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        old.arrives(in: kept.places, at: now - .seconds(20))
+        old.opens(after: kept.hold("sheet", old))
+        await nextTurn()
+        kept.places.swap(at: now - .milliseconds(600))
+        new.arrives(in: kept.places, at: now - .milliseconds(600))
+        kept.places.swap(at: now - .milliseconds(200))
+        new.opens(after: kept.hold("sheet", new))
+        await nextTurn()
+        #expect(!old.takeDismissal() && new.takeDismissal())
+    }
+
+    /// Back to a layout that hadn't left yet and opens its sheet only then, whether it came moments ago, long ago or first.
+    @Test(arguments: [(0.9, true), (60, true), (60, false)]) func aLayoutThatComesBackHasTheOthersSheet(arrived: Double, withAChange: Bool) async {
+        let (kept, one, two, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)
+        if withAChange { kept.places.swap(at: now - .seconds(arrived)) }
+        one.arrives(in: kept.places, at: now - .seconds(arrived))
+        kept.places.swap(at: now - .milliseconds(600))
+        two.arrives(in: kept.places, at: now - .milliseconds(600))
+        two.opens(after: kept.hold("sheet", two))
+        await nextTurn()
+        kept.places.swap(at: now - .milliseconds(300))
+        one.opens(after: kept.hold("sheet", one))
+        await nextTurn()
+        #expect(!two.takeDismissal() && one.takeDismissal())
+    }
+
+    /// A fade that turns back half way, from the next layout or from a third with the second gone: the old layout never left,
+    /// so its view isn't told, and has its sheet again (#741).
+    @Test(arguments: [false, true]) func aLayoutThatComesBackReportsItsSheet(throughAnother: Bool) async {
+        let (kept, old, between, new) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
+        old.arrives(in: kept.places)
+        old.opens(after: kept.hold("sheet", old))
+        if throughAnother {
+            kept.places.swap()
+            between.arrives(in: kept.places)
+            between.opens(after: kept.hold("sheet", between))
+            await nextTurn()
+        }
+        kept.places.swap()
+        new.arrives(in: kept.places)
+        new.opens(after: kept.hold("sheet", new))
+        await nextTurn()
+        #expect(!between.ownerWent(open: true) && between.handsBack() == nil)
+        #expect(!new.ownerWent(open: true))
+        #expect(new.handsBack() === old)
+        _ = kept.hold("sheet", old)
+        #expect(!old.replaced && new.handsBack() == nil)
+        old.closes()
+        #expect(old.takeDismissal())
+        #expect(!old.takeDismissal() && !new.takeDismissal())
+    }
+
+    /// Two layouts that took turns and have both gone leave nothing to hand the sheet back to, and the search for one ends (#741).
+    @Test func layoutsThatTookTurnsAndWentHandNothingBack() {
+        let (kept, first, second) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
+        for sheet in [first, second, first] { sheet.opens(after: kept.hold("sheet", sheet)) }
+        _ = second.ownerWent(open: true)
+        _ = first.ownerWent(open: true)
+        #expect(first.handsBack() == nil)
+    }
+
+    private func nextTurn() async { for _ in 0..<5 { await Task.yield() } }
+
+    /// One that closed in the same update as its view went is reported as the view goes (#741).
+    @Test func aSheetThatClosedAsItsViewWentIsReported() {
+        let sheet = OuroBookSheetItem()
+        sheet.opens(after: nil)
+        #expect(sheet.ownerWent(open: false))
+        #expect(!sheet.ownerWent(open: false) && !sheet.takeDismissal())
+    }
+
     /// Each row has the same sheet. One row's text is never in another's, even when the first row went with its sheet open.
     @Test(arguments: [false, true]) func aRowsSheetStartsEmpty(firstRowGoes: Bool) async throws {
         let (rows, seen) = (Rows(), Seen())

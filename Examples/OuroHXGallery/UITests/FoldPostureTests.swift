@@ -137,6 +137,58 @@ final class FoldPostureTests: XCTestCase {
         for _ in 0..<2 { try hinge.rotateRight() }
     }
 
+    /// Ouro HX for web's `useFoldPosture`, `useViewportSize` and `resolveFoldNavPlacement`, at the release upstream-sources.lock.json
+    /// names, in a page told the fold by `ouroReportsFold(to:)`. Its rail sits on the right side of the fold in each posture and reaches
+    /// the bottom of the screen, also in a page that opens wide and isn't folded: one that listened to `resize` alone fell short there in
+    /// some launches (ourostack/ouro-ui#7739), so that one opens three times.
+    func testTheWebHookPlacesItsRailAroundTheFold() throws {
+        var app = XCUIApplication()
+        func reopen() {
+            app.terminate()
+            app = launch("buttons", ["-webFold", "hook"])
+        }
+        func check(_ name: String, _ says: String) {
+            let rail = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Places, ")).firstMatch
+            guard rail.waitForExistence(timeout: 20) else {
+                return XCTFail("\(name): no rail. If the page says it isn't built, run npm ci && npm run build in Examples/WebFoldHook, then xcodegen generate.")
+            }
+            let told = expectation(for: NSPredicate(format: "label == %@", "Places, " + says), evaluatedWith: rail)
+            XCTAssertEqual(XCTWaiter.wait(for: [told], timeout: 20), .completed, "\(name): expected \(says), the page says \(rail.label)")
+            let at = rail.frame, window = app.windows.firstMatch.frame, held = posture(app)
+            print("[web-hook] \(name): \(rail.label) at \(at), app \(held), window \(window)")
+            XCTAssertEqual(at.maxY, window.maxY, accuracy: 2, "\(name): the rail doesn't reach the bottom of the screen")
+            if says.hasPrefix("book") { XCTAssertLessThanOrEqual(at.maxX, held.from + 1, "\(name): the rail crosses the fold") }
+            if says.hasPrefix("tabletop") { XCTAssertGreaterThanOrEqual(at.minY, held.to - 1, "\(name): the rail isn't below the fold") }
+        }
+        try hinge.set(.open)
+        for time in 1...3 {
+            reopen()
+            check("opened wide, time \(time)", "book rail first")
+        }
+        try hinge.shot("web-hook-wide")
+        try hinge.set(.partiallyOpen)
+        check("bent wide", "book rail first")
+        try hinge.set(.open)
+        try hinge.rotateRight()
+        check("open tall", "single rail")
+        try hinge.set(.partiallyOpen)
+        check("bent tall", "tabletop rail second")
+        try hinge.shot("web-hook-bent-tall")
+        reopen()
+        check("opened while bent tall", "tabletop rail second")
+        try hinge.set(.open)
+        for _ in 0..<3 { try hinge.rotateRight() }
+        try hinge.set(.closed)
+        sleep(3)
+        app.activate()
+        check("closed", "closed rail")
+        reopen()
+        check("opened while closed", "closed rail")
+        try hinge.shot("web-hook-closed")
+        app.terminate()
+        try hinge.set(.open)
+    }
+
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
     /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
     func testAChatOnOnePageKeepsItsLastMessage() throws {
@@ -291,6 +343,7 @@ final class FoldPostureTests: XCTestCase {
     func testTypingSurvivesTheFold() throws {
         let hinge = try XCTUnwrap(self.hinge)
         defer { try? hinge.set(.open) }
+        var untappable: String?
         for go in 1...3 {
             // Open first: launched shut with these layouts, the page is built twice at once and its sheet is gone.
             try hinge.set(.open)
@@ -306,8 +359,12 @@ final class FoldPostureTests: XCTestCase {
                 XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
                 return
             }
-            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)")
+            // Not known to be iOS's doing alone, so the job's summary, which shows this line, and the last word name it too.
+            let finding = result.findings.first { $0.what.contains("couldn't be tapped") }?.what
+            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)" + (finding.map { "; \($0) (#868)" } ?? ""))
+            untappable = finding ?? untappable
         }
+        if let untappable { return XCTFail("\(untappable) (#868), in one of 3 goes that iOS kept the keys in (#460)") }
         XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
     }
 
@@ -376,10 +433,30 @@ final class FoldPostureTests: XCTestCase {
             for frame in frames { XCTAssertEqual(drawn(frame, words), words.count, "\(held): the film misses words on the screen") }
             XCTAssertGreaterThan(beside.joined().max() ?? 0, 128, "\(held): the light page beside a column reads as black")
         }
+        // A picture of the window would fail the test once the app is gone, so these ask the app nothing (#799).
+        let camera = feel.camera(open: true, readings: 1), before = camera().size
         app.terminate()
+        XCTAssertEqual(camera().size, before, "with the app gone, the inner screen's picture changed size")
         for _ in 0..<3 { try hinge.rotateRight() }
     }
     #endif
+
+    /// A sheet opened at launch stays open as the shut Duo's layout changes to tabs.
+    func testAShutDuoOpensItsSheetWhileChoosingALayout() throws {
+        try hinge.set(.closed)
+        let app = launch("sheet", ["-foldLayouts", "1", "-foldSheet", "1"])
+        defer { app.terminate() }
+        let field = app.textFields["fold.sheet.own.name"].firstMatch
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "shut, the app's own sheet did not open")
+        sleep(8)
+        XCTAssertTrue(field.isHittable, "shut, the app's own sheet did not stay open")
+        XCTAssertEqual(app.textFields.matching(identifier: "fold.sheet.own.name").count, 1)
+        guard done.waitForExistence(timeout: 5) else { XCTFail("the sheet has no Done button"); return }
+        done.tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "Done should close the sheet")
+        XCTAssertEqual(posture(app).name, "closed")
+    }
 
     /// On the shut Duo, a sheet that opens below the clock has the same margin on both sides, `.ouroSheet` and
     /// `.ouroFoldSheet` alike; one at full height keeps clear of the clock (#498).

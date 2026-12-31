@@ -540,19 +540,35 @@ struct FoldProbe: View {
 /// tabletop's lower half. Other postures keep the whole screen.
 /// `-foldLayouts 1`: a layout each for shut (tabs), one page and a book (a split view), as an app has.
 /// `-swapLayouts 1`: tabs, and a navigation stack once Swap is pressed, for a device that doesn't fold (KeptPlaceTests).
+/// `-swapStays 1` changes the layout around a page that stays on screen, as one that a resized window keeps does.
+/// `-swapAfter 0.2` presses it that many seconds after launch, and `-swapAgain 0.05` once more that long after.
 struct FoldPane: ViewModifier {
     static var isOn: Bool { UserDefaults.standard.bool(forKey: "foldPane") }
+    /// Posted in the same update as `-swapAfter`'s swap.
+    static let swaps = Notification.Name("gallery.swaps")
     let posture: OuroFoldPosture
     @State private var swapped = false
+    @State private var swaps = 0
 
     func body(content: Content) -> some View {
         if UserDefaults.standard.bool(forKey: "swapLayouts") {
             Group {
-                if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
+                if UserDefaults.standard.bool(forKey: "swapStays") { content } else if swapped { NavigationStack { content } } else { TabView { Tab("Page", systemImage: "book") { content } } }
             }
             .ouroKeepsState(layout: swapped)
+            .onChange(of: swapped) { swaps += 1 }
+            .task {
+                guard UserDefaults.standard.object(forKey: "swapAfter") != nil else { return }
+                try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAfter")))
+                NotificationCenter.default.post(name: Self.swaps, object: nil)
+                // `-swapAnimated 1` fades from one to the other for a second, so the old layout is slow to go.
+                withAnimation(UserDefaults.standard.bool(forKey: "swapAnimated") ? .linear(duration: 1) : nil) { swapped = true }
+                guard UserDefaults.standard.object(forKey: "swapAgain") != nil else { return }
+                try? await Task.sleep(for: .seconds(UserDefaults.standard.double(forKey: "swapAgain")))
+                swapped = false
+            }
             .overlay(alignment: .topTrailing) {
-                Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap")
+                Button("Swap") { swapped.toggle() }.frame(minWidth: 44, minHeight: 44).padding(.trailing, 16).accessibilityIdentifier("gallery.swap").accessibilityValue("\(swaps)")
             }
         } else if UserDefaults.standard.bool(forKey: "foldLayouts") {
             switch posture {

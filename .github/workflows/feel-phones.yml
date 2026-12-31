@@ -252,6 +252,7 @@ jobs:
           BEFORE: ${{ inputs.before-tests }}
         run: bash -eo pipefail -c "$BEFORE"
       - name: The app's Ouro Feel tests
+        id: tests
         if: env.OURO_BROKEN_RUNNER != '1'
         # Its own limit, 20 minutes inside the job's: a job stopped at its limit uploads nothing, so poopalz run
         # 51810011367 left no log to say whether the Mac was slow or the tests went twice.
@@ -273,6 +274,11 @@ jobs:
           if [ -f tooling/scripts/simulator-push.py ]; then python3 -I tooling/scripts/simulator-push.py > "$out/simulator-push.log" 2>&1 & fi
           # At its own limit this step would stop with no fresh runner asked for (#558). So the tests stop 3 minutes before.
           stop="$(($(date +%s) + ${FEEL_SECONDS:-2220}))"
+          # A second Mac that fails ends this step as failed tests do, so the `results` job is told which it was.
+          broken_runner() {
+            if [ "${OURO_REQUEUED:-0}" = 1 ]; then echo "OURO_RUNNER_FAILED=1" >> "$GITHUB_ENV"; fi
+            sh tooling/scripts/ci-broken-runner.sh "$1"; exit $?
+          }
           left() { echo $((stop - $(date +%s))); }
           # A hung xcodebuild (its log quiet for 10 minutes) or one out of time is stopped, and counts as the machine's failure.
           feel() {
@@ -310,16 +316,16 @@ jobs:
           if [ "$status" -ne 0 ] && cause="$(infra)"; then
             set_aside 1
             if grep -qE "wrote nothing|was still running|active applications|Unable to find a device" <<< "$cause"; then
-              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""; exit $?
+              broken_runner "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\""
             fi
             need="$(sed -nE "s/^Test Case .* failed \(([0-9]+)[.0-9]* seconds\).*/\1/p" "$out/test-attempt-1.log" | awk '{ s += $1 } END { print s + 540 }')"
             if [ "$(left)" -lt "$need" ]; then
-              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\", and a second go needs $need s with $(left) s left"; exit $?
+              broken_runner "$APP_NAME on $OURO_SIM_DEVICE: \"$cause\", and a second go needs $need s with $(left) s left"
             fi
             echo "::warning title=Infrastructure retry::$APP_NAME on $OURO_SIM_DEVICE: \"$cause\". Rebooting the simulator and running what has not passed."
             xcrun simctl shutdown "$UDID" || true
             if ! { xcrun simctl boot "$UDID" && xcrun simctl bootstatus "$UDID" -b >/dev/null; }; then
-              sh tooling/scripts/ci-broken-runner.sh "The simulator did not boot again"; exit $?
+              broken_runner "The simulator did not boot again"
             fi
             # v1.22.0's copy refuses the option and drops only the push daemon, which is still a second go (#616).
             python3 -I tooling/scripts/ci-simulator.py quiet "$UDID" --no-first-boot-jobs || python3 -I tooling/scripts/ci-simulator.py quiet "$UDID"
@@ -332,7 +338,7 @@ jobs:
             if ! ran || [ -n "$again" ]; then
               cause="${again:-it ran no test}"
               set_aside 2
-              sh tooling/scripts/ci-broken-runner.sh "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""; exit $?
+              broken_runner "$APP_NAME on $OURO_SIM_DEVICE, after a reboot: \"$cause\""
             fi
           fi
           # An app that hung gets no second go, so what it was doing goes on the issue from here (#477).
@@ -417,6 +423,25 @@ jobs:
           retention-days: 90
           # A fresh runner that stalled too may have fewer pages than the first saved, so it replaces none: this upload then fails.
           overwrite: ${{ env.OURO_REQUEUED != '1' || env.OURO_BROKEN_RUNNER != '1' }}
+      # For the `results` job. A phone that leaves none was not tested as far as anyone can tell.
+      - name: What this phone did, for the job that says it for every phone
+        if: always() && !inputs.pages-only
+        continue-on-error: true
+        env:
+          TESTS: ${{ steps.tests.outcome }}
+          GO: ${{ github.run_attempt }}-${{ env.OURO_REQUEUED == '1' && '2' || '1' }}
+        run: |
+          if [ "${OURO_BROKEN_RUNNER:-}" = 1 ] || [ "${OURO_RUNNER_FAILED:-}" = 1 ]; then TESTS=machine; fi
+          mkdir -p "$RUNNER_TEMP/result"
+          printf '%s\n%s\n' "$OURO_SIM_DEVICE" "${TESTS:-skipped}" > "$RUNNER_TEMP/result/$PHONE_FILE--$GO.txt"
+      - uses: actions/upload-artifact@v4
+        if: always() && !inputs.pages-only
+        continue-on-error: true
+        with:
+          name: feel-result-${{ inputs.name }}--${{ env.PHONE_FILE }}--${{ github.run_attempt }}-${{ env.OURO_REQUEUED == '1' && '2' || '1' }}
+          path: ${{ runner.temp }}/result
+          retention-days: 7
+          overwrite: true
       # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
       - uses: actions/upload-artifact@v4
         if: always()
@@ -476,6 +501,91 @@ jobs:
       BUILD_HERE: *build-here
       PAGES_ONLY: *pages-only
     steps: *phone-steps
+
+  # A phone GitHub never gave a Mac shows as cancelled and turns the run red, like a phone that failed, and stays so after
+  # phone-again passed it. This says on the run's page which it was (spoonjoy/spoonjoy-apple#945). It never fails: an app's
+  # rerun of jobs that got no Mac leaves a run alone when another job failed. No " on " in its name, which would make it a phone.
+  results:
+    permissions: { contents: read }
+    name: ${{ inputs.name }}, phone by phone
+    needs: [build, phone, broken, phone-again]
+    if: always() && !inputs.pages-only
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 5
+    steps:
+      - id: download
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { pattern: "feel-result-${{ inputs.name }}--*", path: "${{ runner.temp }}/results", merge-multiple: true }
+      - name: What each phone did
+        shell: python3 -I {0}
+        env:
+          APP_NAME: ${{ inputs.name }}
+          PHONES: ${{ inputs.phones }}
+          BUILD: ${{ needs.build.result }}
+          READ: ${{ steps.download.outcome }}
+          # As the output `passed`, which holds even when a phone's result was not kept.
+          PASSED: ${{ (needs.phone-again.result == 'success' && (needs.phone.result == 'success' || fromJSON(inputs.phones)[1] == null)) || (needs.phone-again.result == 'skipped' && needs.phone.result == 'success' && needs.broken.result == 'success') }}
+        run: |
+          import glob, json, os
+          env = os.environ
+          app, passed_all = env["APP_NAME"], env["PASSED"] == "true"
+          NOT_TESTED = {
+              "machine": "its Mac failed, not the app",
+              "skipped": "its job stopped before the tests",
+              "cancelled": "its tests were stopped before they finished",
+              None: "it left no result: GitHub gave it no Mac, or its Mac was lost",
+          }
+          goes = {}  # phone: {(attempt, go): result}
+          for path in glob.glob(os.path.join(env["RUNNER_TEMP"], "results", "**", "*.txt"), recursive=True):
+              phone, result = open(path, encoding="utf-8").read().splitlines()[:2]
+              attempt, go = os.path.basename(path)[:-len(".txt")].rsplit("--", 1)[1].split("-")
+              goes.setdefault(phone, {})[int(attempt), int(go)] = result
+
+          def did(phone):
+              found = goes.get(phone, {})
+              newest = [found[key] for key in sorted(found) if key[0] == max(found)[0]]
+              if "failure" in newest:
+                  return "failure"
+              return "success" if passed_all or newest[-1:] == ["success"] else newest[-1] if newest else None
+
+          def say(kind, title, text):
+              def safe(words):
+                  return words.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::{kind} title={safe(title).replace(':', '%3A').replace(',', '%2C')}::{safe(text)}")
+
+          phones = [(phone.replace("|", " or "), did(phone)) for phone in json.loads(env["PHONES"])]
+          failed = [phone for phone, result in phones if result == "failure"]
+          passed = [phone for phone, result in phones if result == "success"]
+          left = [(phone, NOT_TESTED.get(result, NOT_TESTED[None])) for phone, result in phones if result not in ("failure", "success")]
+          count = f"{len(passed)} of {len(phones)} phones passed"
+          if env["READ"] != "success" and not passed_all:
+              heading = "what each phone did could not be read"
+              say("warning", "Nobody can say what each phone did", f"{app}: the phones' results could not be downloaded. Open each phone's own job.")
+              rows = []
+          elif len(left) == len(phones) and env["BUILD"] not in ("success", "skipped"):
+              heading = "no phone was tested"
+              why = "failed" if env["BUILD"] == "failure" else "never finished"
+              say("warning", "No phone was tested", f"{app}: the build {why}, so this run says nothing about any phone. Its own job says why.")
+              rows = [(phone, "not tested: there was no build") for phone, _ in phones]
+          else:
+              if failed:
+                  say("error", f"Failed on {', '.join(failed)}", f"{app}: {count}.")
+              if left:
+                  say("warning", f"Not tested on {', '.join(phone for phone, _ in left)}",
+                      f"{app}: {count}. Not a pass: " + "; ".join(f"{phone}: {why}" for phone, why in left) + ".")
+              if not failed and not left:
+                  say("notice", "Every phone passed", f"{app}: {', '.join(passed)}. If the run is still red, that is a Mac GitHub never gave, or another job.")
+              heading = "every phone passed" if len(passed) == len(phones) else "; ".join(
+                  part for part in (f"failed on {', '.join(failed)}" if failed else "",
+                                    f"not tested on {', '.join(phone for phone, _ in left)}" if left else "") if part)
+              reasons = dict(left)
+              rows = [(phone, "passed" if phone in passed else "**failed**" if phone in failed else f"not tested: {reasons[phone]}") for phone, _ in phones]
+          with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(f"### {app}: {heading}\n\n")
+              if rows:
+                  summary.write("| Phone | Result |\n| --- | --- |\n" + "".join(f"| {phone} | {what} |\n" for phone, what in rows) + "\n")
 
   # What grew since the last build, and how many taps the main job takes, beside the results of the build going out (#578).
   # It has the calling job's permissions, judges nothing and never fails the check.

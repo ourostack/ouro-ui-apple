@@ -206,6 +206,9 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
   A test that lost a tap to the simulator while the app went on answering is named in the run's warning and not on that issue.
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
+  A phone GitHub never gave a Mac shows as cancelled, and the run stays red even after that phone passed on a fresh runner. So the
+  run's page also has a note that says every phone passed, or which ones failed and which were never tested, with a table in the
+  summary. A phone that was never tested is not a pass. When every phone passed and the run is still red, no phone is why.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).

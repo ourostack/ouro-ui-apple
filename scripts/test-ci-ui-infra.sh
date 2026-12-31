@@ -319,7 +319,10 @@ seconds=343; phone "two tests stall, with too little time for a second go (#558)
 goes 1 "it asks for the fresh runner at once"
 if grep -q 'Feel/testA.*Timed out while evaluating UI query' "$work/stalls/1.md"; then echo "ok: the stall is kept for the app's issue"
 else echo "FAIL: the stall is kept for the app's issue"; cat "$work/stalls/1.md"; failures=$((failures + 1)); fi
-requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"; requeued=0
+requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
+if grep -q OURO_RUNNER_FAILED=1 "$work/env"; then echo "ok: it says the Mac failed"; else echo "FAIL: it says the Mac failed"; failures=$((failures + 1)); fi
+phone "a failed check on the fresh runner" fail 65 "$E\nExecuted 1 test, with 1 failure\n" 0 ""
+if grep -q OURO_RUNNER_FAILED "$work/env"; then echo "FAIL: it says the app failed"; failures=$((failures + 1)); else echo "ok: it says the app failed"; fi; requeued=0
 phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
 phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
 goes 2 "it runs them again on the same runner"

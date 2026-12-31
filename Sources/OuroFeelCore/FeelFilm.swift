@@ -123,6 +123,7 @@ public struct FeelFilm: Codable, Equatable, Sendable {
 
     /// Seconds from the film's start until the element reached the place it then kept to the end, within
     /// `tolerance` points; nil if it never appeared, or if the film stalled (its end is not the motion's end).
+    /// One frame the simulator reported late as it came to rest is not motion.
     public func settleTime(of key: String, tolerance: Double = 0.5) -> Double? {
         if stalledAt != nil { return nil }
         let track = Self.withoutLateFrames(track(key))

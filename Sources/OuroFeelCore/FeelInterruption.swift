@@ -84,14 +84,13 @@ extension FeelFilm {
 
     /// The track with each place the simulator reported late put back where the frame before it was, for the checks that ask
     /// whether something at rest moved. The rule is ``keepsMoving(_:limit:)``'s: one frame, once each time it comes to rest,
-    /// at a place it skipped on its way there. Here the skip must also be within the last second and no longer than a
-    /// movement that keeps its speed can draw, as nothing else in these checks would catch a hard cut.
+    /// at a place it skipped on its way there. Here it must also be seen to stay for 0.1 s after, and the skip must be within the
+    /// last second and at most four times the usual step, as nothing else in these checks would catch a hard cut.
     static func withoutLateFrames(_ track: [(t: Double, frame: CGRect)], limit: Double = 8) -> [(t: Double, frame: CGRect)] {
         var track = track
         for i in track.indices.dropFirst().dropLast() where distance(track[i - 1].frame, track[i + 1].frame) < 2 {
-            // Where it stays for 0.1 s, or to the end of the film.
             guard let still = track.indices[(i + 1)...].first(where: { j in
-                track[j...].prefix { $0.t - track[j].t <= 0.1 }.allSatisfy { distance($0.frame, track[j].frame) <= 0.1 }
+                track[track.count - 1].t - track[j].t > 0.09 && track[j...].prefix { $0.t - track[j].t <= 0.1 }.allSatisfy { distance($0.frame, track[j].frame) <= 0.1 }
             }) else { continue }
             let rest = track[still].frame
             func isNear(_ place: CGRect) -> Bool { distance(place, rest) <= 3 * limit }
@@ -99,7 +98,7 @@ extension FeelFilm {
             let came = track[..<i].lastIndex { !isNear($0.frame) } ?? 0, left = track[i...].firstIndex { !isNear($0.frame) } ?? track.count - 1
             guard (came + 1..<left).filter({ isOdd($0, in: track, at: rest, limit: limit) }).count == 1,
                   let (step, usual) = skipped(track[i].frame, on: steps(track[..<i]), after: -.infinity),
-                  track[i].t - step.end <= 1, step.length <= 3 * usual + limit else { continue }
+                  track[i].t - step.end <= 1, step.length <= 4 * usual else { continue }
             track[i].frame = track[i - 1].frame
         }
         return track

@@ -378,10 +378,17 @@ struct FeelInterruptionTests {
         #expect(!real.flickers(of: ["card"]).detections.isEmpty, "\(real.flickers(of: ["card"]).text)")
     }
 
-    @Test func aPlaceAHardCutWentPastIsStillAJump() {
+    @Test(arguments: [([50, 48, 46, 44], 20), ([20, 19, 18, 17, 16.5], 14)] as [([Double], Double)])
+    func aPlaceAHardCutWentPastIsStillAJump(_ way: [Double], _ back: Double) {
         let settled = (0..<20).map { 10.6 - 0.02 * Double($0) }
-        let real = film([50, 48, 46, 44] + settled + [20] + Self.atRest, interruptedAt: nil)
+        let real = film(way + settled + [back] + Self.atRest, interruptedAt: nil)
         #expect(!real.jumps(of: "card").detections.isEmpty, "\(real.jumps(of: "card").text)")
         #expect(!real.flickers(of: ["card"]).detections.isEmpty, "\(real.flickers(of: ["card"]).text)")
+    }
+
+    @Test func aFilmThatEndsJustAfterALateFrameCouldNotBeChecked() {
+        let short = film(Self.settling[1].way + [16.99, 10.2], interruptedAt: nil)
+        #expect(!short.flickers(of: ["card"]).passed, "\(short.flickers(of: ["card"]).text)")
+        #expect(!short.settles("card", within: 2).passed, "\(short.settles("card", within: 2).text)")
     }
 }

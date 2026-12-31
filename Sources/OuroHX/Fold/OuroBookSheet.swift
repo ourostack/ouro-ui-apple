@@ -218,6 +218,7 @@ private final class OuroBookSheetPeers {
     func ownerWent(open: Bool) -> Bool {
         gone = true
         if open {
+            guard handback == nil else { leaveIfReplaced(); return false }
             let sameLayout = places.map { $0.swaps == layout } ?? true
             guard sameLayout else { leaveIfReplaced(); return false }
             let didReport = wasShown && takeDismissal()
@@ -258,16 +259,21 @@ private final class OuroBookSheetPeers {
         self.onDismiss = onDismiss
     }
 
-    /// This one's view has gone with its sheet open while one before is still on screen, as when a fade turns back half
-    /// way, or goes on to a third layout and back to the first: that sheet has it again, with the report this one took.
-    /// SwiftUI doesn't tell its view, which never left. Returns it, for the caller to hold (#741).
-    func handsBack() -> OuroBookSheetItem? {
+    private var handback: OuroBookSheetItem? {
         guard gone, !replaced else { return nil }
         var back = before
         // Two layouts that took turns each have the other before them.
         var asked: Set<ObjectIdentifier> = []
         while let earlier = back, earlier.gone, asked.insert(earlier.id).inserted { back = earlier.before }
-        guard let back, !back.gone, back.newest === self, back.isPresented() else { return nil }
+        guard let back, !back.gone, inherited || follows(back), back.newest === self, back.isPresented() else { return nil }
+        return back
+    }
+
+    /// This one's view has gone with its sheet open while one before is still on screen, as when a fade turns back half
+    /// way, or goes on to a third layout and back to the first: that sheet has it again, with the report this one took.
+    /// SwiftUI doesn't tell its view, which never left. Returns it, for the caller to hold (#741).
+    func handsBack() -> OuroBookSheetItem? {
+        guard let back = handback else { return nil }
         last = nil
         if inherited {
             back.owesDismissal = takeDismissal()
@@ -310,14 +316,19 @@ private final class OuroBookSheetPeers {
         ahead = moving === self ? nil : moving
     }
 
-    #if os(iOS)
     /// Called when this layout's system sheet is up after another layout has asked for its own: it rises only now, though
     /// iOS was asked for it before the layout was swapped, or its layout is slow to go. iOS has refused the new layout's
     /// sheet: hold that back, so that it is asked for again once this one has gone.
-    fileprivate func holdNextBack() {
-        if let now = newest, !now.up { now.ahead = self }
+    func holdNextBack() {
+        guard let now = newest, !now.up else { return }
+        var waiting = now
+        var visited: Set<ObjectIdentifier> = [id, now.id]
+        while let ahead = waiting.ahead {
+            guard visited.insert(ahead.id).inserted else { return }
+            waiting = ahead
+        }
+        waiting.ahead = self
     }
-    #endif
 
     /// Takes this layout's system sheet away when the layout has gone and another shows the sheet. iOS sometimes leaves
     /// it up: a Duo passes through a layout or two as it opens, and one that goes while its sheet is on its way up

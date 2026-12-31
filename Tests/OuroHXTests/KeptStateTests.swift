@@ -289,6 +289,41 @@ import Testing
         #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [0, 1])
     }
 
+    @Test func aShownRowsDismissalSurvivesAnUnshownSuccessorAmongPeers() async {
+        let (kept, reports) = (OuroKeptStates(), Dismissals())
+        let (first, second, nextFirst, nextSecond) = (OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem(), OuroBookSheetItem())
+        let (firstOpen, secondOpen) = (Shell(), Shell())
+        firstOpen.wide = true
+        secondOpen.wide = true
+        for sheet in [first, nextFirst] { sheet.isPresented = { firstOpen.wide } }
+        for sheet in [second, nextSecond] { sheet.isPresented = { secondOpen.wide } }
+        for (row, sheet) in [(1, first), (2, second)] {
+            sheet.arrives(in: kept.places)
+            open(sheet, for: row, in: kept, dismissals: reports)
+            sheet.movesToPage()
+        }
+
+        kept.places.swap()
+        #expect(!first.ownerWent(open: true) && !second.ownerWent(open: true))
+        for (row, sheet) in [(2, nextSecond), (1, nextFirst)] {
+            sheet.arrives(in: kept.places)
+            open(sheet, for: row, in: kept, dismissals: reports)
+        }
+        await nextTurn()
+        nextSecond.shows()
+        #expect(nextFirst.waitsBehindPrevious)
+        firstOpen.wide = false
+        nextFirst.closes()
+        nextFirst.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [1, 0])
+
+        secondOpen.wide = false
+        nextSecond.closes()
+        nextSecond.leaves()
+        nextSecond.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [1, 1])
+    }
+
     /// A removed row's shown sheet reports to that row, not the next row in the same layout.
     @Test func removingARowDoesNotGiveItsDismissalToTheNextRow() async {
         let (kept, reports) = (OuroKeptStates(), Dismissals())
@@ -312,6 +347,21 @@ import Testing
         #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [1, 1])
     }
 
+    @Test func removingAnOpenRowDoesNotHandItsSheetToAPeer() {
+        let (kept, reports, first, second) = (OuroKeptStates(), Dismissals(), OuroBookSheetItem(), OuroBookSheetItem())
+        for (row, sheet) in [(1, first), (2, second)] {
+            sheet.arrives(in: kept.places)
+            open(sheet, for: row, in: kept, dismissals: reports)
+            sheet.movesToPage()
+        }
+        #expect(second.ownerWent(open: true))
+        second.notifyDismissal()
+        #expect(second.handsBack() == nil)
+        first.closes()
+        first.reportDismissal()
+        #expect([reports.rows[1, default: 0], reports.rows[2, default: 0]] == [1, 1])
+    }
+
     @Test func aPageSheetDoesNotBlockAnotherRowsSystemSheet() {
         let (kept, page, system) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem())
         page.opens(after: kept.hold("row", page))
@@ -329,6 +379,8 @@ import Testing
             open(sheet, for: row, in: kept, dismissals: reports)
         }
         first.shows()
+        first.holdNextBack()
+        #expect(third.ahead === second)
         #expect(second.waitsBehindPrevious && third.waitsBehindPrevious)
         first.leaves()
         #expect(!second.waitsBehindPrevious && third.waitsBehindPrevious)

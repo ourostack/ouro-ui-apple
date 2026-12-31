@@ -5,9 +5,7 @@ import Testing
 /// Core's `ideas.cases.json`: how a page is read, and what the board says and shows for it.
 @MainActor @Suite struct IdeasCasesTests {
     /// Cases core still has to change, by what they're about. One fails here the day it passes.
-    static let pending = [
-        "a question comes first, with its drawing": "One they've already read stands behind other news here, or \"Not now\" would hide every later answer.",
-    ]
+    static let pending: [String: String] = [:]
 
     private struct File: Decodable {
         let words: [String: String]

@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "words": {
     "title": "Got an idea?",
     "yourIdea": "Your idea",
@@ -114,7 +114,12 @@
     {"why": "an idea with a control character in it is not read out", "do": "name", "with": {"title": "I want this", "idea": {"words": "a\u0007hat"}}, "expect": {"says": "I want this"}},
     {"why": "a line separator is a space", "do": "name", "with": {"title": "I want this", "idea": {"words": "a hat"}}, "expect": {"says": "I want this: a hat"}},
     {"why": "no news is nothing at all", "do": "news", "with": {"page": {"yours": [{"id": "m", "words": "a hat", "state": "sent"}]}}, "expect": {"says": null, "asked": null, "arrived": null}},
-    {"why": "a question comes first, with its drawing", "do": "news", "with": {"page": {"yours": [{"id": "i", "words": "put a brick\non the wheel", "state": "in", "unseen": true}, {"id": "q", "words": "a hat", "state": "asked", "drawing": {"screen": "a.png", "alone": "a-alone.png", "says": "a brick on the wheel"}}]}}, "expect": {"says": "There's a drawing of your idea", "asked": "q", "arrived": null}},
+    {"why": "a question comes first, with its drawing", "do": "news", "with": {"page": {"yours": [{"id": "i", "words": "put a brick\non the wheel", "state": "in", "unseen": true}, {"id": "q", "words": "a hat", "state": "asked", "drawing": {"screen": "a.png", "alone": "a-alone.png", "says": "a brick on the wheel"}, "unseen": true}]}}, "expect": {"says": "There's a drawing of your idea", "asked": "q", "arrived": null}},
+    {"why": "a question they have seen gives way to news they haven't", "do": "news", "with": {"page": {"yours": [{"id": "q", "words": "a hat", "state": "asked"}, {"id": "i", "words": "put a brick\non the wheel", "state": "in", "unseen": true}]}}, "expect": {"says": "It's in: put a brick on the wheel", "asked": null, "arrived": "i"}},
+    {"why": "and to any other answer", "do": "news", "with": {"page": {"yours": [{"id": "q", "words": "a hat", "state": "asked"}, {"id": "n", "words": "a scarf", "state": "no", "unseen": true}]}}, "expect": {"says": "There's an answer", "asked": null, "arrived": null}},
+    {"why": "and to news on one they wanted", "do": "news", "with": {"page": {"yours": [{"id": "q", "words": "a hat", "state": "asked"}], "others": [{"id": "o", "words": "a hat", "place": "idea", "wanted": true, "unseen": true}]}}, "expect": {"says": "There's news on one you wanted", "asked": null, "arrived": null}},
+    {"why": "but not to news on one they never wanted", "do": "news", "with": {"page": {"yours": [{"id": "q", "words": "a hat", "state": "asked"}], "others": [{"id": "o", "words": "a hat", "place": "in", "unseen": true}]}}, "expect": {"says": "There's an answer", "asked": "q", "arrived": null}},
+    {"why": "of two questions, the one they haven't seen", "do": "news", "with": {"page": {"yours": [{"id": "q", "words": "a hat", "state": "asked"}, {"id": "r", "words": "a scarf", "state": "asked", "unseen": true}]}}, "expect": {"says": "There's an answer", "asked": "r", "arrived": null}},
     {"why": "a question stays news once it has been seen", "do": "news", "with": {"page": {"yours": [{"id": "q", "words": "a hat", "state": "asked", "unseen": false}]}}, "expect": {"says": "There's an answer", "asked": "q", "arrived": null}},
     {"why": "an app without drawings calls it an answer", "do": "news", "with": {"page": {"yours": [{"id": "q", "words": "a hat", "state": "asked", "drawing": {"screen": "a.png", "alone": "a-alone.png", "says": "a brick on the wheel"}}]}, "drawings": false}, "expect": {"says": "There's an answer", "asked": "q", "arrived": null}},
     {"why": "then an idea of theirs that is in", "do": "news", "with": {"page": {"yours": [{"id": "n", "words": "a hat", "state": "no", "unseen": true}, {"id": "i", "words": "put a brick\non the wheel", "state": "in", "unseen": true}], "others": [{"id": "t", "words": "a hat", "place": "in", "wanted": true, "unseen": true}]}}, "expect": {"says": "It's in: put a brick on the wheel", "asked": null, "arrived": "i"}},

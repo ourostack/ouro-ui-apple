@@ -14,6 +14,11 @@ import SwiftUI
         var name = "Lemon orzo"
         var fires: [BehaviourReplay.Fired] = []
         var announced: [String] = []
+        /// The far-down select's options, those it closes, whether it is off, and whether the page still has it.
+        var courses = ["Soup", "Salad", "Fish", "Pasta", "Pie", "Cake", "Fruit", "Cheese"]
+        var closed: Set = ["Salad", "Option 20"]
+        var off = false
+        var gone = false
     }
 
     private let app: App
@@ -63,11 +68,13 @@ import SwiftUI
                 ])
             }
         case ("select", "far-down"), ("select", "none-chosen"), ("select", "long"):
-            let names = start == "long" ? (1...400).map { "Option \($0)" } : ["Soup", "Salad", "Fish", "Pasta", "Pie", "Cake", "Fruit", "Cheese"]
+            if start == "long" { app.courses = (1...400).map { "Option \($0)" } }
             app.value = ["far-down": "Cheese", "long": "Option 350"][start]
             page = Bound(app: app) { app in
-                OuroSelect("Course", selection: Binding(get: { app.value }, set: { app.value = $0; app.fires.append(.init(event: "change", value: $0.map { .words($0) })) }),
-                           options: names.map { OuroSelectOption($0, value: $0, disabled: $0 == "Salad" || $0 == "Option 20") })
+                if !app.gone {
+                    OuroSelect("Course", selection: Binding(get: { app.value }, set: { app.value = $0; app.fires.append(.init(event: "change", value: $0.map { .words($0) })) }),
+                               options: app.courses.map { OuroSelectOption($0, value: $0, disabled: app.closed.contains($0)) }).disabled(app.off)
+                }
             }
         case ("select", "scrolled-away"):
             page = ScrollView {
@@ -189,25 +196,105 @@ import SwiftUI
 
     /// Opens a select with a key and presses Enter this long after, or in the same go for zero, as a quick typist does. The menu
     /// must open once, close for good and choose the option it opened on: Cheese when it is chosen, or the first with none chosen.
-    static func choosesAtOnce(opening key: String, chosen: Bool = true, after wait: Duration) async -> [String] {
+    static func choosesAtOnce(opening key: String, chosen: Bool = true, closing: String = "Enter", after wait: Duration) async -> [String] {
+        await onSelect(chosen ? "far-down" : "none-chosen") { stage in
+            try stage.stage.key(key)
+            if wait > .zero { try await Task.sleep(for: wait) }
+            try stage.stage.key(closing)
+            // A menu that opens again does it within a second of closing.
+            try await Task.sleep(for: .seconds(2))
+            var problems = stage.menuProblems(opened: 1)
+            let value = stage.app.value ?? "nothing", changes = stage.app.fires.count, opensOn = chosen ? "Cheese" : "Soup"
+            if value != opensOn || changes != (chosen ? 0 : 1) { problems.append("\(closing) chose \(value) with \(changes) changes, not the option the menu opens on.") }
+            // With Cheese chosen already, a menu that lost its highlight would leave the same value.
+            if !stage.stage.menuStory.contains("chose \(opensOn)") { problems.append("\(closing) didn't choose \(opensOn) in the menu.") }
+            return problems
+        }
+    }
+
+    /// What the app does to a select while a key it opened from is held.
+    enum Meanwhile: CaseIterable, Sendable { case nothing, everyOptionCloses, shiftGoesDown }
+
+    /// Holds a key that opened a select until after Escape closes its menu: the menu opens once, and again on a fresh press.
+    static func opensOncePerPress(_ key: String, _ meanwhile: Meanwhile) async -> [String] {
+        await onSelect("far-down") { stage in
+            let closed = stage.app.closed
+            try stage.stage.send(key, .keyDown)
+            try await stage.until("the key opened no menu") { stage.stage.menu != nil }
+            if meanwhile == .everyOptionCloses { stage.app.closed = Set(stage.app.courses) }
+            try await Task.sleep(for: .milliseconds(300))
+            try stage.stage.key("Escape")
+            let held = meanwhile == .shiftGoesDown ? "Shift+\(key)" : key
+            for _ in 0..<20 {
+                try stage.stage.send(held, .keyDown, isARepeat: true)
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            try stage.stage.send(key, .keyUp)
+            stage.app.closed = closed
+            try await Task.sleep(for: .seconds(1))
+            let problems = stage.menuProblems(opened: 1)
+            guard problems.isEmpty else { return problems }
+            try stage.stage.key(key)
+            try await stage.until("a fresh press opened no menu") { stage.stage.menu != nil }
+            try stage.stage.key("Escape")
+            try await Task.sleep(for: .seconds(1))
+            return stage.menuProblems(opened: 2)
+        }
+    }
+
+    /// What the app does to a select while its menu is open with Fruit highlighted, and whether Fruit can still be chosen then.
+    enum Change: CaseIterable, Sendable {
+        case fruitGoes, fruitCloses, everyOptionGoes, selectCloses, selectGoes
+        case fishGoes, optionsReverse, soupIsChosen
+        var leavesFruit: Bool { [.fishGoes, .optionsReverse, .soupIsChosen].contains(self) }
+    }
+
+    /// Changes a select while its menu is open, then presses Enter in the same go or a moment later. The app hears Fruit once when
+    /// it can still be chosen, and nothing when it can't.
+    static func choosesWhatIsStillThere(_ change: Change, pause: Bool) async -> [String] {
+        await onSelect("far-down") { stage in
+            let app = stage.app
+            try stage.stage.key("Space")
+            try await stage.until("Space opened no menu on Cheese") { stage.stage.menu?.highlightedItem?.title == "Cheese" }
+            try stage.stage.key("ArrowUp")
+            try await stage.until("Up never reached Fruit") { stage.stage.menu?.highlightedItem?.title == "Fruit" }
+            switch change {
+            case .fruitGoes: app.courses.removeAll { $0 == "Fruit" }
+            case .fruitCloses: app.closed.insert("Fruit")
+            case .everyOptionGoes: app.courses = []
+            case .selectCloses: app.off = true
+            case .selectGoes: app.gone = true
+            case .fishGoes: app.courses.removeAll { $0 == "Fish" }
+            case .optionsReverse: app.courses.reverse()
+            case .soupIsChosen: app.value = "Soup"
+            }
+            if pause { try await Task.sleep(for: .milliseconds(400)) }
+            try stage.stage.key("Enter")
+            try await Task.sleep(for: .seconds(1))
+            let heard = app.fires.map { "\($0.value?.said ?? "nothing")" }, wanted = change.leavesFruit ? [BehaviourReplay.Fired(event: "change", value: .words("Fruit"))] : []
+            return stage.menuProblems(opened: 1) + (app.fires == wanted ? [] : ["The app heard \(heard)."])
+        }
+    }
+
+    /// What is wrong with how often the menu opened, and nothing if it opened this often and is closed.
+    private func menuProblems(opened wanted: Int) -> [String] {
+        let story = stage.menuStory
+        let (opened, closed) = (story.components(separatedBy: " opened").count - 1, story.components(separatedBy: " closed").count - 1)
+        return (stage.menu == nil ? [] : ["The menu is still open."])
+            + (opened == wanted && closed == wanted ? [] : ["The menu opened \(opened) times and closed \(closed), not \(wanted)."])
+    }
+
+    /// Runs `use` with a select's page showing and the keyboard on the select. A problem comes with what its menu did.
+    private static func onSelect(_ start: String, _ use: (ReplayStage) async throws -> [String]) async -> [String] {
         do {
             try await ReplayWindow.runEvents()
-            let start = chosen ? "far-down" : "none-chosen", stage = try ReplayStage(spec: "select", start: start)
-            var problems: [String] = []
+            let stage = try ReplayStage(spec: "select", start: start)
+            var problems: [String]
             do {
                 try await stage.start(.init(case: start, focus: .node("button", "Course")))
-                try stage.stage.key(key)
-                if wait > .zero { try await Task.sleep(for: wait) }
-                try stage.stage.key("Enter")
-                // A menu that opens again does it within a second of closing.
-                try await Task.sleep(for: .seconds(2))
-                if stage.stage.menu != nil { problems = ["Enter chose and the menu is open."] }
-                let value = stage.app.value ?? "nothing", changes = stage.app.fires.count, story = stage.stage.menuStory
-                if value != (chosen ? "Cheese" : "Soup") || changes != (chosen ? 0 : 1) { problems.append("Enter chose \(value) with \(changes) changes, not the option the menu opens on.") }
-                let (opened, closed) = (story.components(separatedBy: " opened").count - 1, story.components(separatedBy: " closed").count - 1)
-                if opened != 1 || closed != 1 { problems.append("The menu opened \(opened) times and closed \(closed).") }
-                if !problems.isEmpty { problems.append(story) }
-            } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
+                problems = try await use(stage)
+            } catch { problems = ["\(error)"] }
+            if !problems.isEmpty { problems.append(stage.stage.menuStory) }
             OuroAnnounce.heard = nil
             await stage.stage.close()
             return problems

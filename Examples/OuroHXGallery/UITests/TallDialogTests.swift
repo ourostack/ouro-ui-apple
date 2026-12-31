@@ -346,7 +346,7 @@ final class TallDialogTests: XCTestCase {
         var read: [String: CGFloat] = [:]
         var still = 0
         for step in 0..<90 {
-            _ = waitUntil(1) { left.removeAll { self.isClear($0.1, in: app) || self.isRead($0.1, &read[$0.0, default: 0], in: app) }; return left.isEmpty }
+            _ = waitUntil(step == 0 ? 1 : 0) { left.removeAll { self.isClear($0.1, in: app) || self.isRead($0.1, &read[$0.0, default: 0], in: app) }; return left.isEmpty }
             if step == 0 { attach(app, name) }
             if left.isEmpty { break }
             let before = left[left.count - 1].1.frame
@@ -429,7 +429,7 @@ final class TallDialogTests: XCTestCase {
     }
 
     /// Drags in the space beside the dialog's words, inside what scrolls: the content alone when the title and the
-    /// buttons stay put, and otherwise the whole panel.
+    /// buttons stay put, and otherwise the whole panel. `distance` is the least it goes: further where there is room for it.
     private func drag(_ app: XCUIApplication, by distance: CGFloat) {
         let window = app.windows.firstMatch.frame
         let x = window.midX - min(OuroDialogMetrics.maxWidth, window.width - 2 * OuroDialogMetrics.margin) / 2 + 12
@@ -451,14 +451,15 @@ final class TallDialogTests: XCTestCase {
         let inset: CGFloat = min(36, (to - from) / 3)
         let y: CGFloat = distance < 0 ? to - inset : from + inset
         lastDrag = CGPoint(x: x, y: y)
+        let far: CGFloat = max(abs(distance), min(150, (to - from) * 0.28)) * (distance < 0 ? -1 : 1)
         let start: XCUICoordinate = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: far)), withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 
     private func waitUntil(_ seconds: TimeInterval, _ holds: () -> Bool) -> Bool {
         let deadline = Date().addingTimeInterval(seconds)
         while !holds() {
-            if Date() > deadline { return false }
+            if Date() >= deadline { return false }
             usleep(200_000)
         }
         return true

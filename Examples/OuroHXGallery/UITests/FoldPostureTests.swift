@@ -343,6 +343,7 @@ final class FoldPostureTests: XCTestCase {
     func testTypingSurvivesTheFold() throws {
         let hinge = try XCTUnwrap(self.hinge)
         defer { try? hinge.set(.open) }
+        var untappable: String?
         for go in 1...3 {
             // Open first: launched shut with these layouts, the page is built twice at once and its sheet is gone.
             try hinge.set(.open)
@@ -358,8 +359,12 @@ final class FoldPostureTests: XCTestCase {
                 XCTAssertFalse(result.summary.contains("at their end"), "the caret should have been mid-word:\n\(result.text)")
                 return
             }
-            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)")
+            // Not known to be iOS's doing alone, so the job's summary, which shows this line, and the last word name it too.
+            let finding = result.findings.first { $0.what.contains("couldn't be tapped") }?.what
+            print("iOS kept the keys from the app after a fold: Ouro Feel's typing check, go \(go) (#460)" + (finding.map { "; \($0) (#868)" } ?? ""))
+            untappable = finding ?? untappable
         }
+        if let untappable { return XCTFail("\(untappable) (#868), in one of 3 goes that iOS kept the keys in (#460)") }
         XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
     }
 

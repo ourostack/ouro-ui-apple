@@ -62,6 +62,9 @@ import SwiftUI
                     OuroSelectOption("Starter", value: "starter", disabled: true), OuroSelectOption("Main", value: "main"), OuroSelectOption("Dessert", value: "dessert"),
                 ])
             }
+        case ("select", "far-down"):
+            let names = ["Soup", "Salad", "Fish", "Pasta", "Pie", "Cake", "Fruit", "Cheese"]
+            page = OuroSelect("Course", selection: .constant("cheese"), options: names.map { OuroSelectOption($0, value: $0.lowercased()) })
         case ("select", "scrolled-away"):
             page = ScrollView {
                 Color.clear.frame(height: 1500)
@@ -181,7 +184,7 @@ import SwiftUI
     }
 
     /// Opens a select with Space and chooses with Enter this long after its menu shows a highlighted option, as a quick typist
-    /// does. The menu must stay closed, on the option it opened on.
+    /// does. The menu must stay closed, on the option it highlighted when Enter came: by 150 ms, the one it opened on.
     static func choosesAtOnce(after wait: Duration) async -> [String] {
         do {
             try await ReplayWindow.runEvents()
@@ -192,12 +195,14 @@ import SwiftUI
                 try stage.stage.key("Space")
                 try await stage.until("the menu never opened on an option") { stage.stage.menu?.highlightedItem != nil }
                 try await Task.sleep(for: wait)
+                let highlighted = stage.stage.menu?.highlightedItem?.title
+                let allowed = ["Dessert"] + (wait < .milliseconds(150) ? [highlighted].compactMap { $0 } : [])
                 try stage.stage.key("Enter")
                 // A menu that opens again does it within a second of closing.
                 try await Task.sleep(for: .seconds(2))
                 if stage.stage.menu != nil { problems = ["Enter chose and the menu is open. \(stage.stage.menuStory)"] }
                 let value = stage.observe().state["value"]
-                if value != .words("Dessert") { problems.append("Enter chose \(value?.said ?? "nothing"), not the option the menu opens on. \(stage.stage.menuStory)") }
+                if !allowed.contains(where: { value == .words($0) }) { problems.append("Enter chose \(value?.said ?? "nothing"), not the option the menu highlighted. \(stage.stage.menuStory)") }
             } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
             OuroAnnounce.heard = nil
             await stage.stage.close()

@@ -109,6 +109,8 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.ouroLetsTapsThrough) private var letsTapsThrough
     @Environment(\.ouroRowFill) private var rowFill
+    /// A card with a press of its own keeps its taps, whatever row it is in.
+    private var givesTapsAway: Bool { letsTapsThrough && onPress == nil }
 
     public init(
         _ title: String? = nil,
@@ -189,6 +191,8 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
                     .frame(maxWidth: .infinity)
                     .clipShape(RoundedRectangle(cornerRadius: variant == .plain ? theme.radius(OuroCardMetrics.plainMediaRadius(size: size)) : 0, style: .continuous))
                     .accessibilityHidden(title != nil)
+                    // With a title, the picture is decoration.
+                    .allowsHitTesting(!givesTapsAway || title == nil)
             }
             VStack(alignment: .leading, spacing: OuroCardMetrics.spacing(size: size)) {
                 header(palette)
@@ -205,10 +209,11 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
         .foregroundStyle(Color(palette.title))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            if let fill = palette.fill { shape.fill(Color(fill)).allowsHitTesting(!letsTapsThrough) }
+            if let fill = palette.fill { shape.fill(Color(fill)).allowsHitTesting(!givesTapsAway) }
         }
         // What is in it sits on the card's own fill, not on a held row's.
         .environment(\.ouroRowFill, palette.fill == nil ? rowFill : nil)
+        .environment(\.ouroLetsTapsThrough, givesTapsAway)
         // An outlined card's media runs to its edge, inside its corners.
         .modifier(OuroCardMediaClip(shape: shape, clips: variant == .outline && media != nil))
         .overlay {
@@ -216,7 +221,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
                 shape.strokeBorder(Color(border), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
         }
-        .modifier(OuroCardHitShape(letsTapsThrough: letsTapsThrough))
+        .modifier(OuroCardHitShape(letsTapsThrough: givesTapsAway))
     }
 
     @ViewBuilder private func header(_ palette: OuroCardPalette) -> some View {
@@ -236,6 +241,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .allowsHitTesting(!givesTapsAway)
         if title != nil || description != nil || Action.self != EmptyView.self {
             if OuroCardMetrics.stacksAction(at: typeSize) {
                 VStack(alignment: .leading, spacing: 8) {

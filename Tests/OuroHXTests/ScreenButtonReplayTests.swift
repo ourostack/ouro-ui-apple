@@ -232,5 +232,57 @@ extension ReplayKitTests {
         #expect(app.heard == ["press row pointer", "press row pointer", "press row pointer", "press like pointer", "press react pointer", "press row assistive-technology"])
         await window.close()
     }
+
+    /// The actions sit above the content on the screen, so going by height would read them first.
+    @Test func aRowIsReadBeforeItsContentAndItsContentBeforeItsActions() async throws {
+        let tree = Self.screen(ComposedNode(id: "row", component: "Screen.Item", props: [
+            "title": .string("Maya"), "description": .string("6 minutes ago"), "pressable": .bool(true), "actions": .array([.string("react")]),
+        ], children: [Self.button("react", "React"), ComposedNode(id: "said", component: "Text", props: ["text": .string("A quiet one today.")]), Self.button("like", "Like")]))
+        let (_, window) = try await show(tree, then: tree)
+        _ = try await atRest("React", in: window)
+        let wanted = ["Maya", "A quiet one today.", "Like", "React"]
+        var read: [String] = []
+        for said in window.nodes.flatMap({ [$0.name, $0.value as? String ?? ""] }) where wanted.contains(said) && read.last != said { read.append(said) }
+        #expect(read == wanted)
+        await window.close()
+    }
+
+    /// A row in a row's content that nobody presses gives its taps to the row around it, as words and badges do.
+    @Test func aTapOnARowInARowOpensTheOneAroundIt() async throws {
+        let inner = ComposedNode(id: "inner", component: "Screen.Item", props: ["title": .string("Lemon orzo"), "description": .string("25 minutes")],
+                                 children: [Self.button("like", "Like")])
+        let tree = Self.screen(ComposedNode(id: "row", component: "Screen.Item", props: ["title": .string("Maya"), "pressable": .bool(true)], children: [inner]))
+        let (app, window) = try await show(tree, then: tree)
+        let at = try await words("Lemon orzo", in: window)
+        window.click(at: CGPoint(x: at.midX, y: at.midY))
+        try await until("a tap on the row inside told the app nothing") { app.heard.count == 1 }
+        try await click("Like", in: window)
+        try await until("the app never heard Like") { app.heard.count == 2 }
+        #expect(app.heard == ["press row pointer", "press like pointer"])
+        await window.close()
+    }
+
+    /// A card's title presses the row it is in, unless the card has a press of its own. Then all of the card is the card's.
+    @Test func aCardInARowKeepsOnlyThePressesItAskedFor() async throws {
+        try await ReplayWindow.runEvents()
+        let app = App(), size = CGSize(width: 480, height: 360)
+        let window = ReplayWindow(OuroItem("Maya", onPress: { app.heard.append("row") }) { EmptyView() } content: {
+            OuroCard("Shown") { EmptyView() }
+            OuroCard("Opens", onPress: { app.heard.append("card") }) { EmptyView() }
+        } actions: { EmptyView() }
+            .padding(20).frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size)
+        let shown = try await words("Shown", in: window)
+        window.click(at: CGPoint(x: shown.minX + 8, y: shown.midY))
+        try await until("a tap on the card's title told the row nothing") { app.heard.count == 1 }
+        let opens = try await atRest("Opens", in: window).frame
+        // On its title, then on its padding.
+        for x in [opens.minX + 32, opens.minX + 6] {
+            let count = app.heard.count
+            window.click(at: CGPoint(x: x, y: opens.midY))
+            try await until("a tap on the pressable card at \(x) told nobody") { app.heard.count == count + 1 }
+        }
+        #expect(app.heard == ["row", "card", "card"])
+        await window.close()
+    }
 }
 #endif

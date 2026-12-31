@@ -143,10 +143,10 @@ public enum OuroItemMetrics {
 /// A row with an `onPress` closure is one button for VoiceOver, named by its title with its description as its value, and at
 /// least 44 points tall; controls in its content and its actions stay their own, and it reads the row, then its content, then
 /// its actions. The media is decorative when it is an icon.
-/// A tap on the media, or on an ``OuroBadge`` or an ``OuroCard`` in the content or the actions, presses the row too, so a
-/// pressable row's media can't hold a control. That holds for a badge inside a control of yours too, such as a `Button` with
-/// a badge as its label: use an ``OuroButton`` at size `.sm` there. Give other words or pictures in the content or the
-/// actions `.allowsHitTesting(false)`, or they keep the tap from the row.
+/// A tap on the media presses the row too, and so does one in the content or the actions on an ``OuroBadge``, or on an
+/// ``OuroCard`` or a row that has no press of its own. So a pressable row's media can't hold a control. That holds for a badge
+/// inside a control of yours too, such as a `Button` with a badge as its label: use an ``OuroButton`` at size `.sm` there. Give
+/// other words or pictures in the content or the actions `.allowsHitTesting(false)`, or they keep the tap from the row.
 /// It fills under a pointer and, a step stronger, while it is held down, and its content starts 12 points in, so the
 /// words stay clear of the fill's edge.
 public struct OuroItem<Media: View, Actions: View>: View {
@@ -169,6 +169,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ouroItemHeldState) private var heldState
+    @Environment(\.ouroLetsTapsThrough) private var isInPressableRow
     @State private var hovering = false
     /// The words' button, and the press area behind the rest of the row, each say when they are held.
     @State private var wordsHeld = false
@@ -238,6 +239,9 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     private var inset: CGFloat { OuroItemMetrics.horizontalInset(variant, pressable: onPress != nil) }
 
+    /// What only shows something in this row gives its tap to this row, or to the pressable row this one is in.
+    private var letsTapsThrough: Bool { onPress != nil || isInPressableRow }
+
     /// Only the row's own fill and words fade: a caller's media and actions keep their own motion.
     private var fade: Animation? { OuroMotion.pressShadeStep(reduceMotion: reduceMotion).animation }
 
@@ -258,21 +262,22 @@ public struct OuroItem<Media: View, Actions: View>: View {
         // The words' button reaches the row's edges where nothing else is beside it, so VoiceOver outlines the row.
         let reach = EdgeInsets(top: 0, leading: hasMedia && !lifted ? 0 : inset, bottom: 0, trailing: hasActions && !stacked ? 0 : inset)
         VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) {
-            if lifted { mediaView(palette, lifted: true).allowsHitTesting(onPress == nil) }
+            if lifted { mediaView(palette, lifted: true).allowsHitTesting(!letsTapsThrough).accessibilitySortPriority(3) }
             HStack(alignment: top ? .top : .center, spacing: OuroItemMetrics.spacing) {
                 if hasMedia && !lifted {
-                    mediaView(palette, lifted: false).padding(.top, top ? OuroItemMetrics.mediaDrop(mediaSize) : 0).allowsHitTesting(onPress == nil)
+                    mediaView(palette, lifted: false).padding(.top, top ? OuroItemMetrics.mediaDrop(mediaSize) : 0)
+                        .allowsHitTesting(!letsTapsThrough).accessibilitySortPriority(3)
                 }
                 if stacked {
                     VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) {
-                        pressable(words(palette, state), reach: reach)
+                        pressable(words(palette, state), reach: reach).accessibilitySortPriority(2)
                         if hasActions, content == nil { actionsView }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     OuroItemWordsAndActions {
                         OuroItemWordsAndContent {
-                            pressable(words(palette, state), reach: reach)
+                            pressable(words(palette, state), reach: reach).accessibilitySortPriority(2)
                             if let content { contentView(content) }
                         }
                         #if os(macOS)
@@ -352,6 +357,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
                 .padding(EdgeInsets(top: 0, leading: -reach.leading, bottom: 0, trailing: -reach.trailing))
         } else {
             words
+                .allowsHitTesting(!letsTapsThrough)
                 .accessibilityElement(children: .combine)
                 .modifier(OuroItemSpokenTitle(title: host?.spokenTitle, description: description))
                 .modifier(OuroItemHostModifier(host: host, isPressable: false))
@@ -394,15 +400,18 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     private var actionsView: some View {
         HStack(spacing: 8) { actions }
-            .environment(\.ouroLetsTapsThrough, onPress != nil)
+            .environment(\.ouroLetsTapsThrough, letsTapsThrough)
             .environment(\.ouroRowFill, rowFill)
     }
 
     private func contentView(_ content: AnyView) -> some View {
         VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .environment(\.ouroLetsTapsThrough, onPress != nil)
+            .environment(\.ouroLetsTapsThrough, letsTapsThrough)
             .environment(\.ouroRowFill, rowFill)
+            // VoiceOver goes by where things are, so without an order it would reach the actions before the content.
+            .accessibilityElement(children: .contain)
+            .accessibilitySortPriority(1)
     }
 }
 

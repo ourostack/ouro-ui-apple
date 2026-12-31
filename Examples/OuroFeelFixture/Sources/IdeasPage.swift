@@ -11,13 +11,14 @@ import SwiftUI
 /// `-kind box-high`, `box-fourth` and `box-small` put it last in a list that scrolls inside the page: one that a long page leaves
 /// behind, the last of four, and one 80 points tall. `box-twins` has it in the first of two boxes that begin alike, and in
 /// `box-88`, `box-foot` and `box-gap` a row, or the gap after one, ends right at the box's foot. `box-tall` has rows
-/// of 120 points with their words at the top. `fits` has a small box with nothing more in it, `swatches` and `icons` a row of pictures
+/// of 120 points with their words at the top, `box-disks` rows that say a number and a percentage as a scroll bar does, and
+/// `box-apart` a gap so wide that no second row shows. `fits` has a small box with nothing more in it, `swatches` and `icons` a row of pictures
 /// with names, and none of these has the control.
 struct IdeasPage: View {
     private static let asked = UserDefaults.standard.string(forKey: "kind")
     private static let at = UserDefaults.standard.integer(forKey: "at")
     private static let plain: Set = ["covered", "far", "wheel", "map", "words", "short", "sheet-short", "sheet-long", "sheet",
-                                             "box-high", "box-fourth", "box-small", "box-twins", "box-88", "box-foot", "box-gap", "box-tall", "fits", "swatches", "icons"]
+                                             "box-high", "box-fourth", "box-small", "box-twins", "box-88", "box-foot", "box-gap", "box-tall", "box-disks", "box-apart", "fits", "swatches", "icons"]
     private static let kind = asked.map(plain.contains) == true ? asked! : bug ? asked ?? "none" : "settings"
     private static let rows = switch kind {
     case "far": 400
@@ -96,6 +97,17 @@ struct IdeasPage: View {
         case "box-gap": box(204, "Box", last: true, row: 44, gap: 8)
         case "box-small": box(80, "Box", last: true)
         case "box-tall": box(240, "Box", last: true, row: 120, gap: 0, words: .top)
+        case "box-apart": box(88, "Box", last: true, row: 44, gap: 60)
+        case "box-disks":
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(1..<40, id: \.self) { disk in
+                        Text("Disk \(disk)").frame(maxWidth: .infinity, minHeight: 44)
+                            .accessibilityElement(children: .ignore).accessibilityLabel("Disk \(disk)").accessibilityValue("80%")
+                    }
+                    idea
+                }
+            }.frame(height: 88)
         case "swatches", "icons":
             let size: CGFloat = Self.kind == "icons" ? 60 : 48
             ScrollView(.horizontal) {

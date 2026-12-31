@@ -145,23 +145,35 @@ extension OuroFeel {
     private static func holdsMore(_ node: any XCUIElementSnapshot) -> Bool {
         guard scrollTypes.contains(node.elementType), !sideways(node) else { return false }
         var inside: [CGRect] = [], ends: [CGRect] = []
-        func walk(_ node: any XCUIElementSnapshot) {
-            for child in node.children where !isScrollBar(child) {
+        let bars = scrollBars(node)
+        if let screens = bars.screens, screens > 1 { return true }
+        func walk(_ node: any XCUIElementSnapshot, past bars: Range<Int> = 0..<0) {
+            for (index, child) in node.children.enumerated() where !bars.contains(index) {
                 inside.append(child.frame)
                 if child.children.isEmpty { ends.append(child.frame) }
                 if !scrollTypes.contains(child.elementType) { walk(child) }
             }
         }
-        walk(node)
+        walk(node, past: bars.at)
         return FeelIdeas.holdsMore(node.frame, showing: inside, items: ends)
     }
 
-    /// A scroll view's own bars are read as things in it, and lie along its foot whatever it holds. The one that goes across can
-    /// come without its place, and then only its name tells.
-    private static func isScrollBar(_ node: any XCUIElementSnapshot) -> Bool {
-        let value = node.value as? String ?? "", label = node.label
-        guard node.elementType == .other, node.children.isEmpty else { return false }
-        return FeelWholeLines.scrollBar(value: value, label: label) != nil || label.localizedCaseInsensitiveContains("scroll bar")
+    /// Where a scroll view's own bars are among its children, and how many screens long the upright one says it is. The one
+    /// that goes across lies along the foot, like a last row, whatever the box holds. A row can say a number and a percentage
+    /// too, so the upright bar is told by its shape, and the other only by coming straight after it.
+    private static func scrollBars(_ box: any XCUIElementSnapshot) -> (at: Range<Int>, screens: Int?) {
+        let children = box.children
+        for (index, child) in children.enumerated() {
+            let frame = child.frame, value = child.value as? String ?? ""
+            guard child.elementType == .other, child.children.isEmpty, frame.width <= 40, frame.height > frame.width,
+                  abs(frame.maxX - box.frame.maxX) <= 12, let bar = FeelWholeLines.scrollBar(value: value, label: child.label) else { continue }
+            guard index + 1 < children.count else { return (index..<(index + 1), bar.screens) }
+            // Read before the `&&`: it captures the snapshot in a closure, which a Release build refuses.
+            let next = children[index + 1], type = next.elementType, label = next.label, isLeaf = next.children.isEmpty, height = next.frame.height
+            let isAcross = type == .other && isLeaf && height <= 40 && label.contains(where: \.isNumber)
+            return (index..<(index + (isAcross ? 2 : 1)), bar.screens)
+        }
+        return (0..<0, nil)
     }
 
     /// What keeps a drag for itself on the page in `area`: a wheel, a map, words or a list that scroll inside it, and the bars.

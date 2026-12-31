@@ -247,23 +247,15 @@ private struct OuroMarkdownCode: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12)
                 .padding(.leading, 12)
-            Button {
-                #if canImport(UIKit)
-                UIPasteboard.general.string = code
-                #else
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(code, forType: .string)
-                #endif
-                copies += 1
-                OuroAnnounce.post("Copied", priority: .default)
-            } label: {
+            Button(action: copy) {
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .font(.footnote.weight(.semibold))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
+            .styled(.ouroPress)
+            .ouroKeyStop(.control, copy)
             .accessibilityLabel(Text(copied ? "Copied" : "Copy code"))
         }
         .foregroundStyle(Color(palette.codeLabel))
@@ -273,5 +265,16 @@ private struct OuroMarkdownCode: View {
             guard copied, (try? await Task.sleep(for: .seconds(2))) != nil else { return }
             copied = false
         }
+    }
+
+    private func copy() {
+        #if canImport(UIKit)
+        UIPasteboard.general.string = code
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
+        #endif
+        copies += 1
+        OuroAnnounce.post("Copied", priority: .default)
     }
 }

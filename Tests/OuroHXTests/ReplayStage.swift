@@ -208,7 +208,6 @@ import SwiftUI
     private func start(_ start: BehaviourReplay.Case.Start) async throws {
         try await until("the page never showed a control") { !controls.isEmpty }
         if let focus = start.focus {
-            guard ReplayWindow.keyboardNavigation else { throw ReplayError("keyboard navigation is off, so no button takes focus") }
             // By a real Tab, always at least one: SwiftUI drops the first key after focus that code alone moved.
             stage.window.makeFirstResponder(nil)
             for tab in 0..<12 where tab == 0 || observe().focus != focus {

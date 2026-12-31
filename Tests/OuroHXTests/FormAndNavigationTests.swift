@@ -163,6 +163,18 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
         #expect(OuroTabsMetrics.edge(count: 0, last: false) { _ in false } == nil)
     }
 
+    @Test func aRowOfChoicesTakesARadioGroupsKeys() {
+        func to(_ key: KeyEquivalent, from current: Int?, rightToLeft: Bool = false) -> Int? {
+            OuroChoiceKey(key, rightToLeft: rightToLeft)?.target(from: current, count: 4) { $0 == 3 }
+        }
+        #expect([to(.rightArrow, from: 0), to(.downArrow, from: 0), to(.leftArrow, from: 1), to(.upArrow, from: 1)] == [1, 1, 0, 0])
+        #expect([to(.rightArrow, from: 2), to(.leftArrow, from: 0)] == [0, 2])
+        #expect([to(.rightArrow, from: 1, rightToLeft: true), to(.leftArrow, from: 1, rightToLeft: true), to(.downArrow, from: 1, rightToLeft: true)] == [0, 2, 2])
+        #expect([to(.home, from: 2), to(.end, from: 0)] == [0, 2])
+        #expect([to(.rightArrow, from: nil), to(.leftArrow, from: nil)] == [0, 2])
+        #expect(OuroChoiceKey(.space, rightToLeft: false) == nil)
+    }
+
     @Test func everyThemeAndModeReadsAtContrast() {
         for (name, style) in styles {
             let p = OuroTabsPalette(style: style)

@@ -168,8 +168,7 @@ public struct OuroSelect<Value: Hashable>: View {
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             #if os(macOS)
-            .modifier(OuroSelectKeys(chosen: OuroSelectMetrics.highlighted(selection, options: options)))
-            .modifier(OuroSelectPress())
+            .modifier(OuroSelectPress(chosen: OuroSelectMetrics.highlighted(selection, options: options), corner: theme.radius(OuroTextFieldMetrics.radius)))
             #endif
             .ouroHaptic(.selected, trigger: selection)
             .accessibilityLabel(Text(OuroFieldMetrics.name(label, required: required)))
@@ -188,16 +187,26 @@ public struct OuroSelect<Value: Hashable>: View {
 }
 
 #if os(macOS)
-/// Opens a select's menu when assistive technology presses it on a Mac before macOS 27, where a plain-styled `Menu` ignores the
-/// press and has no way to open from code: a click on its box does.
+/// Opens a select's menu for the keyboard, as a Mac's pop-up button does: with Space, Return or an up or down arrow, on the chosen
+/// option, or the first. SwiftUI's `Menu` has no way to open from code, so a click on its box opens it. That click also answers an
+/// assistive press before macOS 27, where a plain-styled `Menu` ignores one.
 private struct OuroSelectPress: ViewModifier {
+    /// Where the chosen option is among those that can be chosen, or nil when none can.
+    let chosen: Int?
+    let corner: CGFloat
     @State private var place = Place()
 
     func body(content: Content) -> some View {
+        let stop = content.background(place).ouroKeyStop(.around(corner), keys: [.space, .return, .downArrow, .upArrow]) {
+            place.click { window in
+                OuroLastInput.shared.skipsClick = true
+                if let chosen { OuroSelectKeys.highlight(chosen, in: window) }
+            }
+        }
         if #available(macOS 27, *) {
-            content
+            stop
         } else {
-            content.background(place).accessibilityAction { place.click() }
+            stop.accessibilityAction { place.click() }
         }
     }
 
@@ -214,13 +223,14 @@ private struct OuroSelectPress: ViewModifier {
 
         /// Scrolls the box into view and clicks it, unless another control lies over it: the click would press that one, so then
         /// nothing happens. It looks for half a second, for a page still scrolling.
-        func click(looks: Int = 10) {
+        func click(looks: Int = 10, first: @escaping (NSWindow) -> Void = { _ in }) {
             guard looks > 0, let view = holder.view, let window = view.window else { return }
             let middle = CGPoint(x: view.bounds.midX, y: view.bounds.midY), at = view.convert(middle, to: nil)
             guard view.visibleRect.contains(middle), isOnTop(view, at: window.convertPoint(toScreen: at), in: window) else {
                 view.scrollToVisible(view.bounds)
-                return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { click(looks: looks - 1) }
+                return DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { click(looks: looks - 1, first: first) }
             }
+            first(window)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 guard let event = NSEvent.mouseEvent(
                     with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
@@ -246,25 +256,10 @@ private struct OuroSelectPress: ViewModifier {
     }
 }
 
-/// Opens a select's menu from the keyboard as a Mac's pop-up button does: with Return and the arrows too, and on the chosen option, or the
-/// first. SwiftUI's `Menu` ignores Return, and the arrows on macOS 26, opens with nothing highlighted, and has no way to do either from code, so this sends
-/// it the keys that do.
-private struct OuroSelectKeys: ViewModifier {
-    /// Where the chosen option is among those that can be chosen, or nil when none can.
-    let chosen: Int?
-
-    func body(content: Content) -> some View {
-        content.onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .down) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let chosen, let window = NSApp.currentEvent?.window else { return .ignored }
-            // The Space comes back through here and opens the menu.
-            if press.key != .space { Self.post(49, " ", to: window); return .handled }
-            Self.highlight(chosen, in: window)
-            return .ignored
-        }
-    }
-
+/// Moves an opened menu's highlight, which SwiftUI's `Menu` opens without: it sends the menu the keys that do.
+@MainActor private enum OuroSelectKeys {
     /// Once a menu opens, moves down to the option, ahead of any key already typed. A menu that doesn't open gets nothing.
-    private static func highlight(_ chosen: Int, in window: NSWindow) {
+    static func highlight(_ chosen: Int, in window: NSWindow) {
         final class Watch { var token: (any NSObjectProtocol)? }
         nonisolated(unsafe) let watch = Watch()
         let stop = { @Sendable in

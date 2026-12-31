@@ -241,16 +241,14 @@ public struct OuroTextField: View {
             }
             input(palette)
             if clearable, !text.isEmpty, isEnabled {
-                Button {
-                    text = ""
-                    focused = true
-                } label: {
+                Button(action: clear) {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Color(palette.description))
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .ouroKeyStop(.control, clear)
                 .accessibilityLabel(Text(OuroTextFieldMetrics.clearLabel))
             }
             if type == .password {
@@ -263,6 +261,7 @@ public struct OuroTextField: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .ouroKeyStop { revealed.toggle() }
                 .accessibilityLabel(Text(OuroTextFieldMetrics.showPasswordLabel))
                 .accessibilityValue(Text(revealed ? "Shown" : "Hidden"))
             }
@@ -285,6 +284,11 @@ public struct OuroTextField: View {
         .contentShape(Rectangle()) // not the outline (#606)
         .onTapGesture { focused = true }
         .animation(OuroMotion.animation(.fast, reduceMotion: reduceMotion), value: focused)
+    }
+
+    private func clear() {
+        text = ""
+        focused = true
     }
 
     @ViewBuilder private func input(_ palette: OuroTextFieldPalette) -> some View {

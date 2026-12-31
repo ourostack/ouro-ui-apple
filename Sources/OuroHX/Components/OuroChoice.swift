@@ -154,6 +154,8 @@ public struct OuroSegmentedControlPalette: Sendable {
     public var selected: Color.Resolved
     public var unselected: Color.Resolved
     public var label: Color.Resolved
+    /// The keyboard focus ring, on the thumb.
+    public var ring: Color.Resolved
 
     public init(style: OuroHXStyle) {
         let c = style.colors
@@ -165,6 +167,7 @@ public struct OuroSegmentedControlPalette: Sendable {
         selected = OuroInk.readable(fg, on: thumb, style)
         unselected = OuroInk.readable(OuroColor.mix(OuroInk.r(c.mutedForeground), fg, OuroChoiceMetrics.segmentTextMix), on: track, style)
         label = OuroInk.readable(fg, on: page, style)
+        ring = OuroColor.push(OuroInk.r(c.ring), against: thumb, to: style.contrast == .increased ? OuroColor.increasedLineContrast : 3)
     }
 }
 
@@ -181,7 +184,8 @@ public struct OuroSegmentedControlPalette: Sendable {
 ///
 /// Exactly one segment is pressed. Segments are 44 points tall to touch and as wide as the longest label; the thumb
 /// slides on the theme's spring, or crossfades under Reduce Motion, and a selection tick plays. VoiceOver hears the
-/// label, then each segment as a button, the pressed one selected. At the accessibility sizes the segments stack.
+/// label, then each segment as a button, the pressed one selected. On a Mac's keyboard the row is one Tab stop: the arrow
+/// keys choose the next segment and wrap, Home and End the first and last. At the accessibility sizes the segments stack.
 /// Use a `TabView` instead when each choice has its own content, and links when each is its own page.
 public struct OuroSegmentedControl<Value: Hashable>: View {
     let label: String
@@ -196,6 +200,10 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
+    #if os(macOS)
+    @Environment(\.layoutDirection) private var direction
+    @State private var focused = false
+    #endif
 
     public init(_ label: String, selection: Binding<Value>, hideLabel: Bool = false, fullWidth: Bool = false, items: [OuroSegment<Value>]) {
         self.init(label, named: nil, selection: selection, hideLabel: hideLabel, fullWidth: fullWidth, items: items)
@@ -230,18 +238,39 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
             .padding(.horizontal, OuroChoiceMetrics.trackInset)
             .background(RoundedRectangle(cornerRadius: OuroChoiceMetrics.trackCorner(theme: theme, height: OuroChoiceMetrics.segmentHeight(.current)), style: .continuous).fill(Color(palette.track)))
             .fixedSize(horizontal: !fullWidth && !stacked, vertical: false)
+            #if os(macOS)
+            .ouroChoiceStop(focused: $focused, isOn: items.contains { !$0.disabled }) { pressed in
+                if pressed == .space, let focusedItem { choose(focusedItem.value); return true }
+                guard let key = OuroChoiceKey(pressed, rightToLeft: direction == .rightToLeft) else { return false }
+                if let next = key.target(from: items.firstIndex { $0.value == selection }, count: items.count, isDisabled: { items[$0].disabled }) { choose(items[next].value) }
+                return true
+            }
+            #endif
             .accessibilityElement(children: .contain)
             .accessibilityLabel(Text(label))
         }
         .ouroHaptic(.selected, trigger: selection)
     }
 
+    private func choose(_ value: Value) {
+        guard value != selection else { return }
+        withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { selection = value }
+    }
+
+    #if os(macOS)
+    private var showsRing: Bool { ouroShowsRing(focused: focused) }
+    #else
+    private var showsRing: Bool { false }
+    #endif
+
+    /// The one the keyboard is on: the one chosen, or the first that can be when none is.
+    private var focusedItem: OuroSegment<Value>? { items.first { $0.value == selection } ?? items.first { !$0.disabled } }
+
     private func segment(_ item: OuroSegment<Value>, _ palette: OuroSegmentedControlPalette) -> some View {
         let on = item.value == selection
         let thumbCorner = OuroChoiceMetrics.thumbCorner(theme: theme, height: OuroChoiceMetrics.segmentHeight(.current))
         return Button {
-            guard !on else { return }
-            withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { selection = item.value }
+            choose(item.value)
         } label: {
             Text(item.label)
                 .font(OuroInput.current == .touch ? .body.weight(.medium) : .subheadline.weight(.medium))
@@ -264,9 +293,20 @@ public struct OuroSegmentedControl<Value: Hashable>: View {
                             .matchedGeometryEffect(id: "thumb", in: thumbSpace)
                     }
                 }
+                .overlay {
+                    if showsRing && item.value == focusedItem?.value {
+                        RoundedRectangle(cornerRadius: thumbCorner, style: .continuous)
+                            .strokeBorder(Color(palette.ring), lineWidth: OuroChoiceMetrics.focusRingWidth)
+                            .padding(.vertical, OuroChoiceMetrics.trackInset)
+                    }
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(OuroSegmentPress())
+        #if os(macOS)
+        // The row is the one Tab stop, as on the web; its arrows choose.
+        .focusable(false)
+        #endif
         .disabled(item.disabled)
         .opacity(item.disabled || !isEnabled ? 0.5 : 1)
         .accessibilityAddTraits(on ? .isSelected : [])
@@ -396,7 +436,8 @@ public struct OuroCheckbox: View {
             .frame(minHeight: OuroChoiceMetrics.rowMinHeight(.current))
             .contentShape(Rectangle())
         }
-        .buttonStyle(OuroCheckboxPressStyle())
+        .styled(OuroCheckboxPressStyle())
+        .ouroKeyStop(.none, keys: [.space]) { isOn.toggle() }
         .focusEffectDisabled()
         .opacity(isEnabled ? 1 : 0.5)
         .animation(OuroChoiceMetrics.boxFade.animation, value: isEnabled)
@@ -433,6 +474,7 @@ public struct OuroCheckboxMark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
+    @Environment(\.ouroStopFocused) private var stopFocused
     @Environment(\.ouroCheckboxPressed) private var pressed
     @State private var hovering = false
 
@@ -475,7 +517,7 @@ public struct OuroCheckboxMark: View {
         .animation(OuroChoiceMetrics.boxFade.animation, value: hovering)
         // Web's focus ring: `outline-2 outline-offset-2` in the ring colour, following the box's corner.
         .overlay {
-            if isFocused {
+            if ouroShowsRing(focused: isFocused || stopFocused) {
                 RoundedRectangle(cornerRadius: radius + ring, style: .continuous)
                     .stroke(Color(palette.ring), lineWidth: OuroChoiceMetrics.focusRingWidth)
                     .padding(-ring)

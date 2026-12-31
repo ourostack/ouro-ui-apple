@@ -1062,6 +1062,7 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
             let s = OuroSegmentedControlPalette(style: style)
             #expect(ratio(s.selected, s.thumb) >= target(style), "\(name) pressed segment")
             #expect(ratio(s.unselected, s.track) >= target(style), "\(name) segment")
+            #expect(ratio(s.ring, s.thumb) >= 2.99, "\(name) segment focus ring")
             if let edge = s.thumbEdge { #expect(ratio(edge, s.track) >= OuroColor.increasedLineContrast - 0.01, "\(name) thumb edge") }
             let c = OuroCheckboxPalette(style: style)
             #expect(ratio(c.label, c.surface) >= target(style), "\(name) checkbox label")

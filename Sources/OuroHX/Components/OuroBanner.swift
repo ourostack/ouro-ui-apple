@@ -221,7 +221,8 @@ extension OuroBanner {
                     .frame(width: max(OuroBannerMetrics.dismissTarget, touchTarget), height: max(OuroBannerMetrics.dismissTarget, touchTarget))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
+            .styled(.ouroPress)
+            .ouroKeyStop(.control, onDismiss)
             .accessibilityLabel(dismissLabel)
             .padding(.trailing, -12)
             .padding(.vertical, -12)

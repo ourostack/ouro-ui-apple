@@ -143,7 +143,11 @@ public struct OuroRing<Value: Hashable>: View {
     @State private var across: CGFloat
     @State private var sizes: [Value: CGSize] = [:]
     @GestureState private var touching = false
+    #if os(macOS)
+    @State private var focused = false
+    #else
     @FocusState private var focused: Bool
+    #endif
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -205,19 +209,14 @@ public struct OuroRing<Value: Hashable>: View {
         .frame(maxWidth: .infinity)
         .opacity(isEnabled ? 1 : 0.5)
         .modifier(OuroRingSpoken(label: label, names: options.map(\.label), chosen: chosen, step: step, go: { go(to: $0) }))
+        #if os(macOS)
+        .modifier(OuroKeyStop(ring: .none, isOn: !options.isEmpty, onFocus: { focused = $0 }, onKey: take))
+        #else
         .focusable(usable)
         .focused($focused)
         .focusEffectDisabled()
-        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .home, .end]) { press in
-            guard usable else { return .ignored }
-            switch press.key {
-            case .home: go(to: 0)
-            case .end: go(to: options.count - 1)
-            case .downArrow, .rightArrow: step(1)
-            default: step(-1)
-            }
-            return .handled
-        }
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .home, .end]) { take($0.key) ? .handled : .ignored }
+        #endif
         .onChange(of: selection) { _, value in choices.appChose(value, at: Self.now, reduced: reduceMotion) }
         .onChange(of: options.map(\.value)) { _, values in
             spent = spent || turn.finger != nil
@@ -257,7 +256,7 @@ public struct OuroRing<Value: Hashable>: View {
                 thing(option, isTop: isTop, palette)
                     .frame(minWidth: OuroRingMetrics.target, minHeight: OuroRingMetrics.target)
                     .overlay {
-                        if index == top, focused, usable { Capsule(style: .continuous).strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
+                        if index == top, usable, ouroShowsRing(focused: focused) { Capsule(style: .continuous).strokeBorder(Color(palette.ring), lineWidth: 2).padding(-4) }
                     }
                     .contentShape(.rect)
                     // Each frame is already where the ring is, so no animation moves a thing as well. One inside it still plays.
@@ -313,6 +312,18 @@ public struct OuroRing<Value: Hashable>: View {
                 guard !spent else { return }
                 send(choices.lift(app: selection, at: Self.now, touched: value.time.timeIntervalSinceReferenceDate, reduced: reduceMotion))
             }
+    }
+
+    private func take(_ key: KeyEquivalent) -> Bool {
+        guard usable else { return false }
+        switch key {
+        case .home: go(to: 0)
+        case .end: go(to: options.count - 1)
+        case .downArrow, .rightArrow: step(1)
+        case .upArrow, .leftArrow: step(-1)
+        default: return false
+        }
+        return true
     }
 
     /// Moves to the next or previous thing, round the ring.

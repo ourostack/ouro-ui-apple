@@ -633,7 +633,8 @@ struct OuroToastView: View {
                     .frame(minWidth: OuroToastMetrics.dismissTarget, minHeight: OuroToastMetrics.dismissTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
+            .styled(.ouroPress)
+            .ouroKeyStop(.control, dismiss)
             .accessibilityLabel(closeLabel)
             .modifier(Held(focus: $focus, part: .dismiss, on: tracksFocus))
             .padding(.trailing, -10)
@@ -698,10 +699,11 @@ struct OuroToastView: View {
 
     /// The action as tinted, semibold words with a 44-point target, as the system's own Undo is.
     private func actionButton(_ action: OuroToastAction, palette p: OuroToastPalette) -> some View {
-        Button {
+        let press = {
             action.handler()
             dismiss()
-        } label: {
+        }
+        return Button(action: press) {
             Text(action.label)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color(p.action))
@@ -711,7 +713,8 @@ struct OuroToastView: View {
                 .frame(minWidth: OuroToastMetrics.dismissTarget, minHeight: OuroToastMetrics.dismissTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
+        .ouroKeyStop(.control, press)
     }
 }
 

@@ -436,6 +436,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .ouroKeyStop(.control, action)
     }
 
     private func column(_ palette: OuroMessagePalette, alignment: HorizontalAlignment, @ViewBuilder body: () -> some View) -> some View {
@@ -615,7 +616,7 @@ public struct OuroMessageList<Content: View>: View {
                 spot.scrollTo(edge: .bottom)
             }
             .overlay {
-                if focus == .end {
+                if ouroShowsRing(focused: focus == .end) {
                     Rectangle().strokeBorder(Color(palette.ring), lineWidth: OuroChoiceMetrics.focusRingWidth).allowsHitTesting(false)
                 }
             }
@@ -629,10 +630,16 @@ public struct OuroMessageList<Content: View>: View {
                         .frame(minHeight: OuroSidebarMetrics.rowHeight(.current))
                         .background(Color(palette.jumpFill), in: Capsule(style: .continuous))
                 }
-                .buttonStyle(.ouroPress)
+                .styled(.ouroPress)
+                .ouroKeyStop(.round) { toEnd() }
                 .focused($focus, equals: .jump)
                 .padding(.vertical, 4)
                 .transition(.opacity)
+                #if os(macOS)
+                // Drawn first, so Tab meets it before the messages (OuroTabOrder): going through their controls scrolls the list
+                // to its end, where this button goes away.
+                .zIndex(-1)
+                #endif
             }
         }
         .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { sides = $0 }

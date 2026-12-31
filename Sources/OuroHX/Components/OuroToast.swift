@@ -267,6 +267,10 @@ public enum OuroToastMetrics {
         return (peek, reduceMotion ? 1 : 1 - 0.05 * Double(depth), 0.04 * Double(depth), false)
     }
 
+    /// Whether toasts moved up by `lift` pass the window's top, so the first can't be read whole. They start `gap` under `top`,
+    /// measured from there.
+    static func isOutOfSight(lift: CGFloat, top: CGFloat) -> Bool { lift > max(0, top) + gap }
+
     /// The gap between expanded toasts.
     public static let stackSpacing: CGFloat = 8
     /// Between the edge the toasts hang from and the first of them, and under the last on a sheet.
@@ -518,8 +522,7 @@ struct OuroToastHost: ViewModifier {
                         .padding(.top, below)
                         // Up off the screen's top while a dialog has no room for itself below them.
                         .offset(y: -model.lift(of: host))
-                        // Moved no further than the gap above them, they are all still in sight.
-                        .environment(\.ouroToastsMovedAway, model.lift(of: host) > below + OuroToastMetrics.gap)
+                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host), top: top + below))
                         .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }

@@ -248,6 +248,13 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
         #expect(model.lift(of: sheet) == 30)
     }
 
+    @Test func aToastStillInSightKeepsCountingDown() {
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 0, top: 0))
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 20, top: 40), "it starts 48 points down, so 20 leaves it whole")
+        #expect(OuroToastMetrics.isOutOfSight(lift: 49, top: 40))
+        #expect(OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap + 1, top: 0))
+    }
+
     @Test func theScrimIsDarkerInDark() {
         #expect(OuroDialogMetrics.scrimOpacity(scheme: .dark) > OuroDialogMetrics.scrimOpacity(scheme: .light))
     }

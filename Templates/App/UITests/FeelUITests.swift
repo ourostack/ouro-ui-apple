@@ -19,8 +19,11 @@ final class FeelUITests: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Got an idea?'")).firstMatch.tap()
         let paper = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Your idea' AND elementType IN %@",
                                                                          [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]))
-        XCTAssertTrue(paper.firstMatch.waitForExistence(timeout: 60), "the board never came up")
+        // The paper, or the line in its place while the board is behind with its answers.
+        let up = paper.firstMatch.waitForExistence(timeout: 60)
+            || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'shut for now'")).firstMatch.exists
+        XCTAssertTrue(up, "the board never came up")
         // Tells only: it has whatever made-up ideas are on the board that day.
-        feel.record(feel.look(on: "ideas"))
+        for result in feel.look(on: "ideas") { feel.record(result) }
     }
 }

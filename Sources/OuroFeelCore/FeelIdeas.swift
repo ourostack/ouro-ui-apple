@@ -1,3 +1,5 @@
+public import CoreGraphics
+
 /// There's a way to send an idea, under your intent is the unit: a control where people look for help or settings, one press
 /// from where the app opens.
 ///
@@ -37,5 +39,30 @@ public enum FeelIdeas {
                                  passing: "\"\(called)\" is \(way)",
                                  failing: { _ in look == .found ? "the way to send an idea is buried" : "no way to send an idea was found" },
                                  measures: ["presses": Double(through.count)], findings: findings)
+    }
+
+    /// Where down the side of a page to start a drag that moves it: near three quarters of the way down, off everything in
+    /// `taken`. Nil when all of the page would take the drag for itself.
+    public static func dragStart(in page: CGRect, taken: [CGRect]) -> CGFloat? {
+        let x = page.minX + page.width * 0.03
+        return stride(from: page.minY + page.height * 0.3, through: page.minY + page.height * 0.9, by: 4)
+            .filter { y in !taken.contains { $0.insetBy(dx: 0, dy: -4).contains(CGPoint(x: x, y: y)) } }
+            .min { abs($0 - page.minY - page.height * 0.75) < abs($1 - page.minY - page.height * 0.75) }
+    }
+
+    /// Whether two scroll views are one page: a pager and the list that fills it are.
+    public static func isSame(_ one: CGRect, _ other: CGRect) -> Bool { overlap(one, other) >= 0.8 }
+
+    /// The page that was at `area`, in a later look. A sheet that grew is still the same page.
+    public static func page(_ area: CGRect, among areas: [CGRect]) -> CGRect? {
+        areas.filter { overlap($0, area) >= 0.3 }.max { overlap($0, area) < overlap($1, area) }
+    }
+
+    /// How much of both together is in both.
+    private static func overlap(_ one: CGRect, _ other: CGRect) -> CGFloat {
+        let both = one.intersection(other)
+        guard !both.isNull, both.width > 0, both.height > 0 else { return 0 }
+        let shared = both.width * both.height
+        return shared / (one.width * one.height + other.width * other.height - shared)
     }
 }

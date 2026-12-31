@@ -57,38 +57,61 @@ extension OuroFeel {
             pause(0.5)
         }
         guard let first else { return .unreadable }
-        let window = Self.mainWindow(first)
-        var areas = Self.areas(first, in: window)
-        #if os(iOS)
-        // Something the app scrolls by its own means.
-        if areas.isEmpty { areas = [window] }
-        #endif
-        for area in areas {
-            let top = Self.rows(first, in: area)
+        var root = first, read: [CGRect] = []
+        for _ in 0..<3 {
+            let window = Self.mainWindow(root)
+            var areas = Self.areas(root, in: window)
+            #if os(iOS)
+            // Something the app scrolls by its own means.
+            if areas.isEmpty, read.isEmpty { areas = [window] }
+            #endif
+            guard var area = areas.first(where: { area in !read.contains { FeelIdeas.isSame($0, area) } }) else { break }
+            let top = Self.rows(root, in: area, window: window)
             // Whether each look had something of the one before in it. If not, a row could have gone by unseen.
             var last = top.shown, still = 0, left = 40, whole = !top.above
             while still < 2 {
-                guard left > 0 else { return .gaveUp }
+                // A drag that starts on a map or a wheel moves that and not the page, which would look like the page's end.
+                guard left > 0, let from = FeelIdeas.dragStart(in: area, taken: Self.takers(root, in: area)) else { return .gaveUp }
                 left -= 1
+                let x = area.minX + area.width * 0.03
                 #if os(macOS)
-                point(area.midX, area.midY).scroll(byDeltaX: 0, deltaY: -area.height * 0.8)
+                point(x, from).scroll(byDeltaX: 0, deltaY: -area.height * 0.8)
                 #else
-                point(area.midX, area.minY + area.height * 0.75)
-                    .press(forDuration: 0.05, thenDragTo: point(area.midX, area.minY + area.height * 0.15),
-                           withVelocity: .default, thenHoldForDuration: 0.2) // Held, so it stops with the finger.
+                point(x, from).press(forDuration: 0.05, thenDragTo: point(x, max(from - area.height * 0.6, area.minY + area.height * 0.1)),
+                                     withVelocity: .default, thenHoldForDuration: 0.2) // Held, so it stops with the finger.
                 #endif
                 pause(0.6)
-                guard let root = readScreen() else { continue }
+                guard let next = readScreen() else { continue }
+                root = next
                 if there(root) { return .there }
-                let now = Self.rows(root, in: area)
+                // A sheet that isn't at its full height grows when its page is dragged.
+                let window = Self.mainWindow(root)
+                area = FeelIdeas.page(area, among: Self.areas(root, in: window)) ?? area
+                let now = Self.rows(root, in: area, window: window)
                 still = now.shown == last ? still + 1 : 0
                 if !Self.follows(now.shown, last) { whole = false }
                 last = now.shown
                 // It holds still with more below: the scroll never reached it.
                 if still == 2, now.below || !whole { return .gaveUp }
             }
+            read.append(area)
         }
         return .end
+    }
+
+    /// What keeps a drag for itself on the page in `area`: a wheel, a map, words or a list that scroll inside it, and the bars.
+    private static func takers(_ root: any XCUIElementSnapshot, in area: CGRect) -> [CGRect] {
+        let types: Set<XCUIElement.ElementType> = [.picker, .pickerWheel, .datePicker, .slider, .map, .textView, .tabBar, .toolbar, .navigationBar, .keyboard]
+        var found: [CGRect] = []
+        func walk(_ node: any XCUIElementSnapshot) {
+            let frame = node.frame
+            let scrolls = scrollTypes.contains(node.elementType) && !sideways(node) && area.insetBy(dx: -1, dy: -1).contains(frame)
+                && !FeelIdeas.isSame(frame, area)
+            if types.contains(node.elementType) || scrolls, frame.intersects(area) { found.append(frame) }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        return found
     }
 
     /// What scrolls up and down on screen, largest first: an iPad's Settings has two columns.
@@ -110,17 +133,18 @@ extension OuroFeel {
     /// Whether `now` is `last` scrolled by less than a screenful: a row in both that moved. A title that stays put says nothing.
     private static func follows(_ now: [Row], _ last: [Row]) -> Bool {
         last.isEmpty || now == last || now.contains { row in
-            last.contains { $0.words == row.words && $0.frame.minX == row.frame.minX && $0.frame.minY != row.frame.minY }
+            last.contains { $0.words == row.words && abs($0.frame.minX - row.frame.minX) <= 12 && $0.frame.minY != row.frame.minY }
         }
     }
 
     /// The words in `area` and where they are, and whether any wait above or below it.
-    private static func rows(_ root: any XCUIElementSnapshot, in area: CGRect) -> (shown: [Row], above: Bool, below: Bool) {
+    private static func rows(_ root: any XCUIElementSnapshot, in area: CGRect, window: CGRect) -> (shown: [Row], above: Bool, below: Bool) {
         var shown: [Row] = [], above = false, below = false
         func walk(_ node: any XCUIElementSnapshot, _ scrolls: Bool) {
             if node.elementType == .statusBar { return }
             let frame = node.frame, words = said(node)
-            let inside = scrolls || (scrollTypes.contains(node.elementType) && frame.intersects(area))
+            // Only the page's own words: what waits in a box that scrolls inside it isn't further down the page.
+            let inside = scrollTypes.contains(node.elementType) ? FeelIdeas.isSame(frame.intersection(window), area) : scrolls
             if !words.isEmpty, !frame.isEmpty {
                 if frame.intersects(area) { shown.append(Row(words: words, frame: frame)) }
                 if inside, frame.midX > area.minX, frame.midX < area.maxX {

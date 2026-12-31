@@ -1451,6 +1451,24 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Something on the page that takes a drag for itself, and a sheet that grows when it's dragged, change nothing in the answer.
+    func testAWayToSendAnIdeaIsLookedForOnPagesThatDragOddly() {
+        for (kind, has) in [("wheel", true), ("map", true), ("words", true), ("sheet", true), ("short", false), ("sheet-short", false), ("sheet-long", false)] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
+            if has {
+                XCTAssertTrue(result.passed, "\(kind): \(result.text)")
+            } else {
+                XCTAssertEqual(result.detections.count, 1, "\(kind): \(result.text)")
+            }
+            if kind == "wheel" {
+                for _ in 0..<12 where !app.pickerWheels.firstMatch.exists { app.swipeDown() }
+                XCTAssertEqual(app.pickerWheels.firstMatch.value as? String, "Size 5", "looking turned the wheel")
+            }
+            app.terminate()
+        }
+    }
+
     /// A page stays until you close it, when an answer is picked on it.
     func testAPageStaysOpen() {
         both("stays") { app, feel in

@@ -1,3 +1,4 @@
+import CoreGraphics
 import OuroFeelCore
 import Testing
 
@@ -33,5 +34,22 @@ struct FeelIdeasTests {
             #expect(result.detections.isEmpty)
             #expect(result.summary.hasPrefix("could not check: "))
         }
+    }
+
+    @Test func aDragStartsWhereNothingElseTakesIt() {
+        let page = CGRect(x: 0, y: 100, width: 400, height: 600)
+        #expect(FeelIdeas.dragStart(in: page, taken: []) == 548)
+        let wheel = CGRect(x: 0, y: 450, width: 400, height: 220)
+        let start = FeelIdeas.dragStart(in: page, taken: [wheel])
+        #expect(start.map { $0 < wheel.minY && $0 > page.minY + 100 } == true)
+        #expect(FeelIdeas.dragStart(in: page, taken: [page]) == nil)
+    }
+
+    @Test func aSheetThatGrewIsTheSamePageAndABoxInsideItIsNot() {
+        let half = CGRect(x: 8, y: 450, width: 384, height: 410), whole = CGRect(x: 0, y: 60, width: 400, height: 812)
+        let box = CGRect(x: 0, y: 600, width: 400, height: 120)
+        #expect(FeelIdeas.page(half, among: [whole, box]) == whole)
+        #expect(FeelIdeas.page(half, among: [box]) == nil)
+        #expect(!FeelIdeas.isSame(half, whole))
     }
 }

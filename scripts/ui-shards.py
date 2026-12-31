@@ -122,6 +122,7 @@ SUITES = {
         "spread": 3,
         "seconds": {f"FeelCatchesTests/{test}": seconds for test, seconds in {
             "testTheWayBackBugBuild": 322.4, "testTheClockIsReadInAnAppThatNeverComesToRest": 287.6, "testTapLanding": 244.7, "testTheWayBackFixedBuild": 193.7,
+            "testAnAppSaysOnlyWhatItKnows": 221.1,  # one run, 52823800336
             "testNearMissesOfWhatIsNotABrokenWayBack": 169.3, "testTheClockStaysReadable": 158.1,
             "testAPushUnderATabBar": 144.0, "testAnEntryThatLandsLate": 134.2, "testWhatIsNotABrokenWayBack": 120.7,
             "testSavingEveryPageSavesASearchTabThatBecomesItsField": 101.2,  # one run, 52147974129

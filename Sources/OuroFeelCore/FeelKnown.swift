@@ -400,6 +400,16 @@ public enum FeelKnown {
         return parts(said).contains(plain(loading)) ? said : said.isEmpty ? loading : "\(said), \(loading)"
     }
 
+    /// What a control is set to, without the values of the spinners in it, which iOS adds to the control's own: "1" while one
+    /// turns. A control that always has a value of its own, as a switch does (`hasOwn`), keeps the last one left.
+    package static func value(_ value: String, holdingSpinnersSetTo spinners: [String], hasOwn: Bool = false) -> String {
+        var said = value.components(separatedBy: ", ")
+        for spinner in spinners where said.count > (hasOwn ? 1 : 0) {
+            if let place = said.lastIndex(of: spinner) { said.remove(at: place) }
+        }
+        return said.joined(separator: ", ")
+    }
+
     /// Whether text inside a control says that it loads, and the control's own words don't have it: a tab called "Checking"
     /// holds that word too.
     package static func isSign(_ text: String, inside control: String) -> Bool {

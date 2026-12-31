@@ -86,6 +86,14 @@ extension OuroFeel {
             }
             return nil
         }
+        /// What each spinner inside a control is set to. One that turns says "1" on iOS.
+        func spinnerValues(in node: any XCUIElementSnapshot) -> [String] {
+            node.children.flatMap { child -> [String] in
+                guard child.elementType == .activityIndicator else { return spinnerValues(in: child) }
+                let raw = child.value, said = raw as? String ?? (raw as? NSNumber)?.stringValue ?? ""
+                return [said.isEmpty ? "1" : said]
+            }
+        }
         func walk(_ node: any XCUIElementSnapshot, within: CGRect, picker: String? = nil) {
             let type = node.elementType, frame = node.frame, words = Self.said(node)
             if [.keyboard, .statusBar, .textField, .secureTextField, .searchField, .textView].contains(type) { return }
@@ -113,7 +121,12 @@ extension OuroFeel {
             let isControl = Self.controlTypes.contains(type) && type != .cell && type != .segmentedControl
             // A row whose words are read as one, with no button in it, is a cell or a plain element with nothing inside.
             if isControl || type == .staticText || (isLeaf && (type == .other || type == .cell)) {
-                var words = words
+                var words = words, raw = raw
+                // On the Mac a button's "1" says that it is picked.
+                if !Self.picksByValue, isControl, let said = raw as? String ?? (raw as? NSNumber)?.stringValue {
+                    let spinners = spinnerValues(in: node)
+                    if !spinners.isEmpty { raw = FeelKnown.value(said, holdingSpinnersSetTo: spinners, hasOwn: type != .button && type != .link) }
+                }
                 if isControl, let spinner = sign(in: node, called: words) { words = FeelKnown.words(words, holdingSpinner: spinner) }
                 if !words.isEmpty {
                     found.append(FeelKnown.Line(words, isControl: isControl, onScreen: onScreen, value: Self.value(type, raw, words: words, selected: selected), isPicked: Self.picked(type, raw, selected: selected), isEnabled: enabled))

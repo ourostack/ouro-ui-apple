@@ -336,6 +336,14 @@ struct FeelKnownTests {
             #expect(said([spins, .init("Studio")], [works, .init("Studio"), .init("Loading…")]).passed, "the spinner inside it says it, whatever else loads: \(words)")
         }
         #expect(said([control(FeelKnown.words("Kitchen, In progress", holdingSpinner: "In progress"))], [control("Kitchen, Up")]).passed)
+        for (value, own) in [("1", ""), ("3 new, 1", "3 new"), ("1, 3 new", "3 new"), ("1, 1", "1"), ("12 new", "12 new"), ("1,000", "1,000")] {
+            #expect(FeelKnown.value(value, holdingSpinnersSetTo: ["1"]) == own, "iOS gives a button its spinner's value: \(value)")
+        }
+        #expect(FeelKnown.value("3 new, 1, 1", holdingSpinnersSetTo: ["1", "1"]) == "3 new")
+        #expect(FeelKnown.value("1", holdingSpinnersSetTo: []) == "1")
+        for (value, own) in [("0, 1", "0"), ("1, 1", "1"), ("1", "1"), ("0", "0")] {
+            #expect(FeelKnown.value(value, holdingSpinnersSetTo: ["1"], hasOwn: true) == own, "a switch is always on or off: \(value)")
+        }
         #expect(!said([control("Order 12, In progress", dimmed: true)], [control("Order 12, In progress")]).passed, "an order's state is no spinner")
         #expect(!said([control("Order 12, In progress")], [control("Order 12, Shipped")]).passed)
         #expect(said([control("Studio", "Connecting…"), dimmed], [control("Studio", "Up"), works]).passed, "another control's value says it")

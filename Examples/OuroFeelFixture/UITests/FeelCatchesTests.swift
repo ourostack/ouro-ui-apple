@@ -1516,8 +1516,10 @@ final class FeelCatchesTests: XCTestCase {
     /// The bar that says how long a box is runs down its left side when the language reads right to left.
     func testAWayToSendAnIdeaIsLookedForRightToLeft() {
         for (kind, missing) in [("box-apart", 0), ("fits", 1)] {
-            let (app, feel) = launch("ideas", bug: false, ["-kind", kind, "-AppleLanguages", "(ar)", "-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind, "-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])
             let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-rtl-\(kind)")
+            let bar = app.otherElements.matching(NSPredicate(format: "value CONTAINS '%'")).allElementsBoundByIndex.first { $0.frame.width <= 40 && $0.frame.height > $0.frame.width }
+            XCTAssertLessThan(bar?.frame.midX ?? .infinity, app.frame.midX, "\(kind): the bar isn't on the left:\n\(app.debugDescription)")
             XCTAssertEqual(result.detections.count, missing, "\(kind): \(result.text)\n\(app.debugDescription)")
             app.terminate()
         }

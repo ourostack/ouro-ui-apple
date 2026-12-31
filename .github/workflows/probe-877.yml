@@ -1,0 +1,31 @@
+name: Probe 877
+on:
+  push:
+    branches: ["probe/markdown-links"]
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh scripts/select-xcode.sh 26.0
+      - run: |
+          set -u
+          build() { swift build --build-tests > build.log 2>&1 || { grep -A6 'error:' build.log | head -80; exit 1; }; }
+          run() {
+            echo "### $1, setting $2"
+            defaults write -g AppleKeyboardUIMode -int "$2"
+            OURO_REPLAY=1 OURO_REPLAY_SHOTS="$PWD/shots/$1-$2" perl -e 'alarm 600; exec @ARGV' swift test --skip-build --filter "$3" > t.log 2>&1 && echo "exit 0" || echo "exit $?"
+            grep -E '✘|↳|passed after|failed after|error:' t.log | cut -c1-900 | head -60 || true
+          }
+          build
+          run on 0 ReplayKeyboardTests; run on 2 ReplayKeyboardTests
+          swift test --skip-build --filter "MarkdownTests|ChatSnapshot|Snapshot" > s.log 2>&1 || grep -E '✘|↳|error:' s.log | cut -c1-400 | head -20
+          tail -2 s.log
+          sed -i '' 's/return OuroLinkedText(text)/return Text(text)/' Sources/OuroHX/Components/OuroMarkdown.swift
+          build
+          run off 0 tabReachesEveryLinkInAReplyAndBack; run off 2 tabReachesEveryLinkInAReplyAndBack
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 3 }

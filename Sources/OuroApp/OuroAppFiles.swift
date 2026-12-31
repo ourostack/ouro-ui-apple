@@ -81,6 +81,16 @@ enum OuroAppFiles {
         #endif
     }
 
+    /// Protects what is in this folder already, however it got there. One that can't be changed now is tried again next time.
+    static func protectAll(in folder: URL) {
+        #if !os(macOS)
+        guard let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileProtectionKey]) else { return }
+        // The folder too: what is made in it takes its protection.
+        _ = protect(folder)
+        for case let url as URL in found where (try? url.resourceValues(forKeys: [.fileProtectionKey]))?.fileProtection != .complete { _ = protect(url) }
+        #endif
+    }
+
     static func move(_ url: URL, to place: URL) throws(OuroAppFailure) {
         guard rename(url.path, place.path) == 0 else { throw failure() == .missing ? .refused : failure() }
     }

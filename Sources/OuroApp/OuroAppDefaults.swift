@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// Settings in `UserDefaults`, as an app kept them before its behaviour was shared code.
 ///
@@ -6,6 +7,7 @@ import Foundation
 struct OuroAppDefaults: Sendable {
     /// Nil is the app's own, `UserDefaults.standard`.
     let suite: String?
+    private let dates = Dates()
 
     init(suite: String?) {
         // The system refuses the app's own name as a suite.
@@ -14,14 +16,16 @@ struct OuroAppDefaults: Sendable {
 
     func read(_ key: String) throws(OuroAppFailure) -> OuroAppValue {
         guard let kept = try defaults().object(forKey: key) else { throw .missing }
-        return try Self.value(of: kept)
+        let value = try self.read(kept, depth: 0)
+        guard value.problem == nil else { throw .refused }
+        return value
     }
 
     /// What to keep for the value, or nil to remove the setting. It changes nothing.
     func prepare(_ value: OuroAppValue, for key: String) throws(OuroAppFailure) -> Any? {
         guard value.problem == nil else { throw .refused }
         if value == .null { return nil }
-        return try Self.kept(value, before: defaults().object(forKey: key))
+        return try self.kept(value, before: defaults().object(forKey: key))
     }
 
     func write(_ kept: Any?, for key: String) throws(OuroAppFailure) {
@@ -42,27 +46,31 @@ struct OuroAppDefaults: Sendable {
     private static let dateMark = "$date", bytesMark = "$bytes"
     private static let millisecondsTo2001: Int64 = 978_307_200_000
 
-    static func value(of kept: Any) throws(OuroAppFailure) -> OuroAppValue {
-        let value = try read(kept, depth: 0)
-        guard value.problem == nil else { throw .refused }
-        return value
+    /// The dates read so far, by the milliseconds the shared code was given. A `Date` can be finer than that, and one that nobody changed
+    /// must not lose it, wherever the shared code moves it to.
+    private final class Dates: Sendable {
+        private let read = Mutex<[Int64: Date]>([:])
+
+        func remember(_ date: Date, as since1970: Int64) { read.withLock { $0[since1970] = date } }
+        func date(_ since1970: Int64) -> Date? { read.withLock { $0[since1970] } }
     }
 
-    private static func read(_ kept: Any, depth: Int) throws(OuroAppFailure) -> OuroAppValue {
+    private func read(_ kept: Any, depth: Int) throws(OuroAppFailure) -> OuroAppValue {
         guard depth <= OuroAppValue.maxNesting + 1 else { throw .refused }
         switch kept {
         case let date as Date:
             guard let since2001 = Int64(exactly: (date.timeIntervalSinceReferenceDate * 1000).rounded()), since2001.magnitude < 1 << 52 else { throw .refused }
-            return [dateMark: .integer(since2001 + millisecondsTo2001)]
+            dates.remember(date, as: since2001 + Self.millisecondsTo2001)
+            return [Self.dateMark: .integer(since2001 + Self.millisecondsTo2001)]
         case let data as Data:
-            return [bytesMark: .string(data.base64EncodedString())]
+            return [Self.bytesMark: .string(data.base64EncodedString())]
         case let list as [Any]:
             var items: [OuroAppValue] = []
             for item in list { items.append(try read(item, depth: depth + 1)) }
             return .array(items)
         case let object as [String: Any]:
             // Written back, it would become a date or bytes.
-            guard mark(of: object) == nil else { throw .refused }
+            guard Self.mark(of: object) == nil else { throw .refused }
             var members: [String: OuroAppValue] = [:]
             for (name, member) in object { members[name] = try read(member, depth: depth + 1) }
             return .object(members)
@@ -72,10 +80,9 @@ struct OuroAppDefaults: Sendable {
         }
     }
 
-    /// Every part that reads the same as before stays the object it was. A date can be finer than a millisecond, and one that nobody
-    /// changed must not lose that.
-    private static func kept(_ value: OuroAppValue, before: Any?) throws(OuroAppFailure) -> Any {
-        if let before, let was = try? read(before, depth: 0), was == value { return before }
+    /// Every part that reads the same as before stays the object it was.
+    private func kept(_ value: OuroAppValue, before: Any?) throws(OuroAppFailure) -> Any {
+        if let before, let was = try? read(before, depth: 0), Self.isSame(was, value) { return before }
         switch value {
         case .bool(let value): return value
         case .integer(let value): return value
@@ -86,22 +93,36 @@ struct OuroAppDefaults: Sendable {
         case .array(let items):
             let before = before as? [Any] ?? []
             var kept: [Any] = []
-            for (index, item) in items.enumerated() { kept.append(try Self.kept(item, before: index < before.count ? before[index] : nil)) }
+            for (index, item) in items.enumerated() { kept.append(try self.kept(item, before: index < before.count ? before[index] : nil)) }
             return kept
         case .object(let members):
-            switch mark(of: members) {
-            case dateMark:
-                guard let since1970 = members[dateMark]?.number.flatMap(Int64.init(exactly:)), since1970.magnitude < 1 << 52 else { throw .refused }
-                return Date(timeIntervalSinceReferenceDate: Double(since1970 - millisecondsTo2001) / 1000)
-            case bytesMark:
-                guard let text = members[bytesMark]?.string, let data = Data(base64Encoded: text) else { throw .refused }
+            switch Self.mark(of: members) {
+            case Self.dateMark:
+                guard let since1970 = members[Self.dateMark]?.number.flatMap(Int64.init(exactly:)), since1970.magnitude < 1 << 52 else { throw .refused }
+                return dates.date(since1970) ?? Date(timeIntervalSinceReferenceDate: Double(since1970 - Self.millisecondsTo2001) / 1000)
+            case Self.bytesMark:
+                guard let text = members[Self.bytesMark]?.string, let data = Data(base64Encoded: text) else { throw .refused }
                 return data
             default:
                 let before = before as? [String: Any] ?? [:]
                 var kept: [String: Any] = [:]
-                for (name, member) in members { kept[name] = try Self.kept(member, before: before[name]) }
+                for (name, member) in members { kept[name] = try self.kept(member, before: before[name]) }
                 return kept
             }
+        }
+    }
+
+    /// To Swift, an accented letter equals the same letter with the accent after it. To the shared code they are different text.
+    private static func isSame(_ one: OuroAppValue, _ other: OuroAppValue) -> Bool {
+        switch (one, other) {
+        case (.string(let one), .string(let other)): return one.utf8.elementsEqual(other.utf8)
+        case (.array(let one), .array(let other)): return one.count == other.count && zip(one, other).allSatisfy(isSame)
+        case (.object(let one), .object(let other)):
+            return one.count == other.count && one.allSatisfy { name, member in
+                guard let place = other.index(forKey: name) else { return false }
+                return name.utf8.elementsEqual(other[place].key.utf8) && isSame(member, other[place].value)
+            }
+        default: return one == other
         }
     }
 

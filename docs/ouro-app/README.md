@@ -146,7 +146,7 @@ Every job is answered once, except one that uses an id again, one from before a 
 - **A request answers with `status`, `headers` and `body`, whatever the status.** The names in `headers` are lowercase. A 500 is `.ok` with `status` 500. `.failed` means there's no whole answer, or the address can't be used.
 - **The host sends a request once.** To try again, your shared code asks again with the same `retryableAs:` id, so that the server can drop a repeat.
 
-You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on. They take and answer with plain values, never bytes. For something large, such as a photo, save a file under a name nobody has used, in the folder you gave the store as `files:`, and answer with its path there. Your shared code reads it with `.fileRead`.
+You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on. They take and answer with plain values, never bytes. For something large, such as a photo, save a file under a name nobody has used, in the folder you gave the store as `files:`, and answer with its path there. Your shared code reads it with `.fileRead`. If the folder is one [you protect](#an-app-people-already-use), save the file with `.completeFileProtection`.
 
 ```swift
 var jobs = OuroAppJobs()
@@ -181,15 +181,15 @@ Say only what your app needs. What you leave out stays as it is by default.
 | `Data`, also inside a list or a dictionary | `{"$bytes": "AP8="}`: base64. JSON that was kept as `Data` is the bytes of its text. |
 
 - **Save a date or bytes in the same shape.** A number or text on its own is kept as a number or text, which the old app's code won't read as a date or `Data`.
-- **Saving `.null` removes the setting,** and reading it then fails with `missing`. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
+- **Saving `.null` removes the setting,** and reading it then fails with `missing`, unless your app gave it a default with `register(defaults:)`: then you read that. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
 - **To add to a dictionary, save all of it:** read it, change `value.object`, and save `.object(changed)`.
-- **A date you save back unchanged stays exact,** even if it was finer than a millisecond. So does one inside a dictionary when you change another entry.
+- **A date you don't change stays exact,** even if it was finer than a millisecond, also when you move it to another setting. That holds until the app closes, so read a date again before you save it in a later run.
 
 **`keepKeys(startingWith:inService:)`** sends the keys whose names start that way to another Keychain service. The rest of the name is the item's account: `list-key/sam` above is the account `sam` in `com.example.list.keys`. With `synced: true` they are items iCloud Keychain takes to the person's other devices. It must match how the items are kept now, because a synced item and one that isn't are two different items. Call it once for each service.
 
-**`protectFiles(in:)`** shuts the files in that folder of `files:` whenever the phone is locked. While it's locked, reading or saving one fails with `locked`, so ask again once the app is in front. A file that was there before keeps the protection it has until it's saved again.
+**`protectFiles(in:)`** shuts the files in that folder of `files:` whenever the phone is locked. While it's locked, reading or saving one fails with `locked`, so ask again once the app is in front. A file that was there before, or that a job of your own saves there, is shut from the next time the host opens the store. To shut your own job's file at once, write it with `.completeFileProtection`.
 
-Before the first unlock after a restart, the host can't open its store, so the shared code never starts and never takes a setting for `missing`.
+The shared code doesn't start while the host can't open its store. iOS should keep the store shut until the first unlock after a restart, so that a setting nobody can read yet isn't taken for `missing`. Nobody has tried that on a real phone yet.
 
 ## The screen
 

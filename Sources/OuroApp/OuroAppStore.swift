@@ -65,8 +65,8 @@ public struct OuroAppStore: Sendable {
 
     /// Shuts the files saved in this folder, and in the folders inside it, whenever the device is locked.
     ///
-    /// While it's locked, reading one fails with `locked`, and so does saving one. A file that was there before is shut from the next
-    /// time it's saved. On a Mac this does nothing.
+    /// While it's locked, reading one fails with `locked`, and so does saving one. A file that got there another way is shut from the
+    /// next time the host opens the store. On a Mac this does nothing.
     /// - Parameter folder: A path like a file's in a job, such as `pictures`.
     public mutating func protectFiles(in folder: String) {
         guard let parts = Self.parts(of: folder) else { preconditionFailure("\(folder): not a folder in the app's files.") }
@@ -161,6 +161,7 @@ final class OuroAppStorage: Sendable {
             let changed = try? left.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             if let changed, changed < Date(timeIntervalSinceNow: -3600) { unlink(left.path) }
         }
+        for folder in store.protectedFolders { OuroAppFiles.protectAll(in: folder.reduce(store.files) { $0.appending(path: $1, directoryHint: .isDirectory) }) }
         return try OuroAppDecisions.Store(revision: number(in: revisionFile), unprovedStarts: number(in: startsFile), inbox: OuroAppInbox(store).all())
     }
 

@@ -86,6 +86,49 @@ import Testing
         #expect(settings.plain.dictionary(forKey: "dates") as? [String: Date] == ["sam": fine, "kim": Date(timeIntervalSinceReferenceDate: 1)])
     }
 
+    @Test func aDateThatIsMovedStaysExact() throws {
+        let settings = try Settings()
+        let fine = [820_434_671.123_456_7, 820_434_999.987_654_3, 5.000_4].map(Date.init(timeIntervalSinceReferenceDate:))
+        settings.plain.set(fine, forKey: "list")
+        settings.plain.set(["sam": fine[0]], forKey: "stopped")
+        let list = try #require(try settings.storage.setting("list").array)
+        try settings.write("list", .array([list[2], list[1]]))
+        #expect(settings.plain.array(forKey: "list") as? [Date] == [fine[2], fine[1]])
+        let stopped = try #require(try settings.storage.setting("stopped")["sam"])
+        try settings.write("seen", ["sam": stopped, "kim": ["$date": 978_307_200_001]])
+        #expect(settings.plain.dictionary(forKey: "seen") as? [String: Date] == ["sam": fine[0], "kim": Date(timeIntervalSinceReferenceDate: 0.001)])
+    }
+
+    @Test(arguments: [("Jos\u{e9}", "Jose\u{301}"), ("Jose\u{301}", "Jos\u{e9}")]) func textIsSavedLetterForLetter(old: String, new: String) throws {
+        let settings = try Settings()
+        func bytes(_ text: String?) -> [UInt8]? { text.map { Array($0.utf8) } }
+        settings.plain.set(old, forKey: "text")
+        settings.plain.set([old], forKey: "list")
+        settings.plain.set(["name": old], forKey: "member")
+        settings.plain.set([old: 1], forKey: "key")
+        try settings.write("text", .string(new))
+        try settings.write("list", [.string(new)])
+        try settings.write("member", ["name": .string(new)])
+        try settings.write("key", .object([new: 1]))
+        #expect(bytes(settings.plain.string(forKey: "text")) == bytes(new))
+        #expect(bytes(settings.plain.stringArray(forKey: "list")?.first) == bytes(new))
+        #expect(bytes(settings.plain.dictionary(forKey: "member")?["name"] as? String) == bytes(new))
+        #expect(bytes(settings.plain.dictionary(forKey: "key")?.keys.first) == bytes(new))
+        #expect(bytes(try settings.storage.setting("text").string) == bytes(new))
+        #expect(bytes(try settings.storage.setting("key").object?.keys.first) == bytes(new))
+    }
+
+    @Test func aRemovedSettingGoesBackToItsRegisteredDefault() throws {
+        let settings = try Settings()
+        settings.plain.register(defaults: ["OuroAppTests.sound": true])
+        settings.plain.set(false, forKey: "OuroAppTests.sound")
+        let same = try #require(UserDefaults(suiteName: settings.name))
+        #expect(try settings.storage.setting("OuroAppTests.sound") == false)
+        try settings.write("OuroAppTests.sound", nil)
+        #expect(same.bool(forKey: "OuroAppTests.sound"))
+        #expect(try settings.storage.setting("OuroAppTests.sound") == true)
+    }
+
     @Test func nullRemovesASetting() throws {
         let settings = try Settings()
         settings.plain.set("Sam", forKey: "name")
@@ -251,13 +294,30 @@ import Testing
                 #expect(try storage.fileData(path) == Data(text.utf8))
             }
             #if os(iOS)
-            func protection(_ path: String) throws -> FileProtectionType? {
-                try FileManager.default.attributesOfItem(atPath: store.files.appending(path: path).path)[.protectionKey] as? FileProtectionType
-            }
-            let picture = try protection("pictures/a.jpg"), log = try protection("log.json")
-            #expect(picture == .complete)
-            #expect(log == .completeUntilFirstUserAuthentication)
+            #expect(try protection(store, "pictures/a.jpg") == .complete)
+            #expect(try protection(store, "log.json") == .completeUntilFirstUserAuthentication)
             #endif
         }
     }
+
+    #if os(iOS)
+    private func protection(_ store: OuroAppStore, _ path: String) throws -> FileProtectionType? {
+        try FileManager.default.attributesOfItem(atPath: store.files.appending(path: path).path)[.protectionKey] as? FileProtectionType
+    }
+
+    @Test func aFileThatGotThereAnotherWayIsProtectedWhenTheStoreOpens() throws {
+        let place = try TestPlace()
+        var store = place.store
+        store.protectFiles(in: "pictures")
+        let paths = ["pictures/a.jpg", "pictures/small/a.jpg", "log.json"]
+        for path in paths {
+            let url = store.files.appending(path: path)
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("photo".utf8).write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
+        }
+        _ = try OuroAppStorage(store).read()
+        #expect(try paths.map { try protection(store, $0) } == [.complete, .complete, .completeUntilFirstUserAuthentication])
+        #expect(try OuroAppStorage(store).fileData("pictures/a.jpg") == Data("photo".utf8))
+    }
+    #endif
 }

@@ -32,7 +32,8 @@ import Testing
         var rounds = 0, bad = 0
         while ContinuousClock.now < end, bad < 20 {
             rounds += 1
-            if rounds % 4 == 0 { if await ReplayStage.problems(spec: one.spec, one.replayed) != [] { bad += 1 } }
+            if rounds % 8 == 0 { let far = try! JSONDecoder().decode(BehaviourReplay.Case.self, from: Data(#"{"id":"it-opens-on-an-option-far-down","start":{"case":"far-down","focus":{"role":"button","name":"Course"}},"steps":[{"input":{"origin":"keyboard","key":"Space"},"then":{"state":{"expanded":true},"fires":[],"focus":{"slot":"options","name":"Cheese"},"announce":[]}}]}"#.utf8)); if await ReplayStage.problems(spec: "select", far) != [] { bad += 1 } }
+            else if rounds % 4 == 0 { if await ReplayStage.problems(spec: one.spec, one.replayed) != [] { bad += 1 } }
             else if await ReplayStage.choosesAtOnce(after: .milliseconds([0, 15, 30][rounds % 4 - 1])) != [] { bad += 1 }
         }
         print("TOTAL \(rounds) rounds, \(bad) bad")

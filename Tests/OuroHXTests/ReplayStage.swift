@@ -180,7 +180,7 @@ import SwiftUI
         }
         let problems = BehaviourReplay.problems(replayed.steps, observed)
         let isSelect = observed.contains { $0.state["expanded"] != nil }
-        if replayed.id == "keys-choose-an-option" { print("SELECTTRACE \(problems.isEmpty ? "ok" : "BAD \(problems)") \(stage.menuStory)") }
+        if replayed.id == "keys-choose-an-option" || replayed.id.contains("far-down") { print("SELECTTRACE \(replayed.id) \(problems.isEmpty ? "ok" : "BAD \(problems)") \(stage.menuStory)") }
         return problems.isEmpty || !isSelect ? problems : problems + [stage.menuStory]
     }
 

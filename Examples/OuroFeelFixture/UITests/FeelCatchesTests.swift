@@ -1451,9 +1451,19 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// The control waits in a box that scrolls inside the page, which isn't always read to its end.
+    func testAWayToSendAnIdeaInABoxIsNeverCalledMissing() {
+        for kind in ["box-high", "box-fourth", "box-small"] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
+            XCTAssertTrue(result.detections.isEmpty, "\(kind): \(result.text)")
+            app.terminate()
+        }
+    }
+
     /// Something on the page that takes a drag for itself, and a sheet that grows when it's dragged, change nothing in the answer.
     func testAWayToSendAnIdeaIsLookedForOnPagesThatDragOddly() {
-        for (kind, has) in [("wheel", true), ("map", true), ("words", true), ("sheet", true), ("short", false), ("sheet-short", false), ("sheet-long", false)] {
+        for (kind, has) in [("wheel", true), ("map", true), ("words", true), ("sheet", true), ("short", false), ("sheet-short", false), ("sheet-long", false), ("fits", false)] {
             let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
             let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
             if has {

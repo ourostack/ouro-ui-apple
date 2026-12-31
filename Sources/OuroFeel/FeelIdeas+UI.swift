@@ -57,7 +57,7 @@ extension OuroFeel {
             pause(0.5)
         }
         guard let first else { return .unreadable }
-        var root = first, read: [CGRect] = []
+        var root = first, read: [CGRect] = [], passed = false
         for _ in 0..<3 {
             let window = Self.mainWindow(root)
             var areas = Self.areas(root, in: window)
@@ -67,6 +67,7 @@ extension OuroFeel {
             #endif
             guard var area = areas.first(where: { area in !read.contains { FeelIdeas.isSame($0, area) } }) else { break }
             let top = Self.rows(root, in: area, window: window)
+            var boxes = Self.boxes(root, in: area, window: window)
             // Whether each look had something of the one before in it. If not, a row could have gone by unseen.
             var last = top.shown, still = 0, left = 40, whole = !top.above
             while still < 2 {
@@ -91,12 +92,60 @@ extension OuroFeel {
                 still = now.shown == last ? still + 1 : 0
                 if !Self.follows(now.shown, last) { whole = false }
                 last = now.shown
+                // A box went off the page before anything in it was read, and the row could be in there.
+                let held = Self.boxes(root, in: area, window: window)
+                if boxes.contains(where: { held[$0.key, default: 0] < $0.value }) { passed = true }
+                boxes = held
                 // It holds still with more below: the scroll never reached it.
                 if still == 2, now.below || !whole { return .gaveUp }
             }
             read.append(area)
         }
-        return .end
+        return passed || Self.leaves(root, unread: read) ? .gaveUp : .end
+    }
+
+    /// The boxes that scroll inside the page in `area` and hold more than they show, by the first words in each: those stay the
+    /// same while the page moves under them.
+    private static func boxes(_ root: any XCUIElementSnapshot, in area: CGRect, window: CGRect) -> [String: Int] {
+        func words(_ node: any XCUIElementSnapshot) -> String {
+            for child in node.children {
+                let found = said(child).isEmpty ? words(child) : said(child)
+                if !found.isEmpty { return found }
+            }
+            return ""
+        }
+        var found: [String: Int] = [:]
+        func walk(_ node: any XCUIElementSnapshot) {
+            if holdsMore(node), node.frame.intersects(area), area.minX - 1 <= node.frame.minX, node.frame.maxX <= area.maxX + 1,
+               !FeelIdeas.isSame(node.frame.intersection(window), area) { found[words(node), default: 0] += 1 }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        return found
+    }
+
+    /// Whether something still on screen that holds more than it shows was never read.
+    private static func leaves(_ root: any XCUIElementSnapshot, unread read: [CGRect]) -> Bool {
+        let window = mainWindow(root)
+        func walk(_ node: any XCUIElementSnapshot) -> Bool {
+            let frame = node.frame.intersection(window)
+            if holdsMore(node), !frame.isEmpty, !read.contains(where: { FeelIdeas.isSame($0, frame) }) { return true }
+            return node.children.contains(where: walk)
+        }
+        return walk(root)
+    }
+
+    private static func holdsMore(_ node: any XCUIElementSnapshot) -> Bool {
+        guard scrollTypes.contains(node.elementType), !sideways(node) else { return false }
+        var inside: [CGRect] = []
+        func walk(_ node: any XCUIElementSnapshot) {
+            for child in node.children {
+                inside.append(child.frame)
+                if !scrollTypes.contains(child.elementType) { walk(child) }
+            }
+        }
+        walk(node)
+        return FeelIdeas.holdsMore(node.frame, showing: inside)
     }
 
     /// What keeps a drag for itself on the page in `area`: a wheel, a map, words or a list that scroll inside it, and the bars.

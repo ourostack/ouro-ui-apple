@@ -53,6 +53,14 @@ public enum FeelIdeas {
     /// Whether two scroll views are one page: a pager and the list that fills it are.
     public static func isSame(_ one: CGRect, _ other: CGRect) -> Bool { overlap(one, other) >= 0.8 }
 
+    /// Whether a box that scrolls has more in it than it shows, going by the frames of what is `inside` it. A list builds a row
+    /// only as it comes near, so a tall one whose rows end right at its foot may have more too.
+    public static func holdsMore(_ box: CGRect, showing inside: [CGRect]) -> Bool {
+        let inside = inside.filter { !$0.isEmpty }
+        return inside.contains { $0.minY < box.minY - 1 || $0.maxY > box.maxY + 1 }
+            || box.height >= 100 && inside.contains { $0.maxY >= box.maxY - 1 && $0.height < box.height - 1 }
+    }
+
     /// The page that was at `area`, in a later look. A sheet that grew is still the same page.
     public static func page(_ area: CGRect, among areas: [CGRect]) -> CGRect? {
         areas.filter { overlap($0, area) >= 0.3 }.max { overlap($0, area) < overlap($1, area) }

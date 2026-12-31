@@ -8,14 +8,17 @@ import SwiftUI
 /// `-kind wheel`, `map` and `words` put something that takes a drag for itself where a drag down the page would start.
 /// `-kind short` is a page that fits, and `sheet-short`, `sheet-long` and `sheet` open Settings as a half-height sheet that grows:
 /// of these only `sheet` has the control.
+/// `-kind box-high`, `box-fourth` and `box-small` put it last in a list that scrolls inside the page: one that a long page leaves
+/// behind, the last of four, and one 80 points tall. `fits` has a small box with nothing more in it, and no control.
 struct IdeasPage: View {
     private static let asked = UserDefaults.standard.string(forKey: "kind")
     private static let at = UserDefaults.standard.integer(forKey: "at")
-    private static let plain: Set = ["covered", "far", "wheel", "map", "words", "short", "sheet-short", "sheet-long", "sheet"]
+    private static let plain: Set = ["covered", "far", "wheel", "map", "words", "short", "sheet-short", "sheet-long", "sheet",
+                                             "box-high", "box-fourth", "box-small", "fits"]
     private static let kind = asked.map(plain.contains) == true ? asked! : bug ? asked ?? "none" : "settings"
     private static let rows = switch kind {
     case "far": 400
-    case "short", "sheet-short": 5
+    case "short", "sheet-short", "box-small", "fits": 5
     default: 60
     }
     private static let ends: Set = ["settings", "wheel", "map", "words", "sheet"]
@@ -36,13 +39,32 @@ struct IdeasPage: View {
     }
 
     // A list, which builds its last rows only once they are near.
-    private var settings: some View {
+    @ViewBuilder private var settings: some View {
+        if Self.kind == "box-fourth" {
+            VStack(spacing: 8) { ForEach(1..<5, id: \.self) { box(130, "Box \($0)", last: $0 == 4) } }
+        } else {
+            page
+        }
+    }
+
+    private func box(_ height: CGFloat, _ name: String, last: Bool) -> some View {
+        ScrollView {
+            LazyVStack {
+                ForEach(1..<40, id: \.self) { Text("\(name), line \($0)").frame(maxWidth: .infinity, minHeight: 36) }
+                if last { idea }
+            }
+        }
+        .frame(height: height)
+    }
+
+    private var page: some View {
         List {
             if Self.kind == "buried" { NavigationLink("About") { idea } }
             ForEach(1..<Self.rows, id: \.self) { row in
                 Text("Setting \(row)")
                 if row == Self.at { idea }
                 if row == 8 { taker }
+                if row == 3 { boxed }
             }
             if Self.ends.contains(Self.kind) || Self.kind == "far" && Self.at == 0 { idea }
         }
@@ -56,6 +78,15 @@ struct IdeasPage: View {
             Map().frame(height: 220).listRowInsets(EdgeInsets())
         case "words":
             ScrollView { ForEach(1..<40, id: \.self) { Text("Line \($0)").frame(maxWidth: .infinity) } }.frame(height: 220).listRowInsets(EdgeInsets())
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private var boxed: some View {
+        switch Self.kind {
+        case "box-high": box(220, "Box", last: true)
+        case "box-small": box(80, "Box", last: true)
+        case "fits": ScrollView { Text("All of it") }.frame(height: 80)
         default: EmptyView()
         }
     }

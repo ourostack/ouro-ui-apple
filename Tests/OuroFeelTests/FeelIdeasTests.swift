@@ -52,4 +52,13 @@ struct FeelIdeasTests {
         #expect(FeelIdeas.page(half, among: [box]) == nil)
         #expect(!FeelIdeas.isSame(half, whole))
     }
+
+    @Test func aBoxWithARowPastItsFootHoldsMoreAndOneThatFitsDoesNot() {
+        func row(_ y: CGFloat) -> CGRect { CGRect(x: 0, y: y, width: 400, height: 44) }
+        let small = CGRect(x: 0, y: 100, width: 400, height: 80), tall = CGRect(x: 0, y: 100, width: 400, height: 176)
+        #expect(FeelIdeas.holdsMore(small, showing: [row(100), row(144)]))
+        #expect(!FeelIdeas.holdsMore(small, showing: [row(100), small]))
+        #expect(FeelIdeas.holdsMore(tall, showing: [row(100), row(144), row(188), row(232)]))
+        #expect(!FeelIdeas.holdsMore(tall, showing: [row(100), row(144), tall]))
+    }
 }

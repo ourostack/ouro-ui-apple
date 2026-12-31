@@ -71,6 +71,7 @@ jobs:
       keys: ${{ steps.proof.outputs.keys }}
       readme: ${{ steps.diff.outputs.readme }}
       phones: ${{ steps.diff.outputs.phones }}
+      ships: ${{ steps.ships.outputs.ships }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -119,6 +120,13 @@ jobs:
           else
             echo "readme=false" >> "$GITHUB_OUTPUT"
           fi
+      - id: ships
+        name: Would a release of this commit give apps something new?
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # When that can't be told, the claims run.
+        run: echo "ships=$(python3 -I scripts/next-release.py ships "$GITHUB_SHA" || echo true)" | tee -a "$GITHUB_OUTPUT"
       - name: The gallery's and Ouro Feel's shard plans match their UI tests
         run: python3 -I scripts/ui-shards.py check
       - name: A report-only job never exits nonzero
@@ -253,6 +261,21 @@ jobs:
       actions: write
       contents: read
     steps: *ends-steps
+
+  ios27-claims:
+    name: The release's claims
+    # The claims a release needs on iOS 27, asked for with this run's other Macs. release.yml used to ask once the run had passed,
+    # and each finished release then waited 8 to 60 minutes for a Mac and 51 to 68 more for the claims (v1.25.0 to v1.27.0).
+    # It publishes with this job's log (scripts/next-release.py, `claims_run`). They start once Xcode 27's own build and tests pass, so a
+    # commit those stop doesn't take a second Mac for an hour. The iPhone and iPad shards end later still, so that costs a release nothing.
+    needs: [paths, xcode-27]
+    if: github.event_name == 'push' && needs.paths.outputs.ships == 'true'
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/ios27-claims.yml
+    with:
+      ref: ${{ github.sha }}
 
   xcode-27:
     name: Build and test with Xcode 27 (main only)

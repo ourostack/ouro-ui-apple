@@ -209,7 +209,10 @@ final class TallDialogTests: XCTestCase {
             let name = Self.name("a sheet's field after a question", size, false)
             let app = launch("sheetNote", size: size, sideways: false)
             let field = app.textFields["Name"]
-            bring(field, in: app)
+            // `bring` drags where a dialog is, which on an iPad is outside the sheet.
+            let sheet = app.scrollViews.containing(NSPredicate(format: "label == %@", "Ask")).firstMatch
+            for _ in 0..<15 where !isClear(field, in: app) { sheet.swipeUp(velocity: .slow) }
+            XCTAssertTrue(isClear(field, in: app), "\(name): the sheet never scrolled to its field, at \(field.frame)")
             field.tap()
             field.typeText("Stew")
             XCTAssertTrue(waitUntil(5) { self.isClear(field, in: app) }, "\(name): the field is out of sight before anything happens, at \(field.frame)")

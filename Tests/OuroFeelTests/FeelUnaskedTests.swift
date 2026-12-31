@@ -44,6 +44,36 @@ import Testing
         let result = FeelUnasked.check(before: ["Moby-Dick"], now: ["Moby-Dick", "What's new"], seconds: 4)
         #expect(result.detections.map(\.what) == ["\"What's new\" opened over the screen while it was looked at, with nothing tapped"], "\(result.text)")
         #expect(FeelUnasked.check(before: ["Saved"], now: ["Saved", "Saved"], seconds: 4).detections.count == 1)
+        // One of two sheets closed, and the one it had covered has its words back.
+        #expect(FeelUnasked.check(before: [nil, "Moby-Dick"], now: ["Saved"], seconds: 4).passed)
+        // A sheet still loading has no name to report.
+        #expect(FeelUnasked.check(before: ["Loading"], now: ["Moby-Dick", nil], seconds: 4).passed)
+    }
+
+    /// iOS leaves out what a covered sheet holds, so the second sheet has the only words, here the same ones (iOS 26.5).
+    @Test func aSheetOverASheetIsNew() {
+        let page = """
+         →Application, 0x105e2f960, pid: 6373, label: 'Feel Fixture'
+            Window (Main), 0x105e2f270, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x105e30010, {{0.0, 0.0}, {402.0, 874.0}}
+                StaticText, 0x105e24b80, {{155.3, 62.0}, {91.7, 33.7}}, identifier: 'unasked.title', label: 'Kitchen'
+
+        """
+        let layer = """
+              Other, 0x105e322b0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x105e32970, {{-402.0, -874.0}, {1206.0, 2622.0}}, identifier: 'PopoverDismissRegion', label: 'dismiss popup'
+
+        """
+        let words = """
+                StaticText, 0x105e33720, {{105.0, 595.1}, {192.0, 19.5}}, identifier: 'unasked.news', label: 'You might meet a pal's pal'
+
+        """
+        guard let before = FeelLayers.overPage(page + layer + words), let now = FeelLayers.overPage(page + layer + layer + words) else {
+            Issue.record("a tree could not be read")
+            return
+        }
+        #expect(now == [nil, "You might meet a pal's pal"])
+        #expect(FeelUnasked.check(before: before, now: now, seconds: 4).detections.count == 1)
     }
 
     @Test func aPutAwayButtonIsKnownByItsWholeName() {

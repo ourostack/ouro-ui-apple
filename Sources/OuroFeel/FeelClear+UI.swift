@@ -188,8 +188,7 @@ extension OuroFeel {
                 (page, after, bars) = (now, read.content.filter { $0.scroll == now }, read.chrome + chrome.filter { $0.kind == .status })
             }
             func drag(by distance: CGFloat, controls: [CGRect]) {
-                // Along the side, where a drag lands on nothing it could turn or slide.
-                let x = page.minX + page.width * 0.03
+                let x = FeelPageScroll.side(of: page, in: window)
                 guard let y = FeelClear.dragStart(in: page.intersection(window), x: x, by: distance, controls: controls, chrome: bars.map(\.frame)) else { return }
                 point(x, y).press(forDuration: 0.05, thenDragTo: point(x, y + distance), withVelocity: .slow, thenHoldForDuration: 0.2)
             }

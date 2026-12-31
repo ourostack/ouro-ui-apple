@@ -71,7 +71,7 @@ def report(root):
     lines = []
     if delegates and not tapped:
         lines.append(f"**No test taps a notification.** The app handles them ({delegates[0]}), and a tap that closes the app would pass every "
-                     "check. Add `feel.notificationOpens(in:payload:landing:leave:)` to a Feel test that runs on iOS 27.")
+                     "check. Add `feel.notificationOpens(in:payload:landing:leave:)` to a Feel test that runs on iOS 27.2 or later.")
         print("::warning title=No test taps a notification::This app handles notifications and no Feel test taps one. "
               "Call feel.notificationOpens(in:payload:landing:leave:).", file=sys.stderr)
     if waits:
@@ -100,6 +100,7 @@ def selftest():
                     f.write(text)
             return report(root), warned.getvalue().count("::warning")
     said, warnings = told({"App/A.swift": broken})
+    assert "runs on iOS 27.2 or later" in said, said
     assert "No test taps a notification" in said and "- `willPresent` (App/A.swift:3)\n- `didReceive` (App/A.swift:5)" in said and warnings == 2, said
     said, warnings = told({"App/A.swift": fixed})
     assert "No test taps" in said and "async" not in said and warnings == 1, said

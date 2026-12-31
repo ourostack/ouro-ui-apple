@@ -144,6 +144,8 @@ public enum OuroSheetMetrics {
     public static let bookMaxWidth: CGFloat = 560
     /// The corner radius of a sheet on a book's page, in points (a continuous corner).
     public static let bookCornerRadius: CGFloat = 28
+    /// The least room `.ouroFoldSheet` gives a list, a scroll view or other content that grows, on a Mac.
+    static let macRoom = CGSize(width: 460, height: 520)
     /// How dark the page behind a sheet on a book's page is dimmed; the other page is left as it is.
     public static let bookScrimOpacity: Double = 0.32
 
@@ -351,7 +353,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear {
-                bookSheet.arrives(in: kept?.places.swaps ?? 0)
+                bookSheet.arrives(in: kept?.places)
                 shown = isPresented
                 if shown { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
                 placeBookSheet()

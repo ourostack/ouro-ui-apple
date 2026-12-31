@@ -1,0 +1,24 @@
+name: Probe
+options: { bundleIdPrefix: bot.ouro.probe, deploymentTarget: { iOS: "18.0" } }
+packages:
+  Ouro: { url: https://github.com/ourostack/ouro-ui-apple.git, exactVersion: OURO_VERSION }
+settings: { base: { SWIFT_VERSION: "6.0", GENERATE_INFOPLIST_FILE: YES, CODE_SIGNING_ALLOWED: NO, MARKETING_VERSION: "1", CURRENT_PROJECT_VERSION: "1", SWIFT_ACTIVE_COMPILATION_CONDITIONS: "DEBUG OURO_FLAG" } }
+targets:
+  Probe:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - { package: Ouro, product: OuroHX }
+      - { package: Ouro, product: OuroIdeas }
+      # SERVICE - { package: Ouro, product: OuroIdeasService }
+    settings: { base: { INFOPLIST_KEY_UILaunchScreen_Generation: YES, INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES } }
+  ProbeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{ target: Probe }]
+schemes:
+  Probe:
+    build: { targets: { Probe: all, ProbeUITests: [test] } }
+    test: { targets: [ProbeUITests] }

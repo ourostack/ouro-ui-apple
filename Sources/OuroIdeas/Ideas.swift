@@ -279,9 +279,9 @@ public final class Ideas {
         } catch {
             didNotLoad = true
         }
-        canAskPhone = await canAsk()
-        // Without a page too, so turning them off doesn't wait for one.
+        // Without a page too, so turning them off doesn't wait for one, nor for whether the button can be offered.
         tellPhone()
+        canAskPhone = await canAsk()
     }
 
     /// A Send with no answer is on the page, so it did arrive. The paper lets go of it, or the next words would replace

@@ -76,7 +76,7 @@ import SwiftUI
     private static let answered = IdeasMine(id: "a", words: "a hat", state: .no, answer: "It's too big.", unseen: true)
 
     /// `gave` is what the phone remembers from before the app was last closed.
-    private func make(_ page: IdeasPage, _ phone: Phone, _ heard: Heard, gave: Bool? = nil, losesBackReply: Bool = false,
+    private func make(_ page: IdeasPage, _ phone: Phone, _ heard: Heard, gave: Bool? = nil, losesBackReply: Bool = false, asking: Gate? = nil,
                       show: (@MainActor (String) -> Void)? = nil) -> (Ideas, Service) {
         let service = Service(page)
         var store = service.store
@@ -93,7 +93,7 @@ import SwiftUI
             if losesBackReply { throw Service.Down() }
         }
         let ideas = Ideas(words: IdeasWords(app: "Poopalz", questions: ["a?"], readBy: []), store: store,
-                          phone: IdeasPhone(canAsk: { await phone.address == nil }, ask: { await phone.turnOn() },
+                          phone: IdeasPhone(canAsk: { await asking?.wait(); return await phone.address == nil }, ask: { await phone.turnOn() },
                                             address: { try await phone.find() }), show: show)
         // Only a slow machine gets near it.
         ideas.patience = .seconds(60)
@@ -209,6 +209,15 @@ import SwiftUI
     }
 
     /// A service that needs an address could never tell a phone that gives none.
+    @Test func turningThemOffNeverWaitsForTheButton() async {
+        let heard = Heard(), asking = Gate()
+        let (ideas, _) = make(IdeasPage(yours: [Self.mine]), Phone(nil), heard, gave: true, asking: asking)
+        let opening = Task { await ideas.refresh() }
+        #expect(await comes { await heard.calls == ["news nowhere"] })
+        await asking.open()
+        await opening.value
+    }
+
     @Test(arguments: [true, false]) func theButtonIsOfferedOnlyWhenItCanWork(_ needsAddress: Bool) async {
         var store = Service(IdeasPage(yours: [Self.mine])).store
         if needsAddress { store.news = { _ in } }

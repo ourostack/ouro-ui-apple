@@ -77,19 +77,19 @@ import Testing
         #expect(ideas.yours.filter(\.unseen).map(\.id) == ["second"])
     }
 
-    /// It's in, and there's no answer, no newer version to get and nowhere to go.
     /// Writing narrows a long list to what matches, so news that doesn't match isn't in front of them until they stop.
     @Test func newsASearchHidesStaysNews() async {
-        let news = [IdeasOther(id: "scarf", words: "a scarf", unseen: true), IdeasOther(id: "hat", words: "a hat", unseen: true)]
+        let news = ["scarf", "hat"].map { IdeasOther(id: $0, words: $0, place: .in, unseen: true, update: true) }
         let page = IdeasPage(others: news + (1...14).map { IdeasOther(id: "i\($0)", words: "number \($0)") })
-        let (ideas, service, window) = await open(page, writing: "a hat")
+        let (ideas, service, window) = await open(page, writing: "hat")
         defer { window.close() }
-        #expect(await heard(service, IdeasSeen(id: "hat", state: "idea")))
-        #expect(await !service.seen.contains(IdeasSeen(id: "scarf", state: "idea")))
+        #expect(await heard(service, IdeasSeen(id: "hat", state: "in")))
+        #expect(await !service.seen.contains(IdeasSeen(id: "scarf", state: "in")))
         ideas.draft = ""
-        #expect(await heard(service, IdeasSeen(id: "scarf", state: "idea")))
+        #expect(await heard(service, IdeasSeen(id: "scarf", state: "in")))
     }
 
+    /// It's in, and there's no answer, no newer version to get and nowhere to go.
     @Test func newsWithNoWordsOfItsOwnCanBeRead() async {
         let (ideas, service, window) = await open(IdeasPage(yours: [IdeasMine(id: "in", words: "a hat", state: .in, unseen: true)]))
         defer { window.close() }

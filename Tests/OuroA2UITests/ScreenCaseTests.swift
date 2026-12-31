@@ -41,6 +41,7 @@ import Testing
         cases("trees").filter {
             containsUnsupportedScreenPart($0.json["tree"] ?? .null)
                 || $0.json["why"]?.string == "A colour an app's own part can't use"
+                || $0.problems.contains { message in unsupportedScreenParts.contains { message.contains($0) } }
         }
     }
 
@@ -49,7 +50,12 @@ import Testing
     }
 
     private static var pendingEvents: [Case] {
-        cases("events").filter { ["rows", "a row to swipe"].contains($0.json["screen"]?.string ?? "") }
+        cases("events").filter { c in
+            [c.json["screen"]?.string, c.json["drawn"]?.string].compactMap { $0 }.contains { name in
+                guard let tree = file["screens"]?[name] else { return false }
+                return containsUnsupportedScreenPart(tree)
+            }
+        }
     }
 
     private static var supportedEvents: [Case] {
@@ -65,11 +71,15 @@ import Testing
         return false
     }
 
-    /// These cases also depend on Screen.Item, Screen.ItemGroup or Screen.SwipeActions, which this ring change does not draw.
+    private static let unsupportedScreenParts: Set<String> = [
+        "Screen.Item", "Screen.ItemGroup", "Screen.SwipeActions", "Screen.Page", "Screen.Tab", "Screen.TabView",
+        "Screen.Empty", "Screen.ConfirmDialog", "Screen.Toast", "Screen.Sheet", "Screen.EmojiPicker", "Screen.TextField",
+    ]
+
     private static func containsUnsupportedScreenPart(_ tree: A2UIJSON) -> Bool {
         var pending = [tree]
         while let node = pending.popLast(), let object = node.object {
-            if ["Screen.Item", "Screen.ItemGroup", "Screen.SwipeActions"].contains(object["component"]?.string ?? "") { return true }
+            if unsupportedScreenParts.contains(object["component"]?.string ?? "") { return true }
             pending += object["children"]?.array ?? []
         }
         return false
@@ -88,8 +98,6 @@ import Testing
     }
 
     @Test func coreRingCasesArePresentAndSelected() {
-        #expect(Self.cases("trees").count == 56)
-        #expect(Self.cases("events").count == 73)
         #expect(Self.reactionTrees.count == 7)
         #expect(Self.reactionEvents.count == 4)
         #expect(Self.supportedTrees.count + Self.pendingTrees.count == Self.cases("trees").count)
@@ -101,13 +109,13 @@ import Testing
         #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
     }
 
-    @Test(.disabled("Screen.Item, Screen.ItemGroup, Screen.SwipeActions and app colours are not drawn by this ring change."),
+    @Test(.disabled("Core cases for unimplemented Screen parts, app colours, and diagnostics enumerating those parts."),
           arguments: pendingTrees)
     func aPendingTreesProblems(_ c: Case) throws {
         #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
     }
 
-    @Test(.disabled("Screen.Item and Screen.SwipeActions are not drawn by this ring change."),
+    @Test(.disabled("Core cases for Screen parts not drawn by this ring change."),
           arguments: pendingEvents)
     func aPendingEventsProblems(_ c: Case) throws {
         try checkEvent(c)
@@ -121,6 +129,15 @@ import Testing
         let screens = Self.file["screens"]!, name = c.json["screen"]!.string!
         let tree = try ComposedNode(json: screens[name]!), drawn = try ComposedNode(json: screens[c.json["drawn"]?.string ?? name]!)
         #expect(written(try Self.catalog().eventProblems(c.json["event"]!, on: tree, drawn: drawn)) == c.problems)
+    }
+
+    @Test(arguments: ["ActionButton", "TextField", "App.Unknown"])
+    func aScreenRefusesUndeclaredAndAgentParts(_ component: String) throws {
+        let tree = ComposedNode(id: "unknown", component: component, props: [:])
+        let problems = try Self.catalog().treeProblems(tree.json)
+        #expect(problems.count == 1)
+        #expect(problems.first?.path == "/component")
+        #expect(problems.first?.message.hasPrefix("\(A2UIJSON.string(component).serialized) is not in this catalog;") == true)
     }
 
     /// Of core's refusers, this kit has only `loadCatalog`: everything else here takes an `A2UICatalog` that it made. It

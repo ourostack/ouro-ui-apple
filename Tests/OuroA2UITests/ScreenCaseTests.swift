@@ -101,6 +101,25 @@ import Testing
         #expect(OuroScreenCatalog().treeProblems(button).isEmpty)
     }
 
+    @Test func typingPartsOnlyAcceptEditNumbers() throws {
+        let catalog = try Self.catalog()
+        func problems(_ component: String, _ edit: String?) -> [ComposedTreeProblem] {
+            var props: A2UIObject = ["label": .string("Note")]
+            if let edit { props["edit"] = .string(edit) }
+            return catalog.treeProblems(.object(["id": .string("note"), "component": .string(component), "props": .object(props), "children": .array([])]))
+        }
+        for edit in [nil, "0", "4", "999999999999999"] {
+            #expect(problems("App.Note", edit).isEmpty)
+        }
+        for edit in ["", "01", "-1", "5.0", "1000000000000000", "٤", "1\n"] {
+            let found = problems("App.Note", edit)
+            #expect(found.count == 1)
+            #expect(found.first?.path == "/props/edit")
+            #expect(found.first?.message == "edit is \(A2UIJSON.string(edit).serialized), which isn't the number of an edit. Fix: send back the one its last change had, in digits such as 4, or leave it out.")
+        }
+        #expect(problems("App.Switch", "not a number").isEmpty)
+    }
+
     /// A card is drawn even when nobody checked it, so the drawing leaves a screen's button out too.
     @MainActor @Test func aCardDrawsNoScreensButton() throws {
         func card(_ label: String, _ component: String = "Screen.Button", prop: String = "label") throws -> DrawnPicture {

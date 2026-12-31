@@ -684,8 +684,9 @@ jobs:
 
           rows, unbuilt = [], env["BUILD"] not in ("success", "skipped")
           if unbuilt and not (ends and {"success", "failure"} & set(ends.values())) and (ends or attempt == 1):
-              heading, why = "no phone was tested", "failed" if env["BUILD"] == "failure" else "never finished"
-              say("warning", "No phone was tested", f"{app}: the build {why}, so this run says nothing about any phone. Its own job says why.")
+              again = " on this attempt" if attempt > 1 else ""
+              heading, why = f"no phone was tested{again}", "failed" if env["BUILD"] == "failure" else "never finished"
+              say("warning", f"No phone was tested{again}", f"{app}: the build {why}, so {'this attempt' if again else 'this run'} says nothing about any phone. Its own job says why.")
           elif not ends and env["PASSED"] == "true":
               heading = "every phone passed"
               say("notice", "Every phone passed", f"{app}: {', '.join(map(told, phones))}. If the run is still red, no phone's tests are why.")

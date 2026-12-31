@@ -167,6 +167,7 @@ run("every phone passed, though GitHub gave no record", None, ALL, passed=True, 
 run("no record at all", None, "warning title=This note can't say what each phone did", "actions: read", answers=[None], without=["passed"])
 run("a build that failed", [], "warning title=No phone was tested", "the build failed", build="failure", phone="skipped")
 run("a build that failed, and no record", None, "warning title=No phone was tested", answers=[None], build="failure", phone="skipped")
+run("a rerun whose build failed, with no earlier phone in the record", [], "warning title=No phone was tested on this attempt", "this attempt says nothing", attempt=2, build="failure", phone="skipped")
 for build in ("failure", "cancelled"):
     run(f"a rerun whose build ended in {build}, after a failure", [went(SE, "failure")] + [went(each) for each in PHONES[:5]], FAILED, "5 of 6", attempt=2, build=build, phone="skipped")
     run(f"a rerun whose build ended in {build}, after every phone passed", [went(each) for each in PHONES], ALL, attempt=2, build=build, phone="skipped")

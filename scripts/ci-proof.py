@@ -332,6 +332,13 @@ def selftest():
                     places += step is not None and all(says(when, event, asked) for when in whens)
                 wanted = part in asked and (event != "pull_request" or part == "readme")
                 assert places == wanted, f"{script} runs in {places} jobs on a {event} that asks for {asked}"
+    # A hang ends at its step's own limit, never at the job's, which would skip the API and README checks at the end.
+    halt = int(re.search(r"(?s)- &halt.*?timeout-minutes: (\d+)", git("show", f"HEAD:{WORKFLOW}"))[1])
+    before, steps = ci["swift"].split("    steps:\n")
+    limits = [halt if step.startswith("*halt") else int((re.search(r"(?m)^        timeout-minutes: (\d+)$", step) or [0, 0])[1])
+              for step in re.split(r"(?m)^      - ", steps)[1:]]
+    assert all(limits), "a step of the swift job has no time limit"
+    assert sum(limits) < int(re.search(r"(?m)^    timeout-minutes: (\d+)$", before)[1]), "the swift job can end before its steps' limits do"
     # A suite's list of shards is in its key too: a branch that drops one can't prove the whole suite.
     for suite, shards in list(SHARDS.items()):
         whole = key(suite, "HEAD")

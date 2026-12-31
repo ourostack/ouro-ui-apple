@@ -90,11 +90,12 @@ extension OuroFeel {
                 area = FeelIdeas.page(area, among: Self.areas(root, in: window)) ?? area
                 let now = Self.rows(root, in: area, window: window)
                 still = now.shown == last ? still + 1 : 0
+                let up = still > 0 ? 0 : Self.moved(last, now.shown)
                 if !Self.follows(now.shown, last) { whole = false }
                 last = now.shown
                 // A box went off the page before anything in it was read, and the row could be in there.
                 let held = Self.boxes(root, in: area, window: window)
-                if boxes.contains(where: { held[$0.key, default: 0] < $0.value }) { passed = true }
+                if FeelIdeas.lost(boxes, among: held, up: up) { passed = true }
                 boxes = held
                 // It holds still with more below: the scroll never reached it.
                 if still == 2, now.below || !whole { return .gaveUp }
@@ -104,24 +105,29 @@ extension OuroFeel {
         return passed || Self.leaves(root, unread: read) ? .gaveUp : .end
     }
 
-    /// The boxes that scroll inside the page in `area` and hold more than they show, by the first words in each: those stay the
-    /// same while the page moves under them.
-    private static func boxes(_ root: any XCUIElementSnapshot, in area: CGRect, window: CGRect) -> [String: Int] {
-        func words(_ node: any XCUIElementSnapshot) -> String {
-            for child in node.children {
-                let found = said(child).isEmpty ? words(child) : said(child)
-                if !found.isEmpty { return found }
-            }
-            return ""
-        }
-        var found: [String: Int] = [:]
+    /// The boxes that scroll inside the page in `area` and may hold more than they show.
+    private static func boxes(_ root: any XCUIElementSnapshot, in area: CGRect, window: CGRect) -> [CGRect] {
+        var found: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot) {
-            if holdsMore(node), node.frame.intersects(area), area.minX - 1 <= node.frame.minX, node.frame.maxX <= area.maxX + 1,
-               !FeelIdeas.isSame(node.frame.intersection(window), area) { found[words(node), default: 0] += 1 }
+            let frame = node.frame
+            if holdsMore(node), frame.intersects(area), area.minX - 1 <= frame.minX, frame.maxX <= area.maxX + 1,
+               !FeelIdeas.isSame(frame.intersection(window), area) { found.append(frame) }
             for child in node.children { walk(child) }
         }
         walk(root)
         return found
+    }
+
+    /// How far up the page went between two looks, by the words that are in each just once. Nil when none of them moved.
+    private static func moved(_ last: [Row], _ now: [Row]) -> CGFloat? {
+        func once(_ rows: [Row]) -> [String: CGRect] {
+            Dictionary(grouping: rows, by: \.words).compactMapValues { $0.count == 1 ? $0[0].frame : nil }
+        }
+        let after = once(now)
+        let ups = once(last).compactMap { words, frame in
+            after[words].flatMap { abs($0.minX - frame.minX) <= 12 && abs($0.minY - frame.minY) > 1 ? frame.minY - $0.minY : nil }
+        }.sorted()
+        return ups.isEmpty ? nil : ups[ups.count / 2]
     }
 
     /// Whether something still on screen that holds more than it shows was never read.
@@ -137,15 +143,16 @@ extension OuroFeel {
 
     private static func holdsMore(_ node: any XCUIElementSnapshot) -> Bool {
         guard scrollTypes.contains(node.elementType), !sideways(node) else { return false }
-        var inside: [CGRect] = []
+        var inside: [CGRect] = [], ends: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot) {
             for child in node.children {
                 inside.append(child.frame)
+                if child.children.isEmpty { ends.append(child.frame) }
                 if !scrollTypes.contains(child.elementType) { walk(child) }
             }
         }
         walk(node)
-        return FeelIdeas.holdsMore(node.frame, showing: inside)
+        return FeelIdeas.holdsMore(node.frame, showing: inside, rows: ends)
     }
 
     /// What keeps a drag for itself on the page in `area`: a wheel, a map, words or a list that scroll inside it, and the bars.

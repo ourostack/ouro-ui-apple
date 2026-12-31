@@ -1453,7 +1453,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// The control waits in a box that scrolls inside the page, which isn't always read to its end.
     func testAWayToSendAnIdeaInABoxIsNeverCalledMissing() {
-        for kind in ["box-high", "box-fourth", "box-small"] {
+        for kind in ["box-high", "box-fourth", "box-small", "box-twins", "box-88", "box-foot", "box-gap"] {
             let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
             let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
             XCTAssertTrue(result.detections.isEmpty, "\(kind): \(result.text)")

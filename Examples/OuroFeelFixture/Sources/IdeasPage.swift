@@ -9,12 +9,13 @@ import SwiftUI
 /// `-kind short` is a page that fits, and `sheet-short`, `sheet-long` and `sheet` open Settings as a half-height sheet that grows:
 /// of these only `sheet` has the control.
 /// `-kind box-high`, `box-fourth` and `box-small` put it last in a list that scrolls inside the page: one that a long page leaves
-/// behind, the last of four, and one 80 points tall. `fits` has a small box with nothing more in it, and no control.
+/// behind, the last of four, and one 80 points tall. `box-twins` has it in the first of two boxes that begin alike, and in
+/// `box-88`, `box-foot` and `box-gap` a row, or the gap after one, ends right at the box's foot. `fits` has a small box with nothing more in it, and no control.
 struct IdeasPage: View {
     private static let asked = UserDefaults.standard.string(forKey: "kind")
     private static let at = UserDefaults.standard.integer(forKey: "at")
     private static let plain: Set = ["covered", "far", "wheel", "map", "words", "short", "sheet-short", "sheet-long", "sheet",
-                                             "box-high", "box-fourth", "box-small", "fits"]
+                                             "box-high", "box-fourth", "box-small", "box-twins", "box-88", "box-foot", "box-gap", "fits"]
     private static let kind = asked.map(plain.contains) == true ? asked! : bug ? asked ?? "none" : "settings"
     private static let rows = switch kind {
     case "far": 400
@@ -47,10 +48,10 @@ struct IdeasPage: View {
         }
     }
 
-    private func box(_ height: CGFloat, _ name: String, last: Bool) -> some View {
+    private func box(_ height: CGFloat, _ name: String, last: Bool, row: CGFloat = 36, gap: CGFloat? = nil) -> some View {
         ScrollView {
-            LazyVStack {
-                ForEach(1..<40, id: \.self) { Text("\(name), line \($0)").frame(maxWidth: .infinity, minHeight: 36) }
+            LazyVStack(spacing: gap) {
+                ForEach(1..<40, id: \.self) { Text("\(name), line \($0)").frame(maxWidth: .infinity, minHeight: row) }
                 if last { idea }
             }
         }
@@ -65,6 +66,7 @@ struct IdeasPage: View {
                 if row == Self.at { idea }
                 if row == 8 { taker }
                 if row == 3 { boxed }
+                if row == 9, Self.kind == "box-twins" { box(220, "Box", last: false) }
             }
             if Self.ends.contains(Self.kind) || Self.kind == "far" && Self.at == 0 { idea }
         }
@@ -85,6 +87,10 @@ struct IdeasPage: View {
     @ViewBuilder private var boxed: some View {
         switch Self.kind {
         case "box-high": box(220, "Box", last: true)
+        case "box-twins": box(220, "Box", last: true)
+        case "box-88": box(88, "Box", last: true, row: 44, gap: 0)
+        case "box-foot": box(200, "Box", last: true, row: 44, gap: 8)
+        case "box-gap": box(204, "Box", last: true, row: 44, gap: 8)
         case "box-small": box(80, "Box", last: true)
         case "fits": ScrollView { Text("All of it") }.frame(height: 80)
         default: EmptyView()

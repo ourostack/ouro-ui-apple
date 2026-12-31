@@ -53,12 +53,26 @@ struct FeelIdeasTests {
         #expect(!FeelIdeas.isSame(half, whole))
     }
 
-    @Test func aBoxWithARowPastItsFootHoldsMoreAndOneThatFitsDoesNot() {
-        func row(_ y: CGFloat) -> CGRect { CGRect(x: 0, y: y, width: 400, height: 44) }
-        let small = CGRect(x: 0, y: 100, width: 400, height: 80), tall = CGRect(x: 0, y: 100, width: 400, height: 176)
-        #expect(FeelIdeas.holdsMore(small, showing: [row(100), row(144)]))
-        #expect(!FeelIdeas.holdsMore(small, showing: [row(100), small]))
-        #expect(FeelIdeas.holdsMore(tall, showing: [row(100), row(144), row(188), row(232)]))
-        #expect(!FeelIdeas.holdsMore(tall, showing: [row(100), row(144), tall]))
+    @Test func aBoxThatMayGoOnHoldsMoreAndOneThatFitsDoesNot() {
+        func holds(_ height: CGFloat, _ rows: [(y: CGFloat, height: CGFloat)]) -> Bool {
+            let box = CGRect(x: 0, y: 100, width: 400, height: height)
+            let frames = rows.map { CGRect(x: 0, y: 100 + $0.y, width: 400, height: $0.height) }
+            return FeelIdeas.holdsMore(box, showing: frames + [box], rows: frames)
+        }
+        #expect(holds(80, [(0, 44), (44, 44)]))
+        #expect(holds(88, [(0, 44), (44, 44)]))
+        #expect(holds(200, [(0, 44), (52, 44), (104, 44), (156, 44)]))
+        #expect(holds(206, [(0, 44), (52, 44), (104, 44), (156, 44)]))
+        #expect(!holds(44, [(0, 44), (0, 44)]))
+        #expect(!holds(80, [(0, 20)]))
+        #expect(!holds(300, [(0, 44), (44, 44)]))
+    }
+
+    @Test func aBoxLikeTheOneThatLeftIsNotTheSameBox() {
+        let box = CGRect(x: 0, y: 300, width: 400, height: 220), twin = CGRect(x: 0, y: 340, width: 400, height: 220)
+        #expect(!FeelIdeas.lost([box], among: [box.offsetBy(dx: 0, dy: -150), twin], up: 150))
+        #expect(FeelIdeas.lost([box], among: [twin], up: 460))
+        #expect(FeelIdeas.lost([box], among: [box], up: nil))
+        #expect(!FeelIdeas.lost([], among: [twin], up: nil))
     }
 }

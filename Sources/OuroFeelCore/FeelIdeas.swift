@@ -53,12 +53,23 @@ public enum FeelIdeas {
     /// Whether two scroll views are one page: a pager and the list that fills it are.
     public static func isSame(_ one: CGRect, _ other: CGRect) -> Bool { overlap(one, other) >= 0.8 }
 
-    /// Whether a box that scrolls has more in it than it shows, going by the frames of what is `inside` it. A list builds a row
-    /// only as it comes near, so a tall one whose rows end right at its foot may have more too.
-    public static func holdsMore(_ box: CGRect, showing inside: [CGRect]) -> Bool {
-        let inside = inside.filter { !$0.isEmpty }
-        return inside.contains { $0.minY < box.minY - 1 || $0.maxY > box.maxY + 1 }
-            || box.height >= 100 && inside.contains { $0.maxY >= box.maxY - 1 && $0.height < box.height - 1 }
+    /// Whether a box that scrolls may have more in it than it shows, going by the frames of everything `inside` it and of its
+    /// `rows`. A list builds a row only as it comes near, so rows that end at the foot, or a gap short of it, may go on. One
+    /// line in a low box is all there is: a row of buttons that fits.
+    public static func holdsMore(_ box: CGRect, showing inside: [CGRect], rows: [CGRect]) -> Bool {
+        if inside.contains(where: { !$0.isEmpty && ($0.minY < box.minY - 1 || $0.maxY > box.maxY + 1) }) { return true }
+        let rows = rows.filter { !$0.isEmpty && $0.height < box.height - 1 }
+        guard let foot = rows.map(\.maxY).max(), let lowest = rows.map(\.minY).max(), let first = rows.map(\.maxY).min() else { return false }
+        return foot >= box.maxY - 40 && (box.height >= 100 || lowest >= first)
+    }
+
+    /// Whether one of the `boxes` on a page is gone from it, `now` that the page went `up` that far. A box like it may have
+    /// come in since, so each has to be where the page took it. Nil when nobody can tell how far the page went.
+    public static func lost(_ boxes: [CGRect], among now: [CGRect], up: CGFloat?) -> Bool {
+        guard let up else { return !boxes.isEmpty }
+        return boxes.contains { box in
+            !now.contains { abs($0.minX - box.minX) <= 12 && abs($0.minY - (box.minY - up)) <= 12 }
+        }
     }
 
     /// The page that was at `area`, in a later look. A sheet that grew is still the same page.

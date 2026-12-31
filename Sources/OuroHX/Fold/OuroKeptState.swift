@@ -112,6 +112,7 @@ final class OuroKeptStates {
         sheet.replaced = false
         sheet.next = nil
         guard let last, last !== sheet else { return nil }
+        sheet.sharesOpenScope(with: last)
         last.replaced = true
         last.next = sheet
         last.leaveIfReplaced()

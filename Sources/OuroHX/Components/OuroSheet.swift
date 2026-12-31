@@ -335,7 +335,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         if !shown, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 
-    private func reportDismissal() { if bookSheet.takeDismissal() { onDismiss?() } }
+    private func reportDismissal() { bookSheet.reportDismissal() }
 
     func body(content: Content) -> some View {
         let onBookPage = self.onBookPage
@@ -347,6 +347,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
         let _ = refreshBookSheet()
         let _ = bookSheet.onPage = onBookPage
         let _ = bookSheet.isPresented = { [presented = $isPresented] in presented.wrappedValue }
+        let _ = bookSheet.refreshDismissal(onDismiss)
         // Read here, so the view is drawn again once the last layout's sheet has gone.
         let waits = bookSheet.waits || bookSheet.waitsUnplaced(behind: kept?.held(scope))
         content
@@ -355,12 +356,12 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
             .onAppear {
                 bookSheet.arrives(in: kept?.places)
                 shown = isPresented
-                if shown { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
+                if shown { bookSheet.opens(after: kept?.hold(scope, bookSheet), onDismiss: onDismiss) }
                 placeBookSheet()
             }
             .onDisappear {
                 bookSheets?.hide(bookSheet)
-                if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
+                if bookSheet.ownerWent(open: isPresented) { bookSheet.notifyDismissal() }
                 if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
             }
             .onChange(of: onBookPage) { placeBookSheet() }
@@ -368,7 +369,7 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                 if now { focusReturn.remember() }
                 // Not as `shown` changes: a layout swapped for another shows a sheet that was open already.
                 kept?.forget(scope: scope)
-                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) } else { bookSheet.closes() }
+                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet), onDismiss: onDismiss) } else { bookSheet.closes() }
                 guard now != shown else { return }
                 withTransaction(OuroSheetMetrics.transaction(reduceMotion: reduceMotion)) { shown = now }
             }
@@ -385,6 +386,9 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
                     .ouroSystemSheet(bookSheet)
+                    #if !os(iOS)
+                    .onAppear { bookSheet.shows() }
+                    #endif
             }
     }
 }

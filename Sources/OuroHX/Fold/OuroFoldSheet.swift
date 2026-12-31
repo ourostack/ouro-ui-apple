@@ -113,7 +113,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         if !isPresented, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
 
-    private func reportDismissal() { if bookSheet.takeDismissal() { onDismiss?() } }
+    private func reportDismissal() { bookSheet.reportDismissal() }
 
     func body(content: Content) -> some View {
         let presented = $isPresented
@@ -123,6 +123,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
         let onBookPage = self.onBookPage
         let _ = bookSheet.onPage = onBookPage
         let _ = bookSheet.isPresented = { [presented = $isPresented] in presented.wrappedValue }
+        let _ = bookSheet.refreshDismissal(onDismiss)
         // Read here, so the view is drawn again once the last layout's sheet has gone.
         let waits = bookSheet.waits || bookSheet.waitsUnplaced(behind: kept?.held(scope))
         content
@@ -130,19 +131,19 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear {
                 bookSheet.arrives(in: kept?.places)
-                if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
+                if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet), onDismiss: onDismiss) }
                 placeBookSheet()
             }
             .onDisappear {
                 bookSheets?.hide(bookSheet)
-                if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
+                if bookSheet.ownerWent(open: isPresented) { bookSheet.notifyDismissal() }
                 if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
             }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }
                 kept?.forget(scope: scope)
-                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) } else { bookSheet.closes() }
+                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet), onDismiss: onDismiss) } else { bookSheet.closes() }
                 placeBookSheet()
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
@@ -154,6 +155,9 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
                     .environment(\.ouroKeptScope, scope)
                     .ouroMacSheetRoom()
                     .ouroSystemSheet(bookSheet)
+                    #if !os(iOS)
+                    .onAppear { bookSheet.shows() }
+                    #endif
             }
     }
 }

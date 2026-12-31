@@ -75,6 +75,8 @@ final class OuroKeptPlaces {
     static let moment: Duration = .seconds(5)
     /// A field that lost the focus this recently lost it to the change of layout.
     static let lapse: Duration = .milliseconds(500)
+    /// How long after a swap the new layout's own views come on screen. One that comes later was loaded into it.
+    static let arrival: Duration = .seconds(1)
 
     struct Focus {
         let name: String

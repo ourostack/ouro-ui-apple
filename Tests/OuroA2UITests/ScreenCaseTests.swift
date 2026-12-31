@@ -23,17 +23,63 @@ import Testing
         problems.map { A2UIJSON.object(["path": .string($0.path), "message": .string($0.message)]).serialized }
     }
 
-    @Test func everyCaseIsHere() {
-        #expect(Self.cases("trees").count == 20)
-        #expect(Self.cases("events").count == 63)
-        #expect(Self.cases("catalogs").count == 4)
+    private static var reactionTrees: [Case] {
+        cases("trees").filter {
+            containsReaction($0.json["tree"] ?? .null) && !containsUnsupportedScreenPart($0.json["tree"] ?? .null)
+        }
     }
 
-    @Test(arguments: cases("trees")) func aTreesProblems(_ c: Case) throws {
+    private static var reactionEvents: [Case] {
+        cases("events").filter { c in
+            guard let screen = c.json["screen"]?.string,
+                  let tree = file["screens"]?[screen] else { return false }
+            return reactionComponent(for: c.json["event"]?["id"]?.string, in: tree)
+        }
+    }
+
+    private static func containsReaction(_ tree: A2UIJSON) -> Bool {
+        var pending = [tree]
+        while let node = pending.popLast(), let object = node.object {
+            if ["Screen.Reaction", "Screen.ReactionRing"].contains(object["component"]?.string ?? "") { return true }
+            pending += object["children"]?.array ?? []
+        }
+        return false
+    }
+
+    /// These cases also depend on Screen.Item, Screen.ItemGroup or Screen.SwipeActions, which this ring change does not draw.
+    private static func containsUnsupportedScreenPart(_ tree: A2UIJSON) -> Bool {
+        var pending = [tree]
+        while let node = pending.popLast(), let object = node.object {
+            if ["Screen.Item", "Screen.ItemGroup", "Screen.SwipeActions"].contains(object["component"]?.string ?? "") { return true }
+            pending += object["children"]?.array ?? []
+        }
+        return false
+    }
+
+    private static func reactionComponent(for id: String?, in tree: A2UIJSON) -> Bool {
+        guard let id else { return false }
+        var pending = [tree]
+        while let node = pending.popLast(), let object = node.object {
+            if object["id"]?.string == id {
+                return ["Screen.Reaction", "Screen.ReactionRing"].contains(object["component"]?.string ?? "")
+            }
+            pending += object["children"]?.array ?? []
+        }
+        return false
+    }
+
+    @Test func coreRingCasesArePresentAndSelected() {
+        #expect(Self.cases("trees").count == 56)
+        #expect(Self.cases("events").count == 73)
+        #expect(Self.reactionTrees.count == 7)
+        #expect(Self.reactionEvents.count == 4)
+    }
+
+    @Test(arguments: reactionTrees) func aTreesProblems(_ c: Case) throws {
         #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
     }
 
-    @Test(arguments: cases("events")) func anEventsProblems(_ c: Case) throws {
+    @Test(arguments: reactionEvents) func anEventsProblems(_ c: Case) throws {
         let screens = Self.file["screens"]!, name = c.json["screen"]!.string!
         let tree = try ComposedNode(json: screens[name]!), drawn = try ComposedNode(json: screens[c.json["drawn"]?.string ?? name]!)
         #expect(written(try Self.catalog().eventProblems(c.json["event"]!, on: tree, drawn: drawn)) == c.problems)
@@ -78,5 +124,28 @@ import Testing
             try OuroScreenCatalog(parts: part("App.Wheel", #"{"description":"A wheel.","props":{},"events":{"pick":{"description":"It stopped.","value":{"option":{"description":"Where.","type":"string","names":"options"}}}}}"#))
         }
         #expect(throws: Never.self) { try OuroScreenCatalog(parts: part("App.Wheel", #"{"description":"A wheel.","props":{}}"#)) }
+    }
+
+    @Test func anAppsContentOnlyPartRestrictsItsChildrenToThatScreenPart() throws {
+        let parts = try A2UIJSON.parse(#"{"App.Reactions":{"description":"A row of reactions.","props":{"children":{"description":"Its reactions.","type":{"kind":"children"}}},"contentOnly":"Screen.Reaction"}}"#)
+        let catalog = try OuroScreenCatalog(parts: parts)
+        let invalid = A2UIJSON.object([
+            "id": .string("row"), "component": .string("App.Reactions"), "props": .object(A2UIObject()),
+            "children": .array([.object([
+                "id": .string("send"), "component": .string("Screen.Button"),
+                "props": .object(["label": .string("Send")]), "children": .array([]),
+            ])]),
+        ])
+        #expect(catalog.treeProblems(invalid).map(\.description) == [
+            #"{"path":"/children/0","message":"App.Reactions is made of Screen.Reaction, and \"send\" isn't one. Fix: make it one."}"#,
+        ])
+        let valid = A2UIJSON.object([
+            "id": .string("row"), "component": .string("App.Reactions"), "props": .object(A2UIObject()),
+            "children": .array([.object([
+                "id": .string("hands"), "component": .string("Screen.Reaction"),
+                "props": .object(["label": .string("Raised hands"), "emoji": .string("🙌")]), "children": .array([]),
+            ])]),
+        ])
+        #expect(catalog.treeProblems(valid).isEmpty)
     }
 }

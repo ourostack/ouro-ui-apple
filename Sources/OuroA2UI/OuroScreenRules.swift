@@ -60,6 +60,49 @@ extension OuroScreenCatalog {
                     fail("\(at)/props/\(key)", "\(name) needs \(key) or an @label: a screen reader speaks it.")
                 }
             }
+            for key in part?.alsoSpoken ?? [] {
+                if let words = props[key]?.string, let fault = OuroAccessibleName.fault(words) {
+                    fail("\(at)/props/\(key)", "\(key) \(fault)")
+                }
+            }
+            let childIDs = children.map { $0.object?["id"]?.string.map(bytes) }
+            var placed = Set<[UInt8]>()
+            for slot in part?.slots ?? [] {
+                let values = props[slot]?.array ?? props[slot].map { [$0] } ?? []
+                for value in values {
+                    guard let id = value.string else { continue }
+                    let idBytes = bytes(id)
+                    guard childIDs.contains(idBytes) else {
+                        fail("\(at)/props/\(slot)", "\(slot) names \(A2UIJSON.string(id).serialized), which isn't one of its children. Fix: put it in children, or leave it out here.")
+                        continue
+                    }
+                    if !placed.insert(idBytes).inserted {
+                        fail("\(at)/props/\(slot)", "\(slot) names \(A2UIJSON.string(id).serialized), which already has a place. Fix: name each child once.")
+                    }
+                    let child = children.first { $0.object?["id"]?.string.map(bytes) == idBytes }
+                    if part?.showsOnly.contains(slot) == true, let used = child.flatMap(firstUsable) {
+                        fail("\(at)/props/\(slot)", "\(slot) only shows things, and \(A2UIJSON.string(used).serialized) is something a person uses. Fix: put it in another place.")
+                    }
+                    if part?.buttonsOnly.contains(slot) == true,
+                       child?.object?["component"]?.string != "Screen.Button" {
+                        fail("\(at)/props/\(slot)", "\(slot) holds only buttons, and \(A2UIJSON.string(id).serialized) isn't a Screen.Button. Fix: make it one, or put it in another place.")
+                    }
+                }
+            }
+            if part?.oneContent == true {
+                let rest = childIDs.filter { $0.map { !placed.contains($0) } ?? true }.count
+                if rest != 1 {
+                    fail("\(at)/children", "\(name) holds one child besides those \(part!.slots.joined(separator: " and ")) name, and this has \(rest). Fix: give it one, and name each of the others in its place.")
+                }
+            }
+            if let contentOnly = part?.contentOnly {
+                for (index, child) in children.enumerated() {
+                    guard let id = child.object?["id"]?.string, let component = child.object?["component"]?.string,
+                          !placed.contains(bytes(id)), bytes(component) != bytes(contentOnly) else { continue }
+                    let slots = part?.slots.isEmpty == false ? ", or name it in \(part!.slots.joined(separator: " or "))" : ""
+                    fail("\(at)/children/\(index)", "\(name) is made of \(contentOnly), and \(A2UIJSON.string(id).serialized) isn't one. Fix: make it one\(slots).")
+                }
+            }
             // An event names one of these, so each is there once, as a child's id is.
             for field in part?.events.flatMap(\.fields) ?? [] {
                 guard let key = field.names, key != "children", let list = props[key]?.array else { continue }
@@ -72,6 +115,16 @@ extension OuroScreenCatalog {
         }
         visit(tree, "")
         return problems
+    }
+
+    /// The first child that a person can use, if any. Core's `firstUsable`.
+    private func firstUsable(_ node: A2UIJSON) -> String? {
+        guard let object = node.object, let component = object["component"]?.string, let children = object["children"]?.array else { return nil }
+        if part(component)?.events.isEmpty == false { return object["id"]?.string }
+        for child in children {
+            if let found = firstUsable(child) { return found }
+        }
+        return nil
     }
 }
 

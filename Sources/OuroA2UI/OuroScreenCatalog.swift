@@ -24,13 +24,37 @@ struct OuroScreenPart: Sendable {
     let namedBy: String?
     let covers: Bool
     let exact: Bool
+    let slots: [String]
+    let showsOnly: [String]
+    let buttonsOnly: [String]
+    let oneContent: Bool
+    let contentOnly: String?
+    let alsoSpoken: [String]
 
-    init(_ spec: A2UIComponentSpec, events: [(name: String, fields: [OuroScreenField])] = [], namedBy: String? = nil, covers: Bool = false, exact: Bool = false) {
+    init(
+        _ spec: A2UIComponentSpec,
+        events: [(name: String, fields: [OuroScreenField])] = [],
+        namedBy: String? = nil,
+        covers: Bool = false,
+        exact: Bool = false,
+        slots: [String] = [],
+        showsOnly: [String] = [],
+        buttonsOnly: [String] = [],
+        oneContent: Bool = false,
+        contentOnly: String? = nil,
+        alsoSpoken: [String] = []
+    ) {
         self.spec = spec
         self.events = events
         self.namedBy = namedBy
         self.covers = covers
         self.exact = exact
+        self.slots = slots
+        self.showsOnly = showsOnly
+        self.buttonsOnly = buttonsOnly
+        self.oneContent = oneContent
+        self.contentOnly = contentOnly
+        self.alsoSpoken = alsoSpoken
     }
 
     func event(_ name: String) -> [OuroScreenField]? { events.first { bytes($0.name) == bytes(name) }?.fields }
@@ -99,6 +123,20 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "busy", description: "What it started is still running: it keeps its width and can't be pressed again.", required: false, kind: .boolean(default: false)),
             A2UIProp(name: "exact", description: "A press counts only if the button hasn't changed since the person pressed it, such as Delete 3 photos.", required: false, kind: .boolean(default: false)),
         ]), events: [("press", [])], namedBy: "label")),
+        ("Screen.Reaction", OuroScreenPart(A2UIComponentSpec(description: "One reaction in a Screen.ReactionRing: an emoji a person presses to send it, or presses again to take it back.", props: [
+            A2UIProp(name: "label", description: "What it is, in words, such as Raised hands. It is only spoken, so it needs no @label.", required: true, kind: .string),
+            A2UIProp(name: "emoji", description: "The one emoji on it.", required: true, kind: .string),
+            A2UIProp(name: "mine", description: "The person has reacted this way, so a press takes it back.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "disabled", description: "Can't be pressed, and says so to assistive technology.", required: false, kind: .boolean(default: false)),
+        ]), events: [("press", [])], namedBy: "label")),
+        ("Screen.ReactionRing", OuroScreenPart(A2UIComponentSpec(description: "A round button that opens a ring of reactions over the page. It opens and shuts by itself, and the app hears only what a person chose.", props: [
+            A2UIProp(name: "label", description: "What the button does, such as React. It names the button and the open ring, and is only spoken, so it needs no @label.", required: true, kind: .string),
+            A2UIProp(name: "closeLabel", description: "The close button's name, when Close isn't right.", required: false, kind: .string),
+            A2UIProp(name: "open", description: "Whether it is open when it first shows. After that a person opens and shuts it, and a new tree doesn't.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "disabled", description: "Can't be opened, and says so to assistive technology. An open ring shuts.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "centre", description: "The id of the child in the middle of the open ring, such as the app's own art. Assistive technology skips it.", required: false, kind: .string),
+            A2UIProp(name: "children", description: "The reactions, clockwise from the top, and what is in the middle.", required: false, kind: .children),
+        ]), namedBy: "label", slots: ["centre"], showsOnly: ["centre"], contentOnly: "Screen.Reaction", alsoSpoken: ["closeLabel"])),
     ]
 }
 
@@ -124,7 +162,12 @@ extension OuroScreenPart {
                           OuroScreenField(name: key, type: field["type"]?.string ?? "", names: field["names"]?.string, all: field["all"] == .bool(true))
                       })
                   },
-                  namedBy: spec["namedBy"]?.string, covers: spec["covers"] == .bool(true), exact: spec["exact"] == .bool(true))
+                  namedBy: spec["namedBy"]?.string, covers: spec["covers"] == .bool(true), exact: spec["exact"] == .bool(true),
+                  slots: spec["slots"]?.array?.compactMap(\.string) ?? [],
+                  showsOnly: spec["showsOnly"]?.array?.compactMap(\.string) ?? [],
+                  buttonsOnly: spec["buttonsOnly"]?.array?.compactMap(\.string) ?? [],
+                  oneContent: spec["oneContent"] == .bool(true), contentOnly: spec["contentOnly"]?.string,
+                  alsoSpoken: spec["alsoSpoken"]?.array?.compactMap(\.string) ?? [])
     }
 }
 
@@ -153,12 +196,12 @@ extension OuroScreenCatalog {
             }
             problems += specProblems(spec, at)
             guard let o = spec.object, let props = o["props"]?.object else { continue }
-            // A misspelt `covers` or `exact` would switch a safeguard off without a word.
+            // A misspelt part rule would silently change where its children go or what a person can use.
             func unknown(_ o: A2UIObject, _ known: [String], _ there: String) {
                 for key in o.keys where !known.contains(key) { problems.append("\(there) has no \(key); it holds \(known.joined(separator: ", ")).") }
             }
             func kind(of key: String?) -> String? { key.flatMap { props[$0]?["type"]?["kind"]?.string } }
-            unknown(o, ["description", "props", "events", "namedBy", "covers", "exact"], at)
+            unknown(o, ["description", "props", "events", "namedBy", "covers", "exact", "slots", "showsOnly", "buttonsOnly", "oneContent", "contentOnly", "colors", "alsoSpoken"], at)
             for key in ["disabled", "exact"] {
                 guard let prop = props[key] else { continue }
                 if kind(of: key) != "boolean" || prop["type"]?["default"] != .bool(false) {
@@ -171,6 +214,35 @@ extension OuroScreenCatalog {
             let named = o["namedBy"], covers = o["covers"] == .bool(true)
             if let named, kind(of: named.string) != "string" { problems.append("\(at): namedBy is one of its string props.") }
             if named == nil, covers { problems.append("\(at): it covers the screen, so namedBy says which prop a screen reader speaks.") }
+            if let rawSlots = o["slots"] {
+                let slots = rawSlots.array?.compactMap(\.string) ?? []
+                if rawSlots.array == nil || slots.count != rawSlots.array?.count || Set(slots).count != slots.count
+                    || slots.contains(where: { !["string", "strings"].contains(kind(of: $0) ?? "") })
+                    || kind(of: "children") != "children" {
+                    problems.append("\(at): slots lists its string and strings props that name its children, each once, and it has a children prop.")
+                }
+            }
+            for key in ["showsOnly", "buttonsOnly"] {
+                guard let value = o[key] else { continue }
+                let values = value.array?.compactMap(\.string) ?? []
+                let slots = o["slots"]?.array?.compactMap(\.string) ?? []
+                if value.array == nil || values.count != value.array?.count || values.contains(where: { !slots.contains($0) }) {
+                    problems.append("\(at): \(key) lists some of its slots.")
+                }
+            }
+            if let only = o["contentOnly"] {
+                let name = only.string
+                let known = name.map { key in Self.screenParts.contains(where: { bytes($0.0) == bytes(key) }) || parts[key] != nil } ?? false
+                if !known || kind(of: "children") != "children" {
+                    problems.append("\(at): contentOnly is the name of a screen part, one of core's or the app's own, such as Screen.Button, and it has a children prop.")
+                }
+            }
+            if let spoken = o["alsoSpoken"] {
+                let values = spoken.array?.compactMap(\.string) ?? []
+                if spoken.array == nil || values.count != spoken.array?.count || values.contains(where: { kind(of: $0) != "string" || $0 == named?.string || o["slots"]?.array?.contains(.string($0)) == true }) {
+                    problems.append("\(at): alsoSpoken lists string props that are neither namedBy nor a slot.")
+                }
+            }
             guard let given = o["events"] else { continue }
             guard let events = given.object else {
                 problems.append("\(at): events is an object of { name: { description, value? } }.")

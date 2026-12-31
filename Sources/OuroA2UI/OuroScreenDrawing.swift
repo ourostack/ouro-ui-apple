@@ -22,6 +22,7 @@ package struct OuroScreenDrawing: View {
     @AccessibilityFocusState private var spoken: [UInt8]?
     @State private var focusMemory = OuroScreenFocusMemory()
     @State private var spokenMemory = OuroScreenFocusMemory()
+    @State private var viewport = CGSize.zero
 
     package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
                  send: @escaping @MainActor (OuroScreenEvent) -> Void) {
@@ -32,6 +33,14 @@ package struct OuroScreenDrawing: View {
 
     package var body: some View {
         OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
+            .environment(\.ouroReactionRingViewport, viewport)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear
+                        .onAppear { viewport = proxy.size }
+                        .onChange(of: proxy.size) { _, size in viewport = size }
+                }
+            }
             .onChange(of: focus) { _, now in focusMemory.moved(to: now) }
             .onChange(of: spoken) { _, now in spokenMemory.moved(to: now) }
             .onChange(of: tree) { before, now in
@@ -129,7 +138,11 @@ struct OuroScreenNodeView: View {
     var body: some View {
         let children = OuroScreenChildren(nodes: node.children, pen: pen, focus: focus, spoken: spoken)
         Group {
-            if node.component == "Screen.Button" {
+            if node.component == "Screen.ReactionRing" {
+                OuroScreenReactionRingView(node: node, pen: pen, focus: focus, spoken: spoken)
+            } else if node.component == "Screen.Reaction" {
+                EmptyView()
+            } else if node.component == "Screen.Button" {
                 OuroScreenButton(node: node, send: pen.send)
                     .focused(focus, equals: bytes(node.id))
                     .accessibilityFocused(spoken, equals: bytes(node.id))
@@ -140,6 +153,46 @@ struct OuroScreenNodeView: View {
             }
         }
         .modifier(A2UILabel(label: node.props["@label"]?.string))
+    }
+}
+
+private struct OuroScreenReactionRingView: View {
+    let node: ComposedNode
+    let pen: OuroScreenPen
+    let focus: FocusState<[UInt8]?>.Binding
+    let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+
+    private var reactions: [OuroReactionRingItem] {
+        node.children.filter { $0.component == "Screen.Reaction" }.map {
+            OuroReactionRingItem(
+                id: $0.id,
+                label: $0.text("label"),
+                emoji: $0.text("emoji"),
+                mine: $0.props["mine"] == .bool(true),
+                disabled: $0.props["disabled"] == .bool(true)
+            )
+        }
+    }
+
+    @ViewBuilder private var center: some View {
+        if let id = node.props["centre"]?.string,
+           let child = node.children.first(where: { bytes($0.id) == bytes(id) }) {
+            OuroScreenNodeView(node: child, pen: pen, focus: focus, spoken: spoken)
+        } else {
+            EmptyView()
+        }
+    }
+
+    var body: some View {
+        OuroReactionRing(
+            node.text("label"),
+            closeLabel: node.props["closeLabel"]?.string ?? "Close",
+            open: node.props["open"] == .bool(true),
+            disabled: node.props["disabled"] == .bool(true),
+            reactions: reactions,
+            center: { center },
+            onPress: { id in pen.send(OuroScreenEvent(id: id, event: "press")) }
+        )
     }
 }
 

@@ -1057,7 +1057,7 @@ final class FeelCatchesTests: XCTestCase {
     /// A first text that never shows is put down to iOS only when iOS had the keys (#797). On a Duo that earns another go.
     func testAFirstTextThatNeverShowsSaysWhoHadTheKeys() {
         for appHasKeys in [false, true] {
-            both("typing", ["-loses", "first"], builds: [true]) { app, feel in
+            both("typing", ["-loses", "everything"], builds: [true]) { _, feel in
                 let result = feel.typingSurvives(in: "typing.field", appHasKeys: { appHasKeys })
                 XCTAssertTrue(result.summary.contains("never showed what was typed"), result.text)
                 XCTAssertEqual(result.text.contains("iOS kept the keys"), !appHasKeys, result.text)

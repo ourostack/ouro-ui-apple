@@ -10,14 +10,14 @@ jobs:
         include:
           - { name: iphone-se-a, pattern: "^iPhone SE" }
           - { name: iphone-se-b, pattern: "^iPhone SE" }
-          - { name: iphone-se-c, pattern: "^iPhone SE" }
+          - { name: iphone-17, pattern: "^iPhone 17$" }
     runs-on: xcode-27
     timeout-minutes: 150
     continue-on-error: true
     defaults: { run: { working-directory: spoonjoy-apple } }
     steps:
       - uses: actions/checkout@v4
-        with: { repository: spoonjoy/spoonjoy-apple, ref: arimendelow/probe-ouro-507, path: spoonjoy-apple, persist-credentials: false }
+        with: { repository: spoonjoy/spoonjoy-apple, ref: c26be429672551bdf8cdc51efc998dffe4bfc154, path: spoonjoy-apple, persist-credentials: false }
       - uses: ./spoonjoy-apple/.github/actions/select-xcode
       - name: Build
         id: build
@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           git log -1 --format=%H
-          grep -n 8b769d47 Package.swift Spoonjoy.xcodeproj/project.pbxproj
+          grep -rn "1\.28\.0" Package.swift Spoonjoy.xcodeproj/project.pbxproj
           xcodebuild build-for-testing -project Spoonjoy.xcodeproj -scheme "Spoonjoy iOS" -configuration BootstrapDebug \
             -destination 'generic/platform=iOS Simulator' -only-testing:SpoonjoyShoppingUITests -derivedDataPath "$RUNNER_TEMP/dd" \
             ARCHS=arm64 COMPILER_INDEX_STORE_ENABLE=NO 2>&1 | tail -20

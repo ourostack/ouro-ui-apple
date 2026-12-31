@@ -4,7 +4,7 @@ import Testing
 @testable import OuroIdeas
 
 /// What becomes of the words on the paper when a reply is lost, the service says no or the board shuts.
-@MainActor @Suite(.timeLimit(.minutes(5))) struct IdeasPaperTests {
+@MainActor @Suite(.timeLimit(.minutes(5))) struct IdeasKeptPaperTests {
     private static let hat = IdeasMine(id: "hat", words: "a hat")
 
     /// A board where "a hat" was sent and the reply was lost.

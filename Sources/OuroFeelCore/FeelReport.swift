@@ -39,6 +39,28 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
         public var unmeasured: String?
     }
 
+    /// Why one run did not settle.
+    public struct SettleFailure: Codable, Equatable, Sendable {
+        public enum Reason: String, Codable, Sendable {
+            /// A mark the run waited for never came.
+            case missingMarks
+            /// Every mark came, and the run still hadn't come to rest when its time ran out.
+            case timeout
+        }
+
+        /// The run's place among the entry's runs, from 1.
+        public var run: Int
+        public var reason: Reason
+        /// Each mark that never came, once, in Unicode code point order.
+        public var missingMarks: [String]
+
+        public init(run: Int, reason: Reason, missingMarks: [String] = []) {
+            self.run = run
+            self.reason = reason
+            self.missingMarks = missingMarks
+        }
+    }
+
     public var `case`: String
     public var variant: String?
     public var component: String?
@@ -48,19 +70,15 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
     /// Where a launch's zero came from: `kernel`, the process start the system records.
     public var t0: String?
     public var settled: Bool
+    /// One for each run that did not settle, in run order. Nil only in an entry read from a file older than the field,
+    /// which says nothing about why.
+    public var settleFailures: [SettleFailure]?
     public var measures: [String: Measure]
     /// Each run's marks, in run order.
     public var marks: [[String: Double]]?
     public var pass: Bool
     /// The names of the pictures beside the report.
     public var shots: [String]
-    /// The marks a run waited for and never got, for ``text``. Not in the file, whose fields are the spec's: there `settled`
-    /// is false and the mark is absent.
-    public private(set) var missingMarks: [String] = []
-
-    private enum CodingKeys: String, CodingKey {
-        case `case`, variant, component, engine, engineVersion, os, t0, settled, measures, marks, pass, shots
-    }
 
     /// Judges `runs` as the spec does: a count or a distance on every run, a time on the median, of at least 3 runs.
     /// A limit on what a run could not measure fails. Every measure the spec gives the scenario is in the entry, with a
@@ -75,10 +93,15 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
         self.os = os
         self.shots = shots
         pass = false
-        settled = !runs.isEmpty && runs.allSatisfy(\.settled)
+        let failures = runs.enumerated().compactMap { i, run -> SettleFailure? in
+            let missing = Self.byCodePoint(run.missingMarks)
+            if run.settled, missing.isEmpty { return nil }
+            return SettleFailure(run: i + 1, reason: missing.isEmpty ? .timeout : .missingMarks, missingMarks: missing)
+        }
+        settleFailures = failures
+        settled = !runs.isEmpty && failures.isEmpty
         marks = runs.contains { !$0.marks.isEmpty } ? runs.map(\.marks) : nil
         t0 = marks == nil ? nil : "kernel"
-        missingMarks = Set(runs.flatMap(\.missingMarks)).sorted()
         measures = [:]
         for name in Set(runs.flatMap { Array($0.measures.keys) + Array($0.unmeasured.keys) }).union(limits.keys).union(scenario.measures) {
             let values = runs.compactMap { $0.measures[name] }
@@ -104,6 +127,11 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
         pass = settled && !failed
     }
 
+    /// Each name once, in the spec's order. A `String`'s own `<` treats some different names as equal.
+    private static func byCodePoint(_ names: [String]) -> [String] {
+        Set(names).sorted { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }
+    }
+
     static func median(_ values: [Double]) -> Double {
         let sorted = values.sorted(), middle = sorted.count / 2
         return sorted.count % 2 == 1 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
@@ -118,6 +146,7 @@ public struct FeelReportEntry: Codable, Equatable, Sendable {
         if let variant { verdict += " (\(variant))" }
         verdict += " in \(engine) \(engineVersion), \(os), \(count) \(count == 1 ? "run" : "runs")"
         if !settled { verdict += "; it never came to rest" }
+        let missingMarks = Self.byCodePoint((settleFailures ?? []).flatMap(\.missingMarks))
         if !missingMarks.isEmpty { verdict += "; never marked: " + missingMarks.joined(separator: ", ") }
         if !failed.isEmpty { verdict += "; failed: " + failed.joined(separator: ", ") }
         var lines = [verdict]

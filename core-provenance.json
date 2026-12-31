@@ -258,7 +258,7 @@
       },
       "Tests/OuroFeelTests/Spec/feel.spec.json": {
         "from": "standard/feel/feel.spec.json",
-        "sha256": "83b434d8f1628bd39e27f6325ad563c5e129ebd2bbbdee44ebb18f82e46781ef"
+        "sha256": "f19ec1c5f3d54dffb8925b08b62422b1ef5b38c47d731c15191ff298ce90101f"
       },
       "Tests/OuroHXTests/Specs/turn.cases.json": {
         "from": "standard/hx/turn.cases.json",

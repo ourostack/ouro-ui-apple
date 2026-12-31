@@ -64,6 +64,7 @@ final class SharedScenarioTests: XCTestCase {
         let missing = OuroFeel.launchRun(app, timeout: 5)
         XCTAssertFalse(missing.settled)
         XCTAssertNotNil(missing.unmeasured["launchToFirstRowMs"])
-        XCTAssertEqual(missing.missingMarks, ["firstRow"])
+        let failed = OuroFeel(app).report(.launchCold, variant: "bug", runs: [missing])
+        XCTAssertEqual(failed.settleFailures, [.init(run: 1, reason: .missingMarks, missingMarks: ["firstRow"])])
     }
 }

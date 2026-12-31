@@ -135,6 +135,29 @@ import Testing
         #expect(!entry([good, FeelRun(settled: false, measures: ["jumps": 0])], limits: ["jumps": 0]).pass)
     }
 
+    /// The example in core's `standard/feel/feel.md`, with a run between that settled and a mark asked for twice.
+    @Test func everyRunThatDidNotSettleSaysWhy() throws {
+        let runs = [FeelRun(settled: false, marks: ["firstFrame": 0], missingMarks: ["firstRow", "app.synced", "firstRow"]),
+                    FeelRun(settled: true), FeelRun(settled: false)]
+        let judged = entry(runs, limits: [:])
+        #expect(!judged.settled && !judged.pass)
+        let written = try #require(JSONSerialization.jsonObject(with: FeelReportEntry.file(adding: judged)) as? [[String: Any]])
+        let failures = try #require(written[0]["settleFailures"] as? NSArray)
+        #expect(failures == [["run": 1, "reason": "missingMarks", "missingMarks": ["app.synced", "firstRow"]],
+                             ["run": 3, "reason": "timeout", "missingMarks": [String]()]] as NSArray)
+        #expect(!entry([FeelRun(settled: true, missingMarks: ["firstRow"])], limits: [:]).settled, "a run missing a mark can't settle")
+    }
+
+    /// A file written before the field was in the spec keeps its entries, which still don't claim their runs settled.
+    @Test func anOlderFileIsReadWithoutTheReasons() throws {
+        let settled = FeelReportEntry(.launchCold, engineVersion: "7", os: "iOS 27", runs: [FeelRun(settled: true)])
+        var old = try #require(JSONSerialization.jsonObject(with: FeelReportEntry.file(adding: settled)) as? [[String: Any]])
+        #expect((old[0].removeValue(forKey: "settleFailures") as? [Any])?.isEmpty == true, "the array is written even when empty")
+        let both = try FeelReportEntry.file(adding: entry([FeelRun(settled: true)], limits: [:]), to: JSONSerialization.data(withJSONObject: old))
+        let written = try #require(JSONSerialization.jsonObject(with: both) as? [[String: Any]])
+        #expect(written.map { $0.keys.contains("settleFailures") } == [false, true])
+    }
+
     /// What the spec has a scenario measure and Apple can't is in the entry with why, and fails nothing by itself.
     @Test(arguments: [FeelScenario.historyPrepend, .launchCold]) func everyMeasureTheSpecNamesHasAValueOrAReason(_ scenario: FeelScenario) {
         let run = scenario == .historyPrepend

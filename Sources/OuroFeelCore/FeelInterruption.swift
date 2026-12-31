@@ -15,6 +15,8 @@ extension FeelFilm {
         var time: Double { end - start }
         var length: Double { FeelFilm.distance(from, to) }
         var speed: Double { length / time }
+        /// How far it goes in a frame: a step from a place drawn for one frame too many skipped a place, so it covers two.
+        var pace: Double { left > start && left - start < 0.03 ? length / 2 : length }
         /// How far `other` goes the way this one does, in points; less than zero is back.
         func along(_ other: Step) -> Double {
             func way(_ s: Step) -> [Double] {
@@ -78,12 +80,13 @@ extension FeelFilm {
         guard let cut = interruptedAt else { return result([.couldNotCheck("\"\(key)\" was never interrupted while it moved")]) }
 
         // A busy simulator can show an old frame once more, exactly where it was as it turned, and then carry on. That is where
-        // it was interrupted, or a place within `limit` of it that it drifted on to before it went back.
-        // Once only, for one frame: any more is a flicker, and one back where the movement set off from is a jump.
-        if let turned = track.last(where: { $0.t <= cut })?.frame {
+        // it was interrupted, or, within `limit` of it, the furthest it drifted on to or the first place on its way back.
+        // Once only, for one frame: any more is a flicker, and one back anywhere else is a jump.
+        if let cutAt = track.lastIndex(where: { $0.t <= cut }) {
+            let turned = track[cutAt].frame
             let before = track.last { $0.t < cut && Self.distance($0.frame, turned) > 0.1 }?.frame
-            func turnedBack(from old: CGRect, to next: CGRect) -> Bool {
-                before.map { Step(start: 0, end: 1, from: $0, to: turned).along(Step(start: 0, end: 1, from: old, to: next)) < 0 } ?? false
+            func onward(from old: CGRect, to next: CGRect) -> Double {
+                before.map { Step(start: 0, end: 1, from: $0, to: turned).along(Step(start: 0, end: 1, from: old, to: next)) } ?? 0
             }
             if let again = track.indices.dropFirst(2).dropLast().first(where: { i in
                 let (old, last, next) = (track[i].frame, track[i - 1].frame, track[i + 1].frame)
@@ -91,31 +94,34 @@ extension FeelFilm {
                 if Self.distance(old, turned) < 0.1 {
                     return track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
                 }
-                return Self.distance(old, turned) <= limit && turnedBack(from: old, to: last) && turnedBack(from: old, to: next)
-                    && track[i - 2].t > cut && track[i].t - track[i - 2].t <= 0.1 && Self.distance(track[i - 2].frame, old) < 0.1
+                guard Self.distance(old, turned) <= limit, onward(from: old, to: last) < 0, onward(from: old, to: next) < 0,
+                      let drawn = track[..<(i - 1)].lastIndex(where: { Self.distance($0.frame, old) < 0.1 }),
+                      track[drawn].t > cut, track[i].t - track[drawn].t <= 0.1,
+                      let furthest = (cutAt..<i).max(by: { onward(from: turned, to: track[$0].frame) < onward(from: turned, to: track[$1].frame) }),
+                      furthest <= drawn else { return false }
+                let back = Self.steps(track[furthest...drawn]).count
+                return back == 0 || back == 1 && drawn == i - 2
             }) { track.remove(at: again) }
         }
 
         // As a movement comes to rest, the simulator can report a place late, for one frame that the screen never shows: one it
-        // skipped on its way, 6 to 21 pt back. Once only, within 1 pt of rest, no further than three times `limit`, and only
-        // between two places a frame apart, in a step half as long again as those around it, or as the one after it where the
-        // place it left was drawn for a frame too many, as the one before can have skipped a place too. Anywhere else is a jump.
+        // skipped as it last went by, 6 to 21 pt back. Once only, within 1 pt of rest, no further than three times `limit`, and
+        // only between two places a frame apart, in a step half as long again as the pace around it, or as the pace after it where
+        // the place it left was drawn for a frame too many, as the step before can have skipped a place too. Anywhere else is a jump.
         if let end = track.last?.frame {
             let strays = track.indices.dropFirst().dropLast().filter { i in
-                let place = track[i].frame
-                guard track[i].t > cut, Self.distance(track[i - 1].frame, end) < 1, Self.distance(track[i + 1].frame, end) < 1,
-                      Self.distance(place, end) > 1, Self.distance(place, end) <= 3 * limit, track[i + 1].t - track[i - 1].t < 0.1 else { return false }
-                let way = Self.steps(track[..<i])
-                return way.indices.dropFirst().dropLast().contains { j in
-                    let skipping = way[j], next = way[j + 1].length
-                    let held = skipping.left - skipping.start
-                    let usual = held > 0 && held < 0.03 ? next : max(way[j - 1].length, next)
-                    return skipping.start > cut && skipping.end - skipping.left < 0.03 && skipping.length >= 1.5 * usual
-                        && Self.passes(place, from: skipping.from, to: skipping.to)
-                        && Self.distance(place, skipping.from) > 0.1 && Self.distance(place, skipping.to) > 0.1
-                }
+                let away = Self.distance(track[i].frame, end)
+                return track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
+                    && away > 1 && away <= 3 * limit && track[i + 1].t - track[i - 1].t < 0.1
             }
-            if strays.count == 1 { track.remove(at: strays[0]) }
+            func skipped(_ place: CGRect, on way: [Step]) -> Bool {
+                guard let j = way.lastIndex(where: { Self.passes(place, from: $0.from, to: $0.to) }), j > 0, j + 1 < way.count else { return false }
+                let skipping = way[j], next = way[j + 1].pace
+                let usual = skipping.pace < skipping.length ? next : max(way[j - 1].pace, next)
+                return skipping.start > cut && skipping.end - skipping.left < 0.03 && skipping.length >= 1.5 * usual
+                    && Self.distance(place, skipping.from) > 0.1 && Self.distance(place, skipping.to) > 0.1
+            }
+            if strays.count == 1, skipped(track[strays[0]].frame, on: Self.steps(track[..<strays[0]])) { track.remove(at: strays[0]) }
         }
 
         let steps = Self.steps(track[...])

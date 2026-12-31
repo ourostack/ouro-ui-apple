@@ -130,13 +130,53 @@ struct FeelInterruptionTests {
         // Had it drawn that place for one frame, or for three, it skipped nothing there.
         #expect(!judged([22.18], 20.39).detections.isEmpty)
         #expect(!judged([22.18, 22.18, 22.18], 20.39).detections.isEmpty)
-        // The place it held is a jump, and so is one in the step before.
+        // The place it held is a jump, and so is one it passed at its usual pace.
         #expect(!judged([22.18, 22.18], 22.18).detections.isEmpty)
-        #expect(!judged([22.18, 22.18], 23.8).detections.isEmpty)
+        #expect(!judged([22.18, 22.18], 26).detections.isEmpty)
+        // The step before skipped a place too, whether or not it had held the one it left.
+        #expect(judged([22.18, 22.18], 23.8).passed)
+        #expect(judged([25.41, 22.18, 22.18], 23.8).passed)
         // Where it turned it is held as well, and the step away is short beside the next: it skipped nothing.
         let turning = [10, 14, 18, 22, 25.5, 28, 29.5, 30, 30, 28, 25, 22, 19.5, 17.5, 16, 14.8, 13.8, 13, 12.4, 11.9, 11.5, 11.2, 10.9,
                        10.7, 10.5, 10.4, 10.3, 29, 10.2, 10.1, 10, 10, 10]
         #expect(!film(turning, interruptedAt: 3).keepsMoving("card").detections.isEmpty)
+    }
+
+    /// Read off CI's iOS 26.5, whose screen recording shows the drawer shutting without the odd frame: 17 pt back, to a place it
+    /// skipped.
+    @Test func aPlaceItSkippedFurtherBackIsNotAJump() {
+        let out = [21.89, 21.89, 49.9, 66.36, 83.25, 103.3, 103.3, 116.39, 116.39, 123.95, 122.09, 117.71, 111.82, 103.59, 97.78,
+                   90.41, 83.16, 74.82, 69.56, 63.38, 57.67, 52.43, 47.66, 43.34, 38.73, 35.97, 32.86, 30.08, 25.44, 23.52, 21.82,
+                   20.05, 19.01, 17.86, 16.84, 15.96, 15.19, 14.51, 13.81, 13.41, 12.96, 12.57, 12.17, 11.93, 11.68, 11.45, 11.22,
+                   11.09, 10.94, 10.82, 10.69, 10.61, 10.53, 10.45, 10.4, 10.34, 10.3, 10.25, 10.22]
+        func judged(_ old: Double) -> FeelResult { film(out + [old, 10.19, 10, 10, 10], interruptedAt: 4).keepsMoving("card") }
+        #expect(judged(27.16).passed, "\(judged(27.16).text)")
+        // The place it left, and one it passed at its usual pace, are jumps.
+        for old in [30.08, 31] { #expect(!judged(old).detections.isEmpty, "\(old)") }
+    }
+
+    /// It skipped these on its way out, and drew or passed them at its usual pace on its way back.
+    @Test(arguments: [32.5, 30, 27.5, 31]) func aPlaceItSkippedOnlyOnItsWayOutIsAJump(_ old: Double) {
+        let xs = [4, 8, 13, 18, 26, 26, 36, 38, 37, 35, 32.5, 30, 27.5, 25.2, 23, 21, 19.3, 17.8, 16.5, 15.4, 14.4, 13.6, 12.9, 12.3,
+                  11.8, 11.4, 11.1, 10.8, 10.6, 10.4, 10.3, 10.2, old, 10.2, 10.18, 10, 10, 10]
+        #expect(!film(xs, interruptedAt: 3).keepsMoving("card").detections.isEmpty)
+    }
+
+    /// Near where it was interrupted, but not where it turned: well on its way back, still on its way out, or long after.
+    @Test(arguments: [
+        [104, 102, 93, 76, 93, 60, 45, 31, 18, 6], [104, 102, 93, 55, 93, 20, -15, -50, -80],
+        [104, 107, 90, 104, 75, 60, 45, 31, 18, 6], [104, 107, 92, 72, 104, 52, 32, 12, -8], [106, 111, 95, 106, 79, 63, 47, 31, 15],
+        [93, 80, 62, 42, 93, 22, 2, -18],
+    ])
+    func aJumpBackThatIsNotToWhereItTurnedIsCaught(_ after: [Double]) {
+        #expect(!film([40, 55, 70, 85, 100] + after, interruptedAt: 4).keepsMoving("card").detections.isEmpty)
+    }
+
+    /// Where it turned, a point on from where it was interrupted, shown once more two frames later.
+    @Test func whereItDriftedToShownTwoFramesLaterIsNotAJump() {
+        let xs = [210.49, 219.22, 219.22, 224.4, 239.93, 239.93, 239.93, 240.98, 233.96, 223.59, 240.98, 213.44, 199.39, 184.59, 166.72, 155.07]
+        let result = film(xs, interruptedAt: 5).keepsMoving("card")
+        #expect(result.passed, "\(result.text)")
     }
 
     /// Something that goes on the same way never turned, so a frame back where it was is a jump.
@@ -146,11 +186,12 @@ struct FeelInterruptionTests {
         }
     }
 
-    /// Read off two runs of CI's iOS 26.5: a drawer that had drifted on after it was interrupted, drawn once more where it
-    /// turned. The first run's screen recording shows it shutting without that frame.
+    /// Read off three runs of CI's iOS 26.5: a drawer that had drifted on after it was interrupted, drawn once more where it
+    /// turned. The first and last runs' screen recordings show it shutting without that frame.
     @Test(arguments: [
         [217.85, 217.85, 224.4, 235.37, 243.96, 243.96, 243.96, 243.8, 226.26, 243.8, 213.06, 198.51, 183.39, 168.28, 153.57, 139.54],
         [210.49, 219.22, 219.22, 224.4, 239.93, 239.93, 239.93, 240.98, 223.59, 240.98, 213.44, 199.39, 184.59, 166.72, 155.07, 141.06],
+        [262.68, 262.68, 263.9, 265.9, 267.4, 267.4, 267.4, 265.04, 241.49, 265.04, 229.5, 213.4, 196.8, 177.07, 164.33, 149.12],
     ])
     func whereItTurnedShownOnceMoreIsNotAJump(_ xs: [Double]) {
         let result = film(xs, interruptedAt: 5).keepsMoving("card")

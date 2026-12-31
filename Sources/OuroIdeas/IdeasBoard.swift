@@ -116,7 +116,7 @@ private struct IdeasBoardList: View {
         }
         section("Being built", sections.building)
         section("Ideas", sections.ideas)
-        if sections.isCut { Text("Start writing to find more.").font(.footnote).ideasQuiet() }
+        if sections.isCut { Text("Start writing to find the rest.").font(.footnote).ideasQuiet() }
         if ideas.hasSomethingToTakeBack { IdeasTakeBack(ideas: ideas) }
         Color.clear.frame(height: 0).accessibilityHidden(true)
             .task(id: ideas.draft) {

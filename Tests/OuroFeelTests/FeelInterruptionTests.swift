@@ -133,6 +133,10 @@ struct FeelInterruptionTests {
         // The place it held is a jump, and so is one in the step before.
         #expect(!judged([22.18, 22.18], 22.18).detections.isEmpty)
         #expect(!judged([22.18, 22.18], 23.8).detections.isEmpty)
+        // Where it turned it is held as well, and the step away is short beside the next: it skipped nothing.
+        let turning = [10, 14, 18, 22, 25.5, 28, 29.5, 30, 30, 28, 25, 22, 19.5, 17.5, 16, 14.8, 13.8, 13, 12.4, 11.9, 11.5, 11.2, 10.9,
+                       10.7, 10.5, 10.4, 10.3, 29, 10.2, 10.1, 10, 10, 10]
+        #expect(!film(turning, interruptedAt: 3).keepsMoving("card").detections.isEmpty)
     }
 
     /// Something that goes on the same way never turned, so a frame back where it was is a jump.

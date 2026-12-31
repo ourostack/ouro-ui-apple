@@ -24,14 +24,7 @@ struct CoveredPage: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .ignoresSafeArea(.keyboard)
-        case "notes":
-            VStack(alignment: .leading) {
-                Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
-                // Feel passed a `TextEditor` here (iOS 26.5), so its frame ended above the keys.
-                NotesField().frame(height: 700)
-                Spacer(minLength: 0)
-            }
-            .ignoresSafeArea(.keyboard)
+        case "notes": NotesPage().ignoresSafeArea()
         case "drawn":
             VStack(alignment: .leading) {
                 Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
@@ -103,13 +96,46 @@ private struct DrawnField: UIViewRepresentable {
     }
 }
 
-private struct NotesField: UIViewRepresentable {
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
-        view.accessibilityIdentifier = "covered.notes"
-        return view
+/// UIKit's own page, over the whole screen: in a SwiftUI page the text always ended at the keys (iOS 26.5), whether it was a
+/// `TextEditor` or a `UITextView`, and whether or not the page ignored the keyboard.
+private struct NotesPage: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Opener { Opener() }
+    func updateUIViewController(_ controller: Opener, context: Context) {}
+
+    final class Opener: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard presentedViewController == nil else { return }
+            let notes = Notes()
+            notes.modalPresentationStyle = .fullScreen
+            present(notes, animated: false)
+        }
     }
-    func updateUIView(_ view: UITextView, context: Context) {}
+
+    final class Notes: UIViewController {
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .systemBackground
+            let heading = UILabel(), text = UITextView()
+            heading.text = "Add a dish"
+            heading.font = .preferredFont(forTextStyle: .headline)
+            heading.accessibilityIdentifier = "covered.heading"
+            text.accessibilityIdentifier = "covered.notes"
+            for part in [heading, text] {
+                part.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(part)
+            }
+            let page = view.safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                heading.topAnchor.constraint(equalTo: page.topAnchor, constant: 24),
+                heading.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 24),
+                text.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 8),
+                text.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 24),
+                text.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -24),
+                text.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            ])
+        }
+    }
 }
 
 private struct SearchField: UIViewRepresentable {

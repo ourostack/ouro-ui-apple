@@ -35,7 +35,8 @@ struct DialogsPage: View {
 /// #894's tests: `-rootDialog long` opens one with a field and more words than a phone on its side has room for,
 /// `short` the same with one line, and `confirm` a question. `nested` has a button that asks a short question over the
 /// dialog, `nestedLong` one low in a long dialog that asks a long question, `editor` a field of many lines in a dialog
-/// that fits, and `sheet` the question over a sheet 280 points tall. `ouroSheet` asks it from inside a short Ouro sheet.
+/// that fits, and `sheet` the question over a sheet 280 points tall. `ouroSheet` asks it from inside a short Ouro sheet, and `sheetNote` has a button
+/// near the top of a long Ouro sheet that opens a dialog with a field and an editor.
 /// `shortPanel` and `confirmPanel` draw what `short` and `confirm` present with nothing to limit it, to compare them with. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
 /// eight seconds after the dialog opens, which stays over a question and otherwise goes after five seconds; `-rootDialogTallToast YES` gives it more to say. Nothing in the gallery opens them without the flag.
 struct RootDialogs: ViewModifier {
@@ -45,6 +46,8 @@ struct RootDialogs: ViewModifier {
     @State private var deleting = false
     @State private var sheet = false
     @State private var ouroSheet = false
+    @State private var noteSheet = false
+    @State private var noting = false
     @State private var asking = false
     @State private var note = ""
     @State private var answer = ""
@@ -113,6 +116,18 @@ struct RootDialogs: ViewModifier {
                         .presentationDetents([.height(280)])
                         .interactiveDismissDisabled()
                 }
+                .ouroSheet(isPresented: $noteSheet, title: "Recipe") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        OuroButton("Edit") { noting = true }
+                            .ouroDialog("Edit note", isPresented: $noting) {
+                                OuroTextField("Note", text: $note)
+                                TextEditor(text: $steps).frame(height: 120).accessibilityIdentifier("rootDialog.editor")
+                            } actions: {
+                                OuroButton("Save") { noting = false }
+                            }
+                        ForEach(1..<13) { Text("Step \($0): stir it slowly and taste it often.") }
+                    }
+                }
                 .ouroSheet(isPresented: $ouroSheet, title: "Cookbook") {
                     Text("Soups and stews.")
                         .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
@@ -130,7 +145,7 @@ struct RootDialogs: ViewModifier {
                     let toasts = UserDefaults.standard.integer(forKey: "rootDialogToasts")
                     for name in ["Soup moved", "Stew moved", "Recipe moved"].suffix(toasts) { toast(name, action: OuroToastAction("Undo") {}) }
                     if toasts > 0 { try? await Task.sleep(for: .seconds(2)) }
-                    if kind == "sheet" { sheet = true } else if kind == "ouroSheet" { ouroSheet = true } else if kind.hasSuffix("Panel") {} else if kind == "confirm" { confirming = true } else { editing = true }
+                    if kind == "sheet" { sheet = true } else if kind == "ouroSheet" { ouroSheet = true } else if kind == "sheetNote" { noteSheet = true } else if kind.hasSuffix("Panel") {} else if kind == "confirm" { confirming = true } else { editing = true }
                     let late = UserDefaults.standard.integer(forKey: "rootDialogLateToast")
                     if late > 0 {
                         try? await Task.sleep(for: .seconds(late))

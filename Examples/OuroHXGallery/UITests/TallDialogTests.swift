@@ -168,6 +168,40 @@ final class TallDialogTests: XCTestCase {
         XCTAssertNotEqual(before, editor.screenshot().pngRepresentation, "the editor's words did not move")
     }
 
+    /// In a dialog opened from a sheet at the largest size, an editor still scrolls, and typing leaves the sheet behind
+    /// where it was, with the button that opened the dialog there to go back to.
+    func testADialogWithFieldsLeavesItsSheetWhereItWas() {
+        let app = launch("sheetNote", size: Self.largest, sideways: false)
+        let opener = app.buttons["Edit"].firstMatch
+        let before = opener.frame
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(before), "the button is out of sight before anything happens, at \(before)")
+        opener.tap()
+        let field = app.textFields["Note"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the dialog never opened")
+        sleep(1)
+        let editor = app.textViews["rootDialog.editor"]
+        for _ in 0..<20 where !editor.isHittable { drag(app, by: -60) }
+        let words = editor.screenshot().pngRepresentation
+        let middle = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -60)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        let place = editor.frame
+        sleep(3)
+        XCTAssertEqual(editor.frame, place, "the dialog was still moving")
+        XCTAssertNotEqual(words, editor.screenshot().pngRepresentation, "the editor's words did not move")
+        bring(field, in: app)
+        field.tap()
+        field.typeText("Stir")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard came, so this shows nothing about it")
+        attach(app, "typing in a dialog in a sheet, largest, upright")
+        let save = app.buttons["Save"].firstMatch
+        bring(save, in: app)
+        save.tap()
+        XCTAssertTrue(waitUntil(10) { !field.exists && !app.keyboards.firstMatch.exists }, "the dialog or the keyboard stayed")
+        sleep(1)
+        attach(app, "back in the sheet, largest, upright")
+        XCTAssertEqual(opener.frame.minY, before.minY, accuracy: 2, "the sheet moved while the dialog was over it")
+    }
+
     /// A toast that comes while a dialog is open covers none of it either. One the dialog moved out of sight waits, and
     /// is there to read once the dialog has closed.
     func testAToastThatComesWhileADialogIsOpen() {
@@ -183,8 +217,8 @@ final class TallDialogTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 40), "\(name): no toast came")
             sleep(1)
             // An iPad has room for both, so the toast stays in sight there and goes in its own time.
-            // Upright, it goes behind the clock before it leaves the screen.
-            let away = app.staticTexts["Recipe moved"].firstMatch.frame.minY < (sideways ? 0 : 50)
+            // Upright on a phone, it goes behind the clock before it leaves the screen.
+            let away = (sideways || UIDevice.current.userInterfaceIdiom == .phone) && app.staticTexts["Recipe moved"].firstMatch.frame.minY < (sideways ? 0 : 50)
             if UIDevice.current.userInterfaceIdiom == .phone, kind == "long" { XCTAssertTrue(away, "\(name): the toast never moved away, so this shows nothing about it") }
             checkAllIsReached(in: app, kind, name, typing: kind == "long")
             if kind == "long", away {

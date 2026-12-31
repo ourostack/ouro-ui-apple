@@ -1,3 +1,4 @@
+import os
 public import SwiftUI
 #if canImport(UIKit)
 import UIKit
@@ -447,9 +448,10 @@ extension EnvironmentValues {
 /// The dialogs presented inside an open dialog or a sheet. It draws them over all of its own area, so one attached to a
 /// button low in its content has the same room as any other, and no scroll view cuts it off or keeps taps from it.
 @MainActor @Observable private final class OuroDialogLayers {
-    /// Whether that area is all of a sheet, so a dialog over it is limited to it however short it is.
-    @ObservationIgnored let isSheet: Bool
-    init(isSheet: Bool = false) { self.isSheet = isSheet }
+    /// Whether that area is all there is to see, a sheet's or that of a dialog that keeps to its own, so a dialog over it
+    /// keeps to it too, however short it is.
+    var limited: Bool
+    init(limited: Bool = false) { self.limited = limited }
     /// Those it can draw, and whether each is open. A dialog in a system sheet opened from here isn't among them, since
     /// that sheet covers this dialog; it is drawn where it is attached.
     var reached: [UUID: Bool] = [:]
@@ -490,7 +492,7 @@ private struct OuroDialogStage: ViewModifier {
 
 /// Draws the dialogs presented inside a sheet over all of the sheet: its body is a scroll view, which cut them off.
 struct OuroDialogSheetStage: ViewModifier {
-    @State private var layers = OuroDialogLayers(isSheet: true)
+    @State private var layers = OuroDialogLayers(limited: true)
 
     func body(content: Content) -> some View {
         content
@@ -515,14 +517,40 @@ private struct OuroDialogOffer: ViewModifier {
         let id: UUID
         let isPresented: Bool
         let layer: AnyView?
-        @Environment(\.self) private var environment
+        @State private var around = OuroDialogSurroundings()
 
         func body(content: Content) -> some View {
-            let offered = layer.map { [OuroDialogLayer(id: id, view: AnyView($0.environment(\.self, environment)))] } ?? []
+            let offered = layer.map { [OuroDialogLayer(id: id, view: AnyView(OuroDialogSurrounded(around: around, layer: $0)))] } ?? []
             content
+                // `@Environment(\.self)` isn't kept up to date (see `ouroKeepsSurroundings`).
+                .transformEnvironment(\.self) { [around, open = layer != nil] now in
+                    let now = now
+                    around.now.withLockUnchecked { $0 = now }
+                    if open { Task { @MainActor in around.changes &+= 1 } }
+                }
                 .transformPreference(OuroDialogReachKey.self) { [id, isPresented] in $0[id] = isPresented }
                 .transformPreference(OuroDialogLayersKey.self) { $0 += offered }
         }
+    }
+}
+
+/// What is around the view a dialog is attached to, as it is now.
+@MainActor @Observable private final class OuroDialogSurroundings {
+    @ObservationIgnored let now = OSAllocatedUnfairLock(uncheckedState: EnvironmentValues())
+    var changes = 0
+}
+
+private struct OuroDialogSurrounded: View {
+    let around: OuroDialogSurroundings
+    let layer: AnyView
+    /// Where the dialog is drawn: a sheet at the accessibility sizes stops its own body scrolling, not a dialog's content.
+    @Environment(\.isScrollEnabled) private var scrolls
+
+    var body: some View {
+        let _ = around.changes
+        layer
+            .environment(\.isScrollEnabled, scrolls)
+            .environment(\.self, around.now.withLockUnchecked { $0 })
     }
 }
 
@@ -613,7 +641,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
 
     /// Whether the dialog or the sheet around this one draws it.
     private var lifts: Bool { around?.reached[id] != nil }
-    private var limits: Bool { (lifts && around?.isSheet == true) || OuroDialogMetrics.limits(scrim: max(area.height, scrimHeight), whole: wholeHeight) }
+    private var limits: Bool { (lifts && around?.limited == true) || OuroDialogMetrics.limits(scrim: max(area.height, scrimHeight), whole: wholeHeight) }
     /// How far down the area the toasts over this dialog reach, before they move up for it.
     private var toasts: CGFloat? { toastModel?.reach(of: toastHost).map { $0 - area.minY } }
     private var toastLift: CGFloat {
@@ -684,6 +712,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
         .onKeyPress(.escape) { close(.escape); return .handled }
         .accessibilityAction(.escape) { close(.escape) }
         .onAppear { surface.open() }
+        .onChange(of: limits, initial: true) { _, limits in layers.limited = limits }
         .onChange(of: toastLift, initial: true) { _, lift in toastModel?.setLift(lift, for: toastHost, by: id) }
         .onDisappear { toastModel?.setLift(0, for: toastHost, by: id) }
         #if os(macOS)

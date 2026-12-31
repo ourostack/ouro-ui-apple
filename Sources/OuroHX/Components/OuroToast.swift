@@ -269,8 +269,12 @@ public enum OuroToastMetrics {
 
     /// Whether toasts moved up by `lift` go past the top of the room they hang in, under the clock and the camera or off
     /// the screen, so the first's words can't be read whole. They start `gap` below it, or below a sheet's header, which
-    /// is `below` tall, and its words `inset` below that.
-    static func isOutOfSight(lift: CGFloat, below: CGFloat = 0) -> Bool { lift > below + gap + inset }
+    /// is `below` tall, and its words `inset` below that. Ones a person had already scrolled off the top (`below` is
+    /// then negative) weren't moved there.
+    static func isOutOfSight(lift: CGFloat, below: CGFloat = 0) -> Bool {
+        let words = below + gap + inset
+        return words >= 0 && lift > words
+    }
     /// The room over and under a toast's words.
     static let inset: CGFloat = 6
 

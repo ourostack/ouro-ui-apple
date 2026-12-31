@@ -270,9 +270,15 @@ public struct OuroItem<Media: View, Actions: View>: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    OuroItemWordsAndActions(hasContent: content != nil, hasActions: hasActions) {
-                        pressable(words(palette, state), reach: reach)
-                        if let content { contentView(content) }
+                    OuroItemWordsAndActions {
+                        OuroItemWordsAndContent {
+                            pressable(words(palette, state), reach: reach)
+                            if let content { contentView(content) }
+                        }
+                        #if os(macOS)
+                        // Tab goes by where things are, so without this it would reach the actions before the content.
+                        .focusSection()
+                        #endif
                         if hasActions { actionsView }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -689,58 +695,79 @@ private struct OuroItemGroupEmptyText: View {
     }
 }
 
-/// A row's words, its content and its actions. The actions keep their own width, as web's `auto` column does, and the words
+extension VerticalAlignment {
+    private enum OuroItemWords: AlignmentID {
+        static func defaultValue(in dimensions: ViewDimensions) -> CGFloat { dimensions[VerticalAlignment.center] }
+    }
+
+    /// The middle of a row's words, which its actions are centred on.
+    fileprivate static let ouroItemWords = VerticalAlignment(OuroItemWords.self)
+}
+
+/// A row's words with its content under them. The height it is offered is the least its words' line takes, which
+/// ``OuroItemWordsAndActions`` gives as its actions' height, so the content starts under both.
+private struct OuroItemWordsAndContent: Layout {
+    private func frames(_ proposal: ProposedViewSize, _ subviews: Subviews) -> (words: CGRect, content: CGRect?, line: CGFloat)? {
+        guard let words = subviews.first else { return nil }
+        func size(_ view: LayoutSubview) -> CGSize {
+            let size = view.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+            return CGSize(width: proposal.width ?? size.width, height: size.height)
+        }
+        let wordsSize = size(words)
+        let line = max(wordsSize.height, proposal.height ?? 0)
+        let content = subviews.dropFirst().first.map { CGRect(origin: CGPoint(x: 0, y: line + OuroItemMetrics.stackSpacing), size: size($0)) }
+        return (CGRect(origin: CGPoint(x: 0, y: (line - wordsSize.height) / 2), size: wordsSize), content, line)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let frames = frames(proposal, subviews) else { return .zero }
+        return CGSize(width: max(frames.words.width, frames.content?.width ?? 0), height: frames.content?.maxY ?? frames.line)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let frames = frames(ProposedViewSize(width: bounds.width, height: proposal.height), subviews) else { return }
+        for (view, frame) in zip(subviews, [frames.words, frames.content].compactMap(\.self)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        }
+    }
+
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGFloat? {
+        guard guide == .ouroItemWords, let frames = frames(proposal, subviews) else { return nil }
+        return bounds.minY + frames.line / 2
+    }
+}
+
+/// A row's words and content, and its actions. The actions keep their own width, as web's `auto` column does, and the words
 /// get the rest: squeezed, a segmented control truncated its labels (Gatefold's Fine-Tune, 2026-11-22). The actions are
 /// centred on the words, never on the content, which goes under the words and lines up with them. Where the words would get
 /// less than ``OuroItemMetrics/minimumWordsWidth``, the actions go under both.
-struct OuroItemWordsAndActions: Layout {
-    var hasContent: Bool
-    var hasActions: Bool
-    var spacing: CGFloat = OuroItemMetrics.spacing
-    var gap: CGFloat = OuroItemMetrics.stackSpacing
-
+private struct OuroItemWordsAndActions: Layout {
     private struct Plan {
-        var words = CGRect.zero
-        var content: CGRect?
+        var column: ProposedViewSize
         var actions: CGRect?
-        var size = CGSize.zero
+        var size: CGSize
     }
 
     private func plan(_ width: CGFloat?, _ subviews: Subviews) -> Plan? {
-        guard subviews.count == 1 + (hasContent ? 1 : 0) + (hasActions ? 1 : 0), let words = subviews.first else { return nil }
-        let content = hasContent ? subviews[1] : nil, actions = hasActions ? subviews.last : nil
-        let ideal = actions?.sizeThatFits(.unspecified)
-        let taken = ideal.map { $0.width + spacing } ?? 0
-        let beside = width.map { $0 - taken >= OuroItemMetrics.minimumWordsWidth } ?? true
-        let column = width.map { beside ? $0 - taken : $0 }
-        var plan = Plan()
-        func size(_ view: LayoutSubview) -> CGSize {
-            let size = view.sizeThatFits(ProposedViewSize(width: column, height: nil))
-            return CGSize(width: column ?? size.width, height: size.height)
+        guard let column = subviews.first else { return nil }
+        guard let actions = subviews.dropFirst().first else {
+            let offer = ProposedViewSize(width: width, height: nil), size = column.sizeThatFits(offer)
+            return Plan(column: offer, size: CGSize(width: width ?? size.width, height: size.height))
         }
-        plan.words.size = size(words)
-        var height = plan.words.height
-        if beside, let ideal {
-            height = max(height, ideal.height)
-            plan.words.origin.y = (height - plan.words.height) / 2
+        let ideal = actions.sizeThatFits(.unspecified)
+        let taken = ideal.width + OuroItemMetrics.spacing
+        if width.map({ $0 - taken >= OuroItemMetrics.minimumWordsWidth }) ?? true {
+            let offer = ProposedViewSize(width: width.map { $0 - taken }, height: ideal.height)
+            let words = column.dimensions(in: offer)
+            let whole = width ?? words.width + taken
+            let frame = CGRect(origin: CGPoint(x: whole - ideal.width, y: words[.ouroItemWords] - ideal.height / 2), size: ideal)
+            return Plan(column: offer, actions: frame, size: CGSize(width: whole, height: words.height))
         }
-        let head = height
-        if let content {
-            plan.content = CGRect(origin: CGPoint(x: 0, y: height + gap), size: size(content))
-            height += gap + plan.content!.height
-        }
-        let wide = max(plan.words.width, plan.content?.width ?? 0)
-        if let actions, let ideal {
-            if beside {
-                plan.actions = CGRect(origin: CGPoint(x: (width ?? wide + taken) - ideal.width, y: (head - ideal.height) / 2), size: ideal)
-            } else {
-                let narrow = min(ideal.width, width ?? ideal.width)
-                plan.actions = CGRect(origin: CGPoint(x: 0, y: height + gap), size: CGSize(width: narrow, height: actions.sizeThatFits(ProposedViewSize(width: narrow, height: nil)).height))
-                height += gap + plan.actions!.height
-            }
-        }
-        plan.size = CGSize(width: width ?? wide + taken, height: height)
-        return plan
+        let offer = ProposedViewSize(width: width, height: nil), size = column.sizeThatFits(offer)
+        let narrow = min(ideal.width, width ?? ideal.width)
+        let height = actions.sizeThatFits(ProposedViewSize(width: narrow, height: nil)).height
+        let frame = CGRect(x: 0, y: size.height + OuroItemMetrics.stackSpacing, width: narrow, height: height)
+        return Plan(column: offer, actions: frame, size: CGSize(width: width ?? size.width, height: frame.maxY))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -749,8 +776,9 @@ struct OuroItemWordsAndActions: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let plan = plan(bounds.width, subviews) else { return }
-        for (view, frame) in zip(subviews, [plan.words, plan.content, plan.actions].compactMap(\.self)) {
-            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+        subviews[0].place(at: bounds.origin, proposal: plan.column)
+        if let frame = plan.actions {
+            subviews[1].place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
         }
     }
 }

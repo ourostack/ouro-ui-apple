@@ -114,7 +114,7 @@ import SwiftUI
     }
 
     private static let keys: [String: (UInt16, String)] = [
-        "Tab": (48, "\t"), "Space": (49, " "), "Enter": (36, "\r"), "Escape": (53, "\u{1b}"),
+        "Tab": (48, "\t"), "Space": (49, " "), "Enter": (36, "\r"), "Escape": (53, "\u{1b}"), "a": (0, "a"),
         "ArrowDown": (125, "\u{F701}"), "ArrowUp": (126, "\u{F700}"),
     ]
 

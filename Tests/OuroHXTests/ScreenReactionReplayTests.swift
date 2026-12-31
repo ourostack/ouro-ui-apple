@@ -12,6 +12,8 @@ extension ReplayKitTests {
         var origins: [A2UIPressOrigin?] = []
         var behind = 0
         var typed = ""
+        var dialog = false
+        var focus: OuroScreenFocus?
         var tree: ComposedNode
 
         init(tree: ComposedNode) { self.tree = tree }
@@ -35,6 +37,7 @@ extension ReplayKitTests {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .environment(\.layoutDirection, direction)
+            .ouroDialog("Note", isPresented: $app.dialog) { Text("A dialog") } actions: { Button("Done") { app.dialog = false } }
         }
     }
 
@@ -330,15 +333,108 @@ extension ReplayKitTests {
         let field = try #require(stage.nodes.first { $0.role == "AXTextField" })
         stage.click(at: CGPoint(x: field.frame.midX, y: field.frame.midY), in: window)
         for _ in 0..<160 where !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(50)) }
-        try #require(window.firstResponder is NSTextView)
+        try stage.key("a")
+        for _ in 0..<160 where app.typed.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(app.typed == "a")
         #expect(opener.perform("accessibilityPerformPress"))
         _ = try await button("Raised hands", in: stage)
         try await Task.sleep(for: .milliseconds(300))
-        #expect(!(window.firstResponder is NSTextView))
+        try stage.key("a")
+        // An app can ask for the field while the ring is open, as a click between two reactions can leave focus on neither.
+        window.makeFirstResponder(field.object as? NSView ?? window.contentView)
+        try await Task.sleep(for: .milliseconds(200))
+        for key in ["a", "Tab", "a"] { try stage.key(key) }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.typed == "a")
         try stage.key("Escape")
         _ = try await button("React", in: stage)
-        #expect(app.typed.isEmpty && app.pressed.isEmpty)
+        #expect(app.pressed.isEmpty)
         await stage.close()
+    }
+
+    private func isThere(_ name: String, in stage: ReplayWindow) -> Bool {
+        NSApp.windows.contains { window in
+            guard window.isVisible, let content = window.contentView else { return false }
+            return ReplayWindow.Node(object: content).all().contains { $0.role == "AXButton" && $0.name == name }
+        }
+    }
+
+    @Test func aPressInTheTopRingLeavesTheOneBelowOpen() async throws {
+        func ring(_ name: String) -> ComposedNode {
+            ComposedNode(id: name, component: "Screen.ReactionRing", props: ["label": .string(name), "closeLabel": .string("Close \(name)")], children: [
+                ComposedNode(id: "\(name)-hands", component: "Screen.Reaction", props: ["label": .string("Hands for \(name)"), "emoji": .string("🙌")]),
+            ])
+        }
+        let (app, stage) = try await showReactionScreen(ComposedNode(id: "screen", component: "Stack", props: [:], children: [ring("One"), ring("Two")]))
+        let one = try await button("One", in: stage).1, two = try await button("Two", in: stage).1
+        #expect(one.perform("accessibilityPerformPress"))
+        _ = try await button("Hands for One", in: stage)
+        #expect(two.perform("accessibilityPerformPress"))
+        try await click("Hands for Two", in: stage)
+        try await untilPressed(app, expected: ["Two-hands"])
+        #expect(isThere("Hands for One", in: stage))
+        await stage.close()
+    }
+
+    @Test func aRingAndADialogBehindItShutFrontToBack() async throws {
+        let (app, stage) = try await showReactionScreen()
+        try await click("React", in: stage)
+        _ = try await button("Raised hands", in: stage)
+        app.dialog = true
+        _ = try await button("Done", in: stage)
+        try await Task.sleep(for: .milliseconds(400))
+        try stage.key("Escape")
+        for _ in 0..<60 where isThere("Raised hands", in: stage) { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!isThere("Raised hands", in: stage))
+        #expect(app.dialog)
+        await stage.close()
+    }
+
+    @Test func aNewRingAtTheRootFollowsItsOwnOpen() async throws {
+        let (app, stage) = try await showReactionScreen(reactionTree(open: true))
+        _ = try await button("Raised hands", in: stage)
+        app.tree = ComposedNode(id: "another", component: "Screen.ReactionRing", props: reactionTree().props, children: reactionTree().children)
+        for _ in 0..<60 where isThere("Raised hands", in: stage) { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!isThere("Raised hands", in: stage))
+        await stage.close()
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func anOpenRingMovedToAnotherParentKeepsFocus() async throws {
+        let ring = self.ring(of: ["One", "Two", "Three"])
+        let (app, stage) = try await showReactionScreen(ring)
+        try await click("React", in: stage)
+        try await focus("One", in: stage)
+        try stage.key("Tab")
+        try await focus("Two", in: stage)
+        app.tree = ComposedNode(id: "screen", component: "Stack", props: [:], children: [ring])
+        try await Task.sleep(for: .milliseconds(400))
+        try await focus("Two", in: stage)
+        // Eleven no longer fit a disc.
+        app.tree = ComposedNode(id: "screen", component: "Stack", props: [:], children: [self.ring(of: ["One", "Two"] + (3...11).map { "Reaction \($0)" })])
+        try await Task.sleep(for: .milliseconds(400))
+        try await focus("Two", in: stage)
+        await stage.close()
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func anAppsRequestForFocusGoesToTheButtonOrIntoTheOpenRing() async throws {
+        try await ReplayWindow.runEvents()
+        let app = ReactionApp(tree: reactionScreen()), size = CGSize(width: 480, height: 360)
+        let stage = ReplayWindow(AskedScreen(app: app).padding(20).frame(width: size.width, height: size.height, alignment: .topLeading).ouroTheme(.pearl), size: size)
+        _ = try await button("React", in: stage)
+        app.focus = OuroScreenFocus(id: "react", turn: 1)
+        try await focus("React", in: stage)
+        try stage.key("Space")
+        try await focus("Raised hands", in: stage)
+        app.focus = OuroScreenFocus(id: "react", turn: 2)
+        try await Task.sleep(for: .milliseconds(400))
+        try await focus("Raised hands", in: stage)
+        await stage.close()
+    }
+
+    private struct AskedScreen: View {
+        let app: ReactionApp
+
+        var body: some View { OuroScreenDrawing(tree: app.tree, components: [:], focus: app.focus) { _ in } }
     }
 }
 #endif

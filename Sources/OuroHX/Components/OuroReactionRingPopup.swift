@@ -5,6 +5,71 @@ import UIKit
 import AppKit
 #endif
 
+#if canImport(UIKit)
+/// Ends editing in a field behind an open ring, so a hardware keyboard types nothing there.
+@MainActor private final class OuroReactionRingTyping: NSObject {
+    private weak var ring: UIView?
+
+    init(ring: UIView) {
+        self.ring = ring
+        super.init()
+        for name in [UITextField.textDidBeginEditingNotification, UITextView.textDidBeginEditingNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(began), name: name, object: nil)
+        }
+        DispatchQueue.main.async { [weak self] in self?.ring?.window?.endEditing(true) }
+    }
+
+    @objc private func began(_ note: Notification) {
+        guard let ring, let field = note.object as? UIView, field.window === ring.window, !field.isDescendant(of: ring) else { return }
+        // A sheet over the ring keeps its own typing.
+        guard let window = ring.window, let at = window.subviews.firstIndex(where: { field.isDescendant(of: $0) }),
+              let own = window.subviews.firstIndex(of: ring), at < own else { return }
+        DispatchQueue.main.async { field.endEditing(true) }
+    }
+}
+#elseif os(macOS)
+/// Where the keyboard's focus rests until a reaction takes it, and all along when a Mac's keyboard navigation is off. While
+/// its ring is on top it takes focus back from anything on the page behind, so no key reaches it.
+private final class OuroReactionRingRest: NSView {
+    weak var ring: NSView?
+    var enter: () -> Void = {}
+    var escape: () -> Void = {}
+    private var watching: NSKeyValueObservation?
+
+    /// Whether no other ring is open over this one.
+    var isOnTop: Bool { superview?.subviews.last { $0 is OuroReactionRingRest } === self }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 48: enter()
+        case 53: escape()
+        default: break
+        }
+    }
+
+    func hold() {
+        takeBack()
+        watching = window?.observe(\.firstResponder) { [weak self] _, _ in
+            DispatchQueue.main.async { [weak self] in self?.takeBack() }
+        }
+    }
+
+    func letGo() {
+        watching = nil
+        removeFromSuperview()
+    }
+
+    private func takeBack() {
+        guard let window, let ring, isOnTop, window.firstResponder !== self else { return }
+        if (window.firstResponder as? NSView)?.isDescendant(of: ring) == true { return }
+        window.makeFirstResponder(self)
+    }
+}
+#endif
+
 /// The ring and its close button share one window-sized hit surface, so dismissing it never presses the page behind it.
 #if canImport(UIKit)
 struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
@@ -48,6 +113,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
         weak var anchor: Anchor?
         var content: OuroReactionRingPopup?
         private var host: UIHostingController<Popup>?
+        private var typing: OuroReactionRingTyping?
 
         func update() {
             guard let content, content.isPresented, let anchor, let window = anchor.window else { return remove() }
@@ -65,6 +131,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
                 host.view.frame = window.bounds
                 host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 window.addSubview(host.view)
+                typing = OuroReactionRingTyping(ring: host.view)
             }
         }
 
@@ -79,6 +146,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
         func remove() {
             guard let host else { return }
             self.host = nil
+            typing = nil
             let window = anchor?.window
             let frame = anchor.map { UIAccessibility.convertToScreenCoordinates($0.bounds, in: $0) }
             host.view.removeFromSuperview()
@@ -131,27 +199,11 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
         }
     }
 
-    /// Where the keyboard's focus rests until a reaction takes it, and all along when a Mac's keyboard navigation is off, so
-    /// no key reaches a field on the page behind.
-    final class Rest: NSView {
-        weak var coordinator: Coordinator?
-        override var acceptsFirstResponder: Bool { true }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func isAccessibilityElement() -> Bool { false }
-        override func keyDown(with event: NSEvent) {
-            switch event.keyCode {
-            case 48: coordinator?.content?.enter()
-            case 53: coordinator?.content?.escape()
-            default: break
-            }
-        }
-    }
-
     @MainActor final class Coordinator {
         weak var anchor: Anchor?
         var content: OuroReactionRingPopup?
         private var host: NSHostingView<Popup>?
-        private var rest: Rest?
+        private var rest: OuroReactionRingRest?
         private var clicks: Any?
 
         func update() {
@@ -170,19 +222,19 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
                 host.autoresizingMask = [.width, .height]
                 host.setAccessibilityModal(true)
                 parent.addSubview(host, positioned: .above, relativeTo: nil)
-                let rest = Rest()
+                let rest = OuroReactionRingRest()
                 self.rest = rest
-                rest.coordinator = self
+                rest.ring = host
+                rest.enter = { [weak self] in self?.content?.enter() }
+                rest.escape = { [weak self] in self?.content?.escape() }
                 rest.focusRingType = .none
                 parent.addSubview(rest, positioned: .above, relativeTo: host)
                 listen()
                 // Once the ring has remembered what had focus.
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, let content, let rest = self.rest, let window = rest.window else { return }
-                    content.focusReturn.opened(in: window)
-                    let now = window.firstResponder as? NSView
-                    if let host = self.host, now?.isDescendant(of: host) == true { return }
-                    window.makeFirstResponder(rest)
+                    guard let self, let rest = self.rest, let window = rest.window else { return }
+                    self.content?.focusReturn.opened(in: window)
+                    rest.hold()
                 }
             }
         }
@@ -198,7 +250,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
         /// A press on the window's toolbar is outside the ring too, though it isn't in the view the ring covers.
         private func listen() {
             clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-                guard let self, let host, let window = host.window, event.window === window,
+                guard let self, let host, rest?.isOnTop == true, let window = host.window, event.window === window,
                       let hit = window.contentView?.superview?.hitTest(event.locationInWindow), !hit.isDescendant(of: host) else { return event }
                 let own: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
                 if own.contains(where: { window.standardWindowButton($0).map(hit.isDescendant(of:)) == true }) { return event }
@@ -212,7 +264,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
             self.host = nil
             if let clicks { NSEvent.removeMonitor(clicks) }
             clicks = nil
-            rest?.removeFromSuperview()
+            rest?.letGo()
             rest = nil
             host.removeFromSuperview()
             if content?.openerEnabled == false, let anchor, let window = anchor.window {

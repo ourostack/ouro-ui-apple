@@ -7,7 +7,7 @@ import AppKit
 
 /// A sheet or a dialog while it is open, so Escape closes the one on top (#822). SwiftUI gives Escape to one of the open
 /// surfaces' shortcuts, and that can be one underneath: whichever hears it calls ``escape()``, which closes the surface
-/// opened last in the same window.
+/// drawn over the others in the same window, and of those in one layer the one opened last.
 @MainActor final class OuroOpenSurface {
     #if canImport(UIKit)
     typealias PlatformView = UIView
@@ -20,6 +20,8 @@ import AppKit
 
     fileprivate weak var view: PlatformView?
     private var order: Int?
+    /// Drawn over the whole page, dialogs included, as an open reaction ring is.
+    var overPage = false
     /// Closes this surface for a person. Set each time the surface is drawn, so it runs what the app gave last.
     var close: () -> Void = {}
 
@@ -33,11 +35,21 @@ import AppKit
 
     func closed() { order = nil }
 
+    private var layer: Int {
+        #if canImport(UIKit)
+        // The page, an open ring and each system sheet are the window's own subviews, back to front.
+        guard let window = view?.window else { return 0 }
+        return window.subviews.firstIndex { view?.isDescendant(of: $0) == true } ?? 0
+        #else
+        return overPage ? 1 : 0
+        #endif
+    }
+
     /// Closes what is on top in this surface's window: this surface, or the one opened over it.
     func escape() {
         // A surface that went with the view around it is in no window.
         let top = view?.window.flatMap { window in
-            Self.all.allObjects.filter { $0.order != nil && $0.view?.window === window }.max { ($0.order ?? 0) < ($1.order ?? 0) }
+            Self.all.allObjects.filter { $0.order != nil && $0.view?.window === window }.max { ($0.layer, $0.order ?? 0) < ($1.layer, $1.order ?? 0) }
         }
         if let top, top !== self { top.close() } else { close() }
     }

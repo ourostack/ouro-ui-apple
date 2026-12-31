@@ -62,14 +62,24 @@ struct OuroScreenPen {
 /// `open` counts only the first time it shows.
 @MainActor final class OuroScreenRings {
     var open: [[UInt8]: Bool] = [:]
+    private var places: [[UInt8]: OuroReactionRingPlace] = [:]
 
     nonisolated init() {}
+
+    /// Where the person is in a ring, kept while its id is in the tree.
+    func place(_ id: [UInt8]) -> OuroReactionRingPlace {
+        if let place = places[id] { return place }
+        let place = OuroReactionRingPlace()
+        places[id] = place
+        return place
+    }
 
     func redrawn(_ tree: ComposedNode) {
         guard !open.isEmpty else { return }
         var there = Set<[UInt8]>(), left = [tree]
         while let node = left.popLast() { there.insert(bytes(node.id)); left += node.children }
         open = open.filter { there.contains($0.key) }
+        places = places.filter { there.contains($0.key) }
     }
 }
 
@@ -149,6 +159,7 @@ struct OuroScreenNodeView: View {
         Group {
             if node.component == "Screen.ReactionRing" {
                 OuroScreenReactionRingView(node: node, pen: pen, focus: focus, spoken: spoken)
+                    .id(bytes(node.id))
                     .focused(focus, equals: bytes(node.id))
                     .accessibilityFocused(spoken, equals: bytes(node.id))
             } else if node.component == "Screen.Reaction" {
@@ -208,6 +219,7 @@ private struct OuroScreenReactionRingView: View {
             center: { center },
             onPress: { pen.send(OuroScreenEvent(id: $0, event: "press", origin: .ofButtonAction())) }
         )
+        .keepingPlace(in: pen.rings.place(bytes(node.id)))
         .onAssistivePress { pen.send(OuroScreenEvent(id: $0, event: "press", origin: .assistiveTechnology)) }
         .onAppear {
             let id = bytes(node.id)

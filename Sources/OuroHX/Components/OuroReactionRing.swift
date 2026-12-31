@@ -23,10 +23,7 @@ public struct OuroReactionRingItem: Identifiable, Hashable, Sendable {
 /// The button's `open` value is read only the first time this view appears. After that, the person opens and shuts the
 /// ring, and `onOpenChange` hears each time. Pressing a reaction calls `onPress` once with its id, then shuts the ring.
 public struct OuroReactionRing<Center: View>: View {
-    private enum Focus: Hashable {
-        case opener, close
-        case reaction([UInt8])
-    }
+    private typealias Focus = OuroReactionRingFocus
 
     private let label: String
     private let closeLabel: String
@@ -50,10 +47,13 @@ public struct OuroReactionRing<Center: View>: View {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.displayScale) private var displayScale
     @Environment(\.isEnabled) private var isEnabled
-    /// The last thing in the ring that had focus, for when the disc and the panel change places.
-    @State private var lastFocused: Focus?
+    @State private var ownPlace = OuroReactionRingPlace()
+    /// The open ring is a disc around its button, which its Close stands in for, and not a panel.
+    @State private var showsDisc = false
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100
     private var assistivePress: ((String) -> Void)?
+    private var givenPlace: OuroReactionRingPlace?
+    private var place: OuroReactionRingPlace { givenPlace ?? ownPlace }
 
     // Text smaller than usual would push neighbouring reactions into each other's 44 points.
     private var scale: CGFloat { max(1, textSize / 100) }
@@ -93,6 +93,13 @@ public struct OuroReactionRing<Center: View>: View {
         return ring
     }
 
+    /// Keeps the person's place in an open ring in `place`, for when the ring's view is made again elsewhere.
+    package func keepingPlace(in place: OuroReactionRingPlace) -> Self {
+        var ring = self
+        ring.givenPlace = place
+        return ring
+    }
+
     public var body: some View {
         let _ = surface.close = { [isOpen = $isOpen] in isOpen.wrappedValue = false }
         let palette = OuroReactionRingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
@@ -109,7 +116,7 @@ public struct OuroReactionRing<Center: View>: View {
                     }
                 }
                 .contentShape(Circle())
-                .opacity(disabled || !isEnabled ? 0.5 : 1)
+                .opacity(isOpen && showsDisc ? 0 : disabled || !isEnabled ? 0.5 : 1)
         }
         .buttonStyle(.ouroPress)
         .ouroReturnPresses(toggle)
@@ -121,7 +128,7 @@ public struct OuroReactionRing<Center: View>: View {
         .disabled(disabled || !isEnabled)
         .accessibilityHidden(isOpen)
         .background {
-            OuroReactionRingPopup(isPresented: isOpen, openerEnabled: !disabled && isEnabled, label: label, position: position, focusReturn: focusReturn, enter: moveFocusIntoRing, escape: surface.escape, close: close) { opener in
+            OuroReactionRingPopup(isPresented: isOpen, openerEnabled: !disabled && isEnabled, label: label, position: position, focusReturn: focusReturn, enter: takeFocus, escape: surface.escape, close: close) { opener in
                 presentation(palette, opener: opener)
                     .environment(\.self, environment)
             }
@@ -140,13 +147,17 @@ public struct OuroReactionRing<Center: View>: View {
             for position in [focused, spoken] {
                 if case let .reaction(id)? = position,
                    !after.contains(where: { Array($0.id.utf8) == id && !$0.disabled }) {
-                    moveFocusIntoRing()
+                    takeFocus()
                     break
                 }
             }
         }
+        .onChange(of: focused) { _, now in
+            // An app that asks for focus on an open ring means the ring, and its button is behind it.
+            if now == .opener, isOpen { takeFocus() }
+        }
         .onChange(of: isOpen) { _, shown in
-            if shown { focusReturn.remember() }
+            if shown { focusReturn.remember() } else { (place.focused, place.spoken) = (nil, nil) }
             onOpenChange?(shown)
         }
     }
@@ -185,25 +196,30 @@ public struct OuroReactionRing<Center: View>: View {
                     return .handled
                 }
                 .onChange(of: focused) { _, now in
-                    if let now, now != .opener { lastFocused = now }
+                    if let now, now != .opener { place.focused = now }
                 }
-                .onChange(of: placement.disc == nil) { keepFocus() }
+                .onChange(of: spoken) { _, now in
+                    if let now, now != .opener { place.spoken = now }
+                }
+                .onChange(of: placement.disc != nil, initial: true) { before, now in
+                    showsDisc = now
+                    if before != now { takeFocus() }
+                }
             }
             .ignoresSafeArea()
         }
         // Clockwise is clockwise in every language, and the button is where it is on the glass.
         .environment(\.layoutDirection, .leftToRight)
         .ouroWindow(of: surface)
-        .onAppear { surface.open() }
-        .task {
-            do {
-                try await Task.sleep(for: .milliseconds(50))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled, isOpen else { return }
-            moveFocusIntoRing()
+        .onAppear {
+            surface.overPage = true
+            surface.open()
         }
+        .background {
+            // Escape shuts whatever is on top, and Close only its own ring.
+            Button("", action: surface.escape).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true).focusable(false)
+        }
+        .task { takeFocus() }
         .onDisappear {
             surface.closed()
             if disabled || !isEnabled {
@@ -282,7 +298,7 @@ public struct OuroReactionRing<Center: View>: View {
                 .opacity(reaction.disabled ? 0.5 : 1)
                 .accessibilityHidden(true)
         }
-        .buttonStyle(OuroReactionStyle(mine: reaction.mine, palette: palette))
+        .buttonStyle(OuroReactionStyle(mine: reaction.mine, disabled: reaction.disabled, palette: palette))
         .ouroReturnPresses { press(reaction) }
         .accessibilityAction { press(reaction, assistive: true) }
         .accessibilityLabel(reaction.label)
@@ -298,7 +314,7 @@ public struct OuroReactionRing<Center: View>: View {
     }
 
     private func closeButton(_ palette: OuroReactionRingPalette) -> some View {
-        Button(action: surface.escape) {
+        Button(action: close) {
             Image(systemName: "xmark")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(Color(palette.icon))
@@ -307,8 +323,7 @@ public struct OuroReactionRing<Center: View>: View {
                 .overlay { Circle().strokeBorder(Color(palette.buttonBorder), lineWidth: 1) }
         }
         .buttonStyle(.ouroPress)
-        .ouroReturnPresses(surface.escape)
-        .keyboardShortcut(.cancelAction)
+        .ouroReturnPresses(close)
         .accessibilityLabel(closeLabel)
         .overlay {
             if focused == .close {
@@ -328,25 +343,18 @@ public struct OuroReactionRing<Center: View>: View {
         if assistive, let assistivePress { assistivePress(reaction.id) } else { onPress(reaction.id) }
     }
 
-    private func moveFocusIntoRing() {
-        let first = reactions.first(where: { $0.mine && !$0.disabled })
-            ?? reactions.first(where: { !$0.disabled })
-        focused = first.map { .reaction($0.identity) } ?? .close
-        spoken = first.map { .reaction($0.identity) } ?? .close
-    }
-
-    /// The disc and the panel are different views, so what had focus is a new one once they change places.
-    private func keepFocus() {
-        let kept = lastFocused
+    /// Puts the keyboard's focus and VoiceOver each back where it was in the ring, or on the person's own reaction, the first
+    /// one or Close. The disc, the panel and a ring made again are new views, so what had focus is a new one too.
+    private func takeFocus() {
+        let (focus, voice) = (place.focused, place.spoken)
         Task {
             try? await Task.sleep(for: .milliseconds(50))
             guard isOpen else { return }
-            switch kept {
-            case let .reaction(id)? where reactions.contains(where: { $0.identity == id && !$0.disabled }): focused = kept
-            case .close?: focused = .close
-            default: return moveFocusIntoRing()
-            }
-            spoken = kept
+            let usable = reactions.filter { !$0.disabled }
+            let first = (usable.first(where: \.mine) ?? usable.first).map { Focus.reaction($0.identity) } ?? .close
+            func still(_ kept: Focus) -> Focus { kept == .close || usable.contains { .reaction($0.identity) == kept } ? kept : first }
+            focused = still(focus ?? voice ?? first)
+            spoken = still(voice ?? focus ?? first)
         }
     }
 
@@ -357,10 +365,24 @@ public struct OuroReactionRing<Center: View>: View {
     }
 }
 
+enum OuroReactionRingFocus: Hashable {
+    case opener, close
+    case reaction([UInt8])
+}
+
+/// Where the keyboard's focus and VoiceOver are in an open ring.
+@MainActor package final class OuroReactionRingPlace {
+    var focused: OuroReactionRingFocus?
+    var spoken: OuroReactionRingFocus?
+
+    package init() {}
+}
+
 /// A reaction that shrinks while it's held, as every button here does, and whose fill deepens, which is all that shows
 /// with Reduce Motion.
 private struct OuroReactionStyle: ButtonStyle {
     let mine: Bool
+    let disabled: Bool
     let palette: OuroReactionRingPalette
 
     func makeBody(configuration: Configuration) -> some View {
@@ -369,7 +391,7 @@ private struct OuroReactionStyle: ButtonStyle {
                 if configuration.isPressed {
                     Circle().fill(Color(mine ? palette.minePressedFill : palette.pressedFill))
                 } else if mine {
-                    Circle().fill(Color(palette.mineFill))
+                    Circle().fill(Color(palette.mineFill)).opacity(disabled ? 0.5 : 1)
                 }
             }
     }

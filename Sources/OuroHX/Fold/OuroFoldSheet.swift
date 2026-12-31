@@ -28,6 +28,9 @@ extension View {
     ///   not in a presentation of its own, so `dismiss` would act on whatever presented the view behind it.
     /// - Held as a tabletop it is a system sheet with the content's own detents; `.ouroSheet` is the one that rests
     ///   below a tabletop's fold.
+    /// - On a Mac, which has no detents, a list, a scroll view or other content that grows (a `Spacer` makes it grow)
+    ///   opens at 460 by 520 points or more. A fixed `frame(width:height:)`, a smaller `frame(maxWidth:maxHeight:)` and a
+    ///   larger `frame(minWidth:minHeight:)` are honoured.
     public func ouroFoldSheet<SheetContent: View>(
         isPresented: Binding<Bool>,
         surface: Color? = nil,
@@ -105,38 +108,51 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
 
     private func placeBookSheet() {
         if isPresented { OuroBookSheetFault.report(modifier: ".ouroFoldSheet", posture: posture, insideReader: bookSheets != nil) }
-        guard let bookSheets else { return }
-        let was = bookSheets.holds(bookSheet)
-        if isPresented, onBookPage { bookSheets.show(bookSheet) } else { bookSheets.hide(bookSheet) }
-        if was, !isPresented { focusReturn.restore(); onDismiss?() }
+        let was = bookSheets?.holds(bookSheet) ?? false
+        if isPresented, onBookPage { bookSheets?.show(bookSheet); bookSheet.movesToPage() } else { bookSheets?.hide(bookSheet) }
+        if !isPresented, was || bookSheet.closedUnshown { focusReturn.restore(); reportDismissal() }
     }
+
+    private func reportDismissal() { if bookSheet.takeDismissal() { onDismiss?() } }
 
     func body(content: Content) -> some View {
         let presented = $isPresented
         let bookSheet = self.bookSheet
-        let _ = bookSheet.close = { presented.wrappedValue = false }
+        let _ = bookSheet.close = { [weak bookSheet] in presented.wrappedValue = false; bookSheet?.closesNext() }
         let _ = refreshBookSheet()
         let onBookPage = self.onBookPage
         let _ = bookSheet.onPage = onBookPage
+        let _ = bookSheet.isPresented = { [presented = $isPresented] in presented.wrappedValue }
+        // Read here, so the view is drawn again once the last layout's sheet has gone.
+        let waits = bookSheet.waits || bookSheet.waitsUnplaced(behind: kept?.held(scope))
         content
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
-            .onAppear { bookSheet.gone = false; if isPresented { kept?.hold(scope, bookSheet) }; placeBookSheet() }
-            .onDisappear { bookSheet.gone = true; bookSheets?.hide(bookSheet); bookSheet.leaveIfReplaced() }
+            .onAppear {
+                bookSheet.arrives(in: kept?.places)
+                if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
+                placeBookSheet()
+            }
+            .onDisappear {
+                bookSheets?.hide(bookSheet)
+                if bookSheet.ownerWent(open: isPresented) { onDismiss?() }
+                if isPresented, let back = bookSheet.handsBack() { _ = kept?.hold(scope, back) }
+            }
             .onChange(of: onBookPage) { placeBookSheet() }
             .onChange(of: isPresented) { _, now in
                 if now, onBookPage { focusReturn.remember() }
                 kept?.forget(scope: scope)
-                if now { kept?.hold(scope, bookSheet) }
+                if now { bookSheet.opens(after: kept?.hold(scope, bookSheet)) } else { bookSheet.closes() }
                 placeBookSheet()
             }
             // The system returns focus after its own sheet. (Leaving for a book's page, as the Duo is opened flat
             // with the sheet up, is not closing.)
-            .sheet(isPresented: Binding(get: { isPresented && !onBookPage }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false } }),
-                   onDismiss: { if !isPresented { onDismiss?() } }) {
+            .sheet(isPresented: Binding(get: { isPresented && !onBookPage && !waits }, set: { if !$0, !bookSheet.onPage, !bookSheet.gone { isPresented = false; bookSheet.closesNext() } }),
+                   onDismiss: { if !isPresented { reportDismissal() } }) {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: bookSheet))
                     .environment(\.ouroKeptScope, scope)
+                    .ouroMacSheetRoom()
                     .ouroSystemSheet(bookSheet)
             }
     }

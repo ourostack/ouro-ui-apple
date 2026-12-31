@@ -123,9 +123,10 @@ public struct FeelFilm: Codable, Equatable, Sendable {
 
     /// Seconds from the film's start until the element reached the place it then kept to the end, within
     /// `tolerance` points; nil if it never appeared, or if the film stalled (its end is not the motion's end).
+    /// One frame the simulator reported late as it came to rest is not motion.
     public func settleTime(of key: String, tolerance: Double = 0.5) -> Double? {
         if stalledAt != nil { return nil }
-        let track = track(key)
+        let track = Self.withoutLateFrames(track(key))
         guard let last = track.last else { return nil }
         var settled = last.t
         for sample in track.reversed() {
@@ -191,13 +192,14 @@ public struct FeelFilm: Codable, Equatable, Sendable {
     // MARK: Jumps
 
     /// A jump is the element moving more than `limit` points after it had landed: after its first move, then `rest`
-    /// seconds still. Its first move from rest is the transition itself, so start the film before the transition.
+    /// seconds still. Its first move from rest is the transition itself, so start the film before the transition. One frame
+    /// the simulator reported late as it came to rest is not a jump.
     public func jumps(of key: String, rest: Double = 0.3, limit: Double = 2, tolerance: Double = 0.5) -> FeelResult {
         timed(jumpsUntimed(of: key, rest: rest, limit: limit, tolerance: tolerance))
     }
 
     private func jumpsUntimed(of key: String, rest: Double, limit: Double, tolerance: Double) -> FeelResult {
-        let track = track(key)
+        let track = Self.withoutLateFrames(track(key))
         var findings: [FeelFinding] = [stall(), unseen(key)].compactMap { $0 }
         var stillSince = track.first?.t ?? 0
         var landed = false
@@ -299,8 +301,7 @@ public struct FeelFilm: Codable, Equatable, Sendable {
         // An arrival that holds for at most two samples in all (a busy first animation frame, a repeated frame on the
         // way) and travels more than `distance` from where it arrived is a transition (#53). Counted in samples, not seconds,
         // so a slow machine cannot change the answer; a later, separate move (a dismissal, say) does not count.
-        func travelsOnArrival(_ start: Int) -> Bool {
-            guard let arrival = places[start] else { return false }
+        func onArrival(_ start: Int, reaches: (CGRect) -> Bool) -> Bool {
             var held = 0
             for j in start..<(places.count - 1) {
                 guard let step = moved(j), let next = places[j + 1] else { return false }
@@ -309,9 +310,20 @@ public struct FeelFilm: Codable, Equatable, Sendable {
                     held += 1
                     if held > 2 { return false }
                 }
-                if Self.distance(arrival, next) > distance { return true }
+                if reaches(next) { return true }
             }
             return false
+        }
+        func travelsOnArrival(_ start: Int) -> Bool {
+            guard let arrival = places[start] else { return false }
+            return onArrival(start) { Self.distance(arrival, $0) > distance }
+        }
+        // One that has only just come on screen may repeat a frame and still be on its way in: when it goes on the same way before it
+        // rests, and at least as far again.
+        func isOnItsWayIn(_ i: Int) -> Bool {
+            guard i > 0, places[i - 1] == nil, let before = places[i], let after = places[i + 1], travelsOnArrival(i + 1) else { return false }
+            let (x, y) = (after.minX - before.minX, after.minY - before.minY)
+            return onArrival(i + 1) { ($0.minX - before.minX) * x + ($0.minY - before.minY) * y >= 2 * (x * x + y * y) }
         }
         // A stall on the app's clock in otherwise quick sampling: the app drew nothing for that long.
         func stalled(_ gap: Double) -> Bool { gap > maxGap && typicalGap <= maxGap && gap >= typicalGap * 3 }
@@ -321,7 +333,7 @@ public struct FeelFilm: Codable, Equatable, Sendable {
             let quietBefore = (moved(i - 1) ?? 0) <= tolerance
             let quietAfter = (moved(i + 1) ?? 0) <= tolerance
             var what: String?
-            if let m = moved(i), m > distance, quietBefore, quietAfter, atRest(i), atRest(i + 1) {
+            if let m = moved(i), m > distance, quietBefore, quietAfter, !isOnItsWayIn(i), atRest(i), atRest(i + 1) {
                 what = "\"\(key)\" moved \(FeelResult.number(round3(m))) pt between \(FeelResult.number(round3(frames[i].t))) s and \(FeelResult.number(round3(frames[i + 1].t))) s with nothing in between"
             } else if appearing, places[i] == nil, places[i + 1] != nil, quietAfter, i + 2 < places.count, !travelsOnArrival(i + 1) {
                 what = "\"\(key)\" appeared in full at \(FeelResult.number(round3(frames[i + 1].t))) s with no transition"

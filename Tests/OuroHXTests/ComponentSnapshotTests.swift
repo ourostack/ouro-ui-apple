@@ -242,6 +242,23 @@ import Testing
         }
     }
 
+    /// Rings: words, and marks that stand for them, each turned to its choice.
+    @Test(arguments: Mode.allCases) func ring(_ mode: Mode) throws {
+        try check("ring", mode) {
+            VStack(spacing: 24) {
+                OuroRing("Size", selection: .constant("m"), options: [
+                    OuroRingOption("Small", value: "s"), OuroRingOption("Medium", value: "m"),
+                    OuroRingOption("Large", value: "l"), OuroRingOption("Extra large", value: "xl"),
+                ])
+                OuroRing("Day", selection: .constant(3), options: [
+                    OuroRingOption("Monday", mark: "M", value: 1), OuroRingOption("Tuesday", mark: "T", value: 2),
+                    OuroRingOption("Wednesday", mark: "W", value: 3), OuroRingOption("Thursday", mark: "T", value: 4),
+                    OuroRingOption("Friday", mark: "F", value: 5),
+                ])
+            }
+        }
+    }
+
     /// Skeletons in every shape, spinners and progress bars, known and unknown. (A spinner is the system's, which
     /// ImageRenderer draws at rest.)
     @Test(arguments: Mode.allCases) func loading(_ mode: Mode) throws {

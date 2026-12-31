@@ -281,6 +281,19 @@ public struct OuroFeel {
 
     func pause(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 
+    #if os(iOS)
+    /// Puts the app in the background, and returns nil once it has left the screen; otherwise why it hasn't.
+    /// An app that quits on the way out has left too: read `app.state` where that matters.
+    /// Home does nothing on a simulated iPhone Duo (iOS 27.1, #803), so where the app stays in front this opens Settings over it.
+    func leaveTheApp() -> String? {
+        func away() -> Bool { [.runningBackground, .runningBackgroundSuspended, .notRunning].contains(app.state) }
+        XCUIDevice.shared.press(.home)
+        if wait(10, until: away) { return nil }
+        XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+        return wait(30, until: away) ? nil : "iOS didn't put the app away"
+    }
+    #endif
+
     /// A point in `target`'s coordinates (the app under test unless given; the OS baseline taps Settings).
     func point(_ x: CGFloat, _ y: CGFloat, in target: XCUIApplication? = nil) -> XCUICoordinate {
         #if os(macOS)
@@ -640,12 +653,20 @@ public struct OuroFeel {
     }
 
     func recordedFilm(_ request: FeelRecording.Request, timeout: TimeInterval = 30, during action: () -> Void) -> FeelFilm {
-        let timedBy = FeelRecording.timedBy
+        let filmURL = Self.recordDirectory.appendingPathComponent(FeelRecording.filmFile(request.id))
+        guard record(request, into: filmURL, timeout: timeout, during: action), let data = try? Data(contentsOf: filmURL),
+              let film = try? JSONDecoder().decode(FeelFilm.self, from: data) else {
+            return FeelFilm(window: .zero, frames: [], stalledAt: 0, timedBy: FeelRecording.timedBy)
+        }
+        return film
+    }
+
+    /// Has the app record while `action` runs, and waits for the film it writes to `film`. False when it never started, or wrote none.
+    func record(_ request: FeelRecording.Request, into film: URL, timeout: TimeInterval, during action: () -> Void) -> Bool {
         let files = FileManager.default
         let dir = Self.recordDirectory
         try? files.createDirectory(at: dir, withIntermediateDirectories: true)
         let recording = dir.appendingPathComponent(FeelRecording.recordingFile(request.id))
-        let filmURL = dir.appendingPathComponent(FeelRecording.filmFile(request.id))
         try? JSONEncoder().encode(request).write(to: dir.appendingPathComponent(FeelRecording.requestFile), options: .atomic)
         func waitFor(_ url: URL) -> Bool {
             let deadline = Date().addingTimeInterval(timeout)
@@ -656,14 +677,10 @@ public struct OuroFeel {
             return true
         }
         FeelClock.darwinNotification(FeelRecording.startNotification)()
-        guard waitFor(recording) else { return FeelFilm(window: .zero, frames: [], stalledAt: 0, timedBy: timedBy) }
+        guard waitFor(recording) else { return false }
         action()
         FeelClock.darwinNotification(FeelRecording.stopNotification)()
-        guard waitFor(filmURL), let data = try? Data(contentsOf: filmURL),
-              let film = try? JSONDecoder().decode(FeelFilm.self, from: data) else {
-            return FeelFilm(window: .zero, frames: [], stalledAt: 0, timedBy: timedBy)
-        }
-        return film
+        return waitFor(film)
     }
 
     #if !os(visionOS)
@@ -686,12 +703,14 @@ public struct OuroFeel {
         let read = read ?? { app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n") }
         if let never = awaitReading(check: FeelGenre.placeStability.rawValue, read: read) { return never }
         let start = FeelPlace.fingerprint(steady(read))
-        var after: [String: String] = [:]
+        var after: [String: String] = [:], unchecked: [String: String] = [:]
         for step in steps {
+            FeelStepProblem.last = nil
             step.run(self)
+            if let problem = FeelStepProblem.last { unchecked[step.name] = problem }
             after[step.name] = FeelPlace.fingerprint(steady(read))
         }
-        return FeelPlace.compare(start: start, after: after)
+        return FeelPlace.compare(start: start, after: after, unchecked: unchecked)
     }
 
     /// The reading once it has held still for a second (at most `timeout` × 4).
@@ -775,9 +794,10 @@ public struct FeelPlaceStep {
     }
 
     #if os(iOS)
-    /// Sends the app to the Home Screen for two seconds and brings it back.
+    /// Leaves the app for two seconds, for the Home Screen or, where Home does nothing, for Settings, and brings it back.
+    /// If iOS keeps it in front, the step could not be checked.
     public static let background = FeelPlaceStep("background and return") { feel in
-        XCUIDevice.shared.press(.home)
+        FeelStepProblem.last = feel.leaveTheApp()
         feel.pause(2)
         feel.app.activate()
     }

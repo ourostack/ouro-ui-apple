@@ -9,8 +9,7 @@ import Testing
 /// Whether it fails turns on the box's height and the theme's corner. macOS 27 gives the field the click either way, so this
 /// proves nothing there.
 ///
-/// It asks AppKit where a click would land and sends none: a field follows the mouse in a loop of its own, and the end of that
-/// loop also ends the test runner's, which quits as if every test had passed. `JumpFocusTests` clicks and types for real.
+/// It asks AppKit where a click would land and sends none. `JumpFocusTests` clicks and types for real.
 @Suite(.serialized) @MainActor struct FieldClickTests {
     private enum Field: CaseIterable { case composer, twoLines, textField }
 

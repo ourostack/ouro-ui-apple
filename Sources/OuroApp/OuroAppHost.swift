@@ -17,8 +17,11 @@ import AppKit
 /// Android and the web.
 ///
 /// ```swift
-/// static let host = OuroAppHost(store: store, rules: rules) { message in
-///     await brain.reply(to: message)
+/// static let host = makeHost()
+///
+/// static func makeHost() -> OuroAppHost {
+///     let brain = ListBrain()
+///     return OuroAppHost(store: store, rules: rules) { await brain.reply(to: $0) }
 /// }
 /// ```
 ///

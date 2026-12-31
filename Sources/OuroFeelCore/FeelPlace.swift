@@ -17,8 +17,15 @@ public enum FeelPlace {
 
     /// Passes when every step's fingerprint equals the starting one.
     public static func compare(start: String, after steps: [String: String]) -> FeelResult {
+        compare(start: start, after: steps, unchecked: [:])
+    }
+
+    /// `unchecked` says why a step didn't happen, by its name: the place it left behind proves nothing.
+    public static func compare(start: String, after steps: [String: String], unchecked: [String: String]) -> FeelResult {
         var findings: [FeelFinding] = []
         if start == empty { findings.append(.couldNotCheck("nothing was on screen to start with")) }
+        for name in unchecked.keys.sorted() { findings.append(.couldNotCheck("\(name): \(unchecked[name]!)")) }
+        let steps = steps.filter { unchecked[$0.key] == nil }
         for name in steps.keys.sorted() where start != empty && (steps[name] != start || steps[name] == empty) {
             findings.append(FeelFinding(what: "after \(name) the screen showed different content (\(steps[name]!) instead of \(start))"))
         }

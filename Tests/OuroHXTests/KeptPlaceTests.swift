@@ -445,6 +445,38 @@ import Testing
         #expect(places.focusToReturn("note", at: now) == (other == "copy" ? AnyHashable(true) : nil))
     }
 
+    /// A sheet on a book's page keeps its field through a change of layout. Once the person puts its keyboard away or closes
+    /// the sheet, nothing brings the keyboard back (#790).
+    @Test(arguments: [false, true]) func aFieldThatStayedAndLostItsFocusIsLeftAlone(closed: Bool) {
+        let (places, row) = (OuroKeptPlaces(), NSObject())
+        func copy(_ sheet: NSObject) -> OuroSheetCopy { OuroSheetCopy(sheet: ObjectIdentifier(sheet), onPage: true) }
+        places.field("note", ObjectIdentifier(old), isShown: true, in: copy(new), at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(old), at: now)
+        places.swap(at: now)
+        places.field("note", ObjectIdentifier(old), isShown: true, in: copy(row), at: now + .milliseconds(100))
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now + .seconds(2))
+        if closed { places.field("note", ObjectIdentifier(old), isShown: false, at: now + .seconds(2)) } else { places.swap(at: now + .seconds(3)) }
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now + .milliseconds(3100))
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now + .milliseconds(3100))
+        #expect(places.focusToReturn("note", at: now + .milliseconds(3100)) == nil)
+    }
+
+    /// The Duo is shut while that field has the focus: the next copy gets it.
+    @Test func aFieldThatStayedPassesItsFocusOn() {
+        let (places, row) = (OuroKeptPlaces(), NSObject())
+        func copy(_ sheet: NSObject) -> OuroSheetCopy { OuroSheetCopy(sheet: ObjectIdentifier(sheet), onPage: true) }
+        places.field("note", ObjectIdentifier(old), isShown: true, in: copy(new), at: now)
+        places.focusMoved("note", to: true, holder: ObjectIdentifier(old), at: now)
+        for after in [0.0, 3] {
+            places.swap(at: now + .seconds(after))
+            if after == 0 { places.field("note", ObjectIdentifier(old), isShown: true, in: copy(row), at: now + .milliseconds(100)) }
+        }
+        places.focusMoved("note", to: nil, holder: ObjectIdentifier(old), at: now + .milliseconds(3200))
+        places.field("note", ObjectIdentifier(old), isShown: false, at: now + .milliseconds(3200))
+        places.field("note", ObjectIdentifier(new), isShown: true, at: now + .milliseconds(3300))
+        #expect(places.focusToReturn("note", at: now + .milliseconds(3300)) == AnyHashable(true))
+    }
+
     @Test func theNextFieldIsNotTakenBack() {
         let places = typing()
         places.swap(at: now)

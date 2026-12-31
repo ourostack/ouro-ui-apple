@@ -88,7 +88,8 @@ final class OuroKeptPlaces {
 
     private(set) var focus: Focus?
     /// The field that had focus when the layout was swapped, until one has it again.
-    private var returning: (focus: Focus, until: ContinuousClock.Instant)?
+    /// `kept` is when the next layout's sheet took over that same field, which never left: it has its focus still.
+    private var returning: (focus: Focus, until: ContinuousClock.Instant, kept: ContinuousClock.Instant?)?
     /// How long after a swap the new layout's own views come on screen. One that comes later was loaded into it.
     static let arrival: Duration = .seconds(1)
 
@@ -132,7 +133,7 @@ final class OuroKeptPlaces {
         guard givenBack < Self.mostGivenBack else { return returning = nil }
         if let away = putAway, away.duration(to: now) >= Self.lapse { returning = nil }
         if let on = returning, now < on.until {
-            returning = (focus.flatMap { $0.name == on.focus.name && $0.lost == nil ? $0 : nil } ?? on.focus, now + Self.moment)
+            returning = (focus.flatMap { $0.name == on.focus.name && $0.lost == nil ? $0 : nil } ?? on.focus, now + Self.moment, nil)
             return
         }
         guard let focus else { return }
@@ -140,7 +141,7 @@ final class OuroKeptPlaces {
         let copy = copies[focus.holder]
         guard fields[focus.name, default: []].count(where: { !(copies[$0]?.isOther(than: copy) ?? false) }) < 2 else { return }
         // A keyboard may go just before the size changes; one the person put away earlier stays away.
-        if focus.lost.map({ $0.duration(to: now) < Self.lapse }) ?? true { returning = (focus, now + Self.moment) }
+        if focus.lost.map({ $0.duration(to: now) < Self.lapse }) ?? true { returning = (focus, now + Self.moment, nil) }
     }
 
     /// Takes over `name` for a view that has just come. One in a page (``SwiftUICore/View/ouroKeptPage(_:)``) that the next
@@ -158,6 +159,7 @@ final class OuroKeptPlaces {
     }
 
     func field(_ name: String, _ holder: ObjectIdentifier, isShown: Bool, in copy: OuroSheetCopy? = nil, at now: ContinuousClock.Instant = .responsive) {
+        if isShown, let copy, let was = copies[holder], was != copy, returning?.focus.holder == holder { returning?.kept = now }
         copies[holder] = isShown ? copy : nil
         if isShown { fields[name, default: []].insert(holder) } else { fields[name]?.remove(holder) }
         if fields[name]?.isEmpty == true { fields[name] = nil }
@@ -171,17 +173,17 @@ final class OuroKeptPlaces {
     /// When the person put away the keyboard of a field that got the focus back: one that goes on being there without it.
     /// A sheet on its way out can take the keyboard with it as it goes, but only in the first second.
     private var putAway: ContinuousClock.Instant? {
-        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder, let lost = focus.lost,
-              focus.since.duration(to: lost) >= .seconds(1), fields[focus.name]?.contains(focus.holder) == true else { return nil }
+        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder || on.kept != nil, let lost = focus.lost,
+              max(focus.since, on.kept ?? focus.since).duration(to: lost) >= .seconds(1), fields[focus.name]?.contains(focus.holder) == true else { return nil }
         return lost
     }
 
     /// The new field has the focus for good a second after it is the last of its name: SwiftUI can build a page more than
     /// once, and the copy that got the focus may go.
     private func settle(at now: ContinuousClock.Instant) {
-        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder,
+        guard let on = returning, let focus, focus.name == on.focus.name, focus.holder != on.focus.holder || on.kept != nil,
               fields[focus.name, default: []].subtracting([focus.holder]).isEmpty else { return }
-        if focus.lost == nil { returning = (on.focus, min(on.until, now + .seconds(1))) } else if putAway != nil { returning = nil }
+        if focus.lost == nil { returning = (on.focus, min(on.until, now + .seconds(1)), on.kept) } else if putAway != nil { returning = nil }
     }
 
     /// `value` is nil when the field lost its focus. A view that no longer holds the focus has no say: it is on its way out.

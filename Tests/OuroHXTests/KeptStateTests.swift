@@ -285,6 +285,51 @@ import Testing
         #expect(host.items.map(\.id) == [old.id, row.id] && row.place != copy)
     }
 
+    /// Two rows' sheets of one type are open as the layout fades: neither new one is given another row's copy, and what was
+    /// typed there, whichever comes first (#790).
+    @Test(arguments: [false, true]) func rowsWithTheirSheetsOpenKeepTheirOwnCopies(secondComesFirst: Bool) async {
+        let (kept, host) = (OuroKeptStates(), OuroBookSheetHost())
+        func opens() async -> OuroBookSheetItem {
+            let sheet = OuroBookSheetItem()
+            sheet.arrives(in: kept.places)
+            sheet.opens(after: kept.hold("sheet", sheet))
+            host.show(sheet)
+            await nextTurn()
+            return sheet
+        }
+        let old = [await opens(), await opens()]
+        let places = old.map(\.place)
+        kept.places.swap()
+        let new = [await opens(), await opens()]
+        let (first, second) = secondComesFirst ? (new[1], new[0]) : (new[0], new[1])
+        #expect(first.place != places[1] && second.place != places[0])
+        old.forEach(host.hide)
+        #expect(Set(host.items.map(\.id)) == [first.id, second.id])
+    }
+
+    /// Each layout has its own say on whether the sheet is open. Closed while they fade, it is closed in the old one too,
+    /// which the fade may turn back to, and reported once (#790).
+    @Test func aSheetClosedAsTheLayoutFadesIsClosedInBoth() async {
+        let (kept, host, old, new) = (OuroKeptStates(), OuroBookSheetHost(), OuroBookSheetItem(), OuroBookSheetItem())
+        var isOpen = [true, true]
+        for (index, sheet) in [old, new].enumerated() {
+            sheet.isPresented = { isOpen[index] }
+            sheet.close = { [weak sheet] in isOpen[index] = false; sheet?.closesNext() }
+            if index == 1 { kept.places.swap() }
+            sheet.arrives(in: kept.places)
+            sheet.opens(after: kept.hold("sheet", sheet))
+            host.show(sheet)
+            await nextTurn()
+        }
+        new.close()
+        new.closes()
+        #expect(isOpen == [false, false])
+        old.closes()
+        #expect(new.takeDismissal() && !old.takeDismissal())
+        _ = new.ownerWent(open: false)
+        #expect(new.handsBack() == nil)
+    }
+
     /// The second row came with one change of layout and both rows stay through the next, just before its sheet opens (#791).
     @Test func rowsFromTwoLayoutsThatStayKeepTheirReports() async {
         let (kept, first, second, now) = (OuroKeptStates(), OuroBookSheetItem(), OuroBookSheetItem(), ContinuousClock.Instant.responsive)

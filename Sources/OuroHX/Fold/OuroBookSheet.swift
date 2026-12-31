@@ -105,6 +105,17 @@ import os
         isOpen = false
         isPlaced = false
         closesNext()
+        closesBefore()
+    }
+
+    /// The layout this one took the page's copy from may still be fading out, with its own say on whether the sheet is open.
+    /// The fade can turn back to it, so it hears that the sheet closed.
+    private func closesBefore() {
+        var (back, asked) = (before, Set<ObjectIdentifier>())
+        while let earlier = back, earlier.place == place, asked.insert(earlier.id).inserted {
+            if earlier !== self, !earlier.gone, earlier.isPresented() { earlier.close() }
+            back = earlier.before
+        }
     }
 
     /// The view that owns the sheet has come on screen.
@@ -275,7 +286,9 @@ import os
     /// One copy for each sheet: while one layout fades into another, the new layout's takes over the old one's (#790).
     func show(_ item: OuroBookSheetItem) {
         if holds(item) || items.contains(where: { $0.succeeds(item) }) { return }
-        if let old = items.firstIndex(where: { item.succeeds($0) }) {
+        // Two rows' sheets of one type can't be told apart, so neither is taken for this one.
+        let olds = items.indices.filter { item.succeeds(items[$0]) }
+        if let old = olds.first, olds.count == 1 {
             item.takesPlace(of: items[old])
             items[old] = item
         } else {

@@ -292,6 +292,87 @@ import Testing
         }
     }
 
+    // MARK: The caret
+
+    /// A field being edited: `places` reads it at a swap, as it reads a real one.
+    private final class Edited {
+        var caret: NSRange
+        init(_ places: OuroKeptPlaces, _ caret: NSRange) {
+            self.caret = caret
+            begins(places)
+        }
+        func begins(_ places: OuroKeptPlaces) {
+            places.beganEditing(ObjectIdentifier(self)) { [weak self] in
+                guard let self else { return nil }
+                return (ObjectIdentifier(self), self.caret)
+            }
+        }
+        func ends(_ places: OuroKeptPlaces, at now: ContinuousClock.Instant) {
+            places.editing = nil
+            places.noteCaret(caret, in: ObjectIdentifier(self), at: now)
+        }
+    }
+
+    private let start = NSRange(location: 0, length: 0)
+
+    /// A system search field says its caret is at the start as it closes. Opening a Duo swaps the layout more than once.
+    @Test(arguments: [NSRange(location: 5, length: 0), NSRange(location: 2, length: 0), NSRange(location: 1, length: 3)], [1, 2])
+    func aFieldThatForgetsItsCaretAsItGoesStillHandsItOver(caret: NSRange, swaps: Int) {
+        let places = OuroKeptPlaces(), field = Edited(places, caret)
+        for _ in 0..<swaps {
+            places.swap(at: now)
+            field.caret = start
+        }
+        field.ends(places, at: now + .seconds(1))
+        #expect(places.caret == caret)
+    }
+
+    /// What is typed while the old field is still there counts, and so does a caret that was at the start all along.
+    @Test(arguments: [(2, 3), (0, 0)]) func theCaretIsWhereItWasLeft(from: Int, to: Int) {
+        let places = OuroKeptPlaces(), field = Edited(places, NSRange(location: from, length: 0))
+        places.swap(at: now)
+        field.caret.location = to
+        field.ends(places, at: now + .seconds(1))
+        #expect(places.caret == NSRange(location: to, length: 0))
+    }
+
+    /// The field outlived the swap, so where the person puts the caret later is where it is: long after, or on coming back.
+    @Test(arguments: [false, true]) func aCaretPutAtTheStartAfterASwapStaysThere(comesBack: Bool) {
+        let places = OuroKeptPlaces(), field = Edited(places, NSRange(location: 4, length: 0))
+        places.swap(at: now)
+        if comesBack {
+            field.ends(places, at: now + .seconds(1))
+            field.begins(places)
+        }
+        field.caret = start
+        field.ends(places, at: now + (comesBack ? .seconds(2) : .seconds(60)))
+        #expect(places.caret == start)
+    }
+
+    /// The new field can begin before the old one ends.
+    @Test func aFieldThatEndsAfterTheNextBeganStillHandsItsCaretOver() {
+        let places = OuroKeptPlaces(), first = Edited(places, NSRange(location: 2, length: 0))
+        places.swap(at: now)
+        first.caret = start
+        let next = Edited(places, NSRange(location: 5, length: 0))
+        places.noteCaret(first.caret, in: ObjectIdentifier(first), at: now + .seconds(1))
+        #expect(places.caret == NSRange(location: 2, length: 0))
+        places.swap(at: now + .seconds(2))
+        #expect(places.caret == next.caret, "the next field has a caret of its own now")
+    }
+
+    /// A field that is waiting for its caret has none of its own to hand on.
+    @Test func aFieldStillWaitingForItsCaretPassesTheOldOneOn() {
+        let places = OuroKeptPlaces(), first = Edited(places, NSRange(location: 2, length: 0))
+        places.swap(at: now)
+        first.ends(places, at: now)
+        let between = Edited(places, NSRange(location: 5, length: 0))
+        places.caretGoesTo = ObjectIdentifier(between)
+        places.swap(at: now + .seconds(1))
+        between.ends(places, at: now + .seconds(1))
+        #expect(places.caret == NSRange(location: 2, length: 0))
+    }
+
     // MARK: The focused field
 
     private let old = NSObject(), new = NSObject()

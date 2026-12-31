@@ -403,14 +403,17 @@ private struct OwnSheet: View {
         }
         .padding(20)
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification)) { Self.placeCaret(in: $0.object) }
+        .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification)) { CaretIn.place(in: $0.object) }
         #endif
     }
 
-    #if os(iOS)
-    /// `-caretIn "Suppers for| six"`: once that has been typed, the caret goes to the bar. For FoldPostureTests: neither a
-    /// tap nor an arrow key from XCUITest moves it on a Duo.
-    private static func placeCaret(in field: Any?) {
+}
+
+#if os(iOS)
+/// `-caretIn "Suppers for| six"`: once that has been typed, the caret goes to the bar. For FoldPostureTests: neither a
+/// tap nor an arrow key from XCUITest moves it on a Duo.
+enum CaretIn {
+    @MainActor static func place(in field: Any?) {
         guard let parts = UserDefaults.standard.string(forKey: "caretIn")?.components(separatedBy: "|"), parts.count == 2,
               let field = field as? UITextField, field.text == parts.joined() else { return }
         Task { @MainActor in
@@ -418,5 +421,5 @@ private struct OwnSheet: View {
             field.selectedTextRange = field.textRange(from: caret, to: caret)
         }
     }
-    #endif
 }
+#endif

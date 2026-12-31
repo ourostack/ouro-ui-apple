@@ -368,6 +368,40 @@ final class FoldPostureTests: XCTestCase {
         XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
     }
 
+    /// The caret stays mid-word as the page's own box takes over from the system's search field, which says its caret is at
+    /// the start as it closes. Another go when iOS kept the keys (#460); scripts/ci-ui-infra.sh reads the words of the third.
+    func testTheCaretSurvivesAClosingSearch() throws {
+        for go in 1...3 {
+            try hinge.set(.open)
+            let app = launch("colors", ["-foldTyping", "1", "-foldTypingSearch", "1", "-caretIn", "Ba|sil"])
+            let search = app.searchFields.firstMatch, box = app.textFields["fold.typing.box"].firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 10), "a book should have the system's search field")
+            search.tap()
+            search.typeText("Basil")
+            XCTAssertTrue(ComponentClaimTests.waitUntil(20) { search.value as? String == "Basil" }, "the typed words never reached the field")
+            search.typeText("x")
+            _ = ComponentClaimTests.waitUntil(5) { search.value as? String == "Baxsil" }
+            XCTAssertEqual(search.value as? String, "Baxsil", "the caret should start mid-word")
+            try hinge.rotateRight()
+            defer { for _ in 0..<3 { try? hinge.rotateRight() } }
+            XCTAssertTrue(box.waitForExistence(timeout: 20), "held tall, the page should have a box of its own")
+            try hinge.shot("search-to-box" + (go > 1 ? "-go-\(go)" : ""))
+            guard try hinge.appHasKeys("bot.ouro.hx.gallery") else {
+                print("iOS kept the keys from the app after a fold: turned from search to box, go \(go) (#460)")
+                app.terminate()
+                continue
+            }
+            let focused = app.textFields.matching(NSPredicate(format: "identifier == 'fold.typing.box' AND hasKeyboardFocus == true")).firstMatch
+            XCTAssertTrue(focused.waitForExistence(timeout: 10), "the box should have the keyboard")
+            focused.typeText("y")
+            _ = ComponentClaimTests.waitUntil(5) { box.value as? String == "Baxysil" }
+            XCTAssertEqual(box.value as? String, "Baxysil", "the caret should be where it was")
+            app.terminate()
+            return
+        }
+        XCTFail("iOS kept the keys from the app after a fold, 3 times (#460)")
+    }
+
     /// Ouro Feel judges each page of an open Duo as a page: its rows may scroll out from under its own button, words that
     /// never move may not lie under one, and a white clock on the white inner screen is too faint (#486).
     func testFeelJudgesEachPageOfTheOpenDuo() throws {

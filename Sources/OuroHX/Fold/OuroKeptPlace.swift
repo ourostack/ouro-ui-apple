@@ -101,12 +101,17 @@ final class OuroKeptPlaces {
     static let mostGivenBack = 4
     /// The fields on screen, by name.
     private var fields: [String: Set<ObjectIdentifier>] = [:]
-    /// The caret or selection of the last field that ended editing, in UTF-16 units.
-    var caret: NSRange?
+    /// The caret or selection to hand over, in UTF-16 units: where it was in the field being edited as the layout was
+    /// swapped, or in the last one that ended editing.
+    private(set) var caret: NSRange?
+    /// The field that `caret` was read from as the layout was swapped.
+    private var caretAtSwap: ObjectIdentifier?
+    /// Reads the field being edited, if one is.
+    var editing: (() -> (field: ObjectIdentifier, caret: NSRange)?)?
     /// Until then, a field that begins editing is one put back: give it `caret`.
     var returnsCaretUntil: ContinuousClock.Instant?
     /// The field about to be given it. If the layout is swapped again first, `caret` stays as it was.
-    private var caretGoesTo: ObjectIdentifier?
+    var caretGoesTo: ObjectIdentifier?
     private var seats: [String: OuroKeptSeat] = [:]
     /// Each scroll view's place, by its name.
     var scrolls: [String: OuroScrollPlace] = [:]
@@ -120,6 +125,8 @@ final class OuroKeptPlaces {
     /// on its way to the last layout goes on to this one.
     func swap(at now: ContinuousClock.Instant = .responsive) {
         swaps += 1
+        // The field may lose its caret as it goes, so read it while the old layout is still there.
+        if let read = editing?(), noteCaret(read.caret, in: read.field, at: now) { caretAtSwap = read.field }
         OuroResponsiveTime.follow()
         for seat in seats.values where seat.holder != nil && (seat.dropped == nil || seat.isSwapping(now)) { seat.swapped = now }
         if lastSwap.map({ $0.duration(to: now) >= Self.moment }) ?? true { givenBack = 0 }
@@ -133,6 +140,21 @@ final class OuroKeptPlaces {
         guard let focus, fields[focus.name, default: []].count < 2 else { return }
         // A keyboard may go just before the size changes; one the person put away earlier stays away.
         if focus.lost.map({ $0.duration(to: now) < Self.lapse }) ?? true { returning = (focus, now + Self.moment) }
+    }
+
+    /// Notes where the caret is in `field`, and returns whether it did. A system search field says its caret is at the start
+    /// as it closes, so just after a swap that is no news from the field the swap was read from.
+    @discardableResult func noteCaret(_ range: NSRange, in field: ObjectIdentifier, at now: ContinuousClock.Instant = .responsive) -> Bool {
+        if field == caretGoesTo { return false }
+        if field == caretAtSwap, range == NSRange(location: 0, length: 0), swapped(within: Self.moment, of: now) { return false }
+        caret = range
+        return true
+    }
+
+    /// `field` begins editing, and `read` says where its caret is from now on.
+    func beganEditing(_ field: ObjectIdentifier, _ read: @escaping () -> (field: ObjectIdentifier, caret: NSRange)?) {
+        editing = read
+        if field == caretAtSwap { caretAtSwap = nil }
     }
 
     /// Takes over `name` for a view that has just come. One in a page (``SwiftUICore/View/ouroKeptPage(_:)``) that the next
@@ -781,12 +803,27 @@ extension View {
 
 #if os(iOS) || os(visionOS)
 extension OuroKeptPlaces {
+    @MainActor private static func caret(in field: any UITextInput) -> NSRange? {
+        field.selectedTextRange.map {
+            NSRange(location: field.offset(from: field.beginningOfDocument, to: $0.start), length: field.offset(from: $0.start, to: $0.end))
+        }
+    }
+
     @MainActor func ended(_ field: Any?) {
-        guard let field = field as? any UITextInput, caretGoesTo != ObjectIdentifier(field), let range = field.selectedTextRange else { return }
-        caret = NSRange(location: field.offset(from: field.beginningOfDocument, to: range.start), length: field.offset(from: range.start, to: range.end))
+        guard let field = field as? any UITextInput else { return }
+        let id = ObjectIdentifier(field)
+        // The next field can begin before this one ends.
+        if editing?()?.field == id { editing = nil }
+        if let range = Self.caret(in: field) { noteCaret(range, in: id) }
     }
 
     @MainActor func began(_ field: Any?) {
+        if let field = field as? any UITextInput {
+            beganEditing(ObjectIdentifier(field)) { [weak field] in
+                guard let field, let caret = Self.caret(in: field) else { return nil }
+                return (ObjectIdentifier(field), caret)
+            }
+        }
         guard let until = returnsCaretUntil, .responsive < until, let caret, let field = field as? any UITextInput else { return }
         returnsCaretUntil = nil
         caretGoesTo = ObjectIdentifier(field)

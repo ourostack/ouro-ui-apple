@@ -160,13 +160,13 @@ extension OuroFeel {
 
     /// Where a scroll view's own bars are among its children, and how many screens long the upright one says it is. The one
     /// that goes across lies along the foot, like a last row, whatever the box holds. A row can say a number and a percentage
-    /// too, so the upright bar is told by its shape, and the other only by coming straight after it.
+    /// too, so the upright bar is told by its shape and place (on the left when a language reads right to left), and the other only by coming straight after it.
     private static func scrollBars(_ box: any XCUIElementSnapshot) -> (at: Range<Int>, screens: Int?) {
         let children = box.children
         for (index, child) in children.enumerated() {
             let frame = child.frame, value = child.value as? String ?? ""
             guard child.elementType == .other, child.children.isEmpty, frame.width <= 40, frame.height > frame.width,
-                  abs(frame.maxX - box.frame.maxX) <= 12, let bar = FeelWholeLines.scrollBar(value: value, label: child.label) else { continue }
+                  min(abs(frame.maxX - box.frame.maxX), abs(frame.minX - box.frame.minX)) <= 12, let bar = FeelWholeLines.scrollBar(value: value, label: child.label) else { continue }
             guard index + 1 < children.count else { return (index..<(index + 1), bar.screens) }
             // Read before the `&&`: it captures the snapshot in a closure, which a Release build refuses.
             let next = children[index + 1], type = next.elementType, label = next.label, isLeaf = next.children.isEmpty, height = next.frame.height

@@ -77,7 +77,7 @@ private struct IdeasBoardList: View {
         }
         section("Being built", sections.building)
         section("Ideas", sections.ideas)
-        if sections.isCut { Text("Start writing to find the rest.").font(.footnote).ideasQuiet() }
+        if sections.isCut { Text(ideas.canFindTheRest ? "Start writing to find the rest." : "Start writing to find more.").font(.footnote).ideasQuiet() }
         if ideas.hasSomethingToTakeBack { IdeasTakeBack(ideas: ideas) }
         // Everything above has been on screen once somebody opens the page.
         Color.clear.frame(height: 0).accessibilityHidden(true)

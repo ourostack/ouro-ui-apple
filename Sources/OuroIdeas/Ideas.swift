@@ -205,6 +205,9 @@ public final class Ideas {
         canAskPhone = await phone?.canAsk() ?? false
     }
 
+    /// Whether writing finds every idea there is: the page holds them all, or the service can look for the others.
+    var canFindTheRest: Bool { page?.more != true || store.find != nil }
+
     /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.
     func find() async {
         for _ in 0..<3 {

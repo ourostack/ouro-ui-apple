@@ -493,6 +493,16 @@ import Testing
         #expect(ideas.sections.ideas.map(\.id) == ["hat"])
     }
 
+    @Test func aBoardThatCannotBeSearchedNeverSaysWritingFindsTheRest() async {
+        for (more, finds, all) in [(true, true, true), (true, false, false), (false, false, true)] {
+            var store = Service(IdeasPage(others: [Self.gold], more: more)).store
+            if !finds { store.find = nil }
+            let ideas = Ideas(words: IdeasWords(app: "Tide", questions: ["what's missing?"]), store: store)
+            await ideas.refresh()
+            #expect(ideas.canFindTheRest == all, "more: \(more), finds: \(finds)")
+        }
+    }
+
     @Test func aWholePageIsNeverSearchedFor() async {
         let service = Service(IdeasPage(others: [Self.gold]))
         let ideas = await board(service)

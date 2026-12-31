@@ -1513,6 +1513,16 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// The bar that says how long a box is runs down its left side when the language reads right to left.
+    func testAWayToSendAnIdeaIsLookedForRightToLeft() {
+        for (kind, missing) in [("box-apart", 0), ("fits", 1)] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind, "-AppleLanguages", "(ar)", "-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-rtl-\(kind)")
+            XCTAssertEqual(result.detections.count, missing, "\(kind): \(result.text)\n\(app.debugDescription)")
+            app.terminate()
+        }
+    }
+
     /// Something on the page that takes a drag for itself, and a sheet that grows when it's dragged, change nothing in the answer.
     func testAWayToSendAnIdeaIsLookedForOnPagesThatDragOddly() {
         for (kind, has) in [("wheel", true), ("map", true), ("words", true), ("sheet", true), ("short", false), ("sheet-short", false), ("sheet-long", false), ("fits", false), ("swatches", false), ("icons", false)] {

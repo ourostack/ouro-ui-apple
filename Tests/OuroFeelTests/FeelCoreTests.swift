@@ -260,6 +260,10 @@ private func card(_ y: Double, key: String = "card", label: String = "Card") -> 
     @Test func anEmptyReadingIsNeverAMatch() {
         let empty = FeelPlace.fingerprint("")
         #expect(!FeelPlace.compare(start: empty, after: ["relaunch": empty]).passed)
+        // A step that never happened leaves the place alone, which is no pass (#803).
+        let stuck = FeelPlace.compare(start: "a", after: ["background": "a", "relaunch": "a"], unchecked: ["background": "iOS didn't put the app away"])
+        #expect(!stuck.passed && stuck.detections.isEmpty, "\(stuck.text)")
+        #expect(stuck.text.contains("background: iOS didn't put the app away"), "\(stuck.text)")
     }
 }
 

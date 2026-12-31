@@ -1,4 +1,5 @@
 import OuroFeel
+import OuroFeelCore
 import OuroHXTesting
 import XCTest
 
@@ -27,5 +28,27 @@ final class FeelMenuTests: XCTestCase {
         print("Opened the More menu and picked from it in \(String(format: "%.1f", took)) s")
         // One of XCTest's waits is 60 seconds, so a slow runner passes and a single wait fails.
         XCTAssertLessThan(took, 60, "opening the More menu and picking from it waited for animations that never end")
+    }
+
+    /// Ouro Feel really leaves the app on a Duo, where Home does nothing (#803): the gallery says it went to the background.
+    func testFeelLeavesTheAppOnADuo() throws {
+        guard ProcessInfo.processInfo.environment["OURO_DUO_POSTURE_DIR"] != nil else {
+            throw XCTSkip("Needs an iPhone Duo and ouro-devicehub serve; CI's Duo job runs it.")
+        }
+        let hinge = try OuroDuoHinge()
+        for pose in [OuroDuoHinge.Posture.closed, .open] {
+            try hinge.set(pose)
+            let app = XCUIApplication()
+            app.launchArguments = ["-crowdedBar", "1"]
+            app.launch()
+            let left = app.staticTexts["bar.left"]
+            XCTAssertTrue(left.waitForExistence(timeout: 30), app.debugDescription)
+            XCTAssertEqual(left.label, "Left: 0")
+            let result = OuroFeel(app).place(across: [.background], read: { app.staticTexts["bar.pressed"].label })
+            XCTAssertTrue(result.passed, "\(pose.rawValue): \(result.text)")
+            XCTAssertEqual(left.label, "Left: 1", "\(pose.rawValue): the app never went to the background")
+            app.terminate()
+        }
+        try hinge.set(.closed)
     }
 }

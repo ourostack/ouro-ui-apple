@@ -431,7 +431,7 @@ jobs:
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
           for test in 'selectDoes(_:) with 6 test cases' 'enterClosesTheMenuForGood(_:_:) with 16 test cases' \
             'aMenuThatChoosesNothingIsCaught()' 'aHeldKeyOpensTheMenuOnce(_:_:) with 12 test cases' 'aHeldChoiceIsMadeOnce(_:) with 3 test cases' \
-            'aHeldArrowWithNothingToChooseIsPassedOn(_:_:) with 4 test cases' 'onlyWhatIsStillThereIsChosen(_:_:) with 16 test cases' \
+            'aHeldKeyTheSelectHasNoUseForIsPassedOn(_:_:) with 4 test cases' 'onlyWhatIsStillThereIsChosen(_:_:) with 16 test cases' \
             'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()' \
             'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases' \
             'aScreensButtonTellsTheAppEachPressAndHowItArrived()' 'aSecondTapOnAButtonTheFirstTurnedOffIsRefused()' 'aTapOnDeleteThreePhotosNeverDeletesFive()'; do

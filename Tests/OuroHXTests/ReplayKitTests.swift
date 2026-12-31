@@ -74,7 +74,7 @@ import Testing
     }
 
     @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ["ArrowDown", "ArrowUp"], [false, true])
-    func aHeldArrowWithNothingToChooseIsPassedOn(_ key: String, _ noOptions: Bool) async {
+    func aHeldKeyTheSelectHasNoUseForIsPassedOn(_ key: String, _ noOptions: Bool) async {
         let problems = await ReplayStage.passesOnAHeldArrow(key, noOptions: noOptions)
         #expect(problems == [])
     }

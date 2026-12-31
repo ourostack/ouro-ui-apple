@@ -252,13 +252,18 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
         #expect(!OuroToastMetrics.isOutOfSight(lift: 0))
         #expect(!OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap), "its words are still whole")
         #expect(OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap + OuroToastMetrics.inset + 1), "its first line goes under the clock")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 60, below: 70), "over a sheet's header, still on the sheet")
     }
 
     @Test func aDialogKeepsToAShortSheetButNotToARow() {
         #expect(OuroDialogMetrics.limits(scrim: 800, whole: nil))
         #expect(OuroDialogMetrics.limits(scrim: 280, whole: 280), "all of a short sheet")
         #expect(!OuroDialogMetrics.limits(scrim: 280, whole: 800), "a card on a screen")
+        #if os(macOS)
+        #expect(OuroDialogMetrics.limits(scrim: 100, whole: 100), "a small window")
+        #else
         #expect(!OuroDialogMetrics.limits(scrim: 44, whole: 44), "a row that is a view of its own")
+        #endif
         #expect(!OuroDialogMetrics.limits(scrim: 280, whole: nil))
     }
 

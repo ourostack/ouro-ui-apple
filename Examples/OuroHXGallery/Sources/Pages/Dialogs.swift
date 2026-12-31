@@ -35,23 +35,50 @@ struct DialogsPage: View {
 /// #894's tests: `-rootDialog long` opens one with a field and more words than a phone on its side has room for,
 /// `short` the same with one line, and `confirm` a question. `nested` has a button that asks a short question over the
 /// dialog, `nestedLong` one low in a long dialog that asks a long question, `editor` a field of many lines in a dialog
-/// that fits, and `sheet` the question over a sheet 280 points tall. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
-/// eight seconds after the dialog opens, which stays over a question and otherwise goes after five seconds. Nothing in the gallery opens them without the flag.
+/// that fits, and `sheet` the question over a sheet 280 points tall. `ouroSheet` asks it from inside a short Ouro sheet.
+/// `shortPanel` and `confirmPanel` draw what `short` and `confirm` present with nothing to limit it, to compare them with. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
+/// eight seconds after the dialog opens, which stays over a question and otherwise goes after five seconds; `-rootDialogTallToast YES` gives it more to say. Nothing in the gallery opens them without the flag.
 struct RootDialogs: ViewModifier {
     private static let kind = UserDefaults.standard.string(forKey: "rootDialog")
     @State private var editing = false
     @State private var confirming = false
     @State private var deleting = false
     @State private var sheet = false
+    @State private var ouroSheet = false
     @State private var asking = false
     @State private var note = ""
     @State private var answer = ""
     @State private var steps = (1...30).map { "Line \($0)" }.joined(separator: "\n")
     @Environment(\.ouroToast) private var toast
+    @Environment(\.colorScheme) private var scheme
+    private static let shares = "Its recipes stay in your library, and anyone you shared it with loses it."
+
+    @ViewBuilder private func panel(_ kind: String) -> some View {
+        if kind.hasSuffix("Panel") {
+            ZStack {
+                Color.black.opacity(OuroDialogMetrics.scrimOpacity(scheme: scheme)).ignoresSafeArea()
+                Group {
+                    if kind == "confirmPanel" {
+                        OuroConfirmDialog("Delete this cookbook?", description: Self.shares, confirmLabel: "Delete", tone: .destructive, onCancel: {}, onConfirm: {})
+                    } else {
+                        OuroDialog("Edit note", description: "It shows on the recipe.", onClose: {}) {
+                            OuroTextField("Note", text: $note)
+                            Text("Last line.")
+                        } actions: {
+                            OuroButton("Discard", tone: .secondary, variant: .outline) {}
+                            OuroButton("Save") {}
+                        }
+                    }
+                }
+                .padding(OuroDialogMetrics.margin)
+            }
+        }
+    }
 
     func body(content: Content) -> some View {
         if let kind = Self.kind {
             content
+                .overlay { panel(kind) }
                 .overlay(alignment: .bottom) { Text(answer).accessibilityIdentifier("rootDialog.answer") }
                 .ouroDialog("Edit note", isPresented: $editing, description: "It shows on the recipe.", onClose: { _ in answer = "Closed" }) {
                     OuroTextField("Note", text: $note)
@@ -73,12 +100,12 @@ struct RootDialogs: ViewModifier {
                     OuroButton("Discard", tone: .secondary, variant: .outline) { answer = "Discarded"; editing = false }
                     OuroButton("Save") { answer = "Saved"; editing = false }
                 }
-                .ouroConfirmDialog("Delete this cookbook?", isPresented: $confirming, description: "Its recipes stay in your library, and anyone you shared it with loses it.", confirmLabel: "Delete", tone: .destructive) {
+                .ouroConfirmDialog("Delete this cookbook?", isPresented: $confirming, description: Self.shares, confirmLabel: "Delete", tone: .destructive) {
                     answer = "Deleted"
                 }
                 .sheet(isPresented: $sheet) {
                     Color.clear
-                        .ouroConfirmDialog("Delete this cookbook?", isPresented: $asking, description: "Its recipes stay in your library, and anyone you shared it with loses it.", confirmLabel: "Delete", tone: .destructive) {
+                        .ouroConfirmDialog("Delete this cookbook?", isPresented: $asking, description: Self.shares, confirmLabel: "Delete", tone: .destructive) {
                             answer = "Deleted"
                             sheet = false
                         }
@@ -86,15 +113,29 @@ struct RootDialogs: ViewModifier {
                         .presentationDetents([.height(280)])
                         .interactiveDismissDisabled()
                 }
+                .ouroSheet(isPresented: $ouroSheet, title: "Cookbook") {
+                    Text("Soups and stews.")
+                        .frame(maxWidth: .infinity, minHeight: 100, alignment: .topLeading)
+                        .ouroConfirmDialog("Delete this cookbook?", isPresented: $asking, description: Self.shares, confirmLabel: "Delete", tone: .destructive) {
+                            answer = "Deleted"
+                            ouroSheet = false
+                        }
+                        .task {
+                            // Once the sheet has come up.
+                            try? await Task.sleep(for: .seconds(1))
+                            asking = true
+                        }
+                }
                 .task {
                     let toasts = UserDefaults.standard.integer(forKey: "rootDialogToasts")
                     for name in ["Soup moved", "Stew moved", "Recipe moved"].suffix(toasts) { toast(name, action: OuroToastAction("Undo") {}) }
                     if toasts > 0 { try? await Task.sleep(for: .seconds(2)) }
-                    if kind == "sheet" { sheet = true } else if kind == "confirm" { confirming = true } else { editing = true }
+                    if kind == "sheet" { sheet = true } else if kind == "ouroSheet" { ouroSheet = true } else if kind.hasSuffix("Panel") {} else if kind == "confirm" { confirming = true } else { editing = true }
                     let late = UserDefaults.standard.integer(forKey: "rootDialogLateToast")
                     if late > 0 {
                         try? await Task.sleep(for: .seconds(late))
-                        toast("Recipe moved", action: kind == "confirm" ? OuroToastAction("Undo") {} : nil)
+                        let words = UserDefaults.standard.bool(forKey: "rootDialogTallToast") ? "It is in Soups and stews now, with the notes you wrote and the photos you took." : nil
+                        toast("Recipe moved", description: words, action: kind == "confirm" ? OuroToastAction("Undo") {} : nil)
                     }
                 }
         } else {

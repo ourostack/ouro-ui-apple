@@ -268,8 +268,9 @@ public enum OuroToastMetrics {
     }
 
     /// Whether toasts moved up by `lift` go past the top of the room they hang in, under the clock and the camera or off
-    /// the screen, so the first's words can't be read whole. They start `gap` below it, and its words `inset` below that.
-    static func isOutOfSight(lift: CGFloat) -> Bool { lift > gap + inset }
+    /// the screen, so the first's words can't be read whole. They start `gap` below it, or below a sheet's header, which
+    /// is `below` tall, and its words `inset` below that.
+    static func isOutOfSight(lift: CGFloat, below: CGFloat = 0) -> Bool { lift > below + gap + inset }
     /// The room over and under a toast's words.
     static let inset: CGFloat = 6
 
@@ -524,7 +525,7 @@ struct OuroToastHost: ViewModifier {
                         .padding(.top, below)
                         // Up off the screen's top while a dialog has no room for itself below them.
                         .offset(y: -model.lift(of: host))
-                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host)))
+                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host), below: below))
                         .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }

@@ -90,6 +90,54 @@ final class TallDialogTests: XCTestCase {
         }
     }
 
+    /// One asked from inside an Ouro sheet has all of that sheet, not only its scrolling body, and stays clear of its toasts.
+    func testAllOfADialogInsideAShortOuroSheetCanBeReached() {
+        for size in [nil, Self.largest] {
+            let name = Self.name("confirm inside a short Ouro sheet", size, false)
+            for toasts in [0, 1] {
+                for button in ["Cancel", "Delete"] {
+                    let app = launch("ouroSheet", size: size, sideways: false, toasts: toasts)
+                    if toasts > 0 {
+                        let toast = app.staticTexts["Recipe moved"].firstMatch
+                        XCTAssertTrue(toast.exists, "\(name): no toast shows")
+                        if size == nil, UIDevice.current.userInterfaceIdiom == .phone { XCTAssertGreaterThan(toast.frame.minY, app.windows.firstMatch.frame.midY, "\(name): the toast isn't on the sheet") }
+                    }
+                    if button == "Cancel" { checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts") }
+                    let control = app.buttons[button].firstMatch
+                    bring(control, in: app)
+                    control.tap()
+                    if button == "Cancel" {
+                        XCTAssertTrue(waitUntil(10) { !control.exists }, "\(name): Cancel closed nothing")
+                    } else {
+                        XCTAssertTrue(app.staticTexts["Deleted"].waitForExistence(timeout: 10), "\(name): Delete did nothing")
+                    }
+                    app.terminate()
+                }
+            }
+        }
+    }
+
+    /// A dialog that fits looks just as its panel does with nothing to limit it.
+    func testADialogThatFitsLooksAsItsPanelDoes() throws {
+        for (kind, sideways) in [("short", false), ("confirm", false), ("confirm", true)] {
+            let name = Self.name("\(kind), fits", nil, sideways)
+            var seen: [(CGRect, Pixels)] = []
+            for kind in [kind, kind + "Panel"] {
+                let app = launch(kind, size: nil, sideways: sideways)
+                let all = parts(kind, in: app)
+                let screen = app.windows.firstMatch.frame
+                let end = all.map(\.1.frame.maxY).reduce(0, max) + OuroDialogMetrics.padding + 12
+                let top = all[0].1.frame.minY - OuroDialogMetrics.padding - 12
+                let area = CGRect(x: 0, y: top, width: screen.width, height: end - top)
+                attach(app, "\(name), \(kind)")
+                seen.append((area, try XCTUnwrap(Pixels(app.windows.firstMatch.screenshot().image, area, of: screen.size))))
+                app.terminate()
+            }
+            XCTAssertEqual(seen[0].0, seen[1].0, "\(name): it isn't where its panel is, or isn't as tall")
+            XCTAssertLessThan(seen[0].1.different(from: seen[1].1), 0.001, "\(name): it doesn't look as its panel does")
+        }
+    }
+
     /// A dialog that fits is as tall as its parts and in the middle of the screen, as before dialogs scrolled.
     func testADialogThatFitsIsOnlyAsTallAsItsParts() {
         for kind in ["short", "confirm"] {
@@ -123,9 +171,9 @@ final class TallDialogTests: XCTestCase {
     /// A toast that comes while a dialog is open covers none of it either. One the dialog moved out of sight waits, and
     /// is there to read once the dialog has closed.
     func testAToastThatComesWhileADialogIsOpen() {
-        for kind in ["confirm", "long"] {
-            let name = Self.name("\(kind) under a late toast", Self.largest, true)
-            let app = launch(kind, size: Self.largest, sideways: true, late: kind == "long" ? 25 : 2)
+        for (kind, sideways) in [("confirm", true), ("long", true), ("long", false)] {
+            let name = Self.name("\(kind) under a late toast", Self.largest, sideways)
+            let app = launch(kind, size: Self.largest, sideways: sideways, late: kind == "long" ? 25 : 2, tallToast: !sideways)
             if kind == "long" {
                 let field = app.textFields["Note"]
                 bring(field, in: app)
@@ -135,7 +183,8 @@ final class TallDialogTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 40), "\(name): no toast came")
             sleep(1)
             // An iPad has room for both, so the toast stays in sight there and goes in its own time.
-            let away = app.staticTexts["Recipe moved"].firstMatch.frame.minY < 0
+            // Upright, it goes behind the clock before it leaves the screen.
+            let away = app.staticTexts["Recipe moved"].firstMatch.frame.minY < (sideways ? 0 : 50)
             if UIDevice.current.userInterfaceIdiom == .phone, kind == "long" { XCTAssertTrue(away, "\(name): the toast never moved away, so this shows nothing about it") }
             checkAllIsReached(in: app, kind, name, typing: kind == "long")
             if kind == "long", away {
@@ -183,13 +232,13 @@ final class TallDialogTests: XCTestCase {
         "\(kind), \(size == nil ? "default" : "largest"), \(sideways ? "sideways" : "upright")"
     }
 
-    private func launch(_ kind: String, size: String?, sideways: Bool, toasts: Int = 0, late: Int = 0) -> XCUIApplication {
+    private func launch(_ kind: String, size: String?, sideways: Bool, toasts: Int = 0, late: Int = 0, tallToast: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = sideways ? .landscapeLeft : .portrait
-        app.launchArguments = ["-theme", "pearl", "-page", "dialogs", "-open", "0", "-scheme", "light", "-rootDialog", kind, "-rootDialogToasts", "\(toasts)", "-rootDialogLateToast", "\(late)"]
+        app.launchArguments = ["-theme", "pearl", "-page", "dialogs", "-open", "0", "-scheme", "light", "-rootDialog", kind, "-rootDialogToasts", "\(toasts)", "-rootDialogLateToast", "\(late)", "-rootDialogTallToast", tallToast ? "YES" : "NO"]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()
-        XCTAssertTrue(app.buttons[["confirm", "sheet"].contains(kind) ? "Cancel" : "Close"].firstMatch.waitForExistence(timeout: 30), "the dialog never opened")
+        XCTAssertTrue(app.buttons[["confirm", "confirmPanel", "sheet", "ouroSheet"].contains(kind) ? "Cancel" : "Close"].firstMatch.waitForExistence(timeout: 30), "the dialog never opened")
         XCTAssertTrue(waitUntil(10) { let window = app.windows.firstMatch.frame; return (window.width > window.height) == sideways }, "the device never turned")
         sleep(1)
         return app
@@ -199,7 +248,7 @@ final class TallDialogTests: XCTestCase {
     private func parts(_ kind: String, in app: XCUIApplication) -> [(String, XCUIElement)] {
         func words(_ start: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
         let (cancel, delete) = (("Cancel", app.buttons["Cancel"].firstMatch), ("Delete", app.buttons["Delete"].firstMatch))
-        if kind == "confirm" { return [("title", app.staticTexts["Delete this cookbook?"]), ("description", words("Its recipes stay")), cancel, delete] }
+        if kind.hasPrefix("confirm") { return [("title", app.staticTexts["Delete this cookbook?"]), ("description", words("Its recipes stay")), cancel, delete] }
         if kind == "nestedLong" { return [("title", app.staticTexts["Delete this note?"]), ("description", words("It can't come back.")), cancel, delete] }
         return [("title", app.staticTexts["Edit note"]), ("description", app.staticTexts["It shows on the recipe."]), ("Close", app.buttons["Close"].firstMatch), ("field", app.textFields["Note"])]
             + (kind == "long" ? (1..<7).map { ("step \($0)", words("Step \($0):")) } : [])
@@ -303,5 +352,37 @@ final class TallDialogTests: XCTestCase {
         shot.name = "tall-dialog \(name)"
         shot.lifetime = .keepAlways
         add(shot)
+    }
+}
+
+/// The colours of one part of a screenshot.
+private struct Pixels {
+    let bytes: [UInt8]
+
+    init?(_ image: UIImage, _ area: CGRect, of screen: CGSize) {
+        // Drawn upright first: a screenshot of a phone on its side can hold its pixels turned.
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let part = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
+            image.draw(in: CGRect(origin: CGPoint(x: -area.minX, y: -area.minY), size: screen))
+        }
+        guard let picture = part.cgImage else { return nil }
+        var bytes = [UInt8](repeating: 0, count: picture.width * picture.height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4,
+                                          space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+            return true
+        }
+        guard drawn else { return nil }
+        self.bytes = bytes
+    }
+
+    /// The share of points whose colour differs enough to see, or all of them when the two aren't the same size.
+    func different(from other: Pixels) -> Double {
+        guard bytes.count == other.bytes.count, !bytes.isEmpty else { return 1 }
+        let points = bytes.count / 4
+        let changed = (0..<points).filter { point in (0..<3).contains { abs(Int(bytes[point * 4 + $0]) - Int(other.bytes[point * 4 + $0])) > 12 } }
+        return Double(changed.count) / Double(points)
     }
 }

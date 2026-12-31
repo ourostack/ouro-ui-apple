@@ -745,6 +745,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let _ = surface.close = close
         layout
+        .modifier(OuroDialogSheetStage())
         .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
         #if !os(macOS)
         // A container the audit helper can find; on macOS it would add a group VoiceOver has to enter, and nothing

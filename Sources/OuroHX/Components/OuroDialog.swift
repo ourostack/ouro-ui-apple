@@ -70,8 +70,13 @@ public enum OuroDialogMetrics {
     /// The least height of the area a dialog is presented over for that area to limit it. One presented over something
     /// smaller, such as a row or a button, is centred there at its own height.
     static let leastArea: CGFloat = 300
-    /// The same for an area that is all its sheet or window has, where nothing past it can be seen.
+    /// The same for an area that is all its sheet or window has, where nothing past it can be seen. On an iPhone or iPad
+    /// a row can be a screen of its own to UIKit, so a very short one doesn't count; a Mac's window always does.
+    #if os(macOS)
+    static let leastWholeArea: CGFloat = 1
+    #else
     static let leastWholeArea: CGFloat = 120
+    #endif
 
     /// Whether the area is the most a panel can take there. `scrim` is the scrim's height, and `whole` that of the sheet,
     /// the screen or the window it is in, nil while that isn't known.
@@ -435,13 +440,16 @@ private struct OuroDialogPlace: Layout {
 extension EnvironmentValues {
     /// Whether the dialog's panel keeps to the room it is offered: set where one is presented.
     @Entry fileprivate var ouroDialogFitsRoom = false
-    /// The dialog around this view, which draws the dialogs presented inside it.
+    /// The dialog or the sheet around this view, which draws the dialogs presented inside it.
     @Entry fileprivate var ouroDialogLayers: OuroDialogLayers? = nil
 }
 
-/// The dialogs presented inside an open dialog. That dialog draws them over all of its own area, so one attached to a
+/// The dialogs presented inside an open dialog or a sheet. It draws them over all of its own area, so one attached to a
 /// button low in its content has the same room as any other, and no scroll view cuts it off or keeps taps from it.
 @MainActor @Observable private final class OuroDialogLayers {
+    /// Whether that area is all of a sheet, so a dialog over it is limited to it however short it is.
+    @ObservationIgnored let isSheet: Bool
+    init(isSheet: Bool = false) { self.isSheet = isSheet }
     /// Those it can draw, and whether each is open. A dialog in a system sheet opened from here isn't among them, since
     /// that sheet covers this dialog; it is drawn where it is attached.
     var reached: [UUID: Bool] = [:]
@@ -462,7 +470,37 @@ private struct OuroDialogLayersKey: PreferenceKey {
     static func reduce(value: inout [OuroDialogLayer], nextValue: () -> [OuroDialogLayer]) { value += nextValue() }
 }
 
-/// Hands an open dialog to the dialog around it, with the environment it was presented in.
+/// Draws the dialogs presented inside this view over all of it.
+private struct OuroDialogStage: ViewModifier {
+    let layers: OuroDialogLayers
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(OuroDialogReachKey.self) { [layers] reached in MainActor.assumeIsolated { layers.reached = reached } }
+            .overlayPreferenceValue(OuroDialogLayersKey.self) { inner in
+                ZStack { ForEach(inner) { $0.view.transition(.opacity) } }
+                    .animation(OuroDialogMetrics.motion(reduceMotion: reduceMotion).animation, value: inner.map(\.id))
+            }
+            // Drawn here, so a dialog or a sheet around this one doesn't draw them again.
+            .transformPreference(OuroDialogReachKey.self) { $0 = [:] }
+            .transformPreference(OuroDialogLayersKey.self) { $0 = [] }
+    }
+}
+
+/// Draws the dialogs presented inside a sheet over all of the sheet: its body is a scroll view, which cut them off.
+struct OuroDialogSheetStage: ViewModifier {
+    @State private var layers = OuroDialogLayers(isSheet: true)
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.ouroDialogLayers, layers)
+            .accessibilityHidden(layers.reached.values.contains(true))
+            .modifier(OuroDialogStage(layers: layers))
+    }
+}
+
+/// Hands an open dialog to the dialog or the sheet around it, with the environment it was presented in.
 private struct OuroDialogOffer: ViewModifier {
     let id: UUID
     let isPresented: Bool
@@ -568,14 +606,14 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     @State private var wholeHeight: CGFloat?
     /// The dialogs presented inside this one.
     @State private var layers = OuroDialogLayers()
-    /// The dialog around this one.
+    /// The dialog or the sheet around this one.
     @Environment(\.ouroDialogLayers) private var around
-    /// Whether the dialog around this one has had time to say it can draw this one.
+    /// Whether the dialog or the sheet around this one has had time to say it can draw this one.
     @State private var settled = false
 
-    /// Whether the dialog around this one draws it.
+    /// Whether the dialog or the sheet around this one draws it.
     private var lifts: Bool { around?.reached[id] != nil }
-    private var limits: Bool { OuroDialogMetrics.limits(scrim: max(area.height, scrimHeight), whole: wholeHeight) }
+    private var limits: Bool { (lifts && around?.isSheet == true) || OuroDialogMetrics.limits(scrim: max(area.height, scrimHeight), whole: wholeHeight) }
     /// How far down the area the toasts over this dialog reach, before they move up for it.
     private var toasts: CGFloat? { toastModel?.reach(of: toastHost).map { $0 - area.minY } }
     private var toastLift: CGFloat {
@@ -638,14 +676,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
             .environment(\.ouroDialogFitsRoom, true)
             .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: toasts)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { area = $0 }
-            .onPreferenceChange(OuroDialogReachKey.self) { [layers] reached in MainActor.assumeIsolated { layers.reached = reached } }
-            .overlayPreferenceValue(OuroDialogLayersKey.self) { inner in
-                ZStack { ForEach(inner) { $0.view.transition(.opacity) } }
-                    .animation(OuroDialogMetrics.motion(reduceMotion: reduceMotion).animation, value: inner.map(\.id))
-            }
-            // Drawn here, so a dialog around this one doesn't draw them again.
-            .transformPreference(OuroDialogReachKey.self) { $0 = [:] }
-            .transformPreference(OuroDialogLayersKey.self) { $0 = [] }
+            .modifier(OuroDialogStage(layers: layers))
             .transition(OuroDialogMetrics.transition(reduceMotion: reduceMotion))
         }
         .transition(.opacity)
@@ -675,7 +706,7 @@ extension View {
     /// from view; it still names the dialog. `content` is what the person has to do; `actions` are its buttons,
     /// which close the dialog themselves by setting `isPresented` to false. An outside press closes it too, unless
     /// `dismissOnOutsidePress` is false. Put it on your app's root view so the scrim covers the screen; one presented from inside
-    /// another dialog covers that dialog's screen wherever you put it. A dialog taller than
+    /// another dialog covers that dialog's screen wherever you put it, and one from inside an Ouro sheet covers that sheet. A dialog taller than
     /// the screen, or than what the keyboard leaves of it, scrolls its content between the title and the actions, or all of
     /// itself at the accessibility text sizes, so give content that fills its space, such as a `List`, a height. It moves
     /// below any toast that would cover it. For a

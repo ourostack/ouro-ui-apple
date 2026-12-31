@@ -183,7 +183,7 @@ Say only what your app needs. What you leave out stays as it is by default.
 - **Save a date or bytes in the same shape.** A number or text on its own is kept as a number or text, which the old app's code won't read as a date or `Data`.
 - **Saving `.null` removes the setting,** and reading it then fails with `missing`, unless your app gave it a default with `register(defaults:)`: then you read that. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
 - **To add to a dictionary, save all of it:** read it, change `value.object`, and save `.object(changed)`.
-- **A date you don't change stays exact,** even if it was finer than a millisecond, also when you move it to another setting. That holds until the app closes, so read a date again before you save it in a later run.
+- **A date you don't change stays exact,** even if it was finer than a millisecond, also when you move it to another setting. That holds until the app closes, so read a date again before you save it in a later run. Two dates in the same millisecond count as one.
 
 **`keepKeys(startingWith:inService:)`** sends the keys whose names start that way to another Keychain service. The rest of the name is the item's account: `list-key/sam` above is the account `sam` in `com.example.list.keys`. With `synced: true` they are items iCloud Keychain takes to the person's other devices. It must match how the items are kept now, because a synced item and one that isn't are two different items. Call it once for each service.
 

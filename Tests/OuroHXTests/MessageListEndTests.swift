@@ -148,6 +148,63 @@ import Testing
         #expect(abs(left(scroll)) < 40, "\(left(scroll)) points from the end")
     }
 
+    /// SwiftUI can put the old place back as the room shrinks. Here the test does it, after holding the main thread up, as a busy
+    /// Mac might: the list must still know that place, and not take it for a person's scroll (#843).
+    @Test func aPlacePutBackLateAsTheRoomShrinksDoesNotLeaveYouThere() async throws {
+        let (window, room) = card()
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        let before = scroll.contentView.bounds.minY
+        room.height -= 250
+        try await settle(window, 0.1)
+        for _ in 0..<2 {
+            _ = usleep(600_000)
+            try await settle(window, 0.02)
+        }
+        try await putBack(before, scroll, in: window)
+    }
+
+    /// The room shrinks twice in a moment, and the place from between the two comes back.
+    @Test func aPlacePutBackAsTheRoomShrinksAgainDoesNotLeaveYouThere() async throws {
+        let (window, room) = card()
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        room.height -= 250
+        try await settle(window, 0.2)
+        let between = scroll.contentView.bounds.minY
+        room.height -= 50
+        try await settle(window, 0.06)
+        try await putBack(between, scroll, in: window)
+    }
+
+    private func putBack(_ top: CGFloat, _ scroll: NSScrollView, in window: NSWindow) async throws {
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: top))
+        #expect(left(scroll) > 40, "the test moved it back")
+        try await settle(window, 1.5)
+        #expect(abs(left(scroll)) < 40, "it rests \(left(scroll)) points from the end")
+    }
+
+    /// The list goes back to its end once more just after the room shrinks. Someone already scrolling up by then stays where
+    /// they scroll to: being pulled back after any turn of the wheel leaves less than 720 points to go.
+    @Test func aScrollUpJustAfterTheRoomShrinksStays() async throws {
+        let (window, room) = card()
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        room.height -= 250
+        try await settle(window, 0.02)
+        try await scrollUp(scroll, 750, in: window)
+        #expect(left(scroll) > 740, "scrolled up, \(left(scroll)) to go")
+        try await settle(window, 1.5)
+        #expect(left(scroll) > 740, "it stays, \(left(scroll)) to go")
+    }
+
+    private func card() -> (NSWindow, Room) {
+        let room = Room()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Card(chat: Chat(), room: room).ouroTheme(.pearl))
+        return (window, room)
+    }
+
     struct Sending: View {
         let chat: Chat, room: Room
         var body: some View {

@@ -7,8 +7,8 @@ import UIKit
 /// a change of shape: `first` never shows it, and `appAsTyped` quits on it.
 /// Three use a field that stops taking typing (#802): `keys` keeps the caret, `caretAndKeys` loses that too, and `everything`
 /// never takes any. `reach` puts the keyboard away and leaves the field in a scroll view with no height, as a sheet's was once
-/// iOS had kept the keys on an iPhone Duo (#860). `sight` puts it away too, with the field below the fold of a scroll view, and `cover` with
-/// a panel over the scroll view it is in.
+/// iOS had kept the keys on an iPhone Duo (#860). `sight` puts it away too, with the field below the fold of a scroll view, `cover` with
+/// a panel over the scroll view it is in, and `away` with that scroll view below the screen.
 struct TypingPage: View {
     @State private var words = ""
     @State private var made = 0
@@ -16,6 +16,7 @@ struct TypingPage: View {
     @State private var outOfReach = false
     @State private var outOfSight = false
     @State private var covered = false
+    @State private var away = false
     @FocusState private var typing: Bool
 
     var body: some View {
@@ -28,6 +29,8 @@ struct TypingPage: View {
                 } else if covered {
                     ScrollView { field }
                         .overlay { Button {} label: { Text("Loading").frame(maxWidth: .infinity, maxHeight: .infinity).background(.background) } }
+                } else if away {
+                    ScrollView { field }.frame(height: 300).offset(y: 3000)
                 } else if outOfSight {
                     ScrollView {
                         Color.clear.frame(height: 3000)
@@ -79,6 +82,9 @@ struct TypingPage: View {
         case "cover":
             typing = false
             covered = true
+        case "away":
+            typing = false
+            away = true
         case "first", "appAsTyped": break
         default:
             made += 1

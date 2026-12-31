@@ -24,7 +24,8 @@ actor IdeasSceneService {
         return page.yours[index]
     }
 
-    private func load() throws -> IdeasPage {
+    private func load() async throws -> IdeasPage {
+        if !hasLoaded { try await Task.sleep(for: scene.wait) }
         // The board can always be read again once it has loaded, so a lost signal shows on what the person does next.
         if !hasLoaded { try reach() }
         hasLoaded = true

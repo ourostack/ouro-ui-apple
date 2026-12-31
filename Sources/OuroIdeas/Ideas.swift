@@ -44,6 +44,8 @@ public final class Ideas {
     public private(set) var page: IdeasPage?
     public private(set) var screen: Screen = .board
     public private(set) var landing: Landing?
+    /// Goes up each time the person is taken somewhere, so leaving one frame never takes down the next.
+    private(set) var visit = 0
     public private(set) var failure: Failure? { didSet { if failure == nil { refusal = nil } } }
     /// Why the service said no, when it did.
     private var refusal: String?
@@ -74,6 +76,11 @@ public final class Ideas {
     /// About how long the service takes to read an idea.
     @ObservationIgnored var readTime: Duration = .seconds(12)
     @ObservationIgnored private var reload: Task<Void, Never>?
+    /// The copies of each caption on screen now, and the captions that stayed long enough to be read.
+    @ObservationIgnored private var onScreen: [Caption: Set<UUID>] = [:]
+    @ObservationIgnored private var readCaptions: Set<Caption> = []
+    /// How long a caption is up before it counts as read, and how long it's gone before the person has left it.
+    @ObservationIgnored var captionTimes: (read: Duration, left: Duration) = (.milliseconds(500), .seconds(1))
     /// Whether "Tell me on my phone" can be offered.
     private(set) var canAskPhone = false
 
@@ -229,6 +236,8 @@ public final class Ideas {
         }
         let held = Set(page.others.map(\.id))
         page.others += others.filter { !held.contains($0.id) }
+        // The service stops sending what's new once it has been read, and somebody may still be looking at it.
+        if page.new == nil, let new = self.page?.new, isUp(.new(id: new.id)) || readCaptions.contains(.new(id: new.id)) { page.new = new }
         self.page = page
     }
 
@@ -259,6 +268,7 @@ public final class Ideas {
     /// Takes the person to a finished idea.
     public func show(_ id: String) async {
         guard let spot = spot(of: id), let show else { return }
+        visit += 1
         if let mine = mine(id) {
             landing = Landing(id: id, spot: spot, words: mine.words, isYours: true, drawing: drawing(mine.drawing))
         } else if let other = others.first(where: { $0.id == id }) {
@@ -273,6 +283,36 @@ public final class Ideas {
     public func left(_ spot: String) {
         if landing?.spot == spot { landing = nil }
     }
+
+    /// What ``IdeasSpotCaption`` says: that this was your idea, on one visit to it, or that a thing is new.
+    enum Caption: Hashable { case landing(visit: Int), new(id: String) }
+
+    /// One copy of a caption came on screen or went. It's taken down once it has been read and the person has left.
+    ///
+    /// A tab that isn't in front can put a caption up and take it away before anybody is there. Folding puts up a copy in
+    /// the new layout and takes the old one away. Neither is leaving.
+    func caption(_ caption: Caption, _ copy: UUID, isOnScreen: Bool) {
+        if isOnScreen {
+            onScreen[caption, default: []].insert(copy)
+            Task {
+                try? await Task.sleep(for: captionTimes.read)
+                guard isUp(caption), readCaptions.insert(caption).inserted else { return }
+                if case .new(let id) = caption, let new = page?.new, new.id == id { await met(new) }
+            }
+        } else {
+            onScreen[caption]?.remove(copy)
+            Task {
+                try? await Task.sleep(for: captionTimes.left)
+                guard !isUp(caption), readCaptions.remove(caption) != nil else { return }
+                switch caption {
+                case .landing(let visit): if visit == self.visit { landing = nil }
+                case .new(let id): if let new = page?.new, new.id == id { left(new) }
+                }
+            }
+        }
+    }
+
+    private func isUp(_ caption: Caption) -> Bool { onScreen[caption]?.isEmpty == false }
 
     /// The person has met the newest thing in the app. Its line stays until they leave it, and never comes back.
     func met(_ new: IdeasNew) async {

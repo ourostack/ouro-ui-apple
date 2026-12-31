@@ -18,6 +18,7 @@ Our apps took ideas through an email link at the bottom of Settings. Ari approve
 8. **An agent can send, want, report, answer, change and take back,** through Ouro Reins, and be shown a finished idea. Adding a picture and the iPhone's notification question stay with the person. What it sends leaves the person's half-written one alone. Siri comes later, as Ari asked.
 9. **With our service, the phone makes its random id the first time there's something to remember,** such as an idea sent or wanted. Opening the board makes none. The id is a small file with the app's own data: it moves to a new phone with the backup, and an iPhone or iPad deletes it with the app. "Take back my ideas" deletes the ideas and keeps the id. An app with accounts can keep the id with the account instead.
 10. **Only our service can say no.** A hotel's sign-in page or a server that's down isn't an answer, so the person is told to check their connection and their words stay on the paper.
+11. **What's under a finished thing stays until somebody has read it and left.** "Your idea" and "New: …" count as read after half a second in a window, and go a second after the last copy has left it. SwiftUI's `onAppear` and `onDisappear` can't say this: a tab that isn't in front runs both at once before anybody is there, and folding runs the old layout's `onDisappear` while the new one is up (#954). A long idea is cut to a few lines, and where the page is too short for the frame it becomes two lines, because all of it is on the board.
 
 ## Prior art
 

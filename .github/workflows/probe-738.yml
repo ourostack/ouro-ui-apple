@@ -1,0 +1,36 @@
+name: "Probe #738, never merge"
+on:
+  push:
+    branches: [probe/738-build-up]
+permissions:
+  contents: read
+jobs:
+  parts:
+    name: Motion parts
+    runs-on: macos-26
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: python3 -I scripts/ci-simulator.py start ouro-hx-motion --no-first-boot-jobs
+      - run: scripts/install-xcodegen.sh
+      - name: Build the gallery for Release
+        run: |
+          mkdir -p .build
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          build() {
+            xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
+              -destination "generic/platform=iOS Simulator" -derivedDataPath .build/$1 ARCHS=arm64 CODE_SIGNING_ALLOWED=NO > .build/b.log 2>&1 && return 0
+            grep "error:" .build/b.log | sort -u | head -40; return 1
+          }
+          build parts || exit 1
+      - run: python3 -I scripts/ci-simulator.py wait ouro-hx-motion 240 --no-first-boot-jobs
+        timeout-minutes: 24
+      - name: Parts
+        timeout-minutes: 140
+        run: |
+          for round in $(seq 0 11); do
+            TEST_RUNNER_ROUND=$round xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -configuration Release \
+              -destination "id=$UDID" -derivedDataPath .build/parts \
+              -only-testing:OuroHXGalleryUITests/MotionTests/testParts CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "^PART|error:|passed|failed" || true
+          done

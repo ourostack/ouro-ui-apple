@@ -282,6 +282,12 @@ extension View {
     }
 }
 
+/// Probe #738, never merge. No `-sheetParts`: the whole sheet. `none,x`: only part x of ours over the system's sheet.
+enum P738 {
+    static let parts = Set((UserDefaults.standard.string(forKey: "sheetParts") ?? "").split(separator: ",").map(String.init))
+    static func on(_ part: String) -> Bool { !parts.contains("none") || parts.contains(part) }
+}
+
 private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier {
     @Binding var isPresented: Bool
     let title: String
@@ -335,7 +341,16 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
 
     private func reportDismissal() { if bookSheet.takeDismissal() { onDismiss?() } }
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if P738.on("presenter") { full(content) } else {
+            content.sheet(isPresented: $isPresented) {
+                let sheet = OuroSheetBody(title: title, description: description, hideTitle: hideTitle, detents: detents, closeLabel: closeLabel, close: { isPresented = false }, content: sheetContent, footer: footer)
+                if P738.on("sys") { sheet.ouroSystemSheet(bookSheet) } else { sheet }
+            }
+        }
+    }
+
+    @ViewBuilder private func full(_ content: Content) -> some View {
         let onBookPage = self.onBookPage
         let bookSheet = self.bookSheet
         let _ = bookSheet.close = { [weak bookSheet, shown = $shown, reduceMotion] in
@@ -382,8 +397,34 @@ private struct OuroSheetModifier<SheetContent: View, Footer: View>: ViewModifier
                     .environment(\.ouroTouchTarget, OuroSheetMetrics.touchTarget)
                     .environment(\.ouroFoldPosture, posture)
                     .environment(\.ouroKeptScope, scope)
-                    .ouroSystemSheet(bookSheet)
+                    .modifier(P738System(item: bookSheet))
             }
+    }
+}
+
+private struct P738System: ViewModifier {
+    let item: OuroBookSheetItem
+    @ViewBuilder func body(content: Content) -> some View { if P738.on("sys") { content.ouroSystemSheet(item) } else { content } }
+}
+
+private struct P738If<M: ViewModifier>: ViewModifier {
+    let part: String
+    let m: M
+    @ViewBuilder func body(content: Content) -> some View { if P738.on(part) { content.modifier(m) } else { content } }
+}
+
+private struct P738Wrap: ViewModifier {
+    let hidden: Bool
+    @Binding var visible: Bool
+    @Binding var dialogOpen: Bool
+    let reduceMotion: Bool
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier(OuroSheetMetrics.accessibilityIdentifier)
+            .opacity(hidden ? 0 : 1)
+            .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
     }
 }
 
@@ -450,7 +491,18 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @State private var surface = OuroOpenSurface()
 
     /// The title, description and close button.
-    private var headerRow: some View {
+    @ViewBuilder private var headerRow: some View {
+        if P738.on("header") { ourHeader } else {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.title2.bold())
+                    if let description { Text(description).font(.subheadline) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: close) { Image(systemName: "xmark").frame(width: 30, height: 30).background(.quaternary, in: Circle()) }.buttonStyle(.plain)
+            }.padding(20)
+        }
+    }
+    private var ourHeader: some View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
@@ -544,6 +596,18 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         // view, and the actions under it too when they fit, never cut by the keyboard's edge (VoiceOver still reads the words above first). Below those sizes the
         // title and actions stay put and only the body scrolls. The same views either way, only what scrolls changes,
         // so nothing is rebuilt when the text size changes.
+        if P738.on("layout") { ourLayout } else {
+            VStack(alignment: .leading, spacing: 0) {
+                headerRow
+                ScrollView { bodyContent }
+                if Footer.self != EmptyView.self { VStack(spacing: 10) { footer() }.padding(.horizontal, 20).padding(.vertical, 12) }
+            }
+        }
+        #endif
+    }
+
+    #if !os(macOS)
+    private var ourLayout: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 headerRow
@@ -614,34 +678,25 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         }
         .onAppear { scrollHost.onTail = { keyboardTail = $0 } }
         .onChange(of: followsKeyboard) { _, follows in scrollHost.follows = follows }
-        #endif
     }
+    #endif
 
     var body: some View {
         let p = OuroSheetPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         let _ = surface.close = close
         layout
-        .onPreferenceChange(OuroDialogOpenKey.self) { [dialogOpen = $dialogOpen] in dialogOpen.wrappedValue = $0 }
-        #if !os(macOS)
-        // A container the audit helper can find; on macOS it would add a group VoiceOver has to enter, and nothing
-        // there is scaled.
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(OuroSheetMetrics.accessibilityIdentifier)
-        #endif
-        #if os(macOS)
-        // macOS has no detents and sizes a sheet to its content's ideal size, which a ScrollView doesn't give.
-        .frame(minWidth: 360, minHeight: min(fittedHeight, 640))
-        #endif
-        // Toasts sent while the sheet is open show above it, not behind it.
-        .modifier(OuroToastHost())
+        .modifier(P738If(part: "wrap", m: P738Wrap(hidden: !visible && reduceMotion, visible: $visible, dialogOpen: $dialogOpen, reduceMotion: reduceMotion)))
+        .modifier(P738If(part: "toast", m: OuroToastHost()))
         .modifier(SheetPlacement(bookHeight: bookPage.map { OuroSheetMetrics.bookHeight(detents, fitted: fittedHeight, page: $0) },
-                                 detents: restingDetents, surface: Color(p.surface),
+                                 detents: P738.on("detents") ? restingDetents : [.height(380)], surface: Color(p.surface),
                                  rim: Color(p.title).opacity(OuroSheetMetrics.rimOpacity(scheme: scheme))))
-        .opacity(visible || !reduceMotion ? 1 : 0)
-        .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
-        .ouroWindow(of: surface)
-        .onAppear { surface.open() }
+        .modifier(P738If(part: "window", m: P738Window(surface: surface)))
     }
+}
+
+private struct P738Window: ViewModifier {
+    let surface: OuroOpenSurface
+    func body(content: Content) -> some View { content.ouroWindow(of: surface).onAppear { surface.open() } }
 }
 
 /// Where a sheet's scrolling body is cut: at its own top and sides, and `below` its bottom.
@@ -705,7 +760,7 @@ private struct SheetPlacement: ViewModifier {
             content
                 .presentationDetents(detents)
                 .presentationDragIndicator(OuroSheetMetrics.showsGrabber(detents: detents) ? .visible : .hidden)
-                .modifier(SheetBackground(surface: surface, rim: rim))
+                .modifier(P738If(part: "surface", m: SheetBackground(surface: surface, rim: rim)))
         }
     }
 }

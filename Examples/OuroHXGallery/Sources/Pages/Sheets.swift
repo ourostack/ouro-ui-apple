@@ -115,6 +115,7 @@ struct SheetsPage: View {
     @State private var open = opensAtLaunch
     private static var opensLate: Bool { UserDefaults.standard.bool(forKey: "openLate") }
     @State private var filters = false
+    @State private var twin = false
     @State private var grown = false
     private var saveDetents: Set<PresentationDetent>? {
         switch UserDefaults.standard.string(forKey: "sheetDetent") {
@@ -179,7 +180,21 @@ struct SheetsPage: View {
             }
         }
         .task { if Self.opensLate { open = true } }
-        .task { await play("sheet", hold: 3, forth: { open = true }, back: { open = false }) }
+        .task { await play("sheet", hold: 3, forth: { FrameProbe.mark("open"); open = true }, back: { FrameProbe.mark("shut"); open = false }) }
+        .task { await play("sheet-twin", hold: 3, forth: { FrameProbe.mark("open"); twin = true }, back: { FrameProbe.mark("shut"); twin = false }) }
+        .sheet(isPresented: $twin) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Save to cookbook").font(.title2.bold())
+                        Text("Pick where this recipe lives.").font(.subheadline)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Button { twin = false } label: { Image(systemName: "xmark").frame(width: 30, height: 30).background(.quaternary, in: Circle()) }.buttonStyle(.plain)
+                }
+                ScrollView { VStack(alignment: .leading, spacing: 8) { ForEach(["Weeknights", "Sunday bakes", "Party food"], id: \.self) { CookbookRow(name: $0, picked: $picked) } } }
+                OuroButton("Save", fullWidth: true) { twin = false }
+            }.padding(20).presentationDetents([.height(380)])
+        }
         .ouroFoldSheet(isPresented: $own) {
             if UserDefaults.standard.string(forKey: "foldSheet") == "chat" { OwnChat() } else { OwnSheet().presentationDetents(saveDetents ?? [.medium]).task { await grow() } }
         }

@@ -77,11 +77,11 @@ final class MotionTests: XCTestCase {
     /// once unmeasured first (`-warm 1`), so the probe times what every play costs: on CI's GPU-less VM the first glass
     /// a process draws stalled 180 to 415 ms on every launch, which a Mac's simulator never showed. The first play is
     /// timed by the host-video captures instead (W8 round 6).
-    private func demo(_ name: String, page: String, repeats: Int = 1) -> Result? {
+    private func demo(_ name: String, page: String, repeats: Int = 1, parts: String = "") -> Result? {
         let app = XCUIApplication()
         let seconds = 1.0 + 4.0 * Double(repeats) + 1.0
         app.launchArguments = ["-theme", "pearl", "-page", page, "-open", "0", "-demo", name, "-probe", "1", "-warm", "1",
-                               "-repeat", String(repeats), "-probeSeconds", String(seconds)]
+                               "-repeat", String(repeats), "-probeSeconds", String(seconds), "-sheetParts", parts]
         app.launch()
         defer { app.terminate() }
         // The window starts a second after the warm-up play ends (up to 7 s); launch takes a few more.
@@ -146,6 +146,17 @@ final class MotionTests: XCTestCase {
             XCTAssertFalse(first.exists, "a toast swiped up goes")
             XCTAssertFalse(app.staticTexts["Recipe deleted"].exists, "the next toast, swiped up, goes")
             return result
+        }
+    }
+
+    /// Probe #738, never merge: each part of ours added alone to the system's sheet.
+    func testParts() {
+        let names = ["system", "whole", "none"] + ["presenter", "sys", "header", "layout", "detents", "surface", "toast", "wrap", "window"].map { "none," + $0 }
+        let turn = Int(ProcessInfo.processInfo.environment["ROUND"] ?? "0") ?? 0
+        for i in names.indices {
+            let parts = names[(i * 5 + turn * 7) % names.count]
+            let result = demo(parts == "system" ? "sheet-twin" : "sheet", page: "sheet", repeats: 5, parts: parts == "whole" ? "" : parts)
+            print("PART \(turn) \(parts): \(result?.summary ?? "none")")
         }
     }
 

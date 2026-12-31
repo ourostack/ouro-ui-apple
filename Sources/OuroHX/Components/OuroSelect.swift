@@ -279,31 +279,31 @@ private struct OuroSelectKeys: ViewModifier {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { stop() }
     }
 
-    /// Sends Down until the menu highlights its first option, and on to the chosen one. macOS 26 adds an item of its own to a menu
-    /// it has just opened, which clears the highlight, so the keys wait for that item, or for ten looks where none comes. A
-    /// highlight lost at any other time is the menu closing on a choice or the pointer leaving it, and a key sent then would
-    /// outlive the menu and open it again (#873). It counts looks and not time, for a Mac slow to draw.
+    /// Sends Down, one at a time, until the menu highlights the chosen option. A menu takes only one of several Downs sent together,
+    /// so this reads the highlight before it sends the next. macOS 26 adds an item of its own to a menu it has just opened, which
+    /// clears the highlight, so the keys wait for that item, or for 30 looks where none comes. A highlight lost at any other time is
+    /// the menu closing on a choice or the pointer leaving it, and a key sent then would outlive the menu and open it again (#873).
+    /// It counts looks and not time, for a Mac slow to draw.
     private static func moveDown(_ chosen: Int, in menu: NSMenu, from window: NSWindow) {
         nonisolated(unsafe) let menu = menu
         let opened = menu.items.count
-        var items = opened, looks = 0, asked = -4, shown = false
+        var items = opened, looks = 0, asked = -12, at = -1
         mover?.invalidate()
         sent = []
-        let timer = Timer(timeInterval: 0.03, repeats: true) { timer in
+        let timer = Timer(timeInterval: 0.01, repeats: true) { timer in
             nonisolated(unsafe) let timer = timer
             MainActor.assumeIsolated {
                 looks += 1
-                if menu.items.count != items { (items, asked, shown) = (menu.items.count, -4, false) }
-                if menu.highlightedItem != nil {
-                    shown = true
+                if menu.items.count != items { (items, asked, at) = (menu.items.count, -12, -1) }
+                let options = menu.items.filter { $0.isEnabled && !$0.isSeparatorItem }
+                let now = menu.highlightedItem.flatMap { options.firstIndex(of: $0) } ?? -1
+                guard now >= at, now <= chosen, looks <= 300 else { return timer.invalidate() }
+                if now > at { (at, asked) = (now, -12) }
+                if now == chosen {
                     if items != opened { timer.invalidate() }
-                } else if shown || looks > 100 {
-                    timer.invalidate()
-                } else if items != opened || looks > 10, looks - asked >= 4,
-                          NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false) == nil {
+                } else if items != opened || looks > 30, looks - asked >= 12, !isWaiting {
                     asked = looks
-                    // All at once, so none is left to send once the menu can take a choice.
-                    for _ in 0...chosen { post(125, "\u{F701}", to: window, first: true) }
+                    post(125, "\u{F701}", to: window, first: true)
                 }
             }
         }
@@ -317,6 +317,12 @@ private struct OuroSelectKeys: ViewModifier {
                 takeBack()
             }
         }
+    }
+
+    /// Whether the menu has yet to read a key sent to it.
+    private static var isWaiting: Bool {
+        guard let next = NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false) else { return false }
+        return sent.contains { abs($0 - next.timestamp) < 1e-6 }
     }
 
     private static var mover: Timer?

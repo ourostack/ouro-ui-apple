@@ -518,7 +518,8 @@ struct OuroToastHost: ViewModifier {
                         .padding(.top, below)
                         // Up off the screen's top while a dialog has no room for itself below them.
                         .offset(y: -model.lift(of: host))
-                        .environment(\.ouroToastsMovedAway, model.lift(of: host) > 0)
+                        // Moved no further than the gap above them, they are all still in sight.
+                        .environment(\.ouroToastsMovedAway, model.lift(of: host) > below + OuroToastMetrics.gap)
                         .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }

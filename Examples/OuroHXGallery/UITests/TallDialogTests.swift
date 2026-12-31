@@ -206,22 +206,25 @@ final class TallDialogTests: XCTestCase {
         guard element.exists else { return false }
         let frame = element.frame
         guard !frame.isEmpty, app.windows.firstMatch.frame.contains(frame), frame.maxY <= bottom(app) + 1, element.isHittable else { return false }
-        return toasts(in: app).allSatisfy { frame.intersection($0.insetBy(dx: 0, dy: 1)).isEmpty }
+        let (top, end) = clip(element, in: app)
+        return frame.minY >= top - 1 && frame.maxY <= end + 1 && toasts(in: app).allSatisfy { frame.intersection($0.insetBy(dx: 0, dy: 1)).isEmpty }
     }
 
     /// Whether all of some words taller than their room has been in sight by now, from the top down. `done` is how far.
     private func isRead(_ element: XCUIElement, _ done: inout CGFloat, in app: XCUIApplication) -> Bool {
         guard element.exists, element.elementType == .staticText else { return false }
         let frame = element.frame
-        var top = app.windows.firstMatch.frame.minY, end = bottom(app)
-        for scroll in app.scrollViews.containing(NSPredicate(format: "label == %@", element.label)).allElementsBoundByIndex.map(\.frame) {
-            top = max(top, scroll.minY)
-            end = min(end, scroll.maxY)
-        }
+        var (top, end) = clip(element, in: app)
         for toast in toasts(in: app) where toast.intersects(frame) { top = max(top, toast.maxY) }
         guard frame.height > end - top - 8, top - frame.minY <= done + 1 else { return false }
         done = max(done, end - frame.minY)
         return done >= frame.height - 1
+    }
+
+    /// The part of the screen `element` can show in: above the keyboard, and inside each scroll view that holds it.
+    private func clip(_ element: XCUIElement, in app: XCUIApplication) -> (top: CGFloat, end: CGFloat) {
+        app.scrollViews.containing(NSPredicate(format: "label == %@", element.label)).allElementsBoundByIndex.map(\.frame)
+            .reduce((app.windows.firstMatch.frame.minY, bottom(app))) { (max($0.0, $1.minY), min($0.1, $1.maxY)) }
     }
 
     private func toasts(in app: XCUIApplication) -> [CGRect] {

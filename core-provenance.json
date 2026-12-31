@@ -242,8 +242,7 @@
       },
       "Tests/OuroA2UITests/Screen/screens.cases.json": {
         "from": "standard/hx/composed/screens/screens.cases.json",
-        "coreTag": "v1.18.9",
-        "sha256": "42d29a330df1ef8a86fd1f202a6f2a975c571fee0b9143aa9234348a0dc1738c"
+        "sha256": "04a7bee42b1c60b3c98ef9637c36473c68ff92afdcb9824ca01a0261d238705e"
       },
       "Tests/OuroHXTests/Specs/dialog.spec.json": {
         "from": "standard/hx/components/dialog.spec.json",

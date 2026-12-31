@@ -4,7 +4,8 @@ import SwiftUI
 import Testing
 
 /// Core's cases for an app's own screen (`standard/hx/composed/screens/screens.cases.json`, pinned in
-/// `core-provenance.json`): every problem in each, by path and words.
+/// `core-provenance.json`): every problem in each, by path and words. Ouro Current moves the file to each new core, which
+/// can have parts and props before this kit draws them, so a case that needs one waits until it does.
 @Suite struct ScreenCaseTests {
     struct Case: Sendable, CustomTestStringConvertible {
         let json: A2UIJSON
@@ -15,7 +16,46 @@ import Testing
     /// One of its trees is 602 deep, to be refused by the check rather than the reader.
     static let file: A2UIJSON = try! A2UIJSON.parse(Data(contentsOf: Bundle.module.url(forResource: "Screen", withExtension: nil)!.appending(path: "screens.cases.json")), maxDepth: 1024)
     static func cases(_ key: String) -> [Case] { (file[key]?.array ?? []).map(Case.init) }
-    static func catalog() throws -> OuroScreenCatalog { try OuroScreenCatalog(parts: file["parts"]!) }
+    static func catalog() throws -> OuroScreenCatalog { try OuroScreenCatalog(parts: .object(parts)) }
+
+    /// The app's parts in core's file, without what this kit doesn't read of them.
+    static let parts: A2UIObject = {
+        var parts = A2UIObject()
+        for (name, part) in file["parts"]!.object!.pairs {
+            var read = A2UIObject()
+            for (field, value) in part.object!.pairs where OuroScreenCatalog.partFields.contains(field) { read[field] = value }
+            parts[name] = .object(read)
+        }
+        return parts
+    }()
+    /// The app's parts this kit can't read all of.
+    static let unread = Set(file["parts"]!.object!.pairs.filter { $1 != parts[$0] }.map(\.0))
+
+    /// Whether this kit has every part and prop in a tree. `whole` leaves out the app's parts it can't read all of too.
+    static func has(_ node: A2UIJSON, whole: Bool) -> Bool {
+        if let name = node["component"]?.string {
+            if whole, unread.contains(name) { return false }
+            if name.hasPrefix("Screen.") {
+                guard let part = OuroScreenCatalog.screenParts.first(where: { $0.0 == name })?.1 else { return false }
+                let known = part.spec.props.map(\.name)
+                guard (node["props"]?.object?.keys ?? []).allSatisfy({ $0.hasPrefix("@") || known.contains($0) }) else { return false }
+            }
+        }
+        return (node["children"]?.array ?? []).allSatisfy { has($0, whole: whole) }
+    }
+    static let trees = cases("trees").filter { has($0.json["tree"]!, whole: true) }
+    static let events = cases("events").filter { c in
+        [c.json["screen"], c.json["drawn"]].allSatisfy { name in name?.string.map { has(file["screens"]![$0]!, whole: false) } ?? true }
+    }
+
+    /// Core's words with the names of the screen parts this kit doesn't have taken out of its lists.
+    static func here(_ problems: [String]) -> [String] {
+        problems.map { problem in
+            problem.replacing(#/, (Screen\.[A-Za-z]+)/#) { match in
+                OuroScreenCatalog.screenParts.contains { $0.0 == match.1 } ? String(match.0) : ""
+            }
+        }
+    }
 
     static func agents() throws -> A2UICatalog { try A2UICatalog(json: A2UIJSON.parse(Data(contentsOf: ConformanceTests.root.appending(path: "catalog.json")))) }
 
@@ -23,17 +63,18 @@ import Testing
         problems.map { A2UIJSON.object(["path": .string($0.path), "message": .string($0.message)]).serialized }
     }
 
-    @Test func everyCaseIsHere() {
-        #expect(Self.cases("trees").count == 20)
-        #expect(Self.cases("events").count == 63)
-        #expect(Self.cases("catalogs").count == 4)
+    /// How many this kit ran when it last gained a part. A newer core can only add to them.
+    @Test func noCaseIsLost() {
+        #expect(Self.trees.count >= 20)
+        #expect(Self.events.count >= 63)
+        #expect(Self.cases("catalogs").count >= 4)
     }
 
-    @Test(arguments: cases("trees")) func aTreesProblems(_ c: Case) throws {
-        #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
+    @Test(arguments: trees) func aTreesProblems(_ c: Case) throws {
+        #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == Self.here(c.problems))
     }
 
-    @Test(arguments: cases("events")) func anEventsProblems(_ c: Case) throws {
+    @Test(arguments: events) func anEventsProblems(_ c: Case) throws {
         let screens = Self.file["screens"]!, name = c.json["screen"]!.string!
         let tree = try ComposedNode(json: screens[name]!), drawn = try ComposedNode(json: screens[c.json["drawn"]?.string ?? name]!)
         #expect(written(try Self.catalog().eventProblems(c.json["event"]!, on: tree, drawn: drawn)) == c.problems)

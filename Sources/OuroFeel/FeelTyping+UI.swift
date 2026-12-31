@@ -230,8 +230,9 @@ extension OuroFeel {
             if caretField(name) != nil { return nil }
             guard field.exists else { return never }
             if !field.isHittable {
-                guard let screen = try? app.snapshot(), scrollReaches(name, in: screen) == true else {
-                    return "couldn't be tapped: something covers it, or what it scrolls in has no room on the screen"
+                guard let screen = try? app.snapshot() else { return "couldn't be tapped, and the screen couldn't be read to say why" }
+                guard scrollReaches(name, in: screen) == true else {
+                    return "couldn't be tapped: something covers it, or it's off the screen where no scrolling brings it back"
                 }
             }
             tap(field)

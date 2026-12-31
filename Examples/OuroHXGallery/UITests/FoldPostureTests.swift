@@ -137,6 +137,58 @@ final class FoldPostureTests: XCTestCase {
         for _ in 0..<2 { try hinge.rotateRight() }
     }
 
+    /// Ouro HX for web's `useFoldPosture`, `useViewportSize` and `resolveFoldNavPlacement`, at the release upstream-sources.lock.json
+    /// names, in a page told the fold by `ouroReportsFold(to:)`. Its rail sits on the right side of the fold in each posture and reaches
+    /// the bottom of the screen, also in a page that opens wide and isn't folded: one that listened to `resize` alone fell short there in
+    /// some launches (ourostack/ouro-ui#7739), so that one opens three times.
+    func testTheWebHookPlacesItsRailAroundTheFold() throws {
+        var app = XCUIApplication()
+        func reopen() {
+            app.terminate()
+            app = launch("buttons", ["-webFold", "hook"])
+        }
+        func check(_ name: String, _ says: String) {
+            let rail = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Places, ")).firstMatch
+            guard rail.waitForExistence(timeout: 20) else {
+                return XCTFail("\(name): no rail. If the page says it isn't built, run npm ci && npm run build in Examples/WebFoldHook, then xcodegen generate.")
+            }
+            let told = expectation(for: NSPredicate(format: "label == %@", "Places, " + says), evaluatedWith: rail)
+            XCTAssertEqual(XCTWaiter.wait(for: [told], timeout: 20), .completed, "\(name): expected \(says), the page says \(rail.label)")
+            let at = rail.frame, window = app.windows.firstMatch.frame, held = posture(app)
+            print("[web-hook] \(name): \(rail.label) at \(at), app \(held), window \(window)")
+            XCTAssertEqual(at.maxY, window.maxY, accuracy: 2, "\(name): the rail doesn't reach the bottom of the screen")
+            if says.hasPrefix("book") { XCTAssertLessThanOrEqual(at.maxX, held.from + 1, "\(name): the rail crosses the fold") }
+            if says.hasPrefix("tabletop") { XCTAssertGreaterThanOrEqual(at.minY, held.to - 1, "\(name): the rail isn't below the fold") }
+        }
+        try hinge.set(.open)
+        for time in 1...3 {
+            reopen()
+            check("opened wide, time \(time)", "book rail first")
+        }
+        try hinge.shot("web-hook-wide")
+        try hinge.set(.partiallyOpen)
+        check("bent wide", "book rail first")
+        try hinge.set(.open)
+        try hinge.rotateRight()
+        check("open tall", "single rail")
+        try hinge.set(.partiallyOpen)
+        check("bent tall", "tabletop rail second")
+        try hinge.shot("web-hook-bent-tall")
+        reopen()
+        check("opened while bent tall", "tabletop rail second")
+        try hinge.set(.open)
+        for _ in 0..<3 { try hinge.rotateRight() }
+        try hinge.set(.closed)
+        sleep(3)
+        app.activate()
+        check("closed", "closed rail")
+        reopen()
+        check("opened while closed", "closed rail")
+        try hinge.shot("web-hook-closed")
+        app.terminate()
+        try hinge.set(.open)
+    }
+
     /// A chat in a sheet's card on one page keeps its last message above the message box as the keyboard comes and goes.
     /// SwiftUI puts the list back where it was a moment after the keyboard comes, which once hid the message.
     func testAChatOnOnePageKeepsItsLastMessage() throws {

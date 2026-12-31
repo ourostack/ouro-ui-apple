@@ -129,7 +129,9 @@ jobs:
   lockfiles:
     uses: ourostack/.github/.github/workflows/lockfiles-reusable.yml@main
     with:
-      install: scripts/voiceover-pass
+      install: |
+        scripts/voiceover-pass
+        Examples/WebFoldHook
 
   provenance:
     name: Core provenance
@@ -902,7 +904,9 @@ jobs:
     needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
-    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu. Only xcode-27 has the iPhone Duo (iOS 27.1
+    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu.
+    # A test folds a web page too, with Ouro HX for web's own hook at the release upstream-sources.lock.json names
+    # (Examples/WebFoldHook). Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     if: needs.paths.outputs.duo == 'true'
@@ -916,6 +920,8 @@ jobs:
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.
         PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        # Before XcodeGen, which lists the page among the gallery's resources.
+        (cd Examples/WebFoldHook && npm ci --no-audit --no-fund && npm run build)
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       # The tests alone take about 45 minutes, and the tour stops them 8 minutes before this limit.

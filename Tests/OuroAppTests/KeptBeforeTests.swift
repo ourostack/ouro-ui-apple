@@ -1,0 +1,263 @@
+import Foundation
+import Security
+import Testing
+@testable import OuroApp
+
+/// What an app kept before its behaviour was shared code, read and written here beside plain `UserDefaults`, Keychain and file calls.
+@Suite struct KeptBeforeTests {
+    // MARK: Settings
+
+    /// A suite of its own, gone when the test is over.
+    private final class Settings {
+        let name = "OuroAppTests-\(UUID().uuidString)"
+        let plain: UserDefaults
+        let place: TestPlace
+        let storage: OuroAppStorage
+
+        init() throws {
+            plain = try #require(UserDefaults(suiteName: name))
+            place = try TestPlace()
+            var store = place.store
+            store.keepSettingsInUserDefaults(suite: name)
+            storage = OuroAppStorage(store)
+        }
+
+        deinit { plain.removePersistentDomain(forName: name) }
+
+        func write(_ key: String, _ value: OuroAppValue) throws { try storage.writeSetting(key, value, OuroAppSavePermit()) }
+    }
+
+    @Test func everyKindOfSettingIsReadAndWrittenBackAsItWas() throws {
+        let settings = try Settings()
+        // Finer than a millisecond, as `Date()` is.
+        let fine = Date(timeIntervalSinceReferenceDate: 820_434_671.123_456_7)
+        let kept: [(String, Any, OuroAppValue)] = [
+            ("text", "Sam", "Sam"),
+            ("yes", true, true),
+            ("no", false, false),
+            ("one", 1, 1),
+            ("number", 0.1, 0.1),
+            ("whole", 3.0, 3),
+            ("list", ["a", "b"], ["a", "b"]),
+            ("none", [String](), []),
+            ("counts", ["a": 7], ["a": 7]),
+            ("json", Data("{\"id\":1}".utf8), ["$bytes": "eyJpZCI6MX0="]),
+            ("date", fine, ["$date": 1_798_741_871_123]),
+            ("dates", ["sam": fine], ["sam": ["$date": 1_798_741_871_123]]),
+            ("mixed", [["at": fine, "raw": Data([0, 255])]], [["at": ["$date": 1_798_741_871_123], "raw": ["$bytes": "AP8="]]]),
+        ]
+        for (key, object, value) in kept {
+            settings.plain.set(object, forKey: key)
+            #expect(try settings.storage.setting(key) == value, "\(key)")
+            try settings.write(key, value)
+            let after = try #require(settings.plain.object(forKey: key) as? NSObject)
+            #expect(after == object as? NSObject, "\(key)")
+            #expect(CFGetTypeID(after) == CFGetTypeID(object as CFTypeRef), "\(key) became another kind")
+        }
+    }
+
+    @Test func whatTheSharedCodeSavesIsWhatTheAppAlwaysRead() throws {
+        let settings = try Settings()
+        try settings.write("text", "Kim")
+        try settings.write("on", true)
+        try settings.write("count", 4)
+        try settings.write("size", 1.5)
+        try settings.write("list", ["a", "b"])
+        try settings.write("json", ["$bytes": "AP8="])
+        try settings.write("date", ["$date": 978_307_200_120])
+        try settings.write("dates", ["kim": ["$date": 0]])
+        #expect(settings.plain.string(forKey: "text") == "Kim")
+        #expect(settings.plain.object(forKey: "on") as? Bool == true)
+        #expect(settings.plain.integer(forKey: "count") == 4)
+        #expect(settings.plain.double(forKey: "size") == 1.5)
+        #expect(settings.plain.stringArray(forKey: "list") == ["a", "b"])
+        #expect(settings.plain.data(forKey: "json") == Data([0, 255]))
+        #expect(settings.plain.object(forKey: "date") as? Date == Date(timeIntervalSinceReferenceDate: 0.12))
+        #expect(settings.plain.dictionary(forKey: "dates") as? [String: Date] == ["kim": Date(timeIntervalSince1970: 0)])
+    }
+
+    @Test func changingOnePartLeavesTheOthersExact() throws {
+        let settings = try Settings()
+        let fine = Date(timeIntervalSinceReferenceDate: 820_434_671.123_456_7)
+        settings.plain.set(["sam": fine, "kim": fine], forKey: "dates")
+        var dates = try #require(try settings.storage.setting("dates").object)
+        dates["kim"] = ["$date": 978_307_201_000]
+        try settings.write("dates", .object(dates))
+        #expect(settings.plain.dictionary(forKey: "dates") as? [String: Date] == ["sam": fine, "kim": Date(timeIntervalSinceReferenceDate: 1)])
+    }
+
+    @Test func nullRemovesASetting() throws {
+        let settings = try Settings()
+        settings.plain.set("Sam", forKey: "name")
+        try settings.write("name", nil)
+        #expect(settings.plain.object(forKey: "name") == nil)
+        #expect(throws: OuroAppFailure.missing) { try settings.storage.setting("name") }
+    }
+
+    @Test(arguments: [
+        ["a": nil], [nil], ["$date": "today"], ["$date": 1.5], ["$date": true], ["$bytes": "not base64!"], ["$bytes": 1], .bytes(Data([1])),
+        .number(.infinity),
+    ] as [OuroAppValue]) func aValueThatCantBeKeptChangesNothing(value: OuroAppValue) throws {
+        let settings = try Settings()
+        settings.plain.set("Sam", forKey: "name")
+        #expect(throws: OuroAppFailure.refused) { try settings.write("name", value) }
+        #expect(settings.plain.string(forKey: "name") == "Sam")
+        #expect(try settings.storage.read().revision == 0)
+    }
+
+    @Test func aSettingThatWouldComeBackAsAnotherKindIsRefused() throws {
+        let settings = try Settings()
+        settings.plain.set(["$date": 1], forKey: "odd")
+        settings.plain.set(Double.infinity, forKey: "endless")
+        for key in ["odd", "endless"] { #expect(throws: OuroAppFailure.refused) { try settings.storage.setting(key) } }
+    }
+
+    @Test func aStoppedSaveLeavesTheSetting() throws {
+        let settings = try Settings()
+        settings.plain.set("Sam", forKey: "name")
+        let permit = OuroAppSavePermit()
+        permit.stop()
+        for value in ["Kim", nil] as [OuroAppValue] {
+            #expect(throws: OuroAppFailure.cancelled) { try settings.storage.writeSetting("name", value, permit) }
+        }
+        #expect(settings.plain.string(forKey: "name") == "Sam")
+        try settings.write("name", "Kim")
+        #expect(try settings.storage.read().revision == 1)
+    }
+
+    @Test(arguments: [nil, Bundle.main.bundleIdentifier]) func theAppsOwnSettingsAreTheStandardOnes(suite: String?) throws {
+        let key = "OuroAppTests-\(UUID().uuidString)"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let place = try TestPlace()
+        #expect(throws: OuroAppFailure.missing) { try OuroAppStorage(place.store).setting(key) }
+        UserDefaults.standard.set("Sam", forKey: key)
+        #expect(throws: OuroAppFailure.missing, "a store that says nothing keeps settings in its own files") { try OuroAppStorage(place.store).setting(key) }
+        var store = place.store
+        store.keepSettingsInUserDefaults(suite: suite)
+        #expect(try OuroAppStorage(store).setting(key) == "Sam")
+        try OuroAppStorage(store).writeSetting(key, "Kim", OuroAppSavePermit())
+        #expect(UserDefaults.standard.string(forKey: key) == "Kim")
+    }
+
+    // MARK: Keys
+
+    @Test func aKeyGoesWhereItsNameSays() throws {
+        let place = try TestPlace()
+        let logs = TestKeys(), bowls = TestKeys()
+        var store = place.store
+        store.keepKeys(startingWith: "log/", in: logs)
+        store.keepKeys(startingWith: "log/bowl/", in: bowls)
+        let storage = OuroAppStorage(store)
+        for (value, name) in ["api-token", "log/sam.1", "log/bowl/sam.1", "log/\u{301}", "my-log/a"].enumerated() {
+            try storage.writeKey(name, Data([UInt8(value)]), OuroAppSavePermit())
+            #expect(try storage.key(name) == Data([UInt8(value)]))
+        }
+        #expect(try place.store.keys.read("api-token") == Data([0]))
+        #expect(try logs.read("sam.1") == Data([1]))
+        #expect(try bowls.read("sam.1") == Data([2]))
+        #expect(try logs.read("\u{301}") == Data([3]))
+        #expect(try place.store.keys.read("my-log/a") == Data([4]))
+        #expect(throws: OuroAppFailure.refused) { try storage.key("log/") }
+        #expect(throws: OuroAppFailure.refused) { try storage.writeKey("log/", Data(), OuroAppSavePermit()) }
+    }
+
+    #if os(iOS)
+    /// An item as an app writes it itself.
+    private struct Item {
+        let service: String
+        let account: String
+        var synced = false
+
+        private var query: [CFString: Any] {
+            [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account, kSecAttrSynchronizable: synced]
+        }
+
+        func add(_ data: Data, _ access: CFString) -> OSStatus {
+            SecItemAdd(query.merging([kSecValueData: data, kSecAttrAccessible: access]) { $1 } as CFDictionary, nil)
+        }
+
+        var data: Data? { read()?[kSecValueData as String] as? Data }
+        var access: String? { read()?[kSecAttrAccessible as String] as? String }
+
+        private func read() -> [String: Any]? {
+            var found: CFTypeRef?
+            let status = SecItemCopyMatching(query.merging([kSecReturnData: true, kSecReturnAttributes: true]) { $1 } as CFDictionary, &found)
+            return status == errSecSuccess ? found as? [String: Any] : nil
+        }
+
+        func delete() { SecItemDelete(query as CFDictionary) }
+    }
+
+    @Test func keysUnderTwoServicesAndInICloudKeychainAreReadAndWrittenBackAsTheyWere() throws {
+        let id = UUID().uuidString
+        let token = Item(service: "OuroAppTests-\(id)", account: "api-token")
+        let device = Item(service: "OuroAppTests-\(id).device", account: "sam.1")
+        let log = Item(service: "OuroAppTests-\(id).log-key", account: "sam.1", synced: true)
+        let newLog = Item(service: log.service, account: "sam.bowl.2", synced: true)
+        let newDevice = Item(service: device.service, account: "sam.2")
+        let items = [token, device, log, newLog, newDevice]
+        defer { items.forEach { $0.delete() } }
+        #expect(token.add(Data([1]), kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly) == errSecSuccess)
+        #expect(device.add(Data([2]), kSecAttrAccessibleWhenUnlockedThisDeviceOnly) == errSecSuccess)
+        #expect(log.add(Data([3]), kSecAttrAccessibleAfterFirstUnlock) == errSecSuccess)
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "OuroAppTests-\(id)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var store = OuroAppStore(folder: folder, keychainService: token.service)
+        store.keepKeys(startingWith: "device/", inService: device.service)
+        store.keepKeys(startingWith: "log-key/", inService: log.service, synced: true)
+        let storage = OuroAppStorage(store)
+        func write(_ name: String, _ byte: UInt8) throws { try storage.writeKey(name, Data([byte]), OuroAppSavePermit()) }
+
+        #expect(try storage.key("api-token") == Data([1]))
+        #expect(try storage.key("device/sam.1") == Data([2]))
+        #expect(try storage.key("log-key/sam.1") == Data([3]))
+        #expect(throws: OuroAppFailure.missing) { try storage.key("log-key/kim.1") }
+
+        try write("api-token", 11)
+        try write("device/sam.1", 12)
+        try write("log-key/sam.1", 13)
+        try write("log-key/sam.bowl.2", 14)
+        try write("device/sam.2", 15)
+        #expect(items.map(\.data) == [11, 12, 13, 14, 15].map { Data([$0]) })
+        #expect(items.map(\.access) == [
+            kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly, kSecAttrAccessibleWhenUnlockedThisDeviceOnly, kSecAttrAccessibleAfterFirstUnlock,
+            kSecAttrAccessibleAfterFirstUnlock, kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ].map { $0 as String })
+        // Nothing left the device that shouldn't, and nothing that should be synced has a copy that isn't.
+        for item in items { #expect(Item(service: item.service, account: item.account, synced: !item.synced).data == nil) }
+    }
+    #endif
+
+    // MARK: Files
+
+    @Test func onlyFilesInAProtectedFolderAreProtected() throws {
+        var store = try TestPlace().store
+        #expect(!store.isProtected("pictures/a.jpg"))
+        store.protectFiles(in: "/pictures/")
+        store.protectFiles(in: "a/b")
+        for path in ["pictures/a.jpg", "/pictures//small/a.jpg", "a/b/c"] { #expect(store.isProtected(path), "\(path)") }
+        for path in ["pictures", "pictures2/a.jpg", "my/pictures/a.jpg", "a/c", "log.json"] { #expect(!store.isProtected(path), "\(path)") }
+    }
+
+    @Test func aProtectedFileIsSavedReadAndReplacedLikeAnyOther() throws {
+        let place = try TestPlace()
+        var store = place.store
+        store.protectFiles(in: "pictures")
+        let storage = OuroAppStorage(store)
+        for text in ["first", "second"] {
+            for path in ["pictures/a.jpg", "log.json"] {
+                try storage.writeFile(path, Data(text.utf8), OuroAppSavePermit())
+                #expect(try storage.fileData(path) == Data(text.utf8))
+            }
+            #if os(iOS)
+            func protection(_ path: String) throws -> FileProtectionType? {
+                try FileManager.default.attributesOfItem(atPath: store.files.appending(path: path).path)[.protectionKey] as? FileProtectionType
+            }
+            let picture = try protection("pictures/a.jpg"), log = try protection("log.json")
+            #expect(picture == .complete)
+            #expect(log == .completeUntilFirstUserAuthentication)
+            #endif
+        }
+    }
+}

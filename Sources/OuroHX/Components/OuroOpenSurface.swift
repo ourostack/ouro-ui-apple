@@ -28,14 +28,14 @@ import AppKit
     var close: () -> Void = {}
     /// Takes the keyboard's focus and VoiceOver into this surface.
     var enter: () -> Void = {}
-    /// Gives focus in the window to the button that opened this surface, or to the next control that can take it.
-    var giveBack: (PlatformWindow?) -> Void = { _ in }
+    /// The button of an open ring.
+    var button: OuroReactionRingButton?
     /// Set until a ring that shuts is drawn shut, so a dialog its press opens still finds it.
     private var ringOrder: Int?
 
-    /// The open ring on top, or the one just shut, which has focus while it is there.
-    static var ring: OuroOpenSurface? {
-        all.allObjects.filter { $0.ringOrder != nil }.max { ($0.ringOrder ?? 0) < ($1.ringOrder ?? 0) }
+    /// The buttons of the rings that are open, or just shut, in every window: the one on top last.
+    static var ringButtons: [OuroReactionRingButton] {
+        all.allObjects.filter { $0.ringOrder != nil }.sorted { ($0.ringOrder ?? 0) < ($1.ringOrder ?? 0) }.compactMap(\.button)
     }
 
     /// Puts it on top, unless it is open already: a view can appear again, as after a full-screen cover, without opening.

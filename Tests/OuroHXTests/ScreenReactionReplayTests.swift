@@ -409,20 +409,25 @@ extension ReplayKitTests {
         try await focus("Raised hands", in: stage)
     }
 
-    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [false, true])
-    func aDialogAReactionOpensGivesTheKeyboardBackToTheRing(disabledMeanwhile: Bool) async throws {
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ["still there", "disabled", "moved", "removed"])
+    func aDialogAReactionOpensGivesTheKeyboardBackToTheRing(meanwhile: String) async throws {
         let (app, stage) = try await showReactionScreen(reactionTree())
         app.pressOpensDialog = true
         try await click("React", in: stage)
         try await focus("Raised hands", in: stage)
         try stage.key("Space")
         try await focus("Done", in: stage)
-        if disabledMeanwhile { app.tree = reactionTree(disabled: true) }
+        switch meanwhile {
+        case "disabled": app.tree = reactionTree(disabled: true)
+        case "moved": app.tree = reactionScreen()
+        case "removed": app.tree = ComposedNode(id: "screen", component: "Stack", props: [:], children: [])
+        default: break
+        }
         try await Task.sleep(for: .milliseconds(400))
         try stage.key("Escape")
         for _ in 0..<60 where app.dialog { try await Task.sleep(for: .milliseconds(50)) }
         #expect(!app.dialog)
-        if disabledMeanwhile { try await focus("Behind ring", in: stage) } else { try await reactOpensWithSpace(in: stage) }
+        if ["disabled", "removed"].contains(meanwhile) { try await focus("Behind ring", in: stage) } else { try await reactOpensWithSpace(in: stage) }
         #expect(app.pressed == ["hands"])
         await stage.close()
     }

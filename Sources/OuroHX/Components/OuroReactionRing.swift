@@ -51,7 +51,7 @@ public struct OuroReactionRing<Center: View>: View {
     /// The open ring is a disc around its button, which its Close stands in for, and not a panel.
     @State private var showsDisc = false
     @State private var window = OuroWeakWindow()
-    @State private var ringFocus = OuroReactionRingAdvance()
+    @State private var openerButton = OuroReactionRingButton()
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 100
     private var assistivePress: ((String) -> Void)?
     private var givenPlace: OuroReactionRingPlace?
@@ -104,7 +104,7 @@ public struct OuroReactionRing<Center: View>: View {
 
     public var body: some View {
         let _ = surface.close = { [isOpen = $isOpen] in isOpen.wrappedValue = false }
-        let _ = surface.giveBack = giveBack
+        let _ = openerButton.focus = focusButton
         let palette = OuroReactionRingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         Button(action: toggle) {
             Image(systemName: "face.smiling")
@@ -131,7 +131,7 @@ public struct OuroReactionRing<Center: View>: View {
         .disabled(disabled || !isEnabled)
         .accessibilityHidden(isOpen)
         .background {
-            OuroReactionRingPopup(isPresented: isOpen, openerEnabled: !disabled && isEnabled, label: label, position: position, focus: ringFocus, opened: opened, enter: takeFocus, escape: surface.escape, close: close) { opener in
+            OuroReactionRingPopup(isPresented: isOpen, openerEnabled: !disabled && isEnabled, label: label, position: position, button: openerButton, opened: opened, enter: takeFocus, escape: surface.escape, close: close) { opener in
                 presentation(palette, opener: opener)
                     .environment(\.self, environment)
             }
@@ -216,6 +216,7 @@ public struct OuroReactionRing<Center: View>: View {
         .ouroWindow(of: surface)
         .onAppear {
             surface.overPage = true
+            surface.button = openerButton
             surface.enter = takeFocus
             surface.open()
         }
@@ -341,17 +342,10 @@ public struct OuroReactionRing<Center: View>: View {
         .accessibilityFocused($spoken, equals: .close)
     }
 
-    /// A dialog that opened over the ring has shut, and what had focus in the ring is gone.
-    private func giveBack(in window: OuroOpenSurface.PlatformWindow?) {
-        guard window == nil || window === self.window.value else { return }
-        if isOpen {
-            takeFocus()
-        } else if disabled || !isEnabled {
-            ringFocus.advance()
-        } else {
-            focused = .opener
-            spoken = .opener
-        }
+    private func focusButton() {
+        if isOpen { return takeFocus() }
+        focused = .opener
+        spoken = .opener
     }
 
     private func toggle() { if !disabled && isEnabled { isOpen.toggle() } }
@@ -403,11 +397,6 @@ enum OuroReactionRingFocus: Hashable {
     var spoken: OuroReactionRingFocus?
 
     package init() {}
-}
-
-/// Moves focus to the control after a button that can't take it.
-@MainActor final class OuroReactionRingAdvance {
-    var advance: () -> Void = {}
 }
 
 @MainActor private final class OuroWeakWindow {

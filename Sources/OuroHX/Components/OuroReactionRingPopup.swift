@@ -91,6 +91,104 @@ private final class OuroReactionRingRest: NSView {
 }
 #endif
 
+/// Where a ring's button is, so focus can go back to it when a dialog that opened from the ring shuts: to that button, to
+/// the one that took its place when the ring was made again elsewhere, or else to a control near where it was.
+@MainActor final class OuroReactionRingButton {
+    private static let all = NSHashTable<OuroReactionRingButton>.weakObjects()
+
+    /// Puts the keyboard's focus and VoiceOver on the button, or in its ring when that is open.
+    var focus: () -> Void = {}
+    private(set) weak var window: OuroOpenSurface.PlatformWindow?
+    private weak var anchor: OuroOpenSurface.PlatformView?
+    private var label = ""
+    private var enabled = true
+    /// On the screen for UIKit, in the window for AppKit.
+    private var frame = CGRect.zero
+
+    private var isShown: Bool { anchor?.window != nil }
+
+    func note(_ anchor: OuroOpenSurface.PlatformView, label: String, enabled: Bool) {
+        (self.anchor, self.label, self.enabled) = (anchor, label, enabled)
+        guard let window = anchor.window else { return }
+        self.window = window
+        #if canImport(UIKit)
+        frame = UIAccessibility.convertToScreenCoordinates(anchor.bounds, in: anchor)
+        #else
+        frame = anchor.convert(anchor.bounds, to: nil)
+        #endif
+        Self.all.add(self)
+    }
+
+    /// Lets go of the ring's view, which `focus` holds.
+    func gone() {
+        anchor = nil
+        focus = {}
+    }
+
+    func takeBack() {
+        #if canImport(UIKit)
+        // An app that has put the person in a field keeps them there.
+        if let window, Self.isEditing(in: window) { return }
+        #endif
+        func distance(_ other: OuroReactionRingButton) -> CGFloat { hypot(other.frame.midX - frame.midX, other.frame.midY - frame.midY) }
+        let target = isShown ? self : Self.all.allObjects
+            .filter { $0.isShown && $0.window === window && $0.label == label }
+            .min { distance($0) < distance($1) }
+        if let target, target.enabled { target.focus() } else { (target ?? self).advance() }
+    }
+
+    #if canImport(UIKit)
+    private static func isEditing(in view: UIView) -> Bool {
+        (view.isFirstResponder && view is UITextInput) || view.subviews.contains(where: isEditing)
+    }
+
+    /// Moves VoiceOver to the control after the button, or the nearest when the button has gone.
+    func advance() {
+        guard let window else { return }
+        OuroFocusReturn.advance(in: window, from: label, frame: frame)
+    }
+    #else
+    /// Moves the keyboard's focus to the control after the button, or after where it was.
+    func advance() {
+        guard let window, let content = window.contentView else { return }
+        let stop: OuroReactionRingAnchor
+        if isShown, let anchor = anchor as? OuroReactionRingAnchor {
+            stop = anchor
+        } else {
+            stop = OuroReactionRingAnchor(frame: content.convert(frame, from: nil))
+            content.addSubview(stop)
+        }
+        stop.passingFocus = true
+        window.recalculateKeyViewLoop()
+        window.makeFirstResponder(stop)
+        if stop.nextValidKeyView === content.nextValidKeyView {
+            window.selectPreviousKeyView(nil)
+        } else {
+            window.selectNextKeyView(nil)
+        }
+        if window.firstResponder === stop { window.makeFirstResponder(nil) }
+        stop.passingFocus = false
+        if stop !== anchor { stop.removeFromSuperview() }
+        window.recalculateKeyViewLoop()
+    }
+    #endif
+}
+
+#if os(macOS)
+final class OuroReactionRingAnchor: NSView {
+    var changed: (() -> Void)?
+    var passingFocus = false
+    override var acceptsFirstResponder: Bool { passingFocus }
+    override var canBecomeKeyView: Bool { passingFocus }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func isAccessibilityElement() -> Bool { false }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        DispatchQueue.main.async { [weak self] in self?.changed?() }
+    }
+}
+#endif
+
 /// The ring and its close button share one window-sized hit surface, so dismissing it never presses the page behind it.
 #if canImport(UIKit)
 struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
@@ -98,7 +196,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
-    let focus: OuroReactionRingAdvance
+    let button: OuroReactionRingButton
     let opened: (OuroOpenSurface.PlatformWindow) -> Void
     /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
     let enter: () -> Void
@@ -118,11 +216,13 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
 
     func updateUIView(_ view: Anchor, context: Context) {
         context.coordinator.content = self
-        focus.advance = { [weak coordinator = context.coordinator] in coordinator?.advance() }
         context.coordinator.update()
     }
 
-    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) { coordinator.remove() }
+    static func dismantleUIView(_ view: Anchor, coordinator: Coordinator) {
+        coordinator.remove()
+        coordinator.content?.button.gone()
+    }
 
     final class Anchor: UIView {
         var changed: (() -> Void)?
@@ -139,6 +239,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
         private var guardian: OuroReactionRingGuard?
 
         func update() {
+            if let content, let anchor { content.button.note(anchor, label: content.label, enabled: content.openerEnabled) }
             guard let content, content.isPresented, let anchor, let window = anchor.window else { return remove() }
             let opener = anchor.convert(anchor.bounds, to: window)
             let root = content.popup(opener)
@@ -173,12 +274,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
             guardian = nil
             host.view.removeFromSuperview()
             // The button is hidden from VoiceOver until SwiftUI has drawn the ring shut.
-            if content?.openerEnabled == false { DispatchQueue.main.async { [self] in advance() } }
-        }
-
-        func advance() {
-            guard let anchor, let window = anchor.window, let label = content?.label else { return }
-            OuroFocusReturn.advance(in: window, from: label, frame: UIAccessibility.convertToScreenCoordinates(anchor.bounds, in: anchor))
+            if content?.openerEnabled == false { DispatchQueue.main.async { [button = content?.button] in button?.advance() } }
         }
     }
 }
@@ -188,7 +284,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
-    let focus: OuroReactionRingAdvance
+    let button: OuroReactionRingButton
     let opened: (OuroOpenSurface.PlatformWindow) -> Void
     /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
     let enter: () -> Void
@@ -207,24 +303,15 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
 
     func updateNSView(_ view: Anchor, context: Context) {
         context.coordinator.content = self
-        focus.advance = { [weak coordinator = context.coordinator] in coordinator?.advance() }
         context.coordinator.update()
     }
 
-    static func dismantleNSView(_ view: Anchor, coordinator: Coordinator) { coordinator.remove() }
-
-    final class Anchor: NSView {
-        var changed: (() -> Void)?
-        var passingFocus = false
-        override var acceptsFirstResponder: Bool { passingFocus }
-        override var canBecomeKeyView: Bool { passingFocus }
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-        override func isAccessibilityElement() -> Bool { false }
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            DispatchQueue.main.async { [weak self] in self?.changed?() }
-        }
+    static func dismantleNSView(_ view: Anchor, coordinator: Coordinator) {
+        coordinator.remove()
+        coordinator.content?.button.gone()
     }
+
+    typealias Anchor = OuroReactionRingAnchor
 
     @MainActor final class Coordinator {
         weak var anchor: Anchor?
@@ -234,6 +321,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
         private var clicks: Any?
 
         func update() {
+            if let content, let anchor { content.button.note(anchor, label: content.label, enabled: content.openerEnabled) }
             guard let content, content.isPresented, let anchor, let parent = anchor.window?.contentView else { return remove() }
             var frame = anchor.convert(anchor.bounds, to: parent)
             if !parent.isFlipped { frame.origin.y = parent.bounds.maxY - frame.maxY }
@@ -294,22 +382,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
             rest?.letGo()
             rest = nil
             host.removeFromSuperview()
-            if content?.openerEnabled == false { advance() }
-        }
-
-        func advance() {
-            guard let anchor, let window = anchor.window else { return }
-            anchor.passingFocus = true
-            window.recalculateKeyViewLoop()
-            window.makeFirstResponder(anchor)
-            if anchor.nextValidKeyView === window.contentView?.nextValidKeyView {
-                window.selectPreviousKeyView(nil)
-            } else {
-                window.selectNextKeyView(nil)
-            }
-            if window.firstResponder === anchor { window.makeFirstResponder(nil) }
-            anchor.passingFocus = false
-            window.recalculateKeyViewLoop()
+            if content?.openerEnabled == false { content?.button.advance() }
         }
     }
 }

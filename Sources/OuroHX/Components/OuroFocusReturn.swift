@@ -15,8 +15,8 @@ import AppKit
 /// ``enter()`` as the panel appears, and ``edges`` keep Tab inside it. A sheet is its own window there, and AppKit gives
 /// each window its own focus.
 @MainActor final class OuroFocusReturn {
-    /// The ring that was open, or just shut, as this surface opened. What had focus in it goes when it shuts.
-    private weak var ring: OuroOpenSurface?
+    /// The rings that were open, or just shut, as this surface opened. What had focus in one goes when it shuts.
+    private var rings: [OuroReactionRingButton] = []
 
     #if canImport(UIKit)
     private var opener: NSObject?
@@ -44,7 +44,7 @@ import AppKit
     /// window. Without either running, there is nothing to remember.
     /// A ring gives focus back to its own button.
     func remember(forRing: Bool = false) {
-        ring = forRing ? nil : OuroOpenSurface.ring
+        rings = forRing ? [] : OuroOpenSurface.ringButtons
         #if canImport(UIKit)
         let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver)
             ?? UIAccessibility.focusedElement(using: .notificationSwitchControl)
@@ -65,14 +65,18 @@ import AppKit
 
     /// Moves VoiceOver and Switch Control back to what ``remember()`` found, and forgets it.
     func restore() {
+        let rings = rings
+        self.rings = []
         #if canImport(UIKit)
-        guard let opener else { return }
+        let opener = self.opener
         self.opener = nil
-        if let ring, !Self.holds(opener, in: window) {
+        // With a keyboard alone nothing was remembered, and the ring still knows its button.
+        if let ring = rings.last(where: { window == nil || $0.window === window }), opener.map({ Self.holds($0, in: window) }) != true {
             // SwiftUI is still drawing the page back.
-            DispatchQueue.main.async { [window] in ring.giveBack(window) }
+            DispatchQueue.main.async { ring.takeBack() }
             return
         }
+        guard let opener else { return }
         let target = window.flatMap { Self.element(in: $0, for: opener, label: label, frame: frame) } ?? opener
         UIAccessibility.post(notification: .layoutChanged, argument: target)
         #elseif os(macOS)
@@ -85,9 +89,9 @@ import AppKit
         // A view around the opener, such as the window's own, is no control.
         let around = (now as? NSView).map { (opener as? NSView)?.isDescendant(of: $0) == true } ?? false
         guard now === leaving || now === window || now === window.contentView || around || (now as? OuroFocusEdges.Edge)?.edges === edges else { return }
-        if gone, let ring {
+        if gone, let ring = rings.last(where: { $0.window === window }) {
             // SwiftUI is still drawing the page back.
-            DispatchQueue.main.async { ring.giveBack(window) }
+            DispatchQueue.main.async { ring.takeBack() }
             return
         }
         guard let opener else { return }
@@ -146,20 +150,25 @@ import AppKit
     #endif
 
     #if canImport(UIKit)
-    /// A disabled opener cannot take focus: use the next control in reading order, or the preceding one at the end.
+    /// A disabled opener cannot take focus: use the next control in reading order, or the preceding one at the end. For
+    /// an opener that has gone, use the nearest.
     static func advance(in window: UIWindow, from label: String, frame: CGRect) {
         var elements: [NSObject] = []
         collect(window, depth: 0, into: &elements)
         let named = elements.indices.filter { elements[$0].accessibilityLabel == label }
-        guard let index = named.min(by: {
-            let a = elements[$0].accessibilityFrame, b = elements[$1].accessibilityFrame
+        func nearer(_ a: Int, _ b: Int) -> Bool {
+            let a = elements[a].accessibilityFrame, b = elements[b].accessibilityFrame
             return hypot(a.midX - frame.midX, a.midY - frame.midY) < hypot(b.midX - frame.midX, b.midY - frame.midY)
-        }) else { return }
+        }
         func usable(_ element: NSObject) -> Bool {
             let traits = element.accessibilityTraits
             guard !traits.contains(.notEnabled) else { return false }
             let controls: UIAccessibilityTraits = [.button, .link, .adjustable, .searchField, .keyboardKey]
             return !traits.intersection(controls).isEmpty || traits.intersection([.staticText, .image, .header]).isEmpty
+        }
+        guard let index = named.min(by: nearer) else {
+            guard let nearest = elements.indices.filter({ usable(elements[$0]) }).min(by: nearer) else { return }
+            return UIAccessibility.post(notification: .layoutChanged, argument: elements[nearest])
         }
         let target = elements.dropFirst(index + 1).first(where: usable)
             ?? elements.prefix(index).reversed().first(where: usable)

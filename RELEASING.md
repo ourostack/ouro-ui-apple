@@ -5,8 +5,8 @@
 When CI ends on `main`, [`release.yml`](.github/workflows/release.yml) looks for the newest commit whose own run passed. If something
 apps get has changed since the last release, it:
 
-1. runs the component claims on iOS 27 for that commit ([`ios27-claims.yml`](.github/workflows/ios27-claims.yml)). CI proves them on
-   iOS 26 only, and iOS 27 is what people run.
+1. takes the log of the component claims on iOS 27 from that run ([`ios27-claims.yml`](.github/workflows/ios27-claims.yml)). CI's other
+   jobs prove them on iOS 26 only, and iOS 27 is what people run. If that run has no passed claims, the release runs them first.
 2. tags the commit and publishes it, with the merged pull requests as its notes and the claims' log attached.
 3. starts [`xray-apps.yml`](.github/workflows/xray-apps.yml) and [`see-it-working.yml`](.github/workflows/see-it-working.yml), and
    merges the new install line (`exact:`) into the README and `docs/ouro-feel/README.md`.
@@ -42,7 +42,7 @@ An issue titled "An Ouro UI for Apple release didn't go out by itself" says why.
 
 - A claim that failed is a bug: fix it on `main`, and the next passed commit is released.
 - If the Mac or the network failed, start the failed jobs again: `gh run rerun <run id> --failed`. It carries on where the release stopped.
-- Claims that failed twice on a commit aren't tried on it again by themselves. `gh workflow run release.yml` tries once more.
+- Claims that failed twice in the Release workflow on a commit aren't tried on it again by themselves. `gh workflow run release.yml` tries once more.
 - A version tag with no release stops the next one: publish it, or delete the tag.
 - If `X-ray our apps` fails after a release and no open issue has the cause, file it before you rerun anything.
 

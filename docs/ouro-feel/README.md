@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.27.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.28.0")
 ```
 
 ```swift
@@ -206,6 +206,11 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
   A test that lost a tap to the simulator while the app went on answering is named in the run's warning and not on that issue.
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
+  A phone GitHub never gave a Mac shows as cancelled, and its run stays red even after that phone passed on a fresh runner. So the
+  run's page also has a note that says every phone passed, or which ones failed and which were never tested, with a table in the
+  summary. A phone that was never tested is not a pass. When every phone passed and the run is still red, no phone's tests are why.
+  A phone it can't tell about is said to be not known. A private app's caller must grant `actions: read` for the note. If you rerun
+  one job that isn't a phone's, GitHub keeps the note on the earlier attempt, and the new one lists each phone's job as it was.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
@@ -1329,12 +1334,14 @@ only a part of one changes.
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 
 A film samples the elements you name (identifiers or labels) from accessibility snapshots for a number of seconds;
-every motion check reads the same film.
+every motion check reads the same film. The simulator can report a place a spring skipped once more, for one frame, as it
+comes to rest: `jumps`, `flickers` and `settles` leave that frame out when the film shows the skip within the second before
+and the element still for 0.1 s after.
 
 ```swift
 let film = feel.film(["cook.cover", "Pancakes", "bar.full", "bar.compact"], for: 4)
 feel.expect(film.snaps(of: "cook.cover"))
-feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest
+feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest, late frames aside
 feel.expect(film.doubleDraws(of: ["Pancakes"]))         // samples at most 0.5 s apart (maxGap:)
 feel.expect(film.chrome(from: "bar.full", to: "bar.compact"))
 feel.expect(film.settles("cook.cover", within: 1.0))

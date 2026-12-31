@@ -91,6 +91,8 @@ let package = Package(
         .target(name: "OuroFeelLaunch"),
         .target(name: "OuroFeelRecorder", dependencies: ["OuroFeelCore"], swiftSettings: strict),
         .target(name: "OuroFeelRecorderLoader", dependencies: ["OuroFeelRecorder"]),
+        // Linked into each test target that opens windows, so nothing AppKit does ends a Mac test run early (#865).
+        .target(name: "OuroTestLoop", path: "Tests/OuroTestLoop"),
         .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], exclude: ["Spec"], swiftSettings: strict),
 
         // Ouro Reins. No SwiftUI and no XCTest, so an app's UI-free core links it, and so does a headless
@@ -104,11 +106,11 @@ let package = Package(
         // cases (vendored in Tests/OuroA2UITests/Conformance, pinned in core-provenance.json). Ouro Fluid runs core's own
         // engine, the plain script Resources/ouro-fluid.js, in JavaScriptCore (its cases are in Tests/OuroA2UITests/Fluid).
         .target(name: "OuroA2UI", dependencies: ["OuroHX"], resources: [.copy("Resources/ouro-fluid.js")], swiftSettings: strict),
-        .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting"], resources: [.copy("Conformance"), .copy("Fluid")], swiftSettings: strict),
+        .testTarget(name: "OuroA2UITests", dependencies: ["OuroA2UI", "OuroHX", "OuroHXTesting", "OuroTestLoop"], resources: [.copy("Conformance"), .copy("Fluid"), .copy("Screen")], swiftSettings: strict),
 
         // The host for an app's shared code: what core's app-host.md says a host does, checked against core's own cases.
         .target(name: "OuroApp", dependencies: ["OuroA2UI"], swiftSettings: strict),
-        .testTarget(name: "OuroAppTests", dependencies: ["OuroApp", "OuroA2UI"], resources: [.copy("Resources/app-host.cases.json")], swiftSettings: strict),
+        .testTarget(name: "OuroAppTests", dependencies: ["OuroApp", "OuroA2UI", "OuroTestLoop"], resources: [.copy("Resources/app-host.cases.json")], swiftSettings: strict),
 
         // The idea board's screens and model. It keeps nothing and sends nothing: an IdeasStore is the app's functions.
         .target(name: "OuroIdeas", dependencies: ["OuroHX", "OuroReins"], swiftSettings: strict),
@@ -118,7 +120,7 @@ let package = Package(
         .testTarget(name: "OuroIdeasServiceTests", dependencies: ["OuroIdeasService", "OuroIdeas"], swiftSettings: strict),
 
         // `__Snapshots__/macOS-<major>` holds the component snapshot references, one folder per host macOS major.
-        .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),
+        .testTarget(name: "OuroHXTests", dependencies: ["OuroHX", "OuroHXTesting", "OuroTestLoop", "OuroA2UI"], exclude: ["__Snapshots__"], resources: [.copy("Specs")], swiftSettings: strict),
         .testTarget(name: "OuroAXTests", dependencies: ["OuroAX", "OuroAXTesting"], swiftSettings: strict),
         .testTarget(
             name: "OuroAXTestingTests",

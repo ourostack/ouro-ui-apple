@@ -86,6 +86,15 @@ class Release(unittest.TestCase):
         self.assertEqual(decide(failed, fixed)["sha"], fixed)
         self.assertEqual(tool.decide("v1.21.1", "main", {failed}, time.time(), [], lambda sha: 1)["sha"], failed)
 
+    def test_only_claims_that_passed_in_the_ci_run_are_used(self):
+        name = pathlib.Path(here.parent, ".github/workflows/ios27-claims.yml").read_text(encoding="utf-8")
+        self.assertIn(f"name: {tool.CLAIMS_JOB}\n", name)
+        job = f"The release's claims / {tool.CLAIMS_JOB}"
+        self.assertEqual(tool.claims_run("7", f"Core provenance\tsuccess\n{job}\tsuccess\n"), "7")
+        for jobs in ("", "Core provenance\tsuccess\n", f"{job}\tfailure\n", f"{job}\tskipped\n"):
+            self.assertIsNone(tool.claims_run("7", jobs), jobs)
+        self.assertIsNone(tool.claims_run("", ""))
+
     def test_fresh_work_and_a_test_are_not_overdue(self):
         self.commit("a", "Tests/a.swift", hours_ago=30)
         self.commit("b", "Sources/b.swift", hours_ago=2)

@@ -371,6 +371,24 @@ final class OuroToastModel {
     /// Whether `host` (a sheet, or nil for the root) draws the toasts.
     func hosts(_ host: UUID?) -> Bool { sheets.last == host }
 
+    /// How far down the screen the toasts reach, gaps included, and which host draws them; nil when none shows.
+    private var reached: (host: UUID?, bottom: CGFloat)?
+    /// How far the dialogs open under each host ask its toasts to move up.
+    private var lifts: [UUID: (host: UUID?, height: CGFloat)] = [:]
+
+    func setReach(_ bottom: CGFloat?, of host: UUID?) {
+        guard hosts(host), reached?.bottom != bottom || reached?.host != host else { return }
+        reached = bottom.map { (host, $0) }
+    }
+    /// Where the toasts drawn by `host` end, in the window, as if no dialog had moved them.
+    func reach(of host: UUID?) -> CGFloat? { reached.flatMap { $0.host == host && hosts(host) ? $0.bottom : nil } }
+
+    func setLift(_ height: CGFloat, for host: UUID?, by dialog: UUID) {
+        guard (lifts[dialog]?.height ?? 0) != height || (height > 0 && lifts[dialog]?.host != host) else { return }
+        lifts[dialog] = height > 0 ? (host, height) : nil
+    }
+    func lift(of host: UUID?) -> CGFloat { lifts.values.filter { $0.host == host }.map(\.height).max() ?? 0 }
+
     /// True the first time a showing is drawn anywhere: the moment to announce it and play its haptic.
     func arrives(_ showing: UUID) -> Bool { heard.insert(showing).inserted }
 
@@ -405,6 +423,8 @@ final class OuroToastModel {
 
 extension EnvironmentValues {
     @Entry var ouroToastModel: OuroToastModel? = nil
+    /// The sheet whose toasts show over this view, or nil for the root's: what a dialog here has to keep clear of.
+    @Entry var ouroToastHost: UUID? = nil
     @Entry var ouroToasterLabels = OuroToasterLabels(label: "Notifications", closeLabel: "Dismiss", showAllLabel: "Show all")
 }
 
@@ -434,14 +454,20 @@ struct OuroToastHost: ViewModifier {
     @State private var id = UUID()
     @State private var sizes: [String: CGSize] = [:]
     @State private var expandedByHand = false
+    /// Where this view starts in the window.
+    @State private var top: CGFloat = 0
 
     private var expanded: Bool { expandedByHand || voiceOver || switchControl }
 
     func body(content: Content) -> some View {
         if let model {
+            let host = isRoot ? nil : id
+            let room = self.room(model)
             content
+                .environment(\.ouroToastHost, host)
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top = $0 }
                 .overlay(alignment: .top) {
-                    if model.hosts(isRoot ? nil : id) {
+                    if model.hosts(host) {
                         let visible = model.queue.visible
                         ZStack(alignment: .top) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { index, toast in
@@ -488,13 +514,17 @@ struct OuroToastHost: ViewModifier {
                         .accessibilityAction(named: Text(labels.showAllLabel)) { showAll(count: visible.count) }
                         .frame(maxWidth: .infinity)
                         .padding(.top, below)
+                        // Up off the screen's top while a dialog has no room for itself below them.
+                        .offset(y: -model.lift(of: host))
+                        .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
                         // By showing, so one that takes the place of a toast with its id arrives too.
                         .onChange(of: visible.map(\.showing)) { old, now in if now.contains(where: { !old.contains($0) }) { onArrival() } }
                     }
                 }
-                .onChange(of: room(model), initial: true) { _, room in onRoom(room) }
+                .onChange(of: room, initial: true) { _, room in onRoom(room) }
+                .onChange(of: room > 0 ? top + below + room : nil, initial: true) { _, bottom in model.setReach(bottom, of: host) }
                 .onAppear { if !isRoot { model.enter(id) } }
                 // A sheet hands the toasts back as it starts to close, so one sent on its way out shows at the root.
                 .onChange(of: isPresented) { _, now in if !isRoot, !now { model.leave(id) } }

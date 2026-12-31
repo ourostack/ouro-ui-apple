@@ -39,6 +39,7 @@ struct RootDialogs: ViewModifier {
     private static let kind = UserDefaults.standard.string(forKey: "rootDialog")
     @State private var editing = false
     @State private var confirming = false
+    @State private var deleting = false
     @State private var note = ""
     @State private var answer = ""
     @Environment(\.ouroToast) private var toast
@@ -51,6 +52,13 @@ struct RootDialogs: ViewModifier {
                     OuroTextField("Note", text: $note)
                     if kind == "long" {
                         ForEach(1..<7) { Text("Step \($0): stir it slowly and taste it often, then let it rest.") }
+                    }
+                    if kind == "nested" {
+                        OuroButton("Delete note", tone: .destructive, variant: .outline) { deleting = true }
+                            .ouroConfirmDialog("Delete this note?", isPresented: $deleting, description: "It can't come back.", confirmLabel: "Delete", tone: .destructive) {
+                                answer = "Note deleted"
+                                editing = false
+                            }
                     }
                     Text("Last line.")
                 } actions: {

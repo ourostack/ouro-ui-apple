@@ -49,8 +49,18 @@ final class TallDialogTests: XCTestCase {
         }
     }
 
-    /// Toasts that are up when a dialog opens cover none of what it asks or how to answer, and it goes back to the middle
-    /// once they have gone.
+    /// A confirmation opened from inside a dialog reaches past that dialog's content and still answers.
+    func testAConfirmationInsideADialogAnswers() {
+        let app = launch("nested", size: nil, sideways: false)
+        app.buttons["Delete note"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Delete this note?"].waitForExistence(timeout: 10), "the confirmation never opened")
+        sleep(1)
+        attach(app, "nested, default, upright")
+        app.buttons["Delete"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Note deleted"].waitForExistence(timeout: 10), "the confirmation's button did nothing")
+    }
+
+    /// Toasts that are up when a dialog opens cover none of what it asks or how to answer.
     func testAToastCoversNoneOfADialog() {
         for (kind, toasts) in [("confirm", 1), ("short", 3), ("long", 1)] {
             for size in [nil, Self.largest] {

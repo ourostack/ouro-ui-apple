@@ -1,5 +1,5 @@
 {
-  "version": "0.14.0",
+  "version": "0.15.0",
   "claims": [
     {
       "id": "target.touch",
@@ -126,6 +126,7 @@
         "select",
         "switch",
         "field",
+        "empty",
         "item-group",
         "swipe-actions",
         "reorderable",
@@ -191,6 +192,7 @@
       "tier": "must",
       "appliesTo": [
         "button",
+        "empty",
         "alert",
         "sheet",
         "toast",
@@ -204,6 +206,7 @@
         "confirm-dialog",
         "select",
         "switch",
+        "item-group",
         "swipe-actions",
         "reorderable",
         "immersive-controls",

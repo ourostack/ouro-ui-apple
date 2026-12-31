@@ -422,3 +422,5 @@ struct WireTests {
         #expect(try ReinsValue(json: out[2])["screen"]?["state"]?["count"] == 2)
     }
 }
+
+@Test func deliberatelyFails() { #expect(1 == 2) }

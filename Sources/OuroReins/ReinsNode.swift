@@ -131,7 +131,7 @@ extension ReinsNode {
 }
 
 /// `selectTab`'s input.
-public struct ReinsTabInput: ReinsInput {
+struct ReinsTabInput: ReinsInput {
     public let tab: String
 }
 

@@ -90,6 +90,7 @@ struct SettingsScreen: View {
     }
 }
 
+let broken: Int = ""
 @main
 struct SettingsApp: App {
     var body: some Scene {

@@ -87,6 +87,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
   start fresh simulators. Without `sim-boot`, shut down what you started, however your script ends.
 - Swift 6 language mode, strict concurrency. The floor is iOS 18 and macOS 15; a newer API goes behind `#available`, never a raised floor.
 - Siri AI Developer Preview code (tool intents, SiriEvaluations) sits behind `#if canImport(SiriEvaluations)` or `#if OURO_SIRI_AI_SDK || canImport(AppIntents, _version: 301.2)`, so the package builds with Xcode 27.2. CI's `siri-ai-sdk` lane compiles it when the runner image has Xcode 27.3 or later.
+- A Mac test run that ends before its tests do exits 0, so CI runs them with `scripts/swift-test.sh`, which fails it (#865). A new test target that opens a window depends on `OuroTestLoop`, which keeps the run going.
 - Before you push: `swift build --build-tests`, `swift test`, and `sh scripts/docc.sh`. Keep DerivedData inside `.build/` (`-derivedDataPath .build/...`).
 - Never switch `xcode-select` on a shared Mac; use `DEVELOPER_DIR=... <command>`. `scripts/select-xcode.sh` is for CI only.
 - Every change goes through a pull request, merged when CI is green. Releases go out by themselves from the newest commit on `main`
@@ -117,6 +118,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - Every case must match core's `expect` byte for byte (`A2UIJSON` keeps key order and writes numbers as JavaScript
   does). Never edit a vendored case to make it pass.
 - A component joins only when core's catalog has it and web renders it too.
+- An app's own screen is `OuroScreen*.swift`, a port of core's `src/screen.mts`; its cases are `Tests/OuroA2UITests/Screen`. A name with a dot (`Screen.Button`, `App.Wheel`) is never for an agent: a function that takes an agent's catalog or tree refuses one, and `ComposedSurface` never draws one. A new `Screen.` part starts with core's list and spec. Decision: `docs/decisions/2026-12-30-app-screens.md`.
 - A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
 
 ## The host for shared code

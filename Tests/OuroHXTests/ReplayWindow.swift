@@ -66,9 +66,8 @@ import SwiftUI
     /// it on for its own runner; never change it on a Mac someone uses.
     nonisolated static let keyboardNavigation = CFPreferencesCopyAppValue("AppleKeyboardUIMode" as CFString, kCFPreferencesCurrentApplication) as? Int ?? 0 >= 2
 
-    /// Nobody runs the app's event loop in a test, so this runs one until the process ends. Await it before anything touches
-    /// AppKit: starting the app, or posting an event, stops the loop around it, and stopping the outermost ends the whole test
-    /// process with exit code 0 and no result. It starts in a timer, and not in a task: the main queue still runs tasks under a
+    /// `OuroTestLoop`'s loop gives a key to the app's key window, which on macOS 26 is none, so this runs one that gives it to
+    /// this window, until the process ends. It starts in a timer, and not in a task: the main queue still runs tasks under a
     /// loop a timer started.
     static func runEvents() async throws {
         guard !looping else { return }
@@ -77,7 +76,6 @@ import SwiftUI
             let app = NSApplication.shared
             while true {
                 if let event = app.nextEvent(matching: .any, until: Date(timeIntervalSinceNow: 0.05), inMode: .default, dequeue: true) {
-                    // A key goes to the app's key window, which on macOS 26 is none: only the system names it.
                     if event.type == .keyDown || event.type == .keyUp {
                         if event.type == .keyDown { note("the window got key \(event.keyCode)") }
                         shared.sendEvent(event)
@@ -125,17 +123,21 @@ import SwiftUI
     }
 
     func key(_ name: String) throws {
+        Self.note("\(name) pressed")
+        try send(name, .keyDown)
+        try send(name, .keyUp)
+    }
+
+    /// One half of a press, or one repeat of a key still held.
+    func send(_ name: String, _ type: NSEvent.EventType, isARepeat: Bool = false) throws {
         let parts = name.split(separator: "+").map(String.init)
         guard let last = parts.last, let (code, characters) = Self.keys[last] else { throw ReplayError("no key \(name)") }
         let shift = parts.contains("Shift")
         let typed = shift && last == "Tab" ? "\u{19}" : characters
-        Self.note("\(name) pressed")
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let event = NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: window.windowNumber, context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: false, keyCode: code)
-            NSApp.postEvent(try event.orThrow("no event for \(name)"), atStart: false)
-        }
+        let event = NSEvent.keyEvent(
+            with: type, location: .zero, modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: typed, charactersIgnoringModifiers: typed, isARepeat: isARepeat, keyCode: code)
+        NSApp.postEvent(try event.orThrow("no event for \(name)"), atStart: false)
     }
 
     private static let keys: [String: (UInt16, String)] = [
@@ -244,6 +246,10 @@ import SwiftUI
         replace(NSStringFromSelector(send), with: sends)
 
         let center = NotificationCenter.default
+        _ = center.addObserver(forName: NSMenu.didSendActionNotification, object: nil, queue: nil) { note in
+            nonisolated(unsafe) let item = note.userInfo?["MenuItem"] as? NSMenuItem
+            MainActor.assumeIsolated { ReplayWindow.note("chose \(item?.title ?? "an item with no name")") }
+        }
         _ = center.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {

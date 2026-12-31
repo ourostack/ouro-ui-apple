@@ -252,21 +252,38 @@ private struct OuroSelectPress: ViewModifier {
 private struct OuroSelectKeys<Value: Hashable>: ViewModifier {
     @Binding var selection: Value?
     let options: [OuroSelectOption<Value>]
-    @State private var holder = OuroSelectPlace<Value>.Holder()
+    @State private var holder = OuroSelectPlace.Holder()
+    @State private var picked: Picked?
+    @Environment(\.isEnabled) private var isEnabled
+
+    /// One choice made in the menu. Each is its own, so the same option can be chosen again.
+    private struct Picked: Equatable {
+        let id = UUID()
+        let value: Value
+    }
 
     func body(content: Content) -> some View {
-        content.background(OuroSelectPlace(holder: holder, options: options)).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: [.down, .repeat]) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let view = holder.view, view.window != nil,
-                  let chosen = OuroSelectMetrics.highlighted(selection, options: options) else { return .ignored }
-            // A key still held once the menu has closed must not open it again.
-            if press.phase == .down { open(on: options.indices.filter { !options[$0].disabled }[chosen], over: view) }
+        content.background(OuroSelectPlace(holder: holder)).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: [.down, .repeat]) { press in
+            let plain = press.modifiers.isDisjoint(with: [.command, .control, .option, .shift])
+            // A key still held once the menu has closed must not open it again, whatever changed meanwhile.
+            if press.phase == .repeat { return plain || holder.opener == press.key ? .handled : .ignored }
+            holder.opener = nil
+            guard plain, let view = holder.view, view.window != nil, let chosen = OuroSelectMetrics.highlighted(selection, options: options) else { return .ignored }
+            holder.opener = press.key
+            open(on: options.indices.filter { !options[$0].disabled }[chosen], over: view)
             return .handled
+        }
+        // The app may have changed the select while the menu was open, so the choice waits for SwiftUI to take that in and is
+        // checked against the select as it is then. One that has gone hears nothing.
+        .onChange(of: picked) { _, picked in
+            guard let value = picked?.value, isEnabled, value != selection, options.contains(where: { $0.value == value && !$0.disabled }) else { return }
+            selection = value
         }
     }
 
     /// Returns once the menu has closed.
     private func open(on first: Int, over view: NSView) {
-        let button = NSPopUpButton(frame: view.bounds, pullsDown: false), picked = OuroSelectPicked()
+        let button = NSPopUpButton(frame: view.bounds, pullsDown: false), heard = OuroSelectPicked()
         button.isTransparent = true
         button.setAccessibilityElement(false)
         button.autoenablesItems = false
@@ -279,15 +296,12 @@ private struct OuroSelectKeys<Value: Hashable>: ViewModifier {
             button.menu?.addItem(item)
         }
         button.selectItem(at: first)
-        button.target = picked
+        button.target = heard
         button.action = #selector(OuroSelectPicked.pick)
         view.addSubview(button)
         button.performClick(nil)
         button.removeFromSuperview()
-        // The app may have taken the option away while the menu was open.
-        guard let index = picked.index, case let value = options[index].value, value != selection,
-              holder.options.contains(where: { $0.value == value && !$0.disabled }) else { return }
-        selection = value
+        if let index = heard.index { picked = Picked(value: options[index].value) }
     }
 }
 
@@ -297,20 +311,20 @@ private final class OuroSelectPicked: NSObject {
     @MainActor @objc func pick(_ button: NSPopUpButton) { index = button.indexOfSelectedItem }
 }
 
-/// The box's view, which the menu opens over, and the options as they are now.
-private struct OuroSelectPlace<Value: Hashable>: NSViewRepresentable {
+/// The box's view, which the menu opens over.
+private struct OuroSelectPlace: NSViewRepresentable {
     final class Holder {
         weak var view: NSView?
-        var options: [OuroSelectOption<Value>] = []
+        /// The key that last opened the menu, which may still be held.
+        var opener: KeyEquivalent?
     }
     let holder: Holder
-    let options: [OuroSelectOption<Value>]
 
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         holder.view = view
         return view
     }
-    func updateNSView(_ view: NSView, context: Context) { holder.options = options }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 #endif

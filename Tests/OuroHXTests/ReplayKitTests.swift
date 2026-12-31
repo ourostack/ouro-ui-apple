@@ -67,6 +67,25 @@ import Testing
         }
     }
 
+    /// The test above fails when nothing is chosen in the menu, even with the option it opened on chosen already.
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation))
+    func aMenuThatChoosesNothingIsCaught() async {
+        let problems = await ReplayStage.choosesAtOnce(opening: "Space", closing: "Escape", after: .milliseconds(450))
+        #expect(problems.first == "Escape didn't choose Cheese in the menu.")
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ["Space", "Enter", "ArrowDown", "ArrowUp"], ReplayStage.Meanwhile.allCases)
+    func aHeldKeyOpensTheMenuOnce(_ key: String, _ meanwhile: ReplayStage.Meanwhile) async {
+        let problems = await ReplayStage.opensOncePerPress(key, meanwhile)
+        #expect(problems == [])
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ReplayStage.Change.allCases, [false, true])
+    func onlyWhatIsStillThereIsChosen(_ change: ReplayStage.Change, _ pause: Bool) async {
+        let problems = await ReplayStage.choosesWhatIsStillThere(change, pause: pause)
+        #expect(problems == [])
+    }
+
     /// Core's button case adds an assistive press of its own, as core's action button does, and no core case has a checkbox.
     @Test(arguments: [
         ("button", #"{"id":"a-plain-button-takes-the-press","start":{"case":"plain"},"steps":[{"input":{"origin":"assistive-technology","press":{"role":"button","name":"Save"}},"then":{"fires":[{"event":"press"}],"announce":[]}}]}"#),

@@ -43,7 +43,7 @@ SUITES = {
     "gallery-iPhone": GALLERY,
     "gallery-iPad": GALLERY,
     "motion": {**GALLERY, "jobs": ["gallery-motion"]},
-    "duo": {**GALLERY, "targets": ["ouro-devicehub"], "jobs": ["gallery-duo"], "workflows": ["duo-tour.yml"]},
+    "duo": {**GALLERY, "also": ["Examples/WebFoldHook/"], "targets": ["ouro-devicehub"], "jobs": ["gallery-duo"], "workflows": ["duo-tour.yml"]},
     "feel": {"project": "Examples/OuroFeelFixture/project.yml", "targets": [],
              "jobs": ["feel-build", "feel-shard", "feel-requeue-plan", "feel-requeue", "feel-fixture"], "workflows": []},
     "phones": {"project": "Examples/OuroTwoPhonesFixture/project.yml", "targets": [], "jobs": ["two-phones"],
@@ -59,11 +59,11 @@ SUITES = {
 
 # No suite reads these: words, the package's own unit tests (the `swift` job runs them on every push), and scripts that only
 # test other scripts, release, or report. A suite's own folder is an input whatever this says.
-NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "LICENSE",
+NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "upstream-sources.lock.json", "LICENSE",
               ".gitignore", "scripts/test-*", "scripts/feel-*", "scripts/next-release.py", "scripts/release-gate.sh",
               "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/docc.sh", "scripts/readme-app.sh",
               "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py",
-              "scripts/copilot-branch-ci.py"]
+              "scripts/copilot-branch-ci.py", "scripts/swift-test.sh"]
 # Folders with one suite's files each, so the others don't read them.
 APPS = ["Examples/*", "Templates/*"]
 
@@ -291,10 +291,10 @@ def selftest():
     # What each suite links, by hand, so a mistake in reading Package.swift fails here.
     for suite, yes, no in [
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
-                            "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/",
+                            "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/", "Sources/OuroA2UI/",
                             "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py"],
-         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
-        ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAXTesting/"]),
+         ["Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "Examples/WebFoldHook/", "docs/", "Tests/", ".github/workflows/"]),
+        ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/", "Examples/WebFoldHook/"], ["Sources/OuroAXTesting/", "upstream-sources.lock.json"]),
         ("feel", ["Sources/OuroHX/", "Sources/OuroFeel/", "Sources/OuroFeelCore/", "Sources/OuroFeelRecorder/", "Examples/OuroFeelFixture/"],
          ["Sources/OuroHXTesting/", "Examples/OuroHXGallery/"]),
         ("phones", ["Sources/OuroHXTesting/", "Sources/OuroHX/", "Examples/OuroTwoPhonesFixture/", "scripts/two-phones.py",
@@ -326,7 +326,7 @@ def selftest():
     before = key("gallery-iPad", "HEAD")
     assert before == key("gallery-iPad", "HEAD") != key("gallery-iPhone", "HEAD")
     for path, moves in [("Sources/OuroHX/Tokens/OuroTokens.swift", True), ("Examples/OuroHXGallery/project.yml", True), ("README.md", False),
-                        (next(p for p in files if p.startswith("Sources/OuroA2UI/")), False)]:
+                        (next(p for p in files if p.startswith("Sources/OuroIdeasService/")), False)]:
         assert (key("gallery-iPad", "HEAD", {**files, path: "100644 blob changed"}) != before) == moves, path
 
     # A new release is a new key for the suite that runs its scripts, and for no other. Made-up ones: this job's checkout has no tags.

@@ -14,7 +14,7 @@ extension FeelFilm {
     /// - **Its place**: it rests somewhere (the same frame, within `tolerance` points, for two samples or more), leaves by
     ///   more than `distance` points (seen in at least one sample, so a dropped frame is never an excursion) and rests at
     ///   that same place again within `within` samples. A spring that overshoots never rests on its way, so it is not a
-    ///   flicker.
+    ///   flicker, and nor is one frame the simulator reported late as it came to rest.
     ///
     /// One move, one change of words, or appearing once are what good looks like; a page that shows "Loading" between
     /// two pages, or goes away while a spinner shows, changes twice, so put the place in a label that is steady while it
@@ -41,7 +41,7 @@ extension FeelFilm {
         var flips = 0
         for key in keys {
             if let unseen = unseen(key) { findings.append(unseen); continue }
-            let seen: [FeelSeen?] = frames.map { find(key, in: $0) }
+            let seen = Self.withoutLatePlaces(frames.map { find(key, in: $0) }, times: frames.map(\.t))
             var found: [FeelFinding] = []
             found += Self.blinks(key, seen.map { $0 != nil }, times: frames.map(\.t), within: within)
             found += Self.wordFlips(key, seen, times: frames.map(\.t), within: within, changes: changes)
@@ -121,6 +121,12 @@ extension FeelFilm {
             }
         }
         return out
+    }
+
+    private static func withoutLatePlaces(_ seen: [FeelSeen?], times: [Double]) -> [FeelSeen?] {
+        let shown = seen.indices.filter { seen[$0] != nil }
+        let track = withoutLateFrames(shown.compactMap { i in seen[i].map { (t: times[i], frame: $0.frame) } })
+        return zip(shown, track).reduce(into: seen) { $0[$1.0]?.frame = $1.1.frame }
     }
 
     /// Rested at a place, left it by more than `distance`, and rested there again within `within` samples.

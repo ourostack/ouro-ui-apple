@@ -1,4 +1,4 @@
-// Ouro UI core v1.18.14: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
+// Ouro UI core v1.18.26: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
 // globalThis.OuroFluid to every export. Never edit it: vendor it from a release by its hash.
 (function (root) {
 "use strict";
@@ -287,7 +287,7 @@ function agentPressProblem(cat         , name         )                         
 // ---------------------------------------------------------------------------------------------------------------
 
 // ---- Ouro HX's accessible-name rule (standard/hx/accessible-names.md). src/accessible-name.mts is its source, and
-// ---- pnpm hx:names copies it into src/actions.mts, src/composed.mts and src/chat-choice.mts byte for byte. Begin.
+// ---- pnpm hx:names copies it into src/actions.mts, src/composed.mts, src/chat-choice.mts and src/ideas.mts byte for byte. Begin.
 
 /** What can be wrong with an accessible name, in the order the rule checks it. */
                                                                                                                     

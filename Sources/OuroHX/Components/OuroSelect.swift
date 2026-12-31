@@ -168,7 +168,7 @@ public struct OuroSelect<Value: Hashable>: View {
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             #if os(macOS)
-            .modifier(OuroSelectKeys(chosen: OuroSelectMetrics.highlighted(selection, options: options)))
+            .modifier(OuroSelectKeys(selection: $selection, options: options))
             .modifier(OuroSelectPress())
             #endif
             .ouroHaptic(.selected, trigger: selection)
@@ -246,107 +246,62 @@ private struct OuroSelectPress: ViewModifier {
     }
 }
 
-/// Opens a select's menu from the keyboard as a Mac's pop-up button does: with Return and the arrows too, and on the chosen option, or the
-/// first. SwiftUI's `Menu` ignores Return, and the arrows on macOS 26, opens with nothing highlighted, and has no way to do either from code, so this sends
-/// it the keys that do.
-private struct OuroSelectKeys: ViewModifier {
-    /// Where the chosen option is among those that can be chosen, or nil when none can.
-    let chosen: Int?
+/// Opens a select's menu from the keyboard with a Mac's own pop-up button, so Return, Space and the arrows open it on the chosen
+/// option, or the first that can be chosen. SwiftUI's `Menu` ignores Return, and the arrows on macOS 26, and opens with nothing
+/// highlighted. Keys sent to it to move the highlight could outlive the menu and open it again, or lose to a quick Return (#873).
+private struct OuroSelectKeys<Value: Hashable>: ViewModifier {
+    @Binding var selection: Value?
+    let options: [OuroSelectOption<Value>]
+    @State private var place = OuroSelectPlace()
 
     func body(content: Content) -> some View {
-        content.onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .down) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let chosen, let window = NSApp.currentEvent?.window else { return .ignored }
-            // The Space comes back through here and opens the menu.
-            if press.key != .space { Self.post(49, " ", to: window); return .handled }
-            Self.highlight(chosen, in: window)
-            return .ignored
+        content.background(place).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .down) { press in
+            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]), let view = place.holder.view, view.window != nil,
+                  let chosen = OuroSelectMetrics.highlighted(selection, options: options) else { return .ignored }
+            open(on: options.indices.filter { !options[$0].disabled }[chosen], over: view)
+            return .handled
         }
     }
 
-    /// Once a menu opens, moves down to the option, ahead of any key already typed. A menu that doesn't open gets nothing.
-    private static func highlight(_ chosen: Int, in window: NSWindow) {
-        final class Watch { var token: (any NSObjectProtocol)? }
-        nonisolated(unsafe) let watch = Watch()
-        let stop = { @Sendable in
-            if let token = watch.token { NotificationCenter.default.removeObserver(token) }
-            watch.token = nil
+    /// Returns once the menu has closed.
+    private func open(on first: Int, over view: NSView) {
+        let button = NSPopUpButton(frame: view.bounds, pullsDown: false), picked = OuroSelectPicked()
+        button.isTransparent = true
+        button.setAccessibilityElement(false)
+        button.autoenablesItems = false
+        // The option it opens on isn't chosen yet when nothing is, so the checkmark is set here and not by the button.
+        (button.cell as? NSPopUpButtonCell)?.altersStateOfSelectedItem = false
+        for option in options {
+            let item = NSMenuItem(title: option.label, action: nil, keyEquivalent: "")
+            item.isEnabled = !option.disabled
+            item.state = option.value == selection ? .on : .off
+            button.menu?.addItem(item)
         }
-        watch.token = NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
-            stop()
-            nonisolated(unsafe) let menu = note.object as? NSMenu
-            MainActor.assumeIsolated { if let menu { moveDown(chosen, in: menu, from: window) } }
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { stop() }
+        button.selectItem(at: first)
+        button.target = picked
+        button.action = #selector(OuroSelectPicked.pick)
+        view.addSubview(button)
+        button.performClick(nil)
+        button.removeFromSuperview()
+        if let index = picked.index, options[index].value != selection { selection = options[index].value }
     }
+}
 
-    /// Sends Down, one at a time, until the menu highlights the chosen option. A menu takes only one of several Downs sent together,
-    /// so this reads the highlight before it sends the next. macOS 26 adds an item of its own to a menu it has just opened, which
-    /// clears the highlight, so the keys wait for that item, or for 30 looks where none comes. A highlight lost at any other time is
-    /// the menu closing on a choice or the pointer leaving it, and a key sent then would outlive the menu and open it again (#873).
-    /// It counts looks and not time, for a Mac slow to draw.
-    private static func moveDown(_ chosen: Int, in menu: NSMenu, from window: NSWindow) {
-        nonisolated(unsafe) let menu = menu
-        let opened = menu.items.count
-        var items = opened, looks = 0, asked = -12, at = -1
-        mover?.invalidate()
-        sent = []
-        let timer = Timer(timeInterval: 0.01, repeats: true) { timer in
-            nonisolated(unsafe) let timer = timer
-            MainActor.assumeIsolated {
-                looks += 1
-                if menu.items.count != items { (items, asked, at) = (menu.items.count, -12, -1) }
-                let options = menu.items.filter { $0.isEnabled && !$0.isSeparatorItem }
-                let now = menu.highlightedItem.flatMap { options.firstIndex(of: $0) } ?? -1
-                guard now >= at, now <= chosen, looks <= 300 else { return timer.invalidate() }
-                if now > at { (at, asked) = (now, -12) }
-                if now == chosen {
-                    if items != opened { timer.invalidate() }
-                } else if items != opened || looks > 30, looks - asked >= 12, !isWaiting {
-                    asked = looks
-                    post(125, "\u{F701}", to: window, first: true)
-                }
-            }
-        }
-        mover = timer
-        RunLoop.main.add(timer, forMode: .eventTracking)
-        nonisolated(unsafe) var token: (any NSObjectProtocol)?
-        token = NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: menu, queue: nil) { _ in
-            if let token { NotificationCenter.default.removeObserver(token) }
-            MainActor.assumeIsolated {
-                mover?.invalidate()
-                takeBack()
-            }
-        }
+/// Hears a choice, which the button's selected item can't tell from Escape when it is the option the menu opened on.
+private final class OuroSelectPicked: NSObject {
+    var index: Int?
+    @MainActor @objc func pick(_ button: NSPopUpButton) { index = button.indexOfSelectedItem }
+}
+
+private struct OuroSelectPlace: NSViewRepresentable {
+    final class Holder { weak var view: NSView? }
+    let holder = Holder()
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        holder.view = view
+        return view
     }
-
-    /// Whether the menu has yet to read a key sent to it.
-    private static var isWaiting: Bool {
-        guard let next = NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false) else { return false }
-        return sent.contains { abs($0 - next.timestamp) < 1e-6 }
-    }
-
-    private static var mover: Timer?
-    /// When each key sent to the open menu was made, which tells it from one the person typed.
-    private static var sent: [TimeInterval] = []
-
-    /// Takes back the keys sent to a menu that closed before it read them. The select would open again on one, and whatever has
-    /// focus by then would take the others. They were sent to the front, so the first key that isn't one of them ends it, and
-    /// what the person typed or clicked is never touched.
-    private static func takeBack() {
-        func next(_ dequeue: Bool) -> NSEvent? { NSApp.nextEvent(matching: [.keyDown, .keyUp], until: .distantPast, inMode: .default, dequeue: dequeue) }
-        while let event = next(false), sent.contains(where: { abs($0 - event.timestamp) < 1e-6 }) { _ = next(true) }
-        sent = []
-    }
-
-    private static func post(_ code: UInt16, _ characters: String, to window: NSWindow, first: Bool = false) {
-        let types: [NSEvent.EventType] = [.keyDown, .keyUp]
-        for type in first ? types.reversed() : types {
-            guard let event = NSEvent.keyEvent(
-                with: type, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code) else { continue }
-            if first { sent.append(event.timestamp) }
-            NSApp.postEvent(event, atStart: first)
-        }
-    }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 #endif

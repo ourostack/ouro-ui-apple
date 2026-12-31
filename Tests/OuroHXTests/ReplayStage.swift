@@ -62,9 +62,13 @@ import SwiftUI
                     OuroSelectOption("Starter", value: "starter", disabled: true), OuroSelectOption("Main", value: "main"), OuroSelectOption("Dessert", value: "dessert"),
                 ])
             }
-        case ("select", "far-down"):
-            let names = ["Soup", "Salad", "Fish", "Pasta", "Pie", "Cake", "Fruit", "Cheese"]
-            page = OuroSelect("Course", selection: .constant("cheese"), options: names.map { OuroSelectOption($0, value: $0.lowercased()) })
+        case ("select", "far-down"), ("select", "long"):
+            let names = start == "long" ? (1...400).map { "Option \($0)" } : ["Soup", "Salad", "Fish", "Pasta", "Pie", "Cake", "Fruit", "Cheese"]
+            app.value = start == "long" ? "Option 350" : "Cheese"
+            page = Bound(app: app) { app in
+                OuroSelect("Course", selection: Binding(get: { app.value }, set: { app.value = $0; app.fires.append(.init(event: "change", value: $0.map { .words($0) })) }),
+                           options: names.map { OuroSelectOption($0, value: $0, disabled: $0 == "Salad" || $0 == "Option 20") })
+            }
         case ("select", "scrolled-away"):
             page = ScrollView {
                 Color.clear.frame(height: 1500)
@@ -184,26 +188,24 @@ import SwiftUI
         return problems.isEmpty || !isSelect ? problems : problems + [stage.menuStory]
     }
 
-    /// Opens a select with Space and chooses with Enter this long after its menu shows a highlighted option, as a quick typist
-    /// does. The menu must stay closed, on the option it highlighted when Enter came: by 150 ms, the one it opened on.
-    static func choosesAtOnce(after wait: Duration) async -> [String] {
+    /// Opens a select with a key and presses Enter this long after, or in the same go for zero, as a quick typist does. The menu
+    /// must close for good and leave the option it opened on.
+    static func choosesAtOnce(opening key: String, after wait: Duration) async -> [String] {
         do {
             try await ReplayWindow.runEvents()
-            let stage = try ReplayStage(spec: "select", start: "first-closed")
+            let stage = try ReplayStage(spec: "select", start: "far-down")
             var problems: [String] = []
             do {
-                try await stage.start(.init(case: "first-closed", focus: .node("button", "Course")))
-                try stage.stage.key("Space")
-                try await stage.until("the menu never opened on an option") { stage.stage.menu?.highlightedItem != nil }
-                try await Task.sleep(for: wait)
-                let highlighted = stage.stage.menu?.highlightedItem?.title
-                let allowed = ["Dessert"] + (wait < .milliseconds(150) ? [highlighted].compactMap { $0 } : [])
+                try await stage.start(.init(case: "far-down", focus: .node("button", "Course")))
+                try stage.stage.key(key)
+                if wait > .zero { try await Task.sleep(for: wait) }
                 try stage.stage.key("Enter")
                 // A menu that opens again does it within a second of closing.
                 try await Task.sleep(for: .seconds(2))
-                if stage.stage.menu != nil { problems = ["Enter chose and the menu is open. \(stage.stage.menuStory)"] }
-                let value = stage.observe().state["value"]
-                if !allowed.contains(where: { value == .words($0) }) { problems.append("Enter chose \(value?.said ?? "nothing"), not the option the menu highlighted. \(stage.stage.menuStory)") }
+                if stage.stage.menu != nil { problems = ["Enter chose and the menu is open."] }
+                if stage.app.value != "Cheese" { problems.append("Enter chose \(stage.app.value ?? "nothing"), not the option the menu opens on.") }
+                if !stage.stage.menuStory.contains("menu 1 opened") { problems.append("The menu never opened.") }
+                if !problems.isEmpty { problems.append(stage.stage.menuStory) }
             } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
             print("ENTERTRACE \(wait) \(problems.isEmpty ? "ok" : "BAD") \(stage.stage.menuStory)")
             OuroAnnounce.heard = nil

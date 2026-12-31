@@ -258,9 +258,9 @@ public final class Ideas {
         } catch {
             didNotLoad = true
         }
-        canAskPhone = await canAsk()
-        // Without a page too, so turning them off doesn't wait for one.
+        // Without a page too, so turning them off doesn't wait for one, nor for whether the button can be offered.
         tellPhone()
+        canAskPhone = await canAsk()
     }
 
     /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.

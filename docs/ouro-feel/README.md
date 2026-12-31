@@ -208,7 +208,9 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
   A phone GitHub never gave a Mac shows as cancelled, and the run stays red even after that phone passed on a fresh runner. So the
   run's page also has a note that says every phone passed, or which ones failed and which were never tested, with a table in the
-  summary. A phone that was never tested is not a pass. When every phone passed and the run is still red, no phone is why.
+  summary. A phone that was never tested is not a pass. When every phone passed and the run is still red, no phone's tests are why.
+  A private app's caller must grant `actions: read` for it, or the note may only say that nobody can tell. If you rerun one job that
+  isn't a phone's, GitHub shows the note only on the earlier attempt.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).

@@ -252,7 +252,6 @@ jobs:
           BEFORE: ${{ inputs.before-tests }}
         run: bash -eo pipefail -c "$BEFORE"
       - name: The app's Ouro Feel tests
-        id: tests
         if: env.OURO_BROKEN_RUNNER != '1'
         # Its own limit, 20 minutes inside the job's: a job stopped at its limit uploads nothing, so poopalz run
         # 51810011367 left no log to say whether the Mac was slow or the tests went twice.
@@ -274,7 +273,7 @@ jobs:
           if [ -f tooling/scripts/simulator-push.py ]; then python3 -I tooling/scripts/simulator-push.py > "$out/simulator-push.log" 2>&1 & fi
           # At its own limit this step would stop with no fresh runner asked for (#558). So the tests stop 3 minutes before.
           stop="$(($(date +%s) + ${FEEL_SECONDS:-2220}))"
-          # A second Mac that fails ends this step as failed tests do, so the `results` job is told which it was.
+          # A second Mac that fails ends this step as failed tests do, so a step below says which it was.
           broken_runner() {
             if [ "${OURO_REQUEUED:-0}" = 1 ]; then echo "OURO_RUNNER_FAILED=1" >> "$GITHUB_ENV"; fi
             sh tooling/scripts/ci-broken-runner.sh "$1"; exit $?
@@ -382,6 +381,11 @@ jobs:
             echo "::warning title=Not every page was saved::$APP_NAME on $OURO_SIM_DEVICE. The review below covers the ones that were."; status=0
           fi
           exit $status
+      # The `results` job looks for this step in GitHub's record of the job: when it ran, the tests' step above says nothing
+      # about the app, however it ended.
+      - name: The Mac failed, not the app
+        if: always() && (env.OURO_BROKEN_RUNNER == '1' || env.OURO_RUNNER_FAILED == '1')
+        run: echo "What stopped it is in the steps above."
       # What `feel.savePages()` and `feel.savePage(_:)` saved, by themselves, for the review below (#578). Kept 90 days, so
       # the next build has this one to compare with. Also when the machine stopped the tests: those pages may be all there are.
       - name: The pages the tests saved
@@ -423,25 +427,6 @@ jobs:
           retention-days: 90
           # A fresh runner that stalled too may have fewer pages than the first saved, so it replaces none: this upload then fails.
           overwrite: ${{ env.OURO_REQUEUED != '1' || env.OURO_BROKEN_RUNNER != '1' }}
-      # For the `results` job. A phone that leaves none was not tested as far as anyone can tell.
-      - name: What this phone did, for the job that says it for every phone
-        if: always() && !inputs.pages-only
-        continue-on-error: true
-        env:
-          TESTS: ${{ steps.tests.outcome }}
-          GO: ${{ github.run_attempt }}-${{ env.OURO_REQUEUED == '1' && '2' || '1' }}
-        run: |
-          if [ "${OURO_BROKEN_RUNNER:-}" = 1 ] || [ "${OURO_RUNNER_FAILED:-}" = 1 ]; then TESTS=machine; fi
-          mkdir -p "$RUNNER_TEMP/result"
-          printf '%s\n%s\n' "$OURO_SIM_DEVICE" "${TESTS:-skipped}" > "$RUNNER_TEMP/result/$PHONE_FILE--$GO.txt"
-      - uses: actions/upload-artifact@v4
-        if: always() && !inputs.pages-only
-        continue-on-error: true
-        with:
-          name: feel-result-${{ inputs.name }}--${{ env.PHONE_FILE }}--${{ github.run_attempt }}-${{ env.OURO_REQUEUED == '1' && '2' || '1' }}
-          path: ${{ runner.temp }}/result
-          retention-days: 7
-          overwrite: true
       # A diagnostic copy of a result already decided above: a storage outage must not turn the job red.
       - uses: actions/upload-artifact@v4
         if: always()
@@ -503,10 +488,12 @@ jobs:
     steps: *phone-steps
 
   # A phone GitHub never gave a Mac shows as cancelled and turns the run red, like a phone that failed, and stays so after
-  # phone-again passed it. This says on the run's page which it was (spoonjoy/spoonjoy-apple#945). It never fails: an app's
-  # rerun of jobs that got no Mac leaves a run alone when another job failed. No " on " in its name, which would make it a phone.
+  # phone-again passed it. This says on the run's page which it was (spoonjoy/spoonjoy-apple#945), from GitHub's own record
+  # of the run's jobs, so a phone that left nothing behind is told apart too. It never fails: an app's rerun of jobs that got
+  # no Mac leaves a run alone when another job failed. No " on " in its name, which would make it a phone. It has the calling
+  # job's permissions, since a private repository's record needs `actions: read` and asking for more than the caller has
+  # stops the whole workflow.
   results:
-    permissions: { contents: read }
     name: ${{ inputs.name }}, phone by phone
     needs: [build, phone, broken, phone-again]
     if: always() && !inputs.pages-only
@@ -514,74 +501,129 @@ jobs:
     continue-on-error: true
     timeout-minutes: 5
     steps:
-      - id: download
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with: { pattern: "feel-result-${{ inputs.name }}--*", path: "${{ runner.temp }}/results", merge-multiple: true }
       - name: What each phone did
         shell: python3 -I {0}
         env:
+          GH_TOKEN: ${{ github.token }}
           APP_NAME: ${{ inputs.name }}
+          APP_REF: ${{ inputs.app-ref }}
           PHONES: ${{ inputs.phones }}
           BUILD: ${{ needs.build.result }}
-          READ: ${{ steps.download.outcome }}
-          # As the output `passed`, which holds even when a phone's result was not kept.
-          PASSED: ${{ (needs.phone-again.result == 'success' && (needs.phone.result == 'success' || fromJSON(inputs.phones)[1] == null)) || (needs.phone-again.result == 'skipped' && needs.phone.result == 'success' && needs.broken.result == 'success') }}
+          # For when the record can't be read. Skipped is only good news when no phone was waiting for a fresh runner.
+          PASSED: ${{ (needs.phone-again.result == 'success' && (needs.phone.result == 'success' || fromJSON(inputs.phones)[1] == null)) || (needs.phone-again.result == 'skipped' && needs.phone.result == 'success' && needs.broken.result == 'success' && needs.broken.outputs.phones == '[]') }}
         run: |
-          import glob, json, os
+          import json, os, time, urllib.request
           env = os.environ
-          app, passed_all = env["APP_NAME"], env["PASSED"] == "true"
-          NOT_TESTED = {
-              "machine": "its Mac failed, not the app",
-              "skipped": "its job stopped before the tests",
-              "cancelled": "its tests were stopped before they finished",
-              None: "it left no result: GitHub gave it no Mac, or its Mac was lost",
-          }
-          goes = {}  # phone: {(attempt, go): result}
-          for path in glob.glob(os.path.join(env["RUNNER_TEMP"], "results", "**", "*.txt"), recursive=True):
-              phone, result = open(path, encoding="utf-8").read().splitlines()[:2]
-              attempt, go = os.path.basename(path)[:-len(".txt")].rsplit("--", 1)[1].split("-")
-              goes.setdefault(phone, {})[int(attempt), int(go)] = result
+          app, phones, attempt = env["APP_NAME"], json.loads(env["PHONES"]), int(env["GITHUB_RUN_ATTEMPT"])
+          TESTS, MAC_FAILED = "The app's Ouro Feel tests", "The Mac failed, not the app"
+          at = f" at {env['APP_REF']}" if env["APP_REF"] else ""
 
-          def did(phone):
-              found = goes.get(phone, {})
-              newest = [found[key] for key in sorted(found) if key[0] == max(found)[0]]
-              if "failure" in newest:
+          def read():
+              """Every job of every attempt of this run, or None when GitHub won't say."""
+              jobs, page = [], 1
+              while True:
+                  url = f"{env['GITHUB_API_URL']}/repos/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}/jobs?filter=all&per_page=100&page={page}"
+                  asked = urllib.request.Request(url, headers={"Authorization": f"Bearer {env['GH_TOKEN']}", "Accept": "application/vnd.github+json"})
+                  try:
+                      with urllib.request.urlopen(asked, timeout=20) as answer:
+                          found = json.load(answer)["jobs"]
+                  except (OSError, ValueError, KeyError) as error:
+                      print(f"The run's jobs could not be read: {error}")
+                      return None
+                  jobs += found
+                  if len(found) < 100:
+                      return jobs
+                  page += 1
+
+          def tries(jobs):
+              """phone: {(attempt, go): its job}. A run may call this workflow twice, so only the jobs beside this one count."""
+              own = f"{app}, phone by phone"
+              mine = [job["name"][:-len(own)] for job in jobs if job["name"].endswith(own)
+                      and job["run_attempt"] == attempt and job.get("runner_name") == env["RUNNER_NAME"]]
+              found = {phone: {} for phone in phones}
+              for job in jobs:
+                  for phone in phones:
+                      for go, more in ((1, ""), (2, ", on a fresh runner")):
+                          leaf = f"{app} on {phone}{more}{at}"
+                          if job["name"] == mine[0] + leaf if mine else job["name"] == leaf or job["name"].endswith(f" / {leaf}"):
+                              found[phone][job["run_attempt"], go] = job
+              return found
+
+          def steps(job):
+              return {step["name"]: step.get("conclusion") for step in job.get("steps") or []}
+
+          def settled(found):
+              """GitHub's record can be a few seconds behind the jobs."""
+              return all(any(key[0] == attempt for key in goes) for goes in found.values()) and all(
+                  job["status"] == "completed" and None not in [end for name, end in steps(job).items() if name in (TESTS, MAC_FAILED)]
+                  for goes in found.values() for job in goes.values())
+
+          def did(job):
+              """success, failure, or why the job says nothing about the app."""
+              if not job.get("runner_name") and not job.get("steps"):
+                  return "it never got a Mac" if job.get("conclusion") == "cancelled" else "its job never started"
+              ends = steps(job)
+              if ends.get(MAC_FAILED) in ("success", "failure"):
+                  return "its Mac failed, not the app"
+              if ends.get(TESTS) == "failure":
                   return "failure"
-              return "success" if passed_all or newest[-1:] == ["success"] else newest[-1] if newest else None
+              if ends.get(TESTS) == "success":
+                  return "success" if ends.get(MAC_FAILED) == "skipped" else "its job stopped before it could say whether its Mac had failed"
+              return "its job stopped before the tests" if ends.get(TESTS, "skipped") == "skipped" else "its tests never finished"
+
+          def result(goes):
+              """The newest attempt that tested the phone counts: one that tested nothing takes nothing back."""
+              ends = {key: did(goes[key]) for key in sorted(goes)}
+              tested = [key[0] for key, end in ends.items() if end in ("success", "failure")]
+              if tested:
+                  return "failure" if "failure" in [end for key, end in ends.items() if key[0] == max(tested)] else "success"
+              return list(ends.values())[-1] if ends else "GitHub's record of the run has no job for it"
 
           def say(kind, title, text):
               def safe(words):
                   return words.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
               print(f"::{kind} title={safe(title).replace(':', '%3A').replace(',', '%2C')}::{safe(text)}")
 
-          phones = [(phone.replace("|", " or "), did(phone)) for phone in json.loads(env["PHONES"])]
-          failed = [phone for phone, result in phones if result == "failure"]
-          passed = [phone for phone, result in phones if result == "success"]
-          left = [(phone, NOT_TESTED.get(result, NOT_TESTED[None])) for phone, result in phones if result not in ("failure", "success")]
-          count = f"{len(passed)} of {len(phones)} phones passed"
-          if env["READ"] != "success" and not passed_all:
+          def told(phone):
+              return phone.replace("|", " or ")
+
+          found = None
+          if env["BUILD"] in ("success", "skipped"):
+              for go in range(6):
+                  if go:
+                      time.sleep(float(env.get("WAIT", "10")))
+                  jobs = read()
+                  found = tries(jobs) if jobs is not None else found
+                  if found and settled(found):
+                      break
+
+          rows = []
+          if env["BUILD"] not in ("success", "skipped"):
+              heading, why = "no phone was tested", "failed" if env["BUILD"] == "failure" else "never finished"
+              say("warning", "No phone was tested", f"{app}: the build {why}, so this attempt says nothing about any phone. Its own job says why.")
+          elif not found and env["PASSED"] == "true":
+              heading = "every phone passed"
+              say("notice", "Every phone passed", f"{app}: {', '.join(map(told, phones))}. If the run is still red, no phone's tests are why.")
+          elif not found:
               heading = "what each phone did could not be read"
-              say("warning", "Nobody can say what each phone did", f"{app}: the phones' results could not be downloaded. Open each phone's own job.")
-              rows = []
-          elif len(left) == len(phones) and env["BUILD"] not in ("success", "skipped"):
-              heading = "no phone was tested"
-              why = "failed" if env["BUILD"] == "failure" else "never finished"
-              say("warning", "No phone was tested", f"{app}: the build {why}, so this run says nothing about any phone. Its own job says why.")
-              rows = [(phone, "not tested: there was no build") for phone, _ in phones]
+              say("warning", "Nobody can say what each phone did", f"{app}: GitHub would not give this run's list of jobs, which a private repository's "
+                  "workflow may read only with `actions: read`. Open each phone's own job.")
           else:
+              ends = {told(phone): result(goes) for phone, goes in found.items()}
+              failed = [phone for phone, end in ends.items() if end == "failure"]
+              passed = [phone for phone, end in ends.items() if end == "success"]
+              left = {phone: end for phone, end in ends.items() if end not in ("failure", "success")}
+              count = f"{len(passed)} of {len(phones)} phones passed"
               if failed:
                   say("error", f"Failed on {', '.join(failed)}", f"{app}: {count}.")
               if left:
-                  say("warning", f"Not tested on {', '.join(phone for phone, _ in left)}",
-                      f"{app}: {count}. Not a pass: " + "; ".join(f"{phone}: {why}" for phone, why in left) + ".")
+                  say("warning", f"Not tested on {', '.join(left)}",
+                      f"{app}: {count}. Not a pass: " + "; ".join(f"{phone}: {why}" for phone, why in left.items()) + ".")
               if not failed and not left:
-                  say("notice", "Every phone passed", f"{app}: {', '.join(passed)}. If the run is still red, that is a Mac GitHub never gave, or another job.")
-              heading = "every phone passed" if len(passed) == len(phones) else "; ".join(
-                  part for part in (f"failed on {', '.join(failed)}" if failed else "",
-                                    f"not tested on {', '.join(phone for phone, _ in left)}" if left else "") if part)
-              reasons = dict(left)
-              rows = [(phone, "passed" if phone in passed else "**failed**" if phone in failed else f"not tested: {reasons[phone]}") for phone, _ in phones]
+                  say("notice", "Every phone passed", f"{app}: {', '.join(passed)}. If the run is still red, no phone's tests are why.")
+              heading = "; ".join(part for part in (f"failed on {', '.join(failed)}" if failed else "",
+                                                    f"not tested on {', '.join(left)}" if left else "") if part) or "every phone passed"
+              rows = [(phone, {"success": "passed", "failure": "**failed**"}.get(end, f"not tested: {end}")) for phone, end in ends.items()]
           with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write(f"### {app}: {heading}\n\n")
               if rows:

@@ -33,7 +33,7 @@ import Testing
         while ContinuousClock.now < end, bad < 20 {
             rounds += 1
             let key = ["Space", "Enter", "ArrowDown", "ArrowUp"][rounds % 4], wait = [0, 15, 30, 100, 200][rounds % 5]
-            let problems = rounds % 3 == 0 ? await ReplayStage.problems(spec: one.spec, one.replayed) : await ReplayStage.choosesAtOnce(opening: key, after: .milliseconds(wait))
+            let problems = rounds % 3 == 0 ? await ReplayStage.problems(spec: one.spec, one.replayed) : await ReplayStage.choosesAtOnce(opening: key, chosen: rounds % 2 == 0, after: .milliseconds(wait))
             if !problems.isEmpty { bad += 1; print("REPEAT BAD \(rounds % 3 == 0 ? "case" : "\(key) \(wait)") \(problems)") }
         }
         print("TOTAL \(rounds) rounds, \(bad) bad")

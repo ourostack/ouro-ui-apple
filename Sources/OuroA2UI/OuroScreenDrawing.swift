@@ -34,9 +34,9 @@ package struct OuroScreenDrawing: View {
         OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
             .onChange(of: focus) { _, now in focusMemory.moved(to: now) }
             .onChange(of: spoken) { _, now in spokenMemory.moved(to: now) }
-            .onChange(of: tree) { _, now in
-                focusMemory.redrawn(now) { if focus == nil { focus = $0 } }
-                spokenMemory.redrawn(now) { if spoken == nil { spoken = $0 } }
+            .onChange(of: tree) { before, now in
+                focusMemory.redrawn(from: before, to: now) { if focus == nil { focus = $0 } }
+                spokenMemory.redrawn(from: before, to: now) { if spoken == nil { spoken = $0 } }
             }
             .onChange(of: wanted, initial: true) {
                 guard let wanted else { return }
@@ -55,32 +55,48 @@ struct OuroScreenPen {
     let send: @MainActor (OuroScreenEvent) -> Void
 }
 
-/// Which part has focus, so one the tree moves to another parent, which is a new view to SwiftUI, gets it back. Focus a
-/// person took away themselves is never put back.
-@MainActor private final class OuroScreenFocusMemory {
+/// Which part has focus, so one the tree moves to another parent, which is a new view to SwiftUI, gets it back. A part that
+/// stayed where it was lost it for another reason, such as being disabled or the person moving on, and never gets it back.
+@MainActor final class OuroScreenFocusMemory {
     private var held: [UInt8]?
-    private var isRedrawing = false
+    private var restoring: Task<Void, Never>?
 
     func moved(to id: [UInt8]?) {
         if let id { held = id; return }
         // The tree's own change can be told just after this one.
-        Task { if !isRedrawing { held = nil } }
+        Task { if restoring == nil { held = nil } }
     }
 
-    func redrawn(_ tree: ComposedNode, _ restore: @escaping @MainActor ([UInt8]) -> Void) {
-        guard let held, tree.holds(held) else { return self.held = nil }
-        isRedrawing = true
-        Task {
+    @discardableResult
+    func redrawn(from before: ComposedNode, to now: ComposedNode, _ restore: @escaping @MainActor ([UInt8]) -> Void) -> Task<Void, Never>? {
+        guard let held, let place = now.place(of: held) else { self.held = nil; return nil }
+        guard place != before.place(of: held) else { return nil }
+        restoring?.cancel()
+        let task = Task {
             // The moved part is on the screen once this change has been drawn.
             try? await Task.sleep(for: .milliseconds(50))
-            isRedrawing = false
-            if self.held == held { restore(held) }
+            // It moved again, and that move's own task does this.
+            if Task.isCancelled { return }
+            restoring = nil
+            guard self.held == held else { return }
+            // One try: a part that takes focus is held again by `moved(to:)`.
+            self.held = nil
+            restore(held)
         }
+        restoring = task
+        return task
     }
 }
 
 extension A2UINode {
-    fileprivate func holds(_ id: [UInt8]) -> Bool { bytes(self.id) == id || children.contains { $0.holds(id) } }
+    /// What a part is inside, from the root down. A parent that becomes another component is a new view too.
+    fileprivate func place(of id: [UInt8]) -> [[UInt8]]? {
+        if bytes(self.id) == id { return [] }
+        for child in children {
+            if let rest = child.place(of: id) { return [bytes(self.id), bytes(component)] + rest }
+        }
+        return nil
+    }
 }
 
 /// A part's children, drawn in order. Each keeps its place by its id.

@@ -1,5 +1,6 @@
 import Foundation
 @testable import OuroA2UI
+import SwiftUI
 import Testing
 
 /// Core's cases for an app's own screen (`standard/hx/composed/screens/screens.cases.json`, pinned in
@@ -57,6 +58,16 @@ import Testing
         let agents = try Self.agents()
         #expect(!ComposedTree.validate(button, catalog: agents).isEmpty)
         #expect(OuroScreenCatalog().treeProblems(button).isEmpty)
+    }
+
+    /// A card is drawn even when nobody checked it, so the drawing leaves a screen's button out too.
+    @MainActor @Test func aCardDrawsNoScreensButton() throws {
+        func card(_ label: String, _ component: String = "Screen.Button", prop: String = "label") throws -> DrawnPicture {
+            let node = ComposedNode(id: "send", component: component, props: [prop: .string(label)])
+            return try DrawnPicture(VStack { Text("Card"); ComposedSurface(node, onPress: { _ in }, onHandoff: { _, _ in }) })
+        }
+        #expect(try card("Send") == card("Delete everything"))
+        #expect(try card("Send", "Text", prop: "text") != card("Delete everything", "Text", prop: "text"))
     }
 
     @Test func aPartThatCantBeCheckedIsRefused() {

@@ -1066,6 +1066,30 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// A field that can't be tapped ends the check with an answer, whoever has the keys. Tapping it stopped the whole test, so a
+    /// go that iOS spoiled was never tried again (#860).
+    func testAFieldOutOfReachIsAnAnswer() {
+        for (loses, iOSHasThem) in [("reach", true), ("reach", false), ("cover", true), ("cover", false), ("away", true)] {
+            both("typing", ["-loses", loses], builds: [true]) { _, feel in
+                let result = feel.typingSurvives(in: "typing.field", appHasKeys: { !iOSHasThem })
+                XCTAssertEqual(result.detections.isEmpty, iOSHasThem, result.text)
+                XCTAssertTrue(result.text.contains(iOSHasThem ? "iOS kept the keys" : "lost the caret"), result.text)
+                if iOSHasThem { XCTAssertTrue(result.text.contains("couldn't be tapped"), "\(loses):\n\(result.text)") }
+                XCTAssertEqual(result.measures["shapes"], 1, "\(loses):\n\(result.text)")
+                return (result, nil)
+            }
+        }
+    }
+
+    /// A field that only needs scrolling to is still tried again after iOS had the keys (#860).
+    func testAFieldBelowTheFoldIsScrolledTo() {
+        both("typing", ["-loses", "sight"], builds: [true]) { _, feel in
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: { false })
+            XCTAssertGreaterThan(result.measures["shapes"] ?? 0, 1, result.text)
+            return (result, nil)
+        }
+    }
+
     private func typingLoses(_ loses: String, _ said: String, appHasKeys: (() -> Bool?)? = nil) {
         both("typing", ["-loses", loses], builds: [true]) { app, feel in
             let result = feel.typingSurvives(in: "typing.field", appHasKeys: appHasKeys)

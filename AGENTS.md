@@ -118,6 +118,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
 - Every case must match core's `expect` byte for byte (`A2UIJSON` keeps key order and writes numbers as JavaScript
   does). Never edit a vendored case to make it pass.
 - A component joins only when core's catalog has it and web renders it too.
+- An app's own screen is `OuroScreen*.swift`, a port of core's `src/screen.mts`; its cases are `Tests/OuroA2UITests/Screen`. A name with a dot (`Screen.Button`, `App.Wheel`) is never for an agent: a function that takes an agent's catalog or tree refuses one, and `ComposedSurface` never draws one. A new `Screen.` part starts with core's list and spec. Decision: `docs/decisions/2026-12-30-app-screens.md`.
 - A press says how it arrived (`PersonPress.origin`, an `A2UIPressOrigin`: core's `PRESS_ORIGINS`), and A2UI sends it as `metadata.extensions.bot_ouroboros_action.origin`. It is a hint, not proof that a person acted: never pick the action, its input or whether to confirm by it.
 
 ## The host for shared code

@@ -185,6 +185,9 @@ private func isTruthy(_ value: A2UIJSON?) -> Bool {
 // MARK: An app's own parts
 
 extension OuroScreenCatalog {
+    /// What an app says about a part of its own.
+    static let partFields = ["description", "props", "events", "namedBy", "covers", "exact", "slots", "showsOnly", "buttonsOnly", "oneContent", "contentOnly", "alsoSpoken"]
+
     /// Why an app's own parts can't join its screens, or an empty list when they can. Core's `screenPartProblems`.
     static func partProblems(_ parts: A2UIJSON) -> [String] {
         guard let parts = parts.object else { return ["parts is an object of { name: spec }."] }
@@ -201,14 +204,14 @@ extension OuroScreenCatalog {
                 for key in o.keys where !known.contains(key) { problems.append("\(there) has no \(key); it holds \(known.joined(separator: ", ")).") }
             }
             func kind(of key: String?) -> String? { key.flatMap { props[$0]?["type"]?["kind"]?.string } }
-            unknown(o, ["description", "props", "events", "namedBy", "covers", "exact", "slots", "showsOnly", "buttonsOnly", "oneContent", "contentOnly", "colors", "alsoSpoken"], at)
+            unknown(o, partFields, at)
             for key in ["disabled", "exact"] {
                 guard let prop = props[key] else { continue }
                 if kind(of: key) != "boolean" || prop["type"]?["default"] != .bool(false) {
                     problems.append("\(at): prop \(key) is a boolean that is false when left out, because an event's check reads it.")
                 }
             }
-            for flag in ["covers", "exact"] {
+            for flag in ["covers", "exact", "oneContent"] {
                 if let value = o[flag], !value.isBool { problems.append("\(at): \(flag) is true or false.") }
             }
             let named = o["namedBy"], covers = o["covers"] == .bool(true)
@@ -222,6 +225,9 @@ extension OuroScreenCatalog {
                     problems.append("\(at): slots lists its string and strings props that name its children, each once, and it has a children prop.")
                 }
             }
+            if let named, let slots = o["slots"]?.array, slots.contains(where: { same($0, named) }) {
+                problems.append("\(at): \(named.string ?? named.serialized) can't be both a slot and namedBy, or a screen reader would speak a child's id.")
+            }
             for key in ["showsOnly", "buttonsOnly"] {
                 guard let value = o[key] else { continue }
                 let values = value.array?.compactMap(\.string) ?? []
@@ -230,6 +236,10 @@ extension OuroScreenCatalog {
                     problems.append("\(at): \(key) lists some of its slots.")
                 }
             }
+            if let shows = o["showsOnly"]?.array, let buttons = o["buttonsOnly"]?.array, shows.contains(where: { slot in buttons.contains { same($0, slot) } }) {
+                problems.append("\(at): a slot is in showsOnly or buttonsOnly, not both.")
+            }
+            if o["oneContent"] == .bool(true), o["slots"]?.array == nil { problems.append("\(at): oneContent is for a part with slots.") }
             if let only = o["contentOnly"] {
                 let name = only.string
                 let known = name.map { key in Self.screenParts.contains(where: { bytes($0.0) == bytes(key) }) || parts[key] != nil } ?? false

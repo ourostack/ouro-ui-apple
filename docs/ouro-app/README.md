@@ -181,7 +181,7 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 ])
 ```
 
-`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` is the only part of Ouro's a person can press so far.
+`exact` means a press counts only while the button still says what the person pressed. `Screen.ReactionRing` is the other part of Ouro's a person can press so far: a round button that opens a ring of `Screen.Reaction`s. A press on one comes back as `press` with that reaction's id, and the ring shuts itself.
 
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 

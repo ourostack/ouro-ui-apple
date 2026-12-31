@@ -47,6 +47,7 @@ public struct OuroReactionRing<Center: View>: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.self) private var environment
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.displayScale) private var displayScale
     @Environment(\.isEnabled) private var isEnabled
     @ScaledMetric(relativeTo: .body) private var disc = OuroReactionRingMetrics.disc
     @ScaledMetric(relativeTo: .body) private var radius = OuroReactionRingMetrics.radius
@@ -91,6 +92,7 @@ public struct OuroReactionRing<Center: View>: View {
                     }
                 }
                 .contentShape(Circle())
+                .opacity(disabled || !isEnabled ? 0.5 : 1)
         }
         .buttonStyle(.ouroPress)
         .ouroReturnPresses(toggle)
@@ -153,13 +155,16 @@ public struct OuroReactionRing<Center: View>: View {
                         .position(x: placement.panel.midX, y: placement.panel.midY)
                 }
             }
+            // Clockwise is clockwise in every language, and the button is where it is on the glass.
+            .environment(\.layoutDirection, .leftToRight)
             .accessibilityElement(children: .contain)
             .accessibilityLabel(label)
             .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape) { close() }
             .onKeyPress(.escape) { close(); return .handled }
-            .onKeyPress(.tab, phases: .down) { key in
-                moveFocus(backward: key.modifiers.contains(.shift))
+            // A Mac sends Shift+Tab as a character of its own. A held Tab stays in the ring too.
+            .onKeyPress(keys: [.tab, "\u{19}"], phases: [.down, .repeat]) { key in
+                moveFocus(backward: key.modifiers.contains(.shift) || key.key == "\u{19}")
                 return .handled
             }
         }
@@ -192,6 +197,7 @@ public struct OuroReactionRing<Center: View>: View {
         ZStack {
             Circle().fill(Color(palette.discFill))
             center
+                .environment(\.layoutDirection, direction)
                 .frame(width: centerSide, height: centerSide)
                 .accessibilityHidden(true)
                 .allowsHitTesting(false)
@@ -212,16 +218,25 @@ public struct OuroReactionRing<Center: View>: View {
     }
 
     private func reactionPanel(_ palette: OuroReactionRingPalette, frame: CGRect) -> some View {
-        let columns = [GridItem(.adaptive(minimum: max(44, target)), spacing: gap)]
-        return ScrollView {
-            LazyVGrid(columns: columns, spacing: gap) {
-                ForEach(reactions, id: \.identity) { reaction in reactionButton(reaction, palette) }
-                closeButton(palette)
-                    .accessibilitySortPriority(-1)
+        ScrollViewReader { scroll in
+            ScrollView {
+                // Every reaction is drawn, or focus couldn't go to one that is out of view.
+                OuroReactionFlow(spacing: gap, scale: displayScale) {
+                    ForEach(reactions, id: \.identity) { reaction in
+                        reactionButton(reaction, palette).id(Focus.reaction(reaction.identity))
+                    }
+                    closeButton(palette)
+                        .accessibilitySortPriority(-1)
+                        .id(Focus.close)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(gap)
             }
-            .frame(maxWidth: .infinity)
-            .padding(gap)
+            .onChange(of: focused) { _, now in
+                if let now, now != .opener { scroll.scrollTo(now) }
+            }
         }
+        .environment(\.layoutDirection, direction)
         .frame(width: frame.width, height: frame.height)
         .background(Color(palette.discFill), in: RoundedRectangle(cornerRadius: OuroReactionRingMetrics.corner, style: .continuous))
         .overlay {
@@ -243,6 +258,7 @@ public struct OuroReactionRing<Center: View>: View {
                     if reaction.mine { Circle().fill(Color(palette.mineFill)) }
                 }
                 .contentShape(Circle())
+                .opacity(reaction.disabled ? 0.5 : 1)
                 .accessibilityHidden(true)
         }
         .buttonStyle(.ouroPress)

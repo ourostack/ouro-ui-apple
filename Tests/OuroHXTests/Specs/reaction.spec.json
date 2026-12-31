@@ -141,7 +141,7 @@
       "type": "Reaction (not yet built)"
     },
     "apple": {
-      "type": "OuroReaction (not yet built)"
+      "type": "OuroReaction"
     },
     "windows": {
       "type": "Ouro.UI.Windows.OuroReaction (not yet built)"

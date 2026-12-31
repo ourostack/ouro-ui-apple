@@ -4,7 +4,8 @@ import SwiftUI
 import Testing
 
 /// Core's cases for an app's own screen (`standard/hx/composed/screens/screens.cases.json`, pinned in
-/// `core-provenance.json`): every problem in each, by path and words.
+/// `core-provenance.json`): every problem in each, by path and words. Ouro Current moves the file to each new core, which
+/// can have parts and props before this kit draws them, so a case that needs one waits until it does.
 @Suite struct ScreenCaseTests {
     struct Case: Sendable, CustomTestStringConvertible {
         let json: A2UIJSON
@@ -15,7 +16,46 @@ import Testing
     /// One of its trees is 602 deep, to be refused by the check rather than the reader.
     static let file: A2UIJSON = try! A2UIJSON.parse(Data(contentsOf: Bundle.module.url(forResource: "Screen", withExtension: nil)!.appending(path: "screens.cases.json")), maxDepth: 1024)
     static func cases(_ key: String) -> [Case] { (file[key]?.array ?? []).map(Case.init) }
-    static func catalog() throws -> OuroScreenCatalog { try OuroScreenCatalog(parts: file["parts"]!) }
+    static func catalog() throws -> OuroScreenCatalog { try OuroScreenCatalog(parts: .object(parts)) }
+
+    /// The app's parts in core's file, without what this kit doesn't read of them.
+    static let parts: A2UIObject = {
+        var parts = A2UIObject()
+        for (name, part) in file["parts"]!.object!.pairs {
+            var read = A2UIObject()
+            for (field, value) in part.object!.pairs where OuroScreenCatalog.partFields.contains(field) { read[field] = value }
+            parts[name] = .object(read)
+        }
+        return parts
+    }()
+    /// The app's parts this kit can't read all of.
+    static let unread = Set(file["parts"]!.object!.pairs.filter { $1 != parts[$0] }.map(\.0))
+
+    /// Whether this kit has every part and prop in a tree. `whole` leaves out the app's parts it can't read all of too.
+    static func has(_ node: A2UIJSON, whole: Bool) -> Bool {
+        if let name = node["component"]?.string {
+            if whole, unread.contains(name) { return false }
+            if name.hasPrefix("Screen.") {
+                guard let part = OuroScreenCatalog.screenParts.first(where: { $0.0 == name })?.1 else { return false }
+                let known = part.spec.props.map(\.name)
+                guard (node["props"]?.object?.keys ?? []).allSatisfy({ $0.hasPrefix("@") || known.contains($0) }) else { return false }
+            }
+        }
+        return (node["children"]?.array ?? []).allSatisfy { has($0, whole: whole) }
+    }
+    static let trees = cases("trees").filter { has($0.json["tree"]!, whole: true) }
+    static let events = cases("events").filter { c in
+        [c.json["screen"], c.json["drawn"]].allSatisfy { name in name?.string.map { has(file["screens"]![$0]!, whole: false) } ?? true }
+    }
+
+    /// Core's words with the names of the screen parts this kit doesn't have taken out of its lists.
+    static func here(_ problems: [String]) -> [String] {
+        problems.map { problem in
+            problem.replacing(#/, (Screen\.[A-Za-z]+)/#) { match in
+                OuroScreenCatalog.screenParts.contains { $0.0 == match.1 } ? String(match.0) : ""
+            }
+        }
+    }
 
     static func agents() throws -> A2UICatalog { try A2UICatalog(json: A2UIJSON.parse(Data(contentsOf: ConformanceTests.root.appending(path: "catalog.json")))) }
 
@@ -23,109 +63,18 @@ import Testing
         problems.map { A2UIJSON.object(["path": .string($0.path), "message": .string($0.message)]).serialized }
     }
 
-    private static var reactionTrees: [Case] {
-        cases("trees").filter {
-            containsReaction($0.json["tree"] ?? .null) && !containsUnsupportedScreenPart($0.json["tree"] ?? .null)
-        }
+    /// How many this kit ran when it last gained a part. A newer core can only add to them.
+    @Test func noCaseIsLost() {
+        #expect(Self.trees.count >= 29)
+        #expect(Self.events.count >= 67)
+        #expect(Self.cases("catalogs").count >= 4)
     }
 
-    private static var reactionEvents: [Case] {
-        cases("events").filter { c in
-            guard let screen = c.json["screen"]?.string,
-                  let tree = file["screens"]?[screen] else { return false }
-            return reactionComponent(for: c.json["event"]?["id"]?.string, in: tree)
-        }
+    @Test(arguments: trees) func aTreesProblems(_ c: Case) throws {
+        #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == Self.here(c.problems))
     }
 
-    private static var pendingTrees: [Case] {
-        cases("trees").filter {
-            containsUnsupportedScreenPart($0.json["tree"] ?? .null)
-                || $0.json["why"]?.string == "A colour an app's own part can't use"
-                || $0.problems.contains { message in unsupportedScreenParts.contains { message.contains($0) } }
-        }
-    }
-
-    private static var supportedTrees: [Case] {
-        cases("trees").filter { c in !pendingTrees.contains { $0.json == c.json } }
-    }
-
-    private static var pendingEvents: [Case] {
-        cases("events").filter { c in
-            [c.json["screen"]?.string, c.json["drawn"]?.string].compactMap { $0 }.contains { name in
-                guard let tree = file["screens"]?[name] else { return false }
-                return containsUnsupportedScreenPart(tree)
-            }
-        }
-    }
-
-    private static var supportedEvents: [Case] {
-        cases("events").filter { c in !pendingEvents.contains { $0.json == c.json } }
-    }
-
-    private static func containsReaction(_ tree: A2UIJSON) -> Bool {
-        var pending = [tree]
-        while let node = pending.popLast(), let object = node.object {
-            if ["Screen.Reaction", "Screen.ReactionRing"].contains(object["component"]?.string ?? "") { return true }
-            pending += object["children"]?.array ?? []
-        }
-        return false
-    }
-
-    private static let unsupportedScreenParts: Set<String> = [
-        "Screen.Item", "Screen.ItemGroup", "Screen.SwipeActions", "Screen.Page", "Screen.Tab", "Screen.TabView",
-        "Screen.Empty", "Screen.ConfirmDialog", "Screen.Toast", "Screen.Sheet", "Screen.EmojiPicker", "Screen.TextField",
-    ]
-
-    private static func containsUnsupportedScreenPart(_ tree: A2UIJSON) -> Bool {
-        var pending = [tree]
-        while let node = pending.popLast(), let object = node.object {
-            if unsupportedScreenParts.contains(object["component"]?.string ?? "") { return true }
-            pending += object["children"]?.array ?? []
-        }
-        return false
-    }
-
-    private static func reactionComponent(for id: String?, in tree: A2UIJSON) -> Bool {
-        guard let id else { return false }
-        var pending = [tree]
-        while let node = pending.popLast(), let object = node.object {
-            if object["id"]?.string == id {
-                return ["Screen.Reaction", "Screen.ReactionRing"].contains(object["component"]?.string ?? "")
-            }
-            pending += object["children"]?.array ?? []
-        }
-        return false
-    }
-
-    @Test func coreRingCasesArePresentAndSelected() {
-        #expect(Self.reactionTrees.count == 7)
-        #expect(Self.reactionEvents.count == 4)
-        #expect(Self.supportedTrees.count + Self.pendingTrees.count == Self.cases("trees").count)
-        #expect(Self.supportedEvents.count == 67)
-        #expect(Self.cases("catalogs").count == 4)
-    }
-
-    @Test(arguments: supportedTrees) func aTreesProblems(_ c: Case) throws {
-        #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
-    }
-
-    @Test(.disabled("Core cases for unimplemented Screen parts, app colours, and diagnostics enumerating those parts."),
-          arguments: pendingTrees)
-    func aPendingTreesProblems(_ c: Case) throws {
-        #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
-    }
-
-    @Test(.disabled("Core cases for Screen parts not drawn by this ring change."),
-          arguments: pendingEvents)
-    func aPendingEventsProblems(_ c: Case) throws {
-        try checkEvent(c)
-    }
-
-    @Test(arguments: supportedEvents) func anEventsProblems(_ c: Case) throws {
-        try checkEvent(c)
-    }
-
-    private func checkEvent(_ c: Case) throws {
+    @Test(arguments: events) func anEventsProblems(_ c: Case) throws {
         let screens = Self.file["screens"]!, name = c.json["screen"]!.string!
         let tree = try ComposedNode(json: screens[name]!), drawn = try ComposedNode(json: screens[c.json["drawn"]?.string ?? name]!)
         #expect(written(try Self.catalog().eventProblems(c.json["event"]!, on: tree, drawn: drawn)) == c.problems)
@@ -179,6 +128,17 @@ import Testing
             try OuroScreenCatalog(parts: part("App.Wheel", #"{"description":"A wheel.","props":{},"events":{"pick":{"description":"It stopped.","value":{"option":{"description":"Where.","type":"string","names":"options"}}}}}"#))
         }
         #expect(throws: Never.self) { try OuroScreenCatalog(parts: part("App.Wheel", #"{"description":"A wheel.","props":{}}"#)) }
+    }
+
+    @Test(arguments: [
+        (#""namedBy":"top","slots":["top"]"#, "top can't be both a slot and namedBy, or a screen reader would speak a child's id."),
+        (#""slots":["top"],"showsOnly":["top"],"buttonsOnly":["top"]"#, "a slot is in showsOnly or buttonsOnly, not both."),
+        (#""oneContent":true"#, "oneContent is for a part with slots."),
+        (#""slots":["top"],"oneContent":"yes""#, "oneContent is true or false."),
+    ])
+    func aPartWhoseSlotsClashIsRefusedInCoresWords(_ rules: String, _ words: String) throws {
+        let parts = try A2UIJSON.parse(Data(#"{"App.Wheel":{"description":"A wheel.","props":{"top":{"description":"On top.","type":{"kind":"string"}},"children":{"description":"Inside.","type":{"kind":"children"}}},\#(rules)}}"#.utf8))
+        #expect(OuroScreenCatalog.partProblems(parts) == ["component App.Wheel: \(words)"])
     }
 
     @Test func anAppsContentOnlyPartRestrictsItsChildrenToThatScreenPart() throws {

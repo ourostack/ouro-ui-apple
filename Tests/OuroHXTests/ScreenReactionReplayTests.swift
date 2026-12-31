@@ -7,7 +7,7 @@ import SwiftUI
 import Testing
 
 extension ReplayKitTests {
-    @MainActor @Observable private final class ReactionApp {
+    @MainActor @Observable final class ReactionApp {
         var pressed: [String] = []
         var behind = 0
         var tree: ComposedNode
@@ -17,6 +17,7 @@ extension ReplayKitTests {
 
     private struct ReactionScreen: View {
         let app: ReactionApp
+        let direction: LayoutDirection
 
         var body: some View {
             VStack(alignment: .leading) {
@@ -30,6 +31,7 @@ extension ReplayKitTests {
                 Button("Behind ring") { app.behind += 1 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .environment(\.layoutDirection, direction)
         }
     }
 
@@ -47,10 +49,10 @@ extension ReplayKitTests {
         ComposedNode(id: "screen", component: "Stack", props: [:], children: [reactionTree()])
     }
 
-    private func showReactionScreen(_ tree: ComposedNode? = nil) async throws -> (ReactionApp, ReplayWindow) {
+    private func showReactionScreen(_ tree: ComposedNode? = nil, direction: LayoutDirection = .leftToRight) async throws -> (ReactionApp, ReplayWindow) {
         try await ReplayWindow.runEvents()
         let app = ReactionApp(tree: tree ?? reactionScreen()), size = CGSize(width: 480, height: 360)
-        let view = ReactionScreen(app: app)
+        let view = ReactionScreen(app: app, direction: direction)
         return (app, ReplayWindow(view.padding(20).frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size))
     }
 
@@ -140,6 +142,40 @@ extension ReplayKitTests {
         try stage.key("Shift+Tab")
         try await focus("Fire", in: stage)
         #expect(app.pressed.isEmpty)
+        await stage.close()
+    }
+
+    private func ring(of names: [String], mine: String? = nil) -> ComposedNode {
+        ComposedNode(id: "react", component: "Screen.ReactionRing", props: ["label": .string("React")], children: names.map {
+            ComposedNode(id: $0, component: "Screen.Reaction", props: ["label": .string($0), "emoji": .string("🙌"), "mine": .bool($0 == mine)])
+        })
+    }
+
+    @Test func reactionsRunClockwiseInARightToLeftLanguage() async throws {
+        let (app, stage) = try await showReactionScreen(ring(of: ["Top", "Right", "Bottom", "Left"]), direction: .rightToLeft)
+        let (_, opener) = try await button("React", in: stage)
+        try await click("React", in: stage)
+        let top = try await button("Top", in: stage).1.frame, right = try await button("Right", in: stage).1.frame
+        let bottom = try await button("Bottom", in: stage).1.frame, left = try await button("Left", in: stage).1.frame
+        #expect(left.midX < top.midX && top.midX < right.midX)
+        #expect(bottom.midY < left.midY && left.midY < top.midY, "a Mac's screen counts up from the bottom")
+        #expect(right.maxX < opener.frame.minX, "the disc is beside the button, on the side with room")
+        let close = try await button("Close", in: stage).1.frame
+        #expect(abs(close.midX - opener.frame.midX) < 1 && abs(close.midY - opener.frame.midY) < 1)
+        #expect(app.pressed.isEmpty)
+        await stage.close()
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func theirOwnReactionFarDownThePanelHasFocusAndIsInView() async throws {
+        let names = (1...90).map { "Reaction \($0)" }
+        let (app, stage) = try await showReactionScreen(ring(of: names, mine: "Reaction 88"))
+        try await click("React", in: stage)
+        try await focus("Reaction 88", in: stage)
+        try await Task.sleep(for: .milliseconds(400))
+        let (window, mine) = try await button("Reaction 88", in: stage)
+        #expect(window.frame.contains(mine.frame))
+        try stage.key("Space")
+        try await untilPressed(app, expected: ["Reaction 88"])
         await stage.close()
     }
 

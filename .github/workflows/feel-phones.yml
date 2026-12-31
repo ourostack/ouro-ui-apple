@@ -597,8 +597,9 @@ jobs:
           env = os.environ
           app, phones, attempt = env["APP_NAME"], json.loads(env["PHONES"]), int(env["GITHUB_RUN_ATTEMPT"])
           TESTS, NO_RESULT = "The app's Ouro Feel tests", "The tests gave no result"
-          NO_MAC, STOPPED = "it never got a Mac", "its job stopped before its tests passed or failed, and its own page shows where"
+          NO_MAC, STOPPED = "it never got a Mac", "its tests gave no full result, and its own page shows where they stopped"
           NOT_STARTED, UNSURE = "its job never started", "GitHub's record of the run doesn't say how its tests ended"
+          FAILED_BEFORE = f"{UNSURE}, and it failed in an earlier attempt"
           at = f" at {env['APP_REF']}" if env["APP_REF"] else ""
           # The jobs this attempt must have a record of.
           due = {(phone, 1) for phone in phones if env["PHONE"] != "skipped"} | {(phone, 2) for phone in json.loads(env["AGAIN"] or "[]")}
@@ -624,16 +625,18 @@ jobs:
                   page += 1
 
           def tries(jobs):
-              """phone: {(attempt, go): its job}. A run may call this workflow twice, so only the jobs beside this one count."""
+              """phone: {(attempt, go): its job}, or None until the record has this job: a run may call this workflow twice, with the
+              same phones, so only the jobs beside this one count."""
               own = f"{app}, phone by phone"
               mine = [job["name"][:-len(own)] for job in jobs if job["name"].endswith(own)
                       and job["run_attempt"] == attempt and job.get("runner_name") == env["RUNNER_NAME"]]
+              if not mine:
+                  return None
               found = {phone: {} for phone in phones}
               for job in jobs:
                   for phone in phones:
                       for go, more in ((1, ""), (2, ", on a fresh runner")):
-                          leaf = f"{app} on {phone}{more}{at}"
-                          if job["name"] == mine[0] + leaf if mine else job["name"] == leaf or job["name"].endswith(f" / {leaf}"):
+                          if job["name"] == f"{mine[0]}{app} on {phone}{more}{at}":
                               found[phone][job["run_attempt"], go] = job
               return found
 
@@ -650,11 +653,13 @@ jobs:
               """The newest attempt that tested the phone counts: one that tested nothing takes nothing back."""
               ends = {key: did(job) for key, job in goes.items()}
               now = [ends.get((attempt, go), UNSURE) for each, go in due if each == phone]
+              def newest(ends):
+                  tested = [key[0] for key, end in ends.items() if end in ("success", "failure")]
+                  return tested and ("failure" if "failure" in [end for key, end in ends.items() if key[0] == max(tested)] else "success")
               if UNSURE in now and "failure" not in now:
-                  return UNSURE
-              tested = [key[0] for key, end in ends.items() if end in ("success", "failure")]
-              if tested:
-                  return "failure" if "failure" in [end for key, end in ends.items() if key[0] == max(tested)] else "success"
+                  return FAILED_BEFORE if newest({key: end for key, end in ends.items() if key[0] < attempt}) == "failure" else UNSURE
+              if newest(ends):
+                  return newest(ends)
               # What is said holds for every go it had.
               return ends.popitem()[1] if len(set(ends.values())) == 1 else STOPPED if ends else NOT_STARTED
 
@@ -671,9 +676,10 @@ jobs:
               if go:
                   time.sleep(float(env.get("WAIT", "10")))
               jobs = read()
-              if jobs is not None:
-                  ends = {told(phone): result(phone, goes) for phone, goes in tries(jobs).items()}
-              if ends and UNSURE not in ends.values():
+              found = tries(jobs) if jobs is not None else None
+              if found:
+                  ends = {told(phone): result(phone, goes) for phone, goes in found.items()}
+              if ends and not {UNSURE, FAILED_BEFORE} & set(ends.values()):
                   break
 
           rows, unbuilt = [], env["BUILD"] not in ("success", "skipped")
@@ -685,13 +691,13 @@ jobs:
               say("notice", "Every phone passed", f"{app}: {', '.join(map(told, phones))}. If the run is still red, no phone's tests are why.")
           elif not ends:
               heading = "this note can't say what each phone did"
-              say("warning", "This note can't say what each phone did", f"{app}: GitHub didn't give it the run's list of jobs. Each phone's own job says how it went."
+              say("warning", "This note can't say what each phone did", f"{app}: GitHub didn't give it a full list of the run's jobs. Each phone's own job says how it went."
                   + (" A private repository gives it only to a caller with `actions: read`." if refused else ""))
           else:
               failed = [phone for phone, end in ends.items() if end == "failure"]
               passed = [phone for phone, end in ends.items() if end == "success"]
-              unsure = [phone for phone, end in ends.items() if end == UNSURE]
-              left = {phone: end for phone, end in ends.items() if end not in ("failure", "success", UNSURE)}
+              unsure = {phone: end for phone, end in ends.items() if end in (UNSURE, FAILED_BEFORE)}
+              left = {phone: end for phone, end in ends.items() if end not in ("failure", "success") and phone not in unsure}
               count = f"{len(passed)} of {len(phones)} phones passed"
               if failed:
                   say("error", f"Failed on {', '.join(failed)}", f"{app}: {count}.")
@@ -699,11 +705,11 @@ jobs:
                   say("warning", f"Not tested on {', '.join(left)}",
                       f"{app}: {count}. Not a pass: " + "; ".join(f"{phone}: {why}" for phone, why in left.items()) + ".")
               if unsure:
-                  say("warning", f"Not known for {', '.join(unsure)}", f"{app}: {count}. Not a pass: {UNSURE}. Its own job may.")
+                  say("warning", f"Not known for {', '.join(unsure)}", f"{app}: {count}. Not a pass: " + "; ".join(f"{phone}: {why}" for phone, why in unsure.items()) + ". Its own job may say.")
               if len(passed) == len(phones):
                   say("notice", "Every phone passed", f"{app}: {', '.join(passed)}. If the run is still red, no phone's tests are why.")
               heading = "; ".join(f"{what} {', '.join(which)}" for what, which in (("failed on", failed), ("not tested on", left), ("not known for", unsure)) if which) or "every phone passed"
-              rows = [(phone, {"success": "passed", "failure": "**failed**", UNSURE: f"not known: {UNSURE}"}.get(end, f"not tested: {end}")) for phone, end in ends.items()]
+              rows = [(phone, {"success": "passed", "failure": "**failed**"}.get(end, f"not {'known' if phone in unsure else 'tested'}: {end}")) for phone, end in ends.items()]
           with open(env["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write(f"### {app}: {heading}\n\n")
               if rows:

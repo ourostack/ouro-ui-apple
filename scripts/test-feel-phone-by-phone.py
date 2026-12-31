@@ -98,10 +98,10 @@ server = http.server.HTTPServer(("127.0.0.1", 0), GitHub)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
-def run(what, jobs, title, *words, phones=PHONES, attempt=1, build="success", passed=False, without=(), ref=AT, answers=None, phone="failure", again=()):
-    """jobs: the record. answers: several in turn, when it changes while the step waits. None is a refusal."""
+def run(what, jobs, title, *words, phones=PHONES, attempt=1, build="success", passed=False, without=(), ref=AT, answers=None, phone="failure", again=(), listed=True):
+    """jobs: the record. answers: several in turn, when it changes while the step waits. None is a refusal. listed: the record has the note's own job."""
     own = {"name": f"Feel / {value(results, 'name', 4)}".replace("${{ inputs.name }}", "App"), "run_attempt": attempt, "status": "in_progress", "runner_name": "GitHub Actions 9", "steps": []}
-    GitHub.answers = [None if each is None else each + [own] for each in (answers or [jobs])]
+    GitHub.answers = [None if each is None else each + [own] * listed for each in (answers or [jobs])]
     GitHub.asked = []
     with tempfile.TemporaryDirectory() as temp:
         summary = os.path.join(temp, "summary.md")
@@ -118,7 +118,7 @@ def run(what, jobs, title, *words, phones=PHONES, attempt=1, build="success", pa
 
 ALL = "notice title=Every phone passed"
 FAILED, UNTESTED, UNKNOWN = f"error title=Failed on {SE}", f"warning title=Not tested on {SE}", f"warning title=Not known for {SE}"
-STOPPED = "stopped before its tests passed or failed"
+STOPPED = "gave no full result"
 one = {"phones": [SE], "build": "skipped"}
 # The five runs of the issue.
 run("52662413437: two phones got no Mac, and passed on a fresh one", [went(each) for each in (AIR, BASE, E, MINI)] + [no_mac(MAX), no_mac(SE), went(MAX, go=2), went(SE, go=2)],
@@ -158,6 +158,9 @@ run("no app-ref, and a phone whose name begins another's", [went(BASE, ref=""), 
 run("a record that never catches up", [{**went(SE, None), "status": "in_progress"}], UNKNOWN, **one)
 run("a record that never catches up, then refusals", None, UNKNOWN, answers=[[{**went(SE, None), "status": "in_progress"}], None], **one)
 run("a record without this attempt's job", [went(SE)], UNKNOWN, without=["very phone passed"], attempt=2, **one)
+run("the same after an attempt that failed", [went(SE, "failure")], UNKNOWN, "it failed in an earlier attempt", without=["very phone passed"], attempt=2, **one)
+run("a lost Mac after an attempt that failed", [went(SE, "failure"), went(SE, None, attempt=2, ends={MARKER: None})], UNKNOWN, "it failed in an earlier attempt", attempt=2, **one)
+run("a record without the note's own job", [went(SE, caller="Other")], "warning title=This note can't say what each phone did", listed=False, **one)
 run("a record without the fresh Mac's job", [no_mac(SE)], UNKNOWN, again=[SE], **one)
 run("a phone that never started this time keeps its result", [went(SE, "failure")], FAILED, attempt=2, phone="skipped", **one)
 run("every phone passed, though GitHub gave no record", None, ALL, passed=True, answers=[None])

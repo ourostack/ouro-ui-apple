@@ -164,9 +164,10 @@ public enum FeelClear {
                                  findings: findings)
     }
 
-    /// Whether a bar's frame is thin enough to be one: a real bar is thin one way, across or down.
+    /// Whether a bar's frame is thin enough to be one: a real bar is thin one way, across or down. A sheet on one page of an open
+    /// iPhone Duo is under 40% of the window's width, and the toolbar iOS leaves over all of it is no rail (Drift, 2026-12-31).
     public static func isThin(_ bar: CGRect, in window: CGRect) -> Bool {
-        bar.width < window.width * 0.4 || bar.height < window.height * 0.4
+        (bar.width < window.width * 0.4 && bar.width * 4 < bar.height) || bar.height < window.height * 0.4
     }
 
     /// Whether a control covers the whole page beneath it, so it is a layer over that page and no chrome floating on it. A

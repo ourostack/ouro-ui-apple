@@ -442,6 +442,7 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
         #expect(!FeelClear.isThin(CGRect(x: 8, y: 8, width: 435.7, height: 389), in: open))
         #expect(FeelClear.isThin(CGRect(x: 0, y: 586, width: 951, height: 83), in: open), "a tab bar")
         #expect(FeelClear.isThin(CGRect(x: 867, y: 0, width: 84, height: 669), in: open), "a rail")
+        #expect(!FeelClear.isThin(CGRect(x: 499, y: 7, width: 369, height: 626), in: open), "a toolbar over the whole of a sheet on one page")
         #expect(FeelClear.isLayer(right, over: right, in: open))
         #expect(!FeelClear.isLayer(CGRect(x: 523.7, y: 509, width: 319.3, height: 56), over: right, in: open))
         #expect(!FeelClear.isLayer(open, over: open, in: open), "a button left over the whole window hides everything")

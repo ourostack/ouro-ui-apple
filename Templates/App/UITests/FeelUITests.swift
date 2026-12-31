@@ -12,10 +12,10 @@ final class FeelUITests: XCTestCase {
         let feel = OuroFeel(app)
         feel.expect(feel.nothingOpensUnasked())
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 60), "the first screen never came up")
-        feel.expect(feel.look(on: "home"))
+        feel.expect(feel.look())
         // Tells, and never fails the test. It leaves Settings open.
         feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]))
-        feel.expect(feel.look(on: "settings"))
+        feel.expect(feel.look())
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'Got an idea?'")).firstMatch.tap()
         let paper = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Your idea' AND elementType IN %@",
                                                                          [XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue]))
@@ -24,6 +24,6 @@ final class FeelUITests: XCTestCase {
             || app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'shut for now'")).firstMatch.exists
         XCTAssertTrue(up, "the board never came up")
         // Tells only: it has whatever made-up ideas are on the board that day.
-        for result in feel.look(on: "ideas") { feel.record(result) }
+        for result in feel.look() { feel.record(result) }
     }
 }

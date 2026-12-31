@@ -146,7 +146,7 @@ extension OuroFeel {
         guard scrollTypes.contains(node.elementType), !sideways(node) else { return false }
         var inside: [CGRect] = [], ends: [CGRect] = []
         func walk(_ node: any XCUIElementSnapshot) {
-            for child in node.children {
+            for child in node.children where !isScrollBar(child) {
                 inside.append(child.frame)
                 if child.children.isEmpty { ends.append(child.frame) }
                 if !scrollTypes.contains(child.elementType) { walk(child) }
@@ -154,6 +154,14 @@ extension OuroFeel {
         }
         walk(node)
         return FeelIdeas.holdsMore(node.frame, showing: inside, items: ends)
+    }
+
+    /// A scroll view's own bars are read as things in it, and lie along its foot whatever it holds. The one that goes across can
+    /// come without its place, and then only its name tells.
+    private static func isScrollBar(_ node: any XCUIElementSnapshot) -> Bool {
+        let value = node.value as? String ?? "", label = node.label
+        guard node.elementType == .other, node.children.isEmpty else { return false }
+        return FeelWholeLines.scrollBar(value: value, label: label) != nil || label.localizedCaseInsensitiveContains("scroll bar")
     }
 
     /// What keeps a drag for itself on the page in `area`: a wheel, a map, words or a list that scroll inside it, and the bars.

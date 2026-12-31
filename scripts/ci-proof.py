@@ -34,6 +34,10 @@ PACKAGE = ["swift", "api", "readme"]
 # What a run by hand leaves to main unless it's named: from 24 to 27 December the iPad's only failures on a branch that the iPhone
 # didn't share were one test that also fails by itself on main's iPhone, the hitch probe only reported then, and no two-phone walk failed.
 LEFT_TO_MAIN = {"gallery-iPad": "the iPad", "motion": "the hitch probe", "phones": "the two-phone walk", "xray": "the X-ray"}
+# What core's vendored journeys and claims are read by, so a pull request that changes them waits for it (#876). Core updates merge by
+# themselves, and on 29 December one whose journey this shard fails turned main red. scripts/ui-shards.py puts the test in this shard.
+JOURNEY_TEST, JOURNEY_SHARD = "testTheListJourneyIsReadAfterEveryStep", "1"
+JOURNEYS, CLAIMS = "Sources/OuroHXTesting/Resources/Journeys/", "Sources/OuroHXTesting/Resources/components.claims.json"
 WALK = ("scripts/two-phones.py", ".github/workflows/two-phones.yml", "Examples/OuroTwoPhonesFixture/", "Sources/OuroHXTesting/OuroPhone")
 
 # The suite's project.yml, the package targets its jobs build beside it, its jobs in ci.yml, and the workflow it calls.
@@ -43,7 +47,7 @@ SUITES = {
     "gallery-iPhone": GALLERY,
     "gallery-iPad": GALLERY,
     "motion": {**GALLERY, "jobs": ["gallery-motion"]},
-    "duo": {**GALLERY, "targets": ["ouro-devicehub"], "jobs": ["gallery-duo"], "workflows": ["duo-tour.yml"]},
+    "duo": {**GALLERY, "also": ["Examples/WebFoldHook/"], "targets": ["ouro-devicehub"], "jobs": ["gallery-duo"], "workflows": ["duo-tour.yml"]},
     "feel": {"project": "Examples/OuroFeelFixture/project.yml", "targets": [],
              "jobs": ["feel-build", "feel-shard", "feel-requeue-plan", "feel-requeue", "feel-fixture"], "workflows": []},
     "phones": {"project": "Examples/OuroTwoPhonesFixture/project.yml", "targets": [], "jobs": ["two-phones"],
@@ -59,12 +63,12 @@ SUITES = {
 
 # No suite reads these: words, the package's own unit tests (the `swift` job runs them on every push), and scripts that only
 # test other scripts, release, or report. A suite's own folder is an input whatever this says.
-NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "LICENSE",
+NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "upstream-sources.lock.json", "LICENSE",
               ".gitignore", "scripts/test-*", "scripts/feel-*", "scripts/next-release.py", "scripts/release-gate.sh",
               "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/docc.sh", "scripts/readme-app.sh",
               "scripts/new-app.sh", "scripts/starter-app.sh",
               "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py",
-              "scripts/copilot-branch-ci.py"]
+              "scripts/copilot-branch-ci.py", "scripts/swift-test.sh"]
 # Folders with one suite's files each, so the others don't read them.
 APPS = ["Examples/*", "Templates/*"]
 
@@ -224,16 +228,26 @@ def named(only):
     return parts or None
 
 
-def plan(event, fresh, keys, base, find, only="", changed=()):
+def vendored(changed, before, after):
+    """Which of core's files a change alters by more than a version number: "journeys", "claims". <before> and <after> give a file's
+    text, or None where there is none."""
+    words = lambda text: None if text is None else re.sub(r"\bv?\d+\.\d+\.\d+\b", "", text)
+    moved = [path for path in changed if path.startswith(JOURNEYS) or path == CLAIMS]
+    return {"claims" if path == CLAIMS else "journeys" for path in moved if words(before(path)) != words(after(path))}
+
+
+def plan(event, fresh, keys, base, find, only="", changed=(), core=()):
     """For each suite, (its shards, or whether it runs, and why). <fresh> says why it must test again, if it must. <base> holds the
     keys before the change of a pull request or a branch, <changed> its files, and <find> looks a proof up. <only> is what a run by
-    hand names: a named part always tests, and `everything` is every part that hasn't passed."""
+    hand names: a named part always tests, and `everything` is every part that hasn't passed. <core> is what `vendored` found."""
     out, parts = {}, named(only)
     by_hand = event == "workflow_dispatch" and not only.split()
     for suite, own in keys.items():
         whole = SHARDS.get(suite, True)
         if parts is not None:
             out[suite] = (parts[suite] or True, "asked for") if suite in parts else (False, "not asked for")
+        elif event == "pull_request" and suite == "gallery-iPhone" and "journeys" in core:
+            out[suite] = ([JOURNEY_SHARD], f"this change alters core's journeys, which {JOURNEY_TEST} reads")
         elif event == "pull_request" and suite != "xray":
             out[suite] = (False, "runs on main, not on a pull request")
         elif suite in base and own == base[suite]:
@@ -261,13 +275,14 @@ def check_breaks(planned, breaks):
         raise SystemExit(f"This run was asked to break or slow {', '.join(missing)}, which it doesn't run. Fix: name it in `only` too, or leave `only` empty.")
 
 
-def outputs(planned, keys, only=""):
+def outputs(planned, keys, only="", event="", core=()):
     gallery = [{"shard": shard, "device": device} for device in ("iPhone", "iPad") for shard in planned[f"gallery-{device}"][0] or []]
     feel = [{"shard": shard} for shard in planned["feel"][0] or []]
     lines = [f"gallery={json.dumps(bool(gallery))}", f"gallery-shards={json.dumps(gallery)}", f"feel={json.dumps(bool(feel))}", f"feel-shards={json.dumps(feel)}"]
     lines += [f"{suite}={json.dumps(bool(planned[suite][0]))}" for suite in ("motion", "duo", "phones", "xray", "feel-phones")]
     parts = named(only)
-    lines += [f"{part}={json.dumps(parts is None or part in parts)}" for part in PACKAGE]
+    # On a pull request the package's tests run only when core's journeys or claims changed, which they read.
+    lines += [f"{part}={json.dumps(bool(core) if part == 'swift' and event == 'pull_request' else parts is None or part in parts)}" for part in PACKAGE]
     # Only a suite that runs whole can leave a proof.
     whole = [suite for suite, (does, _) in planned.items() if does and does == SHARDS.get(suite, True)]
     return lines + [f"keys={json.dumps({suite: keys[suite] for suite in whole})}"]
@@ -292,10 +307,10 @@ def selftest():
     # What each suite links, by hand, so a mistake in reading Package.swift fails here.
     for suite, yes, no in [
         ("gallery-iPhone", ["Sources/OuroHX/", "Sources/OuroHXTesting/", "Sources/OuroDeviceHub/", "Sources/OuroFeel/", "Sources/OuroFeelCore/",
-                            "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/",
+                            "Sources/OuroIdeas/", "Sources/OuroReins/", "Sources/OuroAX/", "Sources/OuroA2UI/",
                             "Examples/OuroHXGallery/", "Package.swift", "scripts/ui-shards.py", "scripts/ci-simulator.py"],
-         ["Sources/OuroA2UI/", "Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "docs/", "Tests/", ".github/workflows/"]),
-        ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/"], ["Sources/OuroAXTesting/"]),
+         ["Sources/OuroIdeasService/", "Sources/OuroAXTesting/", "Examples/OuroFeelFixture/", "Examples/WebFoldHook/", "docs/", "Tests/", ".github/workflows/"]),
+        ("duo", ["Sources/ouro-devicehub/", ".github/workflows/duo-tour.yml", "Sources/OuroHX/", "Examples/WebFoldHook/"], ["Sources/OuroAXTesting/", "upstream-sources.lock.json"]),
         ("feel", ["Sources/OuroHX/", "Sources/OuroFeel/", "Sources/OuroFeelCore/", "Sources/OuroFeelRecorder/", "Examples/OuroFeelFixture/"],
          ["Sources/OuroHXTesting/", "Examples/OuroHXGallery/"]),
         ("phones", ["Sources/OuroHXTesting/", "Sources/OuroHX/", "Examples/OuroTwoPhonesFixture/", "scripts/two-phones.py",
@@ -327,7 +342,7 @@ def selftest():
     before = key("gallery-iPad", "HEAD")
     assert before == key("gallery-iPad", "HEAD") != key("gallery-iPhone", "HEAD")
     for path, moves in [("Sources/OuroHX/Tokens/OuroTokens.swift", True), ("Examples/OuroHXGallery/project.yml", True), ("README.md", False),
-                        (next(p for p in files if p.startswith("Sources/OuroA2UI/")), False)]:
+                        (next(p for p in files if p.startswith("Sources/OuroIdeasService/")), False)]:
         assert (key("gallery-iPad", "HEAD", {**files, path: "100644 blob changed"}) != before) == moves, path
 
     # A new release is a new key for the suite that runs its scripts, and for no other. Made-up ones: this job's checkout has no tags.
@@ -369,6 +384,24 @@ def selftest():
     old = {suite: "old" for suite in SUITES}
     assert runs("pull_request", "", keys, keys, none) == set()
     assert runs("pull_request", "", keys, {**keys, "xray": "old"}, none) == runs("pull_request", "", keys, {**keys, "xray": None}, none) == {"xray"}
+    # Core's journeys and claims (#876): more than a version number waits for the tests that read them, and a version alone doesn't.
+    texts = {"old": {JOURNEYS + "list.web.json": '{"version": "1.0.0", "x": 16}', CLAIMS: '{"version": "0.11.1", "id": "a"}'}}
+    texts["version"] = {path: text.replace("1.0.0", "1.1.0").replace("0.11.1", "0.12.0") for path, text in texts["old"].items()}
+    texts["journey"] = {**texts["version"], JOURNEYS + "list.web.json": '{"version": "1.0.0", "x": 18}'}
+    texts["claim"] = {**texts["version"], CLAIMS: '{"version": "0.12.0", "id": "b"}'}
+    texts["new"] = {**texts["old"], JOURNEYS + "chat.journey.json": "{}"}
+    found = lambda name: vendored([*texts["new"], "README.md"], texts["old"].get, texts[name].get)
+    assert [found(name) for name in ("version", "journey", "claim", "new")] == [set(), {"journeys"}, {"claims"}, {"journeys"}]
+    core_pr = lambda core: dict(line.split("=", 1) for line in outputs(plan("pull_request", "", keys, old, some, core=core), keys, "", "pull_request", core))
+    waits = core_pr({"journeys"})
+    assert json.loads(waits["gallery-shards"]) == [{"shard": JOURNEY_SHARD, "device": "iPhone"}] and waits["gallery"] == waits["swift"] == "true"
+    assert waits["keys"] == "{}", "one shard proves nothing for the suite"
+    assert [core_pr({"claims"})[part] for part in ("gallery", "swift")] == ["false", "true"]
+    assert [core_pr(set())[part] for part in ("gallery", "swift")] == ["false", "false"]
+    args = subprocess.run([sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui-shards.py"), "gallery", "args", JOURNEY_SHARD], check=True, capture_output=True, text=True).stdout
+    assert JOURNEY_TEST in args, f"shard {JOURNEY_SHARD} no longer runs {JOURNEY_TEST}: change JOURNEY_SHARD"
+    # The pull request's required checks wait for these jobs only while the jobs may run there.
+    assert "pull_request" not in ci["swift"].split("steps:")[0], "the swift job must run on a pull request that changes core's files"
     # By hand: what the change touches, less what main tests after the merge.
     assert runs("workflow_dispatch", "", keys, old, none) == {"gallery-iPhone", "duo", "feel", "feel-phones"}
     assert runs("workflow_dispatch", "", keys, {**keys, "feel": "old"}, none) == {"feel"}
@@ -424,16 +457,20 @@ def main(args):
         if before and not only.split():
             base = {suite: base_key(suite, before()) for suite in SUITES}
             changed = git("-c", "core.quotePath=false", "diff", "--no-renames", "--name-only", before(), "HEAD").splitlines()
+        def text(ref):
+            tracked = tree(ref)
+            return lambda path: git("show", f"{ref}:{path}") if path in tracked else None
+        core = vendored(changed, text(before()), text("HEAD")) if event == "pull_request" else set()
         now = datetime.datetime.now(datetime.timezone.utc)
         fresh = "a rerun tests again" if os.environ.get("GITHUB_RUN_ATTEMPT", "1") != "1" else os.environ.get("FRESH", "")
-        planned = plan(event, fresh, keys, base, lambda name: proof(name, now), only, changed)
+        planned = plan(event, fresh, keys, base, lambda name: proof(name, now), only, changed, core)
         check_breaks(planned, os.environ.get("BREAKS", ""))
         with open(os.environ.get("GITHUB_STEP_SUMMARY") or os.devnull, "a") as summary:
             summary.write("### Mac suites\n\n| Suite | Runs | Why |\n| --- | --- | --- |\n")
             for suite, (does, why) in planned.items():
                 summary.write(f"| {suite} | {'no' if not does else 'yes' if does is True else ', '.join(does)} | {why} |\n")
                 print(f"{suite}: {'runs' if does else 'skipped'}, {why}", file=sys.stderr)
-        print("\n".join(outputs(planned, keys, only) + [f"release={newest_release()}"]))
+        print("\n".join(outputs(planned, keys, only, event, core) + [f"release={newest_release()}"]))
     elif args == ["passed"]:
         found = passed(json.loads(os.environ["NEEDS"]), json.loads(os.environ["KEYS"]))
         print("\n".join(f"{suite}={name}" for suite, name in found.items()))

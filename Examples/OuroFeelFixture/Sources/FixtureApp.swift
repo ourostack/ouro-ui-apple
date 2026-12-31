@@ -91,6 +91,7 @@ struct FixtureApp: App {
             case "picture-fine": PictureFinePage()
             case "links": LinksPage()
             case "opens": OpensPage()
+            case "side": SidePage()
             case "tapped": TappedPage()
             default: NavPage()
             }

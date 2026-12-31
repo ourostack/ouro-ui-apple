@@ -28,16 +28,29 @@ import AppKit
     var close: () -> Void = {}
     /// Takes the keyboard's focus and VoiceOver into this surface.
     var enter: () -> Void = {}
+    /// Gives focus in the window to the button that opened this surface, or to the next control that can take it.
+    var giveBack: (PlatformWindow?) -> Void = { _ in }
+    /// Set until a ring that shuts is drawn shut, so a dialog its press opens still finds it.
+    private var ringOrder: Int?
+
+    /// The open ring on top, or the one just shut, which has focus while it is there.
+    static var ring: OuroOpenSurface? {
+        all.allObjects.filter { $0.ringOrder != nil }.max { ($0.ringOrder ?? 0) < ($1.ringOrder ?? 0) }
+    }
 
     /// Puts it on top, unless it is open already: a view can appear again, as after a full-screen cover, without opening.
     func open() {
         guard order == nil else { return }
         Self.opened += 1
         order = Self.opened
+        if overPage { ringOrder = order }
         Self.all.add(self)
     }
 
-    func closed() { order = nil }
+    func closed() {
+        order = nil
+        DispatchQueue.main.async { [self] in if order == nil { ringOrder = nil } }
+    }
 
     /// What still covers the button that opened this surface, now that it shuts in `window`: a surface opened after it, or
     /// one over the whole page.

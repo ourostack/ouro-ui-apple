@@ -98,6 +98,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
+    let focus: OuroReactionRingAdvance
     let opened: (OuroOpenSurface.PlatformWindow) -> Void
     /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
     let enter: () -> Void
@@ -117,6 +118,7 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
 
     func updateUIView(_ view: Anchor, context: Context) {
         context.coordinator.content = self
+        focus.advance = { [weak coordinator = context.coordinator] in coordinator?.advance() }
         context.coordinator.update()
     }
 
@@ -169,13 +171,14 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
             guard let host else { return }
             self.host = nil
             guardian = nil
-            let window = anchor?.window
-            let frame = anchor.map { UIAccessibility.convertToScreenCoordinates($0.bounds, in: $0) }
             host.view.removeFromSuperview()
-            if content?.openerEnabled == false, let window, let frame, let label = content?.label {
-                // The button is hidden from VoiceOver until SwiftUI has drawn the ring shut.
-                DispatchQueue.main.async { OuroFocusReturn.advance(in: window, from: label, frame: frame) }
-            }
+            // The button is hidden from VoiceOver until SwiftUI has drawn the ring shut.
+            if content?.openerEnabled == false { DispatchQueue.main.async { [self] in advance() } }
+        }
+
+        func advance() {
+            guard let anchor, let window = anchor.window, let label = content?.label else { return }
+            OuroFocusReturn.advance(in: window, from: label, frame: UIAccessibility.convertToScreenCoordinates(anchor.bounds, in: anchor))
         }
     }
 }
@@ -185,6 +188,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
+    let focus: OuroReactionRingAdvance
     let opened: (OuroOpenSurface.PlatformWindow) -> Void
     /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
     let enter: () -> Void
@@ -203,6 +207,7 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
 
     func updateNSView(_ view: Anchor, context: Context) {
         context.coordinator.content = self
+        focus.advance = { [weak coordinator = context.coordinator] in coordinator?.advance() }
         context.coordinator.update()
     }
 
@@ -289,19 +294,22 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
             rest?.letGo()
             rest = nil
             host.removeFromSuperview()
-            if content?.openerEnabled == false, let anchor, let window = anchor.window {
-                anchor.passingFocus = true
-                window.recalculateKeyViewLoop()
-                window.makeFirstResponder(anchor)
-                if anchor.nextValidKeyView === window.contentView?.nextValidKeyView {
-                    window.selectPreviousKeyView(nil)
-                } else {
-                    window.selectNextKeyView(nil)
-                }
-                if window.firstResponder === anchor { window.makeFirstResponder(nil) }
-                anchor.passingFocus = false
-                window.recalculateKeyViewLoop()
+            if content?.openerEnabled == false { advance() }
+        }
+
+        func advance() {
+            guard let anchor, let window = anchor.window else { return }
+            anchor.passingFocus = true
+            window.recalculateKeyViewLoop()
+            window.makeFirstResponder(anchor)
+            if anchor.nextValidKeyView === window.contentView?.nextValidKeyView {
+                window.selectPreviousKeyView(nil)
+            } else {
+                window.selectNextKeyView(nil)
             }
+            if window.firstResponder === anchor { window.makeFirstResponder(nil) }
+            anchor.passingFocus = false
+            window.recalculateKeyViewLoop()
         }
     }
 }

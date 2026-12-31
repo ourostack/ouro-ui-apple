@@ -13,6 +13,7 @@ extension ReplayKitTests {
         var behind = 0
         var typed = ""
         var dialog = false
+        var pressOpensDialog = false
         var asksForField = false
         var focus: OuroScreenFocus?
         var tree: ComposedNode
@@ -28,7 +29,7 @@ extension ReplayKitTests {
         var body: some View {
             VStack(alignment: .leading) {
                 OuroScreen(app.tree) { event in
-                    if event.event == "press" { app.pressed.append(event.id); app.origins.append(event.origin) }
+                    if event.event == "press" { app.pressed.append(event.id); app.origins.append(event.origin); app.dialog = app.pressOpensDialog }
                     return app.tree
                 } onProblems: { problems in
                     Issue.record("reaction screen: \(problems)")
@@ -392,12 +393,37 @@ extension ReplayKitTests {
         #expect(!isThere("Raised hands", in: stage))
         #expect(app.dialog)
         try await Task.sleep(for: .milliseconds(400))
-        try stage.key("Space")
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(!isThere("Raised hands", in: stage), "the button behind the dialog has no keyboard")
-        if app.dialog { try stage.key("Escape") }
+        if ReplayWindow.keyboardNavigation { try await focus("Done", in: stage) }
+        #expect(app.dialog)
+        try stage.key("Escape")
         for _ in 0..<60 where app.dialog { try await Task.sleep(for: .milliseconds(50)) }
         #expect(!app.dialog)
+        if ReplayWindow.keyboardNavigation { try await reactOpensWithSpace(in: stage) }
+        await stage.close()
+    }
+
+    /// The keyboard is on the ring's button, and a press there opens the ring.
+    private func reactOpensWithSpace(in stage: ReplayWindow) async throws {
+        try await focus("React", in: stage)
+        try stage.key("Space")
+        try await focus("Raised hands", in: stage)
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [false, true])
+    func aDialogAReactionOpensGivesTheKeyboardBackToTheRing(disabledMeanwhile: Bool) async throws {
+        let (app, stage) = try await showReactionScreen(reactionTree())
+        app.pressOpensDialog = true
+        try await click("React", in: stage)
+        try await focus("Raised hands", in: stage)
+        try stage.key("Space")
+        try await focus("Done", in: stage)
+        if disabledMeanwhile { app.tree = reactionTree(disabled: true) }
+        try await Task.sleep(for: .milliseconds(400))
+        try stage.key("Escape")
+        for _ in 0..<60 where app.dialog { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(!app.dialog)
+        if disabledMeanwhile { try await focus("Behind ring", in: stage) } else { try await reactOpensWithSpace(in: stage) }
+        #expect(app.pressed == ["hands"])
         await stage.close()
     }
 

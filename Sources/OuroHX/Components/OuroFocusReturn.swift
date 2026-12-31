@@ -15,6 +15,9 @@ import AppKit
 /// ``enter()`` as the panel appears, and ``edges`` keep Tab inside it. A sheet is its own window there, and AppKit gives
 /// each window its own focus.
 @MainActor final class OuroFocusReturn {
+    /// The ring that was open, or just shut, as this surface opened. What had focus in it goes when it shuts.
+    private weak var ring: OuroOpenSurface?
+
     #if canImport(UIKit)
     private var opener: NSObject?
     private var label: String?
@@ -39,7 +42,9 @@ import AppKit
 
     /// Remembers the element VoiceOver is on, or else the one Switch Control is on, with its name, where it is and its
     /// window. Without either running, there is nothing to remember.
-    func remember() {
+    /// A ring gives focus back to its own button.
+    func remember(forRing: Bool = false) {
+        ring = forRing ? nil : OuroOpenSurface.ring
         #if canImport(UIKit)
         let focused = UIAccessibility.focusedElement(using: .notificationVoiceOver)
             ?? UIAccessibility.focusedElement(using: .notificationSwitchControl)
@@ -63,16 +68,29 @@ import AppKit
         #if canImport(UIKit)
         guard let opener else { return }
         self.opener = nil
+        if let ring, !Self.holds(opener, in: window) {
+            // SwiftUI is still drawing the page back.
+            DispatchQueue.main.async { [window] in ring.giveBack(window) }
+            return
+        }
         let target = window.flatMap { Self.element(in: $0, for: opener, label: label, frame: frame) } ?? opener
         UIAccessibility.post(notification: .layoutChanged, argument: target)
         #elseif os(macOS)
         // Only when focus went with the panel: an app that moved it on purpose keeps it where it put it.
-        guard let window, let opener else { return }
+        guard let window else { return }
+        let opener = self.opener
+        let gone = opener == nil || opener === window || (opener as? NSView).map { $0.window !== window || $0 === window.contentView } == true
         focused.removeAllObjects()
         let now = Self.focused(in: window)
         // A view around the opener, such as the window's own, is no control.
         let around = (now as? NSView).map { (opener as? NSView)?.isDescendant(of: $0) == true } ?? false
         guard now === leaving || now === window || now === window.contentView || around || (now as? OuroFocusEdges.Edge)?.edges === edges else { return }
+        if gone, let ring {
+            // SwiftUI is still drawing the page back.
+            DispatchQueue.main.async { ring.giveBack(window) }
+            return
+        }
+        guard let opener else { return }
         window.makeFirstResponder(opener)
         // AppKit selects all of a text field's text as it gives it focus, and the next key would replace it (#821).
         if let place = places.object(forKey: opener), let editor = Self.fieldEditor(in: window), editor.delegate === opener {
@@ -146,6 +164,13 @@ import AppKit
         let target = elements.dropFirst(index + 1).first(where: usable)
             ?? elements.prefix(index).reversed().first(where: usable)
         UIAccessibility.post(notification: .layoutChanged, argument: target)
+    }
+
+    private static func holds(_ element: NSObject, in window: UIWindow?) -> Bool {
+        guard let window else { return false }
+        var elements: [NSObject] = []
+        collect(window, depth: 0, into: &elements)
+        return elements.contains { $0 === element }
     }
 
     /// The element in `window` to give focus back to: the opener, while the window's tree still holds it; else the

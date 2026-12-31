@@ -227,7 +227,6 @@ final class TallDialogTests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 10), "\(name): no toast came")
             sleep(1)
             XCTAssertTrue(app.keyboards.firstMatch.exists, "\(name): the keyboard went, so this shows nothing about it")
-            print("tall-dialog field, asked: \(field.frame) in \(clip(field, in: app))")
             attach(app, "\(name), open")
             XCTAssertNil(hidden(cancel, in: app), "\(name): Cancel is out of sight")
             cancel.tap()

@@ -158,7 +158,7 @@ public struct OuroReactionRing<Center: View>: View {
             .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape) { close() }
             .onKeyPress(.escape) { close(); return .handled }
-            .onKeyPress(.tab) { key in
+            .onKeyPress(.tab, phases: .down) { key in
                 moveFocus(backward: key.modifiers.contains(.shift))
                 return .handled
             }

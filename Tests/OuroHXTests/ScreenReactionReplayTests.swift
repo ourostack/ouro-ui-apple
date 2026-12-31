@@ -119,6 +119,30 @@ extension ReplayKitTests {
         await stage.close()
     }
 
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func tabAndShiftTabCycleThroughReactionsAndClose() async throws {
+        let tree = reactionTree()
+        let fire = ComposedNode(id: "fire", component: "Screen.Reaction", props: [
+            "label": .string("Fire"), "emoji": .string("🔥"),
+        ])
+        let (app, stage) = try await showReactionScreen(
+            ComposedNode(id: tree.id, component: tree.component, props: tree.props, children: tree.children + [fire])
+        )
+        try await click("React", in: stage)
+        try await focus("Raised hands", in: stage)
+        try stage.key("Tab")
+        try await focus("Fire", in: stage)
+        try stage.key("Tab")
+        try await focus("Close", in: stage)
+        try stage.key("Tab")
+        try await focus("Raised hands", in: stage)
+        try stage.key("Shift+Tab")
+        try await focus("Close", in: stage)
+        try stage.key("Shift+Tab")
+        try await focus("Fire", in: stage)
+        #expect(app.pressed.isEmpty)
+        await stage.close()
+    }
+
     @Test(.enabled(if: ReplayWindow.keyboardNavigation)) func escapeClosesWithoutAPressAndReturnsFocus() async throws {
         let (app, stage) = try await showReactionScreen()
         try await click("React", in: stage)

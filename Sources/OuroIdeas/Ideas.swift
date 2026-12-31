@@ -46,6 +46,10 @@ public final class Ideas {
     public private(set) var landing: Landing?
     /// Goes up each time the person is taken somewhere, so leaving one frame never takes down the next.
     private(set) var visit = 0
+    /// The visit whose drawing has coloured in. Folding puts up a new copy of the thing, which must not start again.
+    @ObservationIgnored private var colouredVisit: Int?
+    var hasColouredIn: Bool { colouredVisit == visit }
+    func colouredIn(on visit: Int) { colouredVisit = visit }
     public private(set) var failure: Failure? { didSet { if failure == nil { refusal = nil } } }
     /// Why the service said no, when it did.
     private var refusal: String?

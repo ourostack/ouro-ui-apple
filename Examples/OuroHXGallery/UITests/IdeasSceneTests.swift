@@ -9,9 +9,9 @@ import XCTest
 final class IdeasSceneTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = true }
 
-    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light") -> XCUIApplication {
+    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light", isLong: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-scheme", scheme, "-ideas", side, "-crowd", crowd, "-signal", signal]
+        app.launchArguments = ["-theme", "pearl", "-scheme", scheme, "-ideas", side, "-crowd", crowd, "-signal", signal, "-long", isLong ? "1" : "0"]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()
         XCTAssertTrue(row(app).waitForExistence(timeout: 20), "\(side): no \"Got an idea?\"")
@@ -308,6 +308,17 @@ final class IdeasSceneTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(4)
         if UIDevice.current.userInterfaceIdiom == .phone { XCTAssertLessThanOrEqual(frame.frame.height, 60, "it doesn't fit a short page") }
+    }
+
+    /// A page that scrolls has room for anything, so only the cut keeps it short.
+    func testAVeryLongIdeaIsCutOnAPageThatScrolls() {
+        let app = launch("arrived", isLong: true)
+        row(app).tap()
+        let frame = reading(app, "Your idea")
+        XCTAssertTrue(frame.waitForExistence(timeout: 10), "the frame isn't under the timer")
+        sleep(2)
+        XCTAssertLessThan(frame.frame.height, 300, "the frame isn't cut")
+        keep(app, "long-idea-scrolling")
     }
 
     func testTakingEverythingBackAsksOnceMoreAndEmptiesIt() {

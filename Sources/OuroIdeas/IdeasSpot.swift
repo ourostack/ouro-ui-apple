@@ -135,14 +135,16 @@ private struct IdeasColouringIn: ViewModifier {
                     Image(decorative: picture, scale: 1).resizable().scaledToFit().opacity(isIn ? 0 : 1).allowsHitTesting(false)
                 }
             }
-            .task(id: landing?.id) {
+            .task(id: landing == nil ? nil : ideas?.visit) {
                 picture = nil
                 isIn = false
-                guard !reduceMotion, let ideas, let pencil = landing?.drawing?.alone,
+                guard !reduceMotion, let ideas, !ideas.hasColouredIn, let pencil = landing?.drawing?.alone,
                       let image = IdeasPictures.image(await ideas.picture(pencil)), !Task.isCancelled else { return }
+                let visit = ideas.visit
                 picture = image
                 guard (try? await Task.sleep(for: .seconds(0.9))) != nil else { return }
                 withAnimation(.easeInOut(duration: 0.9)) { isIn = true }
+                ideas.colouredIn(on: visit)
             }
     }
 

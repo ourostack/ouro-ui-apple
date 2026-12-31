@@ -373,8 +373,13 @@ final class TallDialogTests: XCTestCase {
 
     /// The part of the screen `element` can show in: above the keyboard, and inside each scroll view that holds it.
     private func clip(_ element: XCUIElement, in app: XCUIApplication) -> (top: CGFloat, end: CGFloat) {
-        app.scrollViews.containing(NSPredicate(format: "label == %@", element.label)).allElementsBoundByIndex.map(\.frame)
-            .reduce((app.windows.firstMatch.frame.minY, bottom(app))) { (max($0.0, $1.minY), min($0.1, $1.maxY)) }
+        var top: CGFloat = app.windows.firstMatch.frame.minY, end: CGFloat = bottom(app)
+        for view in app.scrollViews.containing(NSPredicate(format: "label == %@", element.label)).allElementsBoundByIndex {
+            let frame: CGRect = view.frame
+            top = max(top, frame.minY)
+            end = min(end, frame.maxY)
+        }
+        return (top, end)
     }
 
     private func toasts(in app: XCUIApplication) -> [CGRect] {
@@ -394,12 +399,16 @@ final class TallDialogTests: XCTestCase {
         let x = window.midX - min(OuroDialogMetrics.maxWidth, window.width - 2 * OuroDialogMetrics.margin) / 2 + 12
         let end = min(bottom(app), window.maxY - 30)
         let top = toasts(in: app).map(\.maxY).reduce(window.minY, max)
-        let shown = app.scrollViews.allElementsBoundByIndex.map(\.frame)
-            .filter { $0.minX <= x && x <= $0.maxX && $0.width <= OuroDialogMetrics.maxWidth + 1 }
-            .map { (top: max($0.minY, top), end: min($0.maxY, end)) }
-            .filter { $0.end - $0.top > 30 }
-            .min { $0.end - $0.top < $1.end - $1.top } ?? (top, end)
-        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: distance < 0 ? shown.end - 12 : shown.top + 12))
+        var from = top, to = end, least = CGFloat.infinity
+        for view in app.scrollViews.allElementsBoundByIndex {
+            let frame: CGRect = view.frame
+            guard frame.minX <= x, x <= frame.maxX, frame.width <= OuroDialogMetrics.maxWidth + 1 else { continue }
+            let first: CGFloat = max(frame.minY, top), last: CGFloat = min(frame.maxY, end)
+            guard last - first > 30, last - first < least else { continue }
+            (from, to, least) = (first, last, last - first)
+        }
+        let y: CGFloat = distance < 0 ? to - 12 : from + 12
+        let start: XCUICoordinate = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 

@@ -37,7 +37,7 @@ import Testing
             toast("Saved \(count)", duration: .untilDismissed)
             try await Task.sleep(for: .seconds(1))
             let shows = try await until { whole(field) }
-            #expect(shows, "with \(count) toasts the field shows only \(field.visibleRect) of \(field.bounds)")
+            #expect(shows, "with \(count) toasts the field shows only \(shown(field)) of \(field.bounds)")
         }
     }
 
@@ -52,15 +52,15 @@ import Testing
         let first = try #require(fields(in: window).first), last = try #require(fields(in: window).last)
         try #require(window.makeFirstResponder(first))
         last.scrollToVisible(last.bounds)
-        let scrolled = try await until { whole(last) && first.visibleRect.isEmpty }
+        let scrolled = try await until { whole(last) && shown(first).isEmpty }
         #expect(scrolled, "the form never scrolled to its end")
         let toast = try #require(sender.toast)
         toast("Saved", duration: .untilDismissed)
         try await Task.sleep(for: .seconds(1))
-        #expect(first.visibleRect.isEmpty, "a toast pulled the form back to its first field")
+        #expect(shown(first).isEmpty, "a toast pulled the form back to its first field")
         toast.dismiss()
         try await Task.sleep(for: .seconds(1))
-        #expect(first.visibleRect.isEmpty, "a toast leaving pulled the form back to its first field")
+        #expect(shown(first).isEmpty, "a toast leaving pulled the form back to its first field")
     }
 
     private func opened(_ sender: Sender) -> NSWindow {
@@ -72,7 +72,10 @@ import Testing
         return window
     }
 
-    private func whole(_ field: NSTextField) -> Bool { field.bounds.height > 0 && field.visibleRect.height >= field.bounds.height - 0.5 }
+    /// The part of a field in sight. A view that doesn't clip has a `visibleRect` that reaches past its own edges, so
+    /// a field scrolled away still has one.
+    private func shown(_ field: NSTextField) -> CGRect { field.visibleRect.intersection(field.bounds) }
+    private func whole(_ field: NSTextField) -> Bool { field.bounds.height > 0 && shown(field).height >= field.bounds.height - 0.5 }
 
     /// The form's fields, top first.
     private func fields(in window: NSWindow) -> [NSTextField] {

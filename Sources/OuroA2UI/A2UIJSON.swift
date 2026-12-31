@@ -21,8 +21,11 @@ public enum A2UIJSON: Sendable, Equatable {
 
     /// Reads JSON text. Throws ``A2UIJSONError`` on anything that isn't one JSON value, or that nests more than
     /// ``maxReadDepth`` lists and objects deep.
-    public static func parse(_ data: Data) throws -> A2UIJSON {
-        var p = Parser(bytes: Array(data))
+    public static func parse(_ data: Data) throws -> A2UIJSON { try parse(data, maxDepth: maxReadDepth) }
+
+    /// The same with another limit, for core's case files, which nest a case's tree inside their own lists and objects.
+    static func parse(_ data: Data, maxDepth: Int) throws -> A2UIJSON {
+        var p = Parser(bytes: Array(data), maxDepth: maxDepth)
         p.space()
         let v = try p.value()
         p.space()
@@ -234,6 +237,7 @@ public struct A2UIJSONError: Error, Sendable, CustomStringConvertible {
 
 private struct Parser {
     let bytes: [UInt8]
+    let maxDepth: Int
     var i = 0
 
     mutating func space() {
@@ -250,7 +254,7 @@ private struct Parser {
     }
 
     /// One JSON value. It keeps its own stack of the lists and objects it is inside, so no text can exhaust the
-    /// thread's stack, and refuses a list or object more than ``A2UIJSON/maxReadDepth`` deep.
+    /// thread's stack, and refuses a list or object more than `maxDepth` deep.
     mutating func value() throws -> A2UIJSON {
         // The lists and objects open around the value being read, innermost last: each list with its items so far, each
         // object with its members so far and the key being read. `open` says which is which.
@@ -263,7 +267,7 @@ private struct Parser {
             switch bytes[i] {
             case UInt8(ascii: "{"), UInt8(ascii: "["):
                 let object = bytes[i] == UInt8(ascii: "{")
-                guard open.count < A2UIJSON.maxReadDepth else { throw fail("more than \(A2UIJSON.maxReadDepth) lists and objects deep") }
+                guard open.count < maxDepth else { throw fail("more than \(maxDepth) lists and objects deep") }
                 i += 1
                 space()
                 if i < bytes.count, bytes[i] == UInt8(ascii: object ? "}" : "]") {

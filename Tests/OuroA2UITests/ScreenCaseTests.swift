@@ -11,7 +11,8 @@ import Testing
         var problems: [String] { (json["problems"]?.array ?? []).map(\.serialized) }
     }
 
-    static let file: A2UIJSON = try! A2UIJSON.parse(Data(contentsOf: Bundle.module.url(forResource: "Screen", withExtension: nil)!.appending(path: "screens.cases.json")))
+    /// One of its trees is 602 deep, to be refused by the check rather than the reader.
+    static let file: A2UIJSON = try! A2UIJSON.parse(Data(contentsOf: Bundle.module.url(forResource: "Screen", withExtension: nil)!.appending(path: "screens.cases.json")), maxDepth: 1024)
     static func cases(_ key: String) -> [Case] { (file[key]?.array ?? []).map(Case.init) }
     static func catalog() throws -> OuroScreenCatalog { try OuroScreenCatalog(parts: file["parts"]!) }
 

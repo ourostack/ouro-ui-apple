@@ -79,10 +79,9 @@ struct IdeasPinned: View {
                 .foregroundStyle(IdeasPaper.ink)
                 .fixedSize(horizontal: false, vertical: true)
             if let drawing, let alone = drawing.alone {
-                IdeasPicture(ideas: ideas, name: alone, says: drawing.says)
+                IdeasPicture(ideas: ideas, name: alone, says: drawing.says, room: 140)
                     // On the paper, whatever the theme around it.
                     .foregroundStyle(IdeasPaper.ink)
-                    .frame(maxHeight: 140)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -114,6 +113,9 @@ struct IdeasPicture: View {
     let ideas: Ideas
     let name: String
     let says: String
+    /// The height it has from the start and keeps, however wide the picture is and whether or not it comes, so nothing
+    /// under it moves while somebody reads. Nil takes the picture's own height.
+    var room: CGFloat?
     @State private var picture: CGImage?
     @State private var failed = false
 
@@ -123,6 +125,7 @@ struct IdeasPicture: View {
                 Image(decorative: picture, scale: 1)
                     .resizable()
                     .scaledToFit()
+                    .frame(height: room)
                     .accessibilityElement()
                     .accessibilityLabel(says)
                     .accessibilityAddTraits(.isImage)
@@ -130,9 +133,10 @@ struct IdeasPicture: View {
                 Text(says)
                     .font(.subheadline)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: room)
             } else {
                 Color.clear
-                    .frame(height: 80)
+                    .frame(height: room ?? 80)
                     .accessibilityElement()
                     .accessibilityLabel(says)
             }
@@ -140,6 +144,7 @@ struct IdeasPicture: View {
         .task(id: name) {
             picture = IdeasPictures.image(await ideas.picture(name))
             failed = picture == nil
+            ideas.picturesDone += 1
         }
     }
 }

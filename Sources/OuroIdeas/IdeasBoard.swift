@@ -12,6 +12,10 @@ public struct IdeasBoard: View {
 }
 
 private struct IdeasBoardBody: View {
+    /// The news the board started at, until the person moves the page or writes.
+    @State private var startedAt: String?
+    /// Which board this is, because each window can have one.
+    @State private var board = UUID()
     let ideas: Ideas
     @Environment(\.ouroColors) private var colors
 
@@ -21,26 +25,37 @@ private struct IdeasBoardBody: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                if let asked {
-                    IdeasQuestionPage(ideas: ideas, mine: asked)
-                } else if ideas.isRewording {
-                    IdeasWriter(ideas: ideas)
-                    OuroButton("Leave it as it was", variant: .plain) { ideas.backToBoard() }.disabled(ideas.isSending)
-                } else {
-                    IdeasBoardList(ideas: ideas)
+        ScrollViewReader { page in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    if let asked {
+                        IdeasQuestionPage(ideas: ideas, mine: asked)
+                    } else if ideas.isRewording {
+                        IdeasWriter(ideas: ideas)
+                        OuroButton("Leave it as it was", variant: .plain) { ideas.backToBoard() }.disabled(ideas.isSending)
+                    } else {
+                        IdeasBoardList(ideas: ideas)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+                // Only as far as it takes to show it, so an answer that's already in view moves nothing.
+                .onChange(of: ideas.opensAt, initial: true) { _, id in
+                    startedAt = id
+                    if let id { page.scrollTo(IdeasNewsPlace(id: id)) }
+                }
+                // Only a drawing whose words need more room than it had moves anything.
+                .onChange(of: ideas.picturesDone) { if let startedAt { page.scrollTo(IdeasNewsPlace(id: startedAt)) } }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
+            .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { startedAt = nil } }
+            .onChange(of: ideas.draft) { startedAt = nil }
         }
+        .onChange(of: ideas.revision, initial: true) { ideas.drew(board) }
+        .onDisappear { ideas.closed(board) }
         .scrollDismissesKeyboard(.interactively)
         .foregroundStyle(colors.foreground)
         .background(colors.background)
         .navigationTitle(asked == nil && !ideas.isRewording ? "Got an idea?" : "Your idea")
-        .onAppear { ideas.isBoardOpen = true }
-        .onDisappear { ideas.isBoardOpen = false }
         // An answer comes in minutes, so every visit looks again.
         .task { await ideas.refresh() }
         .refreshable { await ideas.refresh() }
@@ -81,9 +96,7 @@ private struct IdeasBoardList: View {
         section("Ideas", sections.ideas)
         if sections.isCut { Text("Start writing to find the rest.").font(.footnote).ideasQuiet() }
         if ideas.hasSomethingToTakeBack { IdeasTakeBack(ideas: ideas) }
-        // Everything above has been on screen once somebody opens the page.
         Color.clear.frame(height: 0).accessibilityHidden(true)
-            .task(id: ideas.unseen) { await ideas.sawBoard() }
             .task(id: ideas.draft) {
                 // Once the person pauses, so it isn't asked for every letter.
                 guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
@@ -98,6 +111,36 @@ private struct IdeasBoardList: View {
         if !others.isEmpty {
             IdeasSection(title) { ForEach(others) { IdeasOtherRow(ideas: ideas, other: $0) } }
         }
+    }
+}
+
+/// Where on the board an idea's news is, which is what the board starts at.
+private struct IdeasNewsPlace: Hashable { let id: String }
+
+/// The words that are an idea's news. They're read once their end has been on screen for a moment, and until then the
+/// row in the app stays lit.
+private struct IdeasNewsMark: ViewModifier {
+    let ideas: Ideas
+    let id: String
+    let isNews: Bool
+    @State private var isOnScreen = false
+    @State private var place = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            // An idea with nothing to say but where it is still has a place somebody can look at.
+            .frame(maxWidth: .infinity, minHeight: 1, alignment: .leading)
+            .id(IdeasNewsPlace(id: id))
+            .background(alignment: .bottom) {
+                Color.clear.frame(height: 1).onScrollVisibilityChange { isOnScreen = $0 }
+            }
+            .onChange(of: isNews && isOnScreen) { _, shows in ideas.place(place, shows: shows ? id : nil) }
+            .onDisappear { ideas.place(place, shows: nil) }
+            .task(id: isNews && isOnScreen) {
+                guard isNews, isOnScreen, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+                // Not this view's task: once it's read this one ends, and would stop the service from hearing.
+                Task { await ideas.saw([id]) }
+            }
     }
 }
 
@@ -132,12 +175,16 @@ private struct IdeasMineRow: View {
             }
             .padding(.bottom, IdeasPaper.clearance - 8)
             if let line = ideas.line(mine.line, mine.drawing) { Text(line).font(.subheadline).ideasQuiet() }
-            if let says = IdeasText.back(mine, sent: ideas.sentHere.contains(mine.id) && ideas.isOpen ? ideas.words.sent : nil) { Text(says).fixedSize(horizontal: false, vertical: true) }
-            if mine.state == .asked {
-                OuroButton("Is this what you meant?") { ideas.ask(mine.id) }
-            } else if ideas.canShow(mine.id) {
-                OuroButton("Show me") { Task { await ideas.show(mine.id) } }
+            VStack(alignment: .leading, spacing: 8) {
+                if let says = IdeasText.back(mine, sent: ideas.sentHere.contains(mine.id) && ideas.isOpen ? ideas.words.sent : nil) { Text(says).fixedSize(horizontal: false, vertical: true) }
+                if mine.state == .asked {
+                    OuroButton("Is this what you meant?") { ideas.ask(mine.id) }
+                } else if ideas.canShow(mine.id) {
+                    OuroButton("Show me") { Task { await ideas.show(mine.id) } }
+                }
             }
+            // A question is read on its own page.
+            .modifier(IdeasNewsMark(ideas: ideas, id: mine.id, isNews: mine.unseen && mine.state != .asked))
             if mine.state != .in {
                 IdeasFlow {
                     if mine.canChange { OuroButton("Change my words", variant: .plain, size: .sm) { ideas.changeWords(mine.id) } }
@@ -176,7 +223,8 @@ private struct IdeasOtherRow: View {
 
     /// The reason for a no is always on the row; any other note waits for a tap.
     private var note: String? { other.place == .no ? nil : other.answer }
-    private var opens: Bool { note != nil || other.canReport }
+    private var showsNote: Bool { isOpen || ideas.isNews(other) }
+    private var opens: Bool { (note != nil && !ideas.isNews(other)) || other.canReport }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -187,19 +235,22 @@ private struct IdeasOtherRow: View {
                 want
             }
             if let drawing = ideas.drawing(other.drawing), let alone = drawing.alone {
-                IdeasPicture(ideas: ideas, name: alone, says: drawing.says)
+                IdeasPicture(ideas: ideas, name: alone, says: drawing.says, room: 110)
                     .foregroundStyle(IdeasPaper.ink)
-                    .frame(maxHeight: 110)
                     .padding(10)
                     .ideasPaper()
                     .padding(.bottom, IdeasPaper.clearance - 8)
             }
-            if let says = IdeasText.status(other) { Text(says).font(.subheadline).ideasQuiet().fixedSize(horizontal: false, vertical: true) }
-            if isOpen {
-                if let note { Text(note).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
-                if other.canReport {
-                    OuroButton("Report this", variant: .plain, size: .sm) { Task { await ideas.report(other.id) } }
+            let status = IdeasText.status(other), said = showsNote ? note : nil
+            if status != nil || said != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let status { Text(status).font(.subheadline).ideasQuiet().fixedSize(horizontal: false, vertical: true) }
+                    if let said { Text(said).font(.subheadline).fixedSize(horizontal: false, vertical: true) }
                 }
+                .modifier(IdeasNewsMark(ideas: ideas, id: other.id, isNews: other.unseen))
+            }
+            if isOpen, other.canReport {
+                OuroButton("Report this", variant: .plain, size: .sm) { Task { await ideas.report(other.id) } }
             }
             if ideas.canShow(other.id) {
                 OuroButton("Show me", variant: .soft, size: .sm) { Task { await ideas.show(other.id) } }
@@ -283,6 +334,7 @@ private struct IdeasTakeBack: View {
 private struct IdeasQuestionPage: View {
     let ideas: Ideas
     let mine: IdeasMine
+    @State private var place = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -301,6 +353,14 @@ private struct IdeasQuestionPage: View {
             }
             .disabled(ideas.busy.contains(mine.id))
             if ideas.failure == .idea(mine.id), let problem = ideas.problem { IdeasProblem(text: problem) }
+        }
+        .onChange(of: mine.id, initial: true) { ideas.place(place, shows: mine.id) }
+        .onDisappear { ideas.place(place, shows: nil) }
+        // The whole page is the question, so it's read however they leave it.
+        .task(id: mine.unseen && mine.state == .asked) {
+            guard mine.unseen, mine.state == .asked else { return }
+            // Not this view's task: once it's read this one ends, and would stop the service from hearing.
+            Task { await ideas.saw([mine.id]) }
         }
     }
 }

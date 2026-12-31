@@ -113,6 +113,7 @@ struct IdeasSceneTimer: View {
     static func png(_ name: String) throws -> Data {
         switch name {
         case "timer.alone": try png(IdeasSceneTimer(inPencil: true).frame(width: 300, height: 300))
+        case "timer.wide": try png(IdeasSceneTimer(inPencil: true).frame(width: 80, height: 80).frame(width: 600, height: 80))
         case "timer.screen": try png(screen)
         default: throw NoPicture()
         }

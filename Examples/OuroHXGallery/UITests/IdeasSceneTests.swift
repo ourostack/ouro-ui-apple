@@ -9,10 +9,11 @@ import XCTest
 final class IdeasSceneTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = true }
 
-    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light") -> XCUIApplication {
+    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light", reduceMotion: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-theme", "pearl", "-scheme", scheme, "-ideas", side, "-crowd", crowd, "-signal", signal]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
+        if reduceMotion { app.launchArguments += ["-reduceMotion", "1"] }
         app.launch()
         XCTAssertTrue(row(app).waitForExistence(timeout: 20), "\(side): no \"Got an idea?\"")
         return app
@@ -216,7 +217,127 @@ final class IdeasSceneTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Yours"].waitForExistence(timeout: 10))
     }
 
-    func testYourIdeaIsFramedOnce() {
+    /// Six ideas are still waiting above the one with the answer, more than a phone shows at once.
+    func testTheBoardOpensWhereTheAnswerIsAndAtTheTopWithNoNews() {
+        let app = launch("answered-last")
+        XCTAssertTrue(reading(app, "There's an answer").waitForExistence(timeout: 10))
+        row(app).tap()
+        let answer = app.staticTexts["No. The heart already keeps the ones you like."]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(answer.frame) && answer.isHittable, "the answer is off the screen, at \(answer.frame)")
+        keep(app, "answered-last")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(row(app).waitForExistence(timeout: 10))
+        XCTAssertEqual(row(app).label, "Got an idea?", "the row still has news")
+        row(app).tap()
+        let first = app.staticTexts["Yours"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertTrue(first.isHittable, "with no news the board didn't open at the top")
+    }
+
+    private func isOnScreen(_ app: XCUIApplication, _ words: XCUIElement) -> Bool {
+        app.windows.firstMatch.frame.contains(words.frame) && words.isHittable
+    }
+
+    private func leaveBoard(_ app: XCUIApplication) {
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(row(app).waitForExistence(timeout: 10))
+    }
+
+    /// The question comes first, and the other answer is where the board goes after it.
+    func testAnAnswerBehindAQuestionIsReadAfterIt() {
+        let app = launch("asked-and-no")
+        row(app).tap()
+        XCTAssertTrue(app.buttons["Yes, that!"].waitForExistence(timeout: 10))
+        sleep(1)
+        press(app, "Yes, that!")
+        let answer = app.staticTexts["No. The heart already keeps the ones you like."]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        sleep(2)
+        XCTAssertTrue(isOnScreen(app, answer), "the other answer is off the screen, at \(answer.frame)")
+        keep(app, "asked-and-no")
+        leaveBoard(app)
+        XCTAssertEqual(row(app).label, "Got an idea?", "the row still has news")
+    }
+
+    /// An answer that comes while the board is open is below the screen, so nobody has read it.
+    func testAnAnswerThatComesLateIsNewsUntilItIsRead() {
+        let app = launch("answers-late")
+        XCTAssertEqual(row(app).label, "Got an idea?", "there's news before the answer")
+        row(app).tap()
+        let answer = app.staticTexts["No. The heart already keeps the ones you like."]
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        sleep(2)
+        XCTAssertTrue(app.staticTexts["Yours"].isHittable, "the page moved by itself")
+        // An iPad has room for all of it, so there the answer is read as it comes.
+        let wasRead = isOnScreen(app, answer)
+        leaveBoard(app)
+        XCTAssertEqual(!reading(app, "There's an answer").exists, wasRead, "an answer nobody saw isn't news")
+        guard !wasRead else { return }
+        row(app).tap()
+        XCTAssertTrue(answer.waitForExistence(timeout: 10))
+        sleep(2)
+        XCTAssertTrue(isOnScreen(app, answer), "the answer is off the screen, at \(answer.frame)")
+        leaveBoard(app)
+        XCTAssertEqual(row(app).label, "Got an idea?", "the row still has news")
+    }
+
+    /// The drawings above it come two seconds after the board opens. One is wide and one never comes.
+    func testDrawingsThatComeLateLeaveTheAnswerOnScreen() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (size, side) in [(nil, .portrait), ("UICTContentSizeCategoryAccessibilityXXXL", .portrait), (nil, .landscapeLeft)] as [(String?, UIDeviceOrientation)] {
+            XCUIDevice.shared.orientation = side
+            let which = size != nil ? "largest" : side == .portrait ? "default" : "sideways"
+            let app = launch("under-drawings", size: size)
+            for _ in 0..<6 where !row(app).isHittable { app.swipeUp(velocity: .slow) }
+            row(app).tap()
+            let answer = app.staticTexts["It's in the newest version. Update the app to get it."]
+            XCTAssertTrue(answer.waitForExistence(timeout: 10))
+            sleep(1)
+            let before = answer.frame
+            sleep(4)
+            XCTAssertTrue(isOnScreen(app, answer), "\(which): the answer is off the screen, at \(answer.frame)")
+            if size == nil { XCTAssertEqual(answer.frame.minY, before.minY, accuracy: 1, "\(which): the answer moved as the drawings came") }
+            keep(app, "under-drawings-\(which)")
+        }
+    }
+
+    /// A finished idea colours in from its drawing, and with Reduce Motion it's there in full from the first moment.
+    func testAFinishedIdeaDoesNotColourInUnderReduceMotion() {
+        /// Whether the timer lost its red at any moment in the three seconds after the row was pressed.
+        func colouredIn(reduceMotion: Bool) -> Bool {
+            let app = launch("arrived", reduceMotion: reduceMotion)
+            defer { app.terminate() }
+            let timer = reading(app, "Kitchen timer").frame
+            // The middle of its red ring, which is blank paper in the drawing.
+            let ring = CGPoint(x: timer.midX - min(timer.width, timer.height) * 0.385, y: timer.midY)
+            XCTAssertTrue(Self.isRed(XCUIScreen.main.screenshot().image, at: ring), "the timer isn't red to begin with")
+            row(app).tap()
+            var lost = false
+            let end = Date(timeIntervalSinceNow: 3)
+            repeat { if !Self.isRed(XCUIScreen.main.screenshot().image, at: ring) { lost = true } } while Date() < end
+            XCTAssertTrue(reading(app, "Your idea").waitForExistence(timeout: 10), "the frame isn't under the timer")
+            XCTAssertTrue(Self.isRed(XCUIScreen.main.screenshot().image, at: ring), "the timer never got its colour back")
+            return lost
+        }
+        XCTAssertFalse(colouredIn(reduceMotion: true), "it coloured in with Reduce Motion on")
+        // Without it the drawing shows for two seconds. A slow simulator can miss that, so it gets three tries.
+        XCTAssertTrue((0..<3).contains { _ in colouredIn(reduceMotion: false) }, "the drawing never shows, so this test can't see it")
+    }
+
+    private static func isRed(_ image: UIImage, at point: CGPoint) -> Bool {
+        let pixel = CGRect(x: point.x * image.scale, y: point.y * image.scale, width: 1, height: 1)
+        var rgba = [UInt8](repeating: 0, count: 4)
+        guard let cut = image.cgImage?.cropping(to: pixel),
+              let context = CGContext(data: &rgba, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.draw(cut, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Int(rgba[0]) - Int(rgba[1]) > 100
+    }
+
+    func testYourIdeaIsFramedOnlyWhenYouAreTakenToIt() {
         let app = launch("arrived")
         row(app).tap()
         let frame = reading(app, "a timer on each step so i stop burning the garlic, Your idea")
@@ -226,7 +347,10 @@ final class IdeasSceneTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["New in Weeknights"].waitForExistence(timeout: 10))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(row(app).waitForExistence(timeout: 10))
-        XCTAssertFalse(frame.exists, "the frame came back")
+        XCTAssertFalse(frame.exists, "the frame came back by itself")
+        row(app).tap()
+        press(app, "Show me")
+        XCTAssertTrue(frame.waitForExistence(timeout: 10), "\"Show me\" doesn't show it")
     }
 
     func testTakingEverythingBackAsksOnceMoreAndEmptiesIt() {

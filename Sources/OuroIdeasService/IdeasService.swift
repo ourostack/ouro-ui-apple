@@ -1,3 +1,4 @@
+import CryptoKit
 public import Foundation
 public import OuroIdeas
 import Synchronization
@@ -16,7 +17,8 @@ extension IdeasStore {
     ///   - board: The app's name on the service.
     ///   - version: The app's version, so an idea never reads as in the app before this copy has it.
     ///   - phoneID: Where the phone's id is kept. An app with accounts can keep it with the account instead, so
-    ///     somebody's ideas follow them to a new phone.
+    ///     somebody's ideas follow them to a new phone. The service keeps one notification address for each id, so
+    ///     then ``IdeasPhone/address`` has to be the account's too, with your server sending to each of its phones.
     public static func service(
         board: String,
         version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
@@ -27,7 +29,8 @@ extension IdeasStore {
         configuration.httpCookieStorage = nil
         configuration.timeoutIntervalForRequest = 30
         let session = URLSession(configuration: configuration)
-        return service(IdeasService(board: board, version: version, phoneID: phoneID ?? .file(for: board), address: address) {
+        return service(IdeasService(board: board, version: version, phoneID: phoneID ?? .file(for: board),
+                                    given: .file(at: IdeasPhoneID.folder.appending(path: "\(board).news")), address: address) {
             try await session.data(for: $0)
         })
     }
@@ -49,6 +52,7 @@ extension IdeasStore {
             find: { try await service.call("POST", "find", id: .ifThere, body: ["find": $0]) }
         )
         store.news = { try await service.news($0) }
+        store.gaveAddress = { service.gaveAddress }
         return store
     }
 }
@@ -68,8 +72,10 @@ public struct IdeasPhoneID: Sendable {
     /// A small file with the app's own data. It's in the phone's backup, and an iPhone or iPad
     /// deletes it with the app. A Mac doesn't.
     public static func file(for board: String) -> IdeasPhoneID {
-        file(at: URL.applicationSupportDirectory.appending(path: "OuroIdeas").appending(path: "\(board).id"))
+        file(at: folder.appending(path: "\(board).id"))
     }
+
+    static var folder: URL { URL.applicationSupportDirectory.appending(path: "OuroIdeas") }
 
     static func file(at file: URL) -> IdeasPhoneID {
         IdeasPhoneID {
@@ -118,13 +124,17 @@ final class IdeasService: Sendable {
     private let board: URL
     private let version: String?
     private let phoneID: IdeasPhoneID
+    /// Which id this copy last gave a notification address for, as a hash, because the id may be kept somewhere safer.
+    /// Empty for none.
+    private let given: IdeasPhoneID
     private let making = Mutex(())
     private let fetch: Fetch
 
-    init(board: String, version: String?, phoneID: IdeasPhoneID, address: URL, fetch: @escaping Fetch) {
+    init(board: String, version: String?, phoneID: IdeasPhoneID, given: IdeasPhoneID, address: URL, fetch: @escaping Fetch) {
         self.board = address.appending(path: "v1/boards").appending(path: board)
         self.version = version
         self.phoneID = phoneID
+        self.given = given
         self.fetch = fetch
     }
 
@@ -140,6 +150,8 @@ final class IdeasService: Sendable {
     func takeBack(_ path: String...) async throws {
         guard try phoneID.read() != nil else { return }
         let _: Done = try await call("DELETE", path, id: .ifThere, body: nil)
+        // With everything gone, the service has forgotten the address too.
+        if path.count == 1 { try? given.keep("") }
     }
 
     /// Says where the phone's notifications go. One with no id has nothing to be told about.
@@ -147,8 +159,26 @@ final class IdeasService: Sendable {
         if let address {
             assert(address.wholeMatch(of: /[A-Za-z0-9_-]{32,200}/) != nil, "The service takes 32 to 200 letters, digits, - or _.")
         }
-        guard try phoneID.read() != nil else { return }
-        let _: Done = try await call("PUT", "news", id: .ifThere, body: News(to: address))
+        guard let id = try phoneID.read() else { return }
+        let gave = gaveAddress
+        // Before it's sent, because it can arrive with no answer back.
+        if address != nil { try given.keep(Self.hash(id)) }
+        do {
+            let _: Done = try await call("PUT", "news", id: .ifThere, body: News(to: address))
+        } catch let refusal as IdeasRefusal {
+            if address != nil, !gave { try? given.keep("") }
+            throw refusal
+        }
+        if address == nil { try given.keep("") }
+    }
+
+    var gaveAddress: Bool {
+        guard let id = try? phoneID.read(), let hash = try? given.read() else { return false }
+        return hash == Self.hash(id)
+    }
+
+    private static func hash(_ id: String) -> String {
+        SHA256.hash(data: Data(id.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
     /// A picture's name is its whole address, which nobody can guess, so it's fetched without the phone's id. One

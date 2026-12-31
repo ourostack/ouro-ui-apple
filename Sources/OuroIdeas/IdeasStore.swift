@@ -61,9 +61,13 @@ public struct IdeasStore: Sendable {
     /// Searches the whole board for what the person is writing, and gives back a page with only what it finds. It's
     /// called only when ``IdeasPage/more`` says some weren't sent. Without it, writing finds only the ones that were.
     public var find: (@Sendable (_ words: String) async throws -> IdeasPage)?
-    /// Says where this person's notifications go: an address from ``IdeasPhone/address``, or nil for nowhere. Without
-    /// it, the service never hears about the phone. Set it on the store once it's made.
+    /// Says where this person's notifications go: an address from ``IdeasPhone/address``, or nil for nowhere. Leave it
+    /// out when your service finds the phone some other way. Set it on the store once it's made.
     public var news: (@Sendable (_ address: String?) async throws -> Void)?
+    /// Whether this copy of the app gave ``news`` an address that the service may still have, even before the app was
+    /// last closed. Only then is nil sent, so a phone that never turned these on can't turn off another one's. Without
+    /// it, only what was given since the app opened counts.
+    public var gaveAddress: (@Sendable () -> Bool)?
 
     public init(
         load: @escaping @Sendable () async throws -> IdeasPage,
@@ -196,32 +200,24 @@ public struct IdeasParts: OptionSet, Sendable {
 
 /// The app's own notifications, for "Tell me on my phone". The iPhone's question comes only from a tap on it.
 ///
-/// Your server sends the notifications. It makes a random address for each installed copy of the app and remembers which
-/// phone it's for, and the board gives that address to the service that keeps the ideas:
-///
-/// ```swift
-/// let phone = IdeasPhone(
-///     canAsk: { await notifications.areUndecided },
-///     ask: { await notifications.ask() },
-///     address: { try await notifications.areOn(for: .ideas) ? server.addressForThisCopy() : nil }
-/// )
-/// ```
-///
-/// Somebody can turn these off by themselves, so give them a switch beside your other notifications, and call
-/// ``Ideas/refresh()`` when it changes. When a notification is tapped, call ``Ideas/refresh()``, then do what
-/// ``IdeasRow`` does: call ``Ideas/open()``, and show the ``IdeasBoard`` if it returns true.
+/// With Ouro's service, your own server sends them, and `address` says where. <doc:Notifications> has the steps. Without
+/// an `address`, that service can't tell anybody anything, so the button isn't offered. A service of your own that
+/// already knows the phone needs none.
 public struct IdeasPhone: Sendable {
     /// Whether the app could still ask: its notifications are off, and the iPhone would show its question.
     public var canAsk: @Sendable () async -> Bool
     /// Asks. True when the app can now tell the person.
     public var ask: @Sendable () async -> Bool
     /// Where to send this copy's notifications about ideas, or nil when the person doesn't get them: the app's are off,
-    /// or they turned these off. Throw when you can't find out just now, or they'd be turned off. It's asked for only
-    /// when the board has something to say to the service, and never shows the iPhone's question. Anybody who has the
-    /// address can make the phone buzz, so keep it out of logs.
+    /// or they turned these off. Throw when you can't find out just now, and nothing changes until you can.
+    ///
+    /// It's 32 to 200 letters, digits, `-` or `_`, made up by your server, which has to know the phone by the time it
+    /// answers. This is called straight after ``ask``, so wait here for the phone's token to reach your server. It's
+    /// called only for somebody with something on the board, or whose address this copy gave before, and never shows the
+    /// iPhone's question. Anybody who has the address can make the phone buzz, so keep it out of logs.
     public var address: (@Sendable () async throws -> String?)?
 
-    /// For an app that sends no notifications about ideas.
+    /// For a service that already knows the phone.
     public init(canAsk: @escaping @Sendable () async -> Bool, ask: @escaping @Sendable () async -> Bool) {
         self.canAsk = canAsk
         self.ask = ask

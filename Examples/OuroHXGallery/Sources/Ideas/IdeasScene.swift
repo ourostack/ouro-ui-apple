@@ -18,6 +18,11 @@ struct IdeasScene {
         case meets
         /// Theirs is turned down, kept off the board, or somebody else's that they wanted is turned down.
         case no, kept, wantedNo = "wanted-no"
+        /// Has sent a lot, and the answer is to the oldest.
+        case answeredLast = "answered-last"
+        /// The same, and theirs at the top is a yes to answer first; or the answer comes once the board is open; or
+        /// everything above it has a drawing.
+        case askedAndNo = "asked-and-no", answersLate = "answers-late", underDrawings = "under-drawings"
         /// Wanted one whose writer took it back.
         case takenBack = "taken-back"
         /// The box is shut.
@@ -58,6 +63,19 @@ struct IdeasScene {
         case .kept:
             page.yours = [IdeasMine(id: "mine", words: "share my shopping with my neighbour at number 12", state: .no,
                                     answer: "This one isn't going on the board, because it says where somebody lives. Send it without that and we'll look again.", unseen: true, canChange: true)]
+        case .answeredLast, .askedAndNo, .answersLate:
+            let waiting = ["a list of what's in the freezer", "bigger letters when i'm cooking", "tell me when the oven's hot", "a photo of every step", "what goes with leftover rice", "sort my list by aisle"]
+            page.yours = waiting.enumerated().map { IdeasMine(id: "waiting-\($0)", words: $1) }
+                + [IdeasMine(id: "mine", words: "let me star recipes out of 5", state: .no, answer: "No. The heart already keeps the ones you like.", unseen: true)]
+            if side == .askedAndNo {
+                page.yours.insert(IdeasMine(id: "asked", words: Self.mine, state: .asked, line: "Every step with a time gets a timer.", drawing: Self.drawing, unseen: true), at: 0)
+            }
+        case .underDrawings:
+            // One drawing is wide and one never comes.
+            page.yours = [("a timer for the oven", "timer.wide"), ("a timer for the rice", "timer.gone"), ("a timer for the eggs", "timer.alone")].enumerated().map {
+                IdeasMine(id: "yes-\($0)", words: $1.0, state: .yes, drawing: IdeasDrawing(screen: "timer.screen", alone: $1.1, says: Self.drawing.says))
+            }
+                + [IdeasMine(id: "mine", words: Self.mine, state: .in, unseen: true, update: true)]
         case .wanted:
             page.others.insert(IdeasOther(id: "timer", words: "can the steps have a timer", place: .in, drawing: Self.drawing, wanted: true,
                                           spot: "recipe.timer", unseen: true), at: 0)
@@ -73,6 +91,13 @@ struct IdeasScene {
             page.others.insert(IdeasOther(id: "gone", words: nil, place: .building, line: "The list would sort itself by aisle.", wanted: true, count: count(of: "gone")), at: 0)
         }
         return page
+    }
+
+    /// What the first load brings, before the answer.
+    var firstPage: IdeasPage {
+        var first = page
+        if side == .answersLate, let last = first.yours.popLast() { first.yours.append(IdeasMine(id: last.id, words: last.words)) }
+        return first
     }
 
     /// The app's own idea, which is there with one person too.

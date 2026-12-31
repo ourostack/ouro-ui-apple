@@ -272,6 +272,11 @@
       "coreTag": "v1.18.7",
       "asset": "ouro-fluid.js",
       "sha256": "0d8c6654f50220b83232dd558e32d767a4ee384c79a1b248bef0ea25afbe2a64"
+    },
+    "Tests/OuroIdeasTests/Resources/ideas.cases.json": {
+      "coreTag": "v1.18.15",
+      "asset": "ideas.cases.json",
+      "sha256": "909d28816fe340ece25dcb897a343638ebadd6ee547e72af01c481d10a8f3278"
     }
   }
 }

@@ -153,17 +153,18 @@ import Testing
         #expect(ideas.sections.building.map(\.id) == ["news"])
     }
 
-    @Test func theNewThingStaysUntilTheyLeaveIt() async {
+    @Test func aNewerThingWaitsUntilTheyLeaveTheOneTheyreReading() async {
         let brick = IdeasNew(id: "brick", spot: "wheel.brick", name: "the brick")
+        let hat = IdeasNew(id: "hat", spot: "hats", name: "the hat")
         let service = Service(IdeasPage(new: brick))
         let ideas = await board(service)
-        await ideas.met(brick)
-        await service.set(IdeasPage())
+        ideas.caption(.new(id: "brick"), UUID(), isOnScreen: true)
+        await service.set(IdeasPage(new: hat))
         await ideas.refresh()
-        #expect(ideas.new(at: "wheel.brick") == brick)
-        #expect(ideas.new(at: "settings") == nil)
+        #expect(ideas.page?.new == brick)
         ideas.left(brick)
-        #expect(ideas.new(at: "wheel.brick") == nil)
+        await ideas.refresh()
+        #expect(ideas.page?.new == hat)
     }
 
     @Test func aPictureGoesOnThePaperItWasPickedFor() async {

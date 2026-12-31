@@ -1,5 +1,5 @@
 {
-  "version": "0.16.0",
+  "version": "0.18.0",
   "claims": [
     {
       "id": "target.touch",
@@ -9,6 +9,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "text-field",
         "segmented-control",
@@ -57,6 +59,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "item",
         "text-field",
@@ -83,7 +87,7 @@
         "page",
         "tab-view"
       ],
-      "rule": "Whatever a pointer or a touch does in a component, the keyboard does too, without holding a key or pressing one in time: Tab reaches each control (or the arrow keys do, inside a group that is one tab stop), the platform's keys press and change it, Escape closes what it opened, and a swipe, a drag, a right-click or a hover has a keyboard way to the same result, such as a menu or the arrow keys. Each spec's accessibility.keyboard says which keys do what.",
+      "rule": "Whatever a pointer or a touch does in a component, the keyboard does too, without holding a key or pressing one in time: Tab reaches each control (or the arrow keys do, inside a group that is one tab stop), the platform's keys press and change it, Escape closes what it opened, and a swipe, a drag, a right-click or a hover has a keyboard way to the same result, such as a menu or the arrow keys. Drawing a line is the one exception, because the path itself is what counts, and the app then offers another way to the same end. Each spec's accessibility.keyboard says which keys do what.",
       "why": "Blind people, and people whose speech input, switch or on-screen keyboard stands in for a keyboard, can do only what the keyboard does, so a control only a pointer reaches is one they can't use at all.",
       "evidence": {
         "basis": "hazard",
@@ -104,6 +108,8 @@
       "appliesTo": [
         "button",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "badge",
         "card",
@@ -165,6 +171,7 @@
       "tier": "must",
       "appliesTo": [
         "sheet",
+        "emoji-picker",
         "dialog",
         "confirm-dialog",
         "select",
@@ -196,6 +203,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "skeleton",
         "segmented-control",
@@ -240,6 +249,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "badge",
         "card",
@@ -301,6 +312,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "badge",
         "card",
@@ -363,6 +376,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "badge",
         "card",
@@ -418,6 +433,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "badge",
         "card",
@@ -517,6 +534,7 @@
       "appliesTo": [
         "alert",
         "sheet",
+        "emoji-picker",
         "toast",
         "dialog"
       ],
@@ -559,6 +577,8 @@
         "empty",
         "alert",
         "sheet",
+        "emoji-picker",
+        "drawing-pad",
         "toast",
         "badge",
         "card",

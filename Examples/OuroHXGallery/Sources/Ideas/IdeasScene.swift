@@ -40,8 +40,15 @@ struct IdeasScene {
     var side: Side
     var crowd: Crowd = .three
     var signal: Signal = .on
+    /// The recipe and the row are in tabs of their own.
+    var isInTabs = false
+    /// Theirs is as long as an idea can be.
+    var isLong = false
+    /// How long the first page takes to come.
+    var wait: Duration = .zero
 
     static let mine = "a timer on each step so i stop burning the garlic"
+    static let long = String((0..<60).map { _ in mine }.joined(separator: ", and ").prefix(2000))
     static let drawing = IdeasDrawing(screen: "timer.screen", alone: "timer.alone", says: "A kitchen timer under the steps")
 
     /// The timer is in the app, so the app shows it.
@@ -58,7 +65,7 @@ struct IdeasScene {
             page.yours = [IdeasMine(id: "mine", words: "tell me to take the butter out", state: .asked,
                                     line: "You'd get a nudge an hour before you start cooking.", unseen: true)]
         case .arrived:
-            page.yours = [IdeasMine(id: "mine", words: Self.mine, state: .in, drawing: Self.drawing, spot: "recipe.timer", unseen: true)]
+            page.yours = [IdeasMine(id: "mine", words: isLong ? Self.long : Self.mine, state: .in, drawing: Self.drawing, spot: "recipe.timer", unseen: true)]
         case .no:
             page.yours = [IdeasMine(id: "mine", words: "let me star recipes out of 5", state: .no,
                                     answer: "No. The heart already keeps the ones you like, and stars wouldn't help you pick dinner.", unseen: true)]

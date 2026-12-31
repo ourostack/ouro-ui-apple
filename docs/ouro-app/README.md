@@ -133,9 +133,9 @@ Shared code in another language gets `try message.packed()` and answers with `Ou
 |---|---|---|
 | `.request` | Calls a server | 30 seconds |
 | `.fileRead(path:)`, `.fileWrite(path:, data)`, `.fileDelete(path:)` | A file in the store, as `Data` | 10 seconds |
-| `.settingRead`, `.settingWrite` | A small value | 5 seconds |
-| `.keyRead`, `.keyWrite` | A secret in the Keychain | 5 seconds |
-| `.random` | Random bytes, up to 65,536 | 1 second |
+| `.settingRead(key:)`, `.settingWrite(key:, value)` | A small value, as an `OuroAppValue` | 5 seconds |
+| `.keyRead(key:)`, `.keyWrite(key:, data)` | A secret in the Keychain, as `Data` | 5 seconds |
+| `.random(count:)` | Random bytes, up to 65,536, as `Data` | 1 second |
 | `.action` | Something your app does for people on every platform, by the same name | 30 seconds, or what you say |
 | `.app` | A kind of your own, named `App.` and a word, such as a camera | 30 seconds, or what you say |
 
@@ -155,7 +155,7 @@ jobs.kind("App.Photo", limit: .seconds(60)) { _ in .string(try await camera.save
 
 ## An app people already use
 
-By default, `OuroAppStore` keeps settings in files of its own, every key under one Keychain service, and files that open from the first unlock on. If your app kept things another way before it had shared code, say so, and the shared code reads and writes what is already on the phone:
+By default, `OuroAppStore` keeps settings in files of its own, every key as an item on this phone only under one Keychain service, and files that open from the first unlock on. If your app kept things another way before it had shared code, say so, and the shared code reads and writes what is already on the phone:
 
 ```swift
 static let store = makeStore()
@@ -181,12 +181,15 @@ Say only what your app needs. What you leave out stays as it is by default.
 | `Data`, also inside a list or a dictionary | `{"$bytes": "AP8="}`: base64. JSON that was kept as `Data` is the bytes of its text. |
 
 - **Save a date or bytes in the same shape.** A number or text on its own is kept as a number or text, which the old app's code won't read as a date or `Data`.
-- **Saving `null` removes the setting,** and reading it then fails with `missing`. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
+- **Saving `.null` removes the setting,** and reading it then fails with `missing`. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
+- **To add to a dictionary, save all of it:** read it, change `value.object`, and save `.object(changed)`.
 - **A date you save back unchanged stays exact,** even if it was finer than a millisecond. So does one inside a dictionary when you change another entry.
 
 **`keepKeys(startingWith:inService:)`** sends the keys whose names start that way to another Keychain service. The rest of the name is the item's account: `list-key/sam` above is the account `sam` in `com.example.list.keys`. With `synced: true` they are items iCloud Keychain takes to the person's other devices. It must match how the items are kept now, because a synced item and one that isn't are two different items. Call it once for each service.
 
-**`protectFiles(in:)`** shuts the files in that folder of `files:` whenever the phone is locked. While it's locked, reading or saving one fails with `locked`, so ask again once the app is in front. A file that was there before is shut from the next time it's saved.
+**`protectFiles(in:)`** shuts the files in that folder of `files:` whenever the phone is locked. While it's locked, reading or saving one fails with `locked`, so ask again once the app is in front. A file that was there before keeps the protection it has until it's saved again.
+
+Before the first unlock after a restart, the host can't open its store, so the shared code never starts and never takes a setting for `missing`.
 
 ## The screen
 

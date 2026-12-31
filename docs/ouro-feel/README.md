@@ -1334,12 +1334,14 @@ only a part of one changes.
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 
 A film samples the elements you name (identifiers or labels) from accessibility snapshots for a number of seconds;
-every motion check reads the same film.
+every motion check reads the same film. The simulator can report a place a spring skipped once more, for one frame, as it
+comes to rest: `jumps`, `flickers` and `settles` leave that frame out when the film shows the skip within the second before
+and the element still for 0.1 s after.
 
 ```swift
 let film = feel.film(["cook.cover", "Pancakes", "bar.full", "bar.compact"], for: 4)
 feel.expect(film.snaps(of: "cook.cover"))
-feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest
+feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest, late frames aside
 feel.expect(film.doubleDraws(of: ["Pancakes"]))         // samples at most 0.5 s apart (maxGap:)
 feel.expect(film.chrome(from: "bar.full", to: "bar.compact"))
 feel.expect(film.settles("cook.cover", within: 1.0))

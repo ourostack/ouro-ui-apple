@@ -41,7 +41,7 @@ final class TallDialogTests: XCTestCase {
                 bring(field, in: app)
                 field.tap()
                 field.typeText("Stir")
-                XCTAssertTrue(waitUntil(5) { self.isClear(field, in: app) }, "\(name): the field being typed in is out of sight, at \(field.frame), keyboard at \(app.keyboards.firstMatch.frame)")
+                XCTAssertTrue(waitUntil(5) { self.isClear(field, in: app) }, "\(name): the field being typed in is out of sight: \(hidden(field, in: app) ?? "in sight by now")")
                 attach(app, name)
                 checkAllIsReached(in: app, "long", name, typing: true)
                 app.terminate()
@@ -117,11 +117,12 @@ final class TallDialogTests: XCTestCase {
         }
     }
 
-    /// A dialog that fits looks just as its panel does with nothing to limit it.
+    /// A dialog that fits looks just as its panel does with nothing to limit it, to within the half pixel its scroll
+    /// view rounds away.
     func testADialogThatFitsLooksAsItsPanelDoes() throws {
         for (kind, sideways) in [("short", false), ("confirm", false), ("confirm", true)] {
             let name = Self.name("\(kind), fits", nil, sideways)
-            var seen: [(CGRect, Pixels)] = []
+            var seen: [(area: CGRect, picture: UIImage, screen: CGSize)] = []
             for kind in [kind, kind + "Panel"] {
                 let app = launch(kind, size: nil, sideways: sideways)
                 let all = parts(kind, in: app)
@@ -130,11 +131,14 @@ final class TallDialogTests: XCTestCase {
                 let top = all[0].1.frame.minY - OuroDialogMetrics.padding - 12
                 let area = CGRect(x: 0, y: top, width: screen.width, height: end - top)
                 attach(app, "\(name), \(kind)")
-                seen.append((area, try XCTUnwrap(Pixels(app.windows.firstMatch.screenshot().image, area, of: screen.size))))
+                seen.append((area, app.windows.firstMatch.screenshot().image, screen.size))
                 app.terminate()
             }
-            XCTAssertEqual(seen[0].0, seen[1].0, "\(name): it isn't where its panel is, or isn't as tall")
-            XCTAssertLessThan(seen[0].1.different(from: seen[1].1), 0.001, "\(name): it doesn't look as its panel does")
+            XCTAssertEqual(seen[0].area.minY, seen[1].area.minY, accuracy: 0.34, "\(name): it isn't where its panel is")
+            XCTAssertEqual(seen[0].area.height, seen[1].area.height, accuracy: 0.34, "\(name): it isn't as tall as its panel")
+            let area = seen[0].area.integral
+            let (dialog, panel) = (try XCTUnwrap(Pixels(seen[0].picture, area, of: seen[0].screen)), try XCTUnwrap(Pixels(seen[1].picture, area, of: seen[1].screen)))
+            XCTAssertLessThan(max(dialog.different(from: panel), panel.different(from: dialog)), 0.001, "\(name): it doesn't look as its panel does")
         }
     }
 
@@ -223,12 +227,12 @@ final class TallDialogTests: XCTestCase {
             sleep(1)
             XCTAssertTrue(app.keyboards.firstMatch.exists, "\(name): the keyboard went, so this shows nothing about it")
             attach(app, "\(name), open")
-            bring(cancel, in: app)
+            XCTAssertNil(hidden(cancel, in: app), "\(name): Cancel is out of sight")
             cancel.tap()
             XCTAssertTrue(waitUntil(10) { !cancel.exists }, "\(name): Cancel closed nothing")
             let clear = waitUntil(3) { self.isClear(field, in: app) }
             attach(app, name)
-            XCTAssertTrue(clear, "\(name): the field being typed in is out of sight, at \(field.frame), keyboard at \(app.keyboards.firstMatch.frame)")
+            XCTAssertTrue(clear, "\(name): the field being typed in is out of sight: \(hidden(field, in: app) ?? "in sight by now")")
             app.terminate()
         }
     }
@@ -245,11 +249,13 @@ final class TallDialogTests: XCTestCase {
                 field.tap()
                 field.typeText("Stir")
             }
-            XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 40), "\(name): no toast came")
+            // Wholly off the screen it can't be found, so for a long dialog its coming is shown once the dialog closes.
+            let found = movedToast(in: app).waitForExistence(timeout: 40)
+            if kind == "confirm" { XCTAssertTrue(found, "\(name): no toast came") }
             sleep(1)
             // An iPad has room for both, so the toast stays in sight there and goes in its own time.
             // Upright on a phone, it goes behind the clock before it leaves the screen.
-            let away = (sideways || UIDevice.current.userInterfaceIdiom == .phone) && app.staticTexts["Recipe moved"].firstMatch.frame.minY < (sideways ? 0 : 50)
+            let away = (sideways || UIDevice.current.userInterfaceIdiom == .phone) && toastTop(in: app) < (sideways ? 0 : 50)
             if UIDevice.current.userInterfaceIdiom == .phone, kind == "long" { XCTAssertTrue(away, "\(name): the toast never moved away, so this shows nothing about it") }
             checkAllIsReached(in: app, kind, name, typing: kind == "long")
             if kind == "long", away {
@@ -257,7 +263,7 @@ final class TallDialogTests: XCTestCase {
                 let discard = app.buttons["Discard"].firstMatch
                 bring(discard, in: app)
                 discard.tap()
-                let toast = app.staticTexts["Recipe moved"].firstMatch
+                let toast = movedToast(in: app)
                 XCTAssertTrue(waitUntil(5) { toast.exists && app.windows.firstMatch.frame.contains(toast.frame) }, "\(name): the toast went while it was out of sight")
                 attach(app, "\(name), dialog closed")
             }
@@ -283,7 +289,7 @@ final class TallDialogTests: XCTestCase {
                 for sideways in [false, true] {
                     let name = Self.name("\(kind) under \(toasts)", size, sideways)
                     let app = launch(kind, size: size, sideways: sideways, toasts: toasts)
-                    XCTAssertTrue(app.staticTexts["Recipe moved"].exists, "\(name): no toast shows")
+                    XCTAssertFalse(self.toasts(in: app).isEmpty, "\(name): no toast shows")
                     checkAllIsReached(in: app, kind, name)
                     app.terminate()
                 }
@@ -292,6 +298,8 @@ final class TallDialogTests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    private var lastDrag = CGPoint.zero
 
     private static func name(_ kind: String, _ size: String?, _ sideways: Bool) -> String {
         "\(kind), \(size == nil ? "default" : "largest"), \(sideways ? "sideways" : "upright")"
@@ -341,7 +349,10 @@ final class TallDialogTests: XCTestCase {
             still = left[left.count - 1].1.frame == before ? still + 1 : 0
             if still == 3 { break }
         }
-        if !left.isEmpty { attach(app, "\(name), never reached") }
+        if !left.isEmpty {
+            attach(app, "\(name), never reached")
+            print("tall-dialog \(name): last drag from \(lastDrag), first left: \(hidden(left[0].1, in: app) ?? "in sight by now")")
+        }
         if typing { XCTAssertTrue(app.keyboards.firstMatch.exists, "\(name): the keyboard went, so this shows nothing about it") }
         XCTAssertEqual(left.map { "\($0.0) at \($0.1.frame)" }, [], "\(name): never wholly in sight, in a window of \(app.windows.firstMatch.frame)")
     }
@@ -352,12 +363,29 @@ final class TallDialogTests: XCTestCase {
     }
 
     /// Whether all of `element` is on the screen and nothing is over it: no toast, no keyboard, no edge of the dialog.
-    private func isClear(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
-        guard element.exists else { return false }
-        let frame = element.frame
-        guard !frame.isEmpty, app.windows.firstMatch.frame.contains(frame), frame.maxY <= bottom(app) + 1, element.isHittable else { return false }
+    private func isClear(_ element: XCUIElement, in app: XCUIApplication) -> Bool { hidden(element, in: app) == nil }
+
+    /// Why `element` isn't clear, or nil when it is.
+    private func hidden(_ element: XCUIElement, in app: XCUIApplication) -> String? {
+        guard element.exists else { return "it isn't there" }
+        let frame = element.frame, window = app.windows.firstMatch.frame
+        guard !frame.isEmpty, window.contains(frame) else { return "\(frame) isn't in the window, \(window)" }
+        guard frame.maxY <= bottom(app) + 1 else { return "\(frame) goes under the keyboard, at \(bottom(app))" }
+        guard element.isHittable else { return "\(frame) can't be pressed" }
         let (top, end) = clip(element, in: app)
-        return frame.minY >= top - 1 && frame.maxY <= end + 1 && toasts(in: app).allSatisfy { frame.intersection($0.insetBy(dx: 0, dy: 1)).isEmpty }
+        guard frame.minY >= top - 1, frame.maxY <= end + 1 else { return "\(frame) is cut off by what scrolls, from \(top) to \(end)" }
+        return toasts(in: app).first { !frame.intersection($0.insetBy(dx: 0, dy: 1)).isEmpty }.map { "\(frame) is under a toast, at \($0)" }
+    }
+
+    /// The toast's words, which its description follows when it has one.
+    private func movedToast(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Recipe moved")).firstMatch
+    }
+
+    /// The top of the toast's words, or above everything when it is off the screen.
+    private func toastTop(in app: XCUIApplication) -> CGFloat {
+        let words = movedToast(in: app)
+        return words.exists ? words.frame.minY : -.infinity
     }
 
     /// Whether all of some words taller than their room has been in sight by now, from the top down. `done` is how far.
@@ -400,14 +428,21 @@ final class TallDialogTests: XCTestCase {
         let end = min(bottom(app), window.maxY - 30)
         let top = toasts(in: app).map(\.maxY).reduce(window.minY, max)
         var from = top, to = end, least = CGFloat.infinity
-        for view in app.scrollViews.allElementsBoundByIndex {
-            let frame: CGRect = view.frame
-            guard frame.minX <= x, x <= frame.maxX, frame.width <= OuroDialogMetrics.maxWidth + 1 else { continue }
-            let first: CGFloat = max(frame.minY, top), last: CGFloat = min(frame.maxY, end)
+        let views: [CGRect] = app.scrollViews.allElementsBoundByIndex.map(\.frame)
+            .filter { $0.minX <= x && x <= $0.maxX && $0.width <= OuroDialogMetrics.maxWidth + 1 }
+        for view in views {
+            var first: CGFloat = max(view.minY, top), last: CGFloat = min(view.maxY, end)
+            // The content's frame is all of it, past the panel's edge too, so it is cut to the panel around it.
+            for around in views where abs(around.width - view.width) < 1 && min(last, around.maxY) - max(first, around.minY) > 30 {
+                (first, last) = (max(first, around.minY), min(last, around.maxY))
+            }
             guard last - first > 30, last - first < least else { continue }
             (from, to, least) = (first, last, last - first)
         }
-        let y: CGFloat = distance < 0 ? to - 12 : from + 12
+        // Clear of the panel's round corners.
+        let inset: CGFloat = min(36, (to - from) / 3)
+        let y: CGFloat = distance < 0 ? to - inset : from + inset
+        lastDrag = CGPoint(x: x, y: y)
         let start: XCUICoordinate = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.2)
     }
@@ -432,11 +467,12 @@ final class TallDialogTests: XCTestCase {
 /// The colours of one part of a screenshot.
 private struct Pixels {
     let bytes: [UInt8]
+    let width: Int
 
     init?(_ image: UIImage, _ area: CGRect, of screen: CGSize) {
         // Drawn upright first: a screenshot of a phone on its side can hold its pixels turned.
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
+        format.scale = image.scale
         let part = UIGraphicsImageRenderer(size: area.size, format: format).image { _ in
             image.draw(in: CGRect(origin: CGPoint(x: -area.minX, y: -area.minY), size: screen))
         }
@@ -450,13 +486,23 @@ private struct Pixels {
         }
         guard drawn else { return nil }
         self.bytes = bytes
+        width = picture.width
     }
 
-    /// The share of points whose colour differs enough to see, or all of them when the two aren't the same size.
+    /// The share of points whose colour differs enough to see, or all of them when the two aren't the same size. A colour
+    /// between those just above and below it in `other` is the same picture up to a pixel higher or lower.
     func different(from other: Pixels) -> Double {
-        guard bytes.count == other.bytes.count, !bytes.isEmpty else { return 1 }
+        guard bytes.count == other.bytes.count, width == other.width, !bytes.isEmpty else { return 1 }
         let points = bytes.count / 4
-        let changed = (0..<points).filter { point in (0..<3).contains { abs(Int(bytes[point * 4 + $0]) - Int(other.bytes[point * 4 + $0])) > 12 } }
-        return Double(changed.count) / Double(points)
+        var changed = 0
+        for point in 0..<points {
+            let above = point >= width ? point - width : point, below = point + width < points ? point + width : point
+            for colour in 0..<3 {
+                let own = Int(bytes[point * 4 + colour])
+                let (a, b, c) = (Int(other.bytes[above * 4 + colour]), Int(other.bytes[point * 4 + colour]), Int(other.bytes[below * 4 + colour]))
+                if own < min(a, b, c) - 12 || own > max(a, b, c) + 12 { changed += 1; break }
+            }
+        }
+        return Double(changed) / Double(points)
     }
 }

@@ -1,0 +1,12 @@
+{
+  "name": "ouro-hx-web-fold-hook",
+  "private": true,
+  "type": "module",
+  "description": "A page with Ouro HX for web's fold hook, bundled into the gallery for FoldPostureTests (README.md).",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

@@ -129,7 +129,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | `OuroFeel` | your UI tests | checks how the app feels against a few principles, each with a growing set of checks: the way back, tap landing, a viewport that holds still, chrome that floats over content, one action that finishes the intent, content that clears the fold, a turn that lays out like a fresh launch, jumps, snaps, flicker and more ([Ouro Feel](#ouro-feel-how-it-feels-measured)) |
 | `OuroFeelCore`, `OuroFeelRecorder`, `OuroFeelRecorderInjectable` | Ouro Feel's internals | the measurements, the in-app recorder, and the same recorder as a library a UI test loads into a simulator app so the app never links it |
 | `OuroReins` | your app's UI-free core, its tests and agents | every screen as state and actions, driven with `ls` and `do` headless or over a debug-only socket; journeys; a network guard that fails any request ([docs/ouro-reins/README.md](docs/ouro-reins/README.md)) |
-| `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)); `OuroFluid`, core's Ouro Fluid engine in JavaScriptCore ([Ouro Fluid](#ouro-fluid)) |
+| `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)); `OuroFluid`, core's Ouro Fluid engine in JavaScriptCore ([Ouro Fluid](#ouro-fluid)); `OuroScreen`, a preview, for a screen of your own app ([an app's own screen](#an-apps-own-screen-preview)) |
 | `OuroApp` | your app, when its behaviour is shared code | A preview. Runs code you wrote once and compiled for each platform: tells it what happened, shows the screen it gives back, and does its saves and requests ([docs/ouro-app/README.md](docs/ouro-app/README.md)) |
 | `OuroIdeas` | your app | "Got an idea?": `IdeasRow` for your help or settings page, `IdeasBoard` to send an idea and want other people's, and `IdeasSpot`, which shows somebody their own words under what they asked for. You give it an `IdeasStore`, functions over your own service, and your words; it keeps and sends nothing itself ([decision](docs/decisions/2026-12-28-ouro-ideas.md)) |
 | `OuroIdeasService` | your app, if its board is on Ouro's own idea service | `IdeasStore.service(board: "your-app")`, the store already written. The phone keeps one random id, and nobody needs an account. An app that keeps its ideas elsewhere leaves this out and writes its own `IdeasStore` |
@@ -300,6 +300,20 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 
 `FluidConformanceTests` replays core's five Fluid cases through it, and `FluidBindingTests` checks the functions the cases don't replay (`runProblems`, `carryRun`, `fluidReads`, `updateBetween`). The cases and their catalog are vendored in `Tests/OuroA2UITests/Fluid` and pinned in `core-provenance.json`'s `tree`; the script is core's release asset `ouro-fluid.js`, pinned in its `assets` by tag and hash, and `sh scripts/fetch-fluid-engine.sh` downloads it again and keeps it only when the hash matches.
 
+### An app's own screen (preview)
+
+`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The only part of Ouro's a person can press so far is `Screen.Button`; parts of your own have names that start with `App.`.
+
+```swift
+OuroScreen(tree) { event in
+    try await brain.answer(event)   // the next tree
+} onProblems: { problems in
+    log(problems)
+}
+```
+
+An event reaches your code only if it still counts against the newest tree: a second tap on a button the first one turned off doesn't, nor does a tap on a button marked `exact` that has changed since. A tree with a problem doesn't draw, and the last good one stays. If your shared code runs in `OuroApp`, use `OuroAppParts` instead ([guide](docs/ouro-app/README.md#the-screen)). Never put what an agent sent into a screen: draw it with `ComposedSurface`, which refuses a screen's parts. Decision: [docs/decisions/2026-12-30-app-screens.md](docs/decisions/2026-12-30-app-screens.md).
+
 ## An app's pictures on its website
 
 Pictures of an app on its website go out of date each time the app changes. [`scripts/site-pictures.sh`](scripts/site-pictures.sh) keeps them current with nobody taking them: a UI test attaches each screen as `site-<name>`, CI puts the ones that changed on a branch of their own, and the site fetches them from there when it's checked and deployed. A page that names a picture the branch doesn't have fails its check. The script's first lines say how to call it, and [Poopalz's workflow](https://github.com/ourostack/poopalz/blob/main/.github/workflows/site-pictures.yml) is a whole example. Fetch the script at a fixed commit.
@@ -341,7 +355,8 @@ It runs the same audit with the simulator's own text size set by `simctl ui` to 
 without Increase Contrast, two runners at a time. It also has VoiceOver read every page of the gallery's macOS build (the
 `OuroHXGalleryMac` scheme) through Guidepup on a throwaway `macos-15` runner, and lists what a VoiceOver user would
 trip on in the job summary (`scripts/voiceover-pass/walk.mjs`). Its inputs narrow the sizes and contrast, or turn the
-VoiceOver walk off. A run that only a broken simulator service stopped (#74) is rerun on fresh runners, as CI is.
+VoiceOver walk off. When the VoiceOver setup fails, the pass tries to close any permission prompt left open, then sets up
+once more. A run that only a broken simulator service stopped (#74) is rerun on fresh runners, as CI is.
 
 Component snapshot references live in `Tests/OuroHXTests/__Snapshots__/macOS-<major>`, one folder per host macOS
 major. Record locally with `OURO_SNAPSHOT_RECORD=1 swift test --filter ComponentSnapshotTests`; for CI's macOS 26,
@@ -389,7 +404,7 @@ Ouro UI for Apple follows [semantic versioning](https://semver.org), on
 [swift-argument-parser's model](https://github.com/apple/swift-argument-parser#project-status). The public API is
 every public declaration, not starting with an underscore, in the library products (`OuroHX`, `OuroHXTesting`,
 `OuroAX`, `OuroAXTesting`, `OuroAXTestingProbe`, `OuroFeel`, `OuroFeelCore`, `OuroFeelRecorder`, `OuroReins`,
-`OuroA2UI`, `OuroIdeas`, `OuroIdeasService`). `OuroApp` is a preview and not covered yet. From 1.0.0, a change that breaks a caller's source waits for 2.0; a minor release may add API, deprecate
+`OuroA2UI`, `OuroIdeas`, `OuroIdeasService`). `OuroApp` and `OuroScreen` with its types are previews and not covered yet. From 1.0.0, a change that breaks a caller's source waits for 2.0; a minor release may add API, deprecate
 it, or raise the toolchain it needs. The `OuroExtra…` enums list every theme's own tokens, and a minor release may add to
 them, so give a `switch` over one a `default`. Not covered: the executables' output, the gallery, snapshots and what the
 components look like, which follow the design and may change in any release.

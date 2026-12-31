@@ -129,7 +129,9 @@ jobs:
   lockfiles:
     uses: ourostack/.github/.github/workflows/lockfiles-reusable.yml@main
     with:
-      install: scripts/voiceover-pass
+      install: |
+        scripts/voiceover-pass
+        Examples/WebFoldHook
 
   provenance:
     name: Core provenance
@@ -148,6 +150,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/check-provenance.py
+      # gallery-duo builds this page on main only. Here a pull request that moves the hook to a new release meets a changed
+      # file, or an import nobody vendored, before it merges.
+      - name: The gallery's page with the web's fold hook builds from the vendored files
+        run: cd Examples/WebFoldHook && npm ci --no-audit --no-fund && npm run build
       - name: Every component claim has a Swift test
         run: python3 -I scripts/check-claims.py
       - name: One changed byte fails the check
@@ -175,6 +181,8 @@ jobs:
         run: python3 -I scripts/test-copilot-branch-ci.py
       - name: Shards find their build, including after "re-run failed jobs"
         run: sh scripts/test-ci-wait-for-build.sh
+      - name: A test run that ends early fails
+        run: bash scripts/test-swift-test.sh
       - name: The release gate reads main's macOS proof
         run: sh scripts/test-release-gate.sh
       - name: A main run that has failed starts no more Mac jobs
@@ -275,7 +283,7 @@ jobs:
       - name: swift build
         run: swift build --build-tests -Xswiftc -DOURO_REQUIRE_HINGE
       - name: swift test
-        run: swift test -Xswiftc -DOURO_REQUIRE_HINGE
+        run: bash scripts/swift-test.sh -Xswiftc -DOURO_REQUIRE_HINGE
       # Only this job draws on macOS 27 and it runs only on main, so a change to a component's look deletes its macOS-27
       # references; the tests draw them here, and this puts them in the artifact below to record from (#732).
       - name: Name each macOS 27 snapshot that had no reference
@@ -399,7 +407,7 @@ jobs:
       - name: swift build
         run: swift build --build-tests
       - name: swift test
-        run: OURO_CASE_RESULTS="$RUNNER_TEMP/cases.tsv" swift test --skip ComponentSnapshotTests
+        run: OURO_CASE_RESULTS="$RUNNER_TEMP/cases.tsv" bash scripts/swift-test.sh --skip ComponentSnapshotTests
       - name: Core's conformance cases, per case
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' }}
         run: |
@@ -422,7 +430,8 @@ jobs:
           lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
           for test in 'selectDoes(_:) with 6 test cases' 'enterClosesTheMenuForGood(_:_:) with 16 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()' \
-            'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases'; do
+            'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases' \
+            'aScreensButtonTellsTheAppEachPressAndHowItArrived()' 'aSecondTapOnAButtonTheFirstTurnedOffIsRefused()' 'aTapOnDeleteThreePhotosNeverDeletesFive()'; do
             grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
           done
           # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
@@ -434,7 +443,7 @@ jobs:
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)
         id: snapshots
         continue-on-error: true
-        run: OURO_SNAPSHOT_RECORD=never swift test --filter ComponentSnapshotTests
+        run: OURO_SNAPSHOT_RECORD=never bash scripts/swift-test.sh --filter ComponentSnapshotTests
       - id: upload2
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true
@@ -902,7 +911,9 @@ jobs:
     needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
-    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu. Only xcode-27 has the iPhone Duo (iOS 27.1
+    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu.
+    # A test folds a web page too, with Ouro HX for web's own hook at the release upstream-sources.lock.json names
+    # (Examples/WebFoldHook). Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     if: needs.paths.outputs.duo == 'true'
@@ -916,6 +927,8 @@ jobs:
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.
         PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        # Before XcodeGen, which lists the page among the gallery's resources.
+        (cd Examples/WebFoldHook && npm ci --no-audit --no-fund && npm run build)
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       # The tests alone take about 45 minutes, and the tour stops them 8 minutes before this limit.

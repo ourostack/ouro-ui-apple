@@ -6,13 +6,13 @@ import XCTest
 extension OuroFeel {
     /// One picture moves on to the next (motion never surprises): turns everything on this screen that can be turned, a wheel, a
     /// slider, a picker or pages side by side, one step on and one back, and fails when a picture on it became another in one
-    /// frame. Nothing to name and nothing to add when the screen changes, so call it on every main screen:
+    /// frame. Call it on a screen that has one of those (the system's slider is left out):
     ///
     /// ```swift
     /// feel.expect(feel.picturesMoveOn())
     /// ```
     ///
-    /// With nothing to turn it passes, and says so. ``picturesMoveOn(for:takes:during:)`` watches a tap instead.
+    /// With nothing to turn it passes, and says so: it has judged nothing. ``picturesMoveOn(for:takes:during:)`` watches a tap instead.
     /// Launch the app with ``injectedRecorderEnvironment``. ``FeelPictures/picturesMoveOn()`` says what passes.
     public func picturesMoveOn() -> FeelResult {
         judgePictures(turns: true, for: 0, takes: 3) {}
@@ -20,7 +20,8 @@ extension OuroFeel {
 
     /// The same, while `action` changes what a picture shows: a tap on another kind, a swipe to the next photo. For
     /// `seconds` after it, since a picture can change once something else has come to rest. Call it for a step that stays on
-    /// the page. When the Mac was too busy to tell, it runs `action` again, up to `takes` times in all: give more than one where it can
+    /// the page: one that opens another page is let through. Check that the step did what it should too, since anything else that
+    /// changes on screen can count as the change. When the Mac was too busy to tell, it runs `action` again, up to `takes` times in all: give more than one where it can
     /// be done over, such as a tap on Next.
     public func picturesMoveOn(for seconds: TimeInterval = 1.5, takes: Int = 1, during action: () -> Void) -> FeelResult {
         judgePictures(turns: false, for: seconds, takes: takes, action)

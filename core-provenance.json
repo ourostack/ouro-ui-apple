@@ -260,6 +260,10 @@
         "from": "standard/hx/replay.cases.json",
         "sha256": "f7ab4dac1f231e3221e3edcdbea7bcb022767f29842e05376df04eb2e15979b7"
       },
+      "Tests/OuroFeelTests/Spec/feel.spec.json": {
+        "from": "standard/feel/feel.spec.json",
+        "sha256": "f19ec1c5f3d54dffb8925b08b62422b1ef5b38c47d731c15191ff298ce90101f"
+      },
       "Tests/OuroHXTests/Specs/turn.cases.json": {
         "from": "standard/hx/turn.cases.json",
         "sha256": "ce3f5c381aaaf2c6d58ad31c09bf55f94af06c44c74c98449200c2f635f4a4e8"
@@ -267,6 +271,11 @@
     }
   },
   "assets": {
+    "Tests/OuroHXTests/Specs/reader-place.cases.json": {
+      "coreTag": "v1.18.31",
+      "asset": "reader-place.cases.json",
+      "sha256": "a7eb1fde3ea74533de54e407e486bb25e7a95aceea2bd7d396989060f98cf09c"
+    },
     "Tests/OuroAppTests/Resources/app-host.cases.json": {
       "coreTag": "v1.18.26",
       "asset": "app-host.cases.json",

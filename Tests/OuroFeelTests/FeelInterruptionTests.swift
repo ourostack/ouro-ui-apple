@@ -176,6 +176,37 @@ struct FeelInterruptionTests {
         }
     }
 
+    /// Read off CI's iPhone SE: the app drew nothing for 62 ms after the press, then hardly further on, and a frame later it was
+    /// well on its way.
+    @Test func aShortWaitTheNextFrameMakesUpForIsNotLosingItsSpeed() {
+        let before = [0.3667, 0.4000, 0.4167, 0.4333]
+        let places = [151.07, 139.46, 119.64, 110.66, 104.23, 84.18, 80.82, 79.45, 78.75, 78.58, 78.74, 79.20]
+        let times = before + [0.4957, 0.5167, 0.5333, 0.5500, 0.5667, 0.5833, 0.6000, 0.6167]
+        func judged(_ places: [Double], _ times: [Double]) -> FeelResult { film(places, interruptedAt: 3, times: times).keepsMoving("card") }
+        let result = judged(places, times)
+        #expect(result.passed, "\(result.text)")
+        // Standing still for as long with every frame drawn is losing its speed.
+        let stood = judged(Array(places[..<4]) + [110.66, 110.66] + places[4...], before + [0.4500, 0.4667] + times[4...])
+        #expect(stood.detections.first?.what.contains("lost its speed") == true, "\(stood.text)")
+
+        /// Going 420 pt/s when it is interrupted, then `first` pt after `wait` s, `second` pt a frame later, and on at 420 pt/s.
+        func after(_ wait: Double, _ first: Double, _ second: Double, every frame: Double = 0.02) -> FeelResult {
+            let on = (0..<8).map(Double.init)
+            let places = [20, 28.4, 36.8, 45.2, 45.2 + first] + on.map { 45.2 + first + second + $0 * 420 * frame }
+            return judged(places, [0.0, 0.02, 0.04, 0.06, 0.06 + wait] + on.map { 0.06 + wait + frame * ($0 + 1) })
+        }
+        // A slower machine that makes it up as well.
+        #expect(after(0.0624, 6.4, 33.92, every: 0.0336).passed)
+        // Not a pass, and not a fault either: going on from where it was, only getting its speed back, making up too little, and a wait too long to tell.
+        for unclear in [after(0.0624, 1, 8.4), after(0.0624, 6.4, 14.112, every: 0.0336), after(0.0624, 1, 13), after(0.09, 1, 24), after(0.2, 1, 35), after(0.12, 1, 38)] {
+            #expect(!unclear.passed && unclear.detections.isEmpty, "\(unclear.text)")
+        }
+        // It was already slow before the wait.
+        let slow = judged([20, 28.4, 36.8, 45.2, 45.5, 45.8, 46.2, 47.2] + (0..<8).map { 72.2 + Double($0) * 8.4 },
+                          [0, 0.02, 0.04, 0.06, 0.075, 0.09, 0.1, 0.16] + (0..<8).map { 0.18 + Double($0) * 0.02 })
+        #expect(!slow.passed, "\(slow.text)")
+    }
+
     @Test func aFilmThatStoppedIsNotAPass() {
         var stopped = film(going + ease(from: 83, to: 40, frames: 20))
         stopped.stalledAt = 20

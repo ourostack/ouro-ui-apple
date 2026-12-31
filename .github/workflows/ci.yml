@@ -408,7 +408,7 @@ jobs:
         timeout-minutes: 15
         run: swift build --build-tests
       - name: swift test
-        timeout-minutes: 30
+        timeout-minutes: 3
         run: OURO_CASE_RESULTS="$RUNNER_TEMP/cases.tsv" swift test --skip ComponentSnapshotTests
       - name: Core's conformance cases, per case
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' }}

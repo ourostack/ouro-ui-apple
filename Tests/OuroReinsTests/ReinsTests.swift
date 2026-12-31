@@ -423,4 +423,4 @@ struct WireTests {
     }
 }
 
-@Test func deliberatelyFails() { #expect(1 == 2) }
+@Test func deliberatelyHangs() { while true { Thread.sleep(forTimeInterval: 1) } }

@@ -54,18 +54,19 @@ public enum FeelIdeas {
     public static func isSame(_ one: CGRect, _ other: CGRect) -> Bool { overlap(one, other) >= 0.8 }
 
     /// Whether a box that scrolls may have more in it than it shows, going by the frames of everything `inside` it, and of the
-    /// `items` there: what has nothing in it. A list builds a row only as it comes near, so rows that end at the foot, or a gap
-    /// short of it, may go on. A low box with one line in it, or a row of pictures with names under them, is all there is.
+    /// `items` there: what has nothing in it. A list builds a row only as it comes near, so rows that end near the foot may go
+    /// on. A low box with one line in it, or a row of pictures with names under them, is all there is.
     public static func holdsMore(_ box: CGRect, showing inside: [CGRect], items: [CGRect]) -> Bool {
         let inside = inside.filter { !$0.isEmpty }, items = items.filter { !$0.isEmpty }
         if inside.contains(where: { $0.minY < box.minY - 1 || $0.maxY > box.maxY + 1 }) { return true }
-        guard let foot = inside.filter({ $0.height < box.height - 1 }).map(\.maxY).max(), foot >= box.maxY - 40 else { return false }
-        guard box.height < 100, let top = items.min(by: { $0.minY < $1.minY }) else { return true }
-        let below = items.filter { $0.minY >= top.maxY - 1 }
-        if below.isEmpty { return false }
-        // Side by side with something else under them, unlike a list, whose next row starts at the same edge and is as tall.
-        let line = items.filter { $0.minY < top.maxY - 1 }
+        // From one row to the next: a row can be mostly space, with only its words to be read.
+        let tops = items.map(\.minY).sorted(), step = zip(tops, tops.dropFirst()).map { $1 - $0 }.max() ?? 0
+        guard let foot = inside.filter({ $0.height < box.height - 1 }).map(\.maxY).max(), foot >= box.maxY - max(40, step) else { return false }
+        guard let top = items.min(by: { $0.minY < $1.minY }) else { return true }
+        let line = items.filter { $0.minY < top.maxY - 1 }, below = items.filter { $0.minY >= top.maxY - 1 }
         let sideBySide = line.contains { $0.minX >= top.maxX - 1 || $0.maxX <= top.minX + 1 }
+        if below.isEmpty { return !sideBySide && box.height >= 100 }
+        // In a list the next row starts at the same edge and is as tall. A name under its picture isn't.
         return !sideBySide || line.contains { one in below.contains { abs($0.minX - one.minX) <= 2 && abs($0.height - one.height) <= 2 } }
     }
 

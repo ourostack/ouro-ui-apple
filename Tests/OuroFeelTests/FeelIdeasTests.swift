@@ -70,11 +70,14 @@ struct FeelIdeasTests {
         // Tall rows with their words at the top.
         let tall = CGRect(x: 0, y: 0, width: 400, height: 240), rows = [0, 120].map { CGRect(x: 0, y: $0, width: 400, height: 120) }
         #expect(FeelIdeas.holdsMore(tall, showing: rows, items: rows.map { CGRect(x: 0, y: $0.minY, width: 90, height: 20) }))
+        #expect(FeelIdeas.holdsMore(tall, showing: rows.map { CGRect(x: 0, y: $0.minY, width: 90, height: 20) }, items: rows.map { CGRect(x: 0, y: $0.minY, width: 90, height: 20) }))
         // Three pictures with names under them, and two rows of a name and its value.
         let low = CGRect(x: 0, y: 0, width: 400, height: 80)
         func across(_ y: CGFloat, _ height: CGFloat) -> [CGRect] { [20, 120, 220].map { CGRect(x: $0, y: y, width: 44, height: height) } }
         let pictures = across(4, 44) + across(56, 18), values = across(4, 36) + across(44, 36)
         #expect(!FeelIdeas.holdsMore(low, showing: pictures, items: pictures))
+        let icons = across(8, 60) + across(76, 18)
+        #expect(!FeelIdeas.holdsMore(CGRect(x: 0, y: 0, width: 400, height: 112), showing: icons, items: icons))
         #expect(FeelIdeas.holdsMore(low, showing: values, items: values))
     }
 

@@ -1463,7 +1463,7 @@ final class FeelCatchesTests: XCTestCase {
 
     /// Something on the page that takes a drag for itself, and a sheet that grows when it's dragged, change nothing in the answer.
     func testAWayToSendAnIdeaIsLookedForOnPagesThatDragOddly() {
-        for (kind, has) in [("wheel", true), ("map", true), ("words", true), ("sheet", true), ("short", false), ("sheet-short", false), ("sheet-long", false), ("fits", false), ("swatches", false)] {
+        for (kind, has) in [("wheel", true), ("map", true), ("words", true), ("sheet", true), ("short", false), ("sheet-short", false), ("sheet-long", false), ("fits", false), ("swatches", false), ("icons", false)] {
             let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
             let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
             if has {

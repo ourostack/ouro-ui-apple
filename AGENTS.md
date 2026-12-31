@@ -87,6 +87,7 @@ A factual sentence is a claim on every surface: Markdown, DocC, code comments, a
   start fresh simulators. Without `sim-boot`, shut down what you started, however your script ends.
 - Swift 6 language mode, strict concurrency. The floor is iOS 18 and macOS 15; a newer API goes behind `#available`, never a raised floor.
 - Siri AI Developer Preview code (tool intents, SiriEvaluations) sits behind `#if canImport(SiriEvaluations)` or `#if OURO_SIRI_AI_SDK || canImport(AppIntents, _version: 301.2)`, so the package builds with Xcode 27.2. CI's `siri-ai-sdk` lane compiles it when the runner image has Xcode 27.3 or later.
+- A Mac test run that ends before its tests do exits 0, so CI runs them with `scripts/swift-test.sh`, which fails it (#865). A new test target that opens a window depends on `OuroTestLoop`, which keeps the run going.
 - Before you push: `swift build --build-tests`, `swift test`, and `sh scripts/docc.sh`. Keep DerivedData inside `.build/` (`-derivedDataPath .build/...`).
 - Never switch `xcode-select` on a shared Mac; use `DEVELOPER_DIR=... <command>`. `scripts/select-xcode.sh` is for CI only.
 - Every change goes through a pull request, merged when CI is green. Releases go out by themselves from the newest commit on `main`

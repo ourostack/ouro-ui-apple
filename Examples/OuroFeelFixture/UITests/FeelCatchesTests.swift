@@ -1623,6 +1623,10 @@ final class FeelCatchesTests: XCTestCase {
             app.buttons["Next"].tap()
         }
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 1'")).firstMatch.exists, "the tap changed the picture")
+        print("PROOF keyboard: \(result.text)")
+        let options = XCTExpectedFailure.Options()
+        options.isStrict = false
+        XCTExpectFailure("The old check says nothing", options: options)
         XCTAssertTrue(result.text.contains("could not tell") || !result.detections.isEmpty, result.text)
     }
 

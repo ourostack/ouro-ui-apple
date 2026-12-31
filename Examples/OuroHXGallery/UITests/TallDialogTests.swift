@@ -252,14 +252,14 @@ final class TallDialogTests: XCTestCase {
                 field.tap()
                 field.typeText("Stir")
             }
-            // Wholly off the screen it can't be found, so for a long dialog its coming is shown once the dialog closes.
+            // Wholly off the screen it can't be found, so a toast that moved away is looked for once the dialog closes.
             let found = movedToast(in: app).waitForExistence(timeout: 10)
-            if kind == "confirm" { XCTAssertTrue(found, "\(name): no toast came") }
             sleep(1)
             // An iPad has room for both, so the toast stays in sight there and goes in its own time.
             // Upright on a phone, it goes behind the clock before it leaves the screen.
             let away = (sideways || UIDevice.current.userInterfaceIdiom == .phone) && toastTop(in: app) < (sideways ? 0 : 50)
             if UIDevice.current.userInterfaceIdiom == .phone, kind == "long" { XCTAssertTrue(away, "\(name): the toast never moved away, so this shows nothing about it") }
+            XCTAssertTrue(found || (kind == "long" && away), "\(name): no toast came")
             checkAllIsReached(in: app, kind, name, typing: kind == "long")
             if kind == "long", away {
                 sleep(12)
@@ -292,7 +292,8 @@ final class TallDialogTests: XCTestCase {
                 for sideways in [false, true] {
                     let name = Self.name("\(kind) under \(toasts)", size, sideways)
                     let app = launch(kind, size: size, sideways: sideways, toasts: toasts)
-                    XCTAssertFalse(self.toasts(in: app).isEmpty, "\(name): no toast shows")
+                    // The region alone, with nothing in it, is a few points tall.
+                    XCTAssertTrue(self.toasts(in: app).contains { $0.height > OuroToastMetrics.height / 2 }, "\(name): no toast shows, only \(self.toasts(in: app))")
                     checkAllIsReached(in: app, kind, name)
                     app.terminate()
                 }

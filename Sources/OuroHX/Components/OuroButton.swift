@@ -500,6 +500,45 @@ extension ButtonStyle where Self == OuroButtonStyle {
     }
 }
 
+extension View {
+    /// SwiftUI's own `buttonStyle`, for a button of the kit's, which has its own stop for Tab.
+    func styled<Style: ButtonStyle>(_ style: Style) -> some View { buttonStyle(style) }
+}
+
+#if os(macOS)
+extension View {
+    /// Draws the buttons in this view in Ouro HX's look and makes each a stop for Tab, whatever the Mac's keyboard navigation
+    /// setting is. `.buttonStyle(.ouro())` on a Mac is this one: SwiftUI's own gives a style no way to press its button.
+    public func buttonStyle(_ style: OuroButtonStyle) -> some View {
+        buttonStyle(OuroTabbedButtonStyle(look: style, ring: style.shape == .pill ? .round : .control))
+    }
+
+    /// Gives the buttons in this view core's press and makes each a stop for Tab, whatever the Mac's keyboard navigation setting
+    /// is. `.buttonStyle(.ouroPress)` on a Mac is this one.
+    public func buttonStyle(_ style: OuroPressStyle) -> some View {
+        buttonStyle(OuroTabbedButtonStyle(look: style))
+    }
+
+    /// Presses the ``OuroCheckboxMark`` in this view's buttons and makes each a stop for Tab that Space turns, whatever the Mac's
+    /// keyboard navigation setting is. `.buttonStyle(OuroCheckboxPressStyle())` on a Mac is this one. The box shows the ring.
+    public func buttonStyle(_ style: OuroCheckboxPressStyle) -> some View {
+        buttonStyle(OuroTabbedButtonStyle(look: style, ring: .none, keys: [.space]))
+    }
+}
+
+private struct OuroTabbedButtonStyle<Look: ButtonStyle>: PrimitiveButtonStyle {
+    let look: Look
+    var ring = OuroStopRing.control
+    var keys: Set<KeyEquivalent> = [.space, .return]
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .styled(look)
+            .ouroKeyStop(ring, keys: keys) { configuration.trigger() }
+    }
+}
+#endif
+
 /// Ouro HX's button: the obvious control for any action, web's `Button`.
 ///
 /// ```swift
@@ -600,9 +639,9 @@ public struct OuroButton<Label: View>: View {
                 .opacity(loading ? 0 : 1)
                 .overlay { if loading { BusySpinner() } }
         }
-        .buttonStyle(style)
-        .ouroReturnPresses {
-            // Focus can still be here for a moment after the button turns busy: a second Return mustn't act twice.
+        .styled(style)
+        .ouroKeyStop(style.shape == .pill ? .round : .control) {
+            // Focus can still be here for a moment after the button turns busy: a second press mustn't act twice.
             guard !loading, outerEnabled else { return }
             presses += 1
             action()

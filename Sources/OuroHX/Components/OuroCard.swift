@@ -172,6 +172,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
         if let onPress {
             Button(action: onPress) { surface(palette, shape: shape) }
                 .buttonStyle(OuroCardPress(shape: shape, tint: Color(palette.title)))
+                .ouroKeyStop(.around(theme.radius(OuroCardMetrics.radius)), onPress)
                 .accessibilityElement(children: .combine)
         } else {
             surface(palette, shape: shape)

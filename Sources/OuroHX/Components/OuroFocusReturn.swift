@@ -181,10 +181,10 @@ struct OuroDialogOpenKey: PreferenceKey {
 }
 
 #if os(macOS)
-/// Keeps Tab inside a dialog on a Mac. SwiftUI walks a window's controls in the order they lie on screen and takes the
-/// panel's and those behind it together, so the panel holds three unseen stops: at its top, just before its content and
-/// at its bottom. Tab onto the bottom one goes on to the first control in the panel, and Shift-Tab onto the top one to
-/// the last. The one before the content is where focus starts, so it goes to the content and not to the close button above.
+/// Keeps Tab inside a dialog on a Mac. AppKit walks a window's controls in the order they lie on screen, and
+/// ``OuroTabOrder`` in the order they are declared once one is the kit's. Both take the panel's and those behind it in one
+/// round, so the panel holds three unseen stops: at its top, just before its content and at its bottom. Tab onto the bottom
+/// one goes on to the first control in the panel, and Shift-Tab onto the top one to the last. The one before the content is where focus starts, so it goes to the content and not to the close button above.
 @MainActor final class OuroFocusEdges {
     enum Place { case top, content, bottom }
 
@@ -204,7 +204,7 @@ struct OuroDialogOpenKey: PreferenceKey {
 
     fileprivate func pass(from edge: Edge, backward: Bool) {
         guard let window = edge.window, window.firstResponder === edge else { return }
-        // With no control to land on, as when keyboard navigation is off or the panel is still arriving, focus rests here: a
+        // With no control to land on, as while the panel is still arriving, focus rests here: a
         // key pressed now must not reach a field behind the dialog. Tab tries again.
         guard passes < 3 else { return passes = 0 }
         if let far = backward ? bottom : top, edge === (backward ? top : bottom) {
@@ -273,20 +273,6 @@ extension EnvironmentValues {
 #endif
 
 extension View {
-    /// Presses the button this is on with Return while it has focus, as on the web and as core's behaviour cases say. A Mac's
-    /// own buttons take only Space.
-    func ouroReturnPresses(_ action: @escaping () -> Void) -> some View {
-        #if os(macOS)
-        onKeyPress(.return, phases: .down) { press in
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]) else { return .ignored }
-            action()
-            return .handled
-        }
-        #else
-        self
-        #endif
-    }
-
     /// Presses a toggle for assistive technology on a Mac, where a button whose own label is ignored
     /// (`.accessibilityElement(children: .ignore)`) loses the press; iPhone and iPad keep it. With an action of its own it
     /// would read as a button there, so it gives that trait up and stays a checkbox.

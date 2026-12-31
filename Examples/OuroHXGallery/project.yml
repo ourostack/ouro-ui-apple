@@ -69,12 +69,12 @@ targets:
         SWIFT_VERSION: "6.0"
         TEST_TARGET_NAME: OuroHXGallery
   # The Mac gallery's UI test: one generated button pressed by a pointer, the keyboard and the accessibility tree
-  # (ActionPressTests, which the iOS target runs too), and where the focus goes after "Jump to latest" (JumpFocusTests), in .github/workflows/gallery-mac-presses.yml.
+  # (ActionPressTests, which the iOS target runs too), and where the focus goes after "Jump to latest" (JumpFocusTests), and Tab through a page (TabWalkTests), in .github/workflows/gallery-mac-presses.yml.
   OuroHXGalleryMacUITests:
     type: bundle.ui-testing
     platform: macOS
     deploymentTarget: "15.0"
-    sources: [UITests/ActionPressTests.swift, UITests/JumpFocusTests.swift, UITests/RingKeyboardTests.swift]
+    sources: [UITests/ActionPressTests.swift, UITests/JumpFocusTests.swift, UITests/RingKeyboardTests.swift, UITests/TabWalkTests.swift]
     dependencies:
       - target: OuroHXGalleryMac
       - package: OuroUIApple

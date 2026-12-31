@@ -102,19 +102,24 @@ private struct IdeasQuestion: View {
 private struct IdeasPhotoButton: View {
     let ideas: Ideas
     @State private var chosen: PhotosPickerItem?
+    @State private var isPicking = false
     @State private var failed = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if ideas.photo == nil {
-                PhotosPicker(selection: $chosen, matching: .images) {
+                // Not a `PhotosPicker`, which Tab passes by on a Mac.
+                Button { isPicking = true } label: {
                     HStack(spacing: 10) { Image(systemName: "photo.badge.plus").accessibilityHidden(true); Text("Add a picture") }.frame(minHeight: 44).contentShape(.rect)
                 }
+                .ouroKeyStop { isPicking = true }
+                .photosPicker(isPresented: $isPicking, selection: $chosen, matching: .images)
             } else {
                 Button { ideas.photo = nil } label: {
                     HStack(spacing: 10) { Image(systemName: "xmark").accessibilityHidden(true); Text("Take the picture off") }.frame(minHeight: 44).contentShape(.rect)
                 }
+                .ouroKeyStop { ideas.photo = nil }
                 Text("Added. Only we see it.").font(.footnote)
             }
             if failed { Text("That picture didn't open. Try another.").font(.footnote) }

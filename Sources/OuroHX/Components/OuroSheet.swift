@@ -483,8 +483,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
                     .frame(width: OuroSheetMetrics.closeTarget, height: OuroSheetMetrics.closeTarget)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.ouroPress)
-            .ouroReturnPresses(surface.escape)
+            .styled(.ouroPress)
+            .ouroKeyStop(.round, surface.escape)
             .accessibilityLabel(closeLabel)
             .accessibilityIdentifier(OuroSheetMetrics.closeIdentifier)
             // Escape, or Command-period, closes it wherever focus is, or with none.

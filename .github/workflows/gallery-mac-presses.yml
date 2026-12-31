@@ -2,8 +2,8 @@ name: Mac gallery presses
 # ActionPressTests on the gallery's macOS build: one generated button (core's OuroActions.swift, on the Actions page)
 # pressed by a click, by its shortcut, by Space once it has keyboard focus, and through the accessibility tree makes one
 # identical call, recorded as pointer, keyboard and assistive-technology (button.spec.json 1.1.0, #310). The iOS gallery
-# runs the same test in its UI shards (ci.yml). JumpFocusTests checks where the focus goes when "Jump to latest" goes (#585). Keyboard navigation is a setting of the whole Mac, so this turns it on
-# only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
+# runs the same test in its UI shards (ci.yml). JumpFocusTests checks where the focus goes when "Jump to latest" goes (#585). TabWalkTests walks a page with Tab (#305), and RingKeyboardTests turns a ring with keys, a click and a drag.
+# They all run with keyboard navigation on and then off. It is a setting of the whole Mac, so this changes it only here, on a throwaway GitHub-hosted runner, never on a shared Mac.
 #
 # The gate reports on every pull request, and only changes to the gallery's inputs run the Mac job. It isn't a required check, so that no
 # pull request waits for a Mac: a branch's CI run builds the Mac gallery before the merge (ci.yml, `gallery-build`), and main runs this after it (#718).
@@ -66,35 +66,34 @@ jobs:
       - uses: actions/checkout@v4
       - name: Toolchain
         run: xcodebuild -version && swift --version
-      - name: Keyboard navigation on, for the Space press (System Settings, Keyboard)
-        run: |
-          set -eu
-          defaults write -g AppleKeyboardUIMode -int 2
-          defaults read -g AppleKeyboardUIMode
       - name: Install XcodeGen
         run: scripts/install-xcodegen.sh
-      - name: Press the generated button three ways, and "Jump to latest" from the keyboard
-        env:
-          # The Space test runs only when the lane says keyboard navigation is on; elsewhere it skips.
-          TEST_RUNNER_OURO_KEYBOARD_NAVIGATION: "1"
+      - name: Presses, "Jump to latest", Tab through a page and a ring, with keyboard navigation on and off
         run: |
           set -u
           (cd Examples/OuroHXGallery && xcodegen generate)
           mkdir -p .build
+          mac() {
+            xcodebuild "$@" -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
+              -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=-
+          }
+          mac build-for-testing > .build/mac-presses-build.log 2>&1 || { grep -A6 "error:" .build/mac-presses-build.log | head -80; exit 1; }
           status=0
-          xcodebuild test -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac \
-            -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=- \
-            -resultBundlePath .build/mac-presses.xcresult \
-            > .build/mac-presses.log 2>&1 || status=$?
-          grep -E "error:|focus after|failed|passed|skipped|Executed|TEST (SUCCEEDED|FAILED)" .build/mac-presses.log | tail -60
+          # System Settings, Keyboard: 2 is keyboard navigation on, 0 is off, as a Mac comes.
+          for mode in 2 0; do
+            echo "Keyboard navigation setting $mode"
+            defaults write -g AppleKeyboardUIMode -int "$mode"
+            mac test-without-building -resultBundlePath ".build/mac-presses-$mode.xcresult" > ".build/mac-presses-$mode.log" 2>&1 || status=1
+            grep -E "error:|focus after|failed|passed|skipped|Executed|TEST (EXECUTE )?(SUCCEEDED|FAILED)" ".build/mac-presses-$mode.log" | tail -60
+          done
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: mac-presses
           path: |
-            .build/mac-presses.xcresult
-            .build/mac-presses.log
+            .build/mac-presses-*.xcresult
+            .build/mac-presses-*.log
           retention-days: 7
 
   gate:

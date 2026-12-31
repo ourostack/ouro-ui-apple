@@ -272,6 +272,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
                     .contentShape(Rectangle())
             }
                 .buttonStyle(OuroItemPressStyle(isHeld: $wordsHeld))
+                .ouroKeyStop(.inside, onPress)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(title)
                 .accessibilityValue(description ?? "")

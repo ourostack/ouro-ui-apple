@@ -11,7 +11,7 @@ import XCTest
 /// XCUITest has no accessibility activate, so for that press the test asks the gallery to make the call VoiceOver makes
 /// on the button's element in its accessibility tree: `accessibilityActivate()` on iOS, AXPress on macOS
 /// (`ActionsRecord`, asked by a Darwin notification). The iOS gallery's UI tests run it, and so does the Mac gallery's
-/// (`.github/workflows/gallery-mac-presses.yml`), which also turns on keyboard navigation for the Space press.
+/// (`.github/workflows/gallery-mac-presses.yml`), with keyboard navigation on and off.
 @MainActor
 final class ActionPressTests: XCTestCase {
     /// What every press calls: the action, the input as the handler got it, and the person's door.
@@ -65,19 +65,16 @@ final class ActionPressTests: XCTestCase {
     }
 
     #if os(macOS)
-    /// A person who works the Mac from the keyboard tabs to the button and presses Space (keyboard navigation, in System
-    /// Settings' Keyboard pane). That press is the keyboard too, and makes the same call. Keyboard navigation is a
-    /// setting of the whole Mac, so this runs only where the Mac lane turned it on and says so (`OURO_KEYBOARD_NAVIGATION`).
+    /// A person who works the Mac from the keyboard tabs to the button and presses Space, whatever the Mac's keyboard
+    /// navigation setting is (#305). That press is the keyboard too, and makes the same call.
     func testSpaceOnTheFocusedButtonIsTheKeyboard() throws {
-        guard ProcessInfo.processInfo.environment["OURO_KEYBOARD_NAVIGATION"] == "1" else {
-            throw XCTSkip("Keyboard navigation is off: the Mac lane turns it on and sets OURO_KEYBOARD_NAVIGATION=1")
-        }
         let (app, button) = try launch()
         defer { app.terminate() }
         // Tab to it: past the gallery's theme and page menus.
-        let focused = app.buttons.matching(NSPredicate(format: "identifier == %@ AND hasKeyboardFocus == 1", "actions.add")).firstMatch
-        for _ in 0..<10 where !focused.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
-        XCTAssertTrue(focused.exists, "ten Tabs never moved keyboard focus to \(button)")
+        let names = [button.label, button.title].filter { !$0.isEmpty }
+        for _ in 0..<10 where !names.contains(focusedName(in: app)) { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
+        let focused = focusedName(in: app)
+        XCTAssertTrue(names.contains(focused), "ten Tabs never moved keyboard focus to \(names); it is on \(focused)")
 
         let bySpace = try call(1, in: app) { app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: []) }
         XCTAssertEqual(bySpace.call, Self.call, "Space made the same call as every other press")
@@ -89,7 +86,7 @@ final class ActionPressTests: XCTestCase {
     /// The gallery on its Actions page, and the page's button.
     private func launch() throws -> (XCUIApplication, XCUIElement) {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "actions", "-scheme", "light"]
+        app.launchArguments = ["-theme", "pearl", "-page", "actions", "-scheme", "light", "-focusReadout", "1"]
         app.launch()
         let button = app.buttons["actions.add"]
         guard button.waitForExistence(timeout: 30) else { throw Failure(description: "the Actions page never showed its button") }

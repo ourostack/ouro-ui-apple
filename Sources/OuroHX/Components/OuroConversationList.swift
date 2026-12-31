@@ -245,11 +245,12 @@ public struct OuroConversationList<ID: Hashable>: View {
 
     private func heading(_ section: OuroConversationSection, _ palette: OuroConversationListPalette) -> some View {
         let isClosed = closed.contains(section.id)
-        return Button {
+        let press = {
             withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) {
                 if isClosed { closed.remove(section.id) } else { closed.insert(section.id) }
             }
-        } label: {
+        }
+        return Button(action: press) {
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right")
                     .font(.caption2.weight(.semibold))
@@ -265,7 +266,8 @@ public struct OuroConversationList<ID: Hashable>: View {
             .frame(maxWidth: .infinity, minHeight: OuroSidebarMetrics.rowHeight(.current), alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
+        .ouroKeyStop(.inside, press)
         .accessibilityLabel(Text(section.title))
         .accessibilityValue(Text(isClosed ? "Collapsed" : "Expanded"))
         .accessibilityAddTraits(.isHeader)
@@ -334,7 +336,8 @@ public struct OuroConversationList<ID: Hashable>: View {
             }
             .contentShape(Rectangle()) // not the outline (#606)
         }
-        .buttonStyle(.ouroPress)
+        .styled(.ouroPress)
+        .ouroKeyStop(.inside) { selection = item.id }
         .focused($focused, equals: item.id)
         .id(item.id)
         .accessibilityLabel(Text(OuroConversationListMetrics.name(

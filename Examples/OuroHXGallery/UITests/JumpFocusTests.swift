@@ -3,20 +3,15 @@ import XCTest
 
 /// Pressing "Jump to latest" removes it, and so does scrolling to the end, so someone working from the keyboard goes on from
 /// the newest message (core's `message-list.spec.json`, #585): Tab reaches what follows the conversation, not the top of the
-/// window. It needs keyboard navigation, a setting of the whole Mac, so it runs only where
-/// `.github/workflows/gallery-mac-presses.yml` turned it on.
+/// window. `.github/workflows/gallery-mac-presses.yml` runs it with the Mac's keyboard navigation on and off.
 @MainActor
 final class JumpFocusTests: XCTestCase {
-    override func setUp() async throws {
-        continueAfterFailure = false
-        guard ProcessInfo.processInfo.environment["OURO_KEYBOARD_NAVIGATION"] == "1" else {
-            throw XCTSkip("Keyboard navigation is off: the Mac lane turns it on and sets OURO_KEYBOARD_NAVIGATION=1")
-        }
-    }
+    override func setUp() { continueAfterFailure = false }
 
     func testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation() {
         let app = launch()
         defer { app.terminate() }
+        box(app).click()
         scroll(app, up: true)
         tabToJump(app)
         app.typeKey(XCUIKeyboardKey.space.rawValue, modifierFlags: [])
@@ -26,6 +21,7 @@ final class JumpFocusTests: XCTestCase {
     func testScrollingToTheEndKeepsTheFocusOfTheButtonItRemoves() {
         let app = launch()
         defer { app.terminate() }
+        box(app).click()
         scroll(app, up: true)
         tabToJump(app)
         scroll(app, up: false)
@@ -57,7 +53,7 @@ final class JumpFocusTests: XCTestCase {
 
     private func launch() -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200"]
+        app.launchArguments = ["-theme", "pearl", "-page", "chat", "-scheme", "light", "-chatHeight", "200", "-focusReadout", "1"]
         app.launch()
         XCTAssertTrue(box(app).waitForExistence(timeout: 30), "the Chat page never showed its message box")
         return app
@@ -79,10 +75,15 @@ final class JumpFocusTests: XCTestCase {
         if up { XCTAssertTrue(jump(app).exists, "scrolling up never brought \"Jump to latest\"") }
     }
 
+    /// From the message box, which the scroll leaves the keyboard in. Tab from a message instead goes through the rest of
+    /// them, which scrolls to the end, where there is no "Jump to latest" to reach.
     private func tabToJump(_ app: XCUIApplication) {
-        let onJump = app.buttons.matching(NSPredicate(format: "label == 'Jump to latest' AND hasKeyboardFocus == 1")).firstMatch
-        for _ in 0..<40 where !onJump.exists { app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: []) }
-        XCTAssertTrue(onJump.exists, "forty Tabs never reached \"Jump to latest\"; the focus is on \(focused(app))")
+        var walked = [focusedName(in: app)]
+        while walked.last != "Jump to latest", walked.count <= 40 {
+            app.typeKey(XCUIKeyboardKey.tab.rawValue, modifierFlags: [])
+            walked.append(focusedName(in: app))
+        }
+        XCTAssertEqual(walked.last, "Jump to latest", "forty Tabs never reached it: \(walked)")
     }
 
     private func expectGoneWithFocusAtTheEnd(_ app: XCUIApplication) {
@@ -100,9 +101,6 @@ final class JumpFocusTests: XCTestCase {
         XCTAssertFalse(jump(app).exists, "moving the focus scrolled away from the end")
     }
 
-    private func focused(_ app: XCUIApplication) -> String {
-        let all = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == 1")).allElementsBoundByIndex
-        return all.isEmpty ? "nothing" : all.map { "\($0.elementType.rawValue) \"\($0.label)\" \($0.identifier)" }.joined(separator: ", ")
-    }
+    private func focused(_ app: XCUIApplication) -> String { focusedName(in: app) }
 }
 #endif

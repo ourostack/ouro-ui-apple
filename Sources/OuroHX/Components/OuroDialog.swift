@@ -149,7 +149,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
             .padding(.trailing, onClose == nil ? 0 : OuroDialogMetrics.closeTarget - 12)
             .fixedSize(horizontal: false, vertical: true)
             #if os(macOS)
-            // Right above the content: level with the close button, as a short header's end is, the button would come next.
+            // Right above the content: until the first Tab, and in a window with no kit control, AppKit goes by place.
             .overlay(alignment: .bottom) { edge(.content).offset(y: OuroDialogMetrics.spacing - 1) }
             #endif
             content
@@ -175,8 +175,8 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                         .frame(width: OuroDialogMetrics.closeTarget, height: OuroDialogMetrics.closeTarget)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.ouroPress)
-                .ouroReturnPresses(onClose)
+                .styled(.ouroPress)
+                .ouroKeyStop(.round, onClose)
                 .accessibilityLabel(Text(closeLabel))
                 // Escape, or Command-period, closes it wherever focus is, or with none.
                 .keyboardShortcut(innerOpen || onEscape != nil ? nil : .cancelAction)

@@ -339,6 +339,7 @@ def selftest():
               for step in re.split(r"(?m)^      - ", steps)[1:]]
     assert all(limits), "a step of the swift job has no time limit"
     assert sum(limits) < int(re.search(r"(?m)^    timeout-minutes: (\d+)$", before)[1]), "the swift job can end before its steps' limits do"
+    assert re.search(r'api-break\.sh "\$RUNNER_TEMP/', steps), "the API check waits for .build, which a hung swift command keeps locked"
     # A suite's list of shards is in its key too: a branch that drops one can't prove the whole suite.
     for suite, shards in list(SHARDS.items()):
         whole = key(suite, "HEAD")

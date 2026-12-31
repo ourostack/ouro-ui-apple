@@ -269,11 +269,10 @@ public enum OuroToastMetrics {
 
     /// Whether toasts moved up by `lift` go past the top of the room they hang in, under the clock and the camera or off
     /// the screen, so the first's words can't be read whole. They start `gap` below it, or below a sheet's header, which
-    /// is `below` tall, and its words `inset` below that. Ones a person had already scrolled off the top (`below` is
-    /// then negative) weren't moved there.
-    static func isOutOfSight(lift: CGFloat, below: CGFloat = 0) -> Bool {
-        let words = below + gap + inset
-        return words >= 0 && lift > words
+    /// is `below` tall, and its words `inset` below that. `below` is negative once a person has scrolled them up: any
+    /// of the `room` they take that was still showing was moved, and toasts already wholly off the top weren't.
+    static func isOutOfSight(lift: CGFloat, below: CGFloat = 0, room: CGFloat) -> Bool {
+        lift > max(0, below + gap + inset) && below + room - gap > 0
     }
     /// The room over and under a toast's words.
     static let inset: CGFloat = 6
@@ -529,7 +528,7 @@ struct OuroToastHost: ViewModifier {
                         .padding(.top, below)
                         // Up off the screen's top while a dialog has no room for itself below them.
                         .offset(y: -model.lift(of: host))
-                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host), below: below))
+                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host), below: below, room: room))
                         .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }

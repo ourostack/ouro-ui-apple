@@ -522,8 +522,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     /// Brings the field being typed in into view: as the sheet follows the keyboard, or just far enough when its toasts
     /// leave little room.
     private func placeField() {
-        // A dialog over the sheet has the field being typed in, and keeps it in view itself.
-        guard !dialogOpen else { return }
+        guard !dialogHasFocus else { return }
         if followsKeyboard, wholeSheetScrolls, !toastsScroll {
             scrollHost.keepFocusedFieldInView(animated: !reduceMotion)
         } else {
@@ -531,8 +530,25 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         }
     }
 
+    /// Whether the field being typed in is in a dialog over the sheet, which keeps it in view itself.
+    private var dialogHasFocus: Bool { dialogOpen && !scrollHost.hasFocusedField }
+
     private func tookFocus(_ field: Any?) {
-        guard let field = field as? UIView, scrollHost.holds(field) else { return }
+        guard let field = field as? UIView else { return }
+        guard scrollHost.holds(field) else {
+            // The sheet stays where it is, also while the keyboard leaves after the dialog has closed.
+            if dialogOpen {
+                followsKeyboard = false
+                dialogTookFocus = true
+            }
+            return
+        }
+        // Back in the sheet with the keyboard still up from the dialog: it follows as when the keyboard arrives.
+        if dialogTookFocus, wholeSheetScrolls, room.bottom > OuroSheetMetrics.keyboardInset {
+            followsKeyboard = true
+            showField()
+        }
+        dialogTookFocus = false
         scrolledByHand = false
         if toastRoom > 0 { showField() }
     }
@@ -549,7 +565,8 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     @State private var visible = false
     /// Whether a dialog presented inside the sheet is open, which then takes Escape.
     @State private var dialogOpen = false
-    @State private var followedBeforeDialog = false
+    /// Whether a dialog over the sheet had the last field typed in.
+    @State private var dialogTookFocus = false
     @State private var surface = OuroOpenSurface()
 
     /// The title, description and close button.
@@ -718,14 +735,14 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             // However the room changed, with the keyboard or a turn, the field stays clear of toasts already up.
             if now.up, toastRoom > 0, !scrolledByHand { showField() }
             guard now.up, wholeSheetScrolls else { return stopFollowingKeyboard() }
-            if !was.up { followsKeyboard = !dialogOpen }
+            if !was.up { followsKeyboard = !dialogHasFocus }
             guard followsKeyboard else { return }
             Task { @MainActor in placeField() }
         }
         // With the keyboard still up: back at an ordinary size the sheet is fitted again, and a tail would squeeze it;
         // at an accessibility size again, it follows the field as when the keyboard arrived.
         .onChange(of: wholeSheetScrolls) { _, scrolls in
-            if scrolls { followsKeyboard = !dialogOpen && room.bottom > OuroSheetMetrics.keyboardInset } else { stopFollowingKeyboard() }
+            if scrolls { followsKeyboard = !dialogHasFocus && room.bottom > OuroSheetMetrics.keyboardInset } else { stopFollowingKeyboard() }
         }
         .onScrollPhaseChange { _, phase in
             followScroll(phase)
@@ -741,16 +758,6 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
             }
         }
         .onChange(of: followsKeyboard) { _, follows in scrollHost.follows = follows }
-        // The sheet stays where it is while a dialog is over it, and follows its own field again if that is still being
-        // typed in afterwards.
-        .onChange(of: dialogOpen) { _, open in
-            if open {
-                followedBeforeDialog = followsKeyboard
-                followsKeyboard = false
-            } else if followedBeforeDialog, room.bottom > OuroSheetMetrics.keyboardInset, scrollHost.hasFocusedField {
-                followsKeyboard = true
-            }
-        }
         #endif
     }
 

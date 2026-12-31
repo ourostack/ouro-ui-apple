@@ -202,6 +202,34 @@ final class TallDialogTests: XCTestCase {
         XCTAssertEqual(opener.frame.minY, before.minY, accuracy: 2, "the sheet moved while the dialog was over it")
     }
 
+    /// A field being typed in at the end of a sheet is still in sight after a question over the sheet has closed, with
+    /// the toast that came meanwhile.
+    func testASheetsFieldStaysInSightAfterAQuestionAndAToast() {
+        for size in [nil, Self.largest] {
+            let name = Self.name("a sheet's field after a question", size, false)
+            let app = launch("sheetNote", size: size, sideways: false)
+            let field = app.textFields["Name"]
+            bring(field, in: app)
+            field.tap()
+            field.typeText("Stew")
+            XCTAssertTrue(waitUntil(5) { self.isClear(field, in: app) }, "\(name): the field is out of sight before anything happens, at \(field.frame)")
+            app.buttons["Ask"].firstMatch.tap()
+            let cancel = app.buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout: 10), "\(name): the question never opened")
+            XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 10), "\(name): no toast came")
+            sleep(1)
+            XCTAssertTrue(app.keyboards.firstMatch.exists, "\(name): the keyboard went, so this shows nothing about it")
+            attach(app, "\(name), open")
+            bring(cancel, in: app)
+            cancel.tap()
+            XCTAssertTrue(waitUntil(10) { !cancel.exists }, "\(name): Cancel closed nothing")
+            let clear = waitUntil(3) { self.isClear(field, in: app) }
+            attach(app, name)
+            XCTAssertTrue(clear, "\(name): the field being typed in is out of sight, at \(field.frame), keyboard at \(app.keyboards.firstMatch.frame)")
+            app.terminate()
+        }
+    }
+
     /// A toast that comes while a dialog is open covers none of it either. One the dialog moved out of sight waits, and
     /// is there to read once the dialog has closed.
     func testAToastThatComesWhileADialogIsOpen() {

@@ -36,7 +36,8 @@ struct DialogsPage: View {
 /// `short` the same with one line, and `confirm` a question. `nested` has a button that asks a short question over the
 /// dialog, `nestedLong` one low in a long dialog that asks a long question, `editor` a field of many lines in a dialog
 /// that fits, and `sheet` the question over a sheet 280 points tall. `ouroSheet` asks it from inside a short Ouro sheet, and `sheetNote` has a button
-/// near the top of a long Ouro sheet that opens a dialog with a field and an editor.
+/// near the top of a long Ouro sheet that opens a dialog with a field and an editor, and a field
+/// at its end beside a button that asks a question and sends a toast two seconds later.
 /// `shortPanel` and `confirmPanel` draw what `short` and `confirm` present with nothing to limit it, to compare them with. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
 /// eight seconds after the dialog opens, which stays over a question and otherwise goes after five seconds; `-rootDialogTallToast YES` gives it more to say. Nothing in the gallery opens them without the flag.
 struct RootDialogs: ViewModifier {
@@ -48,6 +49,8 @@ struct RootDialogs: ViewModifier {
     @State private var ouroSheet = false
     @State private var noteSheet = false
     @State private var noting = false
+    @State private var leaving = false
+    @State private var name = ""
     @State private var asking = false
     @State private var note = ""
     @State private var answer = ""
@@ -126,6 +129,17 @@ struct RootDialogs: ViewModifier {
                                 OuroButton("Save") { noting = false }
                             }
                         ForEach(1..<13) { Text("Step \($0): stir it slowly and taste it often.") }
+                        HStack(alignment: .bottom, spacing: 8) {
+                            OuroTextField("Name", text: $name)
+                            OuroButton("Ask") {
+                                leaving = true
+                                Task {
+                                    try? await Task.sleep(for: .seconds(2))
+                                    toast("Recipe moved", action: OuroToastAction("Undo") {})
+                                }
+                            }
+                            .ouroConfirmDialog("Leave?", isPresented: $leaving, confirmLabel: "Leave") {}
+                        }
                     }
                 }
                 .ouroSheet(isPresented: $ouroSheet, title: "Cookbook") {

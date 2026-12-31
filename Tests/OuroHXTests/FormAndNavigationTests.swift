@@ -249,11 +249,13 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
     }
 
     @Test func aToastStillInSightKeepsCountingDown() {
-        #expect(!OuroToastMetrics.isOutOfSight(lift: 0))
-        #expect(!OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap), "its words are still whole")
-        #expect(OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap + OuroToastMetrics.inset + 1), "its first line goes under the clock")
-        #expect(!OuroToastMetrics.isOutOfSight(lift: 60, below: 70), "over a sheet's header, still on the sheet")
-        #expect(!OuroToastMetrics.isOutOfSight(lift: 0, below: -40), "scrolled off a sheet by hand, with no dialog open")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 0, room: 80))
+        #expect(!OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap, room: 80), "its words are still whole")
+        #expect(OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap + OuroToastMetrics.inset + 1, room: 80), "its first line goes under the clock")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 60, below: 70, room: 80), "over a sheet's header, still on the sheet")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 0, below: -40, room: 80), "scrolled off a sheet by hand, with no dialog open")
+        #expect(OuroToastMetrics.isOutOfSight(lift: 60, below: -20, room: 200), "scrolled up a little, then moved away by a dialog")
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 60, below: -80, room: 80), "wholly scrolled off before the dialog opened")
     }
 
     @Test func aDialogKeepsToAShortSheetButNotToARow() {

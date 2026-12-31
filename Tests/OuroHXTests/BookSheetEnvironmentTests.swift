@@ -91,8 +91,13 @@ import Testing
             }
         })
         func scrolls() -> Bool {
-            guard let scroll = mark.view?.enclosingScrollView, let all = scroll.documentView?.frame.height else { return false }
-            return all > scroll.contentView.bounds.height + 1
+            // Its content scrolls, or all of it where there is less room still.
+            var next = mark.view?.enclosingScrollView
+            while let scroll = next {
+                if let all = scroll.documentView?.frame.height, all > scroll.contentView.bounds.height + 1 { return true }
+                next = scroll.superview?.enclosingScrollView
+            }
+            return false
         }
         for turn in 0..<150 where turn < 20 || !scrolls() {
             if turn == 10 { around.open = true }

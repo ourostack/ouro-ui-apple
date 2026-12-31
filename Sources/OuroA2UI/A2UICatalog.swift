@@ -179,6 +179,8 @@ public struct A2UICatalog: Sendable {
         // Each action's label and each field's label is a well-formed name, checked before the components, as core does.
         if let problem = Self.labelProblem(catalog: id, actions: raw) { throw problem }
         components = try comps.keys.map { name in
+            // Core's `agentCatalogProblems`: a card could use one to pretend to be the app.
+            if name.contains(".") { throw A2UICatalogError(description: "\(name) is a screen part, not for an agent's catalog. Fix: remove it from the agent's catalog.") }
             let spec = name == "ActionButton" ? A2UI.actionButton : A2UI.components.first(where: { $0.0 == name })?.1
             guard let spec else { throw A2UICatalogError(description: "catalog \(id): component \(name) is not Ouro HX's. Fix: regenerate it with ouro-a2ui catalog.") }
             return (name, spec)
@@ -197,6 +199,15 @@ public struct A2UICatalog: Sendable {
                 how: a["personOnly"]?["how"]?.string,
                 refusal: a["personOnly"]?["refusal"]))
         }
+    }
+
+    /// An app's own screen's components, for the checks it shares with a card (``OuroScreenCatalog``). It never leaves
+    /// this module: whatever takes an agent's catalog is given one read from JSON.
+    init(screen components: [(String, A2UIComponentSpec)]) {
+        catalogID = "screen"
+        self.components = components
+        actions = []
+        json = .null
     }
 
     public init(data: Data) throws { try self.init(json: A2UIJSON.parse(data)) }

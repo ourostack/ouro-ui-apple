@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "sources": [
+    {
+      "id": "web-fold-hook",
+      "repository": "ourostack/ouro-ui",
+      "release": "v1.3.1485",
+      "commit": "9e60c540ca56c1f6b86d6e8d7153bff508061b3f",
+      "files": [
+        {
+          "sourcePath": "registry/ouro/lib/ouro/fold-nav-placement.ts",
+          "generatedPath": "Examples/WebFoldHook/ouro-ui/registry/ouro/lib/ouro/fold-nav-placement.ts",
+          "sha256": "ceb47617d36a407157959e514fffc2fc9dc4a2816979f43dfd09432a7caab90c"
+        },
+        {
+          "sourcePath": "registry/ouro/lib/ouro/fold-posture.ts",
+          "generatedPath": "Examples/WebFoldHook/ouro-ui/registry/ouro/lib/ouro/fold-posture.ts",
+          "sha256": "ae067d8540252005cc789724b90683d1e42a5a9557cb8c1bbcccf06b85689b27"
+        },
+        {
+          "sourcePath": "registry/ouro/lib/ouro/use-fold-posture.ts",
+          "generatedPath": "Examples/WebFoldHook/ouro-ui/registry/ouro/lib/ouro/use-fold-posture.ts",
+          "sha256": "c02a42ede5d183bb8ae5736a6e7264fc58a4ff279edc8438d81c68cc10abfcc2"
+        }
+      ]
+    }
+  ]
+}

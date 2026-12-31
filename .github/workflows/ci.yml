@@ -26,7 +26,7 @@ on:
         default: ""
 
 # Where each check runs. Free hosted runners (ubuntu-latest, macos-26) run everything their Xcode 26 can: the Linux jobs on
-# every pull request and push, the macOS jobs on main and dispatch, never on a pull request. A tag or a release runs none of this: release-gate.yml refuses a commit whose run on main didn't pass. The xcode-27 runner costs a public repository nothing, but our Macs are few, so it runs
+# every pull request and push, the macOS jobs on main and dispatch, and on a pull request only what reads core's journeys or claims when it changes them (#876). A tag or a release runs none of this: release-gate.yml refuses a commit whose run on main didn't pass. The xcode-27 runner costs a public repository nothing, but our Macs are few, so it runs
 # only what needs Xcode 27 or an iOS 27 OS, on pushes to main. The X-ray lanes also run on a
 # pull request that changes what they read, so a break is caught before merge rather than on main. The gallery's fold tests on
 # an iPhone Duo (gallery-duo) also run on xcode-27, never on pull requests. The simulator suites skip a run when exactly what
@@ -37,10 +37,10 @@ on:
 permissions:
   contents: read
 
-# One run of a push to main at a time, never cancelled: the newest push waits and replaces an older one still waiting, whose commit it
+# One run of a push to main at a time, never cancelled by a newer one: the newest push waits and replaces an older one still waiting, whose commit it
 # contains. On 2026-12-25 this repository had 67 Mac jobs waiting, mostly of five main runs, and an app's crash fix waited
 # behind them. A run that has started is never replaced, so main's newest passed commit is always there to release
-# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). Once a job has failed, the run's other Mac jobs end as they start (scripts/ci-stop-failed-run.py, #779). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one, whatever parts each runs, unless it was started with `keep`; a rerun waits instead.
+# (release.yml): don't cancel one to make room, or nothing ships until the next ends (RELEASING.md has the one exception). Once a job has failed, the run's other Mac jobs end as they start, and once none is testing and a newer push waits, the `ends` job cancels what's left (scripts/ci-stop-failed-run.py, #779). A rerun of a main run has a group of its own. On a branch a newer run cancels the older one, whatever parts each runs, unless it was started with `keep`; a rerun waits instead.
 concurrency:
   group: >-
     ci-${{ github.event_name == 'push' && (github.run_attempt == '1' && 'main' || format('rerun-{0}', github.run_id))
@@ -77,7 +77,8 @@ jobs:
           fetch-depth: 0
       # The gallery, Ouro Feel, Duo, two-phone and X-ray jobs run when no run passed on exactly what they read in the last 24 hours
       # (#609). Before this, over a third of main's Mac time on them went to inputs that had passed already.
-      # The gallery and Ouro Feel never run on a pull request: it is judged by the Linux checks only, and a red main is the alarm.
+      # The gallery and Ouro Feel don't run on a pull request: it is judged by the Linux checks only, and a red main is the alarm.
+      # The exception is a change to core's journeys or claims by more than a version number: the tests that read them run first (#876).
       - id: proof
         name: Which Mac suites haven't passed on these inputs yet?
         env:
@@ -129,7 +130,9 @@ jobs:
   lockfiles:
     uses: ourostack/.github/.github/workflows/lockfiles-reusable.yml@main
     with:
-      install: scripts/voiceover-pass
+      install: |
+        scripts/voiceover-pass
+        Examples/WebFoldHook
 
   provenance:
     name: Core provenance
@@ -148,6 +151,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/check-provenance.py
+      # gallery-duo builds this page on main only. Here a pull request that moves the hook to a new release meets a changed
+      # file, or an import nobody vendored, before it merges.
+      - name: The gallery's page with the web's fold hook builds from the vendored files
+        run: cd Examples/WebFoldHook && npm ci --no-audit --no-fund && npm run build
       - name: Every component claim has a Swift test
         run: python3 -I scripts/check-claims.py
       - name: One changed byte fails the check
@@ -175,6 +182,8 @@ jobs:
         run: python3 -I scripts/test-copilot-branch-ci.py
       - name: Shards find their build, including after "re-run failed jobs"
         run: sh scripts/test-ci-wait-for-build.sh
+      - name: A test run that ends early fails
+        run: bash scripts/test-swift-test.sh
       - name: The release gate reads main's macOS proof
         run: sh scripts/test-release-gate.sh
       - name: A main run that has failed starts no more Mac jobs
@@ -212,6 +221,39 @@ jobs:
           OURO_SIM_FAMILY=iPhone python3 -I scripts/ci-simulator.py --selftest
           OURO_SIM_FAMILY=iPad python3 -I scripts/ci-simulator.py --selftest
 
+  ends:
+    name: "End this main run once it has failed (#779)"
+    # Beside the Mac jobs, from an Ubuntu machine, which it gets at once: when a job has failed, none is testing and a newer push
+    # waits, it cancels this run, so the jobs still queued for a Mac don't hold the fix back (scripts/ci-stop-failed-run.py).
+    # `continue-on-error`: it tests nothing, so its own failure never turns a run red. `always()` lets it say so after it has cancelled the run. A rerun holds nobody back: its group is its own.
+    if: always() && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    outputs:
+      again: ${{ steps.watch.outputs.again }}
+    steps: &ends-steps
+      - uses: actions/checkout@v4
+      - id: watch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-stop-failed-run.py --watch
+
+  ends-again:
+    name: "End this main run once it has failed (#779), after its first six hours"
+    needs: ends
+    if: always() && needs.ends.outputs.again == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    continue-on-error: true
+    permissions:
+      actions: write
+      contents: read
+    steps: *ends-steps
+
   xcode-27:
     name: Build and test with Xcode 27 (main only)
     # xcode-27 is GitHub's hosted image with Xcode 27 (image xcode-27-arm64). It compiles what the free image
@@ -242,7 +284,7 @@ jobs:
       - name: swift build
         run: swift build --build-tests -Xswiftc -DOURO_REQUIRE_HINGE
       - name: swift test
-        run: swift test -Xswiftc -DOURO_REQUIRE_HINGE
+        run: bash scripts/swift-test.sh -Xswiftc -DOURO_REQUIRE_HINGE
       # Only this job draws on macOS 27 and it runs only on main, so a change to a component's look deletes its macOS-27
       # references; the tests draw them here, and this puts them in the artifact below to record from (#732).
       - name: Name each macOS 27 snapshot that had no reference
@@ -350,9 +392,10 @@ jobs:
     name: Build, test, DocC and gallery (free macos-26, Xcode 26)
     # GitHub's free standard image. Its Xcode 26 lacks the iOS 27 SDK, so the hinge APIs, AppIntentsTesting and the
     # Siri AI parts compile out behind compiler and canImport checks; the xcode-27 job covers them on main.
-    # Not on a pull request: macOS runners are scarce, so a PR never waits for one. It runs on main, and a red run on main is the red-main alarm.
+    # macOS runners are scarce, so a pull request waits for this only when it changes core's journeys or claims (scripts/ci-proof.py, #876).
+    # It runs on main, and a red run on main is the red-main alarm.
     needs: paths
-    if: github.event_name != 'pull_request' && needs.paths.outputs.swift == 'true'
+    if: needs.paths.outputs.swift == 'true'
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -366,7 +409,7 @@ jobs:
       - name: swift build
         run: swift build --build-tests
       - name: swift test
-        run: OURO_CASE_RESULTS="$RUNNER_TEMP/cases.tsv" swift test --skip ComponentSnapshotTests
+        run: OURO_CASE_RESULTS="$RUNNER_TEMP/cases.tsv" bash scripts/swift-test.sh --skip ComponentSnapshotTests
       - name: Core's conformance cases, per case
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' }}
         run: |
@@ -389,7 +432,8 @@ jobs:
           lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
           for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()' \
-            'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases'; do
+            'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases' \
+            'aScreensButtonTellsTheAppEachPressAndHowItArrived()' 'aSecondTapOnAButtonTheFirstTurnedOffIsRefused()' 'aTapOnDeleteThreePhotosNeverDeletesFive()'; do
             grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
           done
           # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
@@ -401,7 +445,7 @@ jobs:
       - name: Component snapshots (references in Tests/OuroHXTests/__Snapshots__/macOS-<major>)
         id: snapshots
         continue-on-error: true
-        run: OURO_SNAPSHOT_RECORD=never swift test --filter ComponentSnapshotTests
+        run: OURO_SNAPSHOT_RECORD=never bash scripts/swift-test.sh --filter ComponentSnapshotTests
       - id: upload2
         # A diagnostic copy of a result already decided above: a storage outage must not turn the job red (#35).
         continue-on-error: true
@@ -799,7 +843,7 @@ jobs:
     # The same steps as gallery-shard, on a fresh runner, for each shard a broken runner stopped (#74). A second broken
     # runner fails here, and ci-rerun-broken-runner.py reruns it once the run ends.
     needs: [paths, gallery-build, gallery-requeue-plan]
-    if: always() && needs.gallery-requeue-plan.result == 'success' && needs.gallery-requeue-plan.outputs.shards != '[]'
+    if: ${{ !cancelled() && needs.gallery-requeue-plan.result == 'success' && needs.gallery-requeue-plan.outputs.shards != '[]' }}
     runs-on: macos-26
     timeout-minutes: 75
     outputs:
@@ -827,7 +871,19 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # When the `ends` job has ended this run, what's missing says nothing of the code. `cancelled()` can't tell: it's false in a
+      # job that starts after the cancel, and a job that ran out of time is listed as cancelled too, which is the code's.
+      - id: missing
+        if: contains(needs.*.result, 'cancelled') || needs.gallery-requeue.result == 'skipped' && needs.gallery-requeue-plan.outputs.shards != '' && needs.gallery-requeue-plan.outputs.shards != '[]'
+        uses: actions/checkout@v4
+      - if: steps.missing.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-stop-failed-run.py --unjudged
       - name: Every shard passed
         env:
           PATHS: ${{ needs.paths.result }}
@@ -857,7 +913,9 @@ jobs:
     needs: paths
     # FoldPostureTests on an iPhone Duo simulator whose hinge Device Hub really moves, through the same reusable
     # workflow an app calls (duo-tour.yml): `ouro-devicehub serve` answers the test's requests (OuroDuoHinge). It checks
-    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu. Only xcode-27 has the iPhone Duo (iOS 27.1
+    # the sheet, item and card in a book and a tabletop (Folding.md). FeelMenuTests opens a folded Duo's More menu.
+    # A test folds a web page too, with Ouro HX for web's own hook at the release upstream-sources.lock.json names
+    # (Examples/WebFoldHook). Only xcode-27 has the iPhone Duo (iOS 27.1
     # runtimes) and the hinge APIs (Xcode 27.1's SDK). Our Macs are few, so it runs on main and a manual dispatch
     # only, never on a pull request.
     if: needs.paths.outputs.duo == 'true'
@@ -871,6 +929,8 @@ jobs:
         scripts/install-xcodegen.sh
         # The script puts XcodeGen on the path of later steps; this is the same step.
         PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        # Before XcodeGen, which lists the page among the gallery's resources.
+        (cd Examples/WebFoldHook && npm ci --no-audit --no-fund && npm run build)
         (cd Examples/OuroHXGallery && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       # The tests alone take about 45 minutes, and the tour stops them 8 minutes before this limit.
@@ -1335,7 +1395,7 @@ jobs:
     name: ${{ matrix.shard == 'ipad' && 'Ouro Feel on an iPad' || format('Ouro Feel shard {0} of 3', matrix.shard) }}, requeued on a fresh runner (free macos-26, Xcode 26)
     # The same steps as feel-shard, on a fresh runner, for each shard a broken runner stopped (#74).
     needs: [paths, feel-build, feel-requeue-plan]
-    if: always() && needs.feel-requeue-plan.result == 'success' && needs.feel-requeue-plan.outputs.shards != '[]'
+    if: ${{ !cancelled() && needs.feel-requeue-plan.result == 'success' && needs.feel-requeue-plan.outputs.shards != '[]' }}
     runs-on: macos-26
     timeout-minutes: 75
     outputs:
@@ -1363,7 +1423,19 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     steps:
+      # When the `ends` job has ended this run, what's missing says nothing of the code. `cancelled()` can't tell: it's false in a
+      # job that starts after the cancel, and a job that ran out of time is listed as cancelled too, which is the code's.
+      - id: missing
+        if: contains(needs.*.result, 'cancelled') || needs.feel-requeue.result == 'skipped' && needs.feel-requeue-plan.outputs.shards != '' && needs.feel-requeue-plan.outputs.shards != '[]'
+        uses: actions/checkout@v4
+      - if: steps.missing.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/ci-stop-failed-run.py --unjudged
       - name: Every shard passed
         env:
           PATHS: ${{ needs.paths.result }}

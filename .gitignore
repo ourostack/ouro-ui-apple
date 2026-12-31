@@ -12,3 +12,5 @@ Examples/OuroFeelFixture/OuroFeelFixture.xcodeproj/
 Examples/OuroTwoPhonesFixture/OuroTwoPhonesFixture.xcodeproj/
 Examples/OuroAppExample/OuroAppExample.xcodeproj/
 Examples/OuroAppExample/PushExtension/Info.plist
+Examples/WebFoldHook/node_modules/
+Examples/OuroHXGallery/Sources/web-fold-hook.html

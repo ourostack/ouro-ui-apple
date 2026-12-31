@@ -550,7 +550,8 @@ jobs:
       - name: Public API against the last release
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' && needs.paths.outputs.api == 'true' }}
         timeout-minutes: 15
-        run: scripts/api-break.sh
+        # Its own build folder: a `swift test` stopped at its limit can live on and keep .build locked.
+        run: scripts/api-break.sh "$RUNNER_TEMP/api-build"
       - name: The README's first screen, as a new app
         if: ${{ !cancelled() && steps.halt.outcome != 'failure' && needs.paths.outputs.readme == 'true' }}
         timeout-minutes: 10

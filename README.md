@@ -37,6 +37,19 @@ plugin only Xcode has.
 **Status:** 1.0. The public API is source-stable: a source break waits for 2.0 (see [Source stability](#source-stability)). The newest release is on [Releases](https://github.com/ourostack/ouro-ui-apple/releases/latest). What 1.0 required (eighteen components, claims, platforms, API stability and adoption) is in [docs/decisions/2026-11-14-apple-1-0.md](docs/decisions/2026-11-14-apple-1-0.md). Meets the ouro-ui-core release that [core-provenance.json](core-provenance.json) names as `coreTag`: the tokens and the claim sets (AX's
 `apple.claims.json`, HX's `components.claims.json`) are core's, byte for byte, and CI checks it.
 
+### Start a new app
+
+For an app of ours, on iPhone and iPad:
+
+```sh
+scripts/new-app.sh "Tide Times" --repo ourostack/tide-times --owner Ari
+```
+
+It makes the app with Ouro UI, Ouro Feel on six iPhones in CI, and "Got an idea?" in Settings. It also opens the pull request that
+gives the app its own idea board on [our service](https://github.com/ourostack/ouro-work-substrate/blob/main/docs/idea-board.md),
+so nothing has to be added by hand. CI makes an app this way and tests it (`scripts/starter-app.sh`). For an app that isn't ours, start
+from the screen below.
+
 ### A first screen
 
 A settings screen with a validated field, a checkbox, a segmented control and a confirmation sheet. It is a whole app: put it in

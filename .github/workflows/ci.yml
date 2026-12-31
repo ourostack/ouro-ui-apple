@@ -112,8 +112,8 @@ jobs:
           if [ "$EVENT" != pull_request ]; then echo "readme=$README" >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only "$BASE...$HEAD" > changed.txt
           shared='|\.github/workflows/|scripts/(ci-simulator\.py|ui-shards\.py|ci-wait-for-build\.sh|ci-ui-infra\.sh)$|Package\.(swift|resolved)$'
-          # The README's first screen is built as a new app from the README (scripts/readme-app.sh).
-          if grep -E "^(README\.md\$|Sources/OuroHX/|scripts/readme-app\.sh\$$shared)" changed.txt; then
+          # The README's first screen is built as a new app from the README (scripts/readme-app.sh), and the starter's app from Templates/App.
+          if grep -E "^(README\.md\$|Sources/(OuroHX|OuroIdeas[A-Za-z]*)/|Templates/App/|Tests/StarterApp/|scripts/(readme-app|new-app|starter-app)\.sh\$$shared)" changed.txt; then
             echo "readme=true" >> "$GITHUB_OUTPUT"
           else
             echo "readme=false" >> "$GITHUB_OUTPUT"
@@ -359,6 +359,45 @@ jobs:
         run: xcodebuild -version && swift --version
       - name: Build the README's first screen as a new app
         run: scripts/readme-app.sh "$RUNNER_TEMP/readme-app"
+
+  starter-app:
+    name: The starter's new app (free macos-26)
+    # An app made by scripts/new-app.sh against this checkout: it builds, passes its own Ouro Feel tests, and its "Got an idea?" opens
+    # a board. `-f only=readme` also sends a made-up idea to the live service and takes it down. No other run does, so an outage of
+    # the service never holds a release.
+    needs: paths
+    if: needs.paths.outputs.readme == 'true'
+    runs-on: macos-26
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - *halt
+      - name: A simulator, booting while the build runs
+        run: python3 -I scripts/ci-simulator.py start ouro-starter --no-first-boot-jobs
+      - name: Install XcodeGen
+        run: scripts/install-xcodegen.sh
+      - name: Make the app and build it
+        run: scripts/starter-app.sh build "$RUNNER_TEMP/starter-app"
+      - name: The simulator finished booting
+        timeout-minutes: 24
+        run: python3 -I scripts/ci-simulator.py wait ouro-starter 240 --no-first-boot-jobs
+      - name: Run its tests
+        env:
+          TEST_RUNNER_STARTER_SENDS_AN_IDEA: ${{ github.event_name == 'workflow_dispatch' && contains(inputs.only, 'readme') && 'yes' || '' }}
+        run: scripts/starter-app.sh test "$RUNNER_TEMP/starter-app" "$UDID"
+      - if: always()
+        name: Pack the result bundle
+        run: test -d "$RUNNER_TEMP/starter-app/tests.xcresult" && tar -czf "$RUNNER_TEMP/starter-app.tgz" -C "$RUNNER_TEMP/starter-app" tests.xcresult || true
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: starter-app-xcresult
+          path: ${{ runner.temp }}/starter-app.tgz
+          if-no-files-found: ignore
 
   api-break:
     name: Public API against the last release (free macos-26)

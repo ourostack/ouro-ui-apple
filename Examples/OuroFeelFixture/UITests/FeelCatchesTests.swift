@@ -1422,6 +1422,17 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// There's a way to send an idea: none, and one a page too far in, are both told.
+    func testThereIsAWayToSendAnIdea() {
+        for (extra, through, builds) in [([String](), ["Settings"], [true, false]), (["-kind", "buried"], ["Settings", "About"], [true])] {
+            both("ideas", extra, builds: builds) { app, feel in
+                let result = feel.hasAWayToSendAnIdea(through: through)
+                XCTAssertEqual(result.detections.count, isBugBuild(app) ? 1 : 0, result.text)
+                return (result, nil)
+            }
+        }
+    }
+
     /// A page stays until you close it, when an answer is picked on it.
     func testAPageStaysOpen() {
         both("stays") { app, feel in

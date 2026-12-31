@@ -62,6 +62,7 @@ SUITES = {
 NOT_INPUTS = ["*.md", "docs/*", "Tests/*", ".agents/*", ".github/ISSUE_TEMPLATE/*", "core-provenance.json", "LICENSE",
               ".gitignore", "scripts/test-*", "scripts/feel-*", "scripts/next-release.py", "scripts/release-gate.sh",
               "scripts/last-finished-main.sh", "scripts/check-*", "scripts/api-break.sh", "scripts/docc.sh", "scripts/readme-app.sh",
+              "scripts/new-app.sh", "scripts/starter-app.sh",
               "scripts/ios27-claims.sh", "scripts/tested-packages.sh", "scripts/voiceover-pass/*", "scripts/ci-proof.py",
               "scripts/copilot-branch-ci.py"]
 # Folders with one suite's files each, so the others don't read them.

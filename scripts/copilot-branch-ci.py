@@ -51,8 +51,9 @@ def tested(paths):
     # and tests them too. Renamed/deleted inputs must count just like additions.
     package_inputs = {"Package.swift", "Package.resolved", "README.md",
                       ".github/workflows/ci.yml", "scripts/api-break.sh",
-                      "scripts/docc.sh", "scripts/readme-app.sh", "scripts/tested-packages.sh"}
-    if any(path in package_inputs or path.startswith(("Sources/", "Tests/", "Plugins/"))
+                      "scripts/docc.sh", "scripts/readme-app.sh", "scripts/new-app.sh",
+                      "scripts/starter-app.sh", "scripts/tested-packages.sh"}
+    if any(path in package_inputs or path.startswith(("Sources/", "Tests/", "Plugins/", "Templates/App/"))
            for path in paths):
         return True
     package = (ROOT / "Package.swift").read_text()

@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  feel:
+    name: Ouro Feel
+    permissions: { contents: read, issues: write } # a phone that stalls goes on an issue here
+    uses: ourostack/ouro-ui-apple/.github/workflows/feel-phones.yml@main
+    with:
+      name: Starter App
+      project: StarterApp.xcodeproj
+      scheme: StarterApp
+      only-testing: StarterAppUITests/FeelUITests
+      prepare: xcodegen generate

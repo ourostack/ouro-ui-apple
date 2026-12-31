@@ -287,15 +287,18 @@ final class IdeasSceneTests: XCTestCase {
     }
 
     /// A tap on the status bar goes up to the paper, and the drawings that come after it leave the page there.
-    func testDrawingsThatComeLateNeverPullThePageBack() {
+    func testDrawingsThatComeLateNeverPullThePageBack() throws {
         let app = launch("under-drawings")
         row(app).tap()
         let answer = app.staticTexts["It's in the newest version. Update the app to get it."]
         XCTAssertTrue(answer.waitForExistence(timeout: 10))
         sleep(1)
         XCTAssertTrue(isOnScreen(app, answer), "the board didn't start at the answer")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0)).withOffset(CGVector(dx: 0, dy: 12)).tap()
         let first = app.staticTexts["Yours"]
+        // An iPad can show the whole board at once, with nothing to pull back.
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad && first.isHittable, "the board fits this screen")
+        XCTAssertFalse(first.isHittable, "the board didn't start further down")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0)).withOffset(CGVector(dx: 0, dy: 12)).tap()
         sleep(1)
         XCTAssertTrue(first.isHittable, "a tap on the status bar didn't go to the top")
         sleep(7)

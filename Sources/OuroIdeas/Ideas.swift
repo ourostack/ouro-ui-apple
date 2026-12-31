@@ -447,6 +447,12 @@ public final class Ideas {
         if landing?.spot == spot { landing = nil }
     }
 
+    /// The new thing to name at a place in the app: none when the app leaves out what others asked for.
+    func new(at spot: String) -> IdeasNew? {
+        guard parts.contains(.board), let new = page?.new, new.spot == spot else { return nil }
+        return new
+    }
+
     /// What ``IdeasSpotCaption`` says: that this was your idea, on one visit to it, or that a thing is new.
     enum Caption: Hashable { case landing(visit: Int), new(id: String) }
 

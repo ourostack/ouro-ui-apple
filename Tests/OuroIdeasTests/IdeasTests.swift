@@ -571,6 +571,13 @@ import Testing
         #expect(ideas.words.beforeSend(board: true, readBy: ["Anthropic"]) == "Everyone can see your idea, without your name. Anthropic's AI reads it first.")
     }
 
+    @Test func aNewThingIsNamedOnlyWhereTheAppShowsWhatOthersAskedFor() async {
+        let brick = IdeasNew(id: "brick", spot: "wheel.brick", name: "the brick")
+        #expect(await board(Service(IdeasPage(new: brick))).new(at: "wheel.brick") == brick)
+        #expect(await board(Service(IdeasPage(new: brick))).new(at: "hats") == nil)
+        #expect(await board(Service(IdeasPage(new: brick)), parts: []).new(at: "wheel.brick") == nil)
+    }
+
     @Test func aCrowdedBoardIsCutUntilWritingFindsTheRest() {
         let crowd = (0..<40).map { IdeasOther(id: "\($0)", words: $0 == 30 ? "a sparkly unicorn" : "idea number \($0)", wanted: $0 == 35) }
         let sections = IdeasSections(yours: [], others: crowd)

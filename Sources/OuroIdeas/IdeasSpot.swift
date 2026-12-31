@@ -51,7 +51,7 @@ public struct IdeasSpotCaption: View {
         if let ideas {
             if let landing = ideas.landing, landing.spot == spot {
                 IdeasFrame(ideas: ideas, landing: landing).meets(.landing(visit: ideas.visit), ideas)
-            } else if let new = ideas.page?.new, new.spot == spot {
+            } else if let new = ideas.new(at: spot) {
                 Text("New: \(new.name)").font(.footnote).ideasQuiet()
                     .meets(.new(id: new.id), ideas)
             }

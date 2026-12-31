@@ -161,6 +161,9 @@ private func isTruthy(_ value: A2UIJSON?) -> Bool {
 // MARK: An app's own parts
 
 extension OuroScreenCatalog {
+    /// What an app says about a part of its own.
+    static let partFields = ["description", "props", "events", "namedBy", "covers", "exact", "slots", "showsOnly"]
+
     /// Why an app's own parts can't join its screens, or an empty list when they can. Core's `screenPartProblems`.
     static func partProblems(_ parts: A2UIJSON) -> [String] {
         guard let parts = parts.object else { return ["parts is an object of { name: spec }."] }
@@ -177,7 +180,7 @@ extension OuroScreenCatalog {
                 for key in o.keys where !known.contains(key) { problems.append("\(there) has no \(key); it holds \(known.joined(separator: ", ")).") }
             }
             func kind(of key: String?) -> String? { key.flatMap { props[$0]?["type"]?["kind"]?.string } }
-            unknown(o, ["description", "props", "events", "namedBy", "covers", "exact", "slots", "showsOnly"], at)
+            unknown(o, partFields, at)
             for key in ["disabled", "exact"] {
                 guard let prop = props[key] else { continue }
                 if kind(of: key) != "boolean" || prop["type"]?["default"] != .bool(false) {

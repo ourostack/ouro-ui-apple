@@ -46,7 +46,28 @@ import AppKit
                   let last = stops.firstIndex(of: edge), first < last else { continue }
             stops.insert(stops.remove(at: last), at: first)
         }
+        let window = content.window
+        probe("TAB from \(name(window?.firstResponder)) order \(stops.map { name($0) })")
         for (stop, next) in zip(stops, stops.dropFirst() + stops.prefix(1)) where stop.nextKeyView !== next { stop.nextKeyView = next }
+        for stop in stops where stop is NSControl || stop is NSText { probe("  field \(name(stop)) next \(name(stop.nextKeyView)) valid \(name(stop.nextValidKeyView))") }
+        DispatchQueue.main.async { probe("  soon \(name(window?.firstResponder))") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { probe("  later \(name(window?.firstResponder)) scroll \(ProcessInfo.processInfo.systemUptime)") }
+    }
+
+    static func probe(_ words: String) {
+        let line = Data((words + "\n").utf8)
+        let path = "/tmp/ouro-tab-probe.log"
+        if let file = FileHandle(forWritingAtPath: path) { file.seekToEndOfFile(); file.write(line); try? file.close() } else { NSLog("OUROTAB %@", words) }
+    }
+
+    static func name(_ object: AnyObject?) -> String {
+        guard let view = object as? NSView else { return object.map { "\(type(of: $0))" } ?? "nil" }
+        var words = "\(type(of: view))"
+        if let stop = view as? OuroStopView.Stop, let control = stop.accessibilityFocusedUIElement as? NSObject,
+           control.responds(to: NSSelectorFromString("accessibilityLabel")),
+           let label = control.perform(NSSelectorFromString("accessibilityLabel"))?.takeUnretainedValue() as? String { words = "Stop[\(label)]" }
+        let frame = view.convert(view.bounds, to: nil)
+        return "\(words)@\(Int(frame.minX)),\(Int(frame.minY)) \(ObjectIdentifier(view).hashValue % 9973)"
     }
 
     /// SwiftUI keeps its views in the order they are drawn, which is the order they are declared unless a `zIndex` says otherwise.

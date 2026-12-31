@@ -1,0 +1,26 @@
+name: Probe Mac Tab
+on:
+  push:
+    branches: ["probe/mac-tab-reach"]
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/install-xcodegen.sh
+      - run: |
+          set -u
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          mkdir -p .build
+          mac() { xcodebuild "$@" -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGalleryMac -destination 'platform=macOS' -derivedDataPath .build/mac-presses CODE_SIGN_IDENTITY=-; }
+          mac build-for-testing > b.log 2>&1 || { grep -A6 "error:" b.log | head -80; exit 1; }
+          for mode in 0 2; do
+            defaults write -g AppleKeyboardUIMode -int "$mode"
+            : > /tmp/ouro-tab-probe.log; chmod 666 /tmp/ouro-tab-probe.log
+            mac test-without-building -only-testing:OuroHXGalleryMacUITests/JumpFocusTests/testSpaceOnJumpToLatestMovesTheFocusToTheEndOfTheConversation > t.log 2>&1 || true
+            echo "### $mode"; grep -E "error:|focus after|passed|failed" t.log | cut -c1-900 | tail -8
+            head -60 /tmp/ouro-tab-probe.log | cut -c1-3000
+          done
+          log show --last 10m --predicate 'eventMessage CONTAINS "OUROTAB"' 2>/dev/null | head -40 | cut -c1-2500

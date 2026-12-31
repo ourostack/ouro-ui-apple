@@ -1,4 +1,4 @@
-package import SwiftUI
+public import SwiftUI
 import OuroHX
 
 /// Where the app wants focus. Asking for the same part again is a new turn.

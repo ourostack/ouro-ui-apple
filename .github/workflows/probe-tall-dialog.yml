@@ -1,0 +1,63 @@
+name: Probe, tall dialogs
+on:
+  push:
+    branches: [probe/tall-dialog-r79138]
+permissions:
+  contents: read
+jobs:
+  phone:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before, ref: 7f682f28ed67d528169e3c21becf56f5940608c1, only: "TallDialogTests" }
+          - { name: after, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests ComponentClaimTests/testTheSheetAndTheDialogsReadTheirSpecsFocusOrder ComponentClaimTests/testEscapeClosesTheSheetTheDialogsAndTheSelect" }
+    env:
+      OURO_SIM_FAMILY: iPhone
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - run: git log --oneline -1
+      - run: python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs
+      - run: scripts/install-xcodegen.sh
+      - name: Package tests
+        if: matrix.name == 'after'
+        continue-on-error: true
+        run: |
+          mkdir -p .build
+          swift test --filter 'Dialog|Toast|Replay|Focus|Render' > .build/swift.log 2>&1; status=$?
+          grep -E "error:|recorded an issue|✘|Test run" .build/swift.log | sort -u | head -80
+          exit $status
+      - name: Build
+        run: |
+          mkdir -p .build
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO > .build/build.log 2>&1 && exit 0
+          grep "error:" .build/build.log | sort -u | head -40
+          exit 1
+      - run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 --no-first-boot-jobs
+      - name: Test
+        continue-on-error: true
+        run: |
+          only=()
+          for t in ${{ matrix.only }}; do only+=("-only-testing:OuroHXGalleryUITests/$t"); done
+          xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination "id=$UDID" -derivedDataPath .build/gallery -resultBundlePath .build/t.xcresult "${only[@]}" CODE_SIGNING_ALLOWED=NO > .build/test.log 2>&1; status=$?
+          grep -E "error:|Test Case.*(passed|failed)|Executed" .build/test.log | sort -u | head -120
+          exit $status
+      - name: Pictures
+        if: always()
+        continue-on-error: true
+        run: |
+          xcrun xcresulttool export attachments --path .build/t.xcresult --output-path .build/shots
+          sips -Z 1200 -s format jpeg .build/shots/*.png --out .build/shots > /dev/null
+          rm -f .build/shots/*.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.name }}
+          path: .build/shots

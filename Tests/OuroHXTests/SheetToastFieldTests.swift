@@ -1,0 +1,91 @@
+#if os(macOS)
+import AppKit
+@testable import OuroHX
+import SwiftUI
+import Testing
+
+/// On a Mac, the field being typed in stays in sight in a sheet with more fields than fit, as toasts arrive (#881).
+@Suite(.serialized) @MainActor struct SheetToastFieldTests {
+    @MainActor private final class Sender { var toast: OuroToaster? }
+
+    private struct Form: View {
+        let sender: Sender
+        @Environment(\.ouroToast) private var toast
+        @State private var words = Array(repeating: "", count: 14)
+        var body: some View {
+            OuroSheetBody(title: "Edit recipe", description: nil, hideTitle: false, detents: nil, closeLabel: "Close", close: {}) {
+                VStack(spacing: 12) { ForEach(words.indices, id: \.self) { OuroTextField("Step \($0 + 1)", text: $words[$0]) } }
+            } footer: {
+                OuroButton("Save", fullWidth: true) {}
+            }
+            .onAppear { sender.toast = toast }
+        }
+    }
+
+    @Test func toastsLeaveTheFieldBeingTypedInInSight() async throws {
+        let sender = Sender()
+        let window = opened(sender)
+        defer { window.close() }
+
+        let laidOut = try await until { fields(in: window).count == 14 && fields(in: window).contains { !whole($0) } }
+        #expect(laidOut, "the form never laid out past the sheet")
+        // The lowest whole field: any room taken above it pushes it past the edge.
+        let field = try #require(fields(in: window).last { whole($0) })
+        try #require(window.makeFirstResponder(field))
+        let toast = try #require(sender.toast)
+        for count in 1...3 {
+            toast("Saved \(count)", duration: .untilDismissed)
+            try await Task.sleep(for: .seconds(1))
+            let shows = try await until { whole(field) }
+            #expect(shows, "with \(count) toasts the field shows only \(field.visibleRect) of \(field.bounds)")
+        }
+    }
+
+    /// Someone who scrolled on to read the end stays there as toasts come and go, though the first field has the keyboard.
+    @Test func toastsLeaveAScrolledFormWhereItIs() async throws {
+        let sender = Sender()
+        let window = opened(sender)
+        defer { window.close() }
+
+        let laidOut = try await until { fields(in: window).count == 14 && fields(in: window).contains { !whole($0) } }
+        #expect(laidOut, "the form never laid out past the sheet")
+        let first = try #require(fields(in: window).first), last = try #require(fields(in: window).last)
+        try #require(window.makeFirstResponder(first))
+        last.scrollToVisible(last.bounds)
+        let scrolled = try await until { whole(last) && first.visibleRect.isEmpty }
+        #expect(scrolled, "the form never scrolled to its end")
+        let toast = try #require(sender.toast)
+        toast("Saved", duration: .untilDismissed)
+        try await Task.sleep(for: .seconds(1))
+        #expect(first.visibleRect.isEmpty, "a toast pulled the form back to its first field")
+        toast.dismiss()
+        try await Task.sleep(for: .seconds(1))
+        #expect(first.visibleRect.isEmpty, "a toast leaving pulled the form back to its first field")
+    }
+
+    private func opened(_ sender: Sender) -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Form(sender: sender).ouroToaster().ouroTheme(.pearl).frame(width: 420, height: 640))
+        window.alphaValue = 0
+        window.orderBack(nil)
+        return window
+    }
+
+    private func whole(_ field: NSTextField) -> Bool { field.bounds.height > 0 && field.visibleRect.height >= field.bounds.height - 0.5 }
+
+    /// The form's fields, top first.
+    private func fields(in window: NSWindow) -> [NSTextField] {
+        func all(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap { all($0) } }
+        return (window.contentView.map { all($0) } ?? []).sorted { $0.convert($0.bounds, to: nil).minY > $1.convert($1.bounds, to: nil).minY }
+    }
+
+    private func until(_ holds: () -> Bool) async throws -> Bool {
+        for _ in 0..<100 {
+            if holds() { return true }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return holds()
+    }
+}
+#endif

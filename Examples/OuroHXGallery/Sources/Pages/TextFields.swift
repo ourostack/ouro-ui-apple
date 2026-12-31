@@ -19,6 +19,10 @@ struct TextFieldsPage: View {
     @OuroKeptState private var note = ""
 
     var body: some View {
+        if UserDefaults.standard.bool(forKey: "emptyFields") { EmptyFields() } else { fields }
+    }
+
+    private var fields: some View {
         VStack(alignment: .leading, spacing: 20) {
             OuroTextField("Email", text: $email, placeholder: "you@example.com", description: "We send your recipes here.", type: .email, required: true)
             OuroTextField("Password", text: $password, type: .password)
@@ -37,6 +41,25 @@ struct TextFieldsPage: View {
             #if os(iOS)
             GalleryFocusLog()
             #endif
+        }
+    }
+}
+
+/// With `-emptyFields 1`, every kind of field with nothing typed, so a test can measure each one's example (#882).
+private struct EmptyFields: View {
+    @State private var typed = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            OuroTextField("Plain", text: $typed, placeholder: "Harbour", variant: .plain)
+            OuroTextField("Outlined", text: $typed, placeholder: "Harbour")
+            OuroTextField("Large", text: $typed, placeholder: "Harbour", size: .lg)
+            OuroTextField("Secret", text: $typed, placeholder: "Harbour", type: .password)
+            OuroTextField("Find", text: $typed, placeholder: "Harbour", type: .search)
+            OuroTextField("Bare", text: $typed)
+            OuroTextField("Hidden", text: $typed, hideLabel: true)
+            OuroOtpField("Code", text: $typed, placeholder: "000000") { _ in }
+            OuroComposer("Message", text: $typed, placeholder: "Harbour") { _ in }
         }
     }
 }

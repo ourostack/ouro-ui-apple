@@ -41,6 +41,32 @@ import AppKit
         }
         if let top, top !== self { top.close() } else { close() }
     }
+
+    #if os(macOS)
+    /// The field being typed in, and the line in it that holds the insertion point.
+    private var typing: (field: NSView, line: CGRect)? {
+        guard let window = view?.window, let editor = window.firstResponder as? NSTextView else { return nil }
+        let field = editor.delegate as? NSView ?? editor
+        let caret = editor.firstRect(forCharacterRange: NSRange(location: NSMaxRange(editor.selectedRange()), length: 0), actualRange: nil)
+        return (field, caret.height > 0 ? field.convert(window.convertFromScreen(caret), from: nil) : field.bounds)
+    }
+
+    /// Whether the line being typed is in view.
+    func showsFocusedField() -> Bool {
+        typing.map { (field, line) in
+            let seen = field.visibleRect
+            return seen.height > 0 && seen.minY <= line.midY && line.midY <= seen.maxY
+        } ?? false
+    }
+
+    /// Scrolls just enough to bring the field being typed in back into view, or the line being typed when the field is
+    /// taller than its room.
+    func showFocusedField() {
+        guard let (field, line) = typing else { return }
+        let fits = field.bounds.height + 16 <= field.enclosingScrollView?.contentView.bounds.height ?? .infinity
+        field.scrollToVisible((fits ? field.bounds : line).insetBy(dx: 0, dy: -8))
+    }
+    #endif
 }
 
 #if canImport(UIKit)

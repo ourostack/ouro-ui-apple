@@ -122,6 +122,26 @@ import AppKit
     #endif
 
     #if canImport(UIKit)
+    /// A disabled opener cannot take focus: use the next control in reading order, or the preceding one at the end.
+    static func advance(in window: UIWindow, from label: String, frame: CGRect) {
+        var elements: [NSObject] = []
+        collect(window, depth: 0, into: &elements)
+        let named = elements.indices.filter { elements[$0].accessibilityLabel == label }
+        guard let index = named.min(by: {
+            let a = elements[$0].accessibilityFrame, b = elements[$1].accessibilityFrame
+            return hypot(a.midX - frame.midX, a.midY - frame.midY) < hypot(b.midX - frame.midX, b.midY - frame.midY)
+        }) else { return }
+        func usable(_ element: NSObject) -> Bool {
+            let traits = element.accessibilityTraits
+            guard !traits.contains(.notEnabled) else { return false }
+            let controls: UIAccessibilityTraits = [.button, .link, .adjustable, .searchField, .keyboardKey]
+            return !traits.intersection(controls).isEmpty || traits.intersection([.staticText, .image, .header]).isEmpty
+        }
+        let target = elements.dropFirst(index + 1).first(where: usable)
+            ?? elements.prefix(index).reversed().first(where: usable)
+        UIAccessibility.post(notification: .layoutChanged, argument: target)
+    }
+
     /// The element in `window` to give focus back to: the opener, while the window's tree still holds it; else the
     /// element with the opener's name nearest where it was (SwiftUI can rebuild an element when the screen around it
     /// changes, as when a confirmed action adds a line beside its button); else the element nearest where it was, which

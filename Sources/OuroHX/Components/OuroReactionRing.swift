@@ -23,6 +23,11 @@ public struct OuroReactionRingItem: Identifiable, Hashable, Sendable {
 /// The button's `open` value is read only the first time this view appears. After that, the person opens and shuts the
 /// ring. Pressing a reaction calls `onPress` once with its id, then shuts the ring.
 public struct OuroReactionRing<Center: View>: View {
+    private enum Focus: Hashable {
+        case opener, close
+        case reaction([UInt8])
+    }
+
     private let label: String
     private let closeLabel: String
     private let open: Bool
@@ -32,12 +37,16 @@ public struct OuroReactionRing<Center: View>: View {
     private let onPress: (String) -> Void
     @State private var isOpen = false
     @State private var didAppear = false
-    @FocusState private var focused: String?
-    @AccessibilityFocusState private var spoken: String?
+    @State private var position = CGRect.zero
+    @FocusState private var focused: Focus?
+    @AccessibilityFocusState private var spoken: Focus?
+    @State private var focusReturn = OuroFocusReturn()
+    @State private var surface = OuroOpenSurface()
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.ouroReactionRingViewport) private var viewport
+    @Environment(\.self) private var environment
+    @Environment(\.layoutDirection) private var direction
     @Environment(\.isEnabled) private var isEnabled
     @ScaledMetric(relativeTo: .body) private var disc = OuroReactionRingMetrics.disc
     @ScaledMetric(relativeTo: .body) private var radius = OuroReactionRingMetrics.radius
@@ -67,6 +76,7 @@ public struct OuroReactionRing<Center: View>: View {
     }
 
     public var body: some View {
+        let _ = surface.close = { [isOpen = $isOpen] in isOpen.wrappedValue = false }
         let palette = OuroReactionRingPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         Button(action: toggle) {
             Image(systemName: "face.smiling")
@@ -76,23 +86,28 @@ public struct OuroReactionRing<Center: View>: View {
                 .background(Color(palette.buttonFill), in: Circle())
                 .overlay { Circle().strokeBorder(Color(palette.buttonBorder), lineWidth: 1) }
                 .overlay {
-                    if focused == "opener" && isEnabled && !disabled {
+                    if focused == .opener && isEnabled && !disabled {
                         Circle().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-3)
                     }
                 }
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ouroPress)
+        .ouroReturnPresses(toggle)
         .frame(width: OuroReactionRingMetrics.button, height: OuroReactionRingMetrics.button)
         .accessibilityLabel(label)
-        .accessibilityExpanded(isOpen)
-        .focused($focused, equals: "opener")
-        .accessibilityFocused($spoken, equals: "opener")
+        .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
+        .focused($focused, equals: .opener)
+        .accessibilityFocused($spoken, equals: .opener)
         .disabled(disabled || !isEnabled)
-        .popover(isPresented: $isOpen, attachmentAnchor: .rect(.bounds), arrowEdge: .leading) {
-            presentation(palette)
-                .presentationCompactAdaptation(.popover)
+        .accessibilityHidden(isOpen)
+        .background {
+            OuroReactionRingPopup(isPresented: isOpen, openerEnabled: !disabled && isEnabled, label: label, position: position) { opener in
+                presentation(palette, opener: opener)
+                    .environment(\.self, environment)
+            }
         }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { position = $0 }
         .onAppear {
             guard !didAppear else { return }
             didAppear = true
@@ -101,50 +116,76 @@ public struct OuroReactionRing<Center: View>: View {
         .onChange(of: disabled || !isEnabled) { _, unavailable in
             if unavailable { isOpen = false }
         }
-        .onChange(of: reactions) { before, after in
-            guard isOpen, let focused,
-                  before.contains(where: { $0.id == focused }),
-                  !after.contains(where: { $0.id == focused && !$0.disabled }) else { return }
-            moveFocusIntoRing()
-        }
-        .onChange(of: isOpen) { _, shown in
-            Task { @MainActor in
-                if shown {
-                    try? await Task.sleep(for: .milliseconds(50))
-                    guard isOpen else { return }
+        .onChange(of: reactions) { _, after in
+            guard isOpen else { return }
+            for position in [focused, spoken] {
+                if case let .reaction(id)? = position,
+                   !after.contains(where: { Array($0.id.utf8) == id && !$0.disabled }) {
                     moveFocusIntoRing()
-                } else if disabled || !isEnabled {
-                    focused = nil
-                    spoken = nil
-                } else {
-                    focused = "opener"
-                    spoken = "opener"
+                    break
                 }
             }
         }
+        .onChange(of: isOpen) { _, shown in
+            if shown { focusReturn.remember() }
+        }
     }
 
-    @ViewBuilder private func presentation(_ palette: OuroReactionRingPalette) -> some View {
-        let panel = reactions.count > 10 || viewport.width < disc + OuroReactionRingMetrics.button + 2 * gap
-            || viewport.height < disc + 2 * gap
-        VStack(spacing: gap) {
-            if panel {
-                reactionPanel(palette)
-            } else {
-                reactionDisc(palette)
+    private func presentation(_ palette: OuroReactionRingPalette, opener: CGRect) -> some View {
+        GeometryReader { proxy in
+            let placement = OuroReactionRingPlacement(
+                window: proxy.size, opener: opener, disc: disc, gap: gap,
+                count: reactions.count, rightToLeft: direction == .rightToLeft
+            )
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: close)
+                    .accessibilityHidden(true)
+                if let frame = placement.disc {
+                    reactionDisc(palette)
+                        .position(x: frame.midX, y: frame.midY)
+                    closeButton(palette)
+                        .position(x: opener.midX, y: opener.midY)
+                        .accessibilitySortPriority(-1)
+                } else {
+                    reactionPanel(palette, frame: placement.panel)
+                        .position(x: placement.panel.midX, y: placement.panel.midY)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { close() }
+            .onKeyPress(.escape) { close(); return .handled }
+            .onKeyPress(.tab) { key in
+                moveFocus(backward: key.modifiers.contains(.shift))
+                return .handled
             }
         }
-        .padding(gap)
-        .background(Color(palette.discFill), in: RoundedRectangle(cornerRadius: OuroReactionRingMetrics.corner, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: OuroReactionRingMetrics.corner, style: .continuous)
-                .strokeBorder(Color(palette.discBorder), lineWidth: 1)
+        .ignoresSafeArea()
+        .ouroWindow(of: surface)
+        .onAppear { surface.open() }
+        .task {
+            do {
+                try await Task.sleep(for: .milliseconds(50))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled, isOpen else { return }
+            moveFocusIntoRing()
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(label)
-        .accessibilityAction(.escape) { close() }
-        .onKeyPress(.escape) { close(); return .handled }
-        .accessibilitySortPriority(1)
+        .onDisappear {
+            surface.closed()
+            if disabled || !isEnabled {
+                focused = nil
+                spoken = nil
+            } else {
+                focusReturn.restore()
+                focused = .opener
+                spoken = .opener
+            }
+        }
     }
 
     private func reactionDisc(_ palette: OuroReactionRingPalette) -> some View {
@@ -153,7 +194,9 @@ public struct OuroReactionRing<Center: View>: View {
             center
                 .frame(width: centerSide, height: centerSide)
                 .accessibilityHidden(true)
-            ForEach(Array(reactions.enumerated()), id: \.element.id) { index, reaction in
+                .allowsHitTesting(false)
+                .disabled(true)
+            ForEach(Array(reactions.enumerated()), id: \.element.identity) { index, reaction in
                 let place = OuroReactionRingMetrics.place(index: index, count: reactions.count)
                 reactionButton(reaction, palette)
                     .position(
@@ -162,55 +205,57 @@ public struct OuroReactionRing<Center: View>: View {
                     )
             }
         }
-        .overlay(alignment: .topTrailing) {
-            closeButton(palette)
-                .offset(x: gap, y: -gap)
-                .accessibilitySortPriority(-1)
-        }
         .frame(width: disc, height: disc)
-        .accessibilitySortPriority(2)
+        .overlay { Circle().strokeBorder(Color(palette.discBorder), lineWidth: 1) }
+        .contentShape(Circle())
+        .onTapGesture {}
     }
 
-    private func reactionPanel(_ palette: OuroReactionRingPalette) -> some View {
-        let columns = [GridItem(.adaptive(minimum: target), spacing: gap)]
+    private func reactionPanel(_ palette: OuroReactionRingPalette, frame: CGRect) -> some View {
+        let columns = [GridItem(.adaptive(minimum: max(44, target)), spacing: gap)]
         return ScrollView {
             LazyVGrid(columns: columns, spacing: gap) {
-                ForEach(reactions) { reaction in reactionButton(reaction, palette) }
+                ForEach(reactions, id: \.identity) { reaction in reactionButton(reaction, palette) }
                 closeButton(palette)
                     .accessibilitySortPriority(-1)
             }
             .frame(maxWidth: .infinity)
             .padding(gap)
         }
-        .frame(maxWidth: min(OuroReactionRingMetrics.panelWidth, max(0, viewport.width - 2 * gap)))
-        .frame(maxHeight: min(OuroReactionRingMetrics.panelHeight, max(0, viewport.height - 2 * gap)))
+        .frame(width: frame.width, height: frame.height)
+        .background(Color(palette.discFill), in: RoundedRectangle(cornerRadius: OuroReactionRingMetrics.corner, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: OuroReactionRingMetrics.corner, style: .continuous)
+                .strokeBorder(Color(palette.discBorder), lineWidth: 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {}
     }
 
     private func reactionButton(_ reaction: OuroReactionRingItem, _ palette: OuroReactionRingPalette) -> some View {
         Button {
-            guard !reaction.disabled else { return }
-            onPress(reaction.id)
-            close()
+            press(reaction)
         } label: {
             Text(reaction.emoji)
                 .font(.system(size: emoji))
-                .frame(width: target, height: target)
+                .frame(width: max(44, target), height: max(44, target))
                 .background {
                     if reaction.mine { Circle().fill(Color(palette.mineFill)) }
                 }
                 .contentShape(Circle())
                 .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ouroPress)
+        .ouroReturnPresses { press(reaction) }
         .accessibilityLabel(reaction.label)
         .accessibilityAddTraits(reaction.mine ? .isSelected : [])
         .overlay {
-            if focused == reaction.id && !reaction.disabled {
+            if focused == .reaction(reaction.identity) && !reaction.disabled {
                 Circle().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-3)
             }
         }
-        .focused($focused, equals: reaction.id)
-        .accessibilityFocused($spoken, equals: reaction.id)
+        .focused($focused, equals: .reaction(reaction.identity))
+        .accessibilityFocused($spoken, equals: .reaction(reaction.identity))
         .disabled(reaction.disabled)
     }
 
@@ -223,26 +268,44 @@ public struct OuroReactionRing<Center: View>: View {
                 .background(Color(palette.buttonFill), in: Circle())
                 .overlay { Circle().strokeBorder(Color(palette.buttonBorder), lineWidth: 1) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.ouroPress)
+        .ouroReturnPresses(close)
+        .keyboardShortcut(.cancelAction)
         .accessibilityLabel(closeLabel)
         .overlay {
-            if focused == "close" {
+            if focused == .close {
                 Circle().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-3)
             }
         }
-        .focused($focused, equals: "close")
-        .accessibilityFocused($spoken, equals: "close")
+        .focused($focused, equals: .close)
+        .accessibilityFocused($spoken, equals: .close)
     }
 
     private func toggle() { if !disabled && isEnabled { isOpen.toggle() } }
     private func close() { isOpen = false }
 
+    private func press(_ reaction: OuroReactionRingItem) {
+        guard isOpen, isEnabled, !disabled, !reaction.disabled else { return }
+        close()
+        onPress(reaction.id)
+    }
+
     private func moveFocusIntoRing() {
         let first = reactions.first(where: { $0.mine && !$0.disabled })
             ?? reactions.first(where: { !$0.disabled })
-        focused = first?.id ?? "close"
-        spoken = first?.id ?? "close"
+        focused = first.map { .reaction($0.identity) } ?? .close
+        spoken = first.map { .reaction($0.identity) } ?? .close
     }
+
+    private func moveFocus(backward: Bool) {
+        let order = reactions.filter { !$0.disabled }.map { Focus.reaction($0.identity) } + [.close]
+        let index = focused.flatMap { order.firstIndex(of: $0) } ?? (backward ? 0 : order.count - 1)
+        focused = order[(index + (backward ? order.count - 1 : 1)) % order.count]
+    }
+}
+
+private extension OuroReactionRingItem {
+    var identity: [UInt8] { Array(id.utf8) }
 }
 
 /// Metrics every ``OuroReactionRing`` shares, as data.
@@ -285,16 +348,5 @@ struct OuroReactionRingPalette {
         discBorder = buttonBorder
         mineFill = OuroColor.push(OuroInk.r(colors.accent), against: disc, to: graphic, alsoAgainst: page)
         ring = OuroColor.push(OuroInk.r(colors.ring), against: disc, to: graphic, alsoAgainst: page)
-    }
-}
-
-package struct OuroReactionRingViewportKey: EnvironmentKey {
-    package static let defaultValue = CGSize(width: 1024, height: 768)
-}
-
-package extension EnvironmentValues {
-    var ouroReactionRingViewport: CGSize {
-        get { self[OuroReactionRingViewportKey.self] }
-        set { self[OuroReactionRingViewportKey.self] = newValue }
     }
 }

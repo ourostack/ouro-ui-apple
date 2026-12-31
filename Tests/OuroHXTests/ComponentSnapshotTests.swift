@@ -48,6 +48,15 @@ import Testing
         }
     }
 
+    @Test(arguments: Mode.allCases) func reactionRingButton(_ mode: Mode) throws {
+        try check("reaction-ring-button", mode) {
+            HStack(spacing: 16) {
+                OuroReactionRing("React", reactions: [], center: { EmptyView() }, onPress: { _ in })
+                OuroReactionRing("React", disabled: true, reactions: [], center: { EmptyView() }, onPress: { _ in })
+            }
+        }
+    }
+
     @Test(arguments: Mode.allCases) func button(_ mode: Mode) throws {
         try check("button", mode) {
             VStack(alignment: .leading, spacing: 10) {

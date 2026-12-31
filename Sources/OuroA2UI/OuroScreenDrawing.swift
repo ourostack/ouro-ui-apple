@@ -22,7 +22,6 @@ package struct OuroScreenDrawing: View {
     @AccessibilityFocusState private var spoken: [UInt8]?
     @State private var focusMemory = OuroScreenFocusMemory()
     @State private var spokenMemory = OuroScreenFocusMemory()
-    @State private var viewport = CGSize.zero
 
     package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
                  send: @escaping @MainActor (OuroScreenEvent) -> Void) {
@@ -33,14 +32,6 @@ package struct OuroScreenDrawing: View {
 
     package var body: some View {
         OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
-            .environment(\.ouroReactionRingViewport, viewport)
-            .background {
-                GeometryReader { proxy in
-                    Color.clear
-                        .onAppear { viewport = proxy.size }
-                        .onChange(of: proxy.size) { _, size in viewport = size }
-                }
-            }
             .onChange(of: focus) { _, now in focusMemory.moved(to: now) }
             .onChange(of: spoken) { _, now in spokenMemory.moved(to: now) }
             .onChange(of: tree) { before, now in

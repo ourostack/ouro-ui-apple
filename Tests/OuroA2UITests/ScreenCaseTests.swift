@@ -37,6 +37,25 @@ import Testing
         }
     }
 
+    private static var pendingTrees: [Case] {
+        cases("trees").filter {
+            containsUnsupportedScreenPart($0.json["tree"] ?? .null)
+                || $0.json["why"]?.string == "A colour an app's own part can't use"
+        }
+    }
+
+    private static var supportedTrees: [Case] {
+        cases("trees").filter { c in !pendingTrees.contains { $0.json == c.json } }
+    }
+
+    private static var pendingEvents: [Case] {
+        cases("events").filter { ["rows", "a row to swipe"].contains($0.json["screen"]?.string ?? "") }
+    }
+
+    private static var supportedEvents: [Case] {
+        cases("events").filter { c in !pendingEvents.contains { $0.json == c.json } }
+    }
+
     private static func containsReaction(_ tree: A2UIJSON) -> Bool {
         var pending = [tree]
         while let node = pending.popLast(), let object = node.object {
@@ -73,13 +92,32 @@ import Testing
         #expect(Self.cases("events").count == 73)
         #expect(Self.reactionTrees.count == 7)
         #expect(Self.reactionEvents.count == 4)
+        #expect(Self.supportedTrees.count + Self.pendingTrees.count == Self.cases("trees").count)
+        #expect(Self.supportedEvents.count == 67)
+        #expect(Self.cases("catalogs").count == 4)
     }
 
-    @Test(arguments: reactionTrees) func aTreesProblems(_ c: Case) throws {
+    @Test(arguments: supportedTrees) func aTreesProblems(_ c: Case) throws {
         #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
     }
 
-    @Test(arguments: reactionEvents) func anEventsProblems(_ c: Case) throws {
+    @Test(.disabled("Screen.Item, Screen.ItemGroup, Screen.SwipeActions and app colours are not drawn by this ring change."),
+          arguments: pendingTrees)
+    func aPendingTreesProblems(_ c: Case) throws {
+        #expect(written(try Self.catalog().treeProblems(c.json["tree"]!)) == c.problems)
+    }
+
+    @Test(.disabled("Screen.Item and Screen.SwipeActions are not drawn by this ring change."),
+          arguments: pendingEvents)
+    func aPendingEventsProblems(_ c: Case) throws {
+        try checkEvent(c)
+    }
+
+    @Test(arguments: supportedEvents) func anEventsProblems(_ c: Case) throws {
+        try checkEvent(c)
+    }
+
+    private func checkEvent(_ c: Case) throws {
         let screens = Self.file["screens"]!, name = c.json["screen"]!.string!
         let tree = try ComposedNode(json: screens[name]!), drawn = try ComposedNode(json: screens[c.json["drawn"]?.string ?? name]!)
         #expect(written(try Self.catalog().eventProblems(c.json["event"]!, on: tree, drawn: drawn)) == c.problems)

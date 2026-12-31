@@ -17,11 +17,22 @@ import Testing
         }
     }
 
-    /// Opens the sheet in a real window, waits for it to come to rest and gives its size.
+    struct TitledPresenter: View {
+        @State private var open = true
+        var body: some View {
+            Color.clear.frame(width: 900, height: 700).ouroSheet(isPresented: $open, title: "Delete this recipe?") { Text("It can't be undone.") }
+        }
+    }
+
     private func opened(_ sheet: @escaping () -> some View) async throws -> CGSize {
+        try await opened(by: Presenter(sheet: sheet))
+    }
+
+    /// Opens the sheet in a real window, waits for it to come to rest and gives its size.
+    private func opened(by presenter: some View) async throws -> CGSize {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Presenter(sheet: sheet))
+        window.contentView = NSHostingView(rootView: presenter)
         // A sheet opens only from a window on screen; nobody needs to see it.
         window.alphaValue = 0
         window.orderBack(nil)
@@ -73,6 +84,16 @@ import Testing
     @Test func aListOfItsOwnWidthKeepsIt() async throws {
         let size = try await opened { List { Text("Narrow") }.frame(width: 300) }
         #expect(abs(size.width - 300) < 1 && size.height >= 520, "the sheet opened at \(size)")
+    }
+
+    @Test func aListOfItsOwnLargestSizeStopsThere() async throws {
+        let size = try await opened { List { Text("Small") }.frame(maxWidth: 400, maxHeight: 300) }
+        #expect(abs(size.width - 400) < 1 && abs(size.height - 300) < 1, "the sheet opened at \(size)")
+    }
+
+    @Test func aShortTitledSheetStillFitsItsContent() async throws {
+        let size = try await opened(by: TitledPresenter())
+        #expect(size.height > 60 && size.height < 400, "the sheet opened at \(size)")
     }
 
     @Test func contentThatAsksForMoreGetsIt() async throws {

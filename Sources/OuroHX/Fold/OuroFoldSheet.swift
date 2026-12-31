@@ -28,8 +28,9 @@ extension View {
     ///   not in a presentation of its own, so `dismiss` would act on whatever presented the view behind it.
     /// - Held as a tabletop it is a system sheet with the content's own detents; `.ouroSheet` is the one that rests
     ///   below a tabletop's fold.
-    /// - On a Mac, which has no detents, a list, a scroll view or other content that grows opens at 460 by 520 points or
-    ///   more. Content with a size of its own keeps it, and a larger `frame(minWidth:minHeight:)` is honoured.
+    /// - On a Mac, which has no detents, a list, a scroll view or other content that grows (a `Spacer` makes it grow)
+    ///   opens at 460 by 520 points or more. A fixed `frame(width:height:)`, a smaller `frame(maxWidth:maxHeight:)` and a
+    ///   larger `frame(minWidth:minHeight:)` are honoured.
     public func ouroFoldSheet<SheetContent: View>(
         isPresented: Binding<Bool>,
         surface: Color? = nil,
@@ -151,6 +152,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
                 sheetContent()
                     .environment(\.ouroFoldSheetClose, OuroFoldSheetClose(sheet: bookSheet))
                     .environment(\.ouroKeptScope, scope)
+                    .ouroMacSheetRoom()
                     .ouroSystemSheet(bookSheet)
             }
     }

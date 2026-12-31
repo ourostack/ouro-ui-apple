@@ -408,7 +408,14 @@ extension View {
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
         background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
-        #elseif os(macOS)
+        #else
+        self
+        #endif
+    }
+
+    /// Gives an app's own sheet content room on a Mac. `.ouroSheet` fits itself to its content there.
+    @ViewBuilder func ouroMacSheetRoom() -> some View {
+        #if os(macOS)
         OuroMacSheetRoom { VStack { self } }
         #else
         self
@@ -419,7 +426,7 @@ extension View {
 #if os(macOS)
 /// A Mac has no detents and sizes a sheet to its content's ideal size, which a list or a scroll view doesn't give, so one
 /// opened as little more than its title. Content that takes whatever room it is offered gets at least
-/// `OuroSheetMetrics.macRoom`; content with a size of its own keeps it.
+/// `OuroSheetMetrics.macRoom`, or the most it can fill if that is less; content with a fixed size keeps it.
 private struct OuroMacSheetRoom: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let content = subviews.first else { return .zero }
@@ -428,8 +435,12 @@ private struct OuroMacSheetRoom: Layout {
         let growsTaller = most.height > own.height + 1
         // A scroll view is only as wide as its words however much it's offered, so its width counts as open unless it's fixed.
         let isFixedWidth = abs(most.width - own.width) <= 1 && abs(content.sizeThatFits(.zero).width - own.width) <= 1
-        if most.width > own.width + 1 || (growsTaller && !isFixedWidth) { size.width = max(size.width, room.width) }
-        if growsTaller { size.height = max(size.height, room.height) }
+        if most.width > own.width + 1 {
+            size.width = max(size.width, min(room.width, most.width))
+        } else if growsTaller && !isFixedWidth {
+            size.width = max(size.width, room.width)
+        }
+        if growsTaller { size.height = max(size.height, min(room.height, most.height)) }
         return size
     }
 

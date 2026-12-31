@@ -197,7 +197,7 @@ import SwiftUI
                 try await Task.sleep(for: .seconds(2))
                 if stage.stage.menu != nil { problems = ["Enter chose and the menu is open. \(stage.stage.menuStory)"] }
                 let value = stage.observe().state["value"]
-                if value != .string("Dessert") { problems.append("Enter chose \(value?.said ?? "nothing"), not the option the menu opens on. \(stage.stage.menuStory)") }
+                if value != .words("Dessert") { problems.append("Enter chose \(value?.said ?? "nothing"), not the option the menu opens on. \(stage.stage.menuStory)") }
             } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
             OuroAnnounce.heard = nil
             await stage.stage.close()

@@ -1,0 +1,192 @@
+{
+  "$schema": "./component.schema.json",
+  "name": "reaction-ring",
+  "version": "1.0.0",
+  "summary": "A round button that opens a ring of reactions over the page, so reacting is two presses wherever the row is.",
+  "role": "group",
+  "properties": [
+    {
+      "name": "label",
+      "type": "string",
+      "required": true,
+      "description": "What the button does, such as React. It names the button and the open ring, and is only spoken."
+    },
+    {
+      "name": "closeLabel",
+      "type": "string",
+      "description": "The close button's name. Default \"Close\"."
+    },
+    {
+      "name": "open",
+      "type": "boolean",
+      "default": false,
+      "description": "Whether it is open when it first shows. After that a person opens and shuts it. A disabled ring starts shut whatever this says, and enabling it later doesn't open it."
+    },
+    {
+      "name": "disabled",
+      "type": "boolean",
+      "default": false,
+      "description": "Can't be opened, and says so to assistive technology. An open ring shuts, and stays shut when it is enabled again."
+    }
+  ],
+  "slots": [
+    {
+      "name": "centre",
+      "description": "What shows in the middle of the open ring, such as the app's own art. Left out, the middle is empty.",
+      "decorative": true
+    },
+    {
+      "name": "content",
+      "description": "The reactions, clockwise from the top, evenly spaced. With none, the open ring holds only its middle and the close button."
+    }
+  ],
+  "events": [
+    {
+      "name": "open",
+      "description": "The ring opened."
+    },
+    {
+      "name": "close",
+      "description": "The ring shut: a reaction in it or the close button was pressed, Escape or somewhere outside it was, or it was disabled."
+    }
+  ],
+  "states": [
+    {
+      "name": "rest",
+      "description": "A round button with the platform's own smiling-face symbol. Pressed, it opens the ring, a round disc with the art in the middle and the reactions around it. It sits beside the button, metrics.gap away on the side with more room (at the end side when both are the same), level with it, and moves up or down as far as it must to stay inside the window. Where neither side has room for the disc, it goes above or below the button in the same way. With the disc open, the button stays where it is, above the page, and is the close button, with a cross; one popup holds it and the disc. With more than ten reactions, or where the disc fits nowhere, the reactions wrap in rows on a panel instead, in the same order; the panel is centred in the window, stays inside it, scrolls when it must and leaves the art out. Its close button, with a cross, is the last thing in it, and the button on the page stays behind it with its smiling face. The disc, the reactions, the art and the gap all grow together with the text size; the button doesn't. A press outside only shuts it, and doesn't reach what is behind. A press on the disc between reactions does nothing. A new tree changes the open ring in place; if the reaction with focus has gone or is disabled now, focus goes where opening would put it."
+    },
+    {
+      "name": "pressed",
+      "description": "The platform's own press feedback."
+    },
+    {
+      "name": "focused",
+      "description": "The platform's focus ring."
+    },
+    {
+      "name": "disabled",
+      "description": "The button faded; it doesn't respond."
+    }
+  ],
+  "tokens": {
+    "icon": "foreground",
+    "buttonFill": "popover",
+    "buttonBorder": "border",
+    "discFill": "popover",
+    "discBorder": "border",
+    "focus": "ring"
+  },
+  "metrics": {
+    "button": 44,
+    "radius": 82,
+    "disc": 224,
+    "gap": 8,
+    "centre": 44
+  },
+  "claims": [
+    "contrast.text",
+    "focus.order",
+    "focus.returns",
+    "keyboard.operable",
+    "motion.reduced",
+    "name.spoken",
+    "name.well-formed",
+    "target.touch",
+    "text.reflows",
+    "theme.same-tree"
+  ],
+  "accessibility": {
+    "name": "The button is named by its label. The open ring is a group named by the label, with the close button in it, named by closeLabel.",
+    "keyboard": "The button is a tab stop; Space or Enter opens the ring and moves focus to the person's own reaction, or to the first when none is theirs, passing over disabled ones; with none to go to, focus goes to the close button. Tab goes through the reactions in order and then the close button, and stays in the ring. Escape shuts it. When it shuts, focus goes back to the button. When it shuts because it was disabled, the button can't take focus, so focus goes to the next control on the page, or the one before when the button was the last.",
+    "web": "A button with aria-expanded; the open ring is a role=dialog named by the label, which holds the close button, and a reaction in it is a button.",
+    "apple": "A button; the open ring is a modal accessibility container named by the label, which holds the close button, and the escape action shuts it.",
+    "windows": "UI Automation ControlType.Button with the ExpandCollapse pattern, that opens a Flyout named by the label, which holds the close button.",
+    "android": "A button node with an expand or collapse action; the open ring is a labelled popup with ACTION_DISMISS, which holds the close button."
+  },
+  "cases": [
+    {
+      "id": "shut",
+      "props": {
+        "label": "React"
+      },
+      "slots": {
+        "content": "Raised hands, Fire"
+      },
+      "person": "A round button with a smiling face.",
+      "agent": {
+        "role": "button",
+        "name": "React"
+      },
+      "focusOrder": [
+        {
+          "role": "button",
+          "name": "React"
+        }
+      ]
+    },
+    {
+      "id": "open",
+      "props": {
+        "label": "React",
+        "closeLabel": "Close reactions",
+        "open": true
+      },
+      "slots": {
+        "content": "Raised hands, Fire",
+        "centre": "Two pals"
+      },
+      "person": "Beside the button, a disc with a reaction at the top and one at the bottom and two pals in the middle. The button shows a cross.",
+      "agent": {
+        "role": "group",
+        "name": "React",
+        "focusable": false,
+        "children": [
+          {
+            "role": "button",
+            "name": "Close reactions"
+          }
+        ]
+      },
+      "focusOrder": [
+        {
+          "slot": "content"
+        },
+        {
+          "role": "button",
+          "name": "Close reactions"
+        }
+      ]
+    },
+    {
+      "id": "disabled",
+      "props": {
+        "label": "React",
+        "disabled": true
+      },
+      "slots": {
+        "content": "Raised hands"
+      },
+      "person": "A faded round button that doesn't respond.",
+      "agent": {
+        "role": "button",
+        "name": "React",
+        "focusable": false
+      },
+      "focusOrder": []
+    }
+  ],
+  "platforms": {
+    "web": {
+      "type": "ReactionRing (not yet built)"
+    },
+    "apple": {
+      "type": "OuroReactionRing (not yet built)"
+    },
+    "windows": {
+      "type": "Ouro.UI.Windows.OuroReactionRing (not yet built)"
+    },
+    "android": {
+      "type": "bot.ouro.ui.hx.OuroReactionRing (not yet built)"
+    }
+  }
+}

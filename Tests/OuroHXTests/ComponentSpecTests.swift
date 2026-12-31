@@ -59,6 +59,12 @@ import Testing
         ],
         "page-header": ["gap": OuroPageHeaderMetrics.spacing, "blockGap": OuroPageHeaderMetrics.blockSpacing],
         "progress": ["barHeight": OuroLoadingMetrics.barHeight, "fillContrast": OuroColor.increasedLineContrast],
+        "reaction": ["target": OuroReactionRingMetrics.target, "emoji": OuroReactionRingMetrics.emoji],
+        "reaction-ring": [
+            "button": OuroReactionRingMetrics.button, "radius": OuroReactionRingMetrics.radius,
+            "disc": OuroReactionRingMetrics.disc, "gap": OuroReactionRingMetrics.gap,
+            "centre": OuroReactionRingMetrics.centre,
+        ],
         "segmented-control": [
             "heightTouch": OuroChoiceMetrics.segmentHeight(.touch), "heightPointer": OuroChoiceMetrics.segmentHeight(.pointer),
             "trackInset": OuroChoiceMetrics.trackInset, "segmentPadding": OuroChoiceMetrics.segmentPadding,

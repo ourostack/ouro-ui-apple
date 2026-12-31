@@ -263,13 +263,13 @@ private struct OuroSelectKeys<Value: Hashable>: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        content.background(OuroSelectPlace(holder: holder)).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: [.down, .repeat]) { press in
-            let plain = press.modifiers.isDisjoint(with: [.command, .control, .option, .shift])
-            // A key still held once the menu has closed must not open it again, whatever changed meanwhile.
-            if press.phase == .repeat { return plain || holder.opener == press.key ? .handled : .ignored }
-            holder.opener = nil
-            guard plain, let view = holder.view, view.window != nil, let chosen = OuroSelectMetrics.highlighted(selection, options: options) else { return .ignored }
-            holder.opener = press.key
+        content.background(OuroSelectPlace(holder: holder)).onKeyPress(keys: [.return, .space, .downArrow, .upArrow], phases: .all) { press in
+            // A key still held once the menu has closed must not open it again, whether it opened the menu or chose in it.
+            if press.phase == .repeat { return holder.passedOn == press.key ? .ignored : .handled }
+            holder.passedOn = press.phase == .down ? press.key : nil
+            guard press.phase == .down, press.modifiers.isDisjoint(with: [.command, .control, .option, .shift]),
+                  let view = holder.view, view.window != nil, let chosen = OuroSelectMetrics.highlighted(selection, options: options) else { return .ignored }
+            holder.passedOn = nil
             open(on: options.indices.filter { !options[$0].disabled }[chosen], over: view)
             return .handled
         }
@@ -315,8 +315,8 @@ private final class OuroSelectPicked: NSObject {
 private struct OuroSelectPlace: NSViewRepresentable {
     final class Holder {
         weak var view: NSView?
-        /// The key that last opened the menu, which may still be held.
-        var opener: KeyEquivalent?
+        /// The held key whose press the select left to others, as its repeats are too.
+        var passedOn: KeyEquivalent?
     }
     let holder: Holder
 

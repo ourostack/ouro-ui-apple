@@ -249,12 +249,13 @@ extension ReplayKitTests {
 
     /// A row in a row's content that nobody presses gives its taps to the row around it, as words and badges do.
     @Test func aTapOnARowInARowOpensTheOneAroundIt() async throws {
-        let inner = ComposedNode(id: "inner", component: "Screen.Item", props: ["title": .string("Lemon orzo"), "description": .string("25 minutes")],
+        let inner = ComposedNode(id: "inner", component: "Screen.Item", props: ["title": .string("Lemon orzo")],
                                  children: [Self.button("like", "Like")])
         let tree = Self.screen(ComposedNode(id: "row", component: "Screen.Item", props: ["title": .string("Maya"), "pressable": .bool(true)], children: [inner]))
         let (app, window) = try await show(tree, then: tree)
+        // On the title's letters: its words are as wide as the row, and the space beside them never took the tap.
         let at = try await words("Lemon orzo", in: window)
-        window.click(at: CGPoint(x: at.midX, y: at.midY))
+        window.click(at: CGPoint(x: at.minX + 8, y: at.midY))
         try await until("a tap on the row inside told the app nothing") { app.heard.count == 1 }
         try await click("Like", in: window)
         try await until("the app never heard Like") { app.heard.count == 2 }

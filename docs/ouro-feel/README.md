@@ -528,16 +528,22 @@ feel.expect(feel.notificationOpens(in: "bot.ouro.housesitter", payload: ["kind":
 the screen it opens. iOS starts a closed app with none of the test's launch arguments, so it must be there without them.
 An app that opens where you left it also needs `leave:`, which takes it off that screen before each notification.
 
-**Run it on iOS 27,** as the iPhone Duo jobs do. An `async` delegate method that isn't on the main actor answers UIKit off the main thread, and iOS 27 then
-closes the app ([cause and fix](https://9io.ai/blog/ios-27-notification-tap-crash)). iOS 26 keeps it open, so a pass there says so. Write
+**Run it on iOS 27.2 or later,** which `feel-phones.yml` has with `runner: xcode-27`; its own runner has iOS 26. An `async` delegate method that isn't on the main actor answers UIKit off the main thread, and iOS 27 then
+closes the app ([cause and fix](https://9io.ai/blog/ios-27-notification-tap-crash)). iOS 26 keeps it open. So can iOS 27.1:
+on a shut iPhone Duo, the fixture that iOS 27.2 closed on every tap was still open five seconds after each tap from the background,
+and closed on two of three from closed ([#803](https://github.com/ourostack/ouro-ui-apple/issues/803)). A pass on either says so in a note. Write
 `userNotificationCenter(_:didReceive:withCompletionHandler:)` and call its handler on the main thread. `feel-phones.yml` warns an app that
 handles notifications and never runs this check, and names each `async` method not marked `@MainActor` (`scripts/feel-notifications.py`).
 
 It needs a simulator, and `python3 -I scripts/simulator-push.py` from this repository running on the Mac: a test can't reach the
 Mac's simulator service from inside a simulator, so that sends its notification with `simctl push`. `feel-phones.yml` and
-`duo-tour.yml` start it. It says nothing about whether a real push arrives; the
+`duo-tour.yml` start it. Home does nothing on a simulated iPhone Duo (iOS 27.1), so there the check opens
+Settings to put your app in the background. It says nothing about whether a real push arrives; the
 [two-phone walk](../../README.md#apps-walk-their-first-run-on-two-phones) does that. On the Lock Screen and in Notification Center, taps opened no app on an iOS 27.2
 simulator (the same write-up), so only banners are checked.
+
+An app that closes on the tap is told as that, even when it goes before it was ever seen in front. A `landing` that can't be read, or that matches
+more than one element, gives "could not check" with the reason.
 
 From Housesitter, 2026-12-27, which closed when a tester tapped its notification. The fixture's `tapped` page loses the message or stops
 in its bug builds (`testATappedNotificationOpensWhatItIsAbout`).
@@ -637,7 +643,8 @@ turn only in its bug build, and runs under the status bar in both (`testYourPlac
 
 Proves: open, shut or turn the device while you type, and the app is still running, the field has your words, and what you
 type next lands where the caret was. It goes through every change twice, first with the field as it is and then with words in
-it, and the report says which of the three was lost. Name the field, or put the caret in one first. By default the device
+it, and the report says which of the three was lost. The first time it types one character before the changes and after each,
+and deletes it again, so a field that stops taking typing is caught while it's still empty. Name the field, or put the caret in one first. By default the device
 turns on its side and back:
 
 ```swift
@@ -665,7 +672,8 @@ that one put back at the end would not show. A field that hides or rewrites what
 
 From Spoonjoy, 2026-12-28 (#694): opening an iPhone Duo with the caret in Search quit the app. The fixture's `typing` page
 quits, empties its field, drops the caret or moves it to the end in its bug build (`testWhatYoureTypingSurvivesANewShape`,
-and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit).
+and `testAnAppThatQuitsAsYouTypeIsCaught` for the quit), or stops taking typing
+(`testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing`).
 The gallery's Duo job runs it through real folds.
 The fixture's page can also lose the first text typed, or quit on it: the report blames iOS only when `appHasKeys` says iOS had
 the keys (`testAFirstTextThatNeverShowsSaysWhoHadTheKeys`).

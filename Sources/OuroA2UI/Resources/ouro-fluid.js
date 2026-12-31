@@ -1,4 +1,4 @@
-// Ouro UI core v1.18.7: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
+// Ouro UI core v1.18.11: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
 // globalThis.OuroFluid to every export. Never edit it: vendor it from a release by its hash.
 (function (root) {
 "use strict";
@@ -59,11 +59,11 @@ const TONES = ["neutral", "info", "success", "warning", "danger"]         ;
  */
 const COMPONENTS                                          = Object.freeze({
   Card: {
-    description: "A raised surface that groups one thing's content; its children stack vertically.",
+    description: "A raised surface that groups one thing's content; its children stack vertically, as in a vertical Stack.",
     props: { children: { description: "What the card holds, top to bottom.", required: true, type: { kind: "children" } } },
   },
   Stack: {
-    description: "Lays children out in a column or a row with HX spacing.",
+    description: "Lays children out in a column or a row with HX spacing. In a column, children keep their own width from the leading edge, and cards, images, alerts, fields and separators fill it. In a row, children keep their own size, centred on their line.",
     props: {
       children: { description: "What the stack holds, in order.", required: true, type: { kind: "children" } },
       direction: { description: "vertical stacks top to bottom; horizontal lays out a row that wraps.", type: { kind: "enum", values: ["vertical", "horizontal"], default: "vertical" } },

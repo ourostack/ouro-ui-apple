@@ -14,7 +14,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before, ref: 7f682f28ed67d528169e3c21becf56f5940608c1, only: "TallDialogTests" }
+          - { name: before, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests" }
           - { name: after, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests ComponentClaimTests/testTheSheetAndTheDialogsReadTheirSpecsFocusOrder ComponentClaimTests/testEscapeClosesTheSheetTheDialogsAndTheSelect" }
     env:
       OURO_SIM_FAMILY: iPhone
@@ -22,7 +22,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ matrix.ref }}
+          fetch-depth: 0
       - run: git log --oneline -1
+      - if: matrix.name == 'before'
+        run: git checkout 9467a369 -- Sources && git status --short
       - run: python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs
       - run: scripts/install-xcodegen.sh
       - name: Package tests

@@ -408,11 +408,33 @@ extension View {
     @ViewBuilder func ouroSystemSheet(_ item: OuroBookSheetItem) -> some View {
         #if os(iOS)
         background(OuroSystemSheet(item: item).accessibilityHidden(true)).modifier(OuroEvenSides(item: item))
+        #elseif os(macOS)
+        OuroMacSheetRoom { VStack { self } }
         #else
         self
         #endif
     }
 }
+
+#if os(macOS)
+/// A Mac has no detents and sizes a sheet to its content's ideal size, which a list or a scroll view doesn't give, so one
+/// opened as little more than its title. Content that takes whatever room it is offered gets at least
+/// `OuroSheetMetrics.macRoom`; content with a size of its own keeps it.
+private struct OuroMacSheetRoom: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        var size = content.sizeThatFits(proposal)
+        let own = content.sizeThatFits(.unspecified), most = content.sizeThatFits(.infinity), room = OuroSheetMetrics.macRoom
+        if most.width > own.width + 1 { size.width = max(size.width, room.width) }
+        if most.height > own.height + 1 { size.height = max(size.height, room.height) }
+        return size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: ProposedViewSize(bounds.size))
+    }
+}
+#endif
 
 #if os(iOS)
 /// Gives a sheet that opens below a shut iPhone Duo's clock the same margin on both sides (#498), and keeps its words

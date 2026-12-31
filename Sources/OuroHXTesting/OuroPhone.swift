@@ -41,13 +41,26 @@ public final class OuroPhone {
         signals = try OuroPhoneSignals(environment: environment)
     }
 
-    /// Tells the other phone something happened, with a value it needs, such as an invite code.
-    public func post(_ name: String, _ value: String = "") throws { try signals.post(name, value) }
+    /// Tells the other phone something happened, with a value it needs, such as an invite code. It throws instead when this
+    /// phone's test has already failed and `continueAfterFailure` is false.
+    public func post(_ name: String, _ value: String = "") throws {
+        try stopIfFailed(before: "posting \"\(name)\"")
+        try signals.post(name, value)
+    }
 
-    /// Waits for the other phone to post `name`, and returns its value. It fails at once when that phone's test ends.
+    /// Waits for the other phone to post `name`, and returns its value. It fails at once when that phone's test ends, or when
+    /// this one's has already failed and `continueAfterFailure` is false.
     @discardableResult
     public func wait(for name: String, timeout: TimeInterval = 180) throws -> String {
-        try signals.wait(for: name, timeout: timeout, pause: { RunLoop.current.run(until: Date().addingTimeInterval($0)) })
+        try stopIfFailed(before: "waiting for \"\(name)\"")
+        return try signals.wait(for: name, timeout: timeout, pause: { RunLoop.current.run(until: Date().addingTimeInterval($0)) })
+    }
+
+    /// XCTest runs an `async` test on past a failed assertion, even with `continueAfterFailure` false. The phone would then post a
+    /// step that never happened, and the other one would fail looking for it (poopalz#570). scripts/ci-ui-infra.sh knows these words.
+    private func stopIfFailed(before step: String) throws {
+        guard !test.continueAfterFailure, let run = test.testRun, run.totalFailureCount > 0 else { return }
+        throw Failure("This phone's test had already failed, so it stopped before \(step).")
     }
 
     /// Presses Allow on the system's notification prompt, which must be up within `timeout`.

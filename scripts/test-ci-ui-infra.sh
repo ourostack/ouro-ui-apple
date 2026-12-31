@@ -21,6 +21,10 @@ L="<unknown>:0: error: -[FeelCatchesTests testAPushUnderATabBar] : Failed to get
 check "accessibility timed out and XCUITest tripped over it in the next test (run 51289122114)" retry "$L" "$A"
 check "the same next to a real assertion" fail "$L" "$A" "$E"
 check "XCUITest tripping with no machine failure before it" fail "$A"
+S='/x/OuroPhone.swift:60: error: -[FeelCatchesTests testAPushUnderATabBar] : failed: caught error: "This phone'"'"'s test had already failed, so it stopped before posting "dropped"."'
+check "a phone that stopped after the machine failed it (poopalz#570)" retry "$L" "$S"
+check "a phone that stopped after a real assertion" fail "$E" "$S"
+check "a phone that stopped, with no first failure in the log" fail "$S"
 check "accessibility never loaded, so the runner never started (#289)" retry \
   "Testing failed:" \
   "	OuroFeelFixtureUITests-Runner (5323) encountered an error (The test runner failed to initialize for UI testing. (Underlying Error: Timed out waiting for AX loaded notification))" \

@@ -688,7 +688,7 @@ import Testing
         let greeting = [row("hello", 0, 400), row("n", 400, 500)]
         #expect(move(greeting, [row("done", 0, 700), row("n", 700, 800)], 100) == 0)
         #expect(move(greeting, [row("done", 0, 200), row("n", 200, 300)], 100) == 0)
-        #expect(move(greeting, [row("n", 0, 100)], 100) == -400)
+        #expect(move(greeting, [row("n", 0, 100)], 150) == -400)
         #expect(move(tall, [row("asked", 0, 100), row("done", 100, 2400), row("n", 2400, 2500)], 1900) == 0)
     }
 

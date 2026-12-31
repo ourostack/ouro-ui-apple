@@ -180,7 +180,7 @@ private struct OuroMarkdownBlocks: View {
                 text[run.range].backgroundColor = Color(palette.body).opacity(OuroMarkdownPalette.codeTint)
             }
         }
-        return Text(text).tint(Color(palette.link)).fixedSize(horizontal: false, vertical: true)
+        return OuroLinkedText(text).tint(Color(palette.link)).fixedSize(horizontal: false, vertical: true)
     }
 
     private func table(_ columns: [PresentationIntent.TableColumn.Alignment], _ rows: [[AttributedString]]) -> some View {
@@ -197,6 +197,88 @@ private struct OuroMarkdownBlocks: View {
         }
     }
 }
+
+/// Words with links in them. On a Mac each link is a stop for Tab, in reading order, and Return opens it.
+private struct OuroLinkedText: View {
+    let text: AttributedString
+    init(_ text: AttributedString) { self.text = text }
+
+    #if os(macOS)
+    @Environment(\.openURL) private var openURL
+
+    private struct Mark: TextAttribute { let link: Int }
+
+    /// The words in pieces, each link one piece however its own words are styled.
+    private var pieces: [(range: Range<AttributedString.Index>, link: URL?)] { text.runs[\.link].map { ($0.1, $0.0) } }
+
+    var body: some View {
+        let pieces = pieces
+        if pieces.contains(where: { $0.link != nil }) {
+            pieces.enumerated().reduce(Text(verbatim: "")) { words, piece in
+                let next = Text(AttributedString(text[piece.element.range]))
+                return Text("\(words)\(piece.element.link == nil ? next : next.customAttribute(Mark(link: piece.offset)))")
+            }
+            .backgroundPreferenceValue(Text.LayoutKey.self) { layouts in
+                GeometryReader { space in
+                    let lines = Self.lines(layouts, in: space)
+                    ForEach(pieces.indices.filter { lines[$0] != nil }, id: \.self) { index in
+                        if let url = pieces[index].link, let lines = lines[index] {
+                            let whole = lines.dropFirst().reduce(lines[0]) { $0.union($1) }
+                            OuroLinkRing(lines: lines.map { $0.offsetBy(dx: -whole.minX, dy: -whole.minY) })
+                                .frame(width: whole.width, height: whole.height)
+                                .ouroKeyStop(.none, keys: [.return]) { openURL(url) }
+                                .position(x: whole.midX, y: whole.midY)
+                        }
+                    }
+                }
+            }
+        } else {
+            Text(text)
+        }
+    }
+
+    /// Where each link's words are, line by line.
+    private static func lines(_ layouts: Text.LayoutKey.Value, in space: GeometryProxy) -> [Int: [CGRect]] {
+        var found: [Int: [CGRect]] = [:]
+        for text in layouts {
+            let origin = space[text.origin]
+            for line in text.layout {
+                var here: [Int: CGRect] = [:]
+                for run in line {
+                    guard let link = run[Mark.self]?.link else { continue }
+                    let words = run.typographicBounds.rect.offsetBy(dx: origin.x, dy: origin.y)
+                    here[link] = here[link]?.union(words) ?? words
+                }
+                for (link, words) in here { found[link, default: []].append(words) }
+            }
+        }
+        return found
+    }
+    #else
+    var body: some View { Text(text) }
+    #endif
+}
+
+#if os(macOS)
+/// The ring around a link that has the keyboard, one for each line it is on.
+private struct OuroLinkRing: View {
+    let lines: [CGRect]
+    @Environment(\.ouroStopFocused) private var focused
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if ouroShowsRing(focused: focused) {
+                ForEach(lines.indices, id: \.self) { index in
+                    OuroKeyStop.Ring(ring: .around(2))
+                        .frame(width: lines[index].width, height: lines[index].height)
+                        .offset(x: lines[index].minX, y: lines[index].minY)
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// Fades the edge a sideways scroll has more behind. Cut off in the middle of a word, it looked broken (Housesitter, 2026-12-25).
 struct OuroFadesWhereMore: ViewModifier {

@@ -298,7 +298,7 @@ struct OuroStopView: NSViewRepresentable {
         private static func isControl(_ object: NSObject) -> Bool {
             let selector = NSSelectorFromString("accessibilityRole")
             guard object.responds(to: selector), let role = object.perform(selector)?.takeUnretainedValue() as? String else { return false }
-            return ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch", "AXRadioButton", "AXSlider"].contains(role)
+            return ["AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXSwitch", "AXRadioButton", "AXSlider", "AXLink"].contains(role)
         }
 
         private static func isSelected(_ object: NSObject) -> Bool { says("isAccessibilitySelected", object) }

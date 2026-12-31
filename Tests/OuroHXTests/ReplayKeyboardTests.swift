@@ -294,6 +294,55 @@ extension ReplayKitTests {
         }
     }
 
+    private struct Reply: View {
+        @Bindable var kitchen: Kitchen
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 12) {
+                OuroButton("Before") {}
+                OuroMarkdown("""
+                Read [the bread notes](https://ouro.bot/bread) before [the **dough** guide](https://ouro.bot/dough), which says how long to rest it.
+
+                - Then [the oven](https://ouro.bot/oven)
+
+                | Room | More |
+                |---|---|
+                | Warm | [Proving](https://ouro.bot/proving) |
+                """)
+                .frame(width: 260, alignment: .leading)
+                OuroButton("After") {}
+            }
+            .environment(\.openURL, OpenURLAction { kitchen.pressed.append($0.lastPathComponent); return .handled })
+        }
+    }
+
+    @Test func tabReachesEveryLinkInAReplyAndBack() async throws {
+        let kitchen = Kitchen()
+        try await on(Reply(kitchen: kitchen), until: "After") { stage in
+            let blank = try ringed(stage)
+            let links = ["bread", "dough", "oven", "proving"], names = ["the bread notes", "the dough guide", "the oven", "Proving"]
+            try await tab(to: "Before", stage)
+            for (link, name) in zip(links, names) {
+                try await press("Tab", stage)
+                #expect(spoken(stage).contains(name), "on \(spoken(stage)) for \(name)")
+                #expect(try ringed(stage) > blank + 40, "no ring around \(name)")
+                try save(stage, "link-\(link)")
+                try await press("Enter", stage)
+                #expect(kitchen.pressed.last == link, "Return on \(name) opened \(kitchen.pressed)")
+            }
+            #expect(kitchen.pressed == links)
+            try await press("Tab", stage)
+            #expect(spoken(stage) == "After")
+            for link in links.reversed() {
+                try await press("Shift+Tab", stage)
+                try await press("Enter", stage)
+                #expect(kitchen.pressed.last == link, "Shift+Tab went to \(spoken(stage))")
+            }
+            try await press("Shift+Tab", stage)
+            #expect(spoken(stage) == "Before")
+        }
+    }
+
     private struct RingPage: View {
         @Bindable var pantry: Pantry
 

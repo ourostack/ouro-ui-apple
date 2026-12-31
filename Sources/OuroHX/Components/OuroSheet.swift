@@ -503,9 +503,10 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
 
     private func showField() {
         showsField?.cancel()
-        // Once it is laid out, and again once a fitted sheet has finished growing.
+        // Once it is laid out, again once a fitted sheet has finished growing, and again once a toast's room, which
+        // springs past its height, has settled.
         showsField = Task { @MainActor in
-            for wait in [100, 500] {
+            for wait in [100, 500, 600] {
                 try? await Task.sleep(for: .milliseconds(wait))
                 if Task.isCancelled { return }
                 #if os(macOS)

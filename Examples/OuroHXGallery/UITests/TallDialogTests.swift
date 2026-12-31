@@ -220,17 +220,20 @@ final class TallDialogTests: XCTestCase {
             field.tap()
             field.typeText("Stew")
             XCTAssertTrue(waitUntil(5) { self.isClear(field, in: app) }, "\(name): the field is out of sight before anything happens, at \(field.frame)")
+            print("tall-dialog field, typed: \(field.frame) in \(clip(field, in: app))")
             app.buttons["Ask"].firstMatch.tap()
             let cancel = app.buttons["Cancel"].firstMatch
             XCTAssertTrue(cancel.waitForExistence(timeout: 10), "\(name): the question never opened")
             XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 10), "\(name): no toast came")
             sleep(1)
             XCTAssertTrue(app.keyboards.firstMatch.exists, "\(name): the keyboard went, so this shows nothing about it")
+            print("tall-dialog field, asked: \(field.frame) in \(clip(field, in: app))")
             attach(app, "\(name), open")
             XCTAssertNil(hidden(cancel, in: app), "\(name): Cancel is out of sight")
             cancel.tap()
             XCTAssertTrue(waitUntil(10) { !cancel.exists }, "\(name): Cancel closed nothing")
             let clear = waitUntil(3) { self.isClear(field, in: app) }
+            print("tall-dialog field, answered: \(field.frame) in \(clip(field, in: app))")
             attach(app, name)
             XCTAssertTrue(clear, "\(name): the field being typed in is out of sight: \(hidden(field, in: app) ?? "in sight by now")")
             app.terminate()
@@ -331,8 +334,10 @@ final class TallDialogTests: XCTestCase {
     /// Each part is wholly in sight at some place on the way from the dialog's top to its end; words taller than their
     /// room are read a part at a time, so each piece of them is.
     private func checkAllIsReached(in app: XCUIApplication, _ kind: String, _ name: String, typing: Bool = false) {
+        // Close sits higher than the title, so the title in sight isn't yet the top.
         let title = parts(kind, in: app)[0].1
-        for _ in 0..<60 where !isClear(title, in: app) {
+        let first = parts(kind, in: app).filter { ["title", "Close"].contains($0.0) }.map(\.1)
+        for _ in 0..<60 where !first.allSatisfy({ isClear($0, in: app) }) {
             let before = title.frame
             drag(app, by: 60)
             if title.frame == before { break }
@@ -411,8 +416,10 @@ final class TallDialogTests: XCTestCase {
         return (top, end)
     }
 
+    /// One toast alone goes by the region's name, and several by their own.
     private func toasts(in app: XCUIApplication) -> [CGRect] {
-        app.descendants(matching: .any).matching(identifier: OuroToastMetrics.toastIdentifier).allElementsBoundByIndex.map(\.frame)
+        app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", [OuroToastMetrics.regionIdentifier, OuroToastMetrics.toastIdentifier]))
+            .allElementsBoundByIndex.map(\.frame)
     }
 
     /// Where the room for a dialog ends: at the keyboard and the bar of suggestions over it, when they are up.
@@ -434,7 +441,7 @@ final class TallDialogTests: XCTestCase {
         for view in views {
             var first: CGFloat = max(view.minY, top), last: CGFloat = min(view.maxY, end)
             // The content's frame is all of it, past the panel's edge too, so it is cut to the panel around it.
-            for around in views where abs(around.width - view.width) < 1 && min(last, around.maxY) - max(first, around.minY) > 30 {
+            for around in views where abs(around.width - view.width) < 1 {
                 (first, last) = (max(first, around.minY), min(last, around.maxY))
             }
             guard last - first > 30, last - first < least else { continue }

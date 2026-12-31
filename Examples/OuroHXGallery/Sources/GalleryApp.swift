@@ -224,6 +224,7 @@ struct GalleryScreen: View {
                 if FrameProbe.isOn { FrameProbeControls(probe: probe) }
             }
             .overlay(alignment: .bottomLeading) { if let clock = GalleryClock.shared { ClockCount(clock: clock) } }
+            .modifier(RootDialogs())
             .ouroToaster()
             .ouroTheme(look.theme)
             .preferredColorScheme(look.scheme)

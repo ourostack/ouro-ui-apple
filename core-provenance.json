@@ -267,6 +267,11 @@
     }
   },
   "assets": {
+    "Tests/OuroHXTests/Specs/reader-place.cases.json": {
+      "coreTag": "v1.18.31",
+      "asset": "reader-place.cases.json",
+      "sha256": "a7eb1fde3ea74533de54e407e486bb25e7a95aceea2bd7d396989060f98cf09c"
+    },
     "Tests/OuroAppTests/Resources/app-host.cases.json": {
       "coreTag": "v1.18.26",
       "asset": "app-host.cases.json",

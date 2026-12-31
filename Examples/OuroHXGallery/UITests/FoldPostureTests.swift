@@ -25,6 +25,7 @@ import XCTest
 @MainActor
 final class FoldPostureTests: XCTestCase {
     private var hinge: Hinge!
+    private struct TurnNotObserved: Error {}
 
     override func setUp() async throws {
         continueAfterFailure = true
@@ -93,6 +94,31 @@ final class FoldPostureTests: XCTestCase {
 
     private func sheet(_ app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
+    }
+
+    private func waitForTurn(to name: String, after previous: String, timeout: TimeInterval = 20, read: @escaping () -> (label: String, history: String)) -> Bool {
+        let arrived = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let reading = read()
+            guard reading.history.hasPrefix(previous), reading.history.count > previous.count else { return false }
+            let last = reading.history.dropFirst(previous.count).split(separator: "|").last
+            return last.map { String($0.prefix { $0 != "(" }) } == name && reading.label.hasPrefix(name)
+        }, object: nil)
+        return XCTWaiter.wait(for: [arrived], timeout: timeout) == .completed
+    }
+
+    func testWaitingForATurnRequiresANewPosture() {
+        var reads = 0
+        let arrived = waitForTurn(to: "tabletop", after: "book(old)", timeout: 5) {
+            reads += 1
+            if reads == 1 { return ("book(old)", "book(old)") }
+            if reads == 2 { return ("single", "book(old)|single") }
+            return ("tabletop(new)", "book(old)|single|tabletop(new)")
+        }
+        XCTAssertTrue(arrived)
+        XCTAssertGreaterThanOrEqual(reads, 3)
+        XCTAssertFalse(waitForTurn(to: "book", after: "book(old)", timeout: 0.1) {
+            ("book(old)", "book(old)")
+        })
     }
 
     /// A web page in the app is told where the fold is (`ouroReportsFold(to:)`): the line it draws there lies on the
@@ -225,10 +251,13 @@ final class FoldPostureTests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "no box to type in")
         var turns = 0
-        func turn() throws {
+        func turn(to name: String, after all: String) throws {
             try hinge.rotateRight()
             turns += 1
-            sleep(2)
+            guard waitForTurn(to: name, after: all, read: { (reader.label, given()) }) else {
+                XCTFail("the turn to \(name) never arrived; the reader says \(reader.label), with postures \(given())")
+                throw TurnNotObserved()
+            }
         }
         defer {
             try? hinge.set(.open)
@@ -245,7 +274,7 @@ final class FoldPostureTests: XCTestCase {
         /// steps, and says where the fold is only after the first.
         func turnsBare(to name: String) throws {
             let all = given()
-            try turn()
+            try turn(to: name, after: all)
             onTheWay[name] = names(since: all)
             XCTAssertEqual(onTheWay[name]?.last, name, "turning with no keyboard")
             print("[fold-typing] to \(name), no keyboard: \(onTheWay[name] ?? [])")
@@ -295,7 +324,7 @@ final class FoldPostureTests: XCTestCase {
         func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
             bringUp(when)
             let all = given()
-            try turn()
+            try turn(to: name, after: all)
             XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): the keyboard should stay up through the turn")
             try hinge.shot("typing-\(when)")
             let up = reader.label

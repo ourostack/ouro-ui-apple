@@ -33,7 +33,7 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p .build
-          swift test --filter 'Dialog|Toast|Replay|Focus|Render' > .build/swift.log 2>&1; status=$?
+          swift test --filter 'Dialog|Toast|Replay|Focus|Render' > .build/swift.log 2>&1 && status=0 || status=$?
           grep -E "error:|recorded an issue|✘|Test run" .build/swift.log | sort -u | head -80
           exit $status
       - name: Build
@@ -49,8 +49,8 @@ jobs:
         run: |
           only=()
           for t in ${{ matrix.only }}; do only+=("-only-testing:OuroHXGalleryUITests/$t"); done
-          xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination "id=$UDID" -derivedDataPath .build/gallery -resultBundlePath .build/t.xcresult "${only[@]}" CODE_SIGNING_ALLOWED=NO > .build/test.log 2>&1; status=$?
-          grep -E "error:|Test Case.*(passed|failed)|Executed" .build/test.log | sort -u | head -120
+          xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination "id=$UDID" -derivedDataPath .build/gallery -resultBundlePath .build/t.xcresult "${only[@]}" CODE_SIGNING_ALLOWED=NO > .build/test.log 2>&1 && status=0 || status=$?
+          grep -iE "error:|Test Case.*(passed|failed)|Executed" .build/test.log | sort -u | head -120
           exit $status
       - name: Pictures
         if: always()

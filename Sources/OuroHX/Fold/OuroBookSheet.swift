@@ -425,8 +425,11 @@ private struct OuroMacSheetRoom: Layout {
         guard let content = subviews.first else { return .zero }
         var size = content.sizeThatFits(proposal)
         let own = content.sizeThatFits(.unspecified), most = content.sizeThatFits(.infinity), room = OuroSheetMetrics.macRoom
-        if most.width > own.width + 1 { size.width = max(size.width, room.width) }
-        if most.height > own.height + 1 { size.height = max(size.height, room.height) }
+        let growsTaller = most.height > own.height + 1
+        // A scroll view is only as wide as its words however much it's offered, so its width counts as open unless it's fixed.
+        let isFixedWidth = abs(most.width - own.width) <= 1 && abs(content.sizeThatFits(.zero).width - own.width) <= 1
+        if most.width > own.width + 1 || (growsTaller && !isFixedWidth) { size.width = max(size.width, room.width) }
+        if growsTaller { size.height = max(size.height, room.height) }
         return size
     }
 

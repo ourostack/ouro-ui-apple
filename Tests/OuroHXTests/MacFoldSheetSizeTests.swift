@@ -70,6 +70,11 @@ import Testing
         #expect(abs(size.width - 300) < 1 && abs(size.height - 180) < 1, "the sheet opened at \(size)")
     }
 
+    @Test func aListOfItsOwnWidthKeepsIt() async throws {
+        let size = try await opened { List { Text("Narrow") }.frame(width: 300) }
+        #expect(abs(size.width - 300) < 1 && size.height >= 520, "the sheet opened at \(size)")
+    }
+
     @Test func contentThatAsksForMoreGetsIt() async throws {
         let size = try await opened { List { Text("Wide") }.frame(minWidth: 620, minHeight: 600) }
         #expect(size.width >= 620 && size.height >= 600, "the sheet opened at \(size)")

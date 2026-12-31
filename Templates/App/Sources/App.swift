@@ -3,7 +3,7 @@ import OuroIdeas
 import SwiftUI
 
 @main
-struct StarterApp: App {
+struct MainApp: App {
     @State private var ideas = Ideas.board()
 
     var body: some Scene {

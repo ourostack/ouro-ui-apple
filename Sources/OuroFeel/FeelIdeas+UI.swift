@@ -6,7 +6,7 @@ public import XCTest
 extension OuroFeel {
     /// There's a way to send an idea (your intent is the unit). Call it where the app opens: it presses each button in
     /// `through`, looks for "Got an idea?" on the page that opens, anywhere down it, and leaves that page open. It says so when
-    /// there is none, and when it's more than one press away.
+    /// there is none, and when it's more than one press away. When it can't press a button or see the whole page, it says that instead.
     ///
     /// Use ``record(_:name:film:)``: it tells, and never holds an app up.
     ///
@@ -23,48 +23,105 @@ extension OuroFeel {
 
     private func lookForIt(_ through: [String], _ called: String) -> FeelIdeas.Look {
         for name in through {
-            let button = app.buttons[name].firstMatch
-            guard button.waitForExistence(timeout: 10) else { return .noButton(name) }
-            button.tap()
-        }
-        // The page may still be opening.
-        let end = Date(timeIntervalSinceNow: 5)
-        var wasRead = false
-        while true {
-            if let root = readScreen() {
-                wasRead = true
-                if holds(called, root) { return .found }
+            let buttons = app.buttons.matching(identifier: name)
+            guard buttons.firstMatch.waitForExistence(timeout: 10) else { return .noButton(name) }
+            // XCTest fails the test itself when a tap can't land, so only a button that can be pressed is.
+            func press() -> Bool {
+                guard let button = buttons.allElementsBoundByIndex.first(where: { $0.isHittable && $0.isEnabled }) else { return false }
+                button.tap()
+                return true
             }
-            guard Date() < end else { break }
-            pause(0.5)
+            guard goDown(until: { _ in press() }) == .there else { return .cannotPress(name) }
         }
-        #if os(iOS)
-        // A list builds a row only as it comes near, so go down the page until it stops changing.
-        var last: [String] = []
-        for _ in 0..<12 {
-            app.swipeUp()
-            pause(0.5)
-            guard let root = readScreen() else { continue }
-            wasRead = true
-            if holds(called, root) { return .found }
-            let now = words(root)
-            if now == last { break }
-            last = now
+        switch goDown(until: { holds(called, $0) }) {
+        case .there: return .found
+        case .end: return .missing
+        case .gaveUp: return .notAllSeen
+        case .unreadable: return .unreadable
         }
-        #endif
-        return wasRead ? .missing : .unreadable
     }
 
-    #if os(iOS)
-    private func words(_ node: any XCUIElementSnapshot) -> [String] {
-        if node.elementType == .statusBar { return [] }
-        return ["\(Self.said(node)) \(node.frame)"] + node.children.flatMap(words)
+    private enum Way { case there, end, gaveUp, unreadable }
+
+    /// Waits for the page to open, then goes down everything on it that scrolls, until `there` or nothing is left to see. A list
+    /// builds a row only as it comes near.
+    private func goDown(until there: (any XCUIElementSnapshot) -> Bool) -> Way {
+        let opened = Date(timeIntervalSinceNow: 5)
+        var first: (any XCUIElementSnapshot)?
+        while true {
+            if let root = readScreen() {
+                if there(root) { return .there }
+                first = root
+            }
+            guard Date() < opened else { break }
+            pause(0.5)
+        }
+        guard let first else { return .unreadable }
+        let window = Self.mainWindow(first)
+        var areas = Self.areas(first, in: window)
+        #if os(iOS)
+        // Something the app scrolls by its own means.
+        if areas.isEmpty { areas = [window] }
+        #endif
+        for area in areas {
+            var last = Self.rows(first, in: area).shown, still = 0, left = 40
+            while still < 2 {
+                guard left > 0 else { return .gaveUp }
+                left -= 1
+                #if os(macOS)
+                point(area.midX, area.midY).scroll(byDeltaX: 0, deltaY: -area.height * 0.8)
+                #else
+                point(area.midX, area.minY + area.height * 0.75)
+                    .press(forDuration: 0.05, thenDragTo: point(area.midX, area.minY + area.height * 0.15),
+                           withVelocity: .fast, thenHoldForDuration: 0)
+                #endif
+                pause(0.6)
+                guard let root = readScreen() else { continue }
+                if there(root) { return .there }
+                let now = Self.rows(root, in: area)
+                still = now.shown == last ? still + 1 : 0
+                last = now.shown
+                // It holds still with more below: the scroll never reached it.
+                if still == 2, now.more { return .gaveUp }
+            }
+        }
+        return .end
     }
-    #endif
+
+    /// What scrolls up and down on screen, largest first: an iPad's Settings has two columns.
+    private static func areas(_ root: any XCUIElementSnapshot, in window: CGRect) -> [CGRect] {
+        var found: [CGRect] = []
+        func walk(_ node: any XCUIElementSnapshot) {
+            if scrollTypes.contains(node.elementType), !sideways(node) {
+                let frame = node.frame.intersection(window)
+                if !frame.isNull, frame.width >= 100, frame.height >= 100, !found.contains(frame) { found.append(frame) }
+            }
+            for child in node.children { walk(child) }
+        }
+        walk(root)
+        return Array(found.sorted { $0.width * $0.height > $1.width * $1.height }.prefix(3))
+    }
+
+    /// The words in `area` and where they are, and whether any wait below it.
+    private static func rows(_ root: any XCUIElementSnapshot, in area: CGRect) -> (shown: [String], more: Bool) {
+        var shown: [String] = [], more = false
+        func walk(_ node: any XCUIElementSnapshot, _ scrolls: Bool) {
+            if node.elementType == .statusBar { return }
+            let frame = node.frame, words = said(node)
+            let inside = scrolls || (scrollTypes.contains(node.elementType) && frame.intersects(area))
+            if !words.isEmpty, !frame.isEmpty {
+                if frame.intersects(area) { shown.append("\(words) \(frame)") }
+                if inside, frame.minY >= area.maxY, frame.midX > area.minX, frame.midX < area.maxX { more = true }
+            }
+            for child in node.children { walk(child, inside) }
+        }
+        walk(root, false)
+        return (shown, more)
+    }
 
     /// A line under the control is read with it: "Got an idea?, There's an answer".
     private func holds(_ called: String, _ node: any XCUIElementSnapshot) -> Bool {
-        if Self.controlTypes.contains(node.elementType), Self.said(node).localizedCaseInsensitiveContains(called) { return true }
+        if Self.controlTypes.contains(node.elementType), node.isEnabled, Self.said(node).localizedCaseInsensitiveContains(called) { return true }
         return node.children.contains { holds(called, $0) }
     }
 }

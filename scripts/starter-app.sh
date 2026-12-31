@@ -26,6 +26,13 @@ case $1 in
     if grep -rniE "starter.?app|OURO_UI_VERSION" "$work/tide-times"; then echo "starter-app: a name from the template is left" >&2; exit 1; fi
     cp "$root/Tests/StarterApp/BoardUITests.swift" "$work/tide-times/UITests/"
     (cd "$work/tide-times" && xcodegen generate)
+    # Names that YAML or Swift would take for something else.
+    for name in Yes Page Ideas Button "Home Screen"; do
+      "$root/scripts/new-app.sh" "$name" --no-board --into "$work/names/$name" --ouro-ui "$root"
+      (cd "$work/names/$name" && xcodegen generate --quiet)
+    done
+    run name xcodebuild build -project "$work/names/Button/Button.xcodeproj" -scheme Button -derivedDataPath "$work/build" \
+      CODE_SIGNING_ALLOWED=NO -destination "generic/platform=iOS Simulator" ARCHS=arm64
     # The build people get: only it has the app's own board.
     run release xcodebuild build "${project[@]}" -configuration Release -destination "generic/platform=iOS Simulator" ARCHS=arm64
     run build xcodebuild build-for-testing "${project[@]}" -destination "generic/platform=iOS Simulator" ARCHS=arm64

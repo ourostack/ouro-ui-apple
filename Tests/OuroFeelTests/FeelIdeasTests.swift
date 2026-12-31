@@ -26,8 +26,8 @@ struct FeelIdeasTests {
         #expect(result.detections.map(\.what) == ["\"Got an idea?\" is through \"Settings\", then \"About\", 2 presses from where the app opens"])
     }
 
-    @Test func aPageNobodyReachedIsNotAnAppWithoutOne() {
-        for look in [FeelIdeas.Look.noButton("Settings"), .unreadable] {
+    @Test func aPageNotSeenWholeIsNotAnAppWithoutOne() {
+        for look in [FeelIdeas.Look.noButton("Settings"), .cannotPress("Settings"), .notAllSeen, .unreadable] {
             let result = looked(look, "Settings")
             #expect(!result.passed)
             #expect(result.detections.isEmpty)

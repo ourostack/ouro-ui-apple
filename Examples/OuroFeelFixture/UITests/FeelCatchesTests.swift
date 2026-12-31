@@ -1433,6 +1433,17 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// Where the way can't be seen it says so, and never that there's none. A tap that couldn't land would fail this test.
+    func testAWayToSendAnIdeaThatCannotBeSeenIsNotMissing() {
+        for kind in ["covered", "far"] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
+            XCTAssertTrue(result.detections.isEmpty, result.text)
+            XCTAssertTrue(kind == "far" || result.text.contains("couldn't be pressed"), result.text)
+            app.terminate()
+        }
+    }
+
     /// A page stays until you close it, when an answer is picked on it.
     func testAPageStaysOpen() {
         both("stays") { app, feel in

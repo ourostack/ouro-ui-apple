@@ -16,5 +16,8 @@ final class FeelUITests: XCTestCase {
         // Tells, and never fails the test. It leaves Settings open.
         feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]))
         feel.expect(feel.look(on: "settings"))
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Got an idea?'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Everyone can see your idea, without your name."].waitForExistence(timeout: 60), "the board never came up")
+        feel.expect(feel.look(on: "ideas"))
     }
 }

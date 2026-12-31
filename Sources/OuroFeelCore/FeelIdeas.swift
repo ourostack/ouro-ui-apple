@@ -11,6 +11,10 @@ public enum FeelIdeas {
         case missing
         /// A button to press on the way wasn't there.
         case noButton(String)
+        /// That button was there, and covered or switched off.
+        case cannotPress(String)
+        /// The page goes on further than was looked at.
+        case notAllSeen
         case unreadable
     }
 
@@ -25,6 +29,8 @@ public enum FeelIdeas {
             if through.count > 1 { findings.append(FeelFinding(what: "\"\(called)\" is \(way), \(through.count) presses from where the app opens")) }
         case .missing: findings.append(FeelFinding(what: "nothing called \"\(called)\" was found \(way)"))
         case .noButton(let name): findings.append(.couldNotCheck("there was no button \"\(name)\" to press"))
+        case .cannotPress(let name): findings.append(.couldNotCheck("the button \"\(name)\" was there but couldn't be pressed"))
+        case .notAllSeen: findings.append(.couldNotCheck("nothing called \"\(called)\" was seen \(way), but the page goes on further than was looked at"))
         case .unreadable: findings.append(.couldNotCheck("nothing could be read on screen \(way)"))
         }
         return FeelResult.judged(check: FeelCheck.hasAWayToSendAnIdea.name,

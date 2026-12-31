@@ -175,6 +175,8 @@ jobs:
         run: python3 -I scripts/test-copilot-branch-ci.py
       - name: Shards find their build, including after "re-run failed jobs"
         run: sh scripts/test-ci-wait-for-build.sh
+      - name: The script that starts a new app does what it says
+        run: scripts/test-new-app.sh
       - name: The release gate reads main's macOS proof
         run: sh scripts/test-release-gate.sh
       - name: A main run that has failed starts no more Mac jobs

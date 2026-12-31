@@ -142,7 +142,11 @@ private struct IdeasColouringIn: ViewModifier {
                       let image = IdeasPictures.image(await ideas.picture(pencil)), !Task.isCancelled else { return }
                 let visit = ideas.visit
                 picture = image
-                guard (try? await Task.sleep(for: .seconds(0.9))) != nil else { return }
+                guard (try? await Task.sleep(for: .seconds(0.9))) != nil else {
+                    // They left before it coloured in. The thing itself is there when they come back.
+                    picture = nil
+                    return
+                }
                 withAnimation(.easeInOut(duration: 0.9)) { isIn = true }
                 ideas.colouredIn(on: visit)
             }

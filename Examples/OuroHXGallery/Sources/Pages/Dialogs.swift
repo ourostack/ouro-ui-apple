@@ -39,7 +39,7 @@ struct DialogsPage: View {
 /// near the top of a long Ouro sheet that opens a dialog with a field and an editor, and a field
 /// at its end beside a button that asks a question and sends a toast two seconds later.
 /// `shortPanel` and `confirmPanel` draw what `short` and `confirm` present with nothing to limit it, to compare them with. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
-/// eight seconds after the dialog opens, which stays over a question and otherwise goes after five seconds; `-rootDialogTallToast YES` gives it more to say. Nothing in the gallery opens them without the flag.
+/// eight seconds after the dialog opens, or for `long` after its note says Stir, which stays over a question and otherwise goes after five seconds; `-rootDialogTallToast YES` gives it more to say. Nothing in the gallery opens them without the flag.
 struct RootDialogs: ViewModifier {
     private static let kind = UserDefaults.standard.string(forKey: "rootDialog")
     @State private var editing = false
@@ -162,6 +162,8 @@ struct RootDialogs: ViewModifier {
                     if kind == "sheet" { sheet = true } else if kind == "ouroSheet" { ouroSheet = true } else if kind == "sheetNote" { noteSheet = true } else if kind.hasSuffix("Panel") {} else if kind == "confirm" { confirming = true } else { editing = true }
                     let late = UserDefaults.standard.integer(forKey: "rootDialogLateToast")
                     if late > 0 {
+                        // However long it takes to reach the field, the toast comes with the keyboard up.
+                        while kind == "long", note != "Stir", !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
                         try? await Task.sleep(for: .seconds(late))
                         let words = UserDefaults.standard.bool(forKey: "rootDialogTallToast") ? "It is in Soups and stews now, with the notes you wrote and the photos you took." : nil
                         toast("Recipe moved", description: words, action: kind == "confirm" ? OuroToastAction("Undo") {} : nil)

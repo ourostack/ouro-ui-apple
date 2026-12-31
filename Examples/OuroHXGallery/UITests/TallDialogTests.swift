@@ -242,7 +242,7 @@ final class TallDialogTests: XCTestCase {
     func testAToastThatComesWhileADialogIsOpen() {
         for (kind, sideways) in [("confirm", true), ("long", true), ("long", false)] {
             let name = Self.name("\(kind) under a late toast", Self.largest, sideways)
-            let app = launch(kind, size: Self.largest, sideways: sideways, late: kind == "long" ? 25 : 2, tallToast: !sideways)
+            let app = launch(kind, size: Self.largest, sideways: sideways, late: 2, tallToast: !sideways)
             if kind == "long" {
                 let field = app.textFields["Note"]
                 bring(field, in: app)
@@ -250,7 +250,7 @@ final class TallDialogTests: XCTestCase {
                 field.typeText("Stir")
             }
             // Wholly off the screen it can't be found, so for a long dialog its coming is shown once the dialog closes.
-            let found = movedToast(in: app).waitForExistence(timeout: 40)
+            let found = movedToast(in: app).waitForExistence(timeout: 10)
             if kind == "confirm" { XCTAssertTrue(found, "\(name): no toast came") }
             sleep(1)
             // An iPad has room for both, so the toast stays in sight there and goes in its own time.
@@ -360,6 +360,7 @@ final class TallDialogTests: XCTestCase {
     private func bring(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<60 where !isClear(element, in: app) { drag(app, by: -60) }
         for _ in 0..<60 where !isClear(element, in: app) { drag(app, by: 60) }
+        if let why = hidden(element, in: app) { print("tall-dialog never brought into sight: \(why), last drag from \(lastDrag)") }
     }
 
     /// Whether all of `element` is on the screen and nothing is over it: no toast, no keyboard, no edge of the dialog.

@@ -97,8 +97,8 @@ extension OuroScreenCatalog {
             }
             if let contentOnly = part?.contentOnly {
                 for (index, child) in children.enumerated() {
-                    guard let id = child.object?["id"]?.string, let component = child.object?["component"]?.string,
-                          !placed.contains(bytes(id)), bytes(component) != bytes(contentOnly) else { continue }
+                    guard let id = child.object?["id"]?.string, !placed.contains(bytes(id)),
+                          child.object?["component"]?.string.map(bytes) != bytes(contentOnly) else { continue }
                     let slots = part?.slots.isEmpty == false ? ", or name it in \(part!.slots.joined(separator: " or "))" : ""
                     fail("\(at)/children/\(index)", "\(name) is made of \(contentOnly), and \(A2UIJSON.string(id).serialized) isn't one. Fix: make it one\(slots).")
                 }
@@ -119,7 +119,8 @@ extension OuroScreenCatalog {
 
     /// The first child that a person can use, if any. Core's `firstUsable`.
     private func firstUsable(_ node: A2UIJSON) -> String? {
-        guard let object = node.object, let component = object["component"]?.string, let children = object["children"]?.array else { return nil }
+        guard let object = node.object, object["id"]?.string != nil, let component = object["component"]?.string,
+              object["props"]?.isObject == true, let children = object["children"]?.array else { return nil }
         if part(component)?.events.isEmpty == false { return object["id"]?.string }
         for child in children {
             if let found = firstUsable(child) { return found }

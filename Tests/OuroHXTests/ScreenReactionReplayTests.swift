@@ -9,26 +9,29 @@ import Testing
 extension ReplayKitTests {
     @MainActor @Observable final class ReactionApp {
         var pressed: [String] = []
+        var origins: [A2UIPressOrigin?] = []
         var behind = 0
+        var typed = ""
         var tree: ComposedNode
 
         init(tree: ComposedNode) { self.tree = tree }
     }
 
     private struct ReactionScreen: View {
-        let app: ReactionApp
+        @Bindable var app: ReactionApp
         let direction: LayoutDirection
 
         var body: some View {
             VStack(alignment: .leading) {
                 OuroScreen(app.tree) { event in
-                    if event.event == "press" { app.pressed.append(event.id) }
+                    if event.event == "press" { app.pressed.append(event.id); app.origins.append(event.origin) }
                     return app.tree
                 } onProblems: { problems in
                     Issue.record("reaction screen: \(problems)")
                 }
                 Spacer()
                 Button("Behind ring") { app.behind += 1 }
+                TextField("Note", text: $app.typed)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .environment(\.layoutDirection, direction)
@@ -197,6 +200,7 @@ extension ReplayKitTests {
         #expect(reaction.perform("accessibilityPerformPress"))
         _ = reaction.perform("accessibilityPerformPress")
         try await untilPressed(app)
+        #expect(app.origins == [.assistiveTechnology])
         await stage.close()
     }
 
@@ -292,6 +296,48 @@ extension ReplayKitTests {
         app.tree = reactionTree(open: true)
         try await Task.sleep(for: .milliseconds(400))
         #expect(!stage.nodes.contains { $0.role == "AXButton" && $0.name == "Raised hands" })
+        await stage.close()
+    }
+
+    @Test func aRingMovedToAnotherParentStaysAsThePersonLeftIt() async throws {
+        let ring = reactionTree(open: true)
+        let (app, stage) = try await showReactionScreen(ring)
+        try await click("Close", in: stage)
+        _ = try await button("React", in: stage)
+        app.tree = ComposedNode(id: "screen", component: "Stack", props: [:], children: [ring])
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(stage.nodes.contains { $0.role == "AXButton" && $0.name == "React" })
+        #expect(!stage.nodes.contains { $0.role == "AXButton" && $0.name == "Raised hands" })
+        await stage.close()
+    }
+
+    @Test func aSpokenNameReplacesTheLabel() async throws {
+        var ring = reactionTree().props, hands = reactionTree().children[0].props
+        ring["@label"] = .string("React to Ari's photo")
+        hands["@label"] = .string("Raised hands, two people")
+        let (app, stage) = try await showReactionScreen(ComposedNode(id: "react", component: "Screen.ReactionRing", props: ring, children: [
+            ComposedNode(id: "hands", component: "Screen.Reaction", props: hands),
+        ]))
+        try await click("React to Ari's photo", in: stage)
+        try await click("Raised hands, two people", in: stage)
+        try await untilPressed(app)
+        await stage.close()
+    }
+
+    @Test func noKeyReachesAFieldBehindAnOpenRing() async throws {
+        let (app, stage) = try await showReactionScreen()
+        let (window, opener) = try await button("React", in: stage)
+        let field = try #require(stage.nodes.first { $0.role == "AXTextField" })
+        stage.click(at: CGPoint(x: field.frame.midX, y: field.frame.midY), in: window)
+        for _ in 0..<160 where !(window.firstResponder is NSTextView) { try await Task.sleep(for: .milliseconds(50)) }
+        try #require(window.firstResponder is NSTextView)
+        #expect(opener.perform("accessibilityPerformPress"))
+        _ = try await button("Raised hands", in: stage)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!(window.firstResponder is NSTextView))
+        try stage.key("Escape")
+        _ = try await button("React", in: stage)
+        #expect(app.typed.isEmpty && app.pressed.isEmpty)
         await stage.close()
     }
 }

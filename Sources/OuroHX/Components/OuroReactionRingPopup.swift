@@ -12,6 +12,11 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
+    let focusReturn: OuroFocusReturn
+    /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
+    let enter: () -> Void
+    let escape: () -> Void
+    let close: () -> Void
     let popup: (CGRect) -> Popup
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -46,7 +51,9 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
 
         func update() {
             guard let content, content.isPresented, let anchor, let window = anchor.window else { return remove() }
-            let root = content.popup(anchor.convert(anchor.bounds, to: window))
+            let opener = anchor.convert(anchor.bounds, to: window)
+            let root = content.popup(opener)
+            settle(from: opener)
             if let host {
                 host.rootView = root
             } else {
@@ -54,11 +61,18 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
                 self.host = host
                 host.view.backgroundColor = .clear
                 host.view.accessibilityViewIsModal = true
-                window.rootViewController?.addChild(host)
+                // No parent: a tab bar or a navigation controller would take a child for a tab or a page of its own.
                 host.view.frame = window.bounds
                 host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
                 window.addSubview(host.view)
-                host.didMove(toParent: window.rootViewController)
+            }
+        }
+
+        /// The button can still be on its way to where this update puts it.
+        private func settle(from opener: CGRect) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let anchor, let window = anchor.window, anchor.convert(anchor.bounds, to: window) != opener else { return }
+                update()
             }
         }
 
@@ -67,11 +81,10 @@ struct OuroReactionRingPopup<Popup: View>: UIViewRepresentable {
             self.host = nil
             let window = anchor?.window
             let frame = anchor.map { UIAccessibility.convertToScreenCoordinates($0.bounds, in: $0) }
-            host.willMove(toParent: nil)
             host.view.removeFromSuperview()
-            host.removeFromParent()
             if content?.openerEnabled == false, let window, let frame, let label = content?.label {
-                OuroFocusReturn.advance(in: window, from: label, frame: frame)
+                // The button is hidden from VoiceOver until SwiftUI has drawn the ring shut.
+                DispatchQueue.main.async { OuroFocusReturn.advance(in: window, from: label, frame: frame) }
             }
         }
     }
@@ -82,6 +95,11 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
     let openerEnabled: Bool
     let label: String
     let position: CGRect
+    let focusReturn: OuroFocusReturn
+    /// Focus into the ring, Escape, and shut, for what the popup hears outside SwiftUI.
+    let enter: () -> Void
+    let escape: () -> Void
+    let close: () -> Void
     let popup: (CGRect) -> Popup
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -113,16 +131,35 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
         }
     }
 
+    /// Where the keyboard's focus rests until a reaction takes it, and all along when a Mac's keyboard navigation is off, so
+    /// no key reaches a field on the page behind.
+    final class Rest: NSView {
+        weak var coordinator: Coordinator?
+        override var acceptsFirstResponder: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func isAccessibilityElement() -> Bool { false }
+        override func keyDown(with event: NSEvent) {
+            switch event.keyCode {
+            case 48: coordinator?.content?.enter()
+            case 53: coordinator?.content?.escape()
+            default: break
+            }
+        }
+    }
+
     @MainActor final class Coordinator {
         weak var anchor: Anchor?
         var content: OuroReactionRingPopup?
         private var host: NSHostingView<Popup>?
+        private var rest: Rest?
+        private var clicks: Any?
 
         func update() {
             guard let content, content.isPresented, let anchor, let parent = anchor.window?.contentView else { return remove() }
             var frame = anchor.convert(anchor.bounds, to: parent)
             if !parent.isFlipped { frame.origin.y = parent.bounds.maxY - frame.maxY }
             let root = content.popup(frame)
+            settle(from: anchor.convert(anchor.bounds, to: nil))
             if let host {
                 host.rootView = root
             } else {
@@ -131,13 +168,52 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
                 host.sizingOptions = []
                 host.frame = parent.bounds
                 host.autoresizingMask = [.width, .height]
+                host.setAccessibilityModal(true)
                 parent.addSubview(host, positioned: .above, relativeTo: nil)
+                let rest = Rest()
+                self.rest = rest
+                rest.coordinator = self
+                rest.focusRingType = .none
+                parent.addSubview(rest, positioned: .above, relativeTo: host)
+                listen()
+                // Once the ring has remembered what had focus.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, let content, let rest = self.rest, let window = rest.window else { return }
+                    content.focusReturn.opened(in: window)
+                    let now = window.firstResponder as? NSView
+                    if let host = self.host, now?.isDescendant(of: host) == true { return }
+                    window.makeFirstResponder(rest)
+                }
+            }
+        }
+
+        /// The button can still be on its way to where this update puts it.
+        private func settle(from opener: CGRect) {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let anchor, anchor.window != nil, anchor.convert(anchor.bounds, to: nil) != opener else { return }
+                update()
+            }
+        }
+
+        /// A press on the window's toolbar is outside the ring too, though it isn't in the view the ring covers.
+        private func listen() {
+            clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                guard let self, let host, let window = host.window, event.window === window,
+                      let hit = window.contentView?.superview?.hitTest(event.locationInWindow), !hit.isDescendant(of: host) else { return event }
+                let own: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+                if own.contains(where: { window.standardWindowButton($0).map(hit.isDescendant(of:)) == true }) { return event }
+                content?.close()
+                return nil
             }
         }
 
         func remove() {
             guard let host else { return }
             self.host = nil
+            if let clicks { NSEvent.removeMonitor(clicks) }
+            clicks = nil
+            rest?.removeFromSuperview()
+            rest = nil
             host.removeFromSuperview()
             if content?.openerEnabled == false, let anchor, let window = anchor.window {
                 anchor.passingFocus = true
@@ -160,18 +236,30 @@ struct OuroReactionRingPopup<Popup: View>: NSViewRepresentable {
 struct OuroReactionRingPlacement: Equatable {
     let disc: CGRect?
     let panel: CGRect
+    /// Where the button is, or the nearest place in view when the page has scrolled or moved it out.
+    let opener: CGRect
 
-    init(window: CGSize, opener: CGRect, disc: CGFloat, gap: CGFloat, count: Int, rightToLeft: Bool) {
-        let bounds = CGRect(origin: .zero, size: window)
-        func clamped(_ value: CGFloat, upper: CGFloat) -> CGFloat { min(max(0, value), max(0, upper)) }
-        let left = opener.minX - gap, right = bounds.maxX - opener.maxX - gap
-        let above = opener.minY - gap, below = bounds.maxY - opener.maxY - gap
+    /// Everything is kept in what's left of `window` inside `safe`: clear of the status bar, a title bar and the keyboard.
+    init(window: CGSize, safe: EdgeInsets = EdgeInsets(), opener: CGRect, disc: CGFloat, gap: CGFloat, count: Int, rightToLeft: Bool) {
+        let bounds = CGRect(
+            x: safe.leading, y: safe.top,
+            width: max(0, window.width - safe.leading - safe.trailing), height: max(0, window.height - safe.top - safe.bottom)
+        )
+        func clamped(_ value: CGFloat, _ lower: CGFloat, _ upper: CGFloat) -> CGFloat { min(max(lower, value), max(lower, upper)) }
+        let opener = CGRect(
+            x: clamped(opener.minX, bounds.minX, bounds.maxX - opener.width),
+            y: clamped(opener.minY, bounds.minY, bounds.maxY - opener.height),
+            width: opener.width, height: opener.height
+        )
+        self.opener = opener
+        let left = opener.minX - bounds.minX - gap, right = bounds.maxX - opener.maxX - gap
+        let above = opener.minY - bounds.minY - gap, below = bounds.maxY - opener.maxY - gap
         if count <= 10, disc <= bounds.width, disc <= bounds.height {
             if max(left, right) >= disc {
                 let onRight = right > left || (right == left && !rightToLeft)
                 self.disc = CGRect(
                     x: onRight ? opener.maxX + gap : opener.minX - gap - disc,
-                    y: clamped(opener.midY - disc / 2, upper: window.height - disc),
+                    y: clamped(opener.midY - disc / 2, bounds.minY, bounds.maxY - disc),
                     width: disc, height: disc
                 )
                 panel = .zero
@@ -179,7 +267,7 @@ struct OuroReactionRingPlacement: Equatable {
             }
             if max(above, below) >= disc {
                 self.disc = CGRect(
-                    x: clamped(opener.midX - disc / 2, upper: window.width - disc),
+                    x: clamped(opener.midX - disc / 2, bounds.minX, bounds.maxX - disc),
                     y: below >= above ? opener.maxY + gap : opener.minY - gap - disc,
                     width: disc, height: disc
                 )
@@ -188,8 +276,8 @@ struct OuroReactionRingPlacement: Equatable {
             }
         }
         self.disc = nil
-        let width = min(OuroReactionRingMetrics.panelWidth, max(0, window.width - 2 * gap))
-        let height = min(OuroReactionRingMetrics.panelHeight, max(0, window.height - 2 * gap))
-        panel = CGRect(x: (window.width - width) / 2, y: (window.height - height) / 2, width: width, height: height)
+        let width = min(OuroReactionRingMetrics.panelWidth, max(0, bounds.width - 2 * gap))
+        let height = min(OuroReactionRingMetrics.panelHeight, max(0, bounds.height - 2 * gap))
+        panel = CGRect(x: bounds.midX - width / 2, y: bounds.midY - height / 2, width: width, height: height)
     }
 }

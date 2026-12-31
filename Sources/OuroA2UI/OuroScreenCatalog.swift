@@ -133,7 +133,7 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "label", description: "What the button does, such as React. It names the button and the open ring, and is only spoken, so it needs no @label.", required: true, kind: .string),
             A2UIProp(name: "closeLabel", description: "The close button's name, when Close isn't right.", required: false, kind: .string),
             A2UIProp(name: "open", description: "Whether it is open when it first shows. After that a person opens and shuts it, and a new tree doesn't.", required: false, kind: .boolean(default: false)),
-            A2UIProp(name: "disabled", description: "Can't be opened, and says so to assistive technology. An open ring shuts.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "disabled", description: "Can't be opened, and says so to assistive technology. An open ring shuts. A reaction pressed just before still counts, unless it is disabled too.", required: false, kind: .boolean(default: false)),
             A2UIProp(name: "centre", description: "The id of the child in the middle of the open ring, such as the app's own art. Assistive technology skips it.", required: false, kind: .string),
             A2UIProp(name: "children", description: "The reactions, clockwise from the top, and what is in the middle.", required: false, kind: .children),
         ]), namedBy: "label", slots: ["centre"], showsOnly: ["centre"], contentOnly: "Screen.Reaction", alsoSpoken: ["closeLabel"])),
@@ -231,8 +231,8 @@ extension OuroScreenCatalog {
             for key in ["showsOnly", "buttonsOnly"] {
                 guard let value = o[key] else { continue }
                 let values = value.array?.compactMap(\.string) ?? []
-                let slots = o["slots"]?.array?.compactMap(\.string) ?? []
-                if value.array == nil || values.count != value.array?.count || values.contains(where: { !slots.contains($0) }) {
+                let slots = o["slots"]?.array?.compactMap(\.string)
+                if value.array == nil || slots == nil || values.count != value.array?.count || values.contains(where: { slots?.contains($0) != true }) {
                     problems.append("\(at): \(key) lists some of its slots.")
                 }
             }

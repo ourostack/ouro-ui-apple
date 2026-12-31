@@ -104,6 +104,12 @@ import AppKit
         }
     }
 
+    /// A panel that takes the keyboard's focus by itself has opened in `window`.
+    func opened(in window: NSWindow) {
+        self.window = window
+        if let opener, Self.focused(in: window) === opener { rememberPlace(in: window) }
+    }
+
     /// What has the keyboard's focus in `window`: for a text field being edited, the field and not the editor AppKit lends it.
     static func focused(in window: NSWindow) -> NSResponder? {
         if let editor = fieldEditor(in: window) { return editor.delegate as? NSResponder }

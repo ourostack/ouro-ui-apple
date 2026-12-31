@@ -80,6 +80,31 @@ import Testing
         #expect(placement.panel.midY == 450)
     }
 
+    @Test func theDiscKeepsClearOfTheStatusBarAndTheKeyboard() {
+        let safe = EdgeInsets(top: 59, leading: 0, bottom: 336, trailing: 0)
+        let usable = CGRect(x: 0, y: 59, width: 800, height: 505)
+        for y in [CGFloat(60), 500] {
+            let placement = OuroReactionRingPlacement(
+                window: CGSize(width: 800, height: 900), safe: safe, opener: CGRect(x: 20, y: y, width: 44, height: 44),
+                disc: 224, gap: 8, count: 6, rightToLeft: false
+            )
+            #expect(placement.disc.map(usable.contains) == true)
+            #expect(usable.contains(placement.opener))
+        }
+    }
+
+    @Test(arguments: [CGPoint(x: 20, y: -400), CGPoint(x: 20, y: 2000), CGPoint(x: -300, y: 40), CGPoint(x: 900, y: 40)])
+    func aRingWhoseButtonIsOutOfViewStillOpensInView(at origin: CGPoint) {
+        let window = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let placement = OuroReactionRingPlacement(
+            window: window.size, opener: CGRect(origin: origin, size: CGSize(width: 44, height: 44)),
+            disc: 224, gap: 8, count: 6, rightToLeft: false
+        )
+        #expect(window.contains(placement.opener))
+        #expect(placement.disc.map(window.contains) == true)
+        #expect(placement.disc?.intersects(placement.opener) == false)
+    }
+
     @Test(arguments: OuroThemeName.allCases, [ColorScheme.light, .dark])
     func theIconAndEdgesReadInEveryTheme(theme: OuroThemeName, scheme: ColorScheme) {
         for contrast in [ColorSchemeContrast.standard, .increased] {

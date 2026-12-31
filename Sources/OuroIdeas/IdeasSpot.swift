@@ -1,3 +1,4 @@
+import Foundation
 import OuroHX
 public import SwiftUI
 
@@ -31,6 +32,12 @@ public struct IdeasSpot<Thing: View>: View {
 }
 
 /// What goes under a finished thing, on its own, for a place whose thing can't be wrapped in an ``IdeasSpot``.
+///
+/// On a page that doesn't scroll, give it the height you can spare. A big frame becomes two lines when it wouldn't fit:
+///
+/// ```swift
+/// IdeasSpotCaption("wheel.brick", ideas).frame(maxHeight: 60)
+/// ```
 public struct IdeasSpotCaption: View {
     private let spot: String
     private let ideas: Ideas?
@@ -43,16 +50,73 @@ public struct IdeasSpotCaption: View {
     public var body: some View {
         if let ideas {
             if let landing = ideas.landing, landing.spot == spot {
-                IdeasFrame(ideas: ideas, landing: landing).onDisappear { ideas.left(spot) }
+                IdeasFrame(ideas: ideas, landing: landing).meets(.landing(visit: ideas.visit), ideas)
             } else if let new = ideas.page?.new, new.spot == spot {
                 Text("New: \(new.name)").font(.footnote).ideasQuiet()
-                    // Not a view's task: leaving at once would cancel it.
-                    .onAppear { Task { await ideas.met(new) } }
-                    .onDisappear { ideas.left(new) }
+                    .meets(.new(id: new.id), ideas)
             }
         }
     }
 }
+
+private extension View {
+    /// Tells `ideas` when this caption is on screen.
+    func meets(_ caption: Ideas.Caption, _ ideas: Ideas) -> some View {
+        background {
+            IdeasOnScreen { ideas.caption(caption, $0, isOnScreen: $1) }
+                // A new visit, or another person's board, starts again.
+                .id(caption).id(ObjectIdentifier(ideas))
+                .frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}
+
+/// Says when it comes on screen and when it goes. SwiftUI's own `onAppear` runs for a view that's added to a tab
+/// nobody is looking at, and not again when they get there. A view is in a window only while its page is in front.
+private struct IdeasOnScreen {
+    let changed: @MainActor (_ copy: UUID, _ isOnScreen: Bool) -> Void
+}
+
+#if canImport(UIKit)
+extension IdeasOnScreen: UIViewRepresentable {
+    final class Probe: UIView {
+        let copy = UUID()
+        var changed: (@MainActor (UUID, Bool) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            changed?(copy, window != nil)
+        }
+    }
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.changed = changed
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {}
+}
+#elseif os(macOS)
+extension IdeasOnScreen: NSViewRepresentable {
+    final class Probe: NSView {
+        let copy = UUID()
+        var changed: (@MainActor (UUID, Bool) -> Void)?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            changed?(copy, window != nil)
+        }
+    }
+
+    func makeNSView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.changed = changed
+        return probe
+    }
+
+    func updateNSView(_ probe: Probe, context: Context) {}
+}
+#endif
 
 /// The pencil drawing over the thing, which then colours in.
 private struct IdeasColouringIn: ViewModifier {
@@ -71,14 +135,20 @@ private struct IdeasColouringIn: ViewModifier {
                     Image(decorative: picture, scale: 1).resizable().scaledToFit().opacity(isIn ? 0 : 1).allowsHitTesting(false)
                 }
             }
-            .task(id: landing?.id) {
+            .task(id: landing == nil ? nil : ideas?.visit) {
                 picture = nil
                 isIn = false
-                guard !reduceMotion, let ideas, let pencil = landing?.drawing?.alone,
+                guard !reduceMotion, let ideas, !ideas.hasColouredIn, let pencil = landing?.drawing?.alone,
                       let image = IdeasPictures.image(await ideas.picture(pencil)), !Task.isCancelled else { return }
+                let visit = ideas.visit
                 picture = image
-                guard (try? await Task.sleep(for: .seconds(0.9))) != nil else { return }
+                guard (try? await Task.sleep(for: .seconds(0.9))) != nil else {
+                    // They left before it coloured in. The thing itself is there when they come back.
+                    if ideas.visit == visit { picture = nil }
+                    return
+                }
                 withAnimation(.easeInOut(duration: 0.9)) { isIn = true }
+                ideas.colouredIn(on: visit)
             }
     }
 
@@ -86,29 +156,60 @@ private struct IdeasColouringIn: ViewModifier {
     private var isPencil: Bool { picture != nil && !isIn && !reduceMotion }
 }
 
-/// The person's words in a frame that says it was their idea.
+/// The person's words in a frame that says it was their idea, or two lines where the page has no room for one.
 private struct IdeasFrame: View {
     let ideas: Ideas
     let landing: Ideas.Landing
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        VStack(spacing: 10) {
-            if landing.isYours, ideas.parts.contains(.frame), let words = landing.words {
-                Text(words)
-                    .font(IdeasPaper.writing)
+        if landing.isYours, ideas.parts.contains(.frame), let words = landing.words {
+            ViewThatFits(in: .vertical) {
+                VStack(spacing: 10) {
+                    framed(words)
+                    Text(title).font(.headline)
+                }
+                short(words)
                     .foregroundStyle(IdeasPaper.ink)
-                    .multilineTextAlignment(.center)
-                    .padding(16)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
                     .background(IdeasPaper.fill)
-                    .padding(9)
-                    .background(Color(.sRGB, red: 0.541, green: 0.353, blue: 0.204))
-                    .border(Color(.sRGB, red: 0.373, green: 0.231, blue: 0.122), width: 1)
-                    // One shadow for the whole frame, or the words get one each.
-                    .compositingGroup()
-                    .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
+                    .border(Self.wood, width: 3)
+                short(words)
             }
-            Text(landing.isYours ? "Your idea" : "You wanted this too").font(.headline)
+            // The same whichever is shown, and never cut.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(words), \(title)")
+            .accessibilityAddTraits(.isStaticText)
+        } else {
+            Text(title).font(.headline)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    private static let wood = Color(.sRGB, red: 0.541, green: 0.353, blue: 0.204)
+    private var title: String { landing.isYours ? "Your idea" : "You wanted this too" }
+
+    private func framed(_ words: String) -> some View {
+        Text(words)
+            .font(IdeasPaper.writing)
+            .foregroundStyle(IdeasPaper.ink)
+            .multilineTextAlignment(.center)
+            // All of it is on the board. An idea can be 2,000 letters, and this goes under something they came to see.
+            .lineLimit(typeSize.isAccessibilitySize ? 10 : 5)
+            .padding(16)
+            .background(IdeasPaper.fill)
+            .padding(9)
+            .background(Self.wood)
+            .border(Color(.sRGB, red: 0.373, green: 0.231, blue: 0.122), width: 1)
+            // One shadow for the whole frame, or the words get one each.
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.2), radius: 5, y: 3)
+    }
+
+    private func short(_ words: String) -> some View {
+        Text("\(Text(title).bold()): \(words.split(whereSeparator: \.isWhitespace).joined(separator: " "))")
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
     }
 }

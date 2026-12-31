@@ -9,9 +9,9 @@ import XCTest
 final class IdeasSceneTests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = true }
 
-    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light", reduceMotion: Bool = false) -> XCUIApplication {
+    private func launch(_ side: String, crowd: String = "three", signal: String = "on", size: String? = nil, scheme: String = "light", reduceMotion: Bool = false, isLong: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-theme", "pearl", "-scheme", scheme, "-ideas", side, "-crowd", crowd, "-signal", signal]
+        app.launchArguments = ["-theme", "pearl", "-scheme", scheme, "-ideas", side, "-crowd", crowd, "-signal", signal, "-long", isLong ? "1" : "0"]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         if reduceMotion { app.launchArguments += ["-reduceMotion", "1"] }
         app.launch()
@@ -364,14 +364,106 @@ final class IdeasSceneTests: XCTestCase {
         let frame = reading(app, "a timer on each step so i stop burning the garlic, Your idea")
         XCTAssertTrue(frame.waitForExistence(timeout: 10), "the frame isn't under the timer")
         XCTAssertEqual(row(app).label, "Got an idea?", "the row still has news")
+        // Time to read it, then to have left it.
+        sleep(1)
         row(app).tap()
         XCTAssertTrue(app.staticTexts["New in Weeknights"].waitForExistence(timeout: 10))
+        sleep(3)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(row(app).waitForExistence(timeout: 10))
         XCTAssertFalse(frame.exists, "the frame came back by itself")
         row(app).tap()
         press(app, "Show me")
         XCTAssertTrue(frame.waitForExistence(timeout: 10), "\"Show me\" doesn't show it")
+    }
+
+    /// The recipe in one tab and the row in another, as in most apps. The recipe has been open once, and isn't in front.
+    private func launchBehind(_ side: String, _ more: [String] = []) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .portrait
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication()
+        app.launchArguments = ["-theme", "pearl", "-scheme", "light", "-ideas", side, "-crowd", "three", "-tabs", "1"] + more
+        app.launch()
+        XCTAssertTrue(reading(app, "Kitchen timer").waitForExistence(timeout: 20), "the recipe didn't open")
+        open(app, tab: "You")
+        XCTAssertTrue(row(app).waitForExistence(timeout: 10), "no \"Got an idea?\"")
+        return app
+    }
+
+    private func open(_ app: XCUIApplication, tab: String) { app.buttons[tab].firstMatch.tap() }
+
+    /// On its side the page is another layout, which puts up its own caption and takes the old one away.
+    private func assertStaysThroughATurn(_ app: XCUIApplication, _ words: XCUIElement, _ name: String) {
+        sleep(3)
+        XCTAssertTrue(words.exists, "\(name) went while somebody was looking at it")
+        for side in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = side
+            sleep(4)
+            XCTAssertTrue(words.exists, "\(name) went when the phone turned")
+            XCTAssertTrue(app.frame.contains(words.frame), "\(name) is off the screen: \(words.frame) in \(app.frame)")
+            keep(app, "\(name)-\(side == .portrait ? "upright" : "on-its-side")")
+        }
+    }
+
+    func testShowMeLandsInATabThatIsNotInFront() {
+        let app = launchBehind("arrived")
+        let frame = reading(app, "a timer on each step so i stop burning the garlic, Your idea")
+        XCTAssertTrue(reading(app, "It's in").waitForExistence(timeout: 10), "the row has no news")
+        row(app).tap()
+        XCTAssertTrue(frame.waitForExistence(timeout: 10), "the frame isn't under the timer")
+        assertStaysThroughATurn(app, frame, "your-idea")
+        open(app, tab: "You")
+        sleep(3)
+        open(app, tab: "Cook")
+        XCTAssertTrue(reading(app, "Kitchen timer").waitForExistence(timeout: 10))
+        XCTAssertFalse(frame.exists, "the frame came back by itself")
+        open(app, tab: "You")
+        row(app).tap()
+        press(app, "Show me")
+        XCTAssertTrue(frame.waitForExistence(timeout: 10), "\"Show me\" doesn't show it")
+        sleep(3)
+        XCTAssertTrue(frame.exists, "it went while somebody was looking at it")
+    }
+
+    func testANewThingWaitsInATabThatIsNotInFront() {
+        // Its page comes once somebody is in the other tab.
+        let app = launchBehind("meets", ["-wait", "12"])
+        let line = app.staticTexts["New: the timer"]
+        row(app).tap()
+        XCTAssertTrue(reading(app, "can the steps have a timer").waitForExistence(timeout: 30), "the page never came")
+        sleep(2)
+        open(app, tab: "Cook")
+        XCTAssertTrue(line.waitForExistence(timeout: 10), "nobody is told what's new")
+        assertStaysThroughATurn(app, line, "new")
+        open(app, tab: "You")
+        sleep(3)
+        open(app, tab: "Cook")
+        XCTAssertTrue(reading(app, "Kitchen timer").waitForExistence(timeout: 10))
+        XCTAssertFalse(line.exists, "it says so again")
+    }
+
+    func testAVeryLongIdeaIsCutToFit() {
+        let app = launchBehind("arrived", ["-long", "1"])
+        let frame = reading(app, "Your idea")
+        XCTAssertTrue(reading(app, "It's in").waitForExistence(timeout: 10), "the row has no news")
+        row(app).tap()
+        XCTAssertTrue(frame.waitForExistence(timeout: 10), "the frame isn't under the timer")
+        assertStaysThroughATurn(app, frame, "long-idea")
+        XCTAssertLessThan(frame.frame.height, 300, "the frame isn't cut")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        if UIDevice.current.userInterfaceIdiom == .phone { XCTAssertLessThanOrEqual(frame.frame.height, 60, "it doesn't fit a short page") }
+    }
+
+    /// A page that scrolls has room for anything, so only the cut keeps it short.
+    func testAVeryLongIdeaIsCutOnAPageThatScrolls() {
+        let app = launch("arrived", isLong: true)
+        row(app).tap()
+        let frame = reading(app, "Your idea")
+        XCTAssertTrue(frame.waitForExistence(timeout: 10), "the frame isn't under the timer")
+        sleep(2)
+        XCTAssertLessThan(frame.frame.height, 300, "the frame isn't cut")
+        keep(app, "long-idea-scrolling")
     }
 
     func testTakingEverythingBackAsksOnceMoreAndEmptiesIt() {

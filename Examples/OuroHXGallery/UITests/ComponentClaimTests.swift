@@ -673,7 +673,9 @@ final class ComponentClaimTests: XCTestCase {
             XCTAssertTrue(Self.waitUntil(10) { app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height }, "\(name): the phone never turned")
             for _ in 0..<12 where !isClear(field, in: app) { dragMiddle(app, by: -45) }
             field.tap()
-            field.typeText("Weeknights!")
+            field.typeText("Weeknights")
+            XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "\(name): typing under a toast that was up, at \(toasts(in: app)), the field is at \(field.frame)")
+            field.typeText("!")
             XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "\(name): the sheet sent no toast")
             XCTAssertTrue(Self.waitUntil(5) { isClear(field, in: app) }, "\(name): after a toast, at \(toasts(in: app)), the field is at \(field.frame)")
             let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
@@ -685,6 +687,45 @@ final class ComponentClaimTests: XCTestCase {
             app.terminate()
             XCUIDevice.shared.orientation = .portrait
         }
+    }
+
+    /// A toast that arrives while a short sheet is scrolled down shows there, not above what is in sight (#881).
+    func testAToastThatArrivesInAScrolledSheetIsSeen() {
+        let app = launchAsking(["-sheetAsksHeight", "360", "-sheetAsksName", "1"], size: Self.largest)
+        app.buttons.matching(identifier: "Dismiss").firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Recipe moved"].waitForNonExistence(timeout: Self.closeBudget), "its Dismiss closes it")
+        let copy = app.buttons["Copy the name"]
+        for _ in 0..<12 where !isClear(copy, in: app) { drag(app, by: -45) }
+        copy.tap()
+        let toast = app.staticTexts["Name copied"], undo = app.buttons["Undo"].firstMatch
+        XCTAssertTrue(toast.waitForExistence(timeout: 5), "the sheet sent no toast")
+        XCTAssertTrue(Self.waitUntil(3) { app.windows.firstMatch.frame.contains(toast.frame) && toast.isHittable && undo.isHittable },
+                      "the toast is out of sight, at \(toast.frame), its Undo at \(undo.frame)")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "toast-in-a-scrolled-sheet"
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// In a note taller than its room, a toast leaves the line being typed, the last, in sight above the actions (#881).
+    func testAToastLeavesTheLineBeingTypedInSight() {
+        let app = launchAsking(["-sheetAsksNote", "1"])
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Its note' AND elementType IN %@", [XCUIElement.ElementType.textField, .textView].map(\.rawValue))).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "the sheet asks for no note")
+        note.tap()
+        note.typeText(String(repeating: "Simmer it slowly and stir it often. ", count: 24))
+        let delete = app.buttons["Delete"].firstMatch
+        func lastLineShows() -> Bool { note.frame.maxY <= delete.frame.minY + 1 && note.frame.maxY > app.windows.firstMatch.frame.minY + 60 }
+        XCTAssertTrue(Self.waitUntil(5) { lastLineShows() }, "before a toast, the note ends at \(note.frame.maxY), above Delete at \(delete.frame.minY)")
+        XCTAssertGreaterThan(note.frame.height, delete.frame.minY - toasts(in: app).maxY, "the note is not taller than its room")
+        note.typeText("!")
+        XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "the sheet sent no toast")
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertTrue(lastLineShows(), "after a toast, the note ends at \(note.frame.maxY), above Delete at \(delete.frame.minY)")
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.name = "toast-over-a-long-note"
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     /// Scrolls a sheet on a phone on its side, which stands in from the screen's edges.

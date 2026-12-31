@@ -421,6 +421,8 @@ struct OuroToastHost: ViewModifier {
     var below: CGFloat = 0
     /// Told the height the toasts take with the gaps around them, 0 when none shows, so a sheet leaves that room.
     var onRoom: (CGFloat) -> Void = { _ in }
+    /// Told when a toast arrives, so a sheet scrolled away from its toasts shows them again.
+    var onArrival: () -> Void = {}
     @Environment(\.ouroToastModel) private var model
     @Environment(\.ouroToast) private var toaster
     @Environment(\.ouroToasterLabels) private var labels
@@ -487,7 +489,10 @@ struct OuroToastHost: ViewModifier {
                         .frame(maxWidth: .infinity)
                         .padding(.top, below)
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
-                        .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
+                        .onChange(of: visible.map(\.id)) { old, ids in
+                            sizes = sizes.filter { ids.contains($0.key) }
+                            if ids.contains(where: { !old.contains($0) }) { onArrival() }
+                        }
                     }
                 }
                 .onChange(of: room(model), initial: true) { _, room in onRoom(room) }

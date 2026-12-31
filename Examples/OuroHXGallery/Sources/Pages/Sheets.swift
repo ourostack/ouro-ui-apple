@@ -134,7 +134,8 @@ struct SheetsPage: View {
     @State private var picked = "Weeknights"
     // `-sheetAsks 1` sends a toast, then two seconds later opens a sheet that only asks a question, for #881's test.
     // `-sheetAsksToasts 3` sends that many, `-sheetAsksHeight 200` makes the sheet that tall, and `-sheetAsksName 1`
-    // asks for a name, with a button that sends another toast. Nothing on the page opens it.
+    // asks for a name, with a button that sends another toast; `-sheetAsksNote 1` asks for a note that grows as it is
+    // typed. Nothing on the page opens it.
     @State private var asks = false
     @State private var asked = ""
     private static var asksHeight: Int { UserDefaults.standard.integer(forKey: "sheetAsksHeight") }
@@ -197,7 +198,9 @@ struct SheetsPage: View {
         .onChange(of: asked) { _, now in if now.hasSuffix("!") { toast("Name checked", action: OuroToastAction("Undo") {}) } }
         .ouroSheet(isPresented: $asks, title: "Delete this cookbook?", description: "Its recipes stay in your library.",
                    detents: Self.asksHeight > 0 ? [.height(CGFloat(Self.asksHeight))] : nil) {
-            if UserDefaults.standard.bool(forKey: "sheetAsksName") {
+            if UserDefaults.standard.bool(forKey: "sheetAsksNote") {
+                TextField("Its note", text: $asked, axis: .vertical)
+            } else if UserDefaults.standard.bool(forKey: "sheetAsksName") {
                 VStack(alignment: .leading, spacing: 12) {
                     OuroTextField("Its name", text: $asked)
                     OuroButton("Copy the name", variant: .outline) { toast("Name copied", action: OuroToastAction("Undo") {}) }

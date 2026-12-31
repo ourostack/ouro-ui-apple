@@ -24,11 +24,7 @@ import Testing
 
     @Test func toastsLeaveTheFieldBeingTypedInInSight() async throws {
         let sender = Sender()
-        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Form(sender: sender).ouroToaster().ouroTheme(.pearl).frame(width: 420, height: 640))
-        window.alphaValue = 0
-        window.orderBack(nil)
+        let window = opened(sender)
         defer { window.close() }
 
         let laidOut = try await until { fields(in: window).count == 14 && fields(in: window).contains { !whole($0) } }
@@ -43,6 +39,37 @@ import Testing
             let shows = try await until { whole(field) }
             #expect(shows, "with \(count) toasts the field shows only \(field.visibleRect) of \(field.bounds)")
         }
+    }
+
+    /// Someone who scrolled on to read the end stays there as toasts come and go, though the first field has the keyboard.
+    @Test func toastsLeaveAScrolledFormWhereItIs() async throws {
+        let sender = Sender()
+        let window = opened(sender)
+        defer { window.close() }
+
+        let laidOut = try await until { fields(in: window).count == 14 && fields(in: window).contains { !whole($0) } }
+        #expect(laidOut, "the form never laid out past the sheet")
+        let first = try #require(fields(in: window).first), last = try #require(fields(in: window).last)
+        try #require(window.makeFirstResponder(first))
+        last.scrollToVisible(last.bounds)
+        let scrolled = try await until { whole(last) && first.visibleRect.isEmpty }
+        #expect(scrolled, "the form never scrolled to its end")
+        let toast = try #require(sender.toast)
+        toast("Saved", duration: .untilDismissed)
+        try await Task.sleep(for: .seconds(1))
+        #expect(first.visibleRect.isEmpty, "a toast pulled the form back to its first field")
+        toast.dismiss()
+        try await Task.sleep(for: .seconds(1))
+        #expect(first.visibleRect.isEmpty, "a toast leaving pulled the form back to its first field")
+    }
+
+    private func opened(_ sender: Sender) -> NSWindow {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: Form(sender: sender).ouroToaster().ouroTheme(.pearl).frame(width: 420, height: 640))
+        window.alphaValue = 0
+        window.orderBack(nil)
+        return window
     }
 
     private func whole(_ field: NSTextField) -> Bool { field.bounds.height > 0 && field.visibleRect.height >= field.bounds.height - 0.5 }

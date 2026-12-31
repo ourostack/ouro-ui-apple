@@ -150,6 +150,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 -I scripts/check-provenance.py
+      # gallery-duo builds this page on main only. Here a pull request that moves the hook to a new release meets a changed
+      # file, or an import nobody vendored, before it merges.
+      - name: The gallery's page with the web's fold hook builds from the vendored files
+        run: cd Examples/WebFoldHook && npm ci --no-audit --no-fund && npm run build
       - name: Every component claim has a Swift test
         run: python3 -I scripts/check-claims.py
       - name: One changed byte fails the check

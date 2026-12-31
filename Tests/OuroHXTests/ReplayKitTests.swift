@@ -46,7 +46,9 @@ import Testing
     /// must not press a key of its own once the menu has closed (#831).
     @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: [0, 60, 150, 300, 450, 600])
     func enterClosesTheMenuForGood(_ wait: Int) async {
-        #expect(await ReplayStage.choosesAtOnce(after: .milliseconds(wait)) == [])
+        // Read first, since #expect prints only the call when the answer is awaited inside it.
+        let problems = await ReplayStage.choosesAtOnce(after: .milliseconds(wait))
+        #expect(problems == [])
     }
 
     /// Core's button case adds an assistive press of its own, as core's action button does, and no core case has a checkbox.

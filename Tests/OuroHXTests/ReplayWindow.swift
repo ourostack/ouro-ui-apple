@@ -16,8 +16,8 @@ import SwiftUI
     private static var openMenu: NSMenu?
     let window: NSWindow = ReplayWindow.shared
     var menu: NSMenu? { Self.openMenu }
-    /// Each menu that opened or closed, what it highlighted and each key the window got since the page came, in
-    /// order. A key an open menu takes never reaches the window.
+    /// Each key pressed, each menu that opened or closed, what it highlighted and each key the window got since the page
+    /// came, in order. A key an open menu takes never reaches the window.
     private static var happened: [String] = []
     private static var began = ContinuousClock.now
     private static var menus: [ObjectIdentifier: Int] = [:]
@@ -128,6 +128,7 @@ import SwiftUI
         guard let last = parts.last, let (code, characters) = Self.keys[last] else { throw ReplayError("no key \(name)") }
         let shift = parts.contains("Shift")
         let typed = shift && last == "Tab" ? "\u{19}" : characters
+        Self.note("\(name) pressed")
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = NSEvent.keyEvent(
                 with: type, location: .zero, modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,

@@ -174,7 +174,7 @@ final class TallDialogTests: XCTestCase {
     /// room are read a part at a time, so each piece of them is.
     private func checkAllIsReached(in app: XCUIApplication, _ kind: String, _ name: String, typing: Bool = false) {
         let title = parts(kind, in: app)[0].1
-        for _ in 0..<30 where !isClear(title, in: app) {
+        for _ in 0..<60 where !isClear(title, in: app) {
             let before = title.frame
             drag(app, by: 60)
             if title.frame == before { break }
@@ -182,7 +182,7 @@ final class TallDialogTests: XCTestCase {
         var left = parts(kind, in: app)
         var read: [String: CGFloat] = [:]
         var still = 0
-        for step in 0..<40 {
+        for step in 0..<90 {
             _ = waitUntil(1) { left.removeAll { self.isClear($0.1, in: app) || self.isRead($0.1, &read[$0.0, default: 0], in: app) }; return left.isEmpty }
             if step == 0 { attach(app, name) }
             if left.isEmpty { break }
@@ -197,8 +197,8 @@ final class TallDialogTests: XCTestCase {
     }
 
     private func bring(_ element: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<30 where !isClear(element, in: app) { drag(app, by: -60) }
-        for _ in 0..<30 where !isClear(element, in: app) { drag(app, by: 60) }
+        for _ in 0..<60 where !isClear(element, in: app) { drag(app, by: -60) }
+        for _ in 0..<60 where !isClear(element, in: app) { drag(app, by: 60) }
     }
 
     /// Whether all of `element` is on the screen and nothing is over it: no toast, no keyboard, no edge of the dialog.
@@ -231,18 +231,25 @@ final class TallDialogTests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: OuroToastMetrics.toastIdentifier).allElementsBoundByIndex.map(\.frame)
     }
 
-    /// Where the room for a dialog ends: at the keyboard, when it is up.
+    /// Where the room for a dialog ends: at the keyboard and the bar of suggestions over it, when they are up.
     private func bottom(_ app: XCUIApplication) -> CGFloat {
-        let window = app.windows.firstMatch.frame, keyboard = app.keyboards.firstMatch
-        return keyboard.exists && !keyboard.frame.isEmpty ? min(window.maxY, keyboard.frame.minY) : window.maxY
+        [app.keyboards.firstMatch, app.otherElements["SystemInputAssistantView"].firstMatch].filter { $0.exists && !$0.frame.isEmpty }
+            .map(\.frame.minY).reduce(app.windows.firstMatch.frame.maxY, min)
     }
 
-    /// Drags in the space beside the dialog's words, from near the end of its room, below any toast.
+    /// Drags in the space beside the dialog's words, inside what scrolls: the content alone when the title and the
+    /// buttons stay put, and otherwise the whole panel.
     private func drag(_ app: XCUIApplication, by distance: CGFloat) {
         let window = app.windows.firstMatch.frame
         let x = window.midX - min(OuroDialogMetrics.maxWidth, window.width - 2 * OuroDialogMetrics.margin) / 2 + 12
-        let low = bottom(app) - 60
-        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: distance < 0 ? low : low - 40))
+        let end = min(bottom(app), window.maxY - 30)
+        let top = toasts(in: app).map(\.maxY).reduce(window.minY, max)
+        let shown = app.scrollViews.allElementsBoundByIndex.map(\.frame)
+            .filter { $0.minX <= x && x <= $0.maxX && $0.width <= OuroDialogMetrics.maxWidth + 1 }
+            .map { (top: max($0.minY, top), end: min($0.maxY, end)) }
+            .filter { $0.end - $0.top > 30 }
+            .min { $0.end - $0.top < $1.end - $1.top } ?? (top, end)
+        let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: distance < 0 ? shown.end - 12 : shown.top + 12))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: distance)), withVelocity: .slow, thenHoldForDuration: 0.2)
     }
 

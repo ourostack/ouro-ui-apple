@@ -604,11 +604,12 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     private var layer: some View {
         ZStack {
             Color.black.opacity(OuroDialogMetrics.scrimOpacity(scheme: scheme))
+                // Measured before it leaves the safe area: outside that, it reads as only the part the keyboard leaves.
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrimHeight = $0 }
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { if dismissOnOutsidePress { close(.outsidePress) } }
                 .accessibilityHidden(true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrimHeight = $0 }
             OuroDialogPlace(limits: limits, toasts: toasts.map { $0 - toastLift }) {
                 dialog(close)
                     .environment(\.ouroDialogLayers, layers)

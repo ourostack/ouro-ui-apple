@@ -144,7 +144,7 @@ private struct IdeasColouringIn: ViewModifier {
                 picture = image
                 guard (try? await Task.sleep(for: .seconds(0.9))) != nil else {
                     // They left before it coloured in. The thing itself is there when they come back.
-                    picture = nil
+                    if ideas.visit == visit { picture = nil }
                     return
                 }
                 withAnimation(.easeInOut(duration: 0.9)) { isIn = true }

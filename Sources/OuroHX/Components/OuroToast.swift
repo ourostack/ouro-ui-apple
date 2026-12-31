@@ -425,6 +425,8 @@ extension EnvironmentValues {
     @Entry var ouroToastModel: OuroToastModel? = nil
     /// The sheet whose toasts show over this view, or nil for the root's: what a dialog here has to keep clear of.
     @Entry var ouroToastHost: UUID? = nil
+    /// Whether a dialog has moved the toasts up, off the screen, to have room for itself.
+    @Entry fileprivate var ouroToastsMovedAway = false
     @Entry var ouroToasterLabels = OuroToasterLabels(label: "Notifications", closeLabel: "Dismiss", showAllLabel: "Show all")
 }
 
@@ -516,6 +518,7 @@ struct OuroToastHost: ViewModifier {
                         .padding(.top, below)
                         // Up off the screen's top while a dialog has no room for itself below them.
                         .offset(y: -model.lift(of: host))
+                        .environment(\.ouroToastsMovedAway, model.lift(of: host) > 0)
                         .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
@@ -598,6 +601,7 @@ struct OuroToastView: View {
     @AccessibilityFocusState private var focus: Part?
     @State private var hovering = false
     @State private var landed = false
+    @Environment(\.ouroToastsMovedAway) private var movedAway
 
     enum Part: Hashable { case words, action, dismiss }
 
@@ -615,7 +619,8 @@ struct OuroToastView: View {
         let held: Bool
     }
 
-    private var held: Bool { focus != nil || hovering || dragging }
+    /// Out of sight for a dialog, it waits too, so it is there to read and act on once the dialog closes.
+    private var held: Bool { focus != nil || hovering || dragging || movedAway }
 
     var body: some View {
         let p = OuroToastPalette(tone: toast.tone, style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))

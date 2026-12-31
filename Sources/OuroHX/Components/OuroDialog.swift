@@ -225,12 +225,12 @@ public struct OuroDialog<Content: View, Actions: View>: View {
     /// there, so a field keeps its focus as the keyboard takes the room.
     private func scrolling(_ palette: OuroSheetPalette) -> some View {
         OuroDialogCap {
-            OuroDialogScroll(lifted: innerOpen) {
+            OuroDialogScroll {
                 OuroDialogStack(room: room > 0 ? room : nil, accessibilitySize: typeSize.isAccessibilitySize) {
                     header(palette)
                     if Content.self != EmptyView.self {
                         // Its edges reach past the words, so nothing at the content's own edge, such as a focus ring, is cut.
-                        OuroDialogScroll(lifted: innerOpen) {
+                        OuroDialogScroll {
                             VStack(alignment: .leading, spacing: OuroDialogMetrics.spacing) { content }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, OuroDialogMetrics.padding)
@@ -333,16 +333,16 @@ public struct OuroDialog<Content: View, Actions: View>: View {
 
 /// A dialog's scroll view: still, and cutting nothing off, until what is in it is taller than it is.
 private struct OuroDialogScroll<Content: View>: View {
-    /// Whether a dialog presented inside this one is open, which reaches past these edges.
-    let lifted: Bool
     @ViewBuilder let content: Content
     @State private var scrolls = false
+    @Environment(\.isScrollEnabled) private var contentScrolls
 
     var body: some View {
-        ScrollView { content }
+        // `scrollDisabled` reaches every scroll view inside as well: the content's own, and an editor in it.
+        ScrollView { content.environment(\.isScrollEnabled, contentScrolls) }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDisabled(!scrolls)
-            .scrollClipDisabled(!scrolls || lifted)
+            .scrollClipDisabled(!scrolls)
             // Shows there is more, as the dialog opens.
             .scrollIndicatorsFlash(trigger: scrolls)
             .onScrollGeometryChange(for: Bool.self) { $0.contentSize.height > $0.containerSize.height + 0.5 } action: { scrolls = $1 }
@@ -422,6 +422,57 @@ private struct OuroDialogPlace: Layout {
 extension EnvironmentValues {
     /// Whether the dialog's panel keeps to the room it is offered: set where one is presented.
     @Entry fileprivate var ouroDialogFitsRoom = false
+    /// The dialog around this view, which draws the dialogs presented inside it.
+    @Entry fileprivate var ouroDialogLayers: OuroDialogLayers? = nil
+}
+
+/// The dialogs presented inside an open dialog. That dialog draws them over all of its own area, so one attached to a
+/// button low in its content has the same room as any other, and no scroll view cuts it off or keeps taps from it.
+@MainActor @Observable private final class OuroDialogLayers {
+    /// Those it can draw, and whether each is open. A dialog in a system sheet opened from here isn't among them, since
+    /// that sheet covers this dialog; it is drawn where it is attached.
+    var reached: [UUID: Bool] = [:]
+}
+
+private struct OuroDialogReachKey: PreferenceKey {
+    static let defaultValue: [UUID: Bool] = [:]
+    static func reduce(value: inout [UUID: Bool], nextValue: () -> [UUID: Bool]) { value.merge(nextValue()) { $1 } }
+}
+
+private struct OuroDialogLayer: Identifiable {
+    let id: UUID
+    let view: AnyView
+}
+
+private struct OuroDialogLayersKey: PreferenceKey {
+    static var defaultValue: [OuroDialogLayer] { [] }
+    static func reduce(value: inout [OuroDialogLayer], nextValue: () -> [OuroDialogLayer]) { value += nextValue() }
+}
+
+/// Hands an open dialog to the dialog around it, with the environment it was presented in.
+private struct OuroDialogOffer: ViewModifier {
+    let id: UUID
+    let isPresented: Bool
+    let layer: AnyView?
+    @Environment(\.ouroDialogLayers) private var layers
+
+    func body(content: Content) -> some View {
+        if layers != nil { content.modifier(Offer(id: id, isPresented: isPresented, layer: layer)) } else { content }
+    }
+
+    private struct Offer: ViewModifier {
+        let id: UUID
+        let isPresented: Bool
+        let layer: AnyView?
+        @Environment(\.self) private var environment
+
+        func body(content: Content) -> some View {
+            let offered = layer.map { [OuroDialogLayer(id: id, view: AnyView($0.environment(\.self, environment)))] } ?? []
+            content
+                .transformPreference(OuroDialogReachKey.self) { [id, isPresented] in $0[id] = isPresented }
+                .transformPreference(OuroDialogLayersKey.self) { $0 += offered }
+        }
+    }
 }
 
 /// An Ouro confirmation's panel: a question, what happens if you say yes, and Cancel beside the action, web's
@@ -500,7 +551,15 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     /// The area the dialog is presented over, clear of the keyboard, and the height of its scrim, which goes under it.
     @State private var area = CGRect.zero
     @State private var scrimHeight: CGFloat = 0
+    /// The dialogs presented inside this one.
+    @State private var layers = OuroDialogLayers()
+    /// The dialog around this one.
+    @Environment(\.ouroDialogLayers) private var around
+    /// Whether the dialog around this one has had time to say it can draw this one.
+    @State private var settled = false
 
+    /// Whether the dialog around this one draws it.
+    private var lifts: Bool { around?.reached[id] != nil }
     private var limits: Bool { max(area.height, scrimHeight) >= OuroDialogMetrics.leastArea }
     /// How far down the area the toasts over this dialog reach, before they move up for it.
     private var toasts: CGFloat? { toastModel?.reach(of: toastHost).map { $0 - area.minY } }
@@ -523,45 +582,9 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
         let _ = surface.close = { finish(.escape) }
         content
             .accessibilityHidden(isPresented)
-            .overlay {
-                if isPresented {
-                    ZStack {
-                        Color.black.opacity(OuroDialogMetrics.scrimOpacity(scheme: scheme))
-                            .ignoresSafeArea()
-                            .contentShape(Rectangle())
-                            .onTapGesture { if dismissOnOutsidePress { close(.outsidePress) } }
-                            .accessibilityHidden(true)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrimHeight = $0 }
-                        OuroDialogPlace(limits: limits, toasts: toasts.map { $0 - toastLift }) {
-                            dialog(close)
-                                #if os(macOS)
-                                .environment(\.ouroFocusEdges, focusReturn.edges)
-                                #endif
-                                .ouroWindow(of: surface)
-                        }
-                        .environment(\.ouroDialogFitsRoom, true)
-                        .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: toasts)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { area = $0 }
-                        .transition(OuroDialogMetrics.transition(reduceMotion: reduceMotion))
-                    }
-                    .transition(.opacity)
-                    .zIndex(1)
-                    .onKeyPress(.escape) { close(.escape); return .handled }
-                    .accessibilityAction(.escape) { close(.escape) }
-                    .onAppear { surface.open() }
-                    .onChange(of: toastLift, initial: true) { _, lift in toastModel?.setLift(lift, for: toastHost, by: id) }
-                    .onDisappear { toastModel?.setLift(0, for: toastHost, by: id) }
-                    #if os(macOS)
-                    .onAppear {
-                        focusReturn.enter()
-                        // High, so focus arriving in the panel doesn't cut the title off. The description waits for it.
-                        for (index, words) in announcements.enumerated() { OuroAnnounce.post(words, priority: .high, queued: index > 0) }
-                    }
-                    #endif
-                    // However it closed, focus goes back to what opened it, once it has gone.
-                    .onDisappear { focusReturn.restore() }
-                }
-            }
+            .overlay { if isPresented, !lifts, around == nil || settled { layer } }
+            .task { settled = true }
+            .modifier(OuroDialogOffer(id: id, isPresented: isPresented, layer: isPresented && lifts ? AnyView(layer) : nil))
             .onChange(of: isPresented) { _, open in
                 // Here as well as when it appears: reopened while it was still leaving, it never appears again.
                 if open { surface.open() } else { surface.closed() }
@@ -576,6 +599,55 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
             .animation(OuroDialogMetrics.motion(reduceMotion: reduceMotion).animation, value: isPresented)
             .sensoryFeedback(trigger: isPresented) { old, new in new && !old ? haptic?.sensoryFeedback : nil }
     }
+
+    /// The scrim, the panel, and any dialog presented inside it.
+    private var layer: some View {
+        ZStack {
+            Color.black.opacity(OuroDialogMetrics.scrimOpacity(scheme: scheme))
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { if dismissOnOutsidePress { close(.outsidePress) } }
+                .accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrimHeight = $0 }
+            OuroDialogPlace(limits: limits, toasts: toasts.map { $0 - toastLift }) {
+                dialog(close)
+                    .environment(\.ouroDialogLayers, layers)
+                    .accessibilityHidden(layers.reached.values.contains(true))
+                    #if os(macOS)
+                    .environment(\.ouroFocusEdges, focusReturn.edges)
+                    #endif
+                    .ouroWindow(of: surface)
+            }
+            .environment(\.ouroDialogFitsRoom, true)
+            .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: toasts)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { area = $0 }
+            .onPreferenceChange(OuroDialogReachKey.self) { [layers] reached in MainActor.assumeIsolated { layers.reached = reached } }
+            .overlayPreferenceValue(OuroDialogLayersKey.self) { inner in
+                ZStack { ForEach(inner) { $0.view.transition(.opacity) } }
+                    .animation(OuroDialogMetrics.motion(reduceMotion: reduceMotion).animation, value: inner.map(\.id))
+            }
+            // Drawn here, so a dialog around this one doesn't draw them again.
+            .transformPreference(OuroDialogReachKey.self) { $0 = [:] }
+            .transformPreference(OuroDialogLayersKey.self) { $0 = [] }
+            .transition(OuroDialogMetrics.transition(reduceMotion: reduceMotion))
+        }
+        .transition(.opacity)
+        .zIndex(1)
+        .onKeyPress(.escape) { close(.escape); return .handled }
+        .accessibilityAction(.escape) { close(.escape) }
+        .onAppear { surface.open() }
+        .onChange(of: toastLift, initial: true) { _, lift in toastModel?.setLift(lift, for: toastHost, by: id) }
+        .onDisappear { toastModel?.setLift(0, for: toastHost, by: id) }
+        #if os(macOS)
+        .onAppear {
+            focusReturn.enter()
+            // High, so focus arriving in the panel doesn't cut the title off. The description waits for it.
+            for (index, words) in announcements.enumerated() { OuroAnnounce.post(words, priority: .high, queued: index > 0) }
+        }
+        #endif
+        // However it closed, focus goes back to what opened it, once it has gone.
+        .onDisappear { focusReturn.restore() }
+    }
 }
 
 extension View {
@@ -585,7 +657,8 @@ extension View {
     /// that the person closed it, and how; it doesn't run when your code sets `isPresented` to false. `hideTitle` hides the title
     /// from view; it still names the dialog. `content` is what the person has to do; `actions` are its buttons,
     /// which close the dialog themselves by setting `isPresented` to false. An outside press closes it too, unless
-    /// `dismissOnOutsidePress` is false. Put it on your app's root view so the scrim covers the screen. A dialog taller than
+    /// `dismissOnOutsidePress` is false. Put it on your app's root view so the scrim covers the screen; one presented from inside
+    /// another dialog covers that dialog's screen wherever you put it. A dialog taller than
     /// the screen, or than what the keyboard leaves of it, scrolls its content between the title and the actions, or all of
     /// itself at the accessibility text sizes, so give content that fills its space, such as a `List`, a height. It moves
     /// below any toast that would cover it. For a

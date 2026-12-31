@@ -33,8 +33,10 @@ struct DialogsPage: View {
 
 /// Dialogs over the whole screen, as an app presents them from its root (the page's own sit in its scroll view), for
 /// #894's tests: `-rootDialog long` opens one with a field and more words than a phone on its side has room for,
-/// `short` the same with one line, and `confirm` a question. `-rootDialogToasts 2` sends that many toasts first, two
-/// seconds ahead. Nothing in the gallery opens them without the flag.
+/// `short` the same with one line, and `confirm` a question. `nested` has a button that asks a short question over the
+/// dialog, `nestedLong` one low in a long dialog that asks a long question, and `editor` a field of many lines in a dialog
+/// that fits. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
+/// eight seconds after the dialog opens, which stays over a question and otherwise goes after five seconds. Nothing in the gallery opens them without the flag.
 struct RootDialogs: ViewModifier {
     private static let kind = UserDefaults.standard.string(forKey: "rootDialog")
     @State private var editing = false
@@ -42,6 +44,7 @@ struct RootDialogs: ViewModifier {
     @State private var deleting = false
     @State private var note = ""
     @State private var answer = ""
+    @State private var steps = (1...30).map { "Line \($0)" }.joined(separator: "\n")
     @Environment(\.ouroToast) private var toast
 
     func body(content: Content) -> some View {
@@ -50,12 +53,15 @@ struct RootDialogs: ViewModifier {
                 .overlay(alignment: .bottom) { Text(answer).accessibilityIdentifier("rootDialog.answer") }
                 .ouroDialog("Edit note", isPresented: $editing, description: "It shows on the recipe.", onClose: { _ in answer = "Closed" }) {
                     OuroTextField("Note", text: $note)
-                    if kind == "long" {
+                    if kind == "editor" {
+                        TextEditor(text: $steps).frame(height: 120).accessibilityIdentifier("rootDialog.editor")
+                    }
+                    if kind == "long" || kind == "nestedLong" {
                         ForEach(1..<7) { Text("Step \($0): stir it slowly and taste it often, then let it rest.") }
                     }
-                    if kind == "nested" {
+                    if kind == "nested" || kind == "nestedLong" {
                         OuroButton("Delete note", tone: .destructive, variant: .outline) { deleting = true }
-                            .ouroConfirmDialog("Delete this note?", isPresented: $deleting, description: "It can't come back.", confirmLabel: "Delete", tone: .destructive) {
+                            .ouroConfirmDialog("Delete this note?", isPresented: $deleting, description: kind == "nested" ? "It can't come back." : "It can't come back. Everyone you shared the recipe with loses the note too, and so does every cookbook the recipe is in.", confirmLabel: "Delete", tone: .destructive) {
                                 answer = "Note deleted"
                                 editing = false
                             }
@@ -73,6 +79,11 @@ struct RootDialogs: ViewModifier {
                     for name in ["Soup moved", "Stew moved", "Recipe moved"].suffix(toasts) { toast(name, action: OuroToastAction("Undo") {}) }
                     if toasts > 0 { try? await Task.sleep(for: .seconds(2)) }
                     if kind == "confirm" { confirming = true } else { editing = true }
+                    let late = UserDefaults.standard.integer(forKey: "rootDialogLateToast")
+                    if late > 0 {
+                        try? await Task.sleep(for: .seconds(late))
+                        toast("Recipe moved", action: kind == "confirm" ? OuroToastAction("Undo") {} : nil)
+                    }
                 }
         } else {
             content

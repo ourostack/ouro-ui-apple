@@ -43,9 +43,75 @@ final class TallDialogTests: XCTestCase {
                 field.typeText("Stir")
                 XCTAssertTrue(waitUntil(5) { self.isClear(field, in: app) }, "\(name): the field being typed in is out of sight, at \(field.frame), keyboard at \(app.keyboards.firstMatch.frame)")
                 attach(app, name)
-                checkAllIsReached(in: app, "long", name)
+                checkAllIsReached(in: app, "long", name, typing: true)
                 app.terminate()
             }
+        }
+    }
+
+    /// Where there is least room, every button of a dialog works, not only its last.
+    func testEveryButtonOfATallDialogWorks() {
+        for (kind, button, answer) in [("long", "Close", "Closed"), ("long", "Discard", "Discarded"), ("confirm", "Cancel", nil), ("nestedLong", "Cancel", nil), ("nestedLong", "Delete", "Note deleted")] as [(String, String, String?)] {
+            let app = launch(kind, size: Self.largest, sideways: true, toasts: kind == "nestedLong" ? 1 : 0)
+            let name = Self.name("\(button) in \(kind)", Self.largest, true)
+            if kind == "nestedLong" {
+                let opener = app.buttons["Delete note"].firstMatch
+                bring(opener, in: app)
+                opener.tap()
+                XCTAssertTrue(app.staticTexts["Delete this note?"].waitForExistence(timeout: 10), "the confirmation never opened")
+                sleep(1)
+                checkAllIsReached(in: app, kind, name)
+            }
+            let control = app.buttons[button].firstMatch
+            bring(control, in: app)
+            control.tap()
+            if let answer {
+                XCTAssertTrue(app.staticTexts[answer].waitForExistence(timeout: 10), "\(name): it did nothing")
+            } else {
+                XCTAssertTrue(waitUntil(10) { !control.exists }, "\(name): it closed nothing")
+            }
+            app.terminate()
+        }
+    }
+
+    /// A field of many lines in a dialog that fits still scrolls.
+    func testAnEditorInADialogThatFitsScrolls() {
+        let app = launch("editor", size: nil, sideways: false)
+        let editor = app.textViews["rootDialog.editor"]
+        XCTAssertTrue(editor.exists, "no editor")
+        let before = editor.screenshot().pngRepresentation
+        let middle = editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -80)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        // Long enough for the scroll indicator to fade.
+        sleep(3)
+        XCTAssertNotEqual(before, editor.screenshot().pngRepresentation, "the editor's words did not move")
+    }
+
+    /// A toast that comes while a dialog is open covers none of it either. One the dialog moved out of sight waits, and
+    /// is there to read once the dialog has closed.
+    func testAToastThatComesWhileADialogIsOpen() {
+        for kind in ["confirm", "long"] {
+            let name = Self.name("\(kind) under a late toast", Self.largest, true)
+            let app = launch(kind, size: Self.largest, sideways: true, late: kind == "long" ? 25 : 2)
+            if kind == "long" {
+                let field = app.textFields["Note"]
+                bring(field, in: app)
+                field.tap()
+                field.typeText("Stir")
+            }
+            XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 40), "\(name): no toast came")
+            sleep(1)
+            checkAllIsReached(in: app, kind, name, typing: kind == "long")
+            if kind == "long" {
+                sleep(12)
+                let discard = app.buttons["Discard"].firstMatch
+                bring(discard, in: app)
+                discard.tap()
+                let toast = app.staticTexts["Recipe moved"].firstMatch
+                XCTAssertTrue(waitUntil(5) { toast.exists && app.windows.firstMatch.frame.contains(toast.frame) }, "\(name): the toast went while it was out of sight")
+                attach(app, "\(name), dialog closed")
+            }
+            app.terminate()
         }
     }
 
@@ -81,10 +147,10 @@ final class TallDialogTests: XCTestCase {
         "\(kind), \(size == nil ? "default" : "largest"), \(sideways ? "sideways" : "upright")"
     }
 
-    private func launch(_ kind: String, size: String?, sideways: Bool, toasts: Int = 0) -> XCUIApplication {
+    private func launch(_ kind: String, size: String?, sideways: Bool, toasts: Int = 0, late: Int = 0) -> XCUIApplication {
         let app = XCUIApplication()
         XCUIDevice.shared.orientation = sideways ? .landscapeLeft : .portrait
-        app.launchArguments = ["-theme", "pearl", "-page", "dialogs", "-open", "0", "-scheme", "light", "-rootDialog", kind, "-rootDialogToasts", "\(toasts)"]
+        app.launchArguments = ["-theme", "pearl", "-page", "dialogs", "-open", "0", "-scheme", "light", "-rootDialog", kind, "-rootDialogToasts", "\(toasts)", "-rootDialogLateToast", "\(late)"]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()
         XCTAssertTrue(app.buttons[kind == "confirm" ? "Cancel" : "Close"].firstMatch.waitForExistence(timeout: 30), "the dialog never opened")
@@ -95,21 +161,29 @@ final class TallDialogTests: XCTestCase {
 
     /// The parts of a dialog, top first.
     private func parts(_ kind: String, in app: XCUIApplication) -> [(String, XCUIElement)] {
-        if kind == "confirm" {
-            return [("title", app.staticTexts["Delete this cookbook?"]), ("Cancel", app.buttons["Cancel"].firstMatch), ("Delete", app.buttons["Delete"].firstMatch)]
-        }
-        return [("title", app.staticTexts["Edit note"]), ("description", app.staticTexts["It shows on the recipe."]), ("Close", app.buttons["Close"].firstMatch),
-                ("field", app.textFields["Note"]), ("last line", app.staticTexts["Last line."]),
-                ("Discard", app.buttons["Discard"].firstMatch), ("Save", app.buttons["Save"].firstMatch)]
+        func words(_ start: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
+        let (cancel, delete) = (("Cancel", app.buttons["Cancel"].firstMatch), ("Delete", app.buttons["Delete"].firstMatch))
+        if kind == "confirm" { return [("title", app.staticTexts["Delete this cookbook?"]), ("description", words("Its recipes stay")), cancel, delete] }
+        if kind == "nestedLong" { return [("title", app.staticTexts["Delete this note?"]), ("description", words("It can't come back.")), cancel, delete] }
+        return [("title", app.staticTexts["Edit note"]), ("description", app.staticTexts["It shows on the recipe."]), ("Close", app.buttons["Close"].firstMatch), ("field", app.textFields["Note"])]
+            + (kind == "long" ? (1..<7).map { ("step \($0)", words("Step \($0):")) } : [])
+            + [("last line", app.staticTexts["Last line."]), ("Discard", app.buttons["Discard"].firstMatch), ("Save", app.buttons["Save"].firstMatch)]
     }
 
-    /// Each part is wholly in sight at some place on the way from the dialog's top to its end.
-    private func checkAllIsReached(in app: XCUIApplication, _ kind: String, _ name: String) {
-        for _ in 0..<12 where !isClear(parts(kind, in: app)[0].1, in: app) { drag(app, by: 90) }
+    /// Each part is wholly in sight at some place on the way from the dialog's top to its end; words taller than their
+    /// room are read a part at a time, so each piece of them is.
+    private func checkAllIsReached(in app: XCUIApplication, _ kind: String, _ name: String, typing: Bool = false) {
+        let title = parts(kind, in: app)[0].1
+        for _ in 0..<30 where !isClear(title, in: app) {
+            let before = title.frame
+            drag(app, by: 60)
+            if title.frame == before { break }
+        }
         var left = parts(kind, in: app)
+        var read: [String: CGFloat] = [:]
         var still = 0
         for step in 0..<40 {
-            _ = waitUntil(1) { left.removeAll { self.isClear($0.1, in: app) }; return left.isEmpty }
+            _ = waitUntil(1) { left.removeAll { self.isClear($0.1, in: app) || self.isRead($0.1, &read[$0.0, default: 0], in: app) }; return left.isEmpty }
             if step == 0 { attach(app, name) }
             if left.isEmpty { break }
             let before = left[left.count - 1].1.frame
@@ -118,6 +192,7 @@ final class TallDialogTests: XCTestCase {
             if still == 3 { break }
         }
         if !left.isEmpty { attach(app, "\(name), never reached") }
+        if typing { XCTAssertTrue(app.keyboards.firstMatch.exists, "\(name): the keyboard went, so this shows nothing about it") }
         XCTAssertEqual(left.map { "\($0.0) at \($0.1.frame)" }, [], "\(name): never wholly in sight, in a window of \(app.windows.firstMatch.frame)")
     }
 
@@ -132,6 +207,21 @@ final class TallDialogTests: XCTestCase {
         let frame = element.frame
         guard !frame.isEmpty, app.windows.firstMatch.frame.contains(frame), frame.maxY <= bottom(app) + 1, element.isHittable else { return false }
         return toasts(in: app).allSatisfy { frame.intersection($0.insetBy(dx: 0, dy: 1)).isEmpty }
+    }
+
+    /// Whether all of some words taller than their room has been in sight by now, from the top down. `done` is how far.
+    private func isRead(_ element: XCUIElement, _ done: inout CGFloat, in app: XCUIApplication) -> Bool {
+        guard element.exists, element.elementType == .staticText else { return false }
+        let frame = element.frame
+        var top = app.windows.firstMatch.frame.minY, end = bottom(app)
+        for scroll in app.scrollViews.containing(NSPredicate(format: "label == %@", element.label)).allElementsBoundByIndex.map(\.frame) {
+            top = max(top, scroll.minY)
+            end = min(end, scroll.maxY)
+        }
+        for toast in toasts(in: app) where toast.intersects(frame) { top = max(top, toast.maxY) }
+        guard frame.height > end - top - 8, top - frame.minY <= done + 1 else { return false }
+        done = max(done, end - frame.minY)
+        return done >= frame.height - 1
     }
 
     private func toasts(in app: XCUIApplication) -> [CGRect] {

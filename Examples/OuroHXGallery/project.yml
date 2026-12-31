@@ -17,6 +17,8 @@ targets:
         product: OuroHX
       - package: OuroUIApple
         product: OuroIdeas
+      - package: OuroUIApple
+        product: OuroA2UI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.hx.gallery
@@ -38,6 +40,8 @@ targets:
         product: OuroHX
       - package: OuroUIApple
         product: OuroIdeas
+      - package: OuroUIApple
+        product: OuroA2UI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: bot.ouro.hx.gallery.mac
@@ -74,7 +78,7 @@ targets:
     type: bundle.ui-testing
     platform: macOS
     deploymentTarget: "15.0"
-    sources: [UITests/ActionPressTests.swift, UITests/JumpFocusTests.swift]
+    sources: [UITests/ActionPressTests.swift, UITests/JumpFocusTests.swift, UITests/RingKeyboardTests.swift]
     dependencies:
       - target: OuroHXGalleryMac
       - package: OuroUIApple

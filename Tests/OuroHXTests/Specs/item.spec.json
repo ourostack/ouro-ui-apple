@@ -1,7 +1,7 @@
 {
   "$schema": "./component.schema.json",
   "name": "item",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "summary": "A row in a list: a title, a description, leading media and trailing actions; pressable when it opens something.",
   "role": "group",
   "properties": [
@@ -47,6 +47,11 @@
       ],
       "default": "sm",
       "description": "icon is a 40-point muted tile with a symbol or one emoji centred in it, hidden from assistive technology, and it stays a tile at the largest text sizes; sm, md and lg are 40, 64 and 112-point pictures."
+    },
+    {
+      "name": "fill",
+      "type": "string",
+      "description": "A colour of the app's own behind the row, such as #4eac63, the same in light and dark. The words are black or white, whichever reads better on it. How everything in and around the row is drawn: standard/hx/fills.md."
     }
   ],
   "slots": [
@@ -76,15 +81,15 @@
     },
     {
       "name": "hover",
-      "description": "A pressable row under a pointer: a muted fill."
+      "description": "A pressable row under a pointer: a muted fill, or the hover shade of its own."
     },
     {
       "name": "pressed",
-      "description": "A pressable row held down: the muted fill a step stronger."
+      "description": "A pressable row held down: the muted fill a step stronger, or the pressed shade of its own."
     },
     {
       "name": "focused",
-      "description": "A pressable row with keyboard focus: the platform's focus ring."
+      "description": "A pressable row with keyboard focus: the platform's focus ring. On a row with a fill it is inside the edge, in the words' colour."
     }
   ],
   "tokens": {
@@ -104,7 +109,8 @@
     "mediaSm": 40,
     "mediaMd": 64,
     "mediaLg": 112,
-    "outlineInset": 16
+    "outlineInset": 16,
+    "fillInset": 16
   },
   "claims": [
     "keyboard.operable",
@@ -216,6 +222,51 @@
         {
           "role": "button",
           "name": "Lentil soup"
+        }
+      ]
+    },
+    {
+      "id": "filled",
+      "props": {
+        "title": "Maya",
+        "description": "6 minutes ago",
+        "mediaSize": "icon",
+        "fill": "#4eac63"
+      },
+      "slots": {
+        "actions": "React"
+      },
+      "person": "A green row, edge to edge, with its name and time in black, a black tile, and a shut ring's round button at the end, black with a green smiling face.",
+      "agent": {
+        "role": "group",
+        "name": "Maya",
+        "focusable": false
+      },
+      "focusOrder": [
+        {
+          "slot": "actions"
+        }
+      ]
+    },
+    {
+      "id": "filled-with-card",
+      "props": {
+        "title": "Leo",
+        "description": "2 hours ago",
+        "fill": "#51554d"
+      },
+      "slots": {
+        "content": "Like"
+      },
+      "person": "A dark row with white words. Under them is a white card with dark words in it, a dark badge with white words, and an outline Like button with a dark edge and dark words.",
+      "agent": {
+        "role": "group",
+        "name": "Leo",
+        "focusable": false
+      },
+      "focusOrder": [
+        {
+          "slot": "content"
         }
       ]
     },

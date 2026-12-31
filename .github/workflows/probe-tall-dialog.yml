@@ -14,8 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: before, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests" }
-          - { name: after, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests ComponentClaimTests/testTheSheetAndTheDialogsReadTheirSpecsFocusOrder ComponentClaimTests/testEscapeClosesTheSheetTheDialogsAndTheSelect" }
+          - { name: after-1, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testADialogThatFitsLooksAsItsPanelDoes TallDialogTests/testASheetsFieldStaysInSightAfterAQuestionAndAToast TallDialogTests/testAToastThatComesWhileADialogIsOpen TallDialogTests/testAllOfATallDialogCanBeReachedWithTheKeyboardUp" }
+          - { name: after-2, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testAToastCoversNoneOfADialog TallDialogTests/testAllOfATallDialogCanBeReachedOnAPhoneOnItsSide" }
+          - { name: after-3, ref: slugger-mini-ouro-ui-7348-r79138/894-dialog-scrolls, only: "TallDialogTests/testAConfirmationInsideADialogAnswers TallDialogTests/testADialogThatFitsIsOnlyAsTallAsItsParts TallDialogTests/testADialogWithFieldsLeavesItsSheetWhereItWas TallDialogTests/testAllOfADialogInsideAShortOuroSheetCanBeReached TallDialogTests/testAllOfADialogOverAShortSheetCanBeReached TallDialogTests/testAnEditorInADialogThatFitsScrolls TallDialogTests/testEveryButtonOfATallDialogWorks" }
     env:
       OURO_SIM_FAMILY: iPhone
     steps:
@@ -29,7 +30,7 @@ jobs:
       - run: python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs
       - run: scripts/install-xcodegen.sh
       - name: Package tests
-        if: matrix.name == 'after'
+        if: matrix.name == 'after-1'
         continue-on-error: true
         run: |
           mkdir -p .build
@@ -50,7 +51,7 @@ jobs:
           only=()
           for t in ${{ matrix.only }}; do only+=("-only-testing:OuroHXGalleryUITests/$t"); done
           xcodebuild test-without-building -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination "id=$UDID" -derivedDataPath .build/gallery -resultBundlePath .build/t.xcresult "${only[@]}" CODE_SIGNING_ALLOWED=NO > .build/test.log 2>&1 && status=0 || status=$?
-          grep -iE "error:|Test Case.*(passed|failed)|Executed" .build/test.log | sort -u | head -120
+          grep -iE "error:|Test Case.*(passed|failed)|Executed|tall-dialog .*last drag" .build/test.log | sort -u | head -120
           exit $status
       - name: Pictures
         if: always()

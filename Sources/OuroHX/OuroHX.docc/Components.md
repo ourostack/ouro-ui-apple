@@ -77,7 +77,7 @@ struct SettingsScreen: View {
 | `Alert` | ``OuroBanner`` | An inline message in the page. On Apple an "alert" is SwiftUI's modal `.alert`, so it is a banner here. |
 | `SyncStatus` | ``OuroSyncStatus`` | One line that says where changes are: saved, saving, offline or not saved, each with its symbol, and Retry on a problem. Spoken only when a problem starts and when it clears; keeps its longest state's size. |
 | `Sheet` | `.ouroSheet(isPresented:title:…)` | A panel from the bottom edge with a title, a body, an actions row and a close button. |
-| `toast`, `Toaster` | `@Environment(\.ouroToast)`, `.ouroToaster()`, ``OuroToast`` | A short message that VoiceOver reads once and that dismisses itself. |
+| `toast`, `Toaster` | `@Environment(\.ouroToast)`, `.ouroToaster()`, ``OuroToast`` | A short message that VoiceOver reads once and that dismisses itself. One that a dialog moved out of sight waits, and is there to read once the dialog closes. |
 | `ImmersiveControls` | `.ouroImmersiveControls(isPresented:top:bottom:)` | A top and a bottom bar of controls over a page, photo, video or map that fills the screen, standing in the bands the status bar and the home indicator already take, beside any camera housing. The content never moves, scales or reflows for them. Apple only for now. |
 
 `OuroEmpty` and `OuroAlert` are not types: they are unavailable names whose compiler error names the Apple one.

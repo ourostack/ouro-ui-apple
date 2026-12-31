@@ -22,9 +22,9 @@ jobs:
           case '${{ matrix.how }}' in
           suite|before) for i in 1 2 3; do echo "ROUND $i"
               OURO_REPLAY=1 swift test --skip-build --filter "ReplayKitTests" --skip repeats > t.log 2>&1 || true
-              grep -E 'SELECTTRACE|ENTERTRACE|FAIL|couldn|recorded an issue|Test run' t.log | cut -c1-6000; done ;;
+              grep -E 'REPEAT|FAIL|couldn|recorded an issue|Test run' t.log | cut -c1-6000; done ;;
           *) if [ '${{ matrix.how }}' = loaded ]; then for i in $(seq 12); do (while :; do :; done) & done; fi
             OURO_REPLAY=1 swift test --skip-build --filter 'ReplayKitTests.*repeats' > t.log 2>&1 || true
-            grep -E 'SELECTTRACE|ENTERTRACE|TOTAL|couldn|Test run' t.log | cut -c1-6000
+            grep -E 'REPEAT|TOTAL|couldn|Test run' t.log | cut -c1-6000
             kill $(jobs -p) 2>/dev/null || true ;;
           esac

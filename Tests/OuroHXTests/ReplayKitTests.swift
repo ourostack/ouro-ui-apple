@@ -28,13 +28,13 @@ import Testing
 
     @Test func repeats() async {
         let one = ReplayKitTests.cases.first { $0.spec == "select" && $0.replayed.id == "keys-choose-an-option" }!
-        let end = ContinuousClock.now + .seconds(1500)
+        let end = ContinuousClock.now + .seconds(1200)
         var rounds = 0, bad = 0
         while ContinuousClock.now < end, bad < 20 {
             rounds += 1
-            if rounds % 8 == 0 { let far = try! JSONDecoder().decode(BehaviourReplay.Case.self, from: Data(#"{"id":"it-opens-on-an-option-far-down","start":{"case":"far-down","focus":{"role":"button","name":"Course"}},"steps":[{"input":{"origin":"keyboard","key":"Space"},"then":{"state":{"expanded":true},"fires":[],"focus":{"slot":"options","name":"Cheese"},"announce":[]}}]}"#.utf8)); if await ReplayStage.problems(spec: "select", far) != [] { bad += 1 } }
-            else if rounds % 4 == 0 { if await ReplayStage.problems(spec: one.spec, one.replayed) != [] { bad += 1 } }
-            else if await ReplayStage.choosesAtOnce(after: .milliseconds([0, 15, 30][rounds % 4 - 1])) != [] { bad += 1 }
+            let key = ["Space", "Enter", "ArrowDown", "ArrowUp"][rounds % 4], wait = [0, 15, 30, 100, 200][rounds % 5]
+            let problems = rounds % 3 == 0 ? await ReplayStage.problems(spec: one.spec, one.replayed) : await ReplayStage.choosesAtOnce(opening: key, after: .milliseconds(wait))
+            if !problems.isEmpty { bad += 1; print("REPEAT BAD \(rounds % 3 == 0 ? "case" : "\(key) \(wait)") \(problems)") }
         }
         print("TOTAL \(rounds) rounds, \(bad) bad")
     }

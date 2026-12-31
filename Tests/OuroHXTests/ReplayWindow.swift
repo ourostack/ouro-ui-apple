@@ -31,9 +31,7 @@ import SwiftUI
     private static var highlighted = "nothing"
 
     /// Notes what the open menu highlights if that changed, before anything else is noted, so the order is the true one (#873).
-    nonisolated(unsafe) static var count = 0
     private static func noteHighlight() {
-        if let n = openMenu?.items.count, n != count { count = n; note("has \(n) items") }
         let now = openMenu?.highlightedItem?.title ?? "nothing"
         guard let openMenu, now != highlighted else { return }
         highlighted = now
@@ -251,14 +249,13 @@ import SwiftUI
             MainActor.assumeIsolated {
                 ReplayWindow.note("\(ReplayWindow.number(menu)) opened")
                 ReplayWindow.openMenu = menu
-                ReplayWindow.follow(); ReplayWindow.note("ITEMS \(menu?.items.map { "\($0.title)|\($0.isSeparatorItem)|\($0.isEnabled)|\($0.isHidden)" } ?? [])")
+                ReplayWindow.follow()
             }
         }
         _ = center.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: nil) { note in
             nonisolated(unsafe) let menu = note.object as? NSMenu
             MainActor.assumeIsolated {
                 ReplayWindow.follower?.invalidate()
-                ReplayWindow.note("ITEMS \(menu?.items.map { "\($0.title)|\($0.isSeparatorItem)|\($0.isEnabled)|\($0.isHidden)" } ?? [])")
                 ReplayWindow.note("\(ReplayWindow.number(menu)) closed")
                 ReplayWindow.openMenu = nil
             }

@@ -10,9 +10,13 @@ extension FeelFilm {
     private struct Step {
         var start: Double, end: Double
         var from: CGRect, to: CGRect
+        /// When `from` was last drawn, where it was drawn for a few frames.
+        var left = 0.0
         var time: Double { end - start }
         var length: Double { FeelFilm.distance(from, to) }
         var speed: Double { length / time }
+        /// How far it goes in a frame: a step from a place drawn for one frame too many skipped a place, so it covers two.
+        var pace: Double { left > start && left - start < 0.03 ? length / 2 : length }
         /// How far `other` goes the way this one does, in points; less than zero is back.
         func along(_ other: Step) -> Double {
             func way(_ s: Step) -> [Double] {
@@ -38,6 +42,21 @@ extension FeelFilm {
         return places.count - start >= 3 && last.t - places[start].t > 0.045 && distance(from, to) >= 8 && !pressed
     }
 
+    /// From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so a step
+    /// lasts from when its place was first drawn.
+    private static func steps(_ track: ArraySlice<(t: Double, frame: CGRect)>) -> [Step] {
+        guard var since = track.first else { return [] }
+        var steps: [Step] = [], left = since.t
+        for next in track.dropFirst() {
+            if distance(since.frame, next.frame) > 0.1 {
+                steps.append(Step(start: since.t, end: next.t, from: since.frame, to: next.frame, left: left))
+                since = next
+            }
+            left = next.t
+        }
+        return steps
+    }
+
     /// Whether something going from `start` to `end` passes `place` on its way.
     private static func passes(_ place: CGRect, from start: CGRect, to end: CGRect) -> Bool {
         [\CGRect.minX, \.minY, \.maxX, \.maxY].allSatisfy {
@@ -60,36 +79,52 @@ extension FeelFilm {
         if track.isEmpty { return result([.couldNotCheck("nothing that draws \"\(key)\" was seen moving")]) }
         guard let cut = interruptedAt else { return result([.couldNotCheck("\"\(key)\" was never interrupted while it moved")]) }
 
-        // A busy simulator can show an old frame once more, exactly where it was when it was interrupted, and then carry on.
-        // Once only, for one frame: any more is a flicker, and one back where the movement set off from is a jump.
-        if let turned = track.last(where: { $0.t <= cut })?.frame,
-           let old = track.indices.dropFirst(2).dropLast().first(where: { i in
-               track[i].t > cut && Self.distance(track[i].frame, turned) < 0.1 && Self.distance(track[i - 1].frame, turned) > 0.1
-                   && Self.distance(track[i + 1].frame, turned) > 0.1 && track[i + 1].t - track[i].t < 0.05
-                   && track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
-           }) { track.remove(at: old) }
+        // A busy simulator can show an old frame once more, exactly where it was as it turned, and then carry on. That is where
+        // it was interrupted, or, within `limit` of it, the furthest it drifted on to or the first place on its way back.
+        // Once only, for one frame: any more is a flicker, and one back anywhere else is a jump.
+        if let cutAt = track.lastIndex(where: { $0.t <= cut }) {
+            let turned = track[cutAt].frame
+            let before = track.last { $0.t < cut && Self.distance($0.frame, turned) > 0.1 }?.frame
+            func onward(from old: CGRect, to next: CGRect) -> Double {
+                before.map { Step(start: 0, end: 1, from: $0, to: turned).along(Step(start: 0, end: 1, from: old, to: next)) } ?? 0
+            }
+            if let again = track.indices.dropFirst(2).dropLast().first(where: { i in
+                let (old, last, next) = (track[i].frame, track[i - 1].frame, track[i + 1].frame)
+                guard track[i].t > cut, track[i + 1].t - track[i].t < 0.05, Self.distance(last, old) > 0.1, Self.distance(next, old) > 0.1 else { return false }
+                if Self.distance(old, turned) < 0.1 {
+                    return track[..<(i - 1)].contains { track[i].t - $0.t <= 0.1 && Self.distance($0.frame, turned) < 0.1 }
+                }
+                guard Self.distance(old, turned) <= limit, onward(from: old, to: last) < 0, onward(from: old, to: next) < 0,
+                      let drawn = track[..<(i - 1)].lastIndex(where: { Self.distance($0.frame, old) < 0.1 }),
+                      track[drawn].t > cut, track[i].t - track[drawn].t <= 0.1,
+                      let furthest = (cutAt..<i).max(by: { onward(from: turned, to: track[$0].frame) < onward(from: turned, to: track[$1].frame) }),
+                      furthest <= drawn else { return false }
+                let back = Self.steps(track[furthest...drawn]).count
+                return back == 0 || back == 1 && drawn == i - 2
+            }) { track.remove(at: again) }
+        }
 
-        // As a movement comes to rest, the simulator can report a place it has just passed for one frame that the screen
-        // never shows, 7 to 10 pt back. Once only, within 1 pt of rest, no further than twice `limit`: any more can be seen,
-        // so if it happens twice neither is excused.
+        // As a movement comes to rest, the simulator can report a place late, for one frame that the screen never shows: one it
+        // skipped as it last went by, 6 to 21 pt back. Once only, within 1 pt of rest, no further than three times `limit`, and
+        // only between two places a frame apart, in a step half as long again as the pace around it, or as the pace after it where
+        // the place it left was drawn for a frame too many, as the step before can have skipped a place too. Anywhere else is a jump.
         if let end = track.last?.frame {
             let strays = track.indices.dropFirst().dropLast().filter { i in
-                track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
-                    && Self.distance(track[i].frame, end) > 1 && Self.distance(track[i].frame, end) <= 2 * limit
-                    && track[i + 1].t - track[i - 1].t < 0.1
-                    && zip(track[..<i], track[1..<i]).contains { $0.t > cut && Self.passes(track[i].frame, from: $0.frame, to: $1.frame) }
+                let away = Self.distance(track[i].frame, end)
+                return track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
+                    && away > 1 && away <= 3 * limit && track[i + 1].t - track[i - 1].t < 0.1
             }
-            if strays.count == 1 { track.remove(at: strays[0]) }
+            func skipped(_ place: CGRect, on way: [Step]) -> Bool {
+                guard let j = way.lastIndex(where: { Self.passes(place, from: $0.from, to: $0.to) }), j > 0, j + 1 < way.count else { return false }
+                let skipping = way[j], next = way[j + 1].pace
+                let usual = skipping.pace < skipping.length ? next : max(way[j - 1].pace, next)
+                return skipping.start > cut && skipping.end - skipping.left < 0.03 && skipping.length >= 1.5 * usual
+                    && Self.distance(place, skipping.from) > 0.1 && Self.distance(place, skipping.to) > 0.1
+            }
+            if strays.count == 1, skipped(track[strays[0]].frame, on: Self.steps(track[..<strays[0]])) { track.remove(at: strays[0]) }
         }
 
-        // From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so
-        // a step lasts from when its place was first drawn.
-        var steps: [Step] = []
-        var since = track[0]
-        for next in track.dropFirst() where Self.distance(since.frame, next.frame) > 0.1 {
-            steps.append(Step(start: since.t, end: next.t, from: since.frame, to: next.frame))
-            since = next
-        }
+        let steps = Self.steps(track[...])
         guard let first = steps.firstIndex(where: { $0.end > cut }), first > 0, steps[first - 1].end >= cut - 0.1 else {
             return result([.couldNotCheck("\"\(key)\" was not seen moving both before and after it was interrupted: it didn't move, or it was gone at once")])
         }

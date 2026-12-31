@@ -268,7 +268,7 @@ extension FeelPictures {
                 guard pictures[j].pixels != pictures[k].pixels else { return }
                 mask = vDSP.multiply(mask, vDSP.add(1, vDSP.negative(Self.changed(all(j), all(k), by: 12))))
             }
-            // One picture either side at the least, however slowly they came. Not from before or after a wait, when the page could have been
+            // The next picture either side may come later than the rest, but not from before or after a wait, when the page could have been
             // elsewhere: that would hide the change, and `isSure` never calls one beside a wait a cut.
             for j in stride(from: i - 2, through: 0, by: -1) where pictures[i - 1].t - pictures[j].t <= (j == i - 2 ? Self.wait : Self.held) { keep(j, as: i - 1) }
             for j in (i + 1)..<pictures.count where pictures[j].t - pictures[i].t <= (j == i + 1 ? Self.wait : Self.held) { keep(j, as: i) }

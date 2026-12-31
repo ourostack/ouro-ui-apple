@@ -34,14 +34,16 @@ struct DialogsPage: View {
 /// Dialogs over the whole screen, as an app presents them from its root (the page's own sit in its scroll view), for
 /// #894's tests: `-rootDialog long` opens one with a field and more words than a phone on its side has room for,
 /// `short` the same with one line, and `confirm` a question. `nested` has a button that asks a short question over the
-/// dialog, `nestedLong` one low in a long dialog that asks a long question, and `editor` a field of many lines in a dialog
-/// that fits. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
+/// dialog, `nestedLong` one low in a long dialog that asks a long question, `editor` a field of many lines in a dialog
+/// that fits, and `sheet` the question over a sheet 280 points tall. `-rootDialogToasts 2` sends that many toasts first, two seconds ahead, and `-rootDialogLateToast 8` one
 /// eight seconds after the dialog opens, which stays over a question and otherwise goes after five seconds. Nothing in the gallery opens them without the flag.
 struct RootDialogs: ViewModifier {
     private static let kind = UserDefaults.standard.string(forKey: "rootDialog")
     @State private var editing = false
     @State private var confirming = false
     @State private var deleting = false
+    @State private var sheet = false
+    @State private var asking = false
     @State private var note = ""
     @State private var answer = ""
     @State private var steps = (1...30).map { "Line \($0)" }.joined(separator: "\n")
@@ -74,11 +76,21 @@ struct RootDialogs: ViewModifier {
                 .ouroConfirmDialog("Delete this cookbook?", isPresented: $confirming, description: "Its recipes stay in your library, and anyone you shared it with loses it.", confirmLabel: "Delete", tone: .destructive) {
                     answer = "Deleted"
                 }
+                .sheet(isPresented: $sheet) {
+                    Color.clear
+                        .ouroConfirmDialog("Delete this cookbook?", isPresented: $asking, description: "Its recipes stay in your library, and anyone you shared it with loses it.", confirmLabel: "Delete", tone: .destructive) {
+                            answer = "Deleted"
+                            sheet = false
+                        }
+                        .task { asking = true }
+                        .presentationDetents([.height(280)])
+                        .interactiveDismissDisabled()
+                }
                 .task {
                     let toasts = UserDefaults.standard.integer(forKey: "rootDialogToasts")
                     for name in ["Soup moved", "Stew moved", "Recipe moved"].suffix(toasts) { toast(name, action: OuroToastAction("Undo") {}) }
                     if toasts > 0 { try? await Task.sleep(for: .seconds(2)) }
-                    if kind == "confirm" { confirming = true } else { editing = true }
+                    if kind == "sheet" { sheet = true } else if kind == "confirm" { confirming = true } else { editing = true }
                     let late = UserDefaults.standard.integer(forKey: "rootDialogLateToast")
                     if late > 0 {
                         try? await Task.sleep(for: .seconds(late))

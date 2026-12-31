@@ -74,6 +74,39 @@ final class TallDialogTests: XCTestCase {
         }
     }
 
+    /// A dialog over a short sheet has only that sheet's room.
+    func testAllOfADialogOverAShortSheetCanBeReached() {
+        for size in [nil, Self.largest] {
+            let name = Self.name("confirm over a short sheet", size, false)
+            for toasts in [0, 1] {
+                let app = launch("sheet", size: size, sideways: false, toasts: toasts)
+                checkAllIsReached(in: app, "confirm", "\(name), \(toasts) toasts")
+                let delete = app.buttons["Delete"].firstMatch
+                bring(delete, in: app)
+                delete.tap()
+                XCTAssertTrue(app.staticTexts["Deleted"].waitForExistence(timeout: 10), "\(name): the last button did nothing")
+                app.terminate()
+            }
+        }
+    }
+
+    /// A dialog that fits is as tall as its parts and in the middle of the screen, as before dialogs scrolled.
+    func testADialogThatFitsIsOnlyAsTallAsItsParts() {
+        for kind in ["short", "confirm"] {
+            let app = launch(kind, size: nil, sideways: false)
+            let all = parts(kind, in: app)
+            let buttons = [all[all.count - 2].1.frame, all[all.count - 1].1.frame]
+            let title = all[0].1.frame, words = all[all.count - 3].1.frame, screen = app.windows.firstMatch.frame
+            let end = buttons.map(\.maxY).reduce(0, max)
+            attach(app, Self.name("\(kind), fits", nil, false))
+            // The middle of the room between the clock and the home bar is up to 24 points from the screen's.
+            XCTAssertEqual((title.minY + end) / 2, screen.midY, accuracy: 24, "\(kind): it isn't in the middle")
+            let gap = buttons.map(\.minY).reduce(screen.maxY, min) - words.maxY
+            XCTAssertTrue((8...32).contains(gap), "\(kind): \(gap) points between its words and its buttons")
+            app.terminate()
+        }
+    }
+
     /// A field of many lines in a dialog that fits still scrolls.
     func testAnEditorInADialogThatFitsScrolls() {
         let app = launch("editor", size: nil, sideways: false)
@@ -101,8 +134,11 @@ final class TallDialogTests: XCTestCase {
             }
             XCTAssertTrue(app.staticTexts["Recipe moved"].waitForExistence(timeout: 40), "\(name): no toast came")
             sleep(1)
+            // An iPad has room for both, so the toast stays in sight there and goes in its own time.
+            let away = app.staticTexts["Recipe moved"].firstMatch.frame.minY < 0
+            if UIDevice.current.userInterfaceIdiom == .phone, kind == "long" { XCTAssertTrue(away, "\(name): the toast never moved away, so this shows nothing about it") }
             checkAllIsReached(in: app, kind, name, typing: kind == "long")
-            if kind == "long" {
+            if kind == "long", away {
                 sleep(12)
                 let discard = app.buttons["Discard"].firstMatch
                 bring(discard, in: app)
@@ -153,7 +189,7 @@ final class TallDialogTests: XCTestCase {
         app.launchArguments = ["-theme", "pearl", "-page", "dialogs", "-open", "0", "-scheme", "light", "-rootDialog", kind, "-rootDialogToasts", "\(toasts)", "-rootDialogLateToast", "\(late)"]
         if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         app.launch()
-        XCTAssertTrue(app.buttons[kind == "confirm" ? "Cancel" : "Close"].firstMatch.waitForExistence(timeout: 30), "the dialog never opened")
+        XCTAssertTrue(app.buttons[["confirm", "sheet"].contains(kind) ? "Cancel" : "Close"].firstMatch.waitForExistence(timeout: 30), "the dialog never opened")
         XCTAssertTrue(waitUntil(10) { let window = app.windows.firstMatch.frame; return (window.width > window.height) == sideways }, "the device never turned")
         sleep(1)
         return app

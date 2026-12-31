@@ -267,9 +267,11 @@ public enum OuroToastMetrics {
         return (peek, reduceMotion ? 1 : 1 - 0.05 * Double(depth), 0.04 * Double(depth), false)
     }
 
-    /// Whether toasts moved up by `lift` pass the window's top, so the first can't be read whole. They start `gap` under `top`,
-    /// measured from there.
-    static func isOutOfSight(lift: CGFloat, top: CGFloat) -> Bool { lift > max(0, top) + gap }
+    /// Whether toasts moved up by `lift` go past the top of the room they hang in, under the clock and the camera or off
+    /// the screen, so the first's words can't be read whole. They start `gap` below it, and its words `inset` below that.
+    static func isOutOfSight(lift: CGFloat) -> Bool { lift > gap + inset }
+    /// The room over and under a toast's words.
+    static let inset: CGFloat = 6
 
     /// The gap between expanded toasts.
     public static let stackSpacing: CGFloat = 8
@@ -522,7 +524,7 @@ struct OuroToastHost: ViewModifier {
                         .padding(.top, below)
                         // Up off the screen's top while a dialog has no room for itself below them.
                         .offset(y: -model.lift(of: host))
-                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host), top: top + below))
+                        .environment(\.ouroToastsMovedAway, OuroToastMetrics.isOutOfSight(lift: model.lift(of: host)))
                         .animation(OuroMotion.animation(.layout, reduceMotion: reduceMotion), value: model.lift(of: host))
                         .onChange(of: visible.isEmpty) { _, empty in if empty { expandedByHand = false } }
                         .onChange(of: visible.map(\.id)) { _, ids in sizes = sizes.filter { ids.contains($0.key) } }
@@ -705,7 +707,7 @@ struct OuroToastView: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, OuroToastMetrics.inset)
         .frame(minHeight: OuroToastMetrics.height)
         // The words fade in 0.1 s on their own clock, out as a toast tucks and in as it comes to the front, before its
         // plate has moved far, so two sets of words never share a place (taste round 6). At the accessibility sizes

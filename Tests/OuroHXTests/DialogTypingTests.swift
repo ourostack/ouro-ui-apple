@@ -67,6 +67,30 @@ extension ReplayKitTests {
         await stage.close()
     }
 
+    /// #894: a dialog in a window shorter than it is scrolls, however short the window.
+    @Test func aDialogInAShortWindowScrolls() async throws {
+        try await ReplayWindow.runEvents()
+        let page = Color.clear.ouroDialog("Edit note", isPresented: .constant(true)) {
+            ForEach(1..<9) { Text("Step \($0): stir it slowly and taste it often.") }
+        } actions: {
+            OuroButton("Save") {}
+        }
+        let stage = ReplayWindow(page, size: CGSize(width: 500, height: 240))
+        do {
+            try await wait("the dialog to scroll") {
+                func scrolls(_ view: NSView) -> Bool {
+                    if let scroll = view as? NSScrollView, let all = scroll.documentView?.frame.height, all > scroll.contentView.bounds.height + 1 { return true }
+                    return view.subviews.contains(where: scrolls)
+                }
+                return stage.window.contentView.map(scrolls) ?? false
+            }
+        } catch {
+            await stage.close()
+            throw error
+        }
+        await stage.close()
+    }
+
     private func typing(in field: Field, _ body: (TypingStage) async throws -> Void) async throws {
         try await ReplayWindow.runEvents()
         let app = TypingPage.App()

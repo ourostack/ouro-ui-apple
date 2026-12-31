@@ -1,4 +1,9 @@
 public import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 /// Metrics and motion every Ouro dialog shares, as data.
 public enum OuroDialogMetrics {
@@ -65,6 +70,14 @@ public enum OuroDialogMetrics {
     /// The least height of the area a dialog is presented over for that area to limit it. One presented over something
     /// smaller, such as a row or a button, is centred there at its own height.
     static let leastArea: CGFloat = 300
+    /// The same for an area that is all its sheet or window has, where nothing past it can be seen.
+    static let leastWholeArea: CGFloat = 120
+
+    /// Whether the area is the most a panel can take there. `scrim` is the scrim's height, and `whole` that of the sheet,
+    /// the screen or the window it is in, nil while that isn't known.
+    static func limits(scrim: CGFloat, whole: CGFloat?) -> Bool {
+        scrim >= leastArea || (scrim >= leastWholeArea && whole.map { scrim >= $0 - 1 } ?? false)
+    }
 
     /// Where the panel's top goes in an area `area` tall, and the most it can take there: the middle, unless a toast
     /// reaches down to `toasts` and the panel would be under it, when it starts below the toast.
@@ -551,6 +564,8 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
     /// The area the dialog is presented over, clear of the keyboard, and the height of its scrim, which goes under it.
     @State private var area = CGRect.zero
     @State private var scrimHeight: CGFloat = 0
+    /// The height of the sheet, the screen or the window the scrim is in.
+    @State private var wholeHeight: CGFloat?
     /// The dialogs presented inside this one.
     @State private var layers = OuroDialogLayers()
     /// The dialog around this one.
@@ -560,7 +575,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
 
     /// Whether the dialog around this one draws it.
     private var lifts: Bool { around?.reached[id] != nil }
-    private var limits: Bool { max(area.height, scrimHeight) >= OuroDialogMetrics.leastArea }
+    private var limits: Bool { OuroDialogMetrics.limits(scrim: max(area.height, scrimHeight), whole: wholeHeight) }
     /// How far down the area the toasts over this dialog reach, before they move up for it.
     private var toasts: CGFloat? { toastModel?.reach(of: toastHost).map { $0 - area.minY } }
     private var toastLift: CGFloat {
@@ -606,6 +621,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
             Color.black.opacity(OuroDialogMetrics.scrimOpacity(scheme: scheme))
                 // Measured before it leaves the safe area: outside that, it reads as only the part the keyboard leaves.
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { scrimHeight = $0 }
+                .background { OuroDialogWhole { wholeHeight = $0 }.accessibilityHidden(true) }
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { if dismissOnOutsidePress { close(.outsidePress) } }
@@ -722,6 +738,63 @@ extension View {
     }
 }
 
+/// Says how tall the sheet, the screen or the window around it is, again each time it is laid out.
+private struct OuroDialogWhole {
+    let changed: @MainActor (CGFloat) -> Void
+}
+
+#if canImport(UIKit)
+extension OuroDialogWhole: UIViewRepresentable {
+    final class Reader: UIView {
+        var changed: (@MainActor (CGFloat) -> Void)?
+        private var last: CGFloat?
+
+        override func didMoveToWindow() { super.didMoveToWindow(); setNeedsLayout() }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard window != nil else { return }
+            var above = next
+            while let found = above, !(found is UIViewController) { above = found.next }
+            guard let height = (above as? UIViewController)?.viewIfLoaded?.bounds.height, height != last else { return }
+            last = height
+            // Not during the layout this is part of.
+            Task { [weak self] in self?.changed?(height) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Reader {
+        let view = Reader()
+        view.isUserInteractionEnabled = false
+        view.changed = changed
+        return view
+    }
+    func updateUIView(_ view: Reader, context: Context) { view.changed = changed }
+}
+#elseif os(macOS)
+extension OuroDialogWhole: NSViewRepresentable {
+    final class Reader: NSView {
+        var changed: (@MainActor (CGFloat) -> Void)?
+        private var last: CGFloat?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); needsLayout = true }
+        override func layout() {
+            super.layout()
+            guard let height = window?.contentView?.bounds.height, height != last else { return }
+            last = height
+            Task { [weak self] in self?.changed?(height) }
+        }
+    }
+
+    func makeNSView(context: Context) -> Reader {
+        let view = Reader()
+        view.changed = changed
+        return view
+    }
+    func updateNSView(_ view: Reader, context: Context) { view.changed = changed }
+}
+#endif
+
 private struct OuroConfirmPresenter: ViewModifier {
     @Binding var isPresented: Bool
     let title: String
@@ -767,8 +840,6 @@ private struct OuroConfirmPresenter: ViewModifier {
 }
 
 #if os(iOS) || os(visionOS)
-import UIKit
-
 /// Keeps the field being typed in in sight as the dialog's room shrinks around it.
 @MainActor
 private final class OuroDialogScrollHost {

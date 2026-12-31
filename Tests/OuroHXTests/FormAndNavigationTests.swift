@@ -249,10 +249,17 @@ private func text(_ style: OuroHXStyle) -> Double { style.contrast == .increased
     }
 
     @Test func aToastStillInSightKeepsCountingDown() {
-        #expect(!OuroToastMetrics.isOutOfSight(lift: 0, top: 0))
-        #expect(!OuroToastMetrics.isOutOfSight(lift: 20, top: 40), "it starts 48 points down, so 20 leaves it whole")
-        #expect(OuroToastMetrics.isOutOfSight(lift: 49, top: 40))
-        #expect(OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap + 1, top: 0))
+        #expect(!OuroToastMetrics.isOutOfSight(lift: 0))
+        #expect(!OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap), "its words are still whole")
+        #expect(OuroToastMetrics.isOutOfSight(lift: OuroToastMetrics.gap + OuroToastMetrics.inset + 1), "its first line goes under the clock")
+    }
+
+    @Test func aDialogKeepsToAShortSheetButNotToARow() {
+        #expect(OuroDialogMetrics.limits(scrim: 800, whole: nil))
+        #expect(OuroDialogMetrics.limits(scrim: 280, whole: 280), "all of a short sheet")
+        #expect(!OuroDialogMetrics.limits(scrim: 280, whole: 800), "a card on a screen")
+        #expect(!OuroDialogMetrics.limits(scrim: 44, whole: 44), "a row that is a view of its own")
+        #expect(!OuroDialogMetrics.limits(scrim: 280, whole: nil))
     }
 
     @Test func theScrimIsDarkerInDark() {

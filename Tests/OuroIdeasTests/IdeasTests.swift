@@ -110,7 +110,7 @@ import Testing
     }
 
     @Test func theRowOpensTheQuestionFirst() async {
-        let ideas = await board(Service(IdeasPage(yours: [IdeasMine(id: "q", words: "a hat", state: .asked), Self.brick]))) { _ in }
+        let ideas = await board(Service(IdeasPage(yours: [IdeasMine(id: "q", words: "a hat", state: .asked, unseen: true), Self.brick]))) { _ in }
         #expect(await ideas.open())
         #expect(ideas.screen == .question("q"))
         await ideas.yes("q")
@@ -241,6 +241,37 @@ import Testing
         #expect(ideas.isNews(ideas.others[0]), "it went while they read it")
         ideas.leftBoard()
         #expect(!ideas.isNews(ideas.others[0]))
+    }
+
+    /// They read the question and closed the page. The dot is for the other answer, so the row says and opens that one.
+    @Test func aQuestionTheyveReadLetsWhatIsNewComeFirst() async {
+        let question = IdeasMine(id: "q", words: "a hat", state: .asked, drawing: IdeasDrawing(screen: "q", says: "a hat"))
+        let ideas = await board(Service(IdeasPage(yours: [question, IdeasMine(id: "no", words: "stars", state: .no, answer: "No.", unseen: true)])))
+        #expect(ideas.news == "There's an answer")
+        #expect(await ideas.open())
+        #expect(ideas.screen == .board)
+        #expect(ideas.opensAt == "no")
+        await ideas.saw(["no"])
+        #expect(ideas.news == "There's a drawing of your idea")
+        #expect(await ideas.open())
+        #expect(ideas.screen == .question("q"))
+    }
+
+    @Test func anAnswerStaysOnItsRowWhenTheyStopWantingIt() async {
+        let gold = IdeasOther(id: "gold", words: "a gold one", answer: "We like it.", wanted: true, unseen: true)
+        for isRead in [true, false] {
+            let ideas = await board(Service(IdeasPage(others: [gold])))
+            #expect(await ideas.open())
+            if isRead { await ideas.saw(["gold"]) }
+            await ideas.want("gold", false)
+            #expect(ideas.isNews(ideas.others[0]), "it folded away while they looked at it")
+            ideas.leftBoard()
+            #expect(!ideas.isNews(ideas.others[0]))
+        }
+        // One they never wanted doesn't open by itself.
+        let looking = await board(Service(IdeasPage(others: [IdeasOther(id: "x", words: "x", answer: "We like it.", unseen: true)])))
+        await looking.saw(["x"])
+        #expect(!looking.isNews(looking.others[0]))
     }
 
     /// Two questions: the one they said "Not now" to doesn't keep the other from opening.

@@ -116,6 +116,8 @@ struct IdeasPicture: View {
     /// The height it has from the start and keeps, however wide the picture is and whether or not it comes, so nothing
     /// under it moves while somebody reads. Nil takes the picture's own height.
     var room: CGFloat?
+    /// Called once the picture is there, or its words are.
+    var done: () -> Void = {}
     @State private var picture: CGImage?
     @State private var failed = false
 
@@ -142,9 +144,12 @@ struct IdeasPicture: View {
             }
         }
         .task(id: name) {
-            picture = IdeasPictures.image(await ideas.picture(name))
-            failed = picture == nil
+            let image = IdeasPictures.image(await ideas.picture(name))
+            guard !Task.isCancelled else { return }
+            picture = image
+            failed = image == nil
             ideas.picturesDone += 1
+            done()
         }
     }
 }

@@ -132,8 +132,8 @@ public final class Ideas {
     var isRewording: Bool { if case .rewording = screen { true } else { false } }
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private func mine(_ id: String) -> IdeasMine? { yours.first { $0.id == id } }
-    /// The question waiting for them, and one they haven't met before one they said "Not now" to.
-    private var asked: IdeasMine? { yours.first { $0.state == .asked && $0.unseen } ?? yours.first { $0.state == .asked } }
+    /// The question the row opens. One they've already read waits until they've met everything that's new.
+    private var asked: IdeasMine? { yours.first { $0.state == .asked && $0.unseen } ?? (hasUnseen ? nil : yours.first { $0.state == .asked }) }
     private var arrived: (id: String, words: String?)? {
         if let mine = yours.first(where: { $0.state == .in && $0.unseen }) { return (mine.id, mine.words) }
         if let other = others.first(where: { $0.place == .in && $0.wanted && $0.unseen }) { return (other.id, other.words) }
@@ -316,7 +316,7 @@ public final class Ideas {
         for index in page!.yours.indices where ids.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
-        read.formUnion(fresh.map(\.id))
+        read.formUnion(fresh.map(\.id).filter { id in mine(id) != nil || others.contains { $0.id == id && $0.wanted } })
         // Lost, it only lights the row once more.
         try? await store.saw(fresh)
     }
@@ -327,8 +327,8 @@ public final class Ideas {
     }
 
     /// Whether an idea they wanted has news on this visit, read by now or not. Its answer is on the row, because news
-    /// behind a tap would be missed.
-    func isNews(_ other: IdeasOther) -> Bool { other.wanted && (other.unseen || read.contains(other.id)) }
+    /// behind a tap would be missed. It stays there when they stop wanting the idea, until they leave.
+    func isNews(_ other: IdeasOther) -> Bool { read.contains(other.id) || (other.wanted && other.unseen) }
 
     /// Tells the service about something the person did themselves, which is no news to them.
     private func met(_ id: String, _ state: String) async {
@@ -534,6 +534,7 @@ public final class Ideas {
     public func want(_ id: String, _ wanted: Bool) async {
         guard let other = others.first(where: { $0.id == id }), other.wanted != wanted, other.canWant else { return }
         var isOwn = false
+        if isNews(other) { read.insert(id) }
         await change(id) {
             // What they were looking at when they pressed isn't news to them. An answer that comes after it is.
             var pressed = other.wanting(wanted)

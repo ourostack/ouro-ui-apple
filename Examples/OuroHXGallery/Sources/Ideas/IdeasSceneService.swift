@@ -81,7 +81,7 @@ actor IdeasSceneService {
             saw: { try await self.see($0) },
             picture: { [slow = scene.side == .underDrawings] in
                 // Long after the board has opened.
-                if slow { try await Task.sleep(for: .seconds(2)) }
+                if slow { try await Task.sleep(for: .seconds(6)) }
                 return try await IdeasSceneDrawing.png($0)
             }
         )

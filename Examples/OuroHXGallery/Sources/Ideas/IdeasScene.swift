@@ -25,6 +25,8 @@ struct IdeasScene {
         case askedAndNo = "asked-and-no", answersLate = "answers-late", underDrawings = "under-drawings"
         /// Wanted one whose writer took it back.
         case takenBack = "taken-back"
+        /// Wanted one that has an answer and isn't built yet.
+        case wantedAnswer = "wanted-answer"
         /// The box is shut.
         case shut
     }
@@ -87,6 +89,8 @@ struct IdeasScene {
         case .wantedNo:
             page.others.insert(IdeasOther(id: "league", words: "a chart of who cooks the most", place: .no,
                                           answer: "No. Somebody would have to come last, and they fed you.", wanted: true, unseen: true), at: 0)
+        case .wantedAnswer:
+            page.others.insert(IdeasOther(id: "scale", words: "weigh things in spoons", answer: "We like it. It's after cups to grams.", wanted: true, unseen: true), at: 0)
         case .takenBack:
             page.others.insert(IdeasOther(id: "gone", words: nil, place: .building, line: "The list would sort itself by aisle.", wanted: true, count: count(of: "gone")), at: 0)
         }

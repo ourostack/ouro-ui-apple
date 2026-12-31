@@ -28,6 +28,8 @@ actor Service {
     private var reply: String?
     /// How long a "seen" takes to arrive. One that's stopped on its way never does.
     private var seesAfter: Duration = .zero
+    /// How long a drawing takes not to come.
+    private var picturesAfter: Duration = .zero
 
     init(_ page: IdeasPage) { self.page = page }
 
@@ -57,6 +59,11 @@ actor Service {
     func set(down: Bool) { isDown = down }
     func replyNext(_ says: String) { reply = says }
     func see(after: Duration) { seesAfter = after }
+    func losePictures(after: Duration) { picturesAfter = after }
+    private func picture() async throws -> Data {
+        try await Task.sleep(for: picturesAfter)
+        throw Down()
+    }
     func refuse(_ says: String?) { refusal = says.map(IdeasRefusal.init) }
     func set(_ page: IdeasPage) { self.page = page }
 
@@ -155,7 +162,7 @@ actor Service {
             load: { try await self.load() }, send: { try await self.send($0) }, yes: { try await self.yes($0) },
             changeWords: { try await self.change($0, $1) }, takeDown: { try await self.takeDown($0) },
             takeAllBack: { try await self.takeAllBack() }, want: { try await self.want($0, $1) },
-            report: { try await self.report($0) }, saw: { try await self.see($0) }, picture: { _ in throw Down() },
+            report: { try await self.report($0) }, saw: { try await self.see($0) }, picture: { _ in try await self.picture() },
             find: { try await self.find($0) }
         )
     }

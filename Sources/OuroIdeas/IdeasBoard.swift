@@ -14,6 +14,9 @@ public struct IdeasBoard: View {
 private struct IdeasBoardBody: View {
     /// The news the board started at, until the person moves the page or writes.
     @State private var startedAt: String?
+    /// How far down the page is, and how far it was once it had started at the news. Nil until it has settled there.
+    @State private var offset: CGFloat = 0
+    @State private var startedOffset: CGFloat?
     let ideas: Ideas
     @Environment(\.ouroColors) private var colors
 
@@ -40,12 +43,21 @@ private struct IdeasBoardBody: View {
                 // Only as far as it takes to show it, so an answer that's already in view moves nothing.
                 .onChange(of: ideas.opensAt, initial: true) { _, id in
                     startedAt = id
-                    if let id { page.scrollTo(IdeasNewsPlace(id: id)) }
+                    start(page)
                 }
-                // Only a drawing whose words need more room than it had moves anything.
-                .onChange(of: ideas.picturesDone) { if let startedAt { page.scrollTo(IdeasNewsPlace(id: startedAt)) } }
+                // Only a drawing whose words need more room than it had moves anything, and never once the person has.
+                // A tap on the status bar, VoiceOver and the keyboard move the page without touching it.
+                .onChange(of: ideas.picturesDone) {
+                    if let startedOffset, abs(offset - startedOffset) > 1 { startedAt = nil }
+                    start(page)
+                }
             }
-            .onScrollPhaseChange { _, phase in if phase == .tracking || phase == .interacting { startedAt = nil } }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { offset = $1 }
+            .onScrollPhaseChange { _, phase in if phase != .idle { startedAt = nil } }
+            .task(id: startedAt) {
+                guard startedAt != nil, (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+                startedOffset = offset
+            }
             .onChange(of: ideas.draft) { startedAt = nil }
         }
         .onDisappear { ideas.leftBoard() }
@@ -56,6 +68,19 @@ private struct IdeasBoardBody: View {
         // An answer comes in minutes, so every visit looks again.
         .task { await ideas.refresh() }
         .refreshable { await ideas.refresh() }
+    }
+
+    /// Goes to the news the board started at.
+    private func start(_ page: ScrollViewProxy) {
+        guard let startedAt else { return }
+        page.scrollTo(IdeasNewsPlace(id: startedAt))
+        guard startedOffset != nil else { return }
+        // Where that leaves the page is known once it's laid out.
+        startedOffset = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            startedOffset = offset
+        }
     }
 }
 
@@ -328,6 +353,10 @@ private struct IdeasTakeBack: View {
 private struct IdeasQuestionPage: View {
     let ideas: Ideas
     let mine: IdeasMine
+    /// The drawing that has come, or whose words stand in for it because it never will.
+    @State private var drawn: String?
+
+    private var isWhole: Bool { ideas.drawing(mine.drawing).map { $0.screen == drawn } ?? true }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -335,7 +364,7 @@ private struct IdeasQuestionPage: View {
                 .fixedSize(horizontal: false, vertical: true)
             IdeasPinned(ideas: ideas, words: mine.words)
             if let drawing = ideas.drawing(mine.drawing) {
-                IdeasPicture(ideas: ideas, name: drawing.screen, says: drawing.says)
+                IdeasPicture(ideas: ideas, name: drawing.screen, says: drawing.says) { drawn = drawing.screen }
                     .frame(maxWidth: .infinity, maxHeight: 460)
             }
             if let line = ideas.line(mine.line, mine.drawing) { Text(line).fixedSize(horizontal: false, vertical: true) }
@@ -347,9 +376,9 @@ private struct IdeasQuestionPage: View {
             .disabled(ideas.busy.contains(mine.id))
             if ideas.failure == .idea(mine.id), let problem = ideas.problem { IdeasProblem(text: problem) }
         }
-        // The whole page is the question, so it's read however they leave it.
-        .task(id: mine.unseen && mine.state == .asked) {
-            guard mine.unseen, mine.state == .asked else { return }
+        // The whole page is the question, so it's read once its drawing is there, however they leave it.
+        .task(id: isWhole && mine.unseen && mine.state == .asked) {
+            guard isWhole, mine.unseen, mine.state == .asked else { return }
             // Not this view's task: once it's read this one ends, and would stop the service from hearing.
             Task { await ideas.saw([mine.id]) }
         }

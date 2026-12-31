@@ -79,7 +79,7 @@ SUITES = {
                           "ComponentClaimTests/testFocusReturnsToWhatOpenedIt": 1.0,
                           # The idea board from every side, from run 52207081723.
                           "IdeasSceneTests/testNothingOpensByItself": 47.0,
-                          "IdeasSceneTests/testEverySideReadsAsItShould": 140.0,
+                          "IdeasSceneTests/testEverySideReadsAsItShould": 149.0,
                           "IdeasSceneTests/testANewThingGetsOneLineUnderItAndNothingOverIt": 9.0,
                           "IdeasSceneTests/testAnIdeaIsSentAndStaysAtTheTop": 15.0,
                           "IdeasSceneTests/testWithNoSignalNothingWrittenIsLost": 11.0,
@@ -93,7 +93,8 @@ SUITES = {
                           "IdeasSceneTests/testAFinishedIdeaDoesNotColourInUnderReduceMotion": 30.0,
                           "IdeasSceneTests/testAnAnswerBehindAQuestionIsReadAfterIt": 15.0,
                           "IdeasSceneTests/testAnAnswerThatComesLateIsNewsUntilItIsRead": 20.0,
-                          "IdeasSceneTests/testDrawingsThatComeLateLeaveTheAnswerOnScreen": 45.0,
+                          "IdeasSceneTests/testDrawingsThatComeLateLeaveTheAnswerOnScreen": 60.0,
+                          "IdeasSceneTests/testDrawingsThatComeLateNeverPullThePageBack": 25.0,
                           "IdeasSceneTests/testYourIdeaIsFramedOnlyWhenYouAreTakenToIt": 15.0,
                           "IdeasSceneTests/testTakingEverythingBackAsksOnceMoreAndEmptiesIt": 12.0,
                           "IdeasSceneTests/testEveryPagePassesTheAccessibilityAudit": 124.0},

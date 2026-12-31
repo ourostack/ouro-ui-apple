@@ -19,7 +19,6 @@ jobs:
           if [ "${{ matrix.code }}" = fixed ]; then python3 .trial/frame-fix.py ./; fi
           python3 .trial/frame-trace.py ./
           git --no-pager diff
-      - run: sh scripts/select-xcode.sh
       - run: scripts/install-xcodegen.sh
       - run: python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs
       - run: |

@@ -504,14 +504,17 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
     private func showField() {
         showsField?.cancel()
         // Once it is laid out, again once a fitted sheet has finished growing, and again once a toast's room, which
-        // springs past its height, has settled.
+        // springs past its height, has settled. That last one only nudges a field still in view: a scroll with VoiceOver
+        // doesn't say it is a person's, and one that took the field away in the meantime stands.
         showsField = Task { @MainActor in
             for wait in [100, 500, 600] {
                 try? await Task.sleep(for: .milliseconds(wait))
                 if Task.isCancelled { return }
                 #if os(macOS)
+                if wait == 600, !surface.showsFocusedField() { continue }
                 surface.showFocusedField()
                 #else
+                if wait == 600, !scrollHost.showsFocusedField() { continue }
                 placeField()
                 #endif
             }

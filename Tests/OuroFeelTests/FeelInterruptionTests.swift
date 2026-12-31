@@ -388,7 +388,7 @@ struct FeelInterruptionTests {
 
     @Test func aFilmThatEndsJustAfterALateFrameCouldNotBeChecked() {
         let short = film(Self.settling[1].way + [16.99, 10.2], interruptedAt: nil)
-        #expect(!short.flickers(of: ["card"]).passed, "\(short.flickers(of: ["card"]).text)")
-        #expect(!short.settles("card", within: 2).passed, "\(short.settles("card", within: 2).text)")
+        #expect(!short.flickers(of: ["card"]).passed && short.flickers(of: ["card"]).detections.isEmpty, "\(short.flickers(of: ["card"]).text)")
+        #expect(!short.settles("card", within: 2).passed && short.settles("card", within: 2).detections.isEmpty, "\(short.settles("card", within: 2).text)")
     }
 }

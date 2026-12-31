@@ -57,7 +57,7 @@ struct FeelIdeasTests {
         func holds(_ height: CGFloat, _ rows: [(y: CGFloat, height: CGFloat)]) -> Bool {
             let box = CGRect(x: 0, y: 100, width: 400, height: height)
             let frames = rows.map { CGRect(x: 0, y: 100 + $0.y, width: 400, height: $0.height) }
-            return FeelIdeas.holdsMore(box, showing: frames + [box], rows: frames)
+            return FeelIdeas.holdsMore(box, showing: frames + [box], items: frames)
         }
         #expect(holds(80, [(0, 44), (44, 44)]))
         #expect(holds(88, [(0, 44), (44, 44)]))
@@ -66,6 +66,16 @@ struct FeelIdeasTests {
         #expect(!holds(44, [(0, 44), (0, 44)]))
         #expect(!holds(80, [(0, 20)]))
         #expect(!holds(300, [(0, 44), (44, 44)]))
+
+        // Tall rows with their words at the top.
+        let tall = CGRect(x: 0, y: 0, width: 400, height: 240), rows = [0, 120].map { CGRect(x: 0, y: $0, width: 400, height: 120) }
+        #expect(FeelIdeas.holdsMore(tall, showing: rows, items: rows.map { CGRect(x: 0, y: $0.minY, width: 90, height: 20) }))
+        // Three pictures with names under them, and two rows of a name and its value.
+        let low = CGRect(x: 0, y: 0, width: 400, height: 80)
+        func across(_ y: CGFloat, _ height: CGFloat) -> [CGRect] { [20, 120, 220].map { CGRect(x: $0, y: y, width: 44, height: height) } }
+        let pictures = across(4, 44) + across(56, 18), values = across(4, 36) + across(44, 36)
+        #expect(!FeelIdeas.holdsMore(low, showing: pictures, items: pictures))
+        #expect(FeelIdeas.holdsMore(low, showing: values, items: values))
     }
 
     @Test func aBoxLikeTheOneThatLeftIsNotTheSameBox() {

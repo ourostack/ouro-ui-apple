@@ -10,16 +10,19 @@ import SwiftUI
 /// of these only `sheet` has the control.
 /// `-kind box-high`, `box-fourth` and `box-small` put it last in a list that scrolls inside the page: one that a long page leaves
 /// behind, the last of four, and one 80 points tall. `box-twins` has it in the first of two boxes that begin alike, and in
-/// `box-88`, `box-foot` and `box-gap` a row, or the gap after one, ends right at the box's foot. `fits` has a small box with nothing more in it, and no control.
+/// `box-88`, `box-foot` and `box-gap` a row, or the gap after one, ends right at the box's foot. `box-tall` has rows
+/// of 120 points with their words at the top. `fits` has a small box with nothing more in it, `swatches` a small row of pictures
+/// with names, and neither has the control.
 struct IdeasPage: View {
     private static let asked = UserDefaults.standard.string(forKey: "kind")
     private static let at = UserDefaults.standard.integer(forKey: "at")
     private static let plain: Set = ["covered", "far", "wheel", "map", "words", "short", "sheet-short", "sheet-long", "sheet",
-                                             "box-high", "box-fourth", "box-small", "box-twins", "box-88", "box-foot", "box-gap", "fits"]
+                                             "box-high", "box-fourth", "box-small", "box-twins", "box-88", "box-foot", "box-gap", "box-tall", "fits", "swatches"]
     private static let kind = asked.map(plain.contains) == true ? asked! : bug ? asked ?? "none" : "settings"
     private static let rows = switch kind {
     case "far": 400
-    case "short", "sheet-short", "box-small", "fits": 5
+    case "short", "sheet-short", "box-small", "fits", "swatches": 5
+    case "box-twins": 14 // Ends with the second box still on screen.
     default: 60
     }
     private static let ends: Set = ["settings", "wheel", "map", "words", "sheet"]
@@ -48,10 +51,10 @@ struct IdeasPage: View {
         }
     }
 
-    private func box(_ height: CGFloat, _ name: String, last: Bool, row: CGFloat = 36, gap: CGFloat? = nil) -> some View {
+    private func box(_ height: CGFloat, _ name: String, last: Bool, row: CGFloat = 36, gap: CGFloat? = nil, words: Alignment = .center) -> some View {
         ScrollView {
             LazyVStack(spacing: gap) {
-                ForEach(1..<40, id: \.self) { Text("\(name), line \($0)").frame(maxWidth: .infinity, minHeight: row) }
+                ForEach(1..<40, id: \.self) { Text("\(name), line \($0)").frame(maxWidth: .infinity, minHeight: row, alignment: words) }
                 if last { idea }
             }
         }
@@ -92,6 +95,18 @@ struct IdeasPage: View {
         case "box-foot": box(200, "Box", last: true, row: 44, gap: 8)
         case "box-gap": box(204, "Box", last: true, row: 44, gap: 8)
         case "box-small": box(80, "Box", last: true)
+        case "box-tall": box(240, "Box", last: true, row: 120, gap: 0, words: .top)
+        case "swatches":
+            ScrollView(.horizontal) {
+                HStack(spacing: 40) {
+                    ForEach(["Sand", "Moss", "Dusk"], id: \.self) { name in
+                        VStack(spacing: 4) {
+                            Image(systemName: "circle.fill").resizable().frame(width: 48, height: 48).accessibilityLabel("\(name) swatch")
+                            Text(name).font(.caption)
+                        }
+                    }
+                }
+            }.frame(height: 80)
         case "fits": ScrollView { Text("All of it") }.frame(height: 80)
         default: EmptyView()
         }

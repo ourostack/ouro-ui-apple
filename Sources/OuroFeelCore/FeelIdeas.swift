@@ -53,14 +53,20 @@ public enum FeelIdeas {
     /// Whether two scroll views are one page: a pager and the list that fills it are.
     public static func isSame(_ one: CGRect, _ other: CGRect) -> Bool { overlap(one, other) >= 0.8 }
 
-    /// Whether a box that scrolls may have more in it than it shows, going by the frames of everything `inside` it and of its
-    /// `rows`. A list builds a row only as it comes near, so rows that end at the foot, or a gap short of it, may go on. One
-    /// line in a low box is all there is: a row of buttons that fits.
-    public static func holdsMore(_ box: CGRect, showing inside: [CGRect], rows: [CGRect]) -> Bool {
-        if inside.contains(where: { !$0.isEmpty && ($0.minY < box.minY - 1 || $0.maxY > box.maxY + 1) }) { return true }
-        let rows = rows.filter { !$0.isEmpty && $0.height < box.height - 1 }
-        guard let foot = rows.map(\.maxY).max(), let lowest = rows.map(\.minY).max(), let first = rows.map(\.maxY).min() else { return false }
-        return foot >= box.maxY - 40 && (box.height >= 100 || lowest >= first)
+    /// Whether a box that scrolls may have more in it than it shows, going by the frames of everything `inside` it, and of the
+    /// `items` there: what has nothing in it. A list builds a row only as it comes near, so rows that end at the foot, or a gap
+    /// short of it, may go on. A low box with one line in it, or a row of pictures with names under them, is all there is.
+    public static func holdsMore(_ box: CGRect, showing inside: [CGRect], items: [CGRect]) -> Bool {
+        let inside = inside.filter { !$0.isEmpty }, items = items.filter { !$0.isEmpty }
+        if inside.contains(where: { $0.minY < box.minY - 1 || $0.maxY > box.maxY + 1 }) { return true }
+        guard let foot = inside.filter({ $0.height < box.height - 1 }).map(\.maxY).max(), foot >= box.maxY - 40 else { return false }
+        guard box.height < 100, let top = items.min(by: { $0.minY < $1.minY }) else { return true }
+        let below = items.filter { $0.minY >= top.maxY - 1 }
+        if below.isEmpty { return false }
+        // Side by side with something else under them, unlike a list, whose next row starts at the same edge and is as tall.
+        let line = items.filter { $0.minY < top.maxY - 1 }
+        let sideBySide = line.contains { $0.minX >= top.maxX - 1 || $0.maxX <= top.minX + 1 }
+        return !sideBySide || line.contains { one in below.contains { abs($0.minX - one.minX) <= 2 && abs($0.height - one.height) <= 2 } }
     }
 
     /// Whether one of the `boxes` on a page is gone from it, `now` that the page went `up` that far. A box like it may have

@@ -118,10 +118,11 @@ extension OuroFeel {
         return found
     }
 
-    /// How far up the page went between two looks, by the words that are in each just once. Nil when none of them moved.
+    /// How far up the page went between two looks, by its own words that are in each just once: two boxes can hold the
+    /// same ones. Nil when none of them moved.
     private static func moved(_ last: [Row], _ now: [Row]) -> CGFloat? {
         func once(_ rows: [Row]) -> [String: CGRect] {
-            Dictionary(grouping: rows, by: \.words).compactMapValues { $0.count == 1 ? $0[0].frame : nil }
+            Dictionary(grouping: rows.filter { !$0.boxed }, by: \.words).compactMapValues { $0.count == 1 ? $0[0].frame : nil }
         }
         let after = once(now)
         let ups = once(last).compactMap { words, frame in
@@ -152,7 +153,7 @@ extension OuroFeel {
             }
         }
         walk(node)
-        return FeelIdeas.holdsMore(node.frame, showing: inside, rows: ends)
+        return FeelIdeas.holdsMore(node.frame, showing: inside, items: ends)
     }
 
     /// What keeps a drag for itself on the page in `area`: a wheel, a map, words or a list that scroll inside it, and the bars.
@@ -184,7 +185,8 @@ extension OuroFeel {
         return Array(found.sorted { $0.width * $0.height > $1.width * $1.height }.prefix(3))
     }
 
-    private struct Row: Equatable { var words: String, frame: CGRect }
+    /// `boxed` words are in something that scrolls inside the page, or in nothing that scrolls.
+    private struct Row: Equatable { var words: String, frame: CGRect, boxed: Bool }
 
     /// Whether `now` is `last` scrolled by less than a screenful: a row in both that moved. A title that stays put says nothing.
     private static func follows(_ now: [Row], _ last: [Row]) -> Bool {
@@ -202,7 +204,7 @@ extension OuroFeel {
             // Only the page's own words: what waits in a box that scrolls inside it isn't further down the page.
             let inside = scrollTypes.contains(node.elementType) ? FeelIdeas.isSame(frame.intersection(window), area) : scrolls
             if !words.isEmpty, !frame.isEmpty {
-                if frame.intersects(area) { shown.append(Row(words: words, frame: frame)) }
+                if frame.intersects(area) { shown.append(Row(words: words, frame: frame, boxed: !inside)) }
                 if inside, frame.midX > area.minX, frame.midX < area.maxX {
                     if frame.minY >= area.maxY { below = true }
                     if frame.maxY <= area.minY { above = true }

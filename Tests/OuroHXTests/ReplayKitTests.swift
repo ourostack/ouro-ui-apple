@@ -45,11 +45,13 @@ import Testing
     ]) func selectDoes(_ json: String) async throws { try await expect("select", json) }
 
     /// Someone who knows the list presses a key and Enter in one go, before the menu has drawn (#831, #873).
-    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ["Space", "Enter", "ArrowDown", "ArrowUp"], [0, 30, 100, 200, 300, 450, 600])
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ["Space", "Enter", "ArrowDown", "ArrowUp"], [0, 30, 150, 450])
     func enterClosesTheMenuForGood(_ key: String, _ wait: Int) async {
         // Read first, since #expect prints only the call when the answer is awaited inside it.
-        let problems = await ReplayStage.choosesAtOnce(opening: key, after: .milliseconds(wait))
-        #expect(problems == [])
+        for chosen in [true, false] {
+            let problems = await ReplayStage.choosesAtOnce(opening: key, chosen: chosen, after: .milliseconds(wait))
+            #expect(problems == [])
+        }
     }
 
     /// Core's button case adds an assistive press of its own, as core's action button does, and no core case has a checkbox.

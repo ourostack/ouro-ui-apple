@@ -1,3 +1,4 @@
+import os
 public import SwiftUI
 
 /// Who a message is from, which places and colours it, as web's `Message` `role`.
@@ -235,6 +236,8 @@ public struct OuroMessage<Content: View, Footer: View>: View {
     var delivery: OuroMessageDelivery { isFailed ? .failed : isUnconfirmed ? .unconfirmed : isPending ? .pending : .none }
     @State private var clockShown = false
     @State private var drawn: OuroMessageDelivery?
+    /// Which message this is to the list around it.
+    @Namespace private var row
     @AccessibilityFocusState private var focused: Bool
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -285,6 +288,7 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Color(palette.userFill), in: RoundedRectangle(cornerRadius: theme.radius(.xl), style: .continuous))
+                        .anchorPreference(key: OuroRows.self, value: .bounds) { [OuroRow(kind: .message, id: row, bounds: $0)] }
                         .modifier(OuroRetryFocus(focused: $focused, on: onRetry != nil))
                         .overlay(alignment: .leading) {
                             if delivery == .pending, clockShown {
@@ -311,11 +315,15 @@ public struct OuroMessage<Content: View, Footer: View>: View {
                             .foregroundStyle(Color(palette.body))
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
+                            .anchorPreference(key: OuroRows.self, value: .bounds) { [OuroRow(kind: .message, id: row, bounds: $0)] }
                     }
                 }
             }
         }
         .padding(.top, continued ? OuroMessageMetrics.continuedSpacing : OuroMessageMetrics.spacing)
+        .transformAnchorPreference(key: OuroRows.self, value: .bounds) { rows, bounds in
+            rows = [OuroRow(kind: role == .system ? .other : .message, id: row, bounds: bounds, words: rows.first?.bounds)]
+        }
         .task(id: delivery) {
             clockShown = false
             let before = drawn
@@ -501,8 +509,9 @@ extension OuroMessage where Footer == EmptyView {
 /// ```
 ///
 /// A short conversation sits at the bottom, by the composer under it. While the reader is at the bottom it follows new
-/// messages and streaming text; once they scroll up, nothing moves their view and a "Jump to latest" button appears in a
-/// row under the messages, never over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to
+/// messages and streaming text; once they scroll up, nothing moves their view, and the row at the top of it stays put as older
+/// messages load above, in the list itself or in a container such as one for each day. A "Jump to latest" button appears in
+/// a row under the messages, never over one. Scrolling puts the keyboard away. Give it the window's whole width: it runs to
 /// both sides, under the bar's whole blur, keeps its words out of the safe area, and holds the navigation title in place.
 /// It lays out every message it is given, so its end is never a guess: give it the part of a long history worth reading.
 /// When "Jump to latest" goes while it has the keyboard focus, the focus moves to the end of the messages, and Tab goes on
@@ -527,16 +536,18 @@ public struct OuroMessageList<Content: View>: View {
     @State private var top: CGFloat = 0
     @State private var way = OuroWayToEnd()
     @State private var before: CGFloat?
+    @State private var place = OuroReadersPlace()
     private enum Stop { case jump, end }
     @FocusState private var focus: Stop?
     /// The end of the messages can take the keyboard focus. Only once "Jump to latest" had it and goes, so it's no Tab stop.
     @State private var catches = false
     /// "Jump to latest" stays until the focus has moved on from it.
     @State private var handing = false
-    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat }
+    private struct Place: Equatable { var atEnd: Bool, past: Bool, room: CGFloat, top: CGFloat, inset: CGFloat }
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(_ label: String, announcement: String? = nil, sent: AnyHashable? = nil, jumpLabel: String = OuroMessageMetrics.jumpLabel, @ViewBuilder content: () -> Content) {
@@ -554,7 +565,26 @@ public struct OuroMessageList<Content: View>: View {
         VStack(spacing: 0) {
             ScrollView {
                 // Not lazy: a lazy stack guesses the height of rows it hasn't drawn, and the end of a guess is blank.
-                VStack(spacing: 0) { content }
+                VStack(spacing: 0) {
+                    Group(subviews: content) { rows in
+                        ForEach(rows) { row in
+                            row.transformAnchorPreference(key: OuroRows.self, value: .bounds) { rows, bounds in
+                                if rows.isEmpty { rows = [OuroRow(kind: .other, id: row.id, bounds: bounds)] }
+                            }
+                        }
+                    }
+                }
+                    .backgroundPreferenceValue(OuroRows.self) { rows in
+                        Color.clear.accessibilityHidden(true)
+                            .onGeometryChange(for: Int.self) { [place, scale] geometry in
+                                place.laid(rows.map { row in
+                                    let frame = geometry[row.bounds]
+                                    return .init(kind: row.kind, id: row.id, top: frame.minY, bottom: frame.maxY, words: row.words.map { geometry[$0].minY })
+                                }, width: geometry.size.width, pixel: 1 / scale)
+                            } action: { _ in
+                                if let to = place.follow() { spot.scrollTo(y: to) }
+                            }
+                    }
                     .padding(.leading, 16 + sides.leading)
                     .padding(.trailing, 16 + sides.trailing)
                     .padding(.bottom, 16)
@@ -575,17 +605,19 @@ public struct OuroMessageList<Content: View>: View {
             .defaultScrollAnchor(.bottom)
             .scrollPosition($spot)
             .scrollDismissesKeyboard(.immediately)
+            .onChange(of: atEnd || arriving, initial: true) { _, following in place.hold(!following) }
             .onScrollPhaseChange { _, now in
                 still = now == .idle
                 if arriving, now == .tracking || now == .interacting { arriving = false; reachEnd(!short) }
             }
             .onScrollGeometryChange(for: Place.self) { geometry in
                 Place(atEnd: OuroMessageMetrics.isAtEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top),
-                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y)
+                      past: OuroMessageMetrics.isPastEnd(offset: geometry.contentOffset.y, container: geometry.containerSize.height, content: geometry.contentSize.height, topInset: geometry.contentInsets.top), room: geometry.containerSize.height, top: geometry.contentOffset.y, inset: geometry.contentInsets.top)
             } action: { was, now in
                 past = now.past
                 short = !now.atEnd
                 top = now.top
+                place.saw(top: now.top, inset: now.inset, room: now.room)
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
                 if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
@@ -695,6 +727,125 @@ public struct OuroMessageList<Content: View>: View {
     private func scrollToEnd() {
         withAnimation(OuroMotion.animation(.layout, reduceMotion: reduceMotion)) { spot.scrollTo(edge: .bottom) }
     }
+}
+
+/// Where someone reading further up is in an ``OuroMessageList``. SwiftUI keeps the scroll's distance from the top, so older
+/// messages that load above would push theirs down by their whole height. The list goes with what is at the top of the view,
+/// and leaves what changes under it alone. When it can't tell, the scroll stays as SwiftUI leaves it.
+///
+/// SwiftUI can measure off the main thread, so everything here is behind a lock.
+final class OuroReadersPlace: Sendable {
+    enum Kind {
+        case message
+        /// Not something anyone said: a system note, or a card, a heading or a "Load earlier" button directly in the list.
+        case other
+    }
+    struct Row {
+        var kind = Kind.message
+        let id: AnyHashable
+        var top: CGFloat
+        var bottom: CGFloat
+        /// Where a message's words start, under its name and the space over it. Both go when an older message from the same
+        /// person loads over it.
+        var words: CGFloat?
+    }
+    private struct State {
+        /// Off while the list follows its end.
+        var held = false
+        var top: CGFloat = 0
+        var inset: CGFloat = 0
+        var room: CGFloat = 0
+        var width: CGFloat = 0
+        var rows: [Row] = []
+        /// How far the reader's row has moved since the list last followed it.
+        var owed: CGFloat = 0
+        var turns = 0
+    }
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
+
+    func hold(_ held: Bool) { state.withLockUnchecked { $0.held = held } }
+
+    func saw(top: CGFloat, inset: CGFloat, room: CGFloat) { state.withLockUnchecked { ($0.top, $0.inset, $0.room) = (top, inset, room) } }
+
+    /// The rows as they are now laid out. Returns how many times the list has had to follow the reader's row.
+    func laid(_ rows: [Row], width: CGFloat, pixel: CGFloat) -> Int {
+        state.withLockUnchecked { state in
+            // A new width lays every message out again, and SwiftUI keeps the place through that itself.
+            if state.held, state.width == width {
+                let line = state.top + state.inset + state.owed
+                // There is nothing over the first row to go to.
+                let moved = max(Self.move(from: state.rows, to: rows, line: line, room: state.room, pixel: pixel), -max(line, 0))
+                // Less is a rounding error, which a scroll makes over and over.
+                if abs(moved) > 0.01 { state.owed += moved; state.turns += 1 }
+            }
+            (state.rows, state.width) = (rows, width)
+            return state.turns
+        }
+    }
+
+    /// Where the list has to scroll to, if it has to.
+    func follow() -> CGFloat? {
+        state.withLockUnchecked { state in
+            defer { state.owed = 0 }
+            guard state.held, state.owed != 0 else { return nil }
+            state.top += state.owed
+            return state.top
+        }
+    }
+
+    /// How far to scroll so that what someone reads stays where it is, with `line` the top of the view and `room` its height.
+    ///
+    /// - The row at the top of the view stays, or what comes in its place. If it goes, the next one in view does.
+    /// - Older messages come in over the first message, so under a heading or a "Load earlier" button. What they push down stays.
+    /// - The list can't see what else the app puts in a container with messages. With only that in view, or nothing left of what
+    ///   was, the last row over it says how far to go.
+    static func move(from was: [Row], to now: [Row], line: CGFloat, room: CGFloat, pixel: CGFloat) -> CGFloat {
+        // A row's place is a sum of heights, so two that are the same can differ by a hair.
+        let hair = pixel * 0.99, line = max(line, 0), edge = line + room
+        let known = Set(was.map(\.id))
+        let next = Dictionary(now.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        func moved(_ row: Row) -> CGFloat? {
+            guard let there = next[row.id] else { return nil }
+            if let words = row.words, let now = there.words { return now - words }
+            return there.top - row.top
+        }
+
+        let first = was.firstIndex { $0.bottom - line > hair } ?? was.count
+        let read = first < was.count && was[first].top - line <= hair ? first : nil
+        if let opening = was.firstIndex(where: { $0.kind == .message }), first <= opening, next[was[opening].id] != nil {
+            var over: (was: CGFloat, now: CGFloat) = (0, 0), pushed: Int?
+            for (index, row) in was[...opening].enumerated() {
+                guard let there = next[row.id] else { continue }
+                let came = now.filter { !known.contains($0.id) && $0.top > over.now - hair && $0.top < there.top - hair }
+                if let top = came.map(\.top).min(), over.was + top - over.now < edge - hair { pushed = index }
+                over = (row.bottom, there.bottom)
+            }
+            if let pushed { return read.flatMap { $0 > pushed ? moved(was[$0]) : nil } ?? moved(was[pushed]) ?? 0 }
+        }
+
+        if let read, let stays = moved(was[read]) { return stays }
+        let over = was[..<first].last { next[$0.id] != nil }.flatMap { row in next[row.id].map { (was: row.bottom, now: $0.bottom) } } ?? (0, 0)
+        if let read, let seen = was[read...].first(where: { $0.top < edge - hair && next[$0.id] != nil }), let there = next[seen.id] {
+            // An answer that comes back finished under a new id is still being read, unless it now ends over the view.
+            let replaced = now.contains {
+                !known.contains($0.id) && $0.top > over.now - hair && $0.top < there.top - hair && $0.bottom - over.now > line - over.was + hair
+            }
+            if !replaced { return moved(seen) ?? 0 }
+        }
+        return over.now - over.was
+    }
+}
+
+/// A row of an ``OuroMessageList``: a message, however deep the app puts it, or anything else directly in the list.
+private struct OuroRow: @unchecked Sendable {
+    let kind: OuroReadersPlace.Kind, id: AnyHashable, bounds: Anchor<CGRect>
+    /// A message's content.
+    var words: Anchor<CGRect>?
+}
+
+private struct OuroRows: PreferenceKey {
+    static var defaultValue: [OuroRow] { [] }
+    static func reduce(value: inout [OuroRow], nextValue: () -> [OuroRow]) { value += nextValue() }
 }
 
 /// A list on its way to its end, looked at every tenth of a second: it is there once it has rested for ten looks. It rests when

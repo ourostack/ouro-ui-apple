@@ -48,8 +48,8 @@ import Testing
 
     /// A wheel, as a person scrolls: a list may take back what is only set.
     private func scrollUp(_ scroll: NSScrollView, _ points: Int32, in window: NSWindow) async throws {
-        for _ in 0..<points / 75 {
-            let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 75, wheel2: 0, wheel3: 0))
+        for _ in 0..<abs(points) / 75 {
+            let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points < 0 ? -75 : 75, wheel2: 0, wheel3: 0))
             scroll.scrollWheel(with: try #require(NSEvent(cgEvent: turn)))
             try await settle(window, 0.02)
         }
@@ -310,6 +310,416 @@ import Testing
         chat.words.append(reply)
         try await settle(window, 1.5)
         #expect(left(scroll) > 400, "pulled back to \(left(scroll)) points from the end")
+    }
+
+    @MainActor @Observable final class History {
+        var rows = (100..<160).map { Row($0) }
+        var hit: Int?
+        /// How many rows go in each container of the app's, if it uses any.
+        var group: Int?
+        @ObservationIgnored var views: [Int: NSView] = [:]
+    }
+
+    struct Row: Identifiable {
+        static let note = 3000
+        /// Added to a message's id, it is where its words are drawn.
+        static let words = 50_000
+        /// A card's height, and whether it is in a message.
+        var id: Int, card: CGFloat?, said: Bool
+        /// It has a name and a time over it.
+        var name: Bool
+        init(_ id: Int, card: CGFloat? = nil, said: Bool = false, name: Bool = false) { (self.id, self.card, self.said, self.name) = (id, card, said, name) }
+    }
+
+    /// Says where its row is drawn.
+    struct Mark: NSViewRepresentable {
+        let id: Int, history: History
+        func makeNSView(context: Context) -> NSView { NSView() }
+        func updateNSView(_ view: NSView, context: Context) { history.views[id] = view }
+    }
+
+    struct Reading: View {
+        let history: History, bar: CGFloat
+        var composer: CGFloat = 0
+        var body: some View {
+            ScrollViewReader { page in
+                OuroMessageList("Chat") {
+                    if let group = history.group {
+                        ForEach(Set(history.rows.map { $0.id / group }).sorted(), id: \.self) { day in
+                            VStack(spacing: 0) {
+                                Text("Day \(day)")
+                                ForEach(history.rows.filter { $0.id / group == day }) { drawn($0) }
+                            }
+                        }
+                    } else {
+                        ForEach(history.rows) { drawn($0) }
+                    }
+                }
+                .onChange(of: history.hit) { if let hit = history.hit { page.scrollTo(hit, anchor: .top) } }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) { Color.gray.frame(height: bar) }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.gray.frame(height: composer) }
+        }
+
+        private func drawn(_ row: Row) -> some View {
+            Group {
+                if let card = row.card {
+                    if row.said { OuroMessage { Color.blue.frame(height: card) } } else { Color.blue.frame(height: card) }
+                } else if row.id == Row.note { OuroMessage(role: .system) { Text("Today") } } else {
+                    OuroMessage(role: row.id % 2 == 0 ? .user : .assistant, name: row.name ? "Ouro" : nil, time: row.name ? "9:41" : nil, continued: !row.name) {
+                        Text("\(row.id): " + String(repeating: "a few more words ", count: row.id % 7 * 6 + 1)).background { Mark(id: Row.words + row.id, history: history) }
+                    }
+                }
+            }
+            .background { Mark(id: row.id, history: history) }
+        }
+    }
+
+    /// How far a row is drawn below the bar.
+    private func drawn(_ id: Int, _ history: History, _ bar: CGFloat, _ window: NSWindow) -> CGFloat? {
+        guard let view = history.views[id], view.window === window, let content = window.contentView else { return nil }
+        return content.bounds.height - view.convert(view.bounds, to: nil).maxY - bar
+    }
+
+    /// The row at the top of the view.
+    private func reading(_ history: History, _ bar: CGFloat, _ window: NSWindow) throws -> Int {
+        let tops = history.rows.compactMap { row in drawn(row.id, history, bar, window).map { (row.id, $0) } }
+        return try #require(tops.last { $0.1 <= 0.5 }?.0)
+    }
+
+    /// The furthest a row is drawn from where it was, in every frame until the list has rested.
+    private func strays(_ id: Int, _ history: History, _ bar: CGFloat, _ window: NSWindow, as change: () -> Void) async throws -> CGFloat {
+        let was = try #require(drawn(id, history, bar, window))
+        var most: CGFloat = 0
+        // After Core Animation has taken the frame, which it does at order 2,000,000.
+        let watch = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, true, 3_000_000) { _, _ in
+            MainActor.assumeIsolated { most = max(most, self.drawn(id, history, bar, window).map { abs($0 - was) } ?? .infinity) }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), watch, .commonModes)
+        defer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), watch, .commonModes) }
+        change()
+        try await settle(window, 0.6)
+        return most
+    }
+
+    private func open(_ history: History, bar: CGFloat, composer: CGFloat = 0, up: Int32, rest: Bool = true) async throws -> (NSWindow, NSScrollView) {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: Reading(history: history, bar: bar, composer: composer).ouroTheme(.pearl))
+        try await settle(window, 0.5)
+        let scroll = try #require(scroller(window.contentView!))
+        try await scrollUp(scroll, up, in: window)
+        if rest { try await settle(window, 0.5) }
+        return (window, scroll)
+    }
+
+    /// Whatever arrives, goes or grows, the row at the top of the view is drawn where it was in every frame (#874).
+    @Test(arguments: [0, 50] as [CGFloat], [true, false])
+    func nothingMovesTheRowBeingRead(bar: CGFloat, rest: Bool) async throws {
+        let history = History()
+        let (window, scroll) = try await open(history, bar: bar, up: 1500, rest: rest)
+        #expect(left(scroll) > 1000)
+        let read = try reading(history, bar, window)
+        func below(_ rows: Int) -> Int { history.rows.firstIndex { $0.id == read }! + rows }
+        let changes: [(String, () -> Void)] = [
+            ("older messages load", { history.rows = (0..<100).map { Row($0) } + history.rows }),
+            ("a new message comes", { history.rows.append(Row(160)) }),
+            ("the next row goes", { history.rows.remove(at: below(1)) }),
+            ("a card comes in under it", { history.rows.insert(Row(1000, card: 60), at: below(1)) }),
+            ("the card grows", { history.rows[below(1)].card = 200 }),
+            ("older messages go as the card shrinks", { history.rows[below(1)].card = 40; history.rows.removeFirst(50) }),
+            ("one arrives above and one below at once", { history.rows.insert(Row(1001, card: 90), at: 0); history.rows.append(Row(161)) }),
+        ]
+        for (what, change) in changes {
+            let most = try await strays(read, history, bar, window, as: change)
+            #expect(most < 1, "\(what): row \(read) was drawn \(most) points away")
+        }
+    }
+
+    /// A row that isn't a message fills the view as older ones load.
+    @Test(arguments: [0, 50] as [CGFloat]) func aTallCardBeingReadStays(bar: CGFloat) async throws {
+        let history = History()
+        history.rows.append(Row(1000, card: 2000))
+        let (window, _) = try await open(history, bar: bar, up: 750)
+        #expect(try reading(history, bar, window) == 1000)
+        let most = try await strays(1000, history, bar, window) { history.rows = (0..<100).map { Row($0) } + history.rows }
+        #expect(most < 1, "it was drawn \(most) points away")
+    }
+
+    /// An app that loads older messages to show one of them still gets there, in the same update or just after.
+    @Test(arguments: [0, 50] as [CGFloat], [true, false]) func aJumpToAnOlderMessageStillLandsOnIt(bar: CGFloat, atOnce: Bool) async throws {
+        let history = History()
+        let (window, _) = try await open(history, bar: bar, up: 1500)
+        history.rows = (0..<100).map { Row($0) } + history.rows
+        if !atOnce { try await settle(window, 0.1) }
+        history.hit = 20
+        try await settle(window, 1)
+        let top = try #require(drawn(20, history, bar, window))
+        #expect(abs(top) < 1, "message 20 is \(top) points from the top")
+    }
+
+    /// Messages in a container for each day, or all in one: older ones come into the day being read, then as a day of their own.
+    @Test(arguments: [80, 1000]) func messagesInTheAppsOwnContainersStay(group: Int) async throws {
+        let history = History()
+        history.group = group
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        #expect(left(scroll) > 1000)
+        let read = try reading(history, 0, window)
+        for older in [80..<100, 0..<80] {
+            let most = try await strays(read, history, 0, window) { history.rows = older.map { Row($0) } + history.rows }
+            #expect(most < 1, "\(older) loaded: row \(read) was drawn \(most) points away")
+        }
+    }
+
+    /// The tall row someone is far into goes, or comes back under a new id: what they could see under it stays.
+    @Test(arguments: [false, true], [false, true]) func theRowUnderATallOneThatGoesStays(older: Bool, renamed: Bool) async throws {
+        let history = History()
+        history.rows.insert(Row(1000, card: 2000), at: 40)
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        let next = history.rows[41].id
+        try await bring(next, to: 200, history, scroll, window)
+        #expect(try reading(history, 0, window) == 1000)
+        let under = try #require(drawn(next, history, 0, window))
+        #expect((50..<400).contains(under), "it is \(under) points down")
+        let most = try await strays(next, history, 0, window) {
+            if renamed { history.rows[40] = Row(1001, card: 2000) } else { history.rows.remove(at: 40) }
+            if older { history.rows = (0..<100).map { Row($0) } + history.rows }
+        }
+        #expect(most < 1, "row \(next) was drawn \(most) points away")
+    }
+
+    /// Scrolls until a row is drawn this far down.
+    private func bring(_ id: Int, to place: CGFloat, _ history: History, bar: CGFloat = 0, _ scroll: NSScrollView, _ window: NSWindow) async throws {
+        for _ in 0..<200 {
+            let off = place - (try #require(drawn(id, history, bar, window)))
+            guard abs(off) > 2 else { break }
+            let turn = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(min(max(off, -75), 75)), wheel2: 0, wheel3: 0))
+            scroll.scrollWheel(with: try #require(NSEvent(cgEvent: turn)))
+            try await settle(window, 0.02)
+        }
+        try await settle(window, 0.5)
+        #expect(abs(try #require(drawn(id, history, bar, window)) - place) < 10)
+    }
+
+    enum Loader: CaseIterable { case stays, goes, grows }
+
+    /// A "Load earlier" row is first, with a day's heading over it when the app groups its messages. Older ones load under both.
+    @Test(arguments: Loader.allCases, [nil, 10_000]) func olderMessagesThatLoadUnderALoadEarlierRowMoveNothing(loader: Loader, group: Int?) async throws {
+        let history = History()
+        history.group = group
+        history.rows.insert(Row(1000, card: 44), at: 0)
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(100, to: 40, history, scroll, window)
+        let most = try await strays(100, history, 0, window) {
+            history.rows.insert(contentsOf: (0..<50).map { Row($0) }, at: 1)
+            if loader == .grows { history.rows[0].card = 90 }
+            if loader == .goes { history.rows.removeFirst() }
+        }
+        #expect(most < 1, "it was drawn \(most) points away")
+    }
+
+    /// No more to load, so the button goes, with someone at the very top: the first message comes up to the top.
+    @Test func theListStartsAtItsFirstRowAsTheButtonGoes() async throws {
+        let history = History()
+        history.rows.insert(Row(1000, card: 44), at: 0)
+        let (window, scroll) = try await open(history, bar: 50, up: 1500)
+        try await bring(1000, to: 0, history, bar: 50, scroll, window)
+        history.rows.removeFirst()
+        try await settle(window, 0.6)
+        let top = try #require(drawn(100, history, 50, window))
+        #expect(abs(top) < 1, "it is \(top) points from the top")
+    }
+
+    /// They load under a system note as well, and the message can be low in the view, just over the message box.
+    @Test(arguments: [44, 250] as [CGFloat], [nil, 10_000]) func olderMessagesThatLoadUnderANoteMoveNothing(loader: CGFloat, group: Int?) async throws {
+        let history = History()
+        history.group = group
+        history.rows.insert(contentsOf: [Row(1000, card: loader), Row(Row.note)], at: 0)
+        let (window, scroll) = try await open(history, bar: 50, composer: 130, up: 1500)
+        try await bring(1000, to: -4, history, bar: 50, scroll, window)
+        let low = try #require(drawn(100, history, 50, window))
+        #expect(low < 320, "message 100 is out of view")
+        let most = try await strays(100, history, 50, window) { history.rows.insert(contentsOf: (0..<50).map { Row($0) }, at: 2) }
+        #expect(most < 1, "it was drawn \(most) points away")
+    }
+
+    /// Nothing but a card shows under the row that older messages load under.
+    @Test(arguments: [44, nil] as [CGFloat?]) func aCardStaysAsOlderMessagesLoadAboveIt(loader: CGFloat?) async throws {
+        let history = History()
+        history.rows.insert(contentsOf: [loader.map { Row(1001, card: $0) } ?? Row(Row.note), Row(1000, card: 2000)], at: 0)
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(1000, to: 20, history, scroll, window)
+        let most = try await strays(1000, history, 0, window) { history.rows.insert(contentsOf: (0..<50).map { Row($0) }, at: 1) }
+        #expect(most < 1, "it was drawn \(most) points away")
+    }
+
+    /// The answer being read comes back finished, under a new id and at another height.
+    @Test(arguments: [2040, 2000, 1500] as [CGFloat], [0, 1, 2]) func anAnswerThatIsReplacedStays(height: CGFloat, more: Int) async throws {
+        let history = History()
+        history.rows.append(Row(1000, card: 2000, said: true))
+        if more == 1 { history.rows.append(Row(160)) }
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(1000, to: -100, history, scroll, window)
+        let was = try #require(drawn(1000, history, 0, window))
+        history.rows[60] = Row(1001, card: height, said: true)
+        if more == 2 { history.rows = (0..<100).map { Row($0) } + history.rows + [Row(161)] }
+        try await settle(window, 0.6)
+        let now = try #require(drawn(1001, history, 0, window))
+        #expect(abs(now - was) < 1, "it is \(now - was) points away")
+    }
+
+    /// A message just over the message box is in view too.
+    @Test func aMessageLowInTheViewStaysAsTheTallOneOverItGoes() async throws {
+        let history = History()
+        history.rows.insert(Row(1000, card: 2000, said: true), at: 40)
+        let (window, scroll) = try await open(history, bar: 50, composer: 130, up: 1500)
+        let next = history.rows[41].id
+        try await bring(next, to: 290, history, bar: 50, scroll, window)
+        let most = try await strays(next, history, 50, window) { history.rows.remove(at: 40) }
+        #expect(most < 1, "row \(next) was drawn \(most) points away")
+    }
+
+    /// Older messages from the same person load, so the first one's name and time go: its words stay.
+    @Test(arguments: [44, nil] as [CGFloat?]) func theWordsStayAsTheirNameGoes(loader: CGFloat?) async throws {
+        let history = History()
+        history.rows[0] = Row(101, name: true)
+        history.rows.remove(at: 1)
+        if let loader { history.rows.insert(Row(1000, card: loader), at: 0) }
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(101, to: loader ?? -8, history, scroll, window)
+        let at = loader == nil ? 0 : 1
+        let most = try await strays(Row.words + 101, history, 0, window) {
+            history.rows[at].name = false
+            history.rows.insert(contentsOf: (0..<50).map { Row($0) }, at: at)
+        }
+        #expect(most < 1, "they were drawn \(most) points away")
+    }
+
+    /// The list can't see a card in the app's own container, but what someone reads in it stays where it is.
+    @Test func aCardInTheAppsContainerStaysAsItGrows() async throws {
+        let history = History()
+        history.group = 10_000
+        history.rows.insert(Row(1000, card: 100), at: 30)
+        let (window, scroll) = try await open(history, bar: 0, up: 1500)
+        try await bring(1000, to: -40, history, scroll, window)
+        let changes: [(String, () -> Void)] = [
+            ("it grows", { history.rows[30].card = 300 }),
+            ("it shrinks", { history.rows[30].card = 60 }),
+            ("older messages load", { history.rows = (0..<100).map { Row($0) } + history.rows }),
+            ("the message under it goes", { history.rows.remove(at: 131) }),
+        ]
+        for (what, change) in changes {
+            let most = try await strays(1000, history, 0, window, as: change)
+            #expect(most < 1, "\(what): it was drawn \(most) points away")
+        }
+    }
+
+    @Test func whichRowTheListFollows() {
+        func rows(_ rows: (String, CGFloat)...) -> [OuroReadersPlace.Row] { rows.map { .init(id: $0.0, top: $0.1, bottom: $0.1 + 100) } }
+        let old = rows(("a", 0), ("b", 100), ("c", 200))
+        func move(_ new: [OuroReadersPlace.Row], _ line: CGFloat = 150) -> CGFloat { OuroReadersPlace.move(from: old, to: new, line: line, room: 300, pixel: 0.5) }
+        #expect(move(rows(("z", 0), ("a", 50), ("b", 150), ("c", 250))) == 50)
+        #expect(move(rows(("a", 0), ("b", 100), ("c", 900))) == 0)
+        #expect(move(rows(("a", 0), ("c", 100))) == -100)
+        #expect(move(rows(("z", 0), ("a", 50), ("c", 150))) == -50)
+        #expect(move(rows(("z", 0), ("a", 50), ("b", 150)), -30) == 50)
+        #expect(move(rows(("z", 0), ("a", 50)), 250) == 50)
+        #expect(move([]) == 0)
+    }
+
+    /// What isn't a message, and what the list can't see.
+    @Test func whatTheListFollowsAroundOtherRows() {
+        typealias Row = OuroReadersPlace.Row
+        func move(_ old: [Row], _ new: [Row], _ line: CGFloat) -> CGFloat { OuroReadersPlace.move(from: old, to: new, line: line, room: 300, pixel: 0.5) }
+        func row(_ id: String, _ top: CGFloat, _ bottom: CGFloat, _ kind: OuroReadersPlace.Kind = .message) -> Row { Row(kind: kind, id: id, top: top, bottom: bottom) }
+        let loader = [row("load", 0, 40, .other), row("today", 40, 60, .other), row("m", 60, 160)]
+        #expect(move(loader, [row("load", 0, 40, .other), row("older", 40, 540), row("today", 540, 560, .other), row("m", 560, 660)], 0) == 500)
+        #expect(move(loader, [row("load", 0, 40, .other), row("today", 40, 60, .other), row("older", 60, 560), row("m", 560, 660)], -20) == 500)
+        #expect(move(loader, [row("older", 0, 500), row("today", 500, 520, .other), row("m", 520, 620)], 0) == 460)
+        // It grows as nothing loads: its top stays.
+        #expect(move(loader, [row("load", 0, 90, .other), row("today", 90, 110, .other), row("m", 110, 210)], 0) == 0)
+        // The last older messages load as it goes, under a note.
+        #expect(move(loader, [row("today", 0, 20, .other), row("older", 20, 5020), row("m", 5020, 5120)], 0) == 4960)
+
+        // The list can't see a card at 100 to 2100. Whatever happens under it, it stays.
+        let day = [row("a", 0, 100), row("c", 2100, 2200), row("d", 2200, 2300)]
+        for line in [200, 1900] as [CGFloat] {
+            #expect(move(day, [row("a", 0, 100)], line) == 0)
+            #expect(move(day, [row("a", 0, 100), row("d", 2100, 2200)], line) == 0)
+            #expect(move(day, [row("a", 0, 100), row("new", 2100, 2160), row("c", 2160, 2260), row("d", 2260, 2360)], line) == 0)
+            #expect(move(day, [row("older", 0, 500), row("a", 500, 600), row("d", 2600, 2700)], line) == 500)
+            #expect(move(day, [row("older", 0, 500), row("a", 500, 640), row("c", 2640, 2740), row("d", 2740, 2840)], line) == 540)
+        }
+        // It opens its day, with and without a note over it: older messages come in over both, or between them.
+        for note in [0, 20] as [CGFloat] {
+            let over = note > 0 ? [row("note", 0, note, .other)] : [], opens = over + [row("m", note + 2012, note + 2112)]
+            #expect(move(opens, over + [row("e", note, note + 1000), row("f", note + 1012, note + 5012), row("m", note + 7036, note + 7136)], 0) == 5024)
+        }
+        let button = [row("load", 0, 44, .other), row("m", 2044, 2144)]
+        #expect(move(button, [row("load", 0, 44, .other), row("e", 60, 5044), row("m", 7044, 7144)], 0) == 5000)
+        #expect(move(button, [row("e", 20, 5000), row("m", 7000, 7100)], 0) == 4956)
+
+        // Older messages load over a card directly in the list, with no message in view.
+        let card = [row("load", 0, 40, .other), row("card", 40, 2040, .other), row("m", 2040, 2140)]
+        #expect(move(card, [row("load", 0, 40, .other), row("older", 40, 540), row("card", 540, 2540, .other), row("m", 2540, 2640)], 0) == 500)
+        // Out of view under it, they push nothing.
+        #expect(move(card, [row("load", 0, 40, .other), row("card", 40, 2040, .other), row("older", 2040, 2540), row("m", 2540, 2640)], 200) == 0)
+        // A note further down is no place for older messages: it stays as one comes in under it.
+        let note = [row("a", 0, 100), row("note", 100, 120, .other), row("b", 120, 220)]
+        #expect(move(note, [row("a", 0, 100), row("note", 100, 120, .other), row("c", 120, 180), row("b", 180, 280)], 110) == 0)
+
+        // A new chat's first message comes in, then another takes its place: neither is an older one.
+        let intro = [row("intro", 0, 600, .other), row("ideas", 600, 800, .other)]
+        let typing = [row("intro", 0, 600, .other), row("typing", 600, 644), row("ideas", 644, 844, .other)]
+        let hello = [row("intro", 0, 600, .other), row("hello", 600, 900), row("ideas", 900, 1100, .other)]
+        #expect(move(intro, hello, 350) == 0)
+        #expect(move(typing, hello, 350) == 0)
+
+        // A tall message fills the view and comes back under a new id, or goes, as older ones load and not.
+        let tall = [row("a", 0, 100), row("tall", 100, 2100), row("n", 2100, 2200)]
+        #expect(move(tall, [row("a", 0, 100), row("done", 100, 2140), row("n", 2140, 2240)], 200) == 0)
+        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2640), row("n", 2640, 2740)], 200) == 500)
+        #expect(move(tall, [row("a", 0, 100), row("done", 100, 2400), row("n", 2400, 2500)], 1900) == 0)
+        #expect(move(tall, [row("older", 0, 500), row("a", 500, 600), row("done", 600, 2900), row("n", 2900, 3000)], 1900) == 500)
+        #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 200) == 0)
+        #expect(move(tall, [row("a", 0, 100), row("n", 100, 200), row("o", 200, 900)], 1900) == -2000)
+        // Stopped, it is too short to reach the view.
+        #expect(move(tall, [row("a", 0, 100), row("stopped", 100, 160), row("n", 160, 260), row("o", 260, 960)], 1900) == -1940)
+        // The first messages come back under new ids, with nothing over them.
+        let greeting = [row("hello", 0, 400), row("n", 400, 500)]
+        #expect(move(greeting, [row("done", 0, 700), row("n", 700, 800)], 100) == 0)
+        #expect(move(greeting, [row("done", 0, 200), row("n", 200, 300)], 100) == 0)
+        #expect(move(greeting, [row("n", 0, 100)], 150) == -400)
+        #expect(move(tall, [row("asked", 0, 100), row("done", 100, 2400), row("n", 2400, 2500)], 1900) == 0)
+    }
+
+    /// An older message from the same person takes the name and the space from the message that was first.
+    @Test func theWordsStayAsTheNameOverThemGoes() {
+        typealias Row = OuroReadersPlace.Row
+        let old = [Row(kind: .other, id: "load", top: 0, bottom: 44), Row(id: "m", top: 44, bottom: 144, words: 84)]
+        let new = [Row(kind: .other, id: "load", top: 0, bottom: 44), Row(id: "older", top: 44, bottom: 544, words: 84), Row(id: "m", top: 544, bottom: 608, words: 548)]
+        for line in [0, 60, 100] as [CGFloat] { #expect(OuroReadersPlace.move(from: old, to: new, line: line, room: 300, pixel: 0.5) == 464) }
+        // Its words begin as it streams in: the row stays.
+        let typing = [Row(id: "m", top: 0, bottom: 60)]
+        #expect(OuroReadersPlace.move(from: typing, to: [Row(id: "m", top: 0, bottom: 100, words: 36)], line: 10, room: 300, pixel: 0.5) == 0)
+    }
+
+    /// On a 3x screen heights are thirds of a point, and their sum can come out a hair past the pixel the list rests on.
+    @Test func aRowAtTheTopIsTheOneFollowedAtThreeTimes() {
+        var over = 0
+        for count in 2...300 {
+            var top: CGFloat = 0
+            let old = (0..<count).map { id in
+                defer { top += CGFloat(40 + id * 19 % 101) / 3 }
+                return OuroReadersPlace.Row(id: id, top: top, bottom: top + CGFloat(40 + id * 19 % 101) / 3)
+            }
+            let line = (old[count - 1].top * 3).rounded() / 3
+            if old[count - 1].top > line { over += 1 }
+            var new = old
+            new[count - 2].bottom += 200
+            new[count - 1].top += 200
+            #expect(OuroReadersPlace.move(from: old, to: new, line: line, room: 300, pixel: 1 / 3) == new[count - 1].top - old[count - 1].top)
+        }
+        #expect(over > 0, "no sum came out past its pixel, so this shows nothing")
     }
 }
 #endif

@@ -8,12 +8,13 @@ import Testing
 /// The real board in a window, where only what has been on screen is read. Its service hears a "seen" half a second
 /// late, and never hears one that was stopped on its way.
 @MainActor @Suite(.serialized) struct IdeasReadTests {
-    private func open(_ page: IdeasPage, height: CGFloat = 700, picturesAfter: Duration = .zero) async -> (Ideas, Service, NSWindow) {
+    private func open(_ page: IdeasPage, height: CGFloat = 700, picturesAfter: Duration = .zero, writing: String = "") async -> (Ideas, Service, NSWindow) {
         let service = Service(page)
         await service.see(after: .milliseconds(500))
         await service.losePictures(after: picturesAfter)
         let ideas = await board(service)
         #expect(await ideas.open())
+        ideas.draft = writing
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: height), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = NSHostingView(rootView: IdeasBoard(ideas).ouroTheme(.pearl))
@@ -77,6 +78,18 @@ import Testing
     }
 
     /// It's in, and there's no answer, no newer version to get and nowhere to go.
+    /// Writing narrows a long list to what matches, so news that doesn't match isn't in front of them until they stop.
+    @Test func newsASearchHidesStaysNews() async {
+        let news = [IdeasOther(id: "scarf", words: "a scarf", unseen: true), IdeasOther(id: "hat", words: "a hat", unseen: true)]
+        let page = IdeasPage(others: news + (1...14).map { IdeasOther(id: "i\($0)", words: "number \($0)") })
+        let (ideas, service, window) = await open(page, writing: "a hat")
+        defer { window.close() }
+        #expect(await heard(service, IdeasSeen(id: "hat", state: "idea")))
+        #expect(await !service.seen.contains(IdeasSeen(id: "scarf", state: "idea")))
+        ideas.draft = ""
+        #expect(await heard(service, IdeasSeen(id: "scarf", state: "idea")))
+    }
+
     @Test func newsWithNoWordsOfItsOwnCanBeRead() async {
         let (ideas, service, window) = await open(IdeasPage(yours: [IdeasMine(id: "in", words: "a hat", state: .in, unseen: true)]))
         defer { window.close() }

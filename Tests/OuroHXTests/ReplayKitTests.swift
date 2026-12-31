@@ -80,6 +80,18 @@ import Testing
         #expect(problems == [])
     }
 
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ["Enter", "ArrowDown", nil])
+    func aHeldChoiceIsMadeOnce(_ opening: String?) async {
+        let problems = await ReplayStage.aHeldChoiceIsMadeOnce(opening: opening)
+        #expect(problems == [])
+    }
+
+    @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ["ArrowDown", "ArrowUp"], [false, true])
+    func aHeldArrowWithNothingToChooseIsPassedOn(_ key: String, _ noOptions: Bool) async {
+        let problems = await ReplayStage.passesOnAHeldArrow(key, noOptions: noOptions)
+        #expect(problems == [])
+    }
+
     @Test(.enabled(if: ReplayWindow.keyboardNavigation), arguments: ReplayStage.Change.allCases, [false, true])
     func onlyWhatIsStillThereIsChosen(_ change: ReplayStage.Change, _ pause: Bool) async {
         let problems = await ReplayStage.choosesWhatIsStillThere(change, pause: pause)

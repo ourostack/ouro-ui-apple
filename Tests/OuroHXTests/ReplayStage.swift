@@ -177,6 +177,7 @@ import SwiftUI
         }
         let problems = BehaviourReplay.problems(replayed.steps, observed)
         let isSelect = observed.contains { $0.state["expanded"] != nil }
+        if replayed.id == "keys-choose-an-option" { print("SELECTTRACE \(problems.isEmpty ? "ok" : "BAD \(problems)") \(stage.menuStory)") }
         return problems.isEmpty || !isSelect ? problems : problems + [stage.menuStory]
     }
 
@@ -199,6 +200,7 @@ import SwiftUI
                 let value = stage.observe().state["value"]
                 if value != .words("Dessert") { problems.append("Enter chose \(value?.said ?? "nothing"), not the option the menu opens on. \(stage.stage.menuStory)") }
             } catch { problems = ["\(error). \(stage.stage.menuStory)"] }
+            print("ENTERTRACE \(wait) \(problems.isEmpty ? "ok" : "BAD") \(stage.stage.menuStory)")
             OuroAnnounce.heard = nil
             await stage.stage.close()
             return problems

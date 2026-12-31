@@ -26,6 +26,18 @@ import Testing
         }
     }()
 
+    @Test func repeats() async {
+        let one = ReplayKitTests.cases.first { $0.spec == "select" && $0.replayed.id == "keys-choose-an-option" }!
+        let end = ContinuousClock.now + .seconds(1500)
+        var rounds = 0, bad = 0
+        while ContinuousClock.now < end, bad < 20 {
+            rounds += 1
+            if rounds % 4 == 0 { if await ReplayStage.problems(spec: one.spec, one.replayed) != [] { bad += 1 } }
+            else if await ReplayStage.choosesAtOnce(after: .milliseconds([0, 15, 30][rounds % 4 - 1])) != [] { bad += 1 }
+        }
+        print("TOTAL \(rounds) rounds, \(bad) bad")
+    }
+
     @Test(arguments: ReplayKitTests.cases) func doesWhatTheSpecSays(_ one: Case) async {
         let problems = await ReplayStage.problems(spec: one.spec, one.replayed)
         print(BehaviourReplay.line(one.spec, one.replayed.id, problems))

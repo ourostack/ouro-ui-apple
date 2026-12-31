@@ -53,4 +53,69 @@ import Testing
         #expect(abs(actions.width - ideal) < 0.5, "actions \(actions.width) of \(ideal)")
         #expect(actions.minY > 30, "under the words: \(actions)")
     }
+
+    // MARK: Content
+
+    private func box(_ name: String, _ seen: Seen, width: CGFloat? = nil, height: CGFloat = 30) -> some View {
+        Color.clear.frame(width: width, height: height).background(probe(name, seen))
+    }
+
+    private func layRow(width: CGFloat = 320, size: DynamicTypeSize = .large, description: String? = "6 minutes ago", hasContent: Bool = true, media: OuroItemMediaSize = .icon) -> [String: CGRect] {
+        let seen = Seen()
+        let row = Group {
+            if hasContent {
+                OuroItem("Maya", description: description, mediaSize: media) { box("media", seen, width: 40, height: 40) } content: { box("content", seen) } actions: { box("actions", seen, width: 100) }
+            } else {
+                OuroItem("Maya", description: description, mediaSize: media) { box("media", seen, width: 40, height: 40) } actions: { box("actions", seen, width: 100) }
+            }
+        }
+        .coordinateSpace(.named("row"))
+        .frame(width: width)
+        .environment(\.dynamicTypeSize, size)
+        .ouroTheme(.pearl)
+        _ = ImageRenderer(content: row).cgImage
+        return seen.frames
+    }
+
+    /// The content goes under the words, and the media and the actions stay where they were without it.
+    @Test func contentLinesUpWithTheWordsAndMovesNothingElse() throws {
+        let with = layRow(), without = layRow(hasContent: false)
+        let content = try #require(with["content"]), actions = try #require(with["actions"]), media = try #require(with["media"])
+        #expect(content.minX == 56 && abs(content.maxX - (actions.minX - 16)) < 0.5, "the words' own column: \(content)")
+        #expect(actions.maxX == 320 && content.minY > actions.maxY, "actions \(actions), content \(content)")
+        #expect(actions == without["actions"], "the content moved the actions")
+        #expect(media.minY == 15 && media == without["media"], "3 points under the top of the words: \(media)")
+        #expect(abs(actions.midY - media.midY) < 2, "both are level with the title and its line: \(actions), \(media)")
+    }
+
+    @Test func mediaIsLevelWithATitleOnItsOwn() throws {
+        let row = layRow(description: nil, hasContent: false)
+        #expect(abs(try #require(row["media"]).midY - (try #require(row["actions"]).midY)) < 0.5, "\(row)")
+        #expect(try #require(layRow(description: nil)["media"]).minY == 15, "with content it starts with the words")
+        #expect(try #require(layRow(media: .md)["media"]).midY == 12 + 32, "a larger picture starts at the top")
+    }
+
+    @Test func actionsTooWideGoUnderTheContentToo() throws {
+        let row = layRow(width: 200)
+        let content = try #require(row["content"]), actions = try #require(row["actions"])
+        #expect(content.minX == 56 && content.maxX == 200)
+        #expect(actions.minX == 56 && actions.minY == content.maxY + 8, "actions \(actions), content \(content)")
+    }
+
+    @Test func atTheLargestTextContentGetsTheWholeRow() throws {
+        let row = layRow(size: .accessibility3)
+        let content = try #require(row["content"]), actions = try #require(row["actions"]), media = try #require(row["media"])
+        #expect(content.minX == 0 && content.maxX == 320 && content.minY > media.maxY, "content \(content), media \(media)")
+        #expect(actions.minX == 0 && actions.minY == content.maxY + 8, "actions \(actions)")
+    }
+
+    /// The icon tile stays 40 points, so an emoji in it stops growing before it leaves it.
+    @Test(arguments: [DynamicTypeSize.large, .accessibility5]) func anEmojiStaysInItsTile(_ size: DynamicTypeSize) throws {
+        let seen = Seen()
+        let row = OuroItem("Maya", mediaSize: .icon) { Text("🐸").background(probe("emoji", seen)) } actions: { EmptyView() }
+            .coordinateSpace(.named("row")).frame(width: 320).environment(\.dynamicTypeSize, size).ouroTheme(.pearl)
+        _ = ImageRenderer(content: row).cgImage
+        let emoji = try #require(seen.frames["emoji"])
+        #expect(emoji.width <= 40 && emoji.height <= 40, "\(emoji)")
+    }
 }

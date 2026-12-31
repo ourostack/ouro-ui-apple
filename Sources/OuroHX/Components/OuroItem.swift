@@ -88,6 +88,12 @@ public enum OuroItemMetrics {
     /// Web's `gap-x-4` between the media, the words and the actions.
     public static let spacing: CGFloat = 16
 
+    /// Between what is stacked in a row: its words, its content and actions under them.
+    static let stackSpacing: CGFloat = 8
+    /// How much lower than the top of the words a 40-point icon or picture starts, web's `mt-[3px]`: level with a title and
+    /// one line under it.
+    static func mediaDrop(_ size: OuroItemMediaSize) -> CGFloat { size == .icon || size == .sm ? 3 : 0 }
+
     /// Web's `py-3` and `py-2`.
     public static func verticalPadding(_ size: OuroItemSize) -> CGFloat { size == .md ? 12 : 8 }
 
@@ -117,8 +123,8 @@ public enum OuroItemMetrics {
     }
 }
 
-/// Ouro HX's row: a title, a description, leading media and trailing actions, web's `Item`. Put rows in an
-/// ``OuroItemGroup``, which makes them a list.
+/// Ouro HX's row: a title, a description, leading media, trailing actions and content under the words, web's `Item`. Put
+/// rows in an ``OuroItemGroup``, which makes them a list.
 ///
 /// ```swift
 /// OuroItemGroup("Recipes") {
@@ -126,15 +132,21 @@ public enum OuroItemMetrics {
 ///         OuroBadge("New", tone: .primary, variant: .soft)
 ///     }
 ///     OuroItem("Lemon orzo", description: "25 minutes") { open(orzo) }
+///     OuroItem("Lentil soup", description: "30 minutes", systemImage: "leaf") {
+///         OuroBadge("Vegan")
+///     } actions: {
+///         OuroButton("Cook", size: .sm) { cook(soup) }
+///     }
 /// }
 /// ```
 ///
 /// A row with an `onPress` closure is one button for VoiceOver, named by its title with its description as its value, and at
-/// least 44 points tall; its actions stay their own controls beside it. The media is decorative when it is an icon.
-/// A tap on the media or on an ``OuroBadge`` in the actions presses the row too, so a pressable row's media can't hold a
-/// control. That holds for a badge inside a control of yours too, such as a `Button` with a badge as its label: use an
-/// ``OuroButton`` at size `.sm` there. Give other words or pictures in the actions `.allowsHitTesting(false)`, or they
-/// keep the tap from the row.
+/// least 44 points tall; controls in its content and its actions stay their own, and it reads the row, then its content, then
+/// its actions. The media is decorative when it is an icon.
+/// A tap on the media, or on an ``OuroBadge`` or an ``OuroCard`` in the content or the actions, presses the row too, so a
+/// pressable row's media can't hold a control. That holds for a badge inside a control of yours too, such as a `Button` with
+/// a badge as its label: use an ``OuroButton`` at size `.sm` there. Give other words or pictures in the content or the
+/// actions `.allowsHitTesting(false)`, or they keep the tap from the row.
 /// It fills under a pointer and, a step stronger, while it is held down, and its content starts 12 points in, so the
 /// words stay clear of the fill's edge.
 public struct OuroItem<Media: View, Actions: View>: View {
@@ -144,8 +156,12 @@ public struct OuroItem<Media: View, Actions: View>: View {
     let size: OuroItemSize
     let mediaSize: OuroItemMediaSize
     let onPress: (() -> Void)?
+    let hasMedia: Bool
+    let hasActions: Bool
     let media: Media
+    let content: AnyView?
     let actions: Actions
+    let host: OuroItemHost?
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -168,19 +184,58 @@ public struct OuroItem<Media: View, Actions: View>: View {
         @ViewBuilder media: () -> Media,
         @ViewBuilder actions: () -> Actions
     ) {
-        if onPress != nil { OuroAccessibleName.check(title, as: "OuroItem's title") }
+        self.init(title, description: description, variant: variant, size: size, mediaSize: mediaSize, onPress: onPress,
+                  hasMedia: Media.self != EmptyView.self, hasActions: Actions.self != EmptyView.self, media: media(), content: nil, actions: actions())
+    }
+
+    /// A row with content under its words, such as badges, a quote or reactions. It lines up with the words, and gets the
+    /// whole row at the accessibility sizes. Give `EmptyView()` for media or actions the row doesn't have.
+    public init<Content: View>(
+        _ title: String,
+        description: String? = nil,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        mediaSize: OuroItemMediaSize = OuroItemMetrics.defaultMediaSize,
+        onPress: (() -> Void)? = nil,
+        @ViewBuilder media: () -> Media,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.init(title, description: description, variant: variant, size: size, mediaSize: mediaSize, onPress: onPress,
+                  hasMedia: Media.self != EmptyView.self, hasActions: Actions.self != EmptyView.self, media: media(),
+                  content: Content.self == EmptyView.self ? nil : AnyView(content()), actions: actions())
+    }
+
+    /// For a row whose parts are known only when it is drawn, as an app's own screen's are.
+    package init(
+        _ title: String,
+        description: String?,
+        variant: OuroItemVariant,
+        size: OuroItemSize,
+        mediaSize: OuroItemMediaSize,
+        onPress: (() -> Void)?,
+        hasMedia: Bool,
+        hasActions: Bool,
+        media: Media,
+        content: AnyView?,
+        actions: Actions,
+        host: OuroItemHost? = nil
+    ) {
+        if onPress != nil { OuroAccessibleName.check(host?.spokenTitle ?? title, as: "OuroItem's title") }
         self.title = title
         self.description = description
         self.variant = variant
         self.size = size
         self.mediaSize = mediaSize
         self.onPress = onPress
-        self.media = media()
-        self.actions = actions()
+        self.hasMedia = hasMedia
+        self.hasActions = hasActions
+        self.media = media
+        self.content = content
+        self.actions = actions
+        self.host = host
     }
 
-    private var hasMedia: Bool { Media.self != EmptyView.self }
-    private var hasActions: Bool { Actions.self != EmptyView.self }
     private var inset: CGFloat { OuroItemMetrics.horizontalInset(variant, pressable: onPress != nil) }
 
     /// Only the row's own fill and words fade: a caller's media and actions keep their own motion.
@@ -196,26 +251,36 @@ public struct OuroItem<Media: View, Actions: View>: View {
         let palette = OuroItemPalette(style: style)
         let shape = RoundedRectangle(cornerRadius: theme.radius(OuroItemMetrics.radius), style: .continuous)
         let lifted = hasMedia && OuroItemMetrics.liftsMedia(mediaSize, at: typeSize)
-        let stacked = hasActions && OuroItemMetrics.stacksActions(at: typeSize)
+        let stacked = OuroItemMetrics.stacksActions(at: typeSize)
+        // The media starts with the words when they are more than a title.
+        let top = description != nil || content != nil
         let state = self.state
         // The words' button reaches the row's edges where nothing else is beside it, so VoiceOver outlines the row.
         let reach = EdgeInsets(top: 0, leading: hasMedia && !lifted ? 0 : inset, bottom: 0, trailing: hasActions && !stacked ? 0 : inset)
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) {
             if lifted { mediaView(palette, lifted: true).allowsHitTesting(onPress == nil) }
-            HStack(alignment: description == nil ? .center : .top, spacing: OuroItemMetrics.spacing) {
-                if hasMedia && !lifted { mediaView(palette, lifted: false).allowsHitTesting(onPress == nil) }
-                if hasActions && !stacked {
-                    OuroItemWordsAndActions(alignTop: description != nil) {
+            HStack(alignment: top ? .top : .center, spacing: OuroItemMetrics.spacing) {
+                if hasMedia && !lifted {
+                    mediaView(palette, lifted: false).padding(.top, top ? OuroItemMetrics.mediaDrop(mediaSize) : 0).allowsHitTesting(onPress == nil)
+                }
+                if stacked {
+                    VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) {
                         pressable(words(palette, state), reach: reach)
-                        actionsView
+                        if hasActions, content == nil { actionsView }
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    VStack(alignment: .leading, spacing: 8) {
+                    OuroItemWordsAndActions(hasContent: content != nil, hasActions: hasActions) {
                         pressable(words(palette, state), reach: reach)
-                        if stacked { actionsView }
+                        if let content { contentView(content) }
+                        if hasActions { actionsView }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
+            }
+            if stacked, let content {
+                contentView(content)
+                if hasActions { actionsView }
             }
         }
         .padding(.vertical, OuroItemMetrics.verticalPadding(size))
@@ -273,13 +338,17 @@ public struct OuroItem<Media: View, Actions: View>: View {
             }
                 .buttonStyle(OuroItemPressStyle(isHeld: $wordsHeld))
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel(title)
+                .accessibilityLabel(host?.spokenTitle ?? title)
                 .accessibilityValue(description ?? "")
                 .accessibilityAddTraits(.isButton)
+                .modifier(OuroItemHostModifier(host: host, isPressable: true))
                 // After the element, so its frame is the button's, out to the row's edge.
                 .padding(EdgeInsets(top: 0, leading: -reach.leading, bottom: 0, trailing: -reach.trailing))
         } else {
-            words.accessibilityElement(children: .combine)
+            words
+                .accessibilityElement(children: .combine)
+                .modifier(OuroItemSpokenTitle(title: host?.spokenTitle, description: description))
+                .modifier(OuroItemHostModifier(host: host, isPressable: false))
         }
     }
 
@@ -290,6 +359,8 @@ public struct OuroItem<Media: View, Actions: View>: View {
             media
                 .font(.title3)
                 .foregroundStyle(Color(palette.icon))
+                // The tile keeps its 40 points at every text size, and past this what is in it would leave it.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: side, height: side)
                 .background(shape.fill(Color(palette.iconFill)))
                 .accessibilityHidden(true)
@@ -305,7 +376,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
         }
     }
 
-    /// The fill behind the actions, or nil at rest, where they are on the page.
+    /// The fill behind the content and the actions, or nil at rest, where they are on the page.
     private var rowFill: Color.Resolved? {
         let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         return switch state {
@@ -317,8 +388,67 @@ public struct OuroItem<Media: View, Actions: View>: View {
 
     private var actionsView: some View {
         HStack(spacing: 8) { actions }
-            .environment(\.ouroBadgeLetsTapsThrough, onPress != nil)
+            .environment(\.ouroLetsTapsThrough, onPress != nil)
             .environment(\.ouroRowFill, rowFill)
+    }
+
+    private func contentView(_ content: AnyView) -> some View {
+        VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) { content }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.ouroLetsTapsThrough, onPress != nil)
+            .environment(\.ouroRowFill, rowFill)
+    }
+}
+
+/// What an app's own screen adds to a row's one element: the words it speaks when they aren't its title, a press by assistive
+/// technology told apart from a finger's, and focus by id.
+package struct OuroItemHost {
+    let spokenTitle: String?
+    let onAssistivePress: () -> Void
+    let id: [UInt8]
+    let focus: FocusState<[UInt8]?>.Binding
+    let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+
+    package init(spokenTitle: String?, id: [UInt8], focus: FocusState<[UInt8]?>.Binding, spoken: AccessibilityFocusState<[UInt8]?>.Binding, onAssistivePress: @escaping () -> Void) {
+        self.spokenTitle = spokenTitle
+        self.onAssistivePress = onAssistivePress
+        self.id = id
+        self.focus = focus
+        self.spoken = spoken
+    }
+}
+
+private struct OuroItemHostModifier: ViewModifier {
+    let host: OuroItemHost?
+    let isPressable: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let host {
+            if isPressable {
+                content
+                    .accessibilityAction { host.onAssistivePress() }
+                    .focused(host.focus, equals: host.id)
+                    .accessibilityFocused(host.spoken, equals: host.id)
+            } else {
+                content.accessibilityFocused(host.spoken, equals: host.id)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// A row nobody presses reads its words as they stand unless a screen gives it others for its title.
+private struct OuroItemSpokenTitle: ViewModifier {
+    let title: String?
+    let description: String?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let title {
+            content.accessibilityLabel(description.map { "\(title), \($0)" } ?? title)
+        } else {
+            content
+        }
     }
 }
 
@@ -410,6 +540,22 @@ extension OuroItem where Media == Image {
         @ViewBuilder actions: () -> Actions
     ) {
         self.init(title, description: description, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, actions: actions)
+    }
+}
+
+extension OuroItem where Media == Image {
+    /// A row led by an SF Symbol in an icon tile, with content under its words.
+    public init<Content: View>(
+        _ title: String,
+        description: String? = nil,
+        systemImage: String,
+        variant: OuroItemVariant = OuroItemMetrics.defaultVariant,
+        size: OuroItemSize = OuroItemMetrics.defaultSize,
+        onPress: (() -> Void)? = nil,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder actions: () -> Actions
+    ) {
+        self.init(title, description: description, variant: variant, size: size, mediaSize: .icon, onPress: onPress, media: { Image(systemName: systemImage) }, content: content, actions: actions)
     }
 }
 
@@ -543,48 +689,68 @@ private struct OuroItemGroupEmptyText: View {
     }
 }
 
-/// The words and the actions of a row: the actions at their own width, as web's `auto` column keeps them, and the words
-/// in the rest. Squeezed, a segmented control truncated its labels (Gatefold's Fine-Tune, 2026-11-22). Where the words
-/// would get less than ``OuroItemMetrics/minimumWordsWidth``, the actions go under the words.
+/// A row's words, its content and its actions. The actions keep their own width, as web's `auto` column does, and the words
+/// get the rest: squeezed, a segmented control truncated its labels (Gatefold's Fine-Tune, 2026-11-22). The actions are
+/// centred on the words, never on the content, which goes under the words and lines up with them. Where the words would get
+/// less than ``OuroItemMetrics/minimumWordsWidth``, the actions go under both.
 struct OuroItemWordsAndActions: Layout {
-    var alignTop: Bool
+    var hasContent: Bool
+    var hasActions: Bool
     var spacing: CGFloat = OuroItemMetrics.spacing
-    var gap: CGFloat = 8
+    var gap: CGFloat = OuroItemMetrics.stackSpacing
 
-    private func beside(_ width: CGFloat, actions: CGSize) -> Bool {
-        width - actions.width - spacing >= OuroItemMetrics.minimumWordsWidth
+    private struct Plan {
+        var words = CGRect.zero
+        var content: CGRect?
+        var actions: CGRect?
+        var size = CGSize.zero
+    }
+
+    private func plan(_ width: CGFloat?, _ subviews: Subviews) -> Plan? {
+        guard subviews.count == 1 + (hasContent ? 1 : 0) + (hasActions ? 1 : 0), let words = subviews.first else { return nil }
+        let content = hasContent ? subviews[1] : nil, actions = hasActions ? subviews.last : nil
+        let ideal = actions?.sizeThatFits(.unspecified)
+        let taken = ideal.map { $0.width + spacing } ?? 0
+        let beside = width.map { $0 - taken >= OuroItemMetrics.minimumWordsWidth } ?? true
+        let column = width.map { beside ? $0 - taken : $0 }
+        var plan = Plan()
+        func size(_ view: LayoutSubview) -> CGSize {
+            let size = view.sizeThatFits(ProposedViewSize(width: column, height: nil))
+            return CGSize(width: column ?? size.width, height: size.height)
+        }
+        plan.words.size = size(words)
+        var height = plan.words.height
+        if beside, let ideal {
+            height = max(height, ideal.height)
+            plan.words.origin.y = (height - plan.words.height) / 2
+        }
+        let head = height
+        if let content {
+            plan.content = CGRect(origin: CGPoint(x: 0, y: height + gap), size: size(content))
+            height += gap + plan.content!.height
+        }
+        let wide = max(plan.words.width, plan.content?.width ?? 0)
+        if let actions, let ideal {
+            if beside {
+                plan.actions = CGRect(origin: CGPoint(x: (width ?? wide + taken) - ideal.width, y: (head - ideal.height) / 2), size: ideal)
+            } else {
+                let narrow = min(ideal.width, width ?? ideal.width)
+                plan.actions = CGRect(origin: CGPoint(x: 0, y: height + gap), size: CGSize(width: narrow, height: actions.sizeThatFits(ProposedViewSize(width: narrow, height: nil)).height))
+                height += gap + plan.actions!.height
+            }
+        }
+        plan.size = CGSize(width: width ?? wide + taken, height: height)
+        return plan
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        guard subviews.count == 2 else { return .zero }
-        let actions = subviews[1].sizeThatFits(.unspecified)
-        guard let width = proposal.width else {
-            let words = subviews[0].sizeThatFits(.unspecified)
-            return CGSize(width: words.width + spacing + actions.width, height: max(words.height, actions.height))
-        }
-        if beside(width, actions: actions) {
-            let words = subviews[0].sizeThatFits(ProposedViewSize(width: width - actions.width - spacing, height: nil))
-            return CGSize(width: width, height: max(words.height, actions.height))
-        }
-        let words = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        let under = subviews[1].sizeThatFits(ProposedViewSize(width: min(actions.width, width), height: nil))
-        return CGSize(width: width, height: words.height + gap + under.height)
+        plan(proposal.width, subviews)?.size ?? .zero
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 2 else { return }
-        let actions = subviews[1].sizeThatFits(.unspecified)
-        if beside(bounds.width, actions: actions) {
-            let wordsWidth = bounds.width - actions.width - spacing
-            let words = subviews[0].sizeThatFits(ProposedViewSize(width: wordsWidth, height: nil))
-            func y(_ height: CGFloat) -> CGFloat { alignTop ? bounds.minY : bounds.midY - height / 2 }
-            subviews[0].place(at: CGPoint(x: bounds.minX, y: y(words.height)), proposal: ProposedViewSize(width: wordsWidth, height: words.height))
-            subviews[1].place(at: CGPoint(x: bounds.maxX - actions.width, y: y(actions.height)), proposal: ProposedViewSize(actions))
-        } else {
-            let words = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: words.height))
-            let width = min(actions.width, bounds.width)
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + words.height + gap), proposal: ProposedViewSize(width: width, height: nil))
+        guard let plan = plan(bounds.width, subviews) else { return }
+        for (view, frame) in zip(subviews, [plan.words, plan.content, plan.actions].compactMap(\.self)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
         }
     }
 }

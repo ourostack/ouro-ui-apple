@@ -24,8 +24,8 @@ import Testing
     }
 
     @Test func everyCaseIsHere() {
-        #expect(Self.cases("trees").count == 20)
-        #expect(Self.cases("events").count == 63)
+        #expect(Self.cases("trees").count == 28)
+        #expect(Self.cases("events").count == 66)
         #expect(Self.cases("catalogs").count == 4)
     }
 

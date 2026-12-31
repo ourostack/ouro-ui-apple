@@ -181,7 +181,7 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 ])
 ```
 
-`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` is the only part of Ouro's a person can press so far.
+`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` and `Screen.Item`, a row, are the parts of Ouro's a person can press so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
 
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 

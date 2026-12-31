@@ -107,6 +107,8 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.ouroLetsTapsThrough) private var letsTapsThrough
+    @Environment(\.ouroRowFill) private var rowFill
 
     public init(
         _ title: String? = nil,
@@ -203,8 +205,10 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
         .foregroundStyle(Color(palette.title))
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            if let fill = palette.fill { shape.fill(Color(fill)) }
+            if let fill = palette.fill { shape.fill(Color(fill)).allowsHitTesting(!letsTapsThrough) }
         }
+        // What is in it sits on the card's own fill, not on a held row's.
+        .environment(\.ouroRowFill, palette.fill == nil ? rowFill : nil)
         // An outlined card's media runs to its edge, inside its corners.
         .modifier(OuroCardMediaClip(shape: shape, clips: variant == .outline && media != nil))
         .overlay {
@@ -212,7 +216,7 @@ public struct OuroCard<Content: View, Action: View, Footer: View>: View {
                 shape.strokeBorder(Color(border), lineWidth: OuroButtonMetrics.outlineWidth(contrast: contrast)).allowsHitTesting(false)
             }
         }
-        .contentShape(Rectangle()) // not the outline (#606)
+        .modifier(OuroCardHitShape(letsTapsThrough: letsTapsThrough))
     }
 
     @ViewBuilder private func header(_ palette: OuroCardPalette) -> some View {
@@ -349,5 +353,14 @@ private struct OuroCardMediaClip: ViewModifier {
 
     func body(content: Content) -> some View {
         if clips { content.clipShape(shape) } else { content }
+    }
+}
+
+/// The whole card takes a tap, not the outline (#606), unless it is in a row whose press area is behind it.
+private struct OuroCardHitShape: ViewModifier {
+    let letsTapsThrough: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if letsTapsThrough { content } else { content.contentShape(Rectangle()) }
     }
 }

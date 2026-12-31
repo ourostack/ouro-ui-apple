@@ -113,6 +113,9 @@ public struct OuroReactionRing<Center: View>: View {
                     try? await Task.sleep(for: .milliseconds(50))
                     guard isOpen else { return }
                     moveFocusIntoRing()
+                } else if disabled || !isEnabled {
+                    focused = nil
+                    spoken = nil
                 } else {
                     focused = "opener"
                     spoken = "opener"
@@ -161,7 +164,8 @@ public struct OuroReactionRing<Center: View>: View {
         }
         .overlay(alignment: .topTrailing) {
             closeButton(palette)
-                    .offset(x: gap, y: -gap)
+                .offset(x: gap, y: -gap)
+                .accessibilitySortPriority(-1)
         }
         .frame(width: disc, height: disc)
         .accessibilitySortPriority(2)
@@ -221,6 +225,11 @@ public struct OuroReactionRing<Center: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(closeLabel)
+        .overlay {
+            if focused == "close" {
+                Circle().strokeBorder(Color(palette.ring), lineWidth: 2).padding(-3)
+            }
+        }
         .focused($focused, equals: "close")
         .accessibilityFocused($spoken, equals: "close")
     }

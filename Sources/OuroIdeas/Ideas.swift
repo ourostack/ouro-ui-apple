@@ -668,6 +668,7 @@ public final class Ideas {
         guard let other = others.first(where: { $0.id == id }), other.wanted != wanted, other.canWant else { return }
         var isOwn = false
         if isNews(other) { read.insert(id) }
+        let wasUnsure = mayBeTakenBack
         await change(id) {
             // What they were looking at when they pressed isn't news to them. An answer that comes after it is.
             var pressed = other.wanting(wanted)
@@ -685,7 +686,8 @@ public final class Ideas {
             }
         }
         if isOwn { await saySeen([IdeasSeen(id: id, state: other.place.rawValue)]) }
-        tellPhone()
+        // What was deleted without an answer is still on the page until it loads again.
+        if wasUnsure, !mayBeTakenBack { await refresh() } else { tellPhone() }
     }
 
     /// Reports an idea, and hides it from this person at once.

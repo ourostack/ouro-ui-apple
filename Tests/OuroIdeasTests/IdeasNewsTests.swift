@@ -377,6 +377,7 @@ import SwiftUI
         await ideas.want("gold", true)
         await ideas.telling?.value
         #expect(await heard.calls == ["news phone", "all back", "news phone"])
+        #expect(ideas.yours.isEmpty)
     }
 
     @Test func takingBackThatFailedStillLetsThemTurnThemOff() async {

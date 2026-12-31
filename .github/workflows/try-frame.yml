@@ -1,0 +1,37 @@
+name: Try the frame
+on:
+  push:
+    branches: [arimendelow/try-660-frame]
+permissions:
+  contents: read
+jobs:
+  try:
+    name: ${{ matrix.code }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        code: [as-is, fixed]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [ "${{ matrix.code }}" = fixed ]; then python3 .trial/frame-fix.py ./; fi
+          python3 .trial/frame-trace.py ./
+          git --no-pager diff
+      - run: sh scripts/select-xcode.sh
+      - run: scripts/install-xcodegen.sh
+      - run: python3 -I scripts/ci-simulator.py start ouro-hx-ui --no-first-boot-jobs
+      - run: |
+          set -o pipefail
+          (cd Examples/OuroHXGallery && xcodegen generate)
+          xcodebuild build-for-testing -project Examples/OuroHXGallery/OuroHXGallery.xcodeproj -scheme OuroHXGallery -destination 'generic/platform=iOS Simulator' ARCHS="$(uname -m)" -derivedDataPath .build/gallery CODE_SIGNING_ALLOWED=NO 2>&1 | tail -40
+      - run: python3 -I scripts/ci-simulator.py wait ouro-hx-ui 240 --no-first-boot-jobs
+      - run: |
+          xcodebuild test-without-building -xctestrun "$(ls .build/gallery/Build/Products/*.xctestrun)" -destination "id=$UDID" \
+            -only-testing:OuroHXGalleryUITests/IdeasSceneTests/testYourIdeaIsFramedOnlyWhenYouAreTakenToIt -test-iterations 25 > .build/try.log 2>&1; status=$?
+          grep -E "error:|Test Case.*(passed|failed)|Executed" .build/try.log
+          echo "passed: $(grep -cE 'Test Case.*passed' .build/try.log)  failed: $(grep -cE 'Test Case.*failed' .build/try.log)"
+          exit $status
+      - if: always()
+        run: cat /tmp/ideastrace.log

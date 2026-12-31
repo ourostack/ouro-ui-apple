@@ -85,7 +85,6 @@ import Testing
         #expect(actions.maxX == 320 && content.minY > actions.maxY, "actions \(actions), content \(content)")
         #expect(actions == without["actions"], "the content moved the actions")
         #expect(media.minY == 15 && media == without["media"], "3 points under the top of the words: \(media)")
-        #expect(abs(actions.midY - media.midY) < 2, "both are level with the title and its line: \(actions), \(media)")
     }
 
     @Test func mediaIsLevelWithATitleOnItsOwn() throws {

@@ -150,17 +150,18 @@ extension ReplayKitTests {
         }
     }
 
-    /// Something drawn with these words, once it has been in one place for a quarter of a second.
+    /// Something that says these words first, once it has been in one place for a quarter of a second. A row nobody presses
+    /// says its description after its title.
     private func words(_ words: String, in window: ReplayWindow) async throws -> CGRect {
         var last = CGRect.null, still = 0
         for _ in 0..<160 {
-            let frame = window.nodes.last { $0.name == words || $0.value as? String == words }?.frame ?? .null
+            let frame = window.nodes.last { $0.name.hasPrefix(words) || ($0.value as? String)?.hasPrefix(words) == true }?.frame ?? .null
             still = !frame.isNull && frame == last ? still + 1 : 0
             last = frame
             if still >= 5 { return frame }
             try await Task.sleep(for: .milliseconds(50))
         }
-        throw ReplayError("nothing says \(words) in the accessibility tree")
+        throw ReplayError("nothing says \(words) in the accessibility tree: \(window.nodes.map { "\($0.role) \($0.name) \($0.value ?? "")" })")
     }
 
     /// Each of the spec's rows: what it is to assistive technology, what Tab reaches in what order, and that each control tells
@@ -175,7 +176,10 @@ extension ReplayKitTests {
             try await Task.sleep(for: .milliseconds(200))
             let row = window.nodes.first { $0.role == "AXButton" && $0.name == one.title }
             #expect((row != nil) == one.isPressable, "\(one.id): a button is \(one.isPressable ? "missing" : "there")")
-            if let row { #expect(row.value as? String == one.description, "\(one.id): \(String(describing: row.value))") }
+            if let row { #expect(row.value as? String == one.description, "\(one.id): \(String(describing: row.value))") } else {
+                let said = window.nodes.map { "\($0.name) \($0.value ?? "")" }.filter { $0.contains(one.title) }
+                #expect(said.contains { $0.contains(one.description) }, "\(one.id): one element says the title and its line: \(said)")
+            }
 
             window.window.makeFirstResponder(nil)
             for (index, _) in one.focusOrder.enumerated() {

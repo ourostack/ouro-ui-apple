@@ -19,6 +19,11 @@ extension OuroFeel {
     /// Name in `ignoring`, by identifier or label, a control meant to float over what scrolls (a reader's glass
     /// buttons), and judge it with ``chromeFloats(_:over:content:toEnd:poses:)`` instead.
     ///
+    /// With the keyboard up, the whole of an ``OuroTextField`` being typed in is above it: its box, and its error or
+    /// description, not only the line of text. A field of your own is judged so once it draws an element the size of
+    /// what it paints, identified `ouro.painted.field`, while it has the focus. Without one, a field that ends just above
+    /// the keyboard in a page that scrolls is "could not check".
+    ///
     /// Over a panel that is meant to cover the page, use ``clearOfChrome(on:ignoring:poses:)``.
     public func clearOfChrome(ignoring: [String] = [], poses: [FeelPose] = [.current]) -> FeelResult {
         clearOfChrome(onPanel: nil, ignoring: ignoring, poses: poses)
@@ -114,6 +119,38 @@ extension OuroFeel {
                                      window: window, statusRead: statusRead, pose: pose)
         if let note { result.findings.append(note) }
         #if os(iOS)
+        if let keys = Self.keyboardTop(root) {
+            let bars = chrome.filter { $0.kind != .floating && $0.frame.midY < window.midY && $0.frame.width > window.width / 2 }.map(\.frame.maxY).max() ?? window.minY
+            let fields = Self.painted(root, on: panel, ignoring: ignoring, below: bars)
+            // The suggestions over the keys are part of the keyboard, and it is drawn from above the keys' own element.
+            let top = ([keys, Self.named("SystemInputAssistantView", in: root)?.frame.minY].compactMap { $0 } + fields.compactMap(\.keyboardTop)).min() ?? keys
+            if let floating = Self.floatingKeyboard(root, window: window) {
+                var typed = fields.map(\.frame), lost = false
+                if typed.isEmpty {
+                    switch typedField(in: root, on: panel, ignoring: ignoring) {
+                    case .none: break
+                    case .unfound, .unread: lost = true
+                    case .at(let line, _, _, _): typed = [line]
+                    }
+                }
+                if lost {
+                    result.findings.append(.couldNotCheck("the keyboard floated in \(pose) and the field you're typing in wasn't found, so it wasn't judged against it"))
+                } else {
+                    result.findings.append(FeelClear.underFloatingKeyboard(typed, keyboard: floating, pose: pose)
+                        ?? .note("the keyboard floated in \(pose), so nothing but the field you're typing in was judged against it"))
+                }
+            } else if fields.isEmpty {
+                switch typedField(in: root, on: panel, ignoring: ignoring) {
+                case .none: break
+                case .unfound: result.findings.append(.couldNotCheck("the keyboard was up in \(pose) and no field said it had it, so what you're typing in wasn't judged against it"))
+                case .unread: result.findings.append(.couldNotCheck("the field you're typing in moved or went while it was read in \(pose), so it wasn't judged against the keyboard"))
+                case .at(let line, let scrolls, let moves, let manyLines):
+                    result.findings += [FeelClear.unsaidUnderKeyboard(line, scrolls: scrolls, moves: moves, manyLines: manyLines, keyboardTop: top, pose: pose)].compactMap { $0 }
+                }
+            } else {
+                result.findings += FeelClear.underKeyboard(fields, keyboardTop: top, pose: pose)
+            }
+        }
         if unpulled > 0 { result.findings.append(.note("the keyboard was up in \(pose), so what a page's own bar hides (\(unpulled)) was not judged")) }
         if !pulled { result.findings.append(.couldNotCheck("a page was pulled to see what its bar hides and did not go back in \(pose), so what is checked after this may start elsewhere")) }
         #endif
@@ -251,6 +288,77 @@ extension OuroFeel {
         (chrome, content, scrolls, layers) = ([], [], [], [])
         walk(on, scroll: nil, across: false)
         return (bars + chrome.filter { $0.kind != .bar }, content, layers, true)
+    }
+
+    static let fieldTypes: Set<XCUIElement.ElementType> = [.textField, .secureTextField, .textView, .searchField]
+
+    /// What each focused field says it paints, on `panel` when there is one, less those a test ignores by the field's
+    /// identifier or label. Each one's room starts at the foot of the bars, or at the top of the scroll view it is in.
+    static func painted(_ root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>, below bars: CGFloat) -> [FeelPaintedField] {
+        var found: [FeelPaintedField] = [], ignored: [CGRect] = []
+        func walk(_ node: any XCUIElementSnapshot, top: CGFloat) {
+            // Read first, as in ``typedField(in:on:ignoring:)``.
+            let identifier = node.identifier, words = Self.said(node)
+            if ignoring.contains(identifier) || ignoring.contains(words) {
+                if fieldTypes.contains(node.elementType) { ignored.append(node.frame) }
+                return
+            }
+            if let field = FeelPaintedField(identifier: node.identifier, value: node.value as? String, frame: node.frame, roomTop: top) { found.append(field) }
+            let top = scrollTypes.contains(node.elementType) ? max(top, node.frame.minY) : top
+            for child in node.children { walk(child, top: top) }
+        }
+        guard let start = panel == nil ? root : panel.flatMap({ named($0, in: root) }) else { return [] }
+        walk(start, top: bars)
+        return found.filter { field in !ignored.contains { field.frame.contains(CGPoint(x: $0.midX, y: $0.midY)) } }
+    }
+
+    /// Where an iPad's keyboard floats, which covers what you put it over; nil for one along the foot of the window.
+    static func floatingKeyboard(_ root: any XCUIElementSnapshot, window: CGRect) -> CGRect? {
+        var floating: CGRect?, docked = false
+        func walk(_ node: any XCUIElementSnapshot) {
+            let frame = node.frame
+            if node.elementType == .keyboard, frame.width > 0 {
+                if frame.width > window.width * 0.7 { docked = true } else { floating = frame }
+                return
+            }
+            node.children.forEach(walk)
+        }
+        walk(root)
+        // Its suggestions can be drawn over its keys, in an element of their own.
+        guard !docked, let keys = floating else { return nil }
+        guard let bar = named("SystemInputAssistantView", in: root)?.frame, bar.width <= window.width * 0.7, bar.insetBy(dx: -8, dy: -8).intersects(keys) else { return keys }
+        return keys.union(bar)
+    }
+
+    enum TypedField { case none, unread, unfound, at(CGRect, scrolls: Bool, moves: Bool, manyLines: Bool) }
+
+    /// The field with the keyboard, less one a test ignores or that is on another panel than the one judged. What has the
+    /// keyboard and isn't a field (an app's own drawing of one) is `unfound`.
+    func typedField(in root: any XCUIElementSnapshot, on panel: String?, ignoring: Set<String>) -> TypedField {
+        let focused = app.descendants(matching: .any).matching(NSPredicate(format: "hasKeyboardFocus == true")).firstMatch
+        guard focused.exists else { return .unfound }
+        guard let field = try? focused.snapshot() else { return .unread }
+        var found: [(name: String, frame: CGRect, scrolls: Bool, moves: Bool, counts: Bool)] = []
+        let sought = field.identifier + "|" + field.label, kind = field.elementType
+        func walk(_ node: any XCUIElementSnapshot, scrolls: Bool, web: Bool, counts: Bool) {
+            // Read first: `&&` and `||` take their right side as a closure, and one that captures the snapshot fails a Release build.
+            let type = node.elementType, identifier = node.identifier, said = Self.said(node)
+            let ignored = ignoring.contains(identifier) || ignoring.contains(said)
+            let counts = (counts || identifier == panel) && !ignored
+            // A web page scrolls its own fields, and a search field's frame is the whole of its box.
+            let web = web || type == .webView
+            if type == kind { found.append((identifier + "|" + node.label, node.frame, scrolls && !web && type != .searchField, scrolls || web, counts)) }
+            let inside = scrolls || (Self.scrollTypes.contains(type) && type != .textView)
+            for child in node.children { walk(child, scrolls: inside, web: web, counts: counts) }
+        }
+        walk(root, scrolls: false, web: false, counts: panel == nil)
+        // The page is read a moment before the field is, and either can be a fraction of a point out.
+        func apart(_ a: CGRect, _ b: CGRect) -> CGFloat { max(abs(a.minX - b.minX), abs(a.minY - b.minY), abs(a.width - b.width), abs(a.height - b.height)) }
+        let at = field.frame, named = found.filter { $0.name == sought && sought != "|" }
+        guard let match = found.first(where: { apart($0.frame, at) <= 1 }) ?? (named.count == 1 ? named[0] : nil) else { return .unread }
+        guard match.counts else { return .none }
+        guard Self.fieldTypes.contains(kind) else { return .unfound }
+        return .at(match.frame, scrolls: match.scrolls, moves: match.moves, manyLines: kind == .textView)
     }
 
     /// The first element with this identifier.

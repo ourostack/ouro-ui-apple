@@ -16,6 +16,77 @@ private func row(_ key: String, x: CGFloat = 20, y: CGFloat, width: CGFloat, scr
 }
 
 @Suite struct ClearTests {
+    /// #765: iOS scrolls only the line of text clear of the keyboard, and the field's box ends 11 pt below it.
+    @Test func aFocusedFieldIsAllAboveTheKeyboard() {
+        func judge(_ y: CGFloat, _ height: CGFloat = 66, scrolled: Bool = false) -> [FeelFinding] {
+            FeelClear.underKeyboard([FeelPaintedField(frame: CGRect(x: 16, y: y, width: 370, height: height), scrolled: scrolled)], keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(450).map(\.what) == ["the field you're typing in is under the keyboard by 11 pt, counting its box, error and description, in p"])
+        #expect(judge(438, 67.5).isEmpty, "a shared edge")
+        #expect(judge(700).map(\.what) == ["the field you're typing in is wholly under the keyboard in p"], "a page that can't scroll it clear")
+        #expect(judge(450, scrolled: true).isEmpty && judge(700, scrolled: true).isEmpty, "scrolled away by hand")
+    }
+
+    /// At the largest sizes a field with a long description is taller than the room above the keyboard.
+    @Test func aFieldTooTallForTheRoomIsJudgedByItsLine() {
+        func judge(line: ClosedRange<CGFloat>?, box: ClosedRange<CGFloat>?) -> [FeelFinding] {
+            FeelClear.underKeyboard([FeelPaintedField(frame: CGRect(x: 16, y: 80, width: 370, height: 600), line: line, box: box, roomTop: 60)], keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(line: 400...440, box: 380...460).count == 1, "the error under it fits too, and is covered")
+        #expect(judge(line: 100...140, box: 80...160).isEmpty, "the error is too long to fit")
+        #expect(judge(line: 470...530, box: 450...550).count == 1, "the line itself is covered")
+        #expect(judge(line: nil, box: nil).map(\.unchecked) == [true])
+    }
+
+    @Test func aFieldThatSaysNothingIsNotPassed() {
+        func judge(_ y: CGFloat) -> FeelFinding? {
+            FeelClear.unsaidUnderKeyboard(CGRect(x: 16, y: y, width: 370, height: 22), keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(490)?.unchecked == true, "the person may have scrolled it there")
+        #expect(judge(470)?.unchecked == true)
+        #expect(judge(200) == nil)
+        func search(_ y: CGFloat) -> FeelFinding? {
+            FeelClear.unsaidUnderKeyboard(CGRect(x: 16, y: y, width: 370, height: 22), scrolls: false, moves: true, keyboardTop: 505, pose: "p")
+        }
+        #expect(search(490)?.unchecked == true && search(470) == nil, "a search field in a page that scrolls")
+    }
+
+    @Test func aFloatingKeyboardOverTheFieldIsNoPass() {
+        let keys = CGRect(x: 40, y: 400, width: 320, height: 260)
+        #expect(FeelClear.underFloatingKeyboard([CGRect(x: 60, y: 500, width: 200, height: 22)], keyboard: keys, pose: "p")?.unchecked == true)
+        #expect(FeelClear.underFloatingKeyboard([CGRect(x: 60, y: 300, width: 200, height: 22)], keyboard: keys, pose: "p") == nil)
+        #expect(FeelClear.underFloatingKeyboard([], keyboard: keys, pose: "p") == nil)
+    }
+
+    /// On a page that doesn't scroll, a covered field is a fault and a composer pinned over the keys is where it belongs.
+    @Test func aFieldOnAFixedPageIsJudgedByItsFrame() {
+        func judge(_ y: CGFloat, _ height: CGFloat = 22, manyLines: Bool = false) -> FeelFinding? {
+            FeelClear.unsaidUnderKeyboard(CGRect(x: 16, y: y, width: 370, height: height), scrolls: false, manyLines: manyLines, keyboardTop: 505, pose: "p")
+        }
+        #expect(judge(490)?.unchecked == false && judge(700, manyLines: true)?.unchecked == false)
+        #expect(judge(470) == nil)
+        // A notes page the size of the screen, and a tall box that starts just above the keys: the line you're on may show.
+        #expect(judge(60, 700, manyLines: true)?.unchecked == true && judge(480, 200, manyLines: true)?.unchecked == true)
+        #expect(judge(60, 700)?.unchecked == false)
+    }
+
+    /// Ouro HX's says it in its value, which an app's own identifier on the field leaves alone; an app's own field by its frame.
+    @Test func aFocusedFieldSaysWhatItPaints() {
+        let (dot, field) = (CGRect(x: 16, y: 450, width: 1, height: 1), CGRect(x: 16, y: 450.5, width: 370, height: 66))
+        func read(_ value: String?, _ identifier: String = "app.field", _ frame: CGRect? = nil) -> FeelPaintedField? {
+            FeelPaintedField(identifier: identifier, value: value, frame: frame ?? dot)
+        }
+        let said = "ouro.painted.field 16.0 450.5 370.0 66.0"
+        #expect(read(said) == FeelPaintedField(frame: field))
+        #expect(read(nil, "ouro.painted.field", field) == FeelPaintedField(frame: field))
+        #expect(read("16 450.5 370 66") == nil && read(nil) == nil && read(said + " here") == nil)
+        #expect(read(said + " 566.0")?.keyboardTop == 566)
+        #expect(read(said + " - 470 20 455 50 scrolled") == FeelPaintedField(frame: field, line: 470...490, box: 455...505, scrolled: true))
+        // Its own word on where its room starts comes before what the check could see.
+        let inner = FeelPaintedField(identifier: "app.field", value: said + " 566 470 20 455 50 300", frame: dot, roomTop: 60)
+        #expect(inner == FeelPaintedField(frame: field, line: 470...490, box: 455...505, keyboardTop: 566, roomTop: 300))
+    }
+
     @Test func rowsUnderTheRailFailEvenInAScrollView() {
         let result = FeelClear.check(content: [row("Ethan", y: 500, width: 426)], chrome: [clock, rail], window: cover, pose: "closed")
         #expect(!result.passed)

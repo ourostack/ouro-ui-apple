@@ -1276,6 +1276,54 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// The field you're typing in is all above the keyboard (#765): the bug's box runs on under it.
+    func testTheFieldYouTypeInIsAboveTheKeyboard() {
+        both("covered") { app, feel in
+            _ = app.staticTexts["covered.heading"].waitForExistence(timeout: 10)
+            app.textFields.firstMatch.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard is not up")
+            // The keyboard's arrival and the scroll after it.
+            Thread.sleep(forTimeInterval: 2)
+            let result = feel.clearOfChrome()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("under the keyboard") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
+    /// A field that says nothing is judged by its own frame, on a page that doesn't scroll too: a covered one fails and a
+    /// composer pinned over the keys passes. Ignoring a button in a field's box doesn't leave the field out.
+    func testAFieldThatSaysNothingIsJudgedByItsFrame() {
+        for (kind, bug) in [("fixed", true), ("search", true), ("composer", false), ("button", true)] {
+            both("covered", ["-kind", kind], builds: [bug]) { app, feel in
+                _ = app.staticTexts["covered.heading"].waitForExistence(timeout: 10)
+                (kind == "search" ? app.searchFields : app.textFields).firstMatch.tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "\(kind): the keyboard is not up")
+                Thread.sleep(forTimeInterval: 2)
+                let result = feel.clearOfChrome(ignoring: kind == "button" ? ["covered.clear"] : [])
+                if bug { XCTAssertTrue(result.detections.contains { !$0.unchecked && $0.what.contains("under the keyboard") }, "\(kind): \(result.text)") }
+                return (result, nil)
+            }
+        }
+    }
+
+    /// Text that runs on under the keys can't be judged, because nothing says which line you're on: neither a pass nor a
+    /// fault. The app draws it, since iOS gives a `UITextView` or `TextEditor` a frame that ends at the keys (iOS 26.5).
+    func testWhatCannotBePlacedAgainstTheKeyboardIsNotPassed() {
+        both("covered", ["-kind", "drawn"], builds: [true]) { app, feel in
+            XCTAssertTrue(app.staticTexts["covered.heading"].waitForExistence(timeout: 20), "no page")
+            // It fills the page under its heading.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard is not up")
+            Thread.sleep(forTimeInterval: 2)
+            let result = feel.clearOfChrome()
+            XCTAssertTrue(result.findings.contains { $0.unchecked && $0.what.contains("doesn't say which line you're on") }, result.text)
+            XCTAssertFalse(result.detections.contains { !$0.unchecked && $0.what.contains("typing in") }, result.text)
+            return (result, nil)
+        }
+    }
+
     /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
     func testNoLooseLettersInABar() {
         both("bar") { app, feel in
@@ -1663,6 +1711,8 @@ final class FeelCatchesTests: XCTestCase {
                 app.textFields["Words"].tap()
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
                 app.textFields["Words"].typeText("hello\n")
+                // Next drops as the keyboard goes, and a tap aimed before that lands above it.
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard is still up")
                 let tapped = feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() }
                 let now = "Kind \(Int(tapped.measures["takes"] ?? 0) % 3)"
                 XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", now)).firstMatch.exists, "every tap changed the picture, so it's \(now)")

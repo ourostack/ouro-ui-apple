@@ -91,6 +91,8 @@ extension FeelPictures {
         /// In points.
         public var frame: CGRect
         public var name: String
+        /// The whole page was somewhere else when what's on it was read, so it could have jumped there and the picture with it.
+        var isOnMovedPage = false
     }
 
     /// The largest step between two pictures that still tells a cut from a quick movement, in seconds; and the largest just before and
@@ -112,7 +114,8 @@ extension FeelPictures {
     /// - an edge on its way across: the frames beside it uncover the parts beside it.
     ///
     /// With Reduce Motion on everything passes. When the app drew nothing for over 0.075 s across a change, or 0.12 s just before or after, a
-    /// quick movement could have been missed: that is never called a cut, only noted.
+    /// quick movement could have been missed: that is never called a cut, only noted. So is a change on a page that sits elsewhere than when
+    /// what's on it was read, as when the film began while the keyboard was still leaving.
     public func picturesMoveOn() -> FeelResult {
         let check = FeelCheck.picturesMoveOn.name
         func judged(_ findings: [FeelFinding], _ passing: String, unsure: Int = 0) -> FeelResult {
@@ -147,11 +150,11 @@ extension FeelPictures {
         }
         if unsure > 0, sure.isEmpty {
             findings.append(.note("could not tell for \(unsure) \(unsure == 1 ? "change" : "changes"): the app drew too few pictures "
-                + "just before, across or just after it, so it could have moved"))
+                + "just before, across or just after it, or the whole page moved in the film, so it could have moved"))
         }
         if isBlank, sure.isEmpty { findings.append(Self.blank) }
         if let ended, sure.isEmpty { findings.append(.couldNotCheck("the film stopped before the test was done: \(ended)")) }
-        return judged(findings, unsure > 0 ? "no picture was seen to hard cut, but the app drew too slowly to be sure" : "every picture that changed moved or faded into the next", unsure: unsure)
+        return judged(findings, unsure > 0 ? "no picture was seen to hard cut, but the film can't tell for sure" : "every picture that changed moved or faded into the next", unsure: unsure)
     }
 
     /// Whether the app came out in one colour at the end, all of it, though there were things on it: something lay over it, and whatever
@@ -168,23 +171,33 @@ extension FeelPictures {
         return (moments.last { $0.t < t }?.things ?? moments.first?.things ?? [], moments.first { $0.t >= t }?.things ?? moments.last?.things ?? [])
     }
 
-    /// Whether another tab was picked, or fewer than half of the places on the page still hold something: the same name nearby, or
+    private enum Page { case same, moved, another }
+
+    /// Whether it's another page: another tab was picked, or fewer than half of the places on it still hold something: the same name nearby, or
     /// another one in just that place, as when a photo and its date give way to the next. The tabs stay whatever is under them.
-    private func isAnotherPage(_ i: Int) -> Bool {
+    /// Half or more of the names all as far from where they were is the same page moved, as when the keyboard goes.
+    private func page(at i: Int) -> Page {
         let (before, after) = around(i)
         let tab = { (things: [Thing]) in things.filter { $0.isTab && $0.isChosen }.map(\.seen.key) }
-        if tab(before) != tab(after) { return true }
+        if tab(before) != tab(after) { return .another }
         let page = before.filter { !$0.isTab }, later = after.filter { !$0.isTab }
-        return page.count > 1 && page.count { one in
-            later.contains { FeelFilm.distance($0.seen.frame, one.seen.frame) <= ($0.seen.key == one.seen.key ? 8 : 2) }
-        } * 2 < page.count
+        let there = page.count { one in later.contains { FeelFilm.distance($0.seen.frame, one.seen.frame) <= ($0.seen.key == one.seen.key ? 8 : 2) } }
+        guard page.count > 1, there * 2 < page.count else { return .same }
+        let named = Dictionary(grouping: later, by: \.seen.key)
+        let steps = page.map { one in
+            (named[one.seen.key] ?? []).map { CGVector(dx: $0.seen.frame.midX - one.seen.frame.midX, dy: $0.seen.frame.midY - one.seen.frame.midY) }
+        }
+        let isMoved = steps.joined().contains { step in
+            steps.count { $0.contains { abs($0.dx - step.dx) <= 8 && abs($0.dy - step.dy) <= 8 } } * 2 >= page.count
+        }
+        return isMoved ? .moved : .another
     }
 
     /// Whether there were pictures enough around a cut to call it one: of the old picture at rest, since the film can start halfway through a
     /// fade; across it, into the last old one, and out of the first new one. After a
     /// wait the old picture can be filmed once more though the change is under way, and one that took long to take shows a later time than its own.
     func isSure(_ cut: Cut) -> Bool {
-        gap(cut) <= Self.quick && cut.from > 0 && pictures[cut.from].t - pictures[0].t >= Self.held
+        !cut.isOnMovedPage && gap(cut) <= Self.quick && cut.from > 0 && pictures[cut.from].t - pictures[0].t >= Self.held
             && pictures[cut.from].t - pictures[cut.from - 1].t <= Self.wait
             && (cut.to + 1 == pictures.count || pictures[cut.to + 1].t - pictures[cut.to].t <= Self.wait)
     }
@@ -255,22 +268,23 @@ extension FeelPictures {
                 guard pictures[j].pixels != pictures[k].pixels else { return }
                 mask = vDSP.multiply(mask, vDSP.add(1, vDSP.negative(Self.changed(all(j), all(k), by: 12))))
             }
-            // One picture either side at the least, however slowly they came.
-            for j in stride(from: i - 2, through: 0, by: -1) where j == i - 2 || pictures[i - 1].t - pictures[j].t <= Self.held { keep(j, as: i - 1) }
-            for j in (i + 1)..<pictures.count where j == i + 1 || pictures[j].t - pictures[i].t <= Self.held { keep(j, as: i) }
+            // The next picture either side may come later than the rest, but not from before or after a wait, when the page could have been
+            // elsewhere: that would hide the change, and `isSure` never calls one beside a wait a cut.
+            for j in stride(from: i - 2, through: 0, by: -1) where pictures[i - 1].t - pictures[j].t <= (j == i - 2 ? Self.wait : Self.held) { keep(j, as: i - 1) }
+            for j in (i + 1)..<pictures.count where pictures[j].t - pictures[i].t <= (j == i + 1 ? Self.wait : Self.held) { keep(j, as: i) }
             if Double(vDSP.sum(mask)) * area >= 1600 { masks[i] = mask }
         }
         let parts = masks.mapValues(solid)
         return parts.keys.sorted().flatMap { i -> [Cut] in
             // All that changed at once here, so a photo across the middle of a page doesn't make two of it.
             let whole = parts[i]!.reduce(0) { $0 + $1.box(cell).width * $1.box(cell).height }
-            guard whole < 0.6 * screen.width * screen.height, !isAnotherPage(i) else { return [] }
+            guard whole < 0.6 * screen.width * screen.height, case let page = page(at: i), page != .another else { return [] }
             return parts[i]!.compactMap { part in
                 guard Double(part.pixels.count) * area >= 0.5 * 6400, case let box = part.box(cell), box.width >= 80, box.height >= 80,
                       isPicture(raw[i - 1], in: part), isPicture(raw[i], in: part),
                       isKept(part, from: i, raw), !isEdge(part, at: i, parts) else { return nil }
                 let name = name(box, at: i)
-                return name.isChosen ? nil : Cut(from: i - 1, to: i, frame: box, name: name.name)
+                return name.isChosen ? nil : Cut(from: i - 1, to: i, frame: box, name: name.name, isOnMovedPage: page == .moved)
             }
         }
     }

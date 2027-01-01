@@ -28,6 +28,9 @@ public struct OuroFeel {
     /// How long those checks wait for content before failing as "never became ready". Generous by default
     /// (``FeelReady/timeout``), since a loaded runner can be very slow.
     public var readyTimeout: TimeInterval = FeelReady.timeout
+    /// Saves the pictures ``picturesMoveOn(for:takes:during:)`` was judged from when it passes too, for a test of a build that
+    /// should fail it.
+    public var keepsEveryFilm = false
 
     public init(_ app: XCUIApplication) {
         self.app = app

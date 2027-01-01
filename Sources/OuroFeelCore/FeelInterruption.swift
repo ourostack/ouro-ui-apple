@@ -163,9 +163,15 @@ extension FeelFilm {
             // A slow frame can draw the time the one before it missed. What was held any longer proves nothing.
             let held = step.time + max(0, steps[i - 1].time - 1.0 / 60)
             let speed = [i - 1, i + 1].filter { $0 < steps.count && steps[$0].along(step) > 0 }.map { steps[$0].speed }.max() ?? 0
-            guard step.length > speed * 1.5 * (min(held, 0.1) + 1.0 / 60) + limit else { continue }
+            func isTooFar(at speed: Double) -> Bool { step.length > speed * 1.5 * (min(held, 0.1) + 1.0 / 60) + limit }
+            guard isTooFar(at: speed) else { continue }
+            // What a late frame drew can be old, so it seems slower than it was: its speed is also measured with the step before it.
+            var fastest = speed
+            if i > 1, steps[i - 1].time > 1.5 / 60, steps[i - 2].along(steps[i - 1]) > 0, steps[i - 1].along(step) > 0 {
+                fastest = (steps[i - 2].length + steps[i - 1].length) / (steps[i - 1].end - steps[i - 2].start)
+            }
             let at = "\(FeelResult.number(round3(step.end - cut))) s after it was interrupted"
-            findings.append(held < 0.075
+            findings.append(held < 0.075 && isTooFar(at: fastest)
                 ? FeelFinding(what: "\"\(key)\" jumped \(FeelResult.number(round3(step.length))) pt \(at)")
                 : .couldNotCheck("\"\(key)\" was drawn in one place for \(FeelResult.number(round3(held))) s, \(at), too long to tell a jump from a busy machine"))
         }

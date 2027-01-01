@@ -93,7 +93,7 @@ let package = Package(
         .target(name: "OuroFeelRecorderLoader", dependencies: ["OuroFeelRecorder"]),
         // Linked into each test target that opens windows, so nothing AppKit does ends a Mac test run early (#865).
         .target(name: "OuroTestLoop", path: "Tests/OuroTestLoop"),
-        .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], swiftSettings: strict),
+        .testTarget(name: "OuroFeelTests", dependencies: ["OuroFeelCore"], exclude: ["Spec"], swiftSettings: strict),
 
         // Ouro Reins. No SwiftUI and no XCTest, so an app's UI-free core links it, and so does a headless
         // command line. The debug socket compiles out of release builds.

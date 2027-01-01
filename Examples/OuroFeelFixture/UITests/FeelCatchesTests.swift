@@ -1010,7 +1010,7 @@ final class FeelCatchesTests: XCTestCase {
     }
 
     /// A field that takes no more typing after a change is the app's doing while it's still empty too, but not when iOS had
-    /// the keys, when nobody could tell, or when the field never took any (#802).
+    /// the keys or when nobody could tell (#802).
     func testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing() {
         typingLoses("keys", "an empty field left a caret that takes no typing", appHasKeys: { true })
         // iOS has the keys at the change that loses the caret, and the app has them once the caret is back.
@@ -1021,7 +1021,7 @@ final class FeelCatchesTests: XCTestCase {
             return (result, nil)
         }
         let unchecked: [(String, String, () -> Bool?)] = [
-            ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }), ("everything", "never showed what was typed", { true }),
+            ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }),
         ]
         for (loses, said, appHasKeys) in unchecked {
             both("typing", ["-loses", loses], builds: [true]) { _, feel in
@@ -1054,12 +1054,13 @@ final class FeelCatchesTests: XCTestCase {
         _ = XCTWaiter().wait(for: [reported], timeout: 60)
     }
 
-    /// A first text that never shows is put down to iOS only when iOS had the keys (#797). On a Duo that earns another go.
+    /// A first text that never shows is put down to iOS only when iOS had the keys (#797), and never to the app (#802). On a Duo
+    /// iOS's earns another go.
     func testAFirstTextThatNeverShowsSaysWhoHadTheKeys() {
         for appHasKeys in [false, true] {
-            both("typing", ["-loses", "first"], builds: [true]) { app, feel in
+            both("typing", ["-loses", "everything"], builds: [true]) { _, feel in
                 let result = feel.typingSurvives(in: "typing.field", appHasKeys: { appHasKeys })
-                XCTAssertTrue(result.summary.contains("never showed what was typed"), result.text)
+                XCTAssertTrue(result.detections.isEmpty && result.summary.contains("never showed what was typed"), result.text)
                 XCTAssertEqual(result.text.contains("iOS kept the keys"), !appHasKeys, result.text)
                 return (result, nil)
             }
@@ -1663,7 +1664,9 @@ final class FeelCatchesTests: XCTestCase {
     /// A picture that is another one in the next frame (#819), however it's drawn, turned by itself and by a tap.
     func testOnePictureMovesOnToTheNext() {
         for page in ["picture", "picture-canvas", "picture-uikit"] {
-            both(page) { app, feel in
+            both(page) { app, plain in
+                var feel = plain
+                feel.keepsEveryFilm = isBugBuild(app)
                 XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 30))
                 let turned = feel.picturesMoveOn()
                 if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("picture") && $0.what.contains("hard cut") }, turned.text) } else { feel.expect(turned) }
@@ -1682,6 +1685,23 @@ final class FeelCatchesTests: XCTestCase {
                 return (tapped, nil)
             }
         }
+    }
+
+    /// A film that begins with the keyboard up, which then goes: the page sits lower after, and it's still the same page (#905).
+    func testAPictureThatCutsAsTheKeyboardGoesIsNeverSilent() {
+        let (app, plain) = launch("picture-uikit", bug: true)
+        var feel = plain
+        feel.keepsEveryFilm = true
+        let words = app.textFields["Words"]
+        XCTAssertTrue(words.waitForExistence(timeout: 30))
+        words.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
+        let result = feel.picturesMoveOn {
+            words.typeText("\n")
+            app.buttons["Next"].tap()
+        }
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 1'")).firstMatch.exists, "the tap changed the picture")
+        XCTAssertTrue(result.text.contains("could not tell") || !result.detections.isEmpty, result.text)
     }
 
     /// A wheel already at its end can only be turned back, and is put there again.

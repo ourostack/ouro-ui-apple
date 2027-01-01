@@ -22,8 +22,8 @@ import re
 import subprocess
 import sys
 
-# ci-simulator.py's own line, ci-broken-runner.sh's for a requeued shard on a second bad runner, and GitHub's for a runner it lost.
-MARK = re.compile(r"no app code ran \(#74\)|not the app; rerun it on a fresh runner \(#74\)|The hosted runner lost communication with the server")
+# ci-simulator.py's own lines, ci-broken-runner.sh's for a requeued shard on a second bad runner, and GitHub's for a runner it lost.
+MARK = re.compile(r"no app code ran \(#74\)|A fresh simulator also failed: .*No app code ran|not the app; rerun it on a fresh runner \(#74\)|The hosted runner lost communication with the server")
 # A Mac job that never ran because the run had already failed (ci-stop-failed-run.py): the rerun runs it with the rest.
 STOPPED = re.compile(r"Not run: this main run had already failed \(")
 # That script's line when it ended the run, in the annotations of the job that did.
@@ -102,6 +102,9 @@ def selftest():
     assert printed.returncode == 1 and decide([("gallery-duo", printed.stdout)])[0], "a job with no requeue job, on a stalled Mac (#425)"
     # GitHub prints a step's script in its log, so the line must come from a script file, never the workflow's own text.
     assert not MARK.search(open(".github/workflows/duo-tour.yml").read()), "every Duo failure would read as the runner's"
+    unbooted = "##[error]A fresh simulator also failed: it did not boot within 240 s. No app code ran."
+    assert "A fresh simulator also failed: " in open("scripts/ci-simulator.py").read()
+    assert decide([("The release's claims / Component claims on iOS 27 (Xcode 27.2)", unbooted)])[0], "two simulators that never booted"
     lost = "The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process can cause this error."
     assert decide([(shard, lost), (summary, "")])[0], "a runner GitHub lost (#57)"
     assert decide([("lockfiles / public", lost), ("Core provenance", "")])[0], "the lockfile check's lost runner, which Core provenance fails for"

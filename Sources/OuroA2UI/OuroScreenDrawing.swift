@@ -229,14 +229,13 @@ private struct OuroScreenPage<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        let ask: (@MainActor () async -> Void)? = node.props["refreshable"] == .bool(true) ? { await refresh() } : nil
         OuroPage(node.text("title"), fill: node.props["fill"]?.string, layout: OuroPageLayout(rawValue: node.text("layout")) ?? OuroPageMetrics.defaultLayout,
                  isRefreshing: node.props["refreshing"] == .bool(true), refreshLabel: node.props["refreshLabel"]?.string ?? OuroPageMetrics.refreshLabel,
                  refreshingLabel: node.props["refreshingLabel"]?.string ?? OuroPageMetrics.refreshingLabel,
-                 onRefresh: ask) { content }
+                 onRefresh: node.props["refreshable"] == .bool(true) ? refresh : nil) { content }
     }
 
-    private func refresh() async {
+    @MainActor private func refresh() async {
         let event = OuroScreenEvent(id: node.id, event: "refresh")
         if let answers = pen.answers { await answers.answer(to: node.id) { pen.send(event) } } else { pen.send(event) }
     }

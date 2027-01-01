@@ -1010,7 +1010,7 @@ final class FeelCatchesTests: XCTestCase {
     }
 
     /// A field that takes no more typing after a change is the app's doing while it's still empty too, but not when iOS had
-    /// the keys, when nobody could tell, or when the field never took any (#802).
+    /// the keys or when nobody could tell (#802).
     func testAnEmptyFieldThatStopsTakingTypingIsTheAppsDoing() {
         typingLoses("keys", "an empty field left a caret that takes no typing", appHasKeys: { true })
         // iOS has the keys at the change that loses the caret, and the app has them once the caret is back.
@@ -1021,7 +1021,7 @@ final class FeelCatchesTests: XCTestCase {
             return (result, nil)
         }
         let unchecked: [(String, String, () -> Bool?)] = [
-            ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }), ("everything", "never showed what was typed", { true }),
+            ("keys", "iOS kept the keys", { false }), ("keys", "couldn't be read", { nil }),
         ]
         for (loses, said, appHasKeys) in unchecked {
             both("typing", ["-loses", loses], builds: [true]) { _, feel in
@@ -1054,15 +1054,40 @@ final class FeelCatchesTests: XCTestCase {
         _ = XCTWaiter().wait(for: [reported], timeout: 60)
     }
 
-    /// A first text that never shows is put down to iOS only when iOS had the keys (#797). On a Duo that earns another go.
+    /// A first text that never shows is put down to iOS only when iOS had the keys (#797), and never to the app (#802). On a Duo
+    /// iOS's earns another go.
     func testAFirstTextThatNeverShowsSaysWhoHadTheKeys() {
         for appHasKeys in [false, true] {
-            both("typing", ["-loses", "first"], builds: [true]) { app, feel in
+            both("typing", ["-loses", "everything"], builds: [true]) { _, feel in
                 let result = feel.typingSurvives(in: "typing.field", appHasKeys: { appHasKeys })
-                XCTAssertTrue(result.summary.contains("never showed what was typed"), result.text)
+                XCTAssertTrue(result.detections.isEmpty && result.summary.contains("never showed what was typed"), result.text)
                 XCTAssertEqual(result.text.contains("iOS kept the keys"), !appHasKeys, result.text)
                 return (result, nil)
             }
+        }
+    }
+
+    /// A field that can't be tapped ends the check with an answer, whoever has the keys. Tapping it stopped the whole test, so a
+    /// go that iOS spoiled was never tried again (#860).
+    func testAFieldOutOfReachIsAnAnswer() {
+        for (loses, iOSHasThem) in [("reach", true), ("reach", false), ("cover", true), ("cover", false), ("away", true)] {
+            both("typing", ["-loses", loses], builds: [true]) { _, feel in
+                let result = feel.typingSurvives(in: "typing.field", appHasKeys: { !iOSHasThem })
+                XCTAssertEqual(result.detections.isEmpty, iOSHasThem, result.text)
+                XCTAssertTrue(result.text.contains(iOSHasThem ? "iOS kept the keys" : "lost the caret"), result.text)
+                if iOSHasThem { XCTAssertTrue(result.text.contains("couldn't be tapped"), "\(loses):\n\(result.text)") }
+                XCTAssertEqual(result.measures["shapes"], 1, "\(loses):\n\(result.text)")
+                return (result, nil)
+            }
+        }
+    }
+
+    /// A field that only needs scrolling to is still tried again after iOS had the keys (#860).
+    func testAFieldBelowTheFoldIsScrolledTo() {
+        both("typing", ["-loses", "sight"], builds: [true]) { _, feel in
+            let result = feel.typingSurvives(in: "typing.field", appHasKeys: { false })
+            XCTAssertGreaterThan(result.measures["shapes"] ?? 0, 1, result.text)
+            return (result, nil)
         }
     }
 
@@ -1395,16 +1420,44 @@ final class FeelCatchesTests: XCTestCase {
     /// more below, say there is more, so they pass. So does a page on a sheet that
     /// isn't at its full height, which moves before its page does.
     func testAPageOpensOnWholeLines() {
-        func judged(_ app: XCUIApplication, _ feel: OuroFeel) -> (FeelResult, FeelFilm?) {
+        opens()
+        for kind in ["row", "more", "lazy", "sheet", "grows"] { opens(["-kind", kind], builds: [false]) }
+    }
+
+    /// The same on a phone on its side, where a drag beside the camera moves nothing (#562).
+    func testAPageOnItsSideOpensOnWholeLines() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for side in [UIDeviceOrientation.landscapeLeft, .landscapeRight] { opens(on: side) }
+        opens(["-kind", "more"], builds: [false], on: .landscapeLeft)
+    }
+
+    /// On a phone on its side, a page is still saved to its end.
+    func testAPageOnItsSideIsScrolledToItsEnd() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let (app, feel) = launch("side", bug: false)
+        defer { app.terminate() }
+        turn(app, to: .landscapeLeft)
+        XCTAssertFalse(app.staticTexts["Line 1, read to the end"].exists, "it had read the page to its end before saving it")
+        feel.expect(feel.savePage("Lines"))
+        XCTAssertTrue(app.staticTexts["Line 1, read to the end"].exists, "it read the page to its end")
+    }
+
+    private func turn(_ app: XCUIApplication, to side: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = side
+        let wide = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
+        wait(for: [wide], timeout: 10)
+    }
+
+    private func opens(_ extra: [String] = [], builds: [Bool] = [true, false], on side: UIDeviceOrientation? = nil) {
+        both("opens", extra, builds: builds) { app, feel in
             XCTAssertTrue(app.buttons["opens.send"].waitForExistence(timeout: 10))
+            if let side { turn(app, to: side) }
             let title = app.staticTexts["opens.title"], place = title.frame.minY
             let result = feel.look().first { $0.check == FeelCheck.opensOnWholeLines.name }
             XCTAssertEqual(title.frame.minY, place, accuracy: 1, "a page it pulled up is put back")
             XCTAssertEqual(result?.measures["pages"], 1, "the page was not judged: \(result?.text ?? "look() didn't check it")")
             return (result ?? feel.opensOnWholeLines(), nil)
         }
-        both("opens") { judged($0, $1) }
-        for kind in ["row", "more", "lazy", "sheet", "grows"] { both("opens", ["-kind", kind], builds: [false]) { judged($0, $1) } }
     }
 
     /// An app says only what it knows: a "no" the answer takes back, and a list called empty before it loaded.
@@ -1558,7 +1611,9 @@ final class FeelCatchesTests: XCTestCase {
     /// A picture that is another one in the next frame (#819), however it's drawn, turned by itself and by a tap.
     func testOnePictureMovesOnToTheNext() {
         for page in ["picture", "picture-canvas", "picture-uikit"] {
-            both(page) { app, feel in
+            both(page) { app, plain in
+                var feel = plain
+                feel.keepsEveryFilm = isBugBuild(app)
                 XCTAssertTrue(app.buttons["Next"].waitForExistence(timeout: 30))
                 let turned = feel.picturesMoveOn()
                 if isBugBuild(app) { XCTAssertTrue(turned.detections.contains { $0.what.contains("picture") && $0.what.contains("hard cut") }, turned.text) } else { feel.expect(turned) }
@@ -1577,6 +1632,23 @@ final class FeelCatchesTests: XCTestCase {
                 return (tapped, nil)
             }
         }
+    }
+
+    /// A film that begins with the keyboard up, which then goes: the page sits lower after, and it's still the same page (#905).
+    func testAPictureThatCutsAsTheKeyboardGoesIsNeverSilent() {
+        let (app, plain) = launch("picture-uikit", bug: true)
+        var feel = plain
+        feel.keepsEveryFilm = true
+        let words = app.textFields["Words"]
+        XCTAssertTrue(words.waitForExistence(timeout: 30))
+        words.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
+        let result = feel.picturesMoveOn {
+            words.typeText("\n")
+            app.buttons["Next"].tap()
+        }
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Kind 1'")).firstMatch.exists, "the tap changed the picture")
+        XCTAssertTrue(result.text.contains("could not tell") || !result.detections.isEmpty, result.text)
     }
 
     /// A wheel already at its end can only be turned back, and is put there again.

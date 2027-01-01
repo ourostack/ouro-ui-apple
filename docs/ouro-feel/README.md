@@ -16,7 +16,7 @@ gallery's motion gate (hitch ratio, from `FrameProbe`).
 
 ```swift
 // Package.swift or Xcode: the UI test target depends on the OuroFeel product.
-.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.27.0")
+.package(url: "https://github.com/ourostack/ouro-ui-apple", exact: "1.28.0")
 ```
 
 ```swift
@@ -206,6 +206,11 @@ A layout that holds on one phone can break on the next, so an app's CI calls two
   of its own (`scripts/ci-stalls.py`). Each stall goes on the app's "stalls" issue with what the main thread was doing and the Mac's load.
   A test that lost a tap to the simulator while the app went on answering is named in the run's warning and not on that issue.
   A run on a `probe/` branch keeps its stalls in its own summary, where whoever started it reads them.
+  A phone GitHub never gave a Mac shows as cancelled, and its run stays red even after that phone passed on a fresh runner. So the
+  run's page also has a note that says every phone passed, or which ones failed and which were never tested, with a table in the
+  summary. A phone that was never tested is not a pass. When every phone passed and the run is still red, no phone's tests are why.
+  A phone it can't tell about is said to be not known. A private app's caller must grant `actions: read` for the note. If you rerun
+  one job that isn't a phone's, GitHub keeps the note on the earlier attempt, and the new one lists each phone's job as it was.
 - The same workflow, in the one that sends builds to TestFlight, with `app-ref` set to the commit it ships and
   `phones: '["iPhone Duo"]'`. With one phone, one Mac builds and tests. The job's name then ends in that commit, and `apple-distribution-kit` sends an iPhone build
   only when Feel passed on it ([the kit manual](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md)).
@@ -1290,14 +1295,14 @@ Poopalz's wheel was another one from one frame to the next in build 76 (2026-12-
 ```swift
 if let recorder = OuroFeel.injectedRecorderEnvironment { app.launchEnvironment.merge(recorder) { $1 } }
 app.launch()
-feel.expect(feel.picturesMoveOn())                                   // on every main screen: turns what can be turned
+feel.expect(feel.picturesMoveOn())                                   // on a screen with a wheel, a picker or pages: turns them
 feel.expect(feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() })   // for a tap or a swipe that changes a picture
 ```
 
 The first asks nothing about the screen. The recorder inside the app turns every wheel, picker and set of pages one step on and one back, as
 VoiceOver does, up to six of them, so a custom control needs its `accessibilityAdjustableAction` and an
 `accessibilityValue`, which VoiceOver needs too: one already at its end is turned back and on again, but with no value nobody can tell, and it is left a step back. The system's slider is left out, since
-what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so. The second is for a change you start another way, on a page that stays open.
+what it changes goes with the finger. A slider you drew yourself is turned, and a step of it can read as a cut. With nothing to turn it passes and says so, which tells you nothing about the screen. The second is for a change you start another way, on a page that stays open: a tap that opens another page is let through. Check that the tap did its job too, since anything else that changes on screen can count as the change.
 
 Meanwhile the recorder takes a small picture of the screen for each frame it can. A cut is a solid part of the screen, 80 by 80 points or more,
 that held one picture for 0.1 s, held another in the very next picture taken, and kept it. These change at once and pass:
@@ -1310,7 +1315,7 @@ that held one picture for 0.1 s, held another in the very next picture taken, an
 - what goes on changing: a picture you press dims at once, then fades into the next;
 - the edge of something on its way across, since the frames close by uncover what touches it.
 
-It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. It turns things again, three times in all, or
+It can't tell a cut from a quick movement when the app drew nothing for over 0.075 s across the change, or 0.12 s just before or after it, or when the film had only just begun, since something could have been halfway through a fade. Nor when the whole page moved in the film, as when the keyboard was still leaving as it began. It turns things again, three times in all, or
 repeats your step as often as `takes` says (once, unless you know it can be done over). Then it notes that it couldn't tell and passes: a busy Mac is never called a cut. The note and the measure `too slow to tell` say so. With Reduce
 Motion on everything passes. The first four cuts are saved as two pictures side by side, with the whole film.
 
@@ -1329,12 +1334,14 @@ only a part of one changes.
 ### Motion: double-draw, jump after landing, chrome, snap, settle
 
 A film samples the elements you name (identifiers or labels) from accessibility snapshots for a number of seconds;
-every motion check reads the same film.
+every motion check reads the same film. The simulator can report a place a spring skipped once more, for one frame, as it
+comes to rest: `jumps`, `flickers` and `settles` leave that frame out when the film shows the skip within the second before
+and the element still for 0.1 s after.
 
 ```swift
 let film = feel.film(["cook.cover", "Pancakes", "bar.full", "bar.compact"], for: 4)
 feel.expect(film.snaps(of: "cook.cover"))
-feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest
+feel.expect(film.jumps(of: "cook.cover"))                 // > 2 pt after 0.3 s at rest, late frames aside
 feel.expect(film.doubleDraws(of: ["Pancakes"]))         // samples at most 0.5 s apart (maxGap:)
 feel.expect(film.chrome(from: "bar.full", to: "bar.compact"))
 feel.expect(film.settles("cook.cover", within: 1.0))
@@ -1636,6 +1643,37 @@ run 1 is cold and the rest are reported apart as warm. `--udid` erases and reuse
 from those runs says `cold start (fresh simulator)` or `warm start`; a run the script did not start says the start is
 not labelled and should be treated as warm. Never pass `-retry-tests-on-failure`: a retry hides the failure Feel
 exists to find.
+
+## The shared report
+
+Core's [Ouro Feel spec](https://github.com/ourostack/ouro-ui-core/blob/main/standard/feel/feel.md) names scenarios, measures and launch marks once for every platform, so the same thing run on the web and on Apple can be read side by side. `FeelScenario` holds its ids, `FeelMessage.conversation(seed:count:first:)` makes the words the web driver's pages have, and `feel.report` writes `feel-report.json` in the spec's shape to `OURO_FEEL_REPORT_DIR`. It holds counts and timings, never what was on the page.
+
+**A cold launch.** Mark the stages in the app, with `OuroFeelRecorder` linked:
+
+```swift
+Shell().feelMark(.firstFrame).feelMark(.firstLayout)
+RecipeRow(recipe).feelMark(.firstRow)                       // on the first row a person can read
+FeelLaunch.mark(FeelMark(rawValue: "spoonjoy.signedIn"))    // your own, reported among the marks
+```
+
+Then time it, on a simulator (`.feelMark` is for iPhone and iPad apps):
+
+```swift
+let runs = (0..<3).map { _ in OuroFeel.launchRun(app) }
+let entry = OuroFeel(app).report(.launchCold, runs: runs, limits: ["launchToFirstRowMs": 1500])
+XCTAssertTrue(entry.pass, entry.text)
+```
+
+Times start at the kernel's record of the process's start. `launchToRowMs` starts when the test asked for the app. A time is judged on the median of at least 3 runs, and a count or a distance on every run. With no `limits` a launch only reports: the spec sets none. A run waits for `firstRow` and then until a second passes with no new mark. It reads none after that, so name any you make later (`launchRun(app, waitingFor: [.authReturn])`). When a mark never comes, or time runs out before that quiet second, the entry in the file says `settled: false`, and its `settleFailures` says for each such run whether marks were missing, and which, or its time ran out (`timeout`). Each mark is also a signpost in Instruments, in your app's subsystem and the category `feel`.
+
+**Older messages above a reader.** Film the list and every row, those that arrive too, then judge the row being read:
+
+```swift
+let film = feel.recordedFilm(["chat.list"] + ids) { app.buttons["Load older"].tap() }
+let entry = feel.report(.historyPrepend, component: "message-list", runs: [film.readersPlace(in: "chat.list", rows: Set(ids))])
+```
+
+`history-prepend` and `launch-cold` run today, in the fixture's `SharedScenarioTests`. The other ids are named for apps to report under. A measure the spec names and Apple can't take (`longestFrameMs`, `forcedLayouts`, `firstRowMs`) is in the report with why.
 
 ## Reading a report
 

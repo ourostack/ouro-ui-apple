@@ -185,6 +185,16 @@ final class OuroAppStorage: Sendable {
         }
     }
 
+    /// The files right in a folder. One that was never there has none.
+    func fileNames(in folder: String) throws(OuroAppFailure) -> [String] {
+        var url = store.files
+        if !folder.utf8.allSatisfy({ $0 == UInt8(ascii: "/") }) {
+            guard let parts = OuroAppStore.parts(of: folder) else { throw .refused }
+            url = parts.reduce(url) { $0.appending(path: $1, directoryHint: .isDirectory) }
+        }
+        return try OuroAppFiles.names(in: url)
+    }
+
     func setting(_ key: String) throws(OuroAppFailure) -> OuroAppValue {
         if let defaults = store.defaults { return try defaults.read(key) }
         let data = try OuroAppFiles.read(settingFile(key))
@@ -202,6 +212,14 @@ final class OuroAppStorage: Sendable {
         try replace(settingFile(key), data, permit)
     }
 
+    func deleteSetting(_ key: String, _ permit: OuroAppSavePermit) throws(OuroAppFailure) {
+        let file = settingFile(key)
+        try change(permit) { () throws(OuroAppFailure) in
+            if let defaults = store.defaults { return try defaults.delete(key) }
+            guard unlink(file.path) == 0 else { throw OuroAppFiles.failure() }
+        }
+    }
+
     func key(_ name: String) throws(OuroAppFailure) -> Data {
         let (keys, name) = try store.place(ofKey: name)
         return try keys.read(name)
@@ -210,6 +228,11 @@ final class OuroAppStorage: Sendable {
     func writeKey(_ name: String, _ data: Data, _ permit: OuroAppSavePermit) throws(OuroAppFailure) {
         let (keys, name) = try store.place(ofKey: name)
         try change(permit) { () throws(OuroAppFailure) in try keys.write(name, data) }
+    }
+
+    func deleteKey(_ name: String, _ permit: OuroAppSavePermit) throws(OuroAppFailure) {
+        let (keys, name) = try store.place(ofKey: name)
+        try change(permit) { () throws(OuroAppFailure) in try keys.delete(name) }
     }
 
     /// A path stays inside the app's files. A leading slash means the same place.

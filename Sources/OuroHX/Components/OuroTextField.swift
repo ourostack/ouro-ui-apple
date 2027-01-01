@@ -144,6 +144,12 @@ public struct OuroTextField: View {
     var code = false
     @State private var revealed = false
     @FocusState private var focused: Bool
+    #if os(iOS)
+    /// Where the box is in the field, for the keyboard.
+    @State private var boxAt: ClosedRange<CGFloat> = 0...0
+    @State private var clears = 0
+    private static let space = "ouro.field"
+    #endif
     @Environment(\.ouroTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -220,6 +226,12 @@ public struct OuroTextField: View {
                     .accessibilityHidden(true)
             }
             box(palette)
+                #if os(iOS)
+                .onGeometryChange(for: ClosedRange<CGFloat>.self) {
+                    let at = $0.frame(in: .named(Self.space))
+                    return at.minY...max(at.minY, at.maxY)
+                } action: { boxAt = $0 }
+                #endif
             if invalid, let error {
                 Label { Text(error) } icon: { Image(systemName: "exclamationmark.circle") }
                     .font(.footnote)
@@ -229,6 +241,23 @@ public struct OuroTextField: View {
             }
         }
         .opacity(isEnabled ? 1 : 0.5)
+        #if os(iOS)
+        .onAppear { _ = OuroKeyboardPlace.shared }
+        // The size of all the field draws, which is what has to clear the keyboard.
+        .background {
+            if focused {
+                // A plain field's focus ring is drawn 4 points past its box.
+                let ring: CGFloat = variant == .plain ? 4 : 0
+                ZStack(alignment: .topLeading) {
+                    OuroKeyboardRoom(box: boxAt.lowerBound - ring...boxAt.upperBound + ring, clears: clears, animated: !reduceMotion)
+                        .accessibilityHidden(true)
+                    if OuroPaintedMark.asked { OuroPaintedMark().frame(width: 1, height: 1) }
+                }
+                .padding(.bottom, invalid ? 0 : -ring)
+            }
+        }
+        .coordinateSpace(.named(Self.space))
+        #endif
     }
 
     private func box(_ palette: OuroTextFieldPalette) -> some View {
@@ -245,6 +274,9 @@ public struct OuroTextField: View {
                 Button {
                     text = ""
                     focused = true
+                    #if os(iOS)
+                    clears += 1
+                    #endif
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundStyle(Color(palette.description))

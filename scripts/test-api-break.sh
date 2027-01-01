@@ -35,10 +35,25 @@ case "$output" in
   *"Xcode 26"*"DEVELOPER_DIR"*) ;;
   *) echo "FAIL: invalid symbol path should suggest an Xcode 26 retry"; failures=$((failures + 1));;
 esac
+preview="<unknown>:0: warning: API breakage: func gone() has been removed [#api-digester-breaking-change]
+
+No breaking changes detected in OuroAX
+
+1 breaking change detected in OuroApp:
+  💔 API breakage: func gone() has been removed
+"
+check "a break in OuroApp, a preview" 0 1 "$preview"
+check "the same words in a covered module beside it" 1 1 "$preview
+1 breaking change detected in OuroHX:
+  💔 API breakage: func gone() has been removed"
+check "a break that names no module beside OuroApp's" 1 1 "$preview
+<unknown>:0: warning: API breakage: func other() has been removed"
+check "a tool failure beside OuroApp's" 1 1 "$preview
+$unread"
 commit "Breaking: drop gone() (#2)"; commit "Fix a button (#3)"
 check "a break an earlier merge since the release meant" 0 1 "$broke"
 check "a tool failure cannot be approved by a Breaking commit" 1 1 "$broke
 $diagnostic"
 check "nor can a module left unread" 1 1 "$broke
 $unread"
-[ "$failures" = 0 ] && echo "api-break.sh: 14 cases pass"
+[ "$failures" = 0 ] && echo "api-break.sh: 18 cases pass"

@@ -83,11 +83,12 @@ import Testing
         let note = try #require(fields(in: window).first)
         try #require(window.makeFirstResponder(note))
         let editor = try #require(window.firstResponder as? NSTextView)
-        for _ in 0..<60 {
+        // How many words that takes depends on the size the window gives the sheet.
+        for _ in 0..<400 where whole(note) {
             editor.insertText("Simmer it slowly and stir it often. ", replacementRange: editor.selectedRange())
             try await Task.sleep(for: .milliseconds(20))
         }
-        #expect(try await until { !whole(note) && shown(note).height > 0 }, "the note never outgrew the sheet")
+        #expect(try await until { !whole(note) && shown(note).height > 0 }, "the note never outgrew the sheet: it shows \(shown(note)) of \(note.bounds), typed \(editor.string.count) characters")
         let follows = try await until { shown(note).maxY >= note.bounds.maxY - 1 && shown(note).height > 40 }
         #expect(follows, "the note shows only \(shown(note)) of \(note.bounds)")
     }

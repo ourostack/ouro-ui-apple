@@ -45,8 +45,8 @@ public struct OuroAppJobs: Sendable {
     func limit(for work: OuroAppJob.Work) -> Duration {
         switch work {
         case .request: .seconds(30)
-        case .fileRead, .fileWrite, .fileDelete: .seconds(10)
-        case .settingRead, .settingWrite, .keyRead, .keyWrite: .seconds(5)
+        case .fileRead, .fileWrite, .fileDelete, .fileList: .seconds(10)
+        case .settingRead, .settingWrite, .settingDelete, .keyRead, .keyWrite, .keyDelete: .seconds(5)
         case .random: .seconds(1)
         case .action(let name, _): actions[name]?.limit ?? .seconds(1)
         case .app(let kind, _): kinds[kind]?.limit ?? .seconds(1)
@@ -108,16 +108,28 @@ final class OuroAppJobRunner: Sendable {
                 try storage.deleteFile(path, permit)
                 return .null
             }
+        case .fileList(let folder):
+            return onDisk(done) { [storage] _ throws(OuroAppFailure) in .array(try storage.fileNames(in: folder).map(OuroAppValue.string)) }
         case .settingRead(let key): return onDisk(done) { [storage] _ throws(OuroAppFailure) in try storage.setting(key) }
         case .settingWrite(let key, let value):
             return onDisk(done) { [storage] permit throws(OuroAppFailure) in
                 try storage.writeSetting(key, value, permit)
                 return .null
             }
+        case .settingDelete(let key):
+            return onDisk(done) { [storage] permit throws(OuroAppFailure) in
+                try storage.deleteSetting(key, permit)
+                return .null
+            }
         case .keyRead(let key): return onDisk(done) { [storage] _ throws(OuroAppFailure) in .bytes(try storage.key(key)) }
         case .keyWrite(let key, let data):
             return onDisk(done) { [storage] permit throws(OuroAppFailure) in
                 try storage.writeKey(key, data, permit)
+                return .null
+            }
+        case .keyDelete(let key):
+            return onDisk(done) { [storage] permit throws(OuroAppFailure) in
+                try storage.deleteKey(key, permit)
                 return .null
             }
         case .random(let count):

@@ -248,7 +248,8 @@ It compiled and used every component as documented. What it found, and what chan
   view as the keyboard arrived; iOS 27 keeps the offset instead, and the text-size check then left the sheet at its
   top. The anchor is gone: as the keyboard arrives at the accessibility sizes, the sheet scrolls so the focused field
   is in view, and the actions when they fit, never cut by the keyboard's edge (taste round 8; `OuroSheetMetrics.keyboardOffset`, found through UIKit's first
-  responder), and keeps doing so as sizes change until someone scrolls. This fixes #26's "scrolls to its end rather
+  responder), and keeps doing so as the room changes size until someone scrolls; typing starts it again, and lines the app
+  adds scroll it only when they push the field out of view (#765). This fixes #26's "scrolls to its end rather
   than to the focused field" and the follow mid-spring. Neither edge of the room cuts through words or the actions
   (taste round 8, lens B): the keyboard's edge never falls inside the actions row, and the top edge only between the
   title's or description's lines (each text's height over its font's line height); where only an offset past the end

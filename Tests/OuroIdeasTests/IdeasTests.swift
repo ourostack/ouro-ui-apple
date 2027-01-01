@@ -110,12 +110,180 @@ import Testing
     }
 
     @Test func theRowOpensTheQuestionFirst() async {
-        let ideas = await board(Service(IdeasPage(yours: [IdeasMine(id: "q", words: "a hat", state: .asked), Self.brick]))) { _ in }
+        let ideas = await board(Service(IdeasPage(yours: [IdeasMine(id: "q", words: "a hat", state: .asked, unseen: true), Self.brick]))) { _ in }
         #expect(await ideas.open())
         #expect(ideas.screen == .question("q"))
         await ideas.yes("q")
         #expect(ideas.screen == .board)
         #expect(ideas.yours.first?.state == .yes)
+    }
+
+    /// Ari: "never bury anything". The answer that lit the row is what the board starts at.
+    @Test func theBoardStartsAtTheNews() async {
+        let waiting = (1...4).map { IdeasMine(id: "w\($0)", words: "one more \($0)") }
+        let answered = IdeasMine(id: "no", words: "stars", state: .no, answer: "No.", unseen: true)
+        let crowd = (0..<20).map { IdeasOther(id: "o\($0)", words: "leftover rice \($0)") }
+        let league = IdeasOther(id: "league", words: "a chart", place: .no, answer: "No.", wanted: true, unseen: true)
+
+        let ideas = await board(Service(IdeasPage(yours: waiting + [answered], others: crowd + [league])))
+        #expect(ideas.opensAt == nil)
+        #expect(await ideas.open())
+        #expect(ideas.opensAt == "no")
+        await ideas.saw(["no"])
+        #expect(ideas.opensAt == "no", "reading it moves the page")
+        ideas.leftBoard()
+        #expect(await ideas.open())
+        #expect(ideas.opensAt == "league", "the other answer hasn't been read")
+        await ideas.saw(["league"])
+        ideas.leftBoard()
+        #expect(await ideas.open())
+        #expect(ideas.opensAt == nil, "with no news it starts at the top")
+
+        // Half-written words that don't find it don't hide it either.
+        let wanted = await board(Service(IdeasPage(others: crowd + [league])))
+        wanted.draft = "leftover rice"
+        #expect(await wanted.open())
+        #expect(wanted.opensAt == "league")
+        await wanted.saw(["league"])
+        #expect(wanted.sections.ideas.contains { $0.id == "league" }, "it went while they looked at it")
+        wanted.leftBoard()
+        #expect(!wanted.sections.ideas.contains { $0.id == "league" })
+
+        // Somebody else's news is nobody's reason to move the page.
+        let looking = await board(Service(IdeasPage(others: crowd + [IdeasOther(id: "x", words: "x", unseen: true)])))
+        #expect(await looking.open())
+        #expect(looking.opensAt == nil)
+    }
+
+    /// Two answers far apart, or one behind a question, are each still news until they've been read.
+    @Test func moreNewsStaysNewsUntilItIsRead() async {
+        let crowd = (0..<20).map { IdeasOther(id: "o\($0)", words: "leftover rice \($0)") }
+        let noes = ["a", "b"].map { IdeasOther(id: $0, words: "a chart", place: .no, answer: "No.", wanted: true, unseen: true) }
+        let service = Service(IdeasPage(others: crowd + noes))
+        let wanted = await board(service)
+        wanted.draft = "leftover rice"
+        #expect(await wanted.open())
+        #expect(wanted.sections.ideas.filter { $0.place == .no }.map(\.id) == ["a", "b"])
+        await wanted.saw(["a"])
+        #expect(await service.seen == [IdeasSeen(id: "a", state: "no")])
+        #expect(wanted.hasUnseen)
+        #expect(await wanted.open())
+        #expect(wanted.opensAt == "b")
+
+        let question = IdeasMine(id: "q", words: "a hat", state: .asked, unseen: true)
+        let no = IdeasMine(id: "no", words: "stars", state: .no, answer: "No.", unseen: true)
+        for leaves in ["not now", "yes"] {
+            let ideas = await board(Service(IdeasPage(yours: [question, no])))
+            #expect(await ideas.open())
+            #expect(ideas.opensAt == nil)
+            await ideas.saw(["q"])
+            if leaves == "yes" { await ideas.yes("q") } else { ideas.backToBoard() }
+            #expect(ideas.screen == .board)
+            #expect(ideas.opensAt == "no", "after \(leaves) the board doesn't start at the other answer")
+            #expect(ideas.yours.filter(\.unseen).map(\.id) == ["no"], "after \(leaves)")
+        }
+
+        let reworded = await board(Service(IdeasPage(yours: [question, no])))
+        reworded.changeWords("q")
+        #expect(reworded.opensAt == nil)
+        reworded.draft = "a red hat"
+        await reworded.send()
+        #expect(reworded.screen == .board)
+        #expect(reworded.opensAt == "no", "after new words the board doesn't start at the other answer")
+    }
+
+    /// What somebody does themselves is no news to them. What comes back with it is.
+    @Test func onlyAnAnswerIsNewsAfterAYesOrAWant() async {
+        let question = IdeasMine(id: "q", words: "a hat", state: .asked, answer: "A tall one.", unseen: true)
+        let yes = Service(IdeasPage(yours: [question]))
+        let said = await board(yes)
+        await said.yes("q")
+        #expect(!said.hasUnseen)
+        #expect(await yes.seen == [IdeasSeen(id: "q", state: "yes")])
+        await said.refresh()
+        #expect(!said.hasUnseen, "their own yes is news once the page loads again")
+
+        let more = Service(IdeasPage(yours: [question]))
+        let told = await board(more)
+        await more.replyNext("It's on its way already.")
+        await told.yes("q")
+        #expect(told.hasUnseen)
+
+        let gold = IdeasOther(id: "gold", words: "a gold one", answer: "We like it.", unseen: true)
+        let want = Service(IdeasPage(others: [gold]))
+        let wants = await board(want)
+        await wants.want("gold", true)
+        #expect(!wants.hasUnseen, "wanting one is news")
+        #expect(await want.seen == [IdeasSeen(id: "gold", state: "idea")])
+        await wants.refresh()
+        #expect(!wants.hasUnseen, "wanting one is news once the page loads again")
+
+        let later = Service(IdeasPage(others: [gold]))
+        let hears = await board(later)
+        await later.replyNext("It's being built.")
+        await hears.want("gold", true)
+        #expect(hears.hasUnseen, "an answer that came with the want is lost")
+
+        let down = Service(IdeasPage(others: [gold]))
+        let fails = await board(down)
+        await down.set(down: true)
+        await fails.want("gold", true)
+        #expect(!fails.hasUnseen)
+        #expect(fails.others == [gold], "a want that didn't go through left something behind")
+    }
+
+    /// The answer to one they wanted is on its row until they leave, not behind a tap.
+    @Test func anAnswerToOneTheyWantedIsOnItsRow() async {
+        let ideas = await board(Service(IdeasPage(others: [IdeasOther(id: "o", words: "a hat", answer: "It's next.", wanted: true, unseen: true)])))
+        #expect(await ideas.open())
+        #expect(ideas.isNews(ideas.others[0]))
+        await ideas.saw(["o"])
+        #expect(ideas.isNews(ideas.others[0]), "it went while they read it")
+        ideas.leftBoard()
+        #expect(!ideas.isNews(ideas.others[0]))
+    }
+
+    /// They read the question and closed the page. The dot is for the other answer, so the row says and opens that one.
+    @Test func aQuestionTheyveReadLetsWhatIsNewComeFirst() async {
+        let question = IdeasMine(id: "q", words: "a hat", state: .asked, drawing: IdeasDrawing(screen: "q", says: "a hat"))
+        let ideas = await board(Service(IdeasPage(yours: [question, IdeasMine(id: "no", words: "stars", state: .no, answer: "No.", unseen: true)])))
+        #expect(ideas.news == "There's an answer")
+        #expect(await ideas.open())
+        #expect(ideas.screen == .board)
+        #expect(ideas.opensAt == "no")
+        await ideas.saw(["no"])
+        #expect(ideas.news == "There's a drawing of your idea")
+        #expect(await ideas.open())
+        #expect(ideas.screen == .question("q"))
+    }
+
+    @Test func anAnswerStaysOnItsRowWhenTheyStopWantingIt() async {
+        let gold = IdeasOther(id: "gold", words: "a gold one", answer: "We like it.", wanted: true, unseen: true)
+        for isRead in [true, false] {
+            let ideas = await board(Service(IdeasPage(others: [gold])))
+            #expect(await ideas.open())
+            if isRead { await ideas.saw(["gold"]) }
+            await ideas.want("gold", false)
+            #expect(ideas.isNews(ideas.others[0]), "it folded away while they looked at it")
+            ideas.leftBoard()
+            #expect(!ideas.isNews(ideas.others[0]))
+        }
+        // One they never wanted doesn't open by itself.
+        let looking = await board(Service(IdeasPage(others: [IdeasOther(id: "x", words: "x", answer: "We like it.", unseen: true)])))
+        await looking.saw(["x"])
+        #expect(!looking.isNews(looking.others[0]))
+    }
+
+    /// Two questions: the one they said "Not now" to doesn't keep the other from opening.
+    @Test func aQuestionTheyHaventMetOpensFirst() async {
+        let ideas = await board(Service(IdeasPage(yours: ["a", "b"].map { IdeasMine(id: $0, words: "a hat", state: .asked, unseen: true) })))
+        #expect(await ideas.open())
+        #expect(ideas.screen == .question("a"))
+        await ideas.saw(["a"])
+        ideas.backToBoard()
+        #expect(ideas.opensAt == "b")
+        #expect(await ideas.open())
+        #expect(ideas.screen == .question("b"))
     }
 
     @Test func aFinishedIdeaOpensWhereItIsAndIsFramedOnce() async {
@@ -202,8 +370,13 @@ import Testing
         await service.onLoad { await ideas.want("gold", true) }
         await ideas.refresh()
         #expect(ideas.others.first?.wanted == true)
-        await service.onLoad { await ideas.takeAllBack() }
+        // It ends by loading the page itself, so this load can't wait for the end of it.
+        await service.onLoad {
+            Task { await ideas.takeAllBack() }
+            for _ in 0..<600 where await service.page.others.contains(where: \.wanted) { try? await Task.sleep(for: .milliseconds(50)) }
+        }
         await ideas.refresh()
+        #expect(ideas.others.allSatisfy { !$0.wanted })
         #expect(!ideas.hasSomethingToTakeBack)
     }
 
@@ -450,7 +623,7 @@ import Testing
         // The report starts first. Unless the search waits for it, it finishes while the search looks.
         await service.holdReport()
         let reporting = Task { await ideas.report("hat") }
-        while ideas.others.contains(where: { $0.id == "hat" }) { await Task.yield() }
+        for _ in 0..<3000 where ideas.others.contains(where: { $0.id == "hat" }) { try? await Task.sleep(for: .milliseconds(10)) }
         await service.onFind { await reporting.value }
         await ideas.find()
         #expect(!ideas.others.contains { $0.id == "hat" })

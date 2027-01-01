@@ -219,18 +219,27 @@ extension OuroAppReply {
         case "file-delete":
             guard only("path"), let path else { return nil }
             return .fileDelete(path: path)
+        case "file-list":
+            guard only("folder"), let folder = fields["folder"]?.string else { return nil }
+            return .fileList(folder: folder)
         case "setting-read":
             guard only("key"), let key else { return nil }
             return .settingRead(key: key)
         case "setting-write":
             guard only("key", "value"), let key, let value = fields["value"] else { return nil }
             return .settingWrite(key: key, value)
+        case "setting-delete":
+            guard only("key"), let key else { return nil }
+            return .settingDelete(key: key)
         case "key-read":
             guard only("key"), let key else { return nil }
             return .keyRead(key: key)
         case "key-write":
             guard only("key", "bytes"), let key, let bytes else { return nil }
             return .keyWrite(key: key, bytes)
+        case "key-delete":
+            guard only("key"), let key else { return nil }
+            return .keyDelete(key: key)
         case "random":
             guard only("count"), let count = fields["count"]?.integer else { return nil }
             return .random(count: Int(count))

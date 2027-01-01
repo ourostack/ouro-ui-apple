@@ -77,6 +77,27 @@ import Testing
         #expect(settings.plain.dictionary(forKey: "dates") as? [String: Date] == ["kim": Date(timeIntervalSince1970: 0)])
     }
 
+    @Test func aDeletedSettingIsGoneForTheAppToo() throws {
+        let settings = try Settings()
+        settings.plain.set("Sam", forKey: "name")
+        try settings.storage.deleteSetting("name", OuroAppSavePermit())
+        #expect(settings.plain.object(forKey: "name") == nil)
+        #expect(throws: OuroAppFailure.missing) { try settings.storage.setting("name") }
+        #expect(throws: OuroAppFailure.missing) { try settings.storage.deleteSetting("name", OuroAppSavePermit()) }
+        #expect(try settings.storage.read().revision == 1)
+    }
+
+    /// Without the app's own value, the one it registered would be read.
+    @Test func aSettingWithADefaultUnderItIsNotDeleted() throws {
+        let settings = try Settings(), name = "OuroAppTests-\(UUID().uuidString)"
+        settings.plain.register(defaults: [name: 1])
+        for value in [1, 2] as [OuroAppValue] {
+            if value == 2 { try settings.write(name, value) }
+            #expect(throws: OuroAppFailure.refused) { try settings.storage.deleteSetting(name, OuroAppSavePermit()) }
+            #expect(try settings.storage.setting(name) == value)
+        }
+    }
+
     @Test func changingOnePartLeavesTheOthersExact() throws {
         let settings = try Settings()
         let fine = Date(timeIntervalSinceReferenceDate: 820_434_671.123_456_7)

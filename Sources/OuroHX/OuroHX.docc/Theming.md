@@ -27,7 +27,8 @@ same for one mode.
 ## Headings
 
 ``OuroTheme/heading`` is the theme's `--font-heading` stack. The kit sets its titles in it where web does: the empty
-state's, the page header's, the card's and the sheet's (``SwiftUI/Font/ouroHeading(_:weight:in:registered:)``). The
+state's, the page header's, the card's, the sheet's and a shared page's `Heading`
+(``SwiftUI/Font/ouroHeading(_:weight:in:registered:)``). The
 first family the app has wins, as with a text role, and a generic family picks the system design. So Cookbook's titles are
 Fraunces when the app bundles it, then Georgia, and Pearl's stay the system font. ``OuroFont/heading(_:registered:)``
 says which one a theme resolves to.

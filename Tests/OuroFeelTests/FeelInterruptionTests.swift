@@ -296,9 +296,47 @@ struct FeelInterruptionTests {
         let kept = places.indices.filter { $0 < 11 || $0 % 5 == 0 }
         let sparse = film(kept.map { places[$0] }, times: kept.map { Double($0) / 60 }).keepsMoving("card")
         #expect(sparse.passed, "\(sparse.text)")
-        // Frozen on screen for longer than a movement can be judged across: not a pass, and not a jump either.
-        let frozen = film(going + Array(repeating: 83, count: 14) + (15...30).map { 83 + Double($0) * 7 }).keepsMoving("card")
+        // Nothing drawn for longer than a movement can be judged across: not a pass, and not a jump either.
+        let late = places.indices.filter { $0 < 10 || $0 > 23 }
+        let frozen = film(late.map { places[$0] }, times: late.map { Double($0) / 60 }).keepsMoving("card")
         #expect(!frozen.passed && frozen.detections.isEmpty, "\(frozen.text)")
+    }
+
+    /// Going 7 pt a frame, interrupted after four steps, then these: how long each took, and how far it went.
+    private func after(_ steps: [(took: Double, by: Double)]) -> FeelResult {
+        var places = [0.0], times = [0.0]
+        for step in Array(repeating: (took: 1.0 / 60, by: 7.0), count: 4) + steps {
+            places.append(places[places.count - 1] + step.by)
+            times.append(times[times.count - 1] + step.took)
+        }
+        return film(places, interruptedAt: 4, times: times).keepsMoving("card")
+    }
+
+    /// It stands still for 0.15 s with every frame drawn. A late frame before or after it doesn't hide that (#892).
+    @Test func aStopWithItsFramesDrawnIsCaughtWhereverAFrameIsLate() {
+        let frame = 1.0 / 60
+        let stop = Array(repeating: (took: frame, by: 0.0), count: 9), on = Array(repeating: (took: frame, by: 7.0), count: 10)
+        let late = [(took: 0.06, by: 25.0)], frozen = [(took: 0.2, by: 84.0)]
+        for steps in [stop + on, stop + on[..<4] + late + on, late + stop + on, stop + on[..<4] + frozen + on] {
+            let result = after(steps)
+            #expect(result.detections.contains { $0.what.contains("lost its speed") }, "\(result.text)")
+        }
+    }
+
+    /// It stands still with every frame drawn, then is somewhere else a frame later (#892).
+    @Test(arguments: [5, 6, 9, 13]) func aStopWithItsFramesDrawnDoesNotExcuseAJump(frames: Int) {
+        let frame = 1.0 / 60, on = Array(repeating: (took: frame, by: 7.0), count: 10)
+        let jumped = after(Array(repeating: (took: frame, by: 0.0), count: frames) + [(took: frame, by: 60)] + on)
+        #expect(jumped.detections.first?.what.contains("jumped 60") == true, "\(jumped.text)")
+        // As far as it would have gone meanwhile, it still stopped.
+        let caughtUp = after(Array(repeating: (took: frame, by: 0.0), count: frames) + [(took: frame, by: 28)] + on)
+        #expect(!caughtUp.detections.isEmpty, "\(caughtUp.text)")
+        // The same place and the same time with nothing drawn is no fault.
+        let frozen = after([(took: Double(frames + 1) * frame, by: 60)] + on)
+        #expect(frozen.detections.isEmpty, "\(frozen.text)")
+        // Nor is turning back while a late frame after the stop drew nothing, but it can't pass either.
+        let turned = after(Array(repeating: (took: frame, by: 0.0), count: frames) + [(took: 0.06, by: -20)])
+        #expect(!turned.passed && turned.detections.isEmpty, "\(turned.text)")
     }
 
     /// Read off Drift with the Mac at a load of 780: the app draws nothing for a while, once more where it was, then where

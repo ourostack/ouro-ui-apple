@@ -89,6 +89,24 @@ import Testing
         #expect(try surface(Self.node("Card", [:], [child])) == image(OuroCard(size: .sm) { OuroSeparator() }))
     }
 
+    /// A theme's heading font reaches a `Heading` at each level's size, and Pearl's stays the system font.
+    @Test(arguments: [
+        (1, Font.TextStyle.title2, 600, Font.title2.weight(.semibold)), (2, .title3, 600, .title3.weight(.semibold)),
+        (3, .headline, 700, .headline),
+    ])
+    func headingTakesTheThemesFont(level: Int, style: Font.TextStyle, weight: Int, system: Font) throws {
+        let node = Self.node("Heading", ["text": .string("Maya and 2 others"), "level": .number(Double(level))])
+        let pearl = OuroTokens.pearl
+        let avenir = OuroTheme(name: .pearl, light: pearl.light, dark: pearl.dark, radius: pearl.radius, heading: ["Avenir Next"])
+        func text(_ font: Font) -> some View { Text("Maya and 2 others").font(font).foregroundStyle(pearl.light.foreground) }
+        func surface(_ theme: OuroTheme) throws -> DrawnPicture {
+            try image(ComposedSurface(node, data: .object(A2UIObject()), onPress: { _ in }, onHandoff: { _, _ in }).ouroTheme(theme))
+        }
+        #expect(try surface(avenir) == image(text(.ouroHeading(style, weight: weight, in: avenir))))
+        #expect(try surface(avenir) != surface(pearl))
+        #expect(try surface(pearl) == image(text(system)))
+    }
+
     @Test(arguments: ["neutral", "info", "success", "warning", "danger"])
     func badge(tone: String) throws {
         let node = Self.node("Badge", ["text": .string("Vegetarian"), "tone": .string(tone)])

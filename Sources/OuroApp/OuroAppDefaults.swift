@@ -41,6 +41,17 @@ struct OuroAppDefaults: Sendable {
         defaults.synchronize()
     }
 
+    /// What the app registered, or the system set for every app, shows again once a setting is gone. So one with such a value under it can't
+    /// be deleted.
+    func delete(_ key: String) throws(OuroAppFailure) {
+        let defaults = try defaults()
+        guard defaults.object(forKey: key) != nil else { throw .missing }
+        let others = [UserDefaults.registrationDomain, UserDefaults.argumentDomain].map { defaults.volatileDomain(forName: $0) }
+            + [defaults.persistentDomain(forName: UserDefaults.globalDomain) ?? [:]]
+        guard others.allSatisfy({ $0[key] == nil }) else { throw .refused }
+        try write(nil, for: key)
+    }
+
     private func defaults() throws(OuroAppFailure) -> UserDefaults {
         guard let suite else { return .standard }
         guard let defaults = UserDefaults(suiteName: suite) else { throw .refused }

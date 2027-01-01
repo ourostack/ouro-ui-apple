@@ -4,6 +4,7 @@
     python3 -I scripts/ci-simulator.py start <name> [--no-first-boot-jobs]   # create one, start booting it, write UDID to $GITHUB_ENV
     python3 -I scripts/ci-simulator.py wait <name> [s] [--no-first-boot-jobs]   # wait for $UDID to finish booting (default 300 s)
     python3 -I scripts/ci-simulator.py quiet <udid> [--no-first-boot-jobs]   # for a simulator another script booted: its jobs go, as after `wait`
+    python3 -I scripts/ci-simulator.py before-boot <udid> [--no-first-boot-jobs]   # for a simulator another script is about to boot for the first time: those jobs never start
     python3 -I scripts/ci-simulator.py --selftest
 
 OURO_SIM_DEVICE names the phone itself ("iPhone SE (3rd generation)"), or several to try in order, separated by |
@@ -338,6 +339,9 @@ def main(argv):
         print((state_dir() / f"{udid}.log").read_text(errors="replace")[-2000:])
         print(f"::error title=Simulator did not boot::A fresh simulator also failed: {describe(code, limit)}. No app code ran.")
         return 1
+    if len(argv) >= 2 and argv[0] == "before-boot":
+        never_start(argv[1], unwanted(argv[-1] == "--no-first-boot-jobs"))
+        return 0
     if len(argv) >= 2 and argv[0] == "quiet":
         return booted(argv[1], argv[-1] == "--no-first-boot-jobs")
     print(__doc__, file=sys.stderr)
@@ -399,7 +403,7 @@ def check_quiet():
     files.clear()
     assert "push daemon: removed" in said(ask=phone) and PUSH_DAEMON not in up, "without its file it goes by name"
 
-    was, did = {name: globals()[name] for name in ("quiet", "alone_on_this_mac", "wait_boot")}, []
+    was, did = {name: globals()[name] for name in ("quiet", "alone_on_this_mac", "wait_boot", "never_start")}, []
     os.environ["UDID"] = "a"
     try:
         for alone in (True, False):
@@ -418,6 +422,10 @@ def check_quiet():
         with contextlib.redirect_stdout(io.StringIO()):
             main(["wait", "any", "240", "--no-first-boot-jobs"])
         assert did == [("a", [PUSH_DAEMON, *(job for job in FIRST_BOOT_JOBS if job != "com.apple.chronod")])], "an app keeps the job it names"
+        did.clear()
+        globals().update(never_start=lambda udid, jobs: did.append((udid, jobs)))
+        main(["before-boot", "c", "--no-first-boot-jobs"])
+        assert did == [("c", [PUSH_DAEMON, *(job for job in FIRST_BOOT_JOBS if job != "com.apple.chronod")])], "before the first boot too"
     finally:
         globals().update(was)
         del os.environ["UDID"]

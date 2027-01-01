@@ -35,6 +35,7 @@ extension ComponentClaimTests {
             for (name, spot) in spots {
                 let app = launch("items")
                 let button = app.buttons[row]
+                scroll(to: button, in: app)
                 let point = spot(button.frame)
                 XCTAssertFalse(button.frame.contains(point), "\(name) is inside \(row)'s button, so this tap shows nothing")
                 app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
@@ -46,6 +47,7 @@ extension ComponentClaimTests {
         XCTAssertTrue(shows("Saved the soup", in: app), "the row's action did nothing")
         XCTAssertFalse(shows("Opening black bean soup", in: app, within: 2), "the row's action opened the row too")
         app = launch("items")
+        scroll(to: app.staticTexts["Low"], in: app)
         app.staticTexts["Low"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(shows("Opening the pantry", in: app), "a tap on the row's badge didn't press the row")
         // The same in its content: a badge opens the row, a button there does only its own.
@@ -61,8 +63,16 @@ extension ComponentClaimTests {
         XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 10), "the row's menu didn't open")
         XCTAssertFalse(shows("Opening miso soup", in: app, within: 2), "opening the row's menu opened the row too")
         app = launch("items")
+        scroll(to: app.buttons["Restock"], in: app)
         app.buttons["Restock"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertFalse(shows("Opening the pantry", in: app, within: 4), "an action that is off opened the row")
+    }
+
+    /// A tap below the screen's edge presses nothing, and the test for an action that is off would pass on it.
+    private func scroll(to element: XCUIElement, in app: XCUIApplication) {
+        let bottom = app.windows.firstMatch.frame.maxY - 60
+        for _ in 0..<4 where element.frame.maxY > bottom { app.swipeUp(velocity: .slow) }
+        XCTAssertLessThanOrEqual(element.frame.maxY, bottom, "\(element) is still below the screen")
     }
 
     private func shows(_ toast: String, in app: XCUIApplication, within seconds: TimeInterval = 10) -> Bool {

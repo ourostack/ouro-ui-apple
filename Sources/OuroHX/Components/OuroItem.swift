@@ -264,22 +264,22 @@ public struct OuroItem<Media: View, Actions: View>: View {
         // The words' button reaches the row's edges where nothing else is beside it, so VoiceOver outlines the row.
         let reach = EdgeInsets(top: 0, leading: hasMedia && !lifted ? 0 : inset, bottom: 0, trailing: hasActions && !stacked ? 0 : inset)
         VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) {
-            if lifted { mediaView(palette, lifted: true).allowsHitTesting(!letsTapsThrough).accessibilitySortPriority(3) }
+            if lifted { mediaView(palette, lifted: true).allowsHitTesting(!letsTapsThrough) }
             HStack(alignment: top ? .top : .center, spacing: OuroItemMetrics.spacing) {
                 if hasMedia && !lifted {
                     mediaView(palette, lifted: false).padding(.top, top ? OuroItemMetrics.mediaDrop(mediaSize) : 0)
-                        .allowsHitTesting(!letsTapsThrough).accessibilitySortPriority(3)
+                        .allowsHitTesting(!letsTapsThrough)
                 }
                 if stacked {
                     VStack(alignment: .leading, spacing: OuroItemMetrics.stackSpacing) {
-                        pressable(words(palette, state), reach: reach).accessibilitySortPriority(2)
+                        pressable(words(palette, state), reach: reach)
                         if hasActions, content == nil { actionsView }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     OuroItemWordsAndActions {
                         OuroItemWordsAndContent {
-                            pressable(words(palette, state), reach: reach).accessibilitySortPriority(2)
+                            pressable(words(palette, state), reach: reach)
                             if let content { contentView(content) }
                         }
                         #if os(macOS)
@@ -400,7 +400,17 @@ public struct OuroItem<Media: View, Actions: View>: View {
         }
     }
 
-    private var actionsView: some View {
+    @ViewBuilder private var actionsView: some View {
+        if content == nil {
+            actionsRow
+        } else {
+            // VoiceOver goes by where things are, so without an order it would reach the actions before the content. Only the
+            // actions get one: on the media it would make an element of a hidden icon, or of a picture with no words.
+            actionsRow.accessibilityElement(children: .contain).accessibilitySortPriority(-1)
+        }
+    }
+
+    private var actionsRow: some View {
         HStack(spacing: 8) { actions }
             .environment(\.ouroLetsTapsThrough, letsTapsThrough)
             .environment(\.ouroRowFill, rowFill)
@@ -411,9 +421,6 @@ public struct OuroItem<Media: View, Actions: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.ouroLetsTapsThrough, letsTapsThrough)
             .environment(\.ouroRowFill, rowFill)
-            // VoiceOver goes by where things are, so without an order it would reach the actions before the content.
-            .accessibilityElement(children: .contain)
-            .accessibilitySortPriority(1)
     }
 }
 

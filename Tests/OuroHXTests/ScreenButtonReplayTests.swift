@@ -247,6 +247,24 @@ extension ReplayKitTests {
         await window.close()
     }
 
+    /// An icon's tile is never spoken, and a picture with no words adds no element with nothing to say, at either of its places.
+    @Test(arguments: [DynamicTypeSize.large, .accessibility1]) func aRowsMediaAddsNothingToRead(_ typeSize: DynamicTypeSize) async throws {
+        try await ReplayWindow.runEvents()
+        let size = CGSize(width: 480, height: 700)
+        func nodes(_ row: some View) async throws -> [String] {
+            let window = ReplayWindow(row.dynamicTypeSize(typeSize).padding(20).frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size)
+            _ = try await words("Lemon orzo", in: window)
+            let found = window.nodes.map { "\($0.role) \($0.name) \($0.value ?? "")" }
+            await window.close()
+            return found
+        }
+        let bare = try await nodes(OuroItem("Lemon orzo", description: "25 minutes"))
+        let icon = try await nodes(OuroItem("Lemon orzo", description: "25 minutes", mediaSize: .icon) { Text("🐸") } actions: { EmptyView() })
+        let picture = try await nodes(OuroItem("Lemon orzo", description: "25 minutes", mediaSize: .md) { Color.orange } actions: { EmptyView() })
+        #expect(icon == bare)
+        #expect(picture == bare)
+    }
+
     /// A row in a row's content that nobody presses gives its taps to the row around it, as words and badges do.
     @Test func aTapOnARowInARowOpensTheOneAroundIt() async throws {
         let inner = ComposedNode(id: "inner", component: "Screen.Item", props: ["title": .string("Lemon orzo")],

@@ -133,7 +133,7 @@ jobs:
         cd app && xcodegen -q
         cd ..
         python3 -I - <<'PY'
-        import json, os, pathlib, subprocess, time
+        import json, os, pathlib, subprocess, sys, time
         keys = ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "GITHUB_SHA")
         owner = {key: os.environ[key] for key in keys}
         if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
@@ -144,16 +144,23 @@ jobs:
             raise SystemExit("The fixture needs this job's positive timeout.")
         started = time.time()
         with (temp / "product-fixture.log").open("ab") as log:
-            child = subprocess.Popen(["python3", "-B", "scripts/page-sample.py", "4173"],
+            child = subprocess.Popen([sys.executable, "-B", "scripts/page-sample.py", "4173"],
                                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
         record = {"context": owner, "pid": child.pid, "identity": None, "status": "starting",
                   "started_at": started, "deadline": started + minutes * 60}
         try:
             (temp / "product-fixture.json").write_text(json.dumps(record) + "\n")
+            ready_until = time.monotonic() + 5
+            while b"http://127.0.0.1:4173" not in (temp / "product-fixture.log").read_bytes().splitlines():
+                if child.poll() is not None:
+                    raise RuntimeError("The fixture exited before its actual ready response.")
+                if time.monotonic() >= ready_until:
+                    raise TimeoutError("The fixture did not become ready within its startup deadline.")
+                time.sleep(0.05)
             identity = subprocess.check_output(["ps", "-p", str(child.pid), "-o", "lstart=,command="], text=True).strip()
             record.update(identity=identity, status="running")
             (temp / "product-fixture.json").write_text(json.dumps(record) + "\n")
-        except (OSError, subprocess.CalledProcessError) as error:
+        except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
             if child.poll() is None:
                 child.terminate()
                 try:
@@ -217,7 +224,8 @@ jobs:
                 finish("failed", "The fixture process identity could not be observed.")
         if absent():
             finish("exited", "The fixture exited before its controlled teardown.")
-        if identity() != record["identity"]:
+        record["observed_identity"] = identity()
+        if record["observed_identity"] != record["identity"]:
             finish("failed", "The fixture PID has been replaced; it will not be controlled.")
         stopped = False
         record["signals"] = []

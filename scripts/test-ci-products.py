@@ -86,6 +86,7 @@ class CleanupGateTests(unittest.TestCase):
             "GITHUB_REPOSITORY": "synthetic/app", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_JOB": "duo-tour", "GITHUB_SHA": "1" * 40,
         }
+        (root / "product-fixture.log").write_text("http://127.0.0.1:4173\n")
         child = SimpleNamespace(pid=123, poll=lambda: 7, returncode=7)
         with patch.dict(os.environ, environment), patch.object(subprocess, "Popen", return_value=child), \
                 patch.object(subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "ps")):
@@ -100,6 +101,33 @@ class CleanupGateTests(unittest.TestCase):
         self.assertEqual(json.loads((output / "product-fixture-start.json").read_text()), started)
         self.assertIn("startup failed", (output / "product-fixture.log").read_text())
         self.assertEqual(json.loads((output / "product-fixture.json").read_text())["status"], "failed")
+
+    def test_fixture_identity_is_observed_only_after_its_actual_ready_response(self):
+        workflow = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "products-proof.yml"
+        body = workflow.read_text(encoding="utf-8").split("      prepare: &fixture-prepare |\n", 1)[1]
+        body = textwrap.dedent(body.split("<<'PY'\n", 1)[1].split("        PY\n", 1)[0])
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        environment = {
+            "RUNNER_TEMP": str(root), "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_ACTIONS": "true", "JOB_MINUTES": "40",
+            "GITHUB_REPOSITORY": "synthetic/app", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_JOB": "duo-tour", "GITHUB_SHA": "1" * 40,
+        }
+        def becoming_ready():
+            (root / "product-fixture.log").write_text("http://127.0.0.1:4173\n")
+            return None
+        child = SimpleNamespace(pid=123, poll=becoming_ready, returncode=None)
+        def observe(*arguments, **options):
+            self.assertIn("http://127.0.0.1:4173\n", (root / "product-fixture.log").read_text())
+            return "actual settled interpreter identity"
+        with patch.dict(os.environ, environment), patch.object(subprocess, "Popen", return_value=child) as launch, \
+                patch.object(subprocess, "check_output", side_effect=observe), patch.object(time, "sleep"):
+            exec(compile(body, "proof-start", "exec"), {})
+        self.assertEqual(launch.call_args.args[0][0], sys.executable)
+        record = json.loads((root / "product-fixture.json").read_text())
+        self.assertEqual(record["status"], "running")
+        self.assertEqual(record["identity"], "actual settled interpreter identity")
 
 
 class ProductTests(unittest.TestCase):

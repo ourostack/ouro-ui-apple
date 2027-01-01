@@ -45,7 +45,7 @@ private struct VisitsPage: View {
             default: break
             }
             return tree
-        }
+        } onProblems: { assertionFailure($0.map(\.message).joined(separator: "\n")) }
         .overlay(alignment: .bottomLeading) { GallerySettingMarker().allowsHitTesting(false) }
     }
 

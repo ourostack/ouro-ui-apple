@@ -37,7 +37,7 @@ final class ComponentClaimTests: XCTestCase {
     ///
     /// It compares screenshots of the screen, not of the app's window: straight after launch on a loaded runner the
     /// window can be missing, and a missing element's screenshot fails the test with nothing to catch (#211).
-    private func waitForTheScreenToHoldStill(_ app: XCUIApplication, timeout: TimeInterval = 6) {
+    func waitForTheScreenToHoldStill(_ app: XCUIApplication, timeout: TimeInterval = 6) {
         _ = app.windows.firstMatch.waitForExistence(timeout: timeout)
         let deadline = Date().addingTimeInterval(timeout)
         var last = XCUIScreen.main.screenshot().pngRepresentation

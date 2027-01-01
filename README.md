@@ -302,7 +302,7 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 
 ### An app's own screen (preview)
 
-`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can press so far are `Screen.Button` and `Screen.Item`, a row; parts of your own have names that start with `App.`.
+`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can use so far are `Screen.Button`, `Screen.Item` (a row) and `Screen.TextField`; parts of your own have names that start with `App.`.
 
 ```swift
 OuroScreen(tree) { event in
@@ -312,7 +312,11 @@ OuroScreen(tree) { event in
 }
 ```
 
-An event reaches your code only if it still counts against the newest tree: a second tap on a button the first one turned off doesn't, nor does a tap on a button marked `exact` that has changed since. A tree with a problem doesn't draw, and the last good one stays. If your shared code runs in `OuroApp`, use `OuroAppParts` instead ([guide](docs/ouro-app/README.md#the-screen)). Never put what an agent sent into a screen: draw it with `ComposedSurface`, which refuses a screen's parts. Decision: [docs/decisions/2026-12-30-app-screens.md](docs/decisions/2026-12-30-app-screens.md).
+An event reaches your code only if it still counts against the newest tree: a second tap on a button the first one turned off doesn't, nor does a tap on a button marked `exact` that has changed since. A tree with a problem doesn't draw, and the last good one stays.
+
+What a person types shows at once. Your code gets it as a `change` with the `text` and the number of the `edit`, after a pause and always before the next event. Send both back in the field's props: a late answer never undoes newer typing.
+
+If your shared code runs in `OuroApp`, use `OuroAppParts` instead ([guide](docs/ouro-app/README.md#the-screen)). Never put what an agent sent into a screen: draw it with `ComposedSurface`, which refuses a screen's parts. Decision: [docs/decisions/2026-12-30-app-screens.md](docs/decisions/2026-12-30-app-screens.md).
 
 ## An app's pictures on its website
 

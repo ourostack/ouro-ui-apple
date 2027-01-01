@@ -227,7 +227,15 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 ])
 ```
 
-`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` and `Screen.Item`, a row, are the parts of Ouro's a person can press so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
+`exact` means a press counts only while the button still says what the person pressed. `Screen.Button`, `Screen.Item` (a row) and `Screen.TextField` are the parts of Ouro's a person can use so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
+
+A `Screen.TextField` shows what a person types at once and numbers each edit. Your shared code hears of it as `change`, with the `text` and the `edit`, after a pause and always before anything else: another event, a link, a push, or the app going to the background. Return is `submit`, which has no value because the text came just before it. Keep both and send them back:
+
+```swift
+ComposedNode(id: "name", component: "Screen.TextField", props: ["label": .string("Your name"), "text": .string(name), "edit": .string(String(edit))])
+```
+
+The field takes your `text` only when your `edit` is its latest, so you can correct what was typed without undoing what came after.
 
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 

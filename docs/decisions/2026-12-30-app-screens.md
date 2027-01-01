@@ -15,6 +15,9 @@ Core decided that [an app's own screens use the composed tree, with their own co
 5. **Focus is put back after a redraw.** SwiftUI makes a new view when a part moves to another parent, and focus goes with the old one. The screen remembers which id had the keyboard's focus or VoiceOver's, and gives it back. An app's own part loses its `@State` in such a move, so the tree must hold what has to last.
 6. **`Screen.Button` is `OuroButton`,** with nothing of its own but where the press goes and how it arrived.
 7. **`Screen.Item` is `OuroItem`, and what only shows something in a pressable row gives its tap to the row.** The row's press area is behind its content, so a badge, words or a card there let a tap through, and a button keeps its own. A gesture around the row would also fire on a `Menu` in it. Only the app knows whether a part of its own takes a tap, so one that doesn't says `.allowsHitTesting(false)`.
+8. **`Screen.TextField` is `OuroTextField`, and the screen holds what was typed, by id.** SwiftUI makes a new field when it moves to another parent, and a `@State` in it would lose the words. The same object numbers the edits and decides when a tree's `text` may replace them, by [core's rules](https://github.com/ourostack/ouro-ui-core/blob/main/docs/decisions/2026-12-29-screen-components.md). The pause is 400 ms, as on web.
+9. **A half-composed word is read from the system's own field.** SwiftUI doesn't say that a word is still being put together in Japanese, for example. A new text would throw it away, so the tree waits until it is finished, and a press finishes it first.
+10. **What was typed counts after its field, or the whole screen, has gone.** `OuroScreen` checks it against the last tree that had the field. It skips words the app's tree already confirms, so a press while the app is busy doesn't tell it twice.
 
 **Left out:** `Screen.AgentCard` and the other parts, which come one at a time from core's specs.
 
@@ -23,7 +26,8 @@ Core decided that [an app's own screens use the composed tree, with their own co
 - `ScreenCaseTests` runs each of core's cases and compares the problems' paths and words.
 - `ScreenRunTests` covers what a list of cases can't: events that wait, trees published meanwhile, an answer that can't be drawn.
 - `ScreenButtonReplayTests` presses the real button in a Mac window by click, Space and assistive press. It also taps twice on a button the first tap turns off, and on "Delete 3 photos" just before it says five. The rows of `item.spec.json` are tabbed through and clicked the same way.
-- The gallery's `screen` page goes through the accessibility audit in light, dark and the largest text.
+- `ScreenTypingTests` types, composes Japanese and presses Return in the real field of a Mac window, while trees arrive early, late and after a restart. `ScreenHalfWordTests` covers the order an iPhone reports a composed word in, with a stand-in for the keyboard.
+- The gallery's `screen` page types a name and presses a button straight after. It goes through the accessibility audit in light, dark and the largest text.
 
 ## Prior art
 

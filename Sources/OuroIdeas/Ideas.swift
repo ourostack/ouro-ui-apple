@@ -97,7 +97,7 @@ public final class Ideas {
     var picturesDone = 0
     /// The copies of each caption on screen now, and the captions that stayed long enough to be read.
     @ObservationIgnored private var onScreen: [Caption: Set<UUID>] = [:]
-    @ObservationIgnored private var readCaptions: Set<Caption> = []
+    @ObservationIgnored private(set) var readCaptions: Set<Caption> = []
     /// How long a caption is up before it counts as read, and how long it's gone before the person has left it.
     @ObservationIgnored var captionTimes: (read: Duration, left: Duration) = (.milliseconds(500), .seconds(1))
     /// Whether "Tell me on my phone" can be offered.

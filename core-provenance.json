@@ -138,7 +138,7 @@
       },
       "Tests/OuroHXTests/Specs/action-reports.cases.json": {
         "from": "standard/hx/action-reports.cases.json",
-        "coreTag": "802221be98cf3cadffc8166b032913254157e2e6",
+        "coreTag": "v1.18.38",
         "sha256": "fff703367e57c55c4ac6814f1970c0d19629ed40dec57ca95941a2bfbdb59568"
       },
       "Tests/OuroHXTests/Specs/avatar.spec.json": {

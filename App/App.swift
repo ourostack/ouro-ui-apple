@@ -18,6 +18,8 @@ struct Root: View {
     var body: some View {
         switch page {
         case "nestedroot": NestedRoot()
+        case "plain": Plain()
+        case "confirm": ConfirmBeside()
         case "field": FromField(many: false)
         case "notes": FromField(many: true)
         case "insheet": Page { InSheet() }
@@ -123,5 +125,33 @@ struct Sheets: View {
             }
             .onChange(of: one) { say("one open \(one)") }
             .onChange(of: two) { say("two open \(two)") }
+    }
+}
+
+/// No Ouro UI: two views side by side, each with a hidden Escape shortcut, so what iOS does by itself shows.
+struct Plain: View {
+    @State var outer = false
+    @State var inner = false
+    var body: some View {
+        Page {
+            Button("Open outer") { outer = true }
+            if outer { Button("Open inner") { inner = true }; Button("Outer done") { outer = false } }
+            if inner { Button("Inner done") { inner = false } }
+        }
+        .background { if outer { Button("") { if inner { inner = false } else { outer = false } }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+        .background { if inner { Button("") { inner = false }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) } }
+    }
+}
+
+/// A confirmation beside a dialog, on the root view.
+struct ConfirmBeside: View {
+    @State var outer = false
+    @State var inner = false
+    var body: some View {
+        Page { OuroButton("Open outer") { outer = true } }
+            .ouroDialog("Outer box", isPresented: $outer, description: "The first.") {
+                OuroButton("Open inner") { inner = true }
+            } actions: { OuroButton("Outer done") { outer = false } }
+            .ouroConfirmDialog("Delete it?", isPresented: $inner, confirmLabel: "Inner done") {}
     }
 }

@@ -15,20 +15,16 @@ jobs:
         with: { fetch-depth: 0 }
       - run: python3 -I scripts/test-ci-products.py && python3 -I scripts/ci-simulator.py --selftest
       - run: python3 -I scripts/check-app-workflows.py --selftest && python3 -I scripts/check-app-workflows.py
-  build:
+  build-duo:
     needs: contracts
-    strategy:
-      fail-fast: false
-      matrix:
-        toolchain: [duo, feel]
     runs-on: xcode-27
     timeout-minutes: 40
     env:
       PROJECT: app/Housesitter.xcodeproj
       SCHEME: Housesitter
       CONFIGURATION: Debug
-      TOOLCHAIN: ${{ matrix.toolchain }}
-    steps:
+      TOOLCHAIN: duo
+    steps: &native-build
       - uses: actions/checkout@v4
         with: { path: tooling, persist-credentials: false }
       - uses: actions/checkout@v4
@@ -91,15 +87,25 @@ jobs:
               shutil.copyfile(path, output / path.name)
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "native-products-diagnostics-${{ matrix.toolchain }}", path: "${{ runner.temp }}/product-diagnostics", compression-level: 0 }
+        with: { name: "native-products-diagnostics-${{ env.TOOLCHAIN }}", path: "${{ runner.temp }}/product-diagnostics", compression-level: 0 }
       - uses: actions/upload-artifact@v4
-        with: { name: "native-products-${{ matrix.toolchain }}", path: "${{ runner.temp }}/products.tar", compression-level: 0 }
+        with: { name: "native-products-${{ env.TOOLCHAIN }}", path: "${{ runner.temp }}/products.tar", compression-level: 0 }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "native-products-build-${{ matrix.toolchain }}", path: "${{ runner.temp }}/build.log", compression-level: 0 }
+        with: { name: "native-products-build-${{ env.TOOLCHAIN }}", path: "${{ runner.temp }}/build.log", compression-level: 0 }
+  build-feel:
+    needs: contracts
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      PROJECT: app/Housesitter.xcodeproj
+      SCHEME: Housesitter
+      CONFIGURATION: Debug
+      TOOLCHAIN: feel
+    steps: *native-build
   duo:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    needs: build-duo
+    if: ${{ !cancelled() && needs.build-duo.result != 'skipped' }}
     uses: ./.github/workflows/duo-tour.yml
     with:
       name: Housesitter products
@@ -114,8 +120,8 @@ jobs:
         nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
         cd app && xcodegen -q
   feel:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
+    needs: build-feel
+    if: ${{ !cancelled() && needs.build-feel.result != 'skipped' }}
     permissions: { contents: read, issues: write }
     uses: ./.github/workflows/feel-phones.yml
     with:
@@ -134,8 +140,8 @@ jobs:
   # These two jobs must fail at the identity check, before any unpack, build or simulator start.
   # The manual run deliberately has a failure conclusion; its matching cases and rejection artifacts are its proof.
   duo-mismatch:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: build-duo
+    if: ${{ !cancelled() && needs.build-duo.result == 'success' }}
     uses: ./.github/workflows/duo-tour.yml
     with:
       name: Housesitter expected mismatch
@@ -148,8 +154,8 @@ jobs:
       products-artifact: native-products-duo
       prepare: cd app && xcodegen -q
   feel-mismatch:
-    needs: build
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: build-feel
+    if: ${{ !cancelled() && needs.build-feel.result == 'success' }}
     permissions: { contents: read, issues: write }
     uses: ./.github/workflows/feel-phones.yml
     with:

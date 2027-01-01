@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import OuroIdeas
 
@@ -101,4 +102,54 @@ import Testing
         ideas.caption(caption, copy, isOnScreen: false)
         #expect(await comes { ideas.page?.new == nil })
     }
+
+#if os(macOS)
+    /// A line further down the page isn't read by somebody who never scrolls there.
+    @Test(arguments: [true, false]) func aLineBelowTheFoldIsReadOnlyOnceTheyScrollToIt(scrolls: Bool) async {
+        let (ideas, service) = await board(IdeasPage(new: Self.gold))
+        let place = Place()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 390, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: LongPage(ideas: ideas, place: place, scrolls: scrolls))
+        window.layoutIfNeeded()
+        if scrolls {
+            await aMoment()
+            #expect(await service.seen.isEmpty)
+            place.isAtSpot = true
+        }
+        #expect(await comes { await service.seen == [IdeasSeen(id: "gold", state: "in")] })
+        // Scrolling past it isn't leaving.
+        place.isAtSpot = false
+        await aMoment()
+        #expect(ideas.page?.new == Self.gold)
+        window.contentView = nil
+        #expect(await comes { ideas.page?.new == nil })
+    }
+
+    @Observable final class Place { var isAtSpot = false }
+
+    private struct LongPage: View {
+        let ideas: Ideas
+        let place: Place
+        let scrolls: Bool
+
+        var body: some View {
+            if scrolls {
+                ScrollViewReader { page in
+                    ScrollView {
+                        VStack {
+                            Color.red.frame(height: 2000).id("top")
+                            IdeasSpot("wheel.gold", ideas) { Color.yellow.frame(height: 50) }.id("spot")
+                            Color.red.frame(height: 2000)
+                        }
+                    }
+                    .onChange(of: place.isAtSpot) { _, isAtSpot in page.scrollTo(isAtSpot ? "spot" : "top", anchor: .top) }
+                }
+            } else {
+                IdeasSpot("wheel.gold", ideas) { Color.yellow.frame(height: 50) }
+            }
+        }
+    }
+#endif
 }

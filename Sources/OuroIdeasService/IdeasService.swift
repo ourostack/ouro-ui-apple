@@ -18,7 +18,8 @@ extension IdeasStore {
     ///   - version: The app's version, so an idea never reads as in the app before this copy has it.
     ///   - phoneID: Where the phone's id is kept. An app with accounts can keep it with the account instead, so
     ///     somebody's ideas follow them to a new phone. The service keeps one notification address for each id, so
-    ///     then ``IdeasPhone/address`` has to be the account's too, as OuroIdeas's Notifications article says.
+    ///     then ``IdeasPhone/address`` has to be the account's too, as OuroIdeas's Notifications article says. Make a new
+    ///     `Ideas` for each account, whose `phoneID` never reads another's, or one person's news can go to the other.
     public static func service(
         board: String,
         version: String? = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,

@@ -48,11 +48,19 @@ ContentView()
     .task(id: phase) { if phase == .active { await model.ideas.refresh() } }
 ```
 
+The board, on the first page of the stack the row is in, so it can open from anywhere:
+
+```swift
+NavigationStack {
+    HomePage()
+        .navigationDestination(isPresented: $model.showsIdeas) { IdeasBoard(model.ideas) }
+}
+```
+
 And the row, and the finished thing:
 
 ```swift
 IdeasRow(model.ideas) { model.showsIdeas = true }
-    .navigationDestination(isPresented: $model.showsIdeas) { IdeasBoard(model.ideas) }
 
 IdeasSpot("recipe.timer", model.ideas) { StepTimer() }
 ```

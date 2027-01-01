@@ -54,6 +54,7 @@ If the board's id is the account's, the service has one address for the account,
 | They get these | Gives your server its token | The account's address |
 | The app's notifications are off, or were never allowed | Tells your server to skip this phone | The account's address if another of its phones gets these, or nil |
 | They turned the ideas ones off for the account | Tells your server | Nil |
+| They're signing out | Tells your server to forget this phone's token, before the account is gone from the phone | Isn't asked |
 
 ### When somebody taps one
 
@@ -62,6 +63,8 @@ Call ``Ideas/openFromNotification()``, whether the app was closed or open. It lo
 ```swift
 if await model.ideas.openFromNotification() { model.showsIdeas = true }
 ```
+
+The app may be on any page then, or only just opening. So put what opens the board on a view that's always there, as in <doc:OuroIdeas>. On the settings page, it would open nothing until they went there.
 
 ### With a service of your own
 

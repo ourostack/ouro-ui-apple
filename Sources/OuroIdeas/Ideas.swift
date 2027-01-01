@@ -95,8 +95,10 @@ public final class Ideas {
     @ObservationIgnored private var reload: Task<Void, Never>?
     /// Goes up as each drawing comes, or doesn't.
     var picturesDone = 0
-    /// The copies of each caption on screen now, and the captions that stayed long enough to be read.
+    /// The copies of each caption on a page that's on screen now, those of them that aren't scrolled out of view, and
+    /// the captions that stayed long enough to be read.
     @ObservationIgnored private var onScreen: [Caption: Set<UUID>] = [:]
+    @ObservationIgnored private var inView: [Caption: Set<UUID>] = [:]
     @ObservationIgnored private(set) var readCaptions: Set<Caption> = []
     /// How long a caption is up before it counts as read, and how long it's gone before the person has left it.
     @ObservationIgnored var captionTimes: (read: Duration, left: Duration) = (.milliseconds(500), .seconds(1))
@@ -408,16 +410,19 @@ public final class Ideas {
     /// What ``IdeasSpotCaption`` says: that this was your idea, on one visit to it, or that a thing is new.
     enum Caption: Hashable { case landing(visit: Int), new(id: String) }
 
-    /// One copy of a caption came on screen or went. It's taken down once it has been read and the person has left.
+    /// One copy of a caption came on screen or went, or was scrolled in or out of view. It's taken down once it has been
+    /// read and the person has left its page.
     ///
     /// A tab that isn't in front can put a caption up and take it away before anybody is there. Folding puts up a copy in
-    /// the new layout and takes the old one away. Neither is leaving.
-    func caption(_ caption: Caption, _ copy: UUID, isOnScreen: Bool) {
+    /// the new layout and takes the old one away. Neither is leaving, and nor is scrolling past it.
+    func caption(_ caption: Caption, _ copy: UUID, isOnScreen: Bool, isInView: Bool = true) {
+        if isOnScreen, isInView { inView[caption, default: []].insert(copy) } else { inView[caption]?.remove(copy) }
         if isOnScreen {
             onScreen[caption, default: []].insert(copy)
+            guard isInView else { return }
             Task {
                 try? await Task.sleep(for: captionTimes.read)
-                guard isUp(caption), readCaptions.insert(caption).inserted else { return }
+                guard inView[caption]?.isEmpty == false, readCaptions.insert(caption).inserted else { return }
                 if case .new(let id) = caption, let new = page?.new, new.id == id { await met(new) }
             }
         } else {

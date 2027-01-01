@@ -63,29 +63,53 @@ private extension View {
     /// Tells `ideas` when this caption is on screen.
     func meets(_ caption: Ideas.Caption, _ ideas: Ideas) -> some View {
         background {
-            IdeasOnScreen { ideas.caption(caption, $0, isOnScreen: $1) }
+            IdeasMeeting(caption: caption, ideas: ideas)
                 // A new visit, or another person's board, starts again.
                 .id(caption).id(ObjectIdentifier(ideas))
-                .frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
         }
+    }
+}
+
+private struct IdeasMeeting: View {
+    let caption: Ideas.Caption
+    let ideas: Ideas
+    @State private var isInView = false
+
+    var body: some View {
+        IdeasOnScreen(isInView: isInView) { ideas.caption(caption, $0, isOnScreen: $1, isInView: $2) }
+            .frame(width: 1, height: 1).allowsHitTesting(false).accessibilityHidden(true)
+            .onGeometryChange(for: Bool.self) { spot in
+                // Nil on a page that doesn't scroll that way.
+                [Axis.vertical, .horizontal].allSatisfy { axis in
+                    spot.bounds(of: .scrollView(axis: axis)).map { $0.intersects(spot.frame(in: .local)) } ?? true
+                }
+            } action: { isInView = $0 }
     }
 }
 
 /// Says when it comes on screen and when it goes. SwiftUI's own `onAppear` runs for a view that's added to a tab
 /// nobody is looking at, and not again when they get there. A view is in a window only while its page is in front.
 private struct IdeasOnScreen {
-    let changed: @MainActor (_ copy: UUID, _ isOnScreen: Bool) -> Void
+    /// A view scrolled out of view is in the window all the same.
+    let isInView: Bool
+    let changed: @MainActor (_ copy: UUID, _ isOnScreen: Bool, _ isInView: Bool) -> Void
 }
 
 #if canImport(UIKit)
 extension IdeasOnScreen: UIViewRepresentable {
     final class Probe: UIView {
         let copy = UUID()
-        var changed: (@MainActor (UUID, Bool) -> Void)?
+        var changed: (@MainActor (UUID, Bool, Bool) -> Void)?
+        var isInView = false {
+            didSet { if isInView != oldValue { tell() } }
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            changed?(copy, window != nil)
+            tell()
         }
+
+        private func tell() { changed?(copy, window != nil, isInView) }
     }
 
     func makeUIView(context: Context) -> Probe {
@@ -95,17 +119,23 @@ extension IdeasOnScreen: UIViewRepresentable {
         return probe
     }
 
-    func updateUIView(_ probe: Probe, context: Context) {}
+    func updateUIView(_ probe: Probe, context: Context) { probe.isInView = isInView }
 }
 #elseif os(macOS)
 extension IdeasOnScreen: NSViewRepresentable {
     final class Probe: NSView {
         let copy = UUID()
-        var changed: (@MainActor (UUID, Bool) -> Void)?
+        var changed: (@MainActor (UUID, Bool, Bool) -> Void)?
+        var isInView = false {
+            didSet { if isInView != oldValue { tell() } }
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            changed?(copy, window != nil)
+            tell()
         }
+
+        private func tell() { changed?(copy, window != nil, isInView) }
     }
 
     func makeNSView(context: Context) -> Probe {
@@ -114,7 +144,7 @@ extension IdeasOnScreen: NSViewRepresentable {
         return probe
     }
 
-    func updateNSView(_ probe: Probe, context: Context) {}
+    func updateNSView(_ probe: Probe, context: Context) { probe.isInView = isInView }
 }
 #endif
 

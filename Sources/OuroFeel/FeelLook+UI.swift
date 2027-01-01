@@ -28,6 +28,7 @@ extension OuroFeel {
         // Something the test has just asked for may still be on its way.
         pause(max(0, 1.5 - Date().timeIntervalSince(started)))
         let before = popups(), watched = Date()
+        midLook?()
         #endif
         let still = if let panel {
             [read(wordsAreWhole(on: panel)), read(wordsKeepMargin(on: panel)), read(wordsAreForPeople(on: panel))]

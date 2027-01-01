@@ -1377,57 +1377,42 @@ final class FeelCatchesTests: XCTestCase {
         both("unasked", builds: [false]) { _, feel in (feel.nothingOpensUnasked(), nil) }
     }
 
-    /// One look at a screen also catches what opens over it meanwhile, on a page and over a sheet the test opened itself.
+    /// One look at a screen also catches what opens over it meanwhile, on a page and over something the test opened itself.
     func testOneLookCatchesWhatOpensMeanwhile() {
         for (kind, asked) in [("sheet", ""), ("alert", ""), ("uikit", "sheet"), ("loading", "sheet"), ("cover", "sheet"), ("uikit", "cover")] {
-            // It opens partway through the next look's watch, timed by the last. A slow Mac can miss, and that try says nothing.
-            var judged = false
-            for _ in 0..<3 where !judged {
-                let (app, feel) = launch("unasked", bug: true, ["-kind", kind, "-held", "1", "-asks", asked])
-                defer { app.terminate() }
-                XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
-                func looked() -> FeelResult? { feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name } }
-                func quietly() -> TimeInterval {
-                    let start = Date(), quiet = looked(), took = Date().timeIntervalSince(start)
-                    XCTAssertEqual(quiet?.passed, true, "\(kind) over \(asked): \(quiet?.text ?? "look() didn't check it")")
-                    return took - (quiet?.measures["seconds"] ?? 0) * 0.6
-                }
-                if !asked.isEmpty {
-                    // Quiet with the asked-for sheet still opening, which takes longer than a look at one that's open.
-                    app.buttons["unasked.ask"].tap()
-                    _ = quietly()
-                }
-                let wait = quietly()
-                /// A look with the fixture told to open or close something during its watch; nil when that fell outside it.
-                func lookedMeanwhile() -> FeelResult? {
-                    let posts = Date(timeIntervalSinceNow: wait)
-                    DispatchQueue.global().asyncAfter(deadline: .now() + wait) {
-                        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
-                    }
-                    let result = looked(), end = Date()
-                    guard let result, let seconds = result.measures["seconds"] else {
-                        XCTFail("\(kind) over \(asked): look() didn't check it")
-                        return nil
-                    }
-                    // Done by the last read, with a second to finish moving.
-                    return posts > end - seconds && posts < end - 1 ? result : nil
-                }
-                guard let caught = lookedMeanwhile() else { continue }
-                feel.record(caught, name: "unasked-look-\(kind)-\(asked)")
-                XCTAssertEqual(caught.detections.count, 1, "\(kind) over \(asked): \(caught.text)\n\(app.debugDescription)")
-                if asked == "cover" {
-                    XCTAssertTrue(caught.detections.first?.what.contains("You might meet") ?? false, "it names the sheet: \(caught.text)")
-                    // The cover is the same one when the sheet over it closes.
-                    let news = app.staticTexts["unasked.news"]
-                    XCTAssertTrue(news.exists, "the sheet closed before the look")
-                    guard let closed = lookedMeanwhile() else { continue }
-                    XCTAssertFalse(news.exists, "the sheet never closed")
-                    XCTAssertTrue(app.staticTexts["unasked.cover"].exists, "the cover closed too")
-                    XCTAssertTrue(closed.passed, "a \(kind) over a \(asked) closed: \(closed.text)\n\(app.debugDescription)")
-                }
-                judged = true
+            let (app, quiet) = launch("unasked", bug: true, ["-kind", kind, "-held", "1", "-asks", asked])
+            defer { app.terminate() }
+            let name = "\(kind) over \(asked.isEmpty ? "the page" : "a \(asked)")"
+            XCTAssertTrue(app.buttons["unasked.ask"].waitForExistence(timeout: 10))
+            func looked(_ feel: OuroFeel) -> FeelResult? {
+                let result = feel.look().first { $0.check == FeelCheck.nothingOpensUnasked.name }
+                if result == nil { XCTFail("\(name): look() didn't check it") }
+                return result
             }
-            XCTAssertTrue(judged, "\(kind) over \(asked): nothing opened during a look in 3 tries")
+            // The fixture opens, and the second time closes, its sheet between the look's two readings.
+            var meanwhile = quiet
+            meanwhile.midLook = {
+                CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), CFNotificationName("bot.ouro.feel.fixture.opens" as CFString), nil, nil, true)
+                quiet.pause(2)
+            }
+            if !asked.isEmpty {
+                // Quiet with what was asked for still opening.
+                app.buttons["unasked.ask"].tap()
+            }
+            if let result = looked(quiet) { XCTAssertTrue(result.passed, "\(name), before it opened: \(result.text)") }
+            guard let caught = looked(meanwhile) else { continue }
+            quiet.record(caught, name: "unasked-look-\(kind)-\(asked)")
+            XCTAssertEqual(caught.detections.count, 1, "\(name): \(caught.text)\n\(app.debugDescription)")
+            if asked == "cover" {
+                XCTAssertTrue(caught.detections.first?.what.contains("You might meet") ?? false, "it names the sheet: \(caught.text)")
+                // The cover is the same one when the sheet over it closes.
+                let news = app.staticTexts["unasked.news"]
+                XCTAssertTrue(news.exists, "the sheet closed before the look")
+                guard let closed = looked(meanwhile) else { continue }
+                XCTAssertFalse(news.exists, "the sheet never closed")
+                XCTAssertTrue(app.staticTexts["unasked.cover"].exists, "the cover closed too")
+                XCTAssertTrue(closed.passed, "\(name), closing: \(closed.text)\n\(app.debugDescription)")
+            }
         }
     }
 

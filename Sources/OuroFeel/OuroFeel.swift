@@ -31,6 +31,8 @@ public struct OuroFeel {
     /// Saves the pictures ``picturesMoveOn(for:takes:during:)`` was judged from when it passes too, for a test of a build that
     /// should fail it.
     public var keepsEveryFilm = false
+    /// Runs in the middle of ``look(on:floating:)``, between its two readings of what is open, for its own test.
+    var midLook: (@MainActor () -> Void)?
 
     public init(_ app: XCUIApplication) {
         self.app = app

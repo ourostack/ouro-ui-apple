@@ -48,7 +48,8 @@ extension ActionReportTests {
         let queued = OuroAX.Outcome(action: "save", state: .queued, summary: "")
         let done = OuroAX.Outcome(action: "save", state: .done, summary: "")
         _ = OuroReports.reportAction("save", worked: { $0.state == .queued }) { queued }
-        _ = await OuroReports.reportAction("save", worked: { $0.state == .queued }) { await Task.yield(); return queued }
+        // Xcode 26 can't tell what `$0` is when the work has two statements.
+        _ = await OuroReports.reportAction("save", worked: { (ended: OuroAX.Outcome) in ended.state == .queued }) { await Task.yield(); return queued }
         _ = OuroReports.reportAction("save", worked: { _ in false }) { queued }
         _ = OuroReports.reportAction("save", worked: { _ in false }) { done }
         #expect(heard.withLock { $0 } == [.worked, .worked, .failed, .failed])

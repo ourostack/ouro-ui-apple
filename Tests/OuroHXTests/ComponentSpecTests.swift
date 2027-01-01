@@ -85,6 +85,12 @@ import Testing
             "paddingX": OuroTextFieldMetrics.horizontalPadding, "edgeContrast": OuroColor.increasedLineContrast,
         ],
         "sync-status": ["speakDelayMs": OuroSyncStatusMetrics.speakDelay / .milliseconds(1)],
+        "update-surface": [
+            "gap": OuroUpdateSurfaceMetrics.gap, "bannerPaddingX": OuroUpdateSurfaceMetrics.noticePaddingX,
+            "bannerPaddingY": OuroUpdateSurfaceMetrics.noticePaddingY, "bannerRowGap": OuroUpdateSurfaceMetrics.noticeRowGap,
+            "bannerTonePercent": OuroUpdateSurfaceMetrics.noticeTone * 100, "washPercent": OuroUpdateSurfaceMetrics.wash * 100,
+            "target": OuroButtonSize.minimumTarget(on: .touch),
+        ],
     ]
 
     /// Metrics Apple draws differently on purpose, or proves elsewhere, and why.
@@ -101,6 +107,11 @@ import Testing
             "trackHeightTouch": "32 points to touch, near Apple's own switch, 31 tall (OuroSwitchMetrics.trackSize).",
         ],
         "sync-status": ["retryTarget": "Retry's frame is 44 points in OuroSyncStatus's body; the gallery's testEveryControlIs44Points measures it."],
+        "update-surface": [
+            "windowGap": "Apple has no update window: a Mac app's About window holds the inline surface.",
+            "windowPadding": "Apple has no update window.",
+            "windowMaxWidth": "Apple has no update window.",
+        ],
     ]
 
     /// Specs vendored for components this package doesn't ship yet; each leaves this list in the pull request that

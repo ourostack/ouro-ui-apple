@@ -76,6 +76,7 @@ struct SettingsScreen: View {
 | `Empty` | ``OuroEmptyState`` | What a list or page shows when it has nothing in it. |
 | `Alert` | ``OuroBanner`` | An inline message in the page. On Apple an "alert" is SwiftUI's modal `.alert`, so it is a banner here. |
 | `SyncStatus` | ``OuroSyncStatus`` | One line that says where changes are: saved, saving, offline or not saved, each with its symbol, and Retry on a problem. Spoken only when a problem starts and when it clears; keeps its longest state's size. |
+| `UpdateSurface` | ``OuroUpdateSurface`` | The app's update state, progress, release notes and actions, inline or prominent. The app supplies the updater. |
 | `Sheet` | `.ouroSheet(isPresented:title:…)` | A panel from the bottom edge with a title, a body, an actions row and a close button. |
 | `toast`, `Toaster` | `@Environment(\.ouroToast)`, `.ouroToaster()`, ``OuroToast`` | A short message that VoiceOver reads once and that dismisses itself. |
 | `ImmersiveControls` | `.ouroImmersiveControls(isPresented:top:bottom:)` | A top and a bottom bar of controls over a page, photo, video or map that fills the screen, standing in the bands the status bar and the home indicator already take, beside any camera housing. The content never moves, scales or reflows for them. Apple only for now. |
@@ -387,6 +388,31 @@ Radii elsewhere come from the theme (``OuroTheme/radius(_:)``).
 - ``OuroSyncStatusLabels``
 - ``OuroSyncStatusPalette``
 - ``OuroSyncStatusMetrics``
+
+### Update surface
+
+``OuroUpdateSurface`` follows [web's UpdateSurface](https://github.com/ourostack/ouro-ui/blob/v1.3.1419/registry/ouro/components/ouro/update-surface/update-surface.tsx).
+Keep it inline in About or settings, or use `.prominent` for a notice in the page.
+
+An agent has the same four actions a person has. Make an ``OuroUpdateAgent`` from the updater's current
+``OuroUpdateSnapshot`` for each read or action: its `actions` lists what the state allows and the app supplied, and
+``OuroUpdateAgent/perform(_:)`` runs one of them. Relaunching and going back restart the app, so have the app's commands
+for them say what will close.
+
+```swift
+let agent = OuroUpdateAgent(update: updater.snapshot, onCheck: updater.check, onDownload: updater.download)
+agent.actions            // [.download]
+agent.perform(.download) // true
+```
+
+- ``OuroUpdateState``
+- ``OuroUpdatePresentation``
+- ``OuroUpdateWhatsNew``
+- ``OuroUpdateAction``
+- ``OuroUpdateSnapshot``
+- ``OuroUpdateAgent``
+- ``OuroUpdateLabels``
+- ``OuroUpdateSurfacePalette``
 
 ### Pushed page
 

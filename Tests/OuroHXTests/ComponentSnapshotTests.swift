@@ -337,6 +337,39 @@ import Testing
         }
     }
 
+    /// An update on offer with everything an app can say about it, one that failed, and one installing.
+    @Test(arguments: Mode.allCases) func updateSurface(_ mode: Mode) throws {
+        try check("update-surface", mode) {
+            VStack(alignment: .leading, spacing: 28) {
+                still(OuroUpdateSurface(
+                    .updateAvailable, appName: "Cookbook", current: "1.3", version: "1.4", channel: "Beta",
+                    detail: "About 40 MB.", checkedAt: "Checked 9:41 AM",
+                    whatsNew: .init(version: "1.4", text: "Find recipes faster."), back: "1.2",
+                    onDownload: {}, onGoBack: {}, onOpenRelease: {}
+                ))
+                still(OuroUpdateSurface(.failed, appName: "Cookbook", current: "1.3", warning: "This device is offline.", onCheck: {}))
+                still(OuroUpdateSurface(.installing, appName: "Cookbook", current: "1.3", version: "1.4", progress: 0.4))
+            }
+        }
+    }
+
+    /// The notice in each of its washes: something to do, something wrong, and neither.
+    @Test(arguments: Mode.allCases) func updateSurfaceProminent(_ mode: Mode) throws {
+        try check("update-surface-prominent", mode) {
+            VStack(spacing: 12) {
+                still(OuroUpdateSurface(.updateAvailable, appName: "Cookbook", version: "1.4", presentation: .prominent, onDownload: {}))
+                still(OuroUpdateSurface(.failed, appName: "Cookbook", warning: "This device is offline.", presentation: .prominent, onCheck: {}))
+                still(OuroUpdateSurface(.installing, appName: "Cookbook", version: "1.4", progress: 0.4, presentation: .prominent))
+            }
+        }
+    }
+
+    private func still(_ surface: OuroUpdateSurface) -> some View {
+        var surface = surface
+        surface.tracksFocus = false
+        return surface
+    }
+
     @Test(arguments: Mode.allCases) func sheet(_ mode: Mode) throws {
         try check("sheet", mode, height: 300) {
             // ImageRenderer leaves a ScrollView's content out, so the body here is the header and the actions row.

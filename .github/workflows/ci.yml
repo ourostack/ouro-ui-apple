@@ -475,6 +475,9 @@ jobs:
           lines=$(grep -cE 'behaviour [a-z-]+/[a-z0-9-]+: ' "$RUNNER_TEMP/behaviour.txt" || true)
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
           for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()' \
+            'updateSurfaceReadsAsTheSpecSays(_:) with 16 test cases' 'updateSurfaceDrawsAnInstalledNoticeInline()' 'updateSurfaceButtonsEachDoTheirOwn()' \
+            'updateSurfaceKeepsFocusWhileChecking()' 'updateSurfaceMovesFocusWhenItsButtonGoes()' \
+            'updateSurfaceNeverTakesFocus()' 'updateSurfaceKeepsFocusInANewShape()' \
             'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases' \
             'aScreensButtonTellsTheAppEachPressAndHowItArrived()' 'aSecondTapOnAButtonTheFirstTurnedOffIsRefused()' 'aTapOnDeleteThreePhotosNeverDeletesFive()' \
             'aScreensRowDoesWhatItsSpecSays()' 'aTapOnWhatOnlyShowsOpensTheRow()'; do

@@ -8,7 +8,7 @@ final class ItemsGalleryPage: GalleryComponentPage {
     @MainActor override class var content: AnyView { AnyView(ItemsPage()) }
 }
 
-/// Rows as an app uses them: a divided group with an icon tile, a picture, actions and a pressable row, an
+/// Rows as an app uses them: a divided group with an icon tile, a picture, actions, content and a pressable row, an
 /// outlined row on its own, an ordered group and an empty one.
 struct ItemsPage: View {
     @Environment(\.ouroToast) private var toast
@@ -35,6 +35,14 @@ struct ItemsPage: View {
                     } label: {
                         Text("More").frame(minWidth: 44, minHeight: 44)
                     }
+                }
+            }
+            OuroItemGroup("Tonight") {
+                OuroItem("Lentil soup", description: "30 minutes", systemImage: "leaf", onPress: { toast("Opening lentil soup") }) {
+                    OuroBadge("Vegan", tone: .success, variant: .soft)
+                    OuroButton("Like", variant: .soft, size: .sm) { toast("Liked the soup", tone: .success) }
+                } actions: {
+                    OuroButton("Plan", variant: .outline, size: .sm) { toast("Planned the soup", tone: .success) }
                 }
             }
             OuroItemGroup("Shopping list", variant: .outline) {

@@ -277,16 +277,24 @@ struct A2UIImageView: View {
     let url: String
     let description: String
     let aspect: String
+    /// Takes the size and corners of what it is in, such as a row's media, rather than its own.
+    var fillsItsPlace = false
     @Environment(\.a2uiStoredImageLoader) private var loader
     @Environment(\.ouroColors) private var colors
     @Environment(\.ouroTheme) private var theme
 
     var body: some View {
-        Rectangle()
-            .fill(colors.muted)
-            .aspectRatio(A2UIMetrics.aspect(aspect), contentMode: .fit)
-            .overlay { picture }
-            .clipShape(RoundedRectangle(cornerRadius: theme.radius(.lg), style: .continuous))
+        let place = Rectangle().fill(colors.muted)
+        Group {
+            if fillsItsPlace {
+                place.overlay { picture }.clipped()
+            } else {
+                place
+                    .aspectRatio(A2UIMetrics.aspect(aspect), contentMode: .fit)
+                    .overlay { picture }
+                    .clipShape(RoundedRectangle(cornerRadius: theme.radius(.lg), style: .continuous))
+            }
+        }
             .accessibilityElement()
             .accessibilityLabel(description)
             .accessibilityAddTraits(.isImage)

@@ -1231,8 +1231,8 @@ private func target(_ style: OuroHXStyle) -> Double { style.contrast == .increas
         #expect(OuroToastMetrics.room(heights: [], expanded: true) == 0)
         #expect(OuroToastMetrics.room(heights: [56], expanded: false) == 72)
         #expect(OuroToastMetrics.room(heights: [56], expanded: true) == 72)
-        #expect(OuroToastMetrics.room(heights: [56, 80, 56], expanded: false) == CGFloat(8 + 56 + 22 + 8))
-        #expect(OuroToastMetrics.room(heights: [56, 80, 40], expanded: true) == CGFloat(8 + 56 + 8 + 80 + 8 + 40 + 8))
+        #expect(OuroToastMetrics.room(heights: [56, 80, 56], expanded: false) == 94) // 8 + 56 + 22 + 8
+        #expect(OuroToastMetrics.room(heights: [56, 80, 40], expanded: true) == 208) // 8 + 56 + 8 + 80 + 8 + 40 + 8
     }
 
     /// A toast has a hairline edge in every mode, so a light toast on a light page doesn't lean on its shadow alone.

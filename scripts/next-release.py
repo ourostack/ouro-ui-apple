@@ -2,6 +2,7 @@
 """Decides Ouro UI for Apple's next release, for .github/workflows/release.yml.
 
     python3 -I scripts/next-release.py decide             prints the decision as JSON (needs gh, and a clone with tags)
+    python3 -I scripts/next-release.py ships <sha>        prints whether a release of <sha> would give apps something new
     python3 -I scripts/next-release.py version <tag> <sha>  prints the version that releases <sha> after <tag>
     python3 -I scripts/next-release.py notes <tag> <sha>  prints what changed in <sha> since <tag>, for the release notes
     python3 -I scripts/next-release.py readme <version>   moves the install lines to <version>
@@ -28,6 +29,7 @@ OVERDUE_HOURS = 12
 # How often the claims may fail on one commit before only a start by hand tries it again: they hold a scarce Mac for up to 95 minutes.
 TRIES = 2
 CLAIMS_STATUS = "iOS 27 claims"
+CLAIMS_JOB = "Component claims on iOS 27 (Xcode 27.2)"  # ios27-claims.yml's job. GitHub puts the calling job's name before it.
 INSTALL_LINES = ["README.md", "docs/ouro-feel/README.md"]
 
 
@@ -99,6 +101,12 @@ def decide(newest, main, green, now, tags=(), failures=lambda sha: 0):
     return {"action": "none", "newest": newest, "sha": "", "overdue": int(hours) if late else 0, "why": why if late else "", "waiting": why if waits else ""}
 
 
+def claims_run(run, jobs):
+    """The CI run whose claims a release can use: <run> when its claims passed, or None. `jobs` has a name, a tab and a conclusion each."""
+    ended = dict(line.rsplit("\t", 1) for line in jobs.splitlines())
+    return run if run and any(name.endswith(CLAIMS_JOB) and conclusion == "success" for name, conclusion in ended.items()) else None
+
+
 def notes(newest, sha):
     return "".join("- " + git("show", "-s", "--format=%s", commit) for commit in commits(newest, sha))
 
@@ -125,7 +133,14 @@ def main(args):
             states = gh(f"commits/{sha}/statuses?per_page=100", f'.[] | select(.context == "{CLAIMS_STATUS}") | .state').split()
             return 0 if by_hand else states.count("failure")
 
-        print(json.dumps(decide(newest, "origin/main", green, time.time(), git("tag", "--list").split(), failures)))
+        found = decide(newest, "origin/main", green, time.time(), git("tag", "--list").split(), failures)
+        if found["action"] == "release":
+            run = gh(f"actions/workflows/ci.yml/runs?head_sha={found['sha']}&branch=main&event=push&status=success", ".workflow_runs[0].id // empty").strip()
+            jobs = gh(f"actions/runs/{run}/jobs?per_page=100", '.jobs[] | "\\(.name)\\t\\(.conclusion)"') if run else ""
+            found["claims"] = claims_run(run, jobs)
+        print(json.dumps(found))
+    elif len(args) == 2 and args[0] == "ships":
+        print("true" if shipped(gh("releases/latest", ".tag_name").strip(), args[1]) else "false")
     elif len(args) == 3 and args[0] == "version":
         titles = [git("show", "-s", "--format=%s", sha) for sha in commits(args[1], args[2])]
         print(next_version(args[1], titles, git("diff", "--unified=0", args[1], args[2], "--", "Sources/*.swift")))

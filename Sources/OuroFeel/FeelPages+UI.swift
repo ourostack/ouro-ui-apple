@@ -73,10 +73,10 @@ extension OuroFeel {
     /// Saves the page on screen as `name`, from its top to its end, and goes back to its top. See ``savePages()``.
     public func savePage(_ name: String) -> FeelResult {
         let window = app.windows.firstMatch
-        // Along the side, where a drag scrolls the page and lands on nothing it could turn or slide.
         func drag(from: CGFloat, to: CGFloat) {
-            let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
-            start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
+            let frame = window.frame, across = (FeelPageScroll.side(of: frame, in: frame) - frame.minX) / max(frame.width, 1)
+            let start = window.coordinate(withNormalizedOffset: CGVector(dx: across, dy: from))
+            start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: across, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
         }
         func tabs() -> Int { app.tabBars.firstMatch.buttons.count }
         let top = whereItSettles(), topTabs = tabs()

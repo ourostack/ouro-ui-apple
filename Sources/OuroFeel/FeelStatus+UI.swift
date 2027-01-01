@@ -21,7 +21,7 @@ extension OuroFeel {
 
     func statusLooks(scrolling list: String?, swipes: Int) -> [FeelStatusLook] {
         // Not the signal bars: iOS draws those faint with no signal, which a simulator never has.
-        let window = windowFrame, area = clockArea(window: window)
+        let window = windowFrame, area = clockArea(window: window, onScreen: true)
         let parts = area.parts.filter { !$0.name.isEmpty && $0.name != "Cellular" }
         // iOS draws the iPhone Duo's battery as a ring around the Wi-Fi symbol, and names only the symbol.
         let hasBattery = parts.contains { $0.name.localizedCaseInsensitiveContains("battery") }

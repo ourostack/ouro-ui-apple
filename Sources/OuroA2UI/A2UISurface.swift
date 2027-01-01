@@ -499,7 +499,7 @@ struct A2UIFlow: Layout {
         for row in arrange(width: bounds.width, subviews) {
             var x = bounds.minX
             for i in row.items {
-                let s = subviews[i].sizeThatFits(.unspecified)
+                let s = Self.size(subviews[i], within: bounds.width)
                 subviews[i].place(at: CGPoint(x: x, y: y + (row.height - s.height) / 2), proposal: ProposedViewSize(s))
                 x += s.width + spacing
             }
@@ -507,10 +507,16 @@ struct A2UIFlow: Layout {
         }
     }
 
+    /// Its own size, unless that's wider than the row: then it gets the row's width, so long text wraps instead of running off.
+    private static func size(_ view: LayoutSubview, within width: CGFloat) -> CGSize {
+        let own = view.sizeThatFits(.unspecified)
+        return own.width > width ? view.sizeThatFits(ProposedViewSize(width: width, height: nil)) : own
+    }
+
     private func arrange(width: CGFloat, _ subviews: Subviews) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
         var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
         for (i, v) in subviews.enumerated() {
-            let s = v.sizeThatFits(.unspecified)
+            let s = Self.size(v, within: width)
             if let last = rows.last, last.width + spacing + s.width <= width {
                 rows[rows.count - 1] = (last.items + [i], last.width + spacing + s.width, max(last.height, s.height))
             } else {

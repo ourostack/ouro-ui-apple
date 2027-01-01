@@ -5,7 +5,7 @@ import Foundation
 /// Every message gets one ``OuroAppReply``, and the next one waits for it. Core's `Message`, in `app-host.mts`.
 public struct OuroAppMessage: Sendable, Equatable {
     /// The version of these shapes.
-    static let version = 2
+    static let version = 3
 
     /// When it happened, in whole milliseconds since 1970.
     public var now: Int64
@@ -58,8 +58,9 @@ public struct OuroAppMessage: Sendable, Equatable {
     }
 
     public struct Device: Sendable, Equatable {
-        /// An IANA name, such as Europe/Oslo.
-        public var timeZone: String
+        public var timeZone: OuroAppTimeZone
+        /// The region's first day of the week: 1 is Monday and 7 is Sunday. `Calendar.firstWeekday` counts from Sunday instead.
+        public var firstDayOfWeek: Int
         /// A BCP 47 tag, such as nb-NO.
         public var language: String
         public var isOnline: Bool
@@ -67,8 +68,9 @@ public struct OuroAppMessage: Sendable, Equatable {
         public var textSize: Double
         public var reducedMotion: Bool
 
-        public init(timeZone: String, language: String, isOnline: Bool, textSize: Double, reducedMotion: Bool) {
+        public init(timeZone: OuroAppTimeZone, firstDayOfWeek: Int, language: String, isOnline: Bool, textSize: Double, reducedMotion: Bool) {
             self.timeZone = timeZone
+            self.firstDayOfWeek = firstDayOfWeek
             self.language = language
             self.isOnline = isOnline
             self.textSize = textSize
@@ -81,7 +83,10 @@ public struct OuroAppMessage: Sendable, Equatable {
         case push(OuroAppValue)
         /// The system's own way back. Apple's host never sends it, because Apple's systems have none outside an app's own screen.
         case back
-        case timeZone(String)
+        /// The zone or its rules changed, or time has moved on. It takes the place of the whole one before it.
+        case timeZone(OuroAppTimeZone)
+        /// 1 is Monday and 7 is Sunday.
+        case firstDayOfWeek(Int)
         case language(String)
         case online(Bool)
         case textSize(Double)
@@ -204,20 +209,23 @@ extension OuroAppMessage {
     /// Why a brain can't be sent this, or nil when it can.
     var problem: String? {
         func text(_ value: String, _ name: String) -> String? { value.isBlank ? "\(name): expected a non-empty string" : nil }
-        let blank: String? = switch content {
+        func weekday(_ day: Int) -> String? { (1...7).contains(day) ? nil : "firstDayOfWeek: expected 1 to 7" }
+        let wrong: String? = switch content {
         case .start(let start):
             start.seed.count != 32 ? "seed: expected 32 bytes"
                 : start.device.textSize <= 0 ? "textSize: expected a positive number"
                 : Set(start.capabilities).count != start.capabilities.count ? "capabilities: each is there once"
-                : start.link.flatMap { text($0, "link") } ?? text(start.device.timeZone, "timeZone") ?? text(start.device.language, "language")
+                : start.link.flatMap { text($0, "link") } ?? start.device.timeZone.problem ?? weekday(start.device.firstDayOfWeek)
+                ?? text(start.device.language, "language")
         case .event(let event): text(event.id, "id") ?? text(event.name, "event")
         case .device(.link(let link)): text(link, "link")
-        case .device(.timeZone(let name)): text(name, "timeZone")
+        case .device(.timeZone(let zone)): zone.problem
+        case .device(.firstDayOfWeek(let day)): weekday(day)
         case .device(.language(let tag)): text(tag, "language")
         case .device(.textSize(let size)): size > 0 ? nil : "textSize: expected a positive number"
         case .answer, .wake, .errand, .life, .device: nil
         }
-        return blank ?? halves.value.problem
+        return wrong ?? halves.value.problem
     }
 
     /// A link or a push: what a person or a server sent the app for, which is worth waking for. A changed text size isn't.
@@ -233,8 +241,8 @@ extension OuroAppMessage {
 
 extension OuroAppMessage.Device {
     var value: OuroAppValue {
-        ["timeZone": .string(timeZone), "language": .string(language), "network": .string(isOnline ? "online" : "offline"),
-         "textSize": .plain(textSize), "reducedMotion": .bool(reducedMotion)]
+        ["timeZone": timeZone.value, "firstDayOfWeek": .integer(Int64(firstDayOfWeek)), "language": .string(language), "network": .string(isOnline ? "online" : "offline"), "textSize": .plain(textSize),
+         "reducedMotion": .bool(reducedMotion)]
     }
 }
 
@@ -245,6 +253,7 @@ extension OuroAppMessage.DeviceChange {
         case .push: "push"
         case .back: "back"
         case .timeZone: "timeZone"
+        case .firstDayOfWeek: "firstDayOfWeek"
         case .language: "language"
         case .online: "network"
         case .textSize: "textSize"
@@ -254,7 +263,9 @@ extension OuroAppMessage.DeviceChange {
 
     var value: OuroAppValue? {
         switch self {
-        case .link(let value), .timeZone(let value), .language(let value): .string(value)
+        case .link(let value), .language(let value): .string(value)
+        case .timeZone(let value): value.value
+        case .firstDayOfWeek(let value): .integer(Int64(value))
         case .push(let value): value
         case .back: nil
         case .online(let value): .string(value ? "online" : "offline")

@@ -17,8 +17,11 @@ __attribute__((constructor)) static void OuroFeelQuietLaunches(void) {
         NSMutableDictionary *environment = [NSMutableDictionary dictionaryWithDictionary:[app valueForKey:@"launchEnvironment"]];
         if (environment[@"OS_ACTIVITY_DT_MODE"] == nil) {
             environment[@"OS_ACTIVITY_DT_MODE"] = @"NO";
-            [app setValue:environment forKey:@"launchEnvironment"];
         }
+        // Ouro HX's fields then say what they paint, past their accessible frames, for "content keeps clear of the
+        // chrome" to judge against the keyboard (#765).
+        if (environment[@"OURO_FEEL_PAINTED"] == nil) environment[@"OURO_FEEL_PAINTED"] = @"1";
+        [app setValue:environment forKey:@"launchEnvironment"];
         original(app, launch);
     }));
 }

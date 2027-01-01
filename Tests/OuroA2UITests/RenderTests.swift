@@ -67,6 +67,18 @@ import Testing
         try capture(view, "recipe-card-light")
     }
 
+    @Test func longTextInARowWrapsWithinIt() throws {
+        func size(_ words: String) throws -> CGSize {
+            let renderer = ImageRenderer(content: A2UIFlow(spacing: 8) { Text(words).font(.system(size: 17)); Color.clear.frame(width: 40, height: 20) })
+            renderer.proposedSize = ProposedViewSize(width: 200, height: nil)
+            let image = try #require(renderer.cgImage)
+            return CGSize(width: image.width, height: image.height)
+        }
+        let (short, long) = (try size("To Sam"), try size("To Bartholomew Higginbotham and Maximiliana Featherstone"))
+        #expect(short.height < 30, "side by side where they fit")
+        #expect(long.width <= 200 && long.height > 60, "on lines of its own, with what follows underneath")
+    }
+
     @Test func consequentialConfirmation() throws {
         let node = try Self.card()
         let share = try #require(node.flattened.first { $0.text("press") == "confirm" })

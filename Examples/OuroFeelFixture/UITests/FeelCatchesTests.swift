@@ -5,45 +5,85 @@ import XCTest
 
 @MainActor
 final class FeelIPadTests: XCTestCase {
+    /// iPadOS can open the fixture in a floating window of its own accord (#891). The bug isn't there to catch in a window
+    /// clear of the status bar, so such a launch is judged by where Close really is, and the log says so. At least one launch
+    /// has to fill the screen, and the last one is made to float.
     func testButtonUnderStatusBarOnBothSides() {
         defer { XCUIDevice.shared.orientation = .portrait }
+        var caughtFullScreen = false
         for side in [UIDeviceOrientation.landscapeLeft, .landscapeRight] {
             XCUIDevice.shared.orientation = side
             for bug in [true, false] {
-                let app = XCUIApplication()
-                app.launchArguments = ["-page", "status-button", "-bug", bug ? "1" : "0"]
-                app.launch()
+                guard let app = launch(bug: bug, "\(side.rawValue)") else { continue }
                 defer { app.terminate() }
-                let button = app.buttons["status-button.close"]
-                guard button.waitForExistence(timeout: 30) else {
-                    XCTFail("\(side): Close did not appear")
-                    continue
-                }
                 XCTAssertGreaterThan(app.frame.width, app.frame.height, "\(side): the native iPad window is landscape")
                 XCTAssertGreaterThan(app.frame.height, 600, "\(side): the window is iPhone-sized, not native iPad")
-                let feel = OuroFeel(app)
-                guard case .at(let status) = feel.clockArea(window: app.frame).area else {
-                    XCTFail("\(side): the status area could not be read")
-                    continue
-                }
-                if bug {
-                    XCTAssertTrue(button.frame.intersects(status), "\(side): Close must be under the status area")
+                let name = "status-button-\(side.rawValue)-\(bug ? "bug" : "fixed")"
+                if let shown = OuroFeel(app).floatingFrame() {
+                    print("\(name): iPadOS opened the fixture in a floating window at \(shown), so Close is judged by where it is on the screen")
+                    judge(app, isUnder: isUnderTheScreensBar(app), name: "\(name)-floating")
                 } else {
-                    XCTAssertFalse(button.frame.intersects(status), "\(side): Close must be clear of the status area")
-                }
-                let result = feel.record(feel.clearOfChrome(), name: "status-button-\(side.rawValue)-\(bug ? "bug" : "fixed")")
-                XCTAssertEqual(result.passed, !bug, result.text)
-                let named = feel.uncovered(by: ["status-button.close"])
-                XCTAssertEqual(named.passed, !bug, named.text)
-                XCTAssertFalse(named.text.contains("status bar was hidden"), named.text)
-                if bug {
-                    XCTAssertTrue(result.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status area") },
-                                  result.text)
-                    XCTAssertTrue(named.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status bar") },
-                                  named.text)
+                    XCTAssertEqual(isUnderTheScreensBar(app), bug, "\(name): Close is under the status bar only with the bug")
+                    judge(app, isUnder: bug, name: name)
+                    if bug { caughtFullScreen = true }
                 }
             }
         }
+        XCTAssertTrue(caughtFullScreen, "iPadOS opened the fixture in a floating window every time, so the bug was never there to catch. This is not a missed bug")
+        floats()
+    }
+
+    /// The same bug in a window dragged to float: first at the top of the screen, then clear of the status bar.
+    private func floats() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        guard let app = launch(bug: true, "floating") else { return }
+        defer { app.terminate() }
+        let feel = OuroFeel(app), screen = app.frame
+        if feel.floatingFrame() == nil {
+            drag(app, from: CGPoint(x: screen.maxX - 6, y: screen.maxY - 6), to: CGPoint(x: screen.maxX - 200, y: screen.maxY - 160))
+        }
+        guard let shown = feel.floatingFrame() else { return XCTFail("dragging the window's corner didn't make it float") }
+        judge(app, isUnder: isUnderTheScreensBar(app), name: "status-button-floating")
+        if isUnderTheScreensBar(app) {
+            drag(app, from: CGPoint(x: shown.midX, y: shown.minY + 12), to: CGPoint(x: shown.midX + 80, y: shown.minY + 90))
+        }
+        guard !isUnderTheScreensBar(app) else { return XCTFail("dragging the window down didn't take it clear of the status bar") }
+        judge(app, isUnder: false, name: "status-button-floating-clear")
+    }
+
+    private func launch(bug: Bool, _ what: String) -> XCUIApplication? {
+        let app = XCUIApplication()
+        app.launchArguments = ["-page", "status-button", "-bug", bug ? "1" : "0"]
+        app.launch()
+        if app.buttons["status-button.close"].waitForExistence(timeout: 30) { return app }
+        XCTFail("\(what): Close did not appear")
+        app.terminate()
+        return nil
+    }
+
+    private func drag(_ app: XCUIApplication, from: CGPoint, to: CGPoint) {
+        let corner = app.coordinate(withNormalizedOffset: .zero), origin = app.frame.origin
+        func at(_ point: CGPoint) -> XCUICoordinate { corner.withOffset(CGVector(dx: point.x - origin.x, dy: point.y - origin.y)) }
+        at(from).press(forDuration: 0.3, thenDragTo: at(to), withVelocity: .slow, thenHoldForDuration: 0.3)
+        OuroFeel(app).pause(2)
+    }
+
+    /// Whether Close is under the status bar, from where XCTest finds the button on the screen and how thick the screen's bar
+    /// is, and from nothing the checks work out.
+    private func isUnderTheScreensBar(_ app: XCUIApplication) -> Bool {
+        let bar = XCUIApplication(bundleIdentifier: "com.apple.springboard").statusBars.firstMatch.frame
+        return app.buttons["status-button.close"].frame.minY < min(bar.width, bar.height) - 1
+    }
+
+    private func judge(_ app: XCUIApplication, isUnder: Bool, name: String) {
+        let feel = OuroFeel(app), clear = feel.record(feel.clearOfChrome(), name: name)
+        let named = feel.uncovered(by: ["status-button.close"])
+        XCTAssertEqual(clear.passed, !isUnder, "\(name): \(clear.text)")
+        XCTAssertEqual(named.passed, !isUnder, "\(name): \(named.text)")
+        XCTAssertFalse(named.text.contains("status bar was hidden"), "\(name): \(named.text)")
+        guard isUnder else { return }
+        XCTAssertTrue(clear.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status area") }, "\(name): \(clear.text)")
+        XCTAssertTrue(named.detections.contains { $0.what.contains("status-button.close") && $0.what.contains("status bar") }, "\(name): \(named.text)")
     }
 }
 
@@ -1236,6 +1276,54 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// The field you're typing in is all above the keyboard (#765): the bug's box runs on under it.
+    func testTheFieldYouTypeInIsAboveTheKeyboard() {
+        both("covered") { app, feel in
+            _ = app.staticTexts["covered.heading"].waitForExistence(timeout: 10)
+            app.textFields.firstMatch.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard is not up")
+            // The keyboard's arrival and the scroll after it.
+            Thread.sleep(forTimeInterval: 2)
+            let result = feel.clearOfChrome()
+            if isBugBuild(app) {
+                XCTAssertTrue(result.detections.contains { $0.what.contains("under the keyboard") }, result.text)
+            }
+            return (result, nil)
+        }
+    }
+
+    /// A field that says nothing is judged by its own frame, on a page that doesn't scroll too: a covered one fails and a
+    /// composer pinned over the keys passes. Ignoring a button in a field's box doesn't leave the field out.
+    func testAFieldThatSaysNothingIsJudgedByItsFrame() {
+        for (kind, bug) in [("fixed", true), ("search", true), ("composer", false), ("button", true)] {
+            both("covered", ["-kind", kind], builds: [bug]) { app, feel in
+                _ = app.staticTexts["covered.heading"].waitForExistence(timeout: 10)
+                (kind == "search" ? app.searchFields : app.textFields).firstMatch.tap()
+                XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "\(kind): the keyboard is not up")
+                Thread.sleep(forTimeInterval: 2)
+                let result = feel.clearOfChrome(ignoring: kind == "button" ? ["covered.clear"] : [])
+                if bug { XCTAssertTrue(result.detections.contains { !$0.unchecked && $0.what.contains("under the keyboard") }, "\(kind): \(result.text)") }
+                return (result, nil)
+            }
+        }
+    }
+
+    /// Text that runs on under the keys can't be judged, because nothing says which line you're on: neither a pass nor a
+    /// fault. The app draws it, since iOS gives a `UITextView` or `TextEditor` a frame that ends at the keys (iOS 26.5).
+    func testWhatCannotBePlacedAgainstTheKeyboardIsNotPassed() {
+        both("covered", ["-kind", "drawn"], builds: [true]) { app, feel in
+            XCTAssertTrue(app.staticTexts["covered.heading"].waitForExistence(timeout: 20), "no page")
+            // It fills the page under its heading.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard is not up")
+            Thread.sleep(forTimeInterval: 2)
+            let result = feel.clearOfChrome()
+            XCTAssertTrue(result.findings.contains { $0.unchecked && $0.what.contains("doesn't say which line you're on") }, result.text)
+            XCTAssertFalse(result.detections.contains { !$0.unchecked && $0.what.contains("typing in") }, result.text)
+            return (result, nil)
+        }
+    }
+
     /// No loose letters in a bar: the bug's bar is in two pieces, and the page's letters show between them.
     func testNoLooseLettersInABar() {
         both("bar") { app, feel in
@@ -1623,6 +1711,8 @@ final class FeelCatchesTests: XCTestCase {
                 app.textFields["Words"].tap()
                 XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the keyboard was up")
                 app.textFields["Words"].typeText("hello\n")
+                // Next drops as the keyboard goes, and a tap aimed before that lands above it.
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the keyboard is still up")
                 let tapped = feel.picturesMoveOn(takes: 3) { app.buttons["Next"].tap() }
                 let now = "Kind \(Int(tapped.measures["takes"] ?? 0) % 3)"
                 XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", now)).firstMatch.exists, "every tap changed the picture, so it's \(now)")

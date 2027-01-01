@@ -24,10 +24,14 @@ actor IdeasSceneService {
         return page.yours[index]
     }
 
-    private func load() throws -> IdeasPage {
+    private func load() async throws -> IdeasPage {
+        if !hasLoaded { try await Task.sleep(for: scene.wait) }
         // The board can always be read again once it has loaded, so a lost signal shows on what the person does next.
-        if !hasLoaded { try reach() }
-        hasLoaded = true
+        guard hasLoaded else {
+            try reach()
+            hasLoaded = true
+            return scene.firstPage
+        }
         return page
     }
 
@@ -57,7 +61,9 @@ actor IdeasSceneService {
         page.others = page.others.map { $0.wanting(false, count: 0) }
     }
 
-    private func see(_ seen: [IdeasSeen]) {
+    private func see(_ seen: [IdeasSeen]) async throws {
+        // As slow as a real one, so a save that's stopped halfway shows: the row has news again.
+        try await Task.sleep(for: .milliseconds(300))
         let ids = Set(seen.map(\.id))
         for index in page.yours.indices where ids.contains(page.yours[index].id) { page.yours[index].unseen = false }
         for index in page.others.indices where ids.contains(page.others[index].id) { page.others[index].unseen = false }
@@ -73,8 +79,12 @@ actor IdeasSceneService {
             takeAllBack: { try await self.takeAllBack() },
             want: { try await self.want($0, $1) },
             report: { try await self.remove($0) },
-            saw: { await self.see($0) },
-            picture: { try await IdeasSceneDrawing.png($0) }
+            saw: { try await self.see($0) },
+            picture: { [slow = scene.side == .underDrawings] in
+                // Long after the board has opened.
+                if slow { try await Task.sleep(for: .seconds(6)) }
+                return try await IdeasSceneDrawing.png($0)
+            }
         )
     }
 }

@@ -132,7 +132,7 @@ Ouro UI's [one action model](https://github.com/ourostack/ouro-ui-core/blob/main
 | `OuroA2UI` | your app, when an agent composes UI for a person | `A2UISurface`: Ouro HX's [A2UI](https://github.com/a2ui-project/a2ui) catalog in SwiftUI, where every button is one of your declared actions and pressing it follows its consent class; `A2UI.validate` and `A2UI.resolve`, and `ComposedTree` for a tree that came another way, ported from core and proved against core's conformance cases ([agent-composed UI](#agent-composed-ui-a2ui)); `OuroFluid`, core's Ouro Fluid engine in JavaScriptCore ([Ouro Fluid](#ouro-fluid)); `OuroScreen`, a preview, for a screen of your own app ([an app's own screen](#an-apps-own-screen-preview)) |
 | `OuroApp` | your app, when its behaviour is shared code | A preview. Runs code you wrote once and compiled for each platform: tells it what happened, shows the screen it gives back, and does its saves and requests ([docs/ouro-app/README.md](docs/ouro-app/README.md)) |
 | `OuroIdeas` | your app | "Got an idea?": `IdeasRow` for your help or settings page, `IdeasBoard` to send an idea and want other people's, and `IdeasSpot`, which shows somebody their own words under what they asked for. You give it an `IdeasStore`, functions over your own service, and your words; it keeps and sends nothing itself ([decision](docs/decisions/2026-12-28-ouro-ideas.md)) |
-| `OuroIdeasService` | your app, if its board is on Ouro's own idea service | `IdeasStore.service(board: "your-app")`, the store already written. The phone keeps one random id, and nobody needs an account. An app that keeps its ideas elsewhere leaves this out and writes its own `IdeasStore` |
+| `OuroIdeasService` | your app, if its board is on Ouro's own idea service | `IdeasStore.service(board: "your-app")`, the store already written. The phone keeps one random id, and nobody needs an account. Give the board an `IdeasPhone` with an `address`, and your own server can tell somebody on their phone when there's an answer ([how](Sources/OuroIdeas/OuroIdeas.docc/Notifications.md)). An app that keeps its ideas elsewhere leaves this out and writes its own `IdeasStore` |
 | `ouro-devicehub` | a Mac CI job | presses Device Hub's buttons: `dump`, `press "Partially Open"`, `serve <dir>` |
 
 ```swift
@@ -412,7 +412,7 @@ components look like, which follow the design and may change in any release.
 `main` runs `scripts/api-break.sh` before any release, and so does the full CI on a branch. It compares the API with the
 last release tag through
 [`swift package diagnose-api-breaking-changes`](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/PackageManagerDocs/Documentation.docc/Package/PackageDiagnoseAPIBreakingChange.md).
-A break fails it, unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
+A break fails it, except one in the preview `OuroApp`, and unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
 
 ## CI
 

@@ -6,12 +6,17 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
+import threading
+import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("products", Path(__file__).with_name("ci-products.py"))
@@ -24,6 +29,77 @@ results_spec.loader.exec_module(results)
 simulator_spec = importlib.util.spec_from_file_location("simulator", Path(__file__).with_name("ci-simulator.py"))
 simulator = importlib.util.module_from_spec(simulator_spec)
 simulator_spec.loader.exec_module(simulator)
+
+
+class CleanupGateTests(unittest.TestCase):
+    def workflow(self, name):
+        path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / (name + ".yml")
+        text = path.read_text(encoding="utf-8")
+        body = text.split("      - name: After the tests\n", 1)[1]
+        gate = body.split("        if: ", 1)[1].splitlines()[0]
+        names = re.findall(r"^      - name: (.+)$", text, re.M)
+        export = next(i for i, value in enumerate(names) if value.startswith("Keep every") and "with reused products" in value)
+        self.assertLess(export, names.index("After the tests"))
+        self.assertLess(names.index("After the tests"), names.index("Observe shutdown of every simulator this proof created"))
+        self.assertIn("actions/upload-artifact", body)
+        return gate
+
+    def evaluate(self, gate, values):
+        for key, value in values.items():
+            gate = gate.replace(key, repr(value))
+        gate = gate.replace("always()", "True").replace("&&", "and").replace("||", "or")
+        return bool(eval(gate, {"__builtins__": {}}, {}))
+
+    def test_duo_skipped_preparation_and_reserve_failures_reach_only_opted_in_cleanup(self):
+        gate = self.workflow("duo-tour")
+        for products_artifact, tests, reserve, expected in (
+            ("", "skipped", "success", False),
+            ("", "failure", "failure", False),
+            ("", "failure", "success", True),
+            ("products", "skipped", "failure", True),
+            ("products", "failure", "failure", True),
+            ("products", "success", "success", True),
+        ):
+            values = {"inputs.products-artifact": products_artifact, "inputs.after": "stop",
+                      "steps.tests.conclusion": tests, "steps.after-time.outcome": reserve}
+            with self.subTest(values=values):
+                self.assertEqual(self.evaluate(gate, values), expected)
+                self.assertFalse(self.evaluate(gate, {**values, "inputs.after": ""}))
+
+    def test_feel_default_is_unchanged_and_cleanup_reaches_every_failed_or_skipped_attempt(self):
+        gate = self.workflow("feel-phones")
+        self.assertFalse(self.evaluate(gate, {"inputs.after": ""}))
+        self.assertTrue(self.evaluate(gate, {"inputs.after": "stop"}))
+
+    def test_initial_ps_failure_retains_startup_exit_diagnostics_before_cleanup(self):
+        path = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "products-proof.yml"
+        text = path.read_text(encoding="utf-8")
+        blocks = []
+        for marker in ("      prepare: &fixture-prepare |\n", "      after: &fixture-after |\n"):
+            body = text.split(marker, 1)[1].split("<<'PY'\n", 1)[1].split("        PY\n", 1)[0]
+            blocks.append(textwrap.dedent(body))
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        environment = {
+            "RUNNER_TEMP": str(root), "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_ACTIONS": "true", "JOB_MINUTES": "40",
+            "GITHUB_REPOSITORY": "synthetic/app", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_JOB": "duo-tour", "GITHUB_SHA": "1" * 40,
+        }
+        child = SimpleNamespace(pid=123, poll=lambda: 7, returncode=7)
+        with patch.dict(os.environ, environment), patch.object(subprocess, "Popen", return_value=child), \
+                patch.object(subprocess, "check_output", side_effect=subprocess.CalledProcessError(1, "ps")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                exec(compile(blocks[0], "proof-start", "exec"), {})
+            started = json.loads((root / "product-fixture.json").read_text())
+            self.assertEqual(started["returncode"], 7)
+            self.assertEqual(started["status"], "failed")
+            with self.assertRaises(SystemExit):
+                exec(compile(blocks[1], "proof-finish", "exec"), {})
+        output = root / "duo-out"
+        self.assertEqual(json.loads((output / "product-fixture-start.json").read_text()), started)
+        self.assertIn("startup failed", (output / "product-fixture.log").read_text())
+        self.assertEqual(json.loads((output / "product-fixture.json").read_text())["status"], "failed")
 
 
 class ProductTests(unittest.TestCase):
@@ -419,6 +495,11 @@ class ResultTests(unittest.TestCase):
             results.export(self.bundle, self.output)
         metadata = self.output / "native-metadata"
         index = json.loads((metadata / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(index["bundle"], str(self.bundle.resolve()))
+        self.assertEqual(index["metadata"], str((metadata / "index.json").resolve()))
+        collected = self.root / "collected" / "first"
+        shutil.copytree(self.output, collected)
+        self.assertEqual(json.loads((collected / "native-metadata" / "index.json").read_text()), index)
         self.assertEqual([case["identifier"] for case in index["cases"]], identifiers)
         for case in index["cases"]:
             self.assertEqual((metadata / case["file"]).read_text(encoding="utf-8"), activities[case["identifier"]])
@@ -518,6 +599,100 @@ class ResultTests(unittest.TestCase):
 
                 with patch.object(results, "command", side_effect=sdk), self.assertRaises(ValueError):
                     results.export(self.bundle, output)
+
+
+@unittest.skipIf(os.name == "nt", "The actual hosted fixture process identity uses Unix ps and signals.")
+class FixtureCleanupTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        workflow = Path(__file__).resolve().parent.parent / ".github" / "workflows" / "products-proof.yml"
+        callback = workflow.read_text(encoding="utf-8").split("      after: &fixture-after |\n", 1)[1]
+        callback = callback.split("        PY\n", 1)[0].split("<<'PY'\n", 1)[1]
+        self.callback = textwrap.dedent(callback)
+        self.env = {
+            **os.environ, "RUNNER_TEMP": str(self.root), "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_ACTIONS": "true",
+            "GITHUB_REPOSITORY": "synthetic/app", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_JOB": "duo-tour", "GITHUB_SHA": "1" * 40,
+        }
+
+    def child(self, ignore_term=False):
+        program = "import signal,time;"
+        if ignore_term:
+            program += "signal.signal(signal.SIGTERM,signal.SIG_IGN);"
+        program += "print('ready',flush=True);time.sleep(60)"
+        child = subprocess.Popen([sys.executable, "-c", program], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(child.stdout.readline().strip(), "ready")
+        identity = subprocess.check_output(["ps", "-p", str(child.pid), "-o", "lstart=,command="], text=True).strip()
+        record = {
+            "pid": child.pid, "identity": identity, "started_at": time.time(), "deadline": time.time() + 60,
+            "context": {key: self.env[key] for key in (
+                "GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "GITHUB_SHA",
+            )},
+        }
+        (self.root / "product-fixture.json").write_text(json.dumps(record))
+        (self.root / "product-fixture.log").write_text("actual bounded synthetic child\n")
+        reaper = threading.Thread(target=child.wait)
+        reaper.start()
+        def cleanup():
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=2)
+            reaper.join(timeout=2)
+            child.stdout.close()
+            self.assertFalse(reaper.is_alive())
+        self.addCleanup(cleanup)
+        return child, record
+
+    def run_callback(self):
+        return subprocess.run([sys.executable, "-I", "-c", self.callback], env=self.env,
+                              capture_output=True, text=True, timeout=15)
+
+    def test_actual_child_is_retired_and_evidence_is_inside_upload(self):
+        for ignores_term in (False, True):
+            with self.subTest(ignores_term=ignores_term):
+                child, record = self.child(ignores_term)
+                done = self.run_callback()
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                child.wait(timeout=2)
+                exported = json.loads((self.root / "duo-out" / "product-fixture.json").read_text())
+                self.assertEqual(exported["pid"], child.pid)
+                self.assertEqual(exported["identity"], record["identity"])
+                self.assertEqual(exported["status"], "stopped")
+                self.assertLess(exported["completed_at"] - record["started_at"], 12)
+                self.assertTrue((self.root / "duo-out" / "product-fixture.log").is_file())
+
+    def test_replaced_pid_or_foreign_owner_is_not_controlled(self):
+        child, record = self.child()
+        for change in ("identity", "context", "empty-owner", "repository-only"):
+            with self.subTest(change=change):
+                bad = {**record}
+                if change == "identity":
+                    bad["identity"] = "another process"
+                else:
+                    bad["context"] = {"context": {**record["context"], "GITHUB_RUN_ID": "2"},
+                                      "empty-owner": {}, "repository-only": {"GITHUB_REPOSITORY": "synthetic/app"}}[change]
+                (self.root / "product-fixture.json").write_text(json.dumps(bad))
+                done = self.run_callback()
+                self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIsNone(child.poll())
+                self.assertEqual(json.loads((self.root / "duo-out" / "product-fixture.json").read_text())["status"], "failed")
+
+    def test_already_exited_child_retains_actual_failure_and_raw_start_evidence(self):
+        child, record = self.child()
+        child.terminate()
+        child.wait(timeout=2)
+        done = self.run_callback()
+        self.assertNotEqual(done.returncode, 0, done.stdout + done.stderr)
+        output = self.root / "duo-out"
+        self.assertEqual(json.loads((output / "product-fixture-start.json").read_text()), record)
+        self.assertEqual(json.loads((output / "product-fixture.json").read_text())["status"], "exited")
+        self.assertTrue((output / "product-fixture.log").is_file())
 
 
 if __name__ == "__main__":

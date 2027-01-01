@@ -39,7 +39,7 @@ on:
       build-arguments: { description: "More arguments for xcodebuild build-for-testing, one to a line, such as a build setting (NAME=value, spaces allowed).", type: string, default: "" }
       products-artifact: { description: "This run's products.tar, recorded before compilation and sealed with scripts/ci-products.py. Source, generated project, configuration, arguments, Xcode, SDK and architecture must match this job; a mismatch fails without rebuilding. Empty builds here.", type: string, default: "" }
       test-environment: { description: "Lines of NAME=value the tests read, without the TEST_RUNNER_ prefix, which this adds. Nothing secret: a caller's secrets do not reach here.", type: string, default: "" }
-      after: { description: "Shell, run in the app's checkout after the tests whether they passed or not, with UDID (the Duo), HUB (ouro-devicehub) and DUO_DIR (the request folder, with shots/) set: take the store's pictures, or check what the tests left.", type: string, default: "" }
+      after: { description: "Shell, run in the app's checkout after the tests and reused-product result export, with UDID (the Duo), HUB (ouro-devicehub) and DUO_DIR (the request folder, with shots/) set: take pictures, check results or stop fixtures. With products-artifact it also runs when tests were skipped; UDID may then be unset.", type: string, default: "" }
       keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed, and the push daemon with them: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
       variable: { description: "The environment variable the tests read the request folder from, as given to OuroDuoHinge(variable:).", type: string, default: "OURO_DUO_POSTURE_DIR" }
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
@@ -293,9 +293,18 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
+      - name: Keep every case activity and attachment with reused products
+        if: always() && inputs.products-artifact != '' && steps.tests.conclusion != 'skipped'
+        run: |
+          if [ -f tooling/scripts/ci-results.py ]; then
+            python3 -I tooling/scripts/ci-results.py "$RUNNER_TEMP/duo-out/duo.xcresult" "$RUNNER_TEMP/duo-out/recording"
+          else
+            echo "::error::products-artifact needs a tooling-ref that includes scripts/ci-results.py."
+            exit 1
+          fi
       - name: Leave time to upload the result
         id: after-time
-        if: always() && inputs.after != '' && steps.tests.conclusion != 'skipped'
+        if: always() && inputs.after != '' && (steps.tests.conclusion != 'skipped' || inputs.products-artifact != '')
         run: |
           # The clock starts just after the runner's setup, so this reserve is an approximation.
           left=$(( (JOB_MINUTES * 60 - $(date +%s) + JOB_BEGAN - 300) / 60 ))
@@ -306,21 +315,12 @@ jobs:
           [ "$left" -le 15 ] || left=15
           echo "minutes=$left" >> "$GITHUB_OUTPUT"
       - name: After the tests
-        if: always() && inputs.after != '' && steps.tests.conclusion != 'skipped' && steps.after-time.outcome == 'success'
-        timeout-minutes: ${{ fromJSON(steps.after-time.outputs.minutes) }}
+        if: always() && inputs.after != '' && (steps.tests.conclusion != 'skipped' || inputs.products-artifact != '') && (steps.after-time.outcome == 'success' || inputs.products-artifact != '')
+        timeout-minutes: ${{ fromJSON(steps.after-time.outputs.minutes || '1') }}
         working-directory: app
         env:
           AFTER: ${{ inputs.after }}
         run: bash -eo pipefail -c "$AFTER"
-      - name: Keep every case activity and attachment with reused products
-        if: always() && inputs.products-artifact != '' && steps.tests.conclusion != 'skipped'
-        run: |
-          if [ -f tooling/scripts/ci-results.py ]; then
-            python3 -I tooling/scripts/ci-results.py "$RUNNER_TEMP/duo-out/duo.xcresult" "$RUNNER_TEMP/duo-out/recording"
-          else
-            echo "::error::products-artifact needs a tooling-ref that includes scripts/ci-results.py."
-            exit 1
-          fi
       - name: Observe shutdown of every simulator this proof created
         if: always() && inputs.products-artifact != '' && env.UDID != ''
         run: |

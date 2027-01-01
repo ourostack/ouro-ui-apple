@@ -110,7 +110,8 @@ def export(bundle, output):
         (metadata / filename).write_text(activity, encoding="utf-8")
         index.append({"identifier": identifier, "file": filename})
     (metadata / "index.json").write_text(
-        json.dumps({"bundle": bundle.name, "cases": index}, ensure_ascii=False) + "\n",
+        json.dumps({"bundle": str(bundle.resolve()), "metadata": str((metadata / "index.json").resolve()),
+                    "cases": index}, ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
     print(f"Exported {len(identifiers)} actual native cases and their attachment manifest.")

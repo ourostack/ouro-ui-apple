@@ -35,6 +35,7 @@ on:
       # iPhone 18 until it ships Xcode 27, so the 17 Pro Max stands in).
       phones: { description: "JSON list of the phones, each a simulator's name or several to try in order, separated by |.", type: string, default: '["iPhone 18 Pro Max|iPhone 17 Pro Max", "iPhone Air", "iPhone 17", "iPhone 17e|iPhone 16e", "iPhone 13 mini", "iPhone SE (3rd generation)"]' }
       before-tests: { description: "Shell, run in the app's checkout on each phone before its tests, with UDID (the booted simulator) and PRODUCTS (the built products' folder) set: install the app and write the content its screens need. A line TEST_RUNNER_NAME=value it adds to $GITHUB_ENV reaches the tests as NAME.", type: string, default: "" }
+      after: { description: "Shell, run in the app's checkout on each phone after all attempts and result export, even on failure or skipped tests: check results or stop fixtures. UDID and PRODUCTS may be unset if setup failed. Empty keeps the usual flow.", type: string, default: "" }
       keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed, and the push daemon with them: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
       runner: { description: "The runner's label. Empty: macos-26 for the calling repository's main and merge queue, and macos-latest, the same image in a line of its own, for everything else.", type: string, default: "" }
       at-once: { description: "How many phones run at the same time. Lower it where the account's Macs are few: a waiting phone holds none.", type: number, default: 6 }
@@ -195,6 +196,13 @@ jobs:
     # was wrong with the app (2026-12-23, poopalz run 51251322036).
     steps: &phone-steps
       - *tooling
+      - name: The cleanup reserve starts before preparation
+        if: inputs.after != ''
+        env:
+          FEEL_JOB_MINUTES: *phone-minutes
+        run: |
+          echo "FEEL_JOB_BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+          echo "FEEL_JOB_MINUTES=$FEEL_JOB_MINUTES" >> "$GITHUB_ENV"
       - *halt
       - *xcode
       - *app
@@ -468,6 +476,24 @@ jobs:
             status=1
           fi
           exit "$status"
+      - name: Leave time to upload the result
+        id: after-time
+        if: always() && inputs.after != ''
+        run: |
+          left=$(( (FEEL_JOB_MINUTES * 60 - $(date +%s) + FEEL_JOB_BEGAN - 300) / 60 ))
+          if [ "$left" -lt 1 ]; then
+            echo "::error::Not enough time left to run after-tests and upload the result."
+            exit 1
+          fi
+          [ "$left" -le 15 ] || left=15
+          echo "minutes=$left" >> "$GITHUB_OUTPUT"
+      - name: After the tests
+        if: always() && inputs.after != ''
+        timeout-minutes: ${{ fromJSON(steps.after-time.outputs.minutes || '1') }}
+        working-directory: app
+        env:
+          AFTER: ${{ inputs.after }}
+        run: bash -eo pipefail -c "$AFTER"
       - name: Observe shutdown of every simulator this proof created
         if: always() && inputs.products-artifact != '' && env.UDID != ''
         run: |

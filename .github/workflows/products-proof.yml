@@ -15,6 +15,17 @@ jobs:
         with: { fetch-depth: 0 }
       - run: python3 -I scripts/test-ci-products.py && python3 -I scripts/ci-simulator.py --selftest
       - run: python3 -I scripts/check-app-workflows.py --selftest && python3 -I scripts/check-app-workflows.py
+  metadata-read:
+    needs: contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Actual public run metadata with this workflow's unchanged token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '{total_count,jobs:[.jobs[]|{id,name,run_id,head_sha,status,conclusion}]}'
   build-duo:
     needs: contracts
     runs-on: xcode-27
@@ -62,7 +73,8 @@ jobs:
             > "$RUNNER_TEMP/build.log" 2>&1 || { tail -60 "$RUNNER_TEMP/build.log"; exit 1; }
           sh ../tooling/scripts/tested-packages.sh save "$PROJECT" "$RUNNER_TEMP/build/Build/Products/ci-packages"
           python3 -I ../tooling/scripts/ci-products.py seal "$RUNNER_TEMP/source.json" "$RUNNER_TEMP/build/Build/Products"
-          tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
+          COPYFILE_DISABLE=1 tar -cf "$RUNNER_TEMP/products.tar" -C "$RUNNER_TEMP/build/Build" Products
+          python3 -I ../tooling/scripts/ci-products.py check "$RUNNER_TEMP/products.tar"
       - name: Keep the actual source, app SDKs and test configuration even if sealing failed
         if: always()
         shell: python
@@ -116,9 +128,122 @@ jobs:
       scheme: Housesitter
       only-testing: HousesitterUITests/DuoTests
       products-artifact: native-products-duo
-      prepare: |
-        nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+      prepare: &fixture-prepare |
+        set -euo pipefail
         cd app && xcodegen -q
+        cd ..
+        python3 -I - <<'PY'
+        import json, os, pathlib, subprocess, time
+        keys = ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "GITHUB_SHA")
+        owner = {key: os.environ[key] for key in keys}
+        if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+            raise SystemExit("The proof fixture needs its own hosted runner.")
+        temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+        minutes = int(os.environ.get("JOB_MINUTES") or os.environ["FEEL_JOB_MINUTES"])
+        if minutes <= 0:
+            raise SystemExit("The fixture needs this job's positive timeout.")
+        started = time.time()
+        with (temp / "product-fixture.log").open("ab") as log:
+            child = subprocess.Popen(["python3", "-B", "scripts/page-sample.py", "4173"],
+                                     stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+        record = {"context": owner, "pid": child.pid, "identity": None, "status": "starting",
+                  "started_at": started, "deadline": started + minutes * 60}
+        try:
+            (temp / "product-fixture.json").write_text(json.dumps(record) + "\n")
+            identity = subprocess.check_output(["ps", "-p", str(child.pid), "-o", "lstart=,command="], text=True).strip()
+            record.update(identity=identity, status="running")
+            (temp / "product-fixture.json").write_text(json.dumps(record) + "\n")
+        except (OSError, subprocess.CalledProcessError) as error:
+            if child.poll() is None:
+                child.terminate()
+                try:
+                    child.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait(timeout=5)
+            record.update(status="failed", error=str(error), completed_at=time.time(), returncode=child.returncode)
+            with (temp / "product-fixture.log").open("ab") as log:
+                log.write(("Proof fixture startup failed: " + json.dumps(record) + "\n").encode())
+            (temp / "product-fixture.json").write_text(json.dumps(record) + "\n")
+            raise
+        print("Proof fixture started: " + json.dumps(record))
+        PY
+      after: &fixture-after |
+        python3 -I - <<'PY'
+        import json, os, pathlib, shutil, signal, subprocess, time
+        temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+        path = temp / "product-fixture.json"
+        output = temp / ("duo-out" if os.environ["GITHUB_JOB"] == "duo-tour" else "feel")
+        output.mkdir(exist_ok=True)
+        if not path.is_file():
+            if (temp / "product-fixture.log").is_file():
+                shutil.copyfile(temp / "product-fixture.log", output / "product-fixture.log")
+                raise SystemExit("The fixture startup wrote a log but no ownership record.")
+            print("Proof fixture was not started; there is no recorded PID to control.")
+            raise SystemExit(0)
+        shutil.copyfile(path, output / "product-fixture-start.json")
+        shutil.copyfile(temp / "product-fixture.log", output / "product-fixture.log")
+        record = json.loads(path.read_text())
+        if not isinstance(record, dict):
+            raise SystemExit("The fixture ownership record is not an object.")
+        def finish(status, error=None):
+            record.update(status=status, completed_at=time.time())
+            if error is not None:
+                record["error"] = error
+            path.write_text(json.dumps(record) + "\n")
+            shutil.copyfile(path, output / path.name)
+            print("Proof fixture: " + json.dumps(record))
+            if error is not None:
+                raise SystemExit(error)
+        keys = ("GITHUB_REPOSITORY", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_JOB", "GITHUB_SHA")
+        owner = {key: os.environ[key] for key in keys}
+        if record.get("context") != owner or os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+            finish("failed", "The fixture does not have this complete hosted-job owner.")
+        pid = record.get("pid")
+        if type(pid) is not int or pid <= 0 or not isinstance(record.get("identity"), str) or not record["identity"]:
+            finish("failed", "The fixture has no valid PID and process start identity.")
+        def absent():
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            return False
+        def identity():
+            try:
+                return subprocess.check_output(["ps", "-p", str(pid), "-o", "lstart=,command="], text=True).strip()
+            except subprocess.CalledProcessError:
+                if absent():
+                    finish("exited", "The fixture exited before its controlled teardown.")
+                finish("failed", "The fixture process identity could not be observed.")
+        if absent():
+            finish("exited", "The fixture exited before its controlled teardown.")
+        if identity() != record["identity"]:
+            finish("failed", "The fixture PID has been replaced; it will not be controlled.")
+        stopped = False
+        record["signals"] = []
+        for sent in (signal.SIGTERM, signal.SIGKILL):
+            if absent():
+                stopped = True
+                break
+            if identity() != record["identity"]:
+                finish("failed", "The fixture PID changed before termination.")
+            try:
+                os.kill(pid, sent)
+            except ProcessLookupError:
+                stopped = True
+                break
+            record["signals"].append(int(sent))
+            until = time.monotonic() + 5
+            while time.monotonic() < until:
+                if absent():
+                    stopped = True
+                    break
+                time.sleep(0.1)
+            if stopped:
+                break
+        finish("stopped" if stopped else "failed",
+               None if stopped else "The fixture is still running after its termination deadline.")
+        PY
   feel:
     needs: build-feel
     if: ${{ !cancelled() && needs.build-feel.result != 'skipped' }}
@@ -135,8 +260,8 @@ jobs:
       phones: '["iPhone Duo"]'
       runner: xcode-27
       products-artifact: native-products-feel
-      prepare: cd app && xcodegen -q
-      before-tests: nohup python3 scripts/page-sample.py 4173 > /dev/null 2>&1 &
+      prepare: *fixture-prepare
+      after: *fixture-after
   # These two jobs must fail at the identity check, before any unpack, build or simulator start.
   # The manual run deliberately has a failure conclusion; its matching cases and rejection artifacts are its proof.
   duo-mismatch:

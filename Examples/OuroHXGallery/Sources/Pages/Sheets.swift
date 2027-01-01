@@ -200,7 +200,7 @@ struct SheetsPage: View {
         .ouroSheet(isPresented: $asks, title: "Delete this cookbook?", description: "Its recipes stay in your library.",
                    detents: Self.asksHeight > 0 ? [.height(CGFloat(Self.asksHeight))] : nil) {
             if UserDefaults.standard.bool(forKey: "sheetAsksNote") {
-                TextField("Its note", text: $asked, axis: .vertical)
+                TextField("Its note", text: $asked, axis: .vertical).accessibilityLabel("Its note")
             } else if UserDefaults.standard.bool(forKey: "sheetAsksName") {
                 VStack(alignment: .leading, spacing: 12) {
                     OuroTextField("Its name", text: $asked)

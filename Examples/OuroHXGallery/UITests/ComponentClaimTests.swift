@@ -12,6 +12,8 @@ final class ComponentClaimTests: XCTestCase {
     static let largest = "UICTContentSizeCategoryAccessibilityXXXL"
 
     override func setUp() { continueAfterFailure = true }
+    // Here rather than in a `defer`, which a test stopped by a missing element skips: every later test then ran sideways.
+    override func tearDown() async throws { await MainActor.run { XCUIDevice.shared.orientation = .portrait } }
 
     func launch(_ page: String, open: Bool = true, size: String? = nil, scheme: String = "light", extra: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
@@ -664,7 +666,6 @@ final class ComponentClaimTests: XCTestCase {
     /// On its side with the keyboard up a phone has little room, and a toast that arrives still leaves the field being
     /// typed in in sight, clear of the toasts and the keyboard (#881).
     func testAToastNeverHidesTheFieldBeingTypedInOnAPhoneOnItsSide() {
-        defer { XCUIDevice.shared.orientation = .portrait }
         // At the largest size one toast shows at a time, so one that arrives waits for the one that is up.
         let runs: [(String, String?, Bool)] = [("default", nil, false), ("largest", Self.largest, false), ("largest, none up", Self.largest, true)]
         for (name, size, dismissed) in runs {
@@ -736,7 +737,11 @@ final class ComponentClaimTests: XCTestCase {
 
     /// Whether the toast with these words is wholly on the sheet, or, with less room than that above `field`, fills it.
     private func checkToastShows(_ words: String, above field: XCUIElement, in app: XCUIApplication, _ name: String) {
-        let toast = app.descendants(matching: .any).matching(identifier: OuroToastMetrics.toastIdentifier).containing(.staticText, identifier: words).firstMatch
+        // One toast alone goes by the region's name, and several by their own.
+        func named(_ identifier: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(identifier: identifier).containing(.staticText, identifier: words).firstMatch
+        }
+        let own = named(OuroToastMetrics.toastIdentifier), toast = own.exists ? own : named(OuroToastMetrics.regionIdentifier)
         let sheet = app.descendants(matching: .any).matching(identifier: OuroSheetMetrics.accessibilityIdentifier).firstMatch
         func top() -> CGFloat { max(sheet.frame.minY, app.windows.firstMatch.frame.minY) }
         XCTAssertTrue(Self.waitUntil(3) {
@@ -756,7 +761,10 @@ final class ComponentClaimTests: XCTestCase {
         let delete = app.buttons["Delete"].firstMatch
         func lastLineShows() -> Bool { note.frame.maxY <= delete.frame.minY + 1 && note.frame.maxY > app.windows.firstMatch.frame.minY + 60 }
         XCTAssertTrue(Self.waitUntil(5) { lastLineShows() }, "before a toast, the note ends at \(note.frame.maxY), above Delete at \(delete.frame.minY)")
-        XCTAssertGreaterThan(note.frame.height, delete.frame.minY - toasts(in: app).maxY, "the note is not taller than its room")
+        // An iPad has room for all of it.
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertGreaterThan(note.frame.height, delete.frame.minY - toasts(in: app).maxY, "the note is not taller than its room")
+        }
         note.typeText("!")
         XCTAssertTrue(app.staticTexts["Name checked"].waitForExistence(timeout: 5), "the sheet sent no toast")
         Thread.sleep(forTimeInterval: 1.5)

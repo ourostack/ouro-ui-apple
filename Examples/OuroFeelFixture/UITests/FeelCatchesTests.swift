@@ -1475,6 +1475,75 @@ final class FeelCatchesTests: XCTestCase {
         }
     }
 
+    /// There's a way to send an idea: none, and one a page too far in, are both told.
+    func testThereIsAWayToSendAnIdea() {
+        for (extra, through, builds) in [([String](), ["Settings"], [true, false]), (["-kind", "buried"], ["Settings", "About"], [true])] {
+            both("ideas", extra, builds: builds) { app, feel in
+                let result = feel.hasAWayToSendAnIdea(through: through)
+                XCTAssertEqual(result.detections.count, isBugBuild(app) ? 1 : 0, result.text)
+                return (result, nil)
+            }
+        }
+    }
+
+    /// Where the way can't be seen it says so, and never that there's none. A tap that couldn't land would fail this test.
+    func testAWayToSendAnIdeaThatCannotBeSeenIsNotMissing() {
+        for kind in ["covered", "far"] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
+            XCTAssertTrue(result.detections.isEmpty, result.text)
+            XCTAssertTrue(kind == "far" || result.text.contains("couldn't be pressed"), result.text)
+            app.terminate()
+        }
+        // Partway down a long page, it's never scrolled past.
+        for row in ["23", "60", "137"] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", "far", "-at", row])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-at-\(row)")
+            XCTAssertTrue(result.passed, "after row \(row): \(result.text)")
+            app.terminate()
+        }
+    }
+
+    /// The control waits in a box that scrolls inside the page, which isn't always read to its end.
+    func testAWayToSendAnIdeaInABoxIsNeverCalledMissing() {
+        for kind in ["box-high", "box-fourth", "box-small", "box-twins", "box-88", "box-foot", "box-gap", "box-tall", "box-disks", "box-apart"] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
+            XCTAssertTrue(result.detections.isEmpty, "\(kind): \(result.text)")
+            app.terminate()
+        }
+    }
+
+    /// The bar that says how long a box is runs down its left side when the language reads right to left.
+    func testAWayToSendAnIdeaIsLookedForRightToLeft() {
+        for (kind, missing) in [("box-apart", 0), ("fits", 1)] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind, "-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-rtl-\(kind)")
+            let bar = app.otherElements.matching(NSPredicate(format: "value CONTAINS '%'")).allElementsBoundByIndex.first { $0.frame.width <= 40 && $0.frame.height > $0.frame.width }
+            XCTAssertLessThan(bar?.frame.midX ?? .infinity, app.frame.midX, "\(kind): the bar isn't on the left:\n\(app.debugDescription)")
+            XCTAssertEqual(result.detections.count, missing, "\(kind): \(result.text)\n\(app.debugDescription)")
+            app.terminate()
+        }
+    }
+
+    /// Something on the page that takes a drag for itself, and a sheet that grows when it's dragged, change nothing in the answer.
+    func testAWayToSendAnIdeaIsLookedForOnPagesThatDragOddly() {
+        for (kind, has) in [("wheel", true), ("map", true), ("words", true), ("sheet", true), ("short", false), ("sheet-short", false), ("sheet-long", false), ("fits", false), ("swatches", false), ("icons", false)] {
+            let (app, feel) = launch("ideas", bug: false, ["-kind", kind])
+            let result = feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]), name: "ideas-\(kind)")
+            if has {
+                XCTAssertTrue(result.passed, "\(kind): \(result.text)")
+            } else {
+                XCTAssertEqual(result.detections.count, 1, "\(kind): \(result.text)\n\(result.detections.isEmpty ? app.debugDescription : "")")
+            }
+            if kind == "wheel" {
+                for _ in 0..<12 where !app.pickerWheels.firstMatch.exists { app.swipeDown() }
+                XCTAssertEqual(app.pickerWheels.firstMatch.value as? String, "Size 5", "looking turned the wheel")
+            }
+            app.terminate()
+        }
+    }
+
     /// A page stays until you close it, when an answer is picked on it.
     func testAPageStaysOpen() {
         both("stays") { app, feel in

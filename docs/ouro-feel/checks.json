@@ -82,6 +82,14 @@
           ],
           "good" : "Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open.",
           "name" : "a tapped notification opens what it is about"
+        },
+        {
+          "calls" : [
+            "feel.hasAWayToSendAnIdea(through:called:)"
+          ],
+          "everyApp" : "Where the app opens, naming what you press to reach its help or settings: `feel.record(feel.hasAWayToSendAnIdea(through: [\"Settings\"]))`",
+          "good" : "Where the app keeps its help or settings, one press from where it opens, you can send an idea.",
+          "name" : "there's a way to send an idea"
         }
       ],
       "id" : "intent",

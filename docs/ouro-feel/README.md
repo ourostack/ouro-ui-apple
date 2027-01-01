@@ -241,6 +241,7 @@ What you meant takes one go: one tap lands, one tap finishes what it started, an
 | a sheet shows a way out | With a sheet open you can see how to leave it: a grabber, or a button that says Close, Cancel or Done. | `feel.sheetShowsAWayOut()` |
 | a page stays until you close it | Picking an answer never closes the page it is on or moves you to another: it stays until you close it or press something that finishes it. | `feel.staysOpen(afterPicking:with:for:)` |
 | a tapped notification opens what it is about | Tapping a notification opens the app on what it told you about, whether the app was closed or in the background, and the app stays open. | `feel.notificationOpens(in:payload:landing:leave:)` |
+| there's a way to send an idea | Where the app keeps its help or settings, one press from where it opens, you can send an idea. | `feel.hasAWayToSendAnIdea(through:called:)` |
 
 ### The way back
 
@@ -552,6 +553,24 @@ more than one element, gives "could not check" with the reason.
 
 From Housesitter, 2026-12-27, which closed when a tester tapped its notification. The fixture's `tapped` page loses the message or stops
 in its bug builds (`testATappedNotificationOpensWhatItIsAbout`).
+
+### There's a way to send an idea
+
+Says when an app has no way to send an idea, or keeps it more than one press from where the app opens. Call it there, and name
+what a person presses to reach the app's help or settings:
+
+```swift
+feel.record(feel.hasAWayToSendAnIdea(through: ["Settings"]))
+```
+
+It presses each of them, then looks for a control that says "Got an idea?" all the way down that page, and leaves the page
+open. An app that words it another way passes its own words as `called:`. With the control on the first screen, leave
+`through:` out. It tells and never holds an app up, so use `record`. When a button on the way is missing it says it could not
+check, which is not an app without one.
+
+`IdeasRow` in `OuroIdeas` is that control, and an app made with [the starter](../../README.md#start-a-new-app) has it already.
+From Spoonjoy, whose only way was an email link two presses in, and Anyhoo, which had none (#661). The fixture's `ideas` page
+has no such control, or has it a page too far in, in its bug build (`testThereIsAWayToSendAnIdea`).
 
 ## Your place is yours
 

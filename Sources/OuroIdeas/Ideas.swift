@@ -74,6 +74,7 @@ public final class Ideas {
     /// About how long the service takes to read an idea.
     @ObservationIgnored var readTime: Duration = .seconds(12)
     @ObservationIgnored private var reload: Task<Void, Never>?
+    @ObservationIgnored private var loading: Task<Void, Never>?
     /// Whether "Tell me on my phone" can be offered.
     private(set) var canAskPhone = false
 
@@ -169,10 +170,22 @@ public final class Ideas {
     // MARK: Opening
 
     /// Loads the page. Call it when the app opens and when it comes back, so the row can say there's news.
+    ///
+    /// The page that asked first can close while it loads, as Settings does when somebody opens the board from it. The load
+    /// carries on, and whoever asks meanwhile waits for the same one.
     public func refresh() async {
-        guard !isLoading else { return }
+        if let loading { return await loading.value }
         isLoading = true
-        defer { isLoading = false }
+        let load = Task {
+            await self.load()
+            isLoading = false
+            loading = nil
+        }
+        loading = load
+        await load.value
+    }
+
+    private func load() async {
         do {
             // A page asked for before a change landed would undo it on screen, so it's asked for again.
             for _ in 0..<3 {
@@ -191,6 +204,9 @@ public final class Ideas {
         }
         canAskPhone = await phone?.canAsk() ?? false
     }
+
+    /// Whether writing finds every idea there is: the page holds them all, or the service can look for the others.
+    var canFindTheRest: Bool { page?.more != true || store.find != nil }
 
     /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.
     func find() async {

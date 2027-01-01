@@ -68,6 +68,10 @@ Meerkat mode: look around first. Before you design or build something new (a com
 - The gallery's Actions page draws core's generated `OuroActions.swift` (core's shopping fixture, vendored in `Examples/OuroHXGallery/Sources/Actions/` and pinned in `core-provenance.json`'s `tree`): re-vendor it, never edit it. `ActionPressTests` presses its button by pointer, keyboard and the accessibility tree and fails unless every press makes one identical call. The Mac gallery runs it in `.github/workflows/gallery-mac-presses.yml`, which turns on keyboard navigation (`AppleKeyboardUIMode`) for the Space press: do that only on a throwaway runner, never on a shared Mac.
 - Spacing follows web's metrics until core has spacing tokens. Decisions: `docs/decisions/2026-11-04-hx-components.md`.
 
+## Starting a new app
+
+`scripts/new-app.sh "Tide Times" --repo ourostack/tide-times --owner Ari` makes an app of ours from `Templates/App`, with Ouro Feel in CI and its own idea board. A released version makes apps from the template it came with. `scripts/test-new-app.sh` checks the script without a Mac, and `scripts/starter-app.sh` builds and tests what it makes, in CI only. Something every new app needs goes in the template.
+
 ## Shipping an app to the App Store
 
 An app built on this package that offers a third-party login (Google, GitHub and so on) shows Sign in with Apple first, full width, before those buttons and any password form, on every platform. App Review rejected Spoonjoy for Mac 1.0 under Guideline 4.8 when it sat last. Follow [App Store submission](https://github.com/ourostack/.github/blob/main/agents/app-store-submission.md) and run `apple-distribution-kit review login-services --root .` in the app's CI ([the kit manual's CI step](https://github.com/ourostack/apple-distribution-kit/blob/main/docs/manual.md#pre-submission-guideline-48-login-services)).
@@ -186,7 +190,8 @@ Guide: [docs/ouro-feel/README.md](docs/ouro-feel/README.md). Decisions:
     (`feel.tapLanding`, `feel.osBaseline`), one action finishes the intent (`feel.finishesIntent`), a jump lands on
     its own, on time (`feel.landsOnItsOwn`), every target is big enough to hit (`feel.targetsBigEnough`), nothing opens unasked
     (`feel.nothingOpensUnasked`, straight after each launch, and `feel.look()` while it looks), a page stays until you close it (`feel.staysOpen`), a tapped notification opens what it is
-    about (`feel.notificationOpens`, on iOS 27.2 or later), a sheet shows a way out
+    about (`feel.notificationOpens`, on iOS 27.2 or later), there's a way to send an idea (`feel.hasAWayToSendAnIdea`, which
+    tells and never blocks), a sheet shows a way out
     (`feel.sheetShowsAWayOut`, which `feel.look()` runs whenever a sheet is open);
   - *your place is yours:* place stability (`feel.place`), place kept through stray input (`feel.placeHeld`, with
     `FeelPlaceStep.strayReading` for a reader: the top-edge tap and a swipe across and back), navigation that fights

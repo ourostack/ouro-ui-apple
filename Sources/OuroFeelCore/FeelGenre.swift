@@ -380,6 +380,13 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         good: "Open, shut or turn the device in the middle of a word and the app is still running, with your words, and the caret where it was.",
         principle: .place, calls: ["feel.typingSurvives(_:in:typing:appHasKeys:)"])
 
+    /// There's a way to send an idea. From Spoonjoy and Anyhoo, 2026-12-28 (ouro-ui-apple#661).
+    public static let hasAWayToSendAnIdea = FeelCheck(
+        name: "there's a way to send an idea",
+        good: "Where the app keeps its help or settings, one press from where it opens, you can send an idea.",
+        principle: .intent, calls: ["feel.hasAWayToSendAnIdea(through:called:)"],
+        everyApp: "Where the app opens, naming what you press to reach its help or settings: `feel.record(feel.hasAWayToSendAnIdea(through: [\"Settings\"]))`")
+
     /// Every check: the genres first, then each added since, in the order they came.
     public static let all: [FeelCheck] = FeelGenre.allCases.map(FeelCheck.init) + [
         viewportHolds, chromeFloats, finishesIntent,
@@ -390,5 +397,6 @@ public struct FeelCheck: Hashable, Codable, Sendable {
         curvesMeetSmoothly, nothingOpensUnasked, sheetSitsEven, sheetShowsAWayOut, pageStaysOpen, opensOnWholeLines,
         movementCarriesOn,
         nothingJumpsAndComesBack, typingSurvives, saysOnlyWhatItKnows, notificationOpens, picturesMoveOn,
+        hasAWayToSendAnIdea,
     ]
 }

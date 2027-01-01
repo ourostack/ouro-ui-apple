@@ -331,6 +331,21 @@ import Testing
         #expect(await service.page.yours.map(\.words) == ["a red hat", "a hat"])
     }
 
+    /// Settings asks for the page, and somebody opens the board from it before it has come.
+    @Test func aPageThatClosesWhileItLoadsLeavesTheLoadToTheNext() async {
+        let store = Service(IdeasPage(others: [Self.gold])).store
+        let ideas = Ideas(words: IdeasWords(app: "Poopalz", questions: ["a?"], readBy: ["Anthropic"]), store: IdeasStore(
+            load: { try await Task.sleep(for: .milliseconds(300)); return try await store.load() },
+            send: store.send, yes: store.yes, changeWords: store.changeWords, takeDown: store.takeDown, takeAllBack: store.takeAllBack,
+            want: store.want, report: store.report, saw: store.saw, picture: store.picture, find: store.find))
+        let settings = Task { await ideas.refresh() }
+        while !ideas.isLoading { await Task.yield() }
+        settings.cancel()
+        await ideas.refresh()
+        #expect(!ideas.didNotLoad && !ideas.isLoading)
+        #expect(ideas.others.map(\.id) == ["gold"])
+    }
+
     @Test func sendingBeforeTheBoardLoadsStillLoadsIt() async {
         let service = Service(IdeasPage(others: [Self.gold]))
         await service.set(down: true)
@@ -476,6 +491,16 @@ import Testing
         await service.failSearches()
         await ideas.refresh()
         #expect(ideas.sections.ideas.map(\.id) == ["hat"])
+    }
+
+    @Test func aBoardThatCannotBeSearchedNeverSaysWritingFindsTheRest() async {
+        for (more, finds, all) in [(true, true, true), (true, false, false), (false, false, true)] {
+            var store = Service(IdeasPage(others: [Self.gold], more: more)).store
+            if !finds { store.find = nil }
+            let ideas = Ideas(words: IdeasWords(app: "Tide", questions: ["what's missing?"]), store: store)
+            await ideas.refresh()
+            #expect(ideas.canFindTheRest == all, "more: \(more), finds: \(finds)")
+        }
     }
 
     @Test func aWholePageIsNeverSearchedFor() async {

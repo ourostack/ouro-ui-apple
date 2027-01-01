@@ -106,7 +106,7 @@ class BranchCITests(unittest.TestCase):
     def test_tested_inputs_and_documentation_only(self):
         for path in ("Sources/NewKit/data.json", "Tests/NewKitTests/data.json", "Plugins/New/plugin.swift",
                      "Package.swift", "Package.resolved", "README.md", "scripts/docc.sh", "scripts/api-break.sh",
-                     "scripts/readme-app.sh", "Examples/OuroHXGallery/project.yml", "Templates/XrayProbe/project.yml",
+                     "scripts/readme-app.sh", "scripts/new-app.sh", "Templates/App/Sources/App.swift", "Examples/OuroHXGallery/project.yml", "Templates/XrayProbe/project.yml",
                      ".github/workflows/ci.yml", ".github/workflows/duo-tour.yml",
                      ".github/workflows/feel-phones.yml", "scripts/ci-simulator.py", "tools/new-input.txt"):
             with self.subTest(path=path):

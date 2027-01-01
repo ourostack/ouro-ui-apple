@@ -1034,8 +1034,7 @@ jobs:
         include:
           - { name: "iOS 27.1 simulator, Xcode 27.1", xcode: "27.1", platform: ios, runtime: "27.1", device: "iPhone Duo", destination: "generic/platform=iOS Simulator", expect: full }
           - { name: "iOS 27.2 simulator, Xcode 27.2", xcode: "27.2", platform: ios, runtime: "27.2", device: "iPhone 17 Pro", destination: "generic/platform=iOS Simulator", expect: full }
-          - { name: "trial few 27.1", jobs: "com.apple.searchd com.apple.corespotlightservice", xcode: "27.1", platform: ios, runtime: "27.1", device: "iPhone Duo", destination: "generic/platform=iOS Simulator", expect: full }
-          - { name: "trial few 27.2", jobs: "com.apple.searchd com.apple.corespotlightservice", xcode: "27.2", platform: ios, runtime: "27.2", device: "iPhone 17 Pro", destination: "generic/platform=iOS Simulator", expect: full }
+          - { name: "macOS, Xcode to match the host", xcode: "27.1", platform: macos, runtime: "", device: "", destination: "platform=macOS", expect: signed }
           # macOS: AppIntentsTesting refuses a probe that is not signed by the app's team (AppIntentsServicesSecurityErrorDomain
           # 800). With the Apple Development certificate (APPLE_DEVELOPMENT_CERTIFICATE_*), the app and the probe are signed
           # by one team and the probe must reach the app ("signed"). Without it (a fork's pull request has no secrets), this
@@ -1088,7 +1087,6 @@ jobs:
           SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
           SIGN_TEAM: ${{ steps.signing.outputs.team }}
           SIGN_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
-          XRAY_JOBS: ${{ matrix.jobs }}
         run: |
           set -eu
           app="$(find .build/fixture/Build/Products -maxdepth 2 -name XrayFixture.app | head -1)"
@@ -1140,7 +1138,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xray-fixture-${{ matrix.platform }}-${{ matrix.xcode }}${{ matrix.jobs && '-few' }}
+          name: xray-fixture-${{ matrix.platform }}-${{ matrix.xcode }}
           path: .build/xray
       - if: always() && steps.upload5.outcome == 'failure'
         run: echo "::warning::The xray-fixture-${{ matrix.platform }}-${{ matrix.xcode }} artifact did not upload (see the step's log); the job's result stands, and the X-ray report is in the log above."

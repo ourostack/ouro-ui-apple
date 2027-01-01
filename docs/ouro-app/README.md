@@ -189,7 +189,7 @@ Say only what your app needs. What you leave out stays as it is by default.
 
 - **Save a date or bytes in the same shape.** A number or text on its own is kept as a number or text, which the old app's code won't read as a date or `Data`.
 - **Saving `.null` removes the setting,** and reading it then fails with `missing`, unless your app gave it a default with `register(defaults:)`: then you read that. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
-- **Deleting a setting your app gave a default is `refused`,** and it keeps its value: the default would be read in its place. To go back to the default, save `.null`.
+- **Deleting a setting that has a default, from your app or the system, is `refused`,** and it keeps its value: the default would be read in its place. To go back to the default, save `.null`.
 - **To add to a dictionary, save all of it:** read it, change `value.object`, and save `.object(changed)`.
 - **A date you don't change stays exact,** even if it was finer than a millisecond, also when you move it to another setting. That holds until the app closes, so read a date again before you save it in a later run. Two dates in the same millisecond count as one.
 

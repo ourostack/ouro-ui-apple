@@ -153,13 +153,17 @@ extension OuroAppEngine {
     /// Keeps the device as it is now for the next start, and tells the brain what changed.
     func update(_ change: @escaping @Sendable (inout OuroAppMessage.Device) -> Void) {
         let now = Self.now()
-        later { $0.update(now, change) }
+        later { engine in
+            var new = engine.device
+            change(&new)
+            // An unopened host has nobody to tell, and its first start says it all.
+            engine.keep(new).forEach { engine.message(OuroAppMessage(now: now, .device($0))) }
+        }
     }
 
-    private func update(_ now: Int64, _ change: (inout OuroAppMessage.Device) -> Void) {
+    private func keep(_ new: OuroAppMessage.Device) -> [OuroAppMessage.DeviceChange] {
         let old = device
-        change(&device)
-        let new = device
+        device = new
         var changes: [OuroAppMessage.DeviceChange] = []
         if new.timeZone != old.timeZone { changes.append(.timeZone(new.timeZone)) }
         if new.firstDayOfWeek != old.firstDayOfWeek { changes.append(.firstDayOfWeek(new.firstDayOfWeek)) }
@@ -167,19 +171,22 @@ extension OuroAppEngine {
         if new.isOnline != old.isOnline { changes.append(.online(new.isOnline)) }
         if new.textSize != old.textSize { changes.append(.textSize(new.textSize)) }
         if new.reducedMotion != old.reducedMotion { changes.append(.reducedMotion(new.reducedMotion)) }
-        // An unopened host has nobody to tell, and its first start says it all.
-        changes.forEach { message(OuroAppMessage(now: now, .device($0))) }
+        return changes
     }
 
     /// The zone, its rules, the clock or the region may have changed.
-    func lookAtCalendar() { whenOpen { $0.keepCalendar() } }
+    func lookAtCalendar() { whenOpen { $0.lookNow() } }
+
+    private func lookNow() {
+        keepCalendar()
+        settle()
+    }
 
     /// Every step looks, so a changed day or zone reaches the brain before whatever comes next: a phone that slept through a flight or a
-    /// new year hears of it late, and a wake can come first.
+    /// new year hears of it late, and a wake can come first. It doesn't settle: that could end the time a push has just asked the system for.
     private func keepCalendar() {
         guard calendar != nil, untilClosed == nil else { return }
-        let new = deviceNow()
-        update(Self.now()) { $0 = new }
+        for change in keep(deviceNow()) { take(.message(OuroAppMessage(now: Self.now(), .device(change)), keepAs: nil)) }
     }
 
     private func deviceNow() -> OuroAppMessage.Device {
@@ -193,7 +200,7 @@ extension OuroAppEngine {
         let now = Self.now()
         whenOpen { engine in
             engine.stay.end()
-            engine.keepCalendar()
+            engine.lookNow()
             // The system says so at launch too.
             guard !engine.decisions.inForeground else { return }
             engine.message(OuroAppMessage(now: now, .life(.foreground)))
@@ -314,7 +321,15 @@ extension OuroAppEngine {
     private func step(_ input: OuroAppDecisions.Input) {
         guard isOpen else { return }
         keepCalendar()
+        take(input)
+        settle()
+    }
+
+    private func take(_ input: OuroAppDecisions.Input) {
         for effect in decisions.step(input) { perform(effect) }
+    }
+
+    private func settle() {
         if !lock.isHeld { writeAgain() }
         if decisions.lock == .released { stay.end() }
         keepTime()

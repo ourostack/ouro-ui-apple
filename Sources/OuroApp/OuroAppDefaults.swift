@@ -45,11 +45,16 @@ struct OuroAppDefaults: Sendable {
     /// be deleted.
     func delete(_ key: String) throws(OuroAppFailure) {
         let defaults = try defaults()
-        guard defaults.object(forKey: key) != nil else { throw .missing }
+        guard let old = defaults.object(forKey: key) else { throw .missing }
         let others = [UserDefaults.registrationDomain, UserDefaults.argumentDomain].map { defaults.volatileDomain(forName: $0) }
             + [defaults.persistentDomain(forName: UserDefaults.globalDomain) ?? [:]]
         guard others.allSatisfy({ $0[key] == nil }) else { throw .refused }
         try write(nil, for: key)
+        // The system has places that can't be listed, such as what a device's manager sets.
+        if let other = defaults.object(forKey: key) {
+            if !(other as AnyObject).isEqual(old) { try write(old, for: key) }
+            throw .refused
+        }
     }
 
     private func defaults() throws(OuroAppFailure) -> UserDefaults {

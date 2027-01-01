@@ -15,7 +15,7 @@ env:
 
 jobs:
   released:
-    name: The released OuroApp in a new app on an iPhone (free macos-26)
+    name: The released OuroApp in a new app on a Mac and an iPhone (free macos-26)
     runs-on: macos-26
     timeout-minutes: 75
     steps:
@@ -27,12 +27,17 @@ jobs:
           set -euo pipefail
           out="$RUNNER_TEMP/verdict"; mkdir -p "$out"
           echo "stopped before the tests" > "$out/verdict.txt"
+          echo "not run" > "$out/mac.txt"
           scripts/install-xcodegen.sh
           export PATH="$PWD/.build/tools/xcodegen-2.49.0/bin:$PATH"
-          python3 -I scripts/ci-simulator.py start app-host --no-first-boot-jobs
-          udid="$(sed -n 's/^UDID=//p' "$GITHUB_ENV" | tail -1)"
           new="$RUNNER_TEMP/new"
           scripts/released-app.sh "$VERSION" "$new"
+          mac=0
+          (cd "$new/Mac" && swift test) > "$out/mac.log" 2>&1 || mac=$?
+          cp "$new/Mac/Package.resolved" "$out/Package.mac.resolved"
+          grep -E "error:|failed|passed" "$out/mac.log" | tail -80 || true
+          if [ "$mac" = 0 ]; then echo "passed" > "$out/mac.txt"; else echo "failed" > "$out/mac.txt"; fi
+          python3 -I scripts/ci-simulator.py start app-host --no-first-boot-jobs
           project="$new/Examples/OuroAppExample/OuroAppExample.xcodeproj"
           xcodebuild build-for-testing -project "$project" -scheme OuroAppExample -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath "$new/build" > "$out/build.log" 2>&1 || { echo "the build failed" > "$out/verdict.txt"; grep -E "error:" "$out/build.log" | sort -u | head -40; exit 1; }
@@ -45,14 +50,14 @@ jobs:
           xcodebuild test-without-building -project "$project" -scheme OuroAppExample -destination "id=$udid" \
             -derivedDataPath "$new/build" -parallel-testing-enabled NO -resultBundlePath "$new/result.xcresult" > "$out/test.log" 2>&1 || status=$?
           grep -E "error:|failed|passed|saved [0-9]|TEST (EXECUTE )?(SUCCEEDED|FAILED)" "$out/test.log" | tail -80
-          if [ "$status" = 0 ]; then echo "passed" > "$out/verdict.txt"; else echo "the tests failed" > "$out/verdict.txt"; fi
+          if [ "$status$mac" = 00 ]; then echo "passed" > "$out/verdict.txt"; else echo "the tests failed" > "$out/verdict.txt"; fi
           xcrun xcresulttool export attachments --path "$new/result.xcresult" --output-path "$out/pictures" || true
-          exit "$status"
+          [ "$status$mac" = 00 ]
       - name: The verdict
         if: always()
         run: |
           {
-            echo "OuroApp $VERSION from its release: $(cat "$RUNNER_TEMP/verdict/verdict.txt")"; echo
+            echo "OuroApp $VERSION from its release: $(cat "$RUNNER_TEMP/verdict/verdict.txt") (on the Mac: $(cat "$RUNNER_TEMP/verdict/mac.txt"))"; echo
             jq -r '.pins[] | "- \(.identity) \(.state.version) \(.state.revision)"' "$RUNNER_TEMP/verdict/Package.resolved" || true
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4

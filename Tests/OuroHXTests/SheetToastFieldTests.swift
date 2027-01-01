@@ -63,10 +63,41 @@ import Testing
         #expect(shown(first).isEmpty, "a toast leaving pulled the form back to its first field")
     }
 
-    private func opened(_ sender: Sender) -> NSWindow {
+    private struct Note: View {
+        @State private var words = ""
+        var body: some View {
+            OuroSheetBody(title: "Add a note", description: nil, hideTitle: false, detents: nil, closeLabel: "Close", close: {}) {
+                TextField("Note", text: $words, axis: .vertical)
+            } footer: {
+                OuroButton("Save", fullWidth: true) {}
+            }
+        }
+    }
+
+    /// The line being typed stays in sight once a note is taller than its sheet.
+    @Test func aNoteTallerThanTheSheetFollowsTheLineBeingTyped() async throws {
+        let window = opened(Note())
+        defer { window.close() }
+
+        #expect(try await until { fields(in: window).count == 1 }, "the note never appeared")
+        let note = try #require(fields(in: window).first)
+        try #require(window.makeFirstResponder(note))
+        let editor = try #require(window.firstResponder as? NSTextView)
+        for _ in 0..<60 {
+            editor.insertText("Simmer it slowly and stir it often. ", replacementRange: editor.selectedRange())
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await until { !whole(note) && shown(note).height > 0 }, "the note never outgrew the sheet")
+        let follows = try await until { shown(note).maxY >= note.bounds.maxY - 1 && shown(note).height > 40 }
+        #expect(follows, "the note shows only \(shown(note)) of \(note.bounds)")
+    }
+
+    private func opened(_ sender: Sender) -> NSWindow { opened(Form(sender: sender).ouroToaster()) }
+
+    private func opened(_ view: some View) -> NSWindow {
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 420, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: Form(sender: sender).ouroToaster().ouroTheme(.pearl).frame(width: 420, height: 640))
+        window.contentView = NSHostingView(rootView: view.ouroTheme(.pearl).frame(width: 420, height: 640))
         window.alphaValue = 0
         window.orderBack(nil)
         return window

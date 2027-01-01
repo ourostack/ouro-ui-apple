@@ -213,13 +213,12 @@ final class ComponentClaimTests: XCTestCase {
                 Self.checkPlaceholder(of: field, in: app, setting.name, promised: setting.increasedContrast ? 7 : 5)
                 XCTAssertEqual(field.placeholderValue, ["Code": "000000", "Hidden": "Hidden"][label] ?? "Harbour", "\(label): VoiceOver and tests still find the example")
             }
-            // Its label shows above it, so with no example nothing is drawn in it. Every pixel counts: one letter is few.
+            // Its label shows above it, so with no example nothing is drawn in it. Its own edge isn't a letter.
             let bare = emptyField("Bare", in: app)
             XCTAssertTrue(bare.exists, "\(setting.name): VoiceOver still names the field")
-            let light = Self.luminanceRows(app.windows.firstMatch.screenshot().image, in: bare.frame.insetBy(dx: 2, dy: 2)).flatMap { $0 }
-            let ink = light.isEmpty ? 0 : ((light.max() ?? 0) + 0.05) / ((light.min() ?? 0) + 0.05)
+            let ink = Self.faintestInkContrast(app.windows.firstMatch.screenshot().image, in: bare.frame)
             print("PLACEHOLDER \(setting.name) | Bare | \(String(format: "%.2f", ink)):1")
-            XCTAssertTrue((1...1.1).contains(ink), "\(setting.name): something is drawn in a field with no example, at \(ink):1")
+            XCTAssertEqual(ink, 1, "\(setting.name): something is drawn in a field with no example, at \(ink):1")
             let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
             shot.name = "empty-fields-\(setting.name)"
             shot.lifetime = .keepAlways

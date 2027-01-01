@@ -148,7 +148,8 @@ What the components don't do for you, and how to match them:
   ```
 - **A sheet with a field.** At the accessibility sizes the whole sheet scrolls, title and actions too; while the
   keyboard is up, the field being typed in stays in view wherever it sits, and the actions under it when they fit,
-  never cut by the keyboard's edge; once someone scrolls, it stays where they put it. Below those sizes the title and
+  never cut by the keyboard's edge. In a note taller than the sheet, the line being typed stays in view. Once someone
+  scrolls, the sheet stays where they put it, until they type in a note again. Below those sizes the title and
   actions stay put above the keyboard and the body scrolls between them. The gallery checks this for a fitted
   sheet and for one at the `.large` detent. Use `TextField(_:text:prompt:axis: .vertical)` so long
   words wrap instead of running out of the field.

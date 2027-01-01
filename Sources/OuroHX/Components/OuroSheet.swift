@@ -536,6 +536,20 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         scrolledByHand = false
         if toastRoom > 0 { showField() }
     }
+
+    /// Follows the line being typed as a note grows past its room: at once, and again once the new line is laid out.
+    private func typed(_ field: Any?) {
+        guard let field = field as? UITextView, scrollHost.holds(field) else { return }
+        scrolledByHand = false
+        placeField()
+        showField()
+    }
+    #else
+    private func typed(_ editor: Any?) {
+        guard surface.isTyping(in: editor) else { return }
+        surface.showFocusedField()
+        showField()
+    }
     #endif
 
     private func stopFollowingKeyboard() {
@@ -732,6 +746,7 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { tookFocus($0.object) }
         .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidBeginEditingNotification)) { tookFocus($0.object) }
+        .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)) { typed($0.object) }
         .onChange(of: toastsScroll) { _, scroll in if !scroll { toastsHidden = 0 } }
         .onAppear {
             scrollHost.onTail = { keyboardTail = $0 }
@@ -766,6 +781,9 @@ struct OuroSheetBody<Content: View, Footer: View>: View {
         .opacity(visible || !reduceMotion ? 1 : 0)
         .onAppear { withAnimation(OuroMotion.animation(.base, reduceMotion: reduceMotion)) { visible = true } }
         .ouroWindow(of: surface)
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSText.didChangeNotification)) { typed($0.object) }
+        #endif
         .onAppear { surface.open() }
     }
 }

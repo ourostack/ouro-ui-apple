@@ -17,6 +17,7 @@ struct TextFieldsPage: View {
     @OuroKeptState private var query = "orzo"
     @OuroKeptState private var servings = "6"
     @OuroKeptState private var note = ""
+    @Environment(\.ouroColors) private var colors
 
     var body: some View {
         if UserDefaults.standard.bool(forKey: "emptyFields") { EmptyFields() } else { fields }
@@ -35,7 +36,8 @@ struct TextFieldsPage: View {
             }
             .padding(.vertical, 4)
             .padding(.horizontal, 12)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.quaternary))
+            .background(colors.card, in: .rect(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(colors.border))
             OuroTextField("Kitchen name", text: .constant("Ari's kitchen"), description: "Set by your household.")
                 .disabled(true)
             #if os(iOS)

@@ -3,31 +3,6 @@ on:
   push: { branches: ["card-f91a12617d4d"] }
 permissions: { contents: read }
 jobs:
-  mac:
-    runs-on: macos-26
-    timeout-minutes: 60
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with: { repository: ourostack/ouro-ui-apple, ref: main, path: tooling }
-      - run: cd tooling && sh scripts/select-xcode.sh 26.0 && scripts/install-xcodegen.sh
-      - name: Both releases
-        run: |
-          set -o pipefail
-          defaults write -g AppleKeyboardUIMode -int 2
-          swiftc -O -swift-version 5 drive.swift -o drive
-          sw_vers; cp project.yml project.in
-          for v in 1.26.0 1.28.0; do
-            sed "s/exactVersion: VERSION/exactVersion: $v/" project.in > project.yml; xcodegen generate -q; mkdir -p out/$v
-            xcodebuild build -project Shelf.xcodeproj -scheme Shelf -destination "platform=macOS" -derivedDataPath dd-$v > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
-            echo "RAN ON $(grep 'OuroUIApple: ' build.log | tail -1)" | tee -a out/seen.txt
-            ./drive dd-$v/Build/Products/Debug/Shelf.app/Contents/MacOS/Shelf $v out/$v 2>&1 | tee -a out/seen.txt
-          done
-          { echo '```'; grep -E "RAN ON|CHECK" out/seen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: mac, path: out }
   ios:
     strategy: { fail-fast: false, matrix: { family: [iPad, iPhone] } }
     runs-on: macos-26

@@ -17,7 +17,10 @@ final class EscapeTests: XCTestCase {
             func wait(_ name: String) -> Bool { for _ in 0..<40 { if there(name) { return true }; usleep(250_000) }; return false }
             func check(_ what: String, _ ok: Bool) { print("CHECK \(page) \(ok ? "ok" : "WRONG"): \(what): under \(there(under)), over \(there(over))") }
             func picture(_ name: String) { let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "\(page)-\(name)"; shot.lifetime = .keepAlways; add(shot) }
-            XCTAssert(wait(open)); app.buttons[open].tap()
+            XCTAssert(wait(open))
+            // After a run's first launch, the simulator drops Command from a launch's first press (#457), so that one is spent with nothing open.
+            app.typeKey(".", modifierFlags: .command); sleep(2)
+            app.buttons[open].tap()
             XCTAssert(wait(under), "\(page): the first never opened")
             sleep(1)
             if page == "nested" {

@@ -79,6 +79,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
     #if os(macOS)
     @Environment(\.ouroFocusEdges) private var edges
     #endif
+    @Environment(\.ouroDialogCovered) private var covered
     /// Whether a dialog presented inside this one is open, which then takes Escape.
     @State private var innerOpen = false
 
@@ -179,7 +180,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                 .ouroReturnPresses(onClose)
                 .accessibilityLabel(Text(closeLabel))
                 // Escape, or Command-period, closes it wherever focus is, or with none.
-                .keyboardShortcut(innerOpen || onEscape != nil ? nil : .cancelAction)
+                .keyboardShortcut(innerOpen || covered || onEscape != nil ? nil : .cancelAction)
                 // Drawn in the corner, read last: after the content and the actions, as web's is.
                 .accessibilitySortPriority(-1)
             }
@@ -189,7 +190,7 @@ public struct OuroDialog<Content: View, Actions: View>: View {
                 // Takes Escape for the close button, so the app hears which of the two closed it.
                 Button(action: onEscape) { Color.clear.frame(width: 1, height: 1) }
                     .buttonStyle(.plain)
-                    .keyboardShortcut(innerOpen ? nil : .cancelAction)
+                    .keyboardShortcut(innerOpen || covered ? nil : .cancelAction)
                     .focusable(false)
                     .opacity(0)
                     .allowsHitTesting(false)
@@ -233,6 +234,7 @@ public struct OuroConfirmDialog: View {
     let onCancel: () -> Void
     let onConfirm: () -> Void
     @FocusState private var cancelFocused: Bool
+    @Environment(\.ouroDialogCovered) private var covered
 
     public init(
         _ title: String,
@@ -265,7 +267,7 @@ public struct OuroConfirmDialog: View {
             OuroButton(cancelLabel, tone: .secondary, variant: .outline, action: onCancel)
                 .focused($cancelFocused)
                 // Escape, or Command-period, cancels wherever focus is, or with none.
-                .keyboardShortcut(.cancelAction)
+                .keyboardShortcut(covered ? nil : .cancelAction)
             OuroButton(confirmLabel, tone: tone, loading: loading, loadingLabel: "\(confirmLabel), in progress", action: onConfirm)
         }
         // Cancel has focus when the dialog opens, so Return never confirms by accident.
@@ -312,6 +314,7 @@ private struct OuroDialogPresenter<Dialog: View>: ViewModifier {
                             .onTapGesture { if dismissOnOutsidePress { close(.outsidePress) } }
                             .accessibilityHidden(true)
                         dialog(close)
+                            .environment(\.ouroDialogCovered, surface.covered)
                             #if os(macOS)
                             .environment(\.ouroFocusEdges, focusReturn.edges)
                             #endif

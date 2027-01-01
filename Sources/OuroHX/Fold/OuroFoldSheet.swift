@@ -129,7 +129,7 @@ private struct OuroFoldSheetModifier<SheetContent: View>: ViewModifier {
             .ouroKeepsSurroundings(for: bookSheet)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { bookSheet.presenter = $0 }
             .onAppear {
-                bookSheet.arrives(in: kept?.places.swaps ?? 0)
+                bookSheet.arrives(in: kept?.places)
                 if isPresented { bookSheet.opens(after: kept?.hold(scope, bookSheet)) }
                 placeBookSheet()
             }

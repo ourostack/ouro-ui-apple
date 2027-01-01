@@ -3,10 +3,11 @@ import UIKit
 
 /// A field that keeps its words and its caret when the window's shape changes. The bug build loses what `-loses` names:
 /// `app` quits, as Spoonjoy did when an iPhone Duo was opened in Search (#694), `words` empties the field, `caret` puts the
-/// keyboard away, and `place` builds the field again with the caret at the end. Two lose the first text typed instead, not at
-/// a change of shape: `first` never shows it, and `appAsTyped` quits on it.
+/// keyboard away, and `place` builds the field again with the caret at the end. `appAsTyped` quits on the first text typed
+/// instead, not at a change of shape.
 /// Three use a field that stops taking typing (#802): `keys` keeps the caret, `caretAndKeys` loses that too, and `everything`
-/// never takes any. `reach` puts the keyboard away and leaves the field in a scroll view with no height, as a sheet's was once
+/// never takes any. They refuse the text before it shows: emptying a SwiftUI field once it has shown some can leave the last
+/// character there (#928). `reach` puts the keyboard away and leaves the field in a scroll view with no height, as a sheet's was once
 /// iOS had kept the keys on an iPhone Duo (#860). `sight` puts it away too, with the field below the fold of a scroll view, `cover` with
 /// a panel over the scroll view it is in, and `away` with that scroll view below the screen.
 struct TypingPage: View {
@@ -48,12 +49,7 @@ struct TypingPage: View {
                 if bug, typing { lose() }
             }
             .onChange(of: words) {
-                guard bug, !words.isEmpty else { return }
-                switch loses {
-                case "first": words = ""
-                case "appAsTyped": abort()
-                default: break
-                }
+                if bug, !words.isEmpty, loses == "appAsTyped" { abort() }
             }
         }
     }
@@ -85,7 +81,7 @@ struct TypingPage: View {
         case "away":
             typing = false
             away = true
-        case "first", "appAsTyped": break
+        case "appAsTyped": break
         default:
             made += 1
             Task {

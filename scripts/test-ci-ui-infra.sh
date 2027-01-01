@@ -323,7 +323,10 @@ seconds=343; phone "two tests stall, with too little time for a second go (#558)
 goes 1 "it asks for the fresh runner at once"
 if grep -q 'Feel/testA.*Timed out while evaluating UI query' "$work/stalls/1.md"; then echo "ok: the stall is kept for the app's issue"
 else echo "FAIL: the stall is kept for the app's issue"; cat "$work/stalls/1.md"; failures=$((failures + 1)); fi
-requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"; requeued=0
+requeued=1; phone "the same on the fresh runner" fail 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
+if grep -q OURO_NO_VERDICT=1 "$work/env"; then echo "ok: it says the tests gave no result"; else echo "FAIL: it says the tests gave no result"; failures=$((failures + 1)); fi
+phone "a failed check on the fresh runner" fail 65 "$E\nExecuted 1 test, with 1 failure\n" 0 ""
+if grep -q OURO_NO_VERDICT "$work/env"; then echo "FAIL: it says the tests failed"; failures=$((failures + 1)); else echo "ok: it says the tests failed"; fi; requeued=0
 phone "a failed check beside the stalls, with too little time" fail 65 "$stalled$E\n" 0 "Executed 2 tests, with 0 failures\n"; seconds=2220
 phone "two tests stall, with time for a second go" pass 65 "$stalled" 0 "Executed 2 tests, with 0 failures\n"
 goes 2 "it runs them again on the same runner"
@@ -357,6 +360,9 @@ phone "the second go finds jank, then runs out of time" fail 65 "$stalled" 124 "
 phone "the first go runs out of time" fresh 124 "${six}Executed 6 tests, with 0 failures\n$cut" 0 ""
 goes 1 "it gets no second go on the same runner"
 phone "a selector that matches nothing" fail 0 "Executed 0 tests, with 0 failures\n" 0 ""
+if grep -q OURO_NO_VERDICT=1 "$work/env"; then echo "ok: it says no test gave a result"; else echo "FAIL: it says no test gave a result"; failures=$((failures + 1)); fi
+phone "tests that never started" fail 65 "xcodebuild: error: no such scheme\n" 0 ""
+if grep -q OURO_NO_VERDICT=1 "$work/env"; then echo "ok: it says none gave a result there either"; else echo "FAIL: it says none gave a result there either"; failures=$((failures + 1)); fi
 # A job that only saves an app's pages is no check, so nothing makes it red (#578).
 pages=1; requeued=1; seconds=343; phone "saving pages, a stall on the fresh runner too" fresh 65 "$stalled" 0 ""; requeued=0; seconds=2220
 phone "saving pages, a page that can't be opened" pass 65 "$E\nExecuted 1 test, with 1 failure\n" 0 ""

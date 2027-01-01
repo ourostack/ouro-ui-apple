@@ -31,9 +31,13 @@ import os
     @ObservationIgnored private var last: OuroBookSheetItem?
     /// The sheet last open in the same scope, for as long as its view is there: a layout that is fading out can come back.
     @ObservationIgnored private weak var before: OuroBookSheetItem?
-    /// How often the layout had changed when the view that owns the sheet came on screen: the same for two rows of one
-    /// layout, and different for one sheet in two.
+    /// Where layout changes are noted, and how often there had been one when the view that owns the sheet came on screen.
+    @ObservationIgnored private weak var places: OuroKeptPlaces?
     @ObservationIgnored private var layout = 0
+    /// The change of layout that view came with, or nil when it was loaded into one.
+    @ObservationIgnored private var cameWithLayout: ContinuousClock.Instant?
+    /// When the sheet was opened here. ``follows(_:)`` is asked a turn later, which on a busy phone can be seconds.
+    @ObservationIgnored private var opened: ContinuousClock.Instant?
     /// Whether the sheet was already open in the layout before, whose report this one makes.
     @ObservationIgnored private var inherited = false
     /// Whether the sheet has been on a book's page since it was opened here.
@@ -99,10 +103,23 @@ import os
         closesNext()
     }
 
-    /// The view that owns the sheet has come on screen, once the layout had changed `layout` times.
-    func arrives(in layout: Int) {
+    /// The view that owns the sheet has come on screen.
+    func arrives(in places: OuroKeptPlaces?, at now: ContinuousClock.Instant = .responsive) {
         gone = false
-        self.layout = layout
+        self.places = places
+        layout = places?.swaps ?? 0
+        cameWithLayout = places?.swapped(within: OuroKeptPlaces.arrival, of: now) == true ? places?.lastSwap : nil
+    }
+
+    /// Whether this is `last` in another layout, and not the sheet of a row beside it. A row can stay on screen through a
+    /// change of layout: one still there well after the change isn't on its way out, one loaded since is new, and
+    /// one that came with a change long ago has outlived the layout it replaced (#791).
+    private func follows(_ last: OuroBookSheetItem) -> Bool {
+        guard !last.gone else { return true }
+        guard last.layout != layout else { return false }
+        func isFresh(_ one: OuroBookSheetItem) -> Bool { one.cameWithLayout.map { $0.duration(to: opened ?? .responsive) < .seconds(2) } ?? false }
+        // Or `last` came moments ago and the layout has changed again since: this older one is back before it had gone.
+        return isFresh(self) || isFresh(last) && (places?.swaps ?? 0) > last.layout
     }
 
     /// The sheet was closed here. While this layout fades out, the next one's is held back for it: that is the same sheet,
@@ -125,7 +142,7 @@ import os
     private func inherit() {
         guard let last else { return }
         self.last = nil
-        guard last.gone || last.layout != layout, last.isOpen, last.takeDismissal() else { return }
+        guard follows(last), last.isOpen, last.takeDismissal() else { return }
         last.isOpen = false
         inherited = true
     }
@@ -173,7 +190,8 @@ import os
     /// The sheet is open in this layout. `last` is the same sheet in the layout before, if that had it. While that one is up
     /// this one waits, and asks iOS for nothing: iOS refuses a second sheet, then may show it once the first has gone, by
     /// when it may have been closed here, and nothing takes it away (#741).
-    func opens(after last: OuroBookSheetItem?) {
+    func opens(after last: OuroBookSheetItem?, at now: ContinuousClock.Instant = .responsive) {
+        opened = now
         self.last = last
         before = last
         // Once this update is over, when another row's sheet has closed. If this one has too, they are the same sheet.

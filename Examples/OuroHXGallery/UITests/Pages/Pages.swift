@@ -1,0 +1,70 @@
+import OuroHXTesting
+import XCTest
+
+final class PagesPageClaims: GalleryPageClaims {
+    override class var page: String { "page" }
+
+    /// With the theme's bar and with a colour of the page's own.
+    override class var auditVariants: [(suffix: String, extra: [String])] { [("", []), (" own colour", ["-pageFill", "6b3f1d"])] }
+
+    @MainActor override class func voiceOver(_ app: XCUIApplication) {
+        XCTAssertTrue(app.staticTexts["Visits"].exists, "page: its title isn't read")
+        XCTAssertTrue(app.buttons["Visit 10"].exists, "page: a row that can be pressed isn't a button")
+        XCTAssertTrue(app.buttons["Close"].exists, "page: no Close")
+    }
+
+    /// Keeps a picture of the page as it was audited, in the run's result bundle.
+    @MainActor override class func afterAudit(_ app: XCUIApplication, _ run: GalleryAuditRun) {
+        XCTContext.runActivity(named: "\(run.name) picture") { activity in
+            let picture = XCTAttachment(screenshot: app.screenshot())
+            picture.name = run.name
+            picture.lifetime = .keepAlways
+            activity.add(picture)
+        }
+    }
+}
+
+extension ComponentClaimTests {
+    /// A pull asks for what's new once, and somebody at the top sees it.
+    func testPullingAPageDownRefreshesItOnce() {
+        let app = launch("page")
+        XCTAssertTrue(app.staticTexts["Visit 20"].exists, "the page didn't open")
+        let from = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 400)), withVelocity: .default, thenHoldForDuration: 0.3)
+        expectOneRefresh(app, after: "a pull")
+    }
+
+    /// Command-R does too, though an iPhone's bar has no button.
+    func testCommandRRefreshesAPageOnce() {
+        let app = launchForKeys("page")
+        app.buttons["Open a page"].tap()
+        XCTAssertTrue(app.staticTexts["Visit 20"].waitForExistence(timeout: 5), "the page didn't open")
+        app.typeKey("r", modifierFlags: .command)
+        expectOneRefresh(app, after: "Command-R")
+    }
+
+    /// Rows that come in over somebody reading further down leave what they read where it was.
+    func testRowsAddedAboveAReaderMoveNothing() {
+        let app = launch("page")
+        let row = app.buttons["Visit 10"]
+        for _ in 0..<6 where !(row.isHittable && row.frame.midY < app.frame.height * 0.7) {
+            let from = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -200)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        waitForTheScreenToHoldStill(app)
+        let before = row.frame
+        XCTAssertTrue(row.isHittable, "the row never came into view: \(before)")
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Visit 22"].waitForExistence(timeout: 5), "no rows came in")
+        waitForTheScreenToHoldStill(app)
+        XCTAssertEqual(row.frame.minY, before.minY, accuracy: 1, "two rows came in above, and the one being read moved")
+    }
+
+    /// Each refresh brings two visits.
+    private func expectOneRefresh(_ app: XCUIApplication, after what: String) {
+        let newest = app.staticTexts["Visit 22"]
+        XCTAssertTrue(newest.waitForExistence(timeout: 10), "\(what) didn't refresh the page")
+        XCTAssertFalse(app.staticTexts["Visit 24"].waitForExistence(timeout: 3), "\(what) refreshed the page more than once")
+        XCTAssertTrue(newest.isHittable, "somebody at the top doesn't see what's new after \(what)")
+    }
+}

@@ -5,6 +5,7 @@
 # checkout contains. A break fails from 0.9.0 on, unless a commit since that tag starts "Breaking:"
 # (a merge takes its pull request's title); before 0.9.0 it is reported only. A new token in one of core's OuroExtra… lists
 # (OuroTokens.swift) isn't a break, though Swift's tool counts any new enum case as one; a token taken away is.
+# OuroApp is a preview, which the README leaves out of source stability, so its breaks are printed and pass.
 # Exit 0 when nothing public changed that a caller would notice.
 set -uo pipefail
 base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
@@ -24,7 +25,18 @@ if [ "$status" -ne 0 ] && [ -n "$failed" ]; then
   exit "$status"
 fi
 found=$(printf '%s\n' "$out" | grep -E 'API breakage:' || true)
-breaks=$(printf '%s\n' "$found" | grep -vE 'enumelement OuroExtra[A-Za-z]+\.[A-Za-z0-9]+ has been added as a new enum case( \[#[a-z-]+\])?$' || true)
+# Swift lists each module's breaks under its name, and may say each one before that too, as a warning without the module.
+covered=$(printf '%s\n' "$out" | awk -v preview=OuroApp '
+  function said(line) { sub(/.*API breakage: /, "", line); sub(/ \[#[a-z-]+\]$/, "", line); return line }
+  / detected in [A-Za-z0-9_]+:?$/ { module = $NF; sub(/:$/, "", module); next }
+  /^$/ { module = ""; next }
+  /API breakage:/ {
+    listed = /^[ \t]/ && module != ""
+    if (listed && module == preview) { previews[said($0)] = 1; next }
+    lines[++count] = $0; named[count] = listed
+  }
+  END { for (i = 1; i <= count; i++) if (named[i] || !(said(lines[i]) in previews)) print lines[i] }')
+breaks=$(printf '%s\n' "$covered" | grep -vE 'enumelement OuroExtra[A-Za-z]+\.[A-Za-z0-9]+ has been added as a new enum case( \[#[a-z-]+\])?$' || true)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 if [ -z "$breaks" ] && { [ $status -eq 0 ] || [ -n "$found" ]; }; then
   echo "### Public API: no break since $base" >> "$summary"; exit 0

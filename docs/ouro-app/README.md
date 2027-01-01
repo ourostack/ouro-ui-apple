@@ -95,7 +95,7 @@ It leaves out four things yours needs, and the example does them all:
 | `.answer` | A job ended. |
 | `.wake` | The time you asked for in `wakeAt` came. |
 | `.errand` | Something was left to do. Name its id in `errandsDone` when it's finished with. |
-| `.device` | A link, a push, or a change of network, time zone, language, text size or motion. |
+| `.device` | A link, a push, or a change of network, time zone, first day of the week, language, text size or motion. |
 | `.life` | The app came to the front, went to the background, or is closing. |
 
 What they hold:
@@ -108,12 +108,16 @@ case .answer(let id, .ok(let value)): value.bytes       // a file, as Data?
 case .answer(let id, .ok(let value)): value["status"]?.integer   // a request's; also value["body"]?.bytes
 case .answer(let id, .failed(let why)): why == .missing
 case .device(.link(let link)): link                     // String
+case .device(.timeZone(let zone)): zone.name            // also its offsets from UTC, and when each one starts
+case .device(.firstDayOfWeek(let day)): day == 7        // Sunday; Monday is 1
 case .device(.push(let push)): push["aps"]?["alert"]     // a value inside a value
 case .errand(let id, let left): left["link"]?.string
 case .life(let life): life == .background               // or .foreground or .closing
 default: break
 }
 ```
+
+To find the day a moment falls on, take the offset of the last of `zone.transitions` whose `at` isn't after that moment, or `zone.offsetSeconds` when there is none. That holds from `zone.from` up to, but not including, `zone.until`: at least five years back and one ahead. `start.device` has both the zone and the first day of the week. When either changes, the host says so before it passes on anything else.
 
 An answer is an `OuroAppAnswer`. A setting's holds what you saved, read with the same accessor, such as `value.integer` for an integer. A setting can't hold bytes: save those as a file, unless your app [already keeps them in `UserDefaults`](#an-app-people-already-use). The link in a `start` is yours once you've answered it. Keep it while you read what you saved. In rare cases it comes again as an errand, so opening it twice should do no harm.
 
@@ -133,8 +137,9 @@ Shared code in another language gets `try message.packed()` and answers with `Ou
 |---|---|---|
 | `.request` | Calls a server | 30 seconds |
 | `.fileRead(path:)`, `.fileWrite(path:, data)`, `.fileDelete(path:)` | A file in the store, as `Data` | 10 seconds |
-| `.settingRead(key:)`, `.settingWrite(key:, value)` | A small value, as an `OuroAppValue` | 5 seconds |
-| `.keyRead(key:)`, `.keyWrite(key:, data)` | A secret in the Keychain, as `Data` | 5 seconds |
+| `.fileList(folder:)` | The names of the files in one folder of the store; `""` is the top one | 10 seconds |
+| `.settingRead(key:)`, `.settingWrite(key:, value)`, `.settingDelete(key:)` | A small value, as an `OuroAppValue` | 5 seconds |
+| `.keyRead(key:)`, `.keyWrite(key:, data)`, `.keyDelete(key:)` | A secret in the Keychain, as `Data` | 5 seconds |
 | `.random(count:)` | Random bytes, up to 65,536, as `Data` | 1 second |
 | `.action` | Something your app does for people on every platform, by the same name | 30 seconds, or what you say |
 | `.app` | A kind of your own, named `App.` and a word, such as a camera | 30 seconds, or what you say |
@@ -143,6 +148,8 @@ Every job is answered once, except one that uses an id again, one from before a 
 
 - **Saves land in the order you ask for them,** and a read sees the saves before it.
 - **When a file can't be read, don't save over it.** Only `missing` means there is none.
+- **A list holds names alone, in no set order,** and not the folders in that folder or what's in them. A folder that was never there gives an empty list, and one that can't be read fails.
+- **After a delete, reading fails with `missing`,** and so does deleting again.
 - **A request answers with `status`, `headers` and `body`, whatever the status.** The names in `headers` are lowercase. A 500 is `.ok` with `status` 500. `.failed` means there's no whole answer, or the address can't be used.
 - **The host sends a request once.** To try again, your shared code asks again with the same `retryableAs:` id, so that the server can drop a repeat.
 
@@ -182,6 +189,7 @@ Say only what your app needs. What you leave out stays as it is by default.
 
 - **Save a date or bytes in the same shape.** A number or text on its own is kept as a number or text, which the old app's code won't read as a date or `Data`.
 - **Saving `.null` removes the setting,** and reading it then fails with `missing`, unless your app gave it a default with `register(defaults:)`: then you read that. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
+- **Deleting a setting that has a default, from your app or the system, is `refused`,** and it keeps its value: the default would be read in its place. To go back to the default, save `.null`.
 - **To add to a dictionary, save all of it:** read it, change `value.object`, and save `.object(changed)`.
 - **A date you don't change stays exact,** even if it was finer than a millisecond, also when you move it to another setting. That holds until the app closes, so read a date again before you save it in a later run. Two dates in the same millisecond count as one.
 

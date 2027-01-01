@@ -51,6 +51,8 @@ final class OuroAppEngine: @unchecked Sendable {
     private let lock: OuroAppLock
     private var decisions: OuroAppDecisions
     private var device: OuroAppMessage.Device
+    /// The system's time zone around a time, and its first day of the week. Nil leaves the device's as they were given.
+    private let calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))?
     private var running: [JobKey: OuroAppRunningJob] = [:]
     private var call: Task<Void, Never>?
     private var isOpen = false
@@ -78,7 +80,8 @@ final class OuroAppEngine: @unchecked Sendable {
     private var untilClosed: OuroAppEngine?
     private var whenClosed: [@Sendable () -> Void] = []
 
-    init(store: OuroAppStore, jobs: OuroAppJobs, rules: any OuroAppScreenRules, device: OuroAppMessage.Device, pace: Pace = Pace(),
+    init(store: OuroAppStore, jobs: OuroAppJobs, rules: any OuroAppScreenRules, device: OuroAppMessage.Device,
+         calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: Pace = Pace(),
          show: @escaping @Sendable (Shown) -> Void, report: @escaping @Sendable (String) -> Void, brain: @escaping Brain) {
         self.store = store
         self.brain = brain
@@ -86,6 +89,7 @@ final class OuroAppEngine: @unchecked Sendable {
         self.report = report
         self.pace = pace
         self.device = device
+        self.calendar = calendar
         storage = OuroAppStorage(store)
         inbox = OuroAppInbox(store)
         runner = OuroAppJobRunner(jobs: jobs, storage: storage, report: report)
@@ -150,24 +154,53 @@ extension OuroAppEngine {
     func update(_ change: @escaping @Sendable (inout OuroAppMessage.Device) -> Void) {
         let now = Self.now()
         later { engine in
-            let old = engine.device
-            change(&engine.device)
-            let new = engine.device
-            var changes: [OuroAppMessage.DeviceChange] = []
-            if new.timeZone != old.timeZone { changes.append(.timeZone(new.timeZone)) }
-            if new.language != old.language { changes.append(.language(new.language)) }
-            if new.isOnline != old.isOnline { changes.append(.online(new.isOnline)) }
-            if new.textSize != old.textSize { changes.append(.textSize(new.textSize)) }
-            if new.reducedMotion != old.reducedMotion { changes.append(.reducedMotion(new.reducedMotion)) }
+            var new = engine.device
+            change(&new)
             // An unopened host has nobody to tell, and its first start says it all.
-            changes.forEach { engine.message(OuroAppMessage(now: now, .device($0))) }
+            engine.keep(new).forEach { engine.message(OuroAppMessage(now: now, .device($0))) }
         }
+    }
+
+    private func keep(_ new: OuroAppMessage.Device) -> [OuroAppMessage.DeviceChange] {
+        let old = device
+        device = new
+        var changes: [OuroAppMessage.DeviceChange] = []
+        if new.timeZone != old.timeZone { changes.append(.timeZone(new.timeZone)) }
+        if new.firstDayOfWeek != old.firstDayOfWeek { changes.append(.firstDayOfWeek(new.firstDayOfWeek)) }
+        if new.language != old.language { changes.append(.language(new.language)) }
+        if new.isOnline != old.isOnline { changes.append(.online(new.isOnline)) }
+        if new.textSize != old.textSize { changes.append(.textSize(new.textSize)) }
+        if new.reducedMotion != old.reducedMotion { changes.append(.reducedMotion(new.reducedMotion)) }
+        return changes
+    }
+
+    /// The zone, its rules, the clock or the region may have changed.
+    func lookAtCalendar() { whenOpen { $0.lookNow() } }
+
+    private func lookNow() {
+        keepCalendar()
+        settle()
+    }
+
+    /// Every step looks, so a changed day or zone reaches the brain before whatever comes next: a phone that slept through a flight or a
+    /// new year hears of it late, and a wake can come first. It doesn't settle: that could end the time a push has just asked the system for.
+    private func keepCalendar() {
+        guard calendar != nil, untilClosed == nil else { return }
+        for change in keep(deviceNow()) { take(.message(OuroAppMessage(now: Self.now(), .device(change)), keepAs: nil)) }
+    }
+
+    private func deviceNow() -> OuroAppMessage.Device {
+        guard let calendar else { return device }
+        var now = device
+        (now.timeZone, now.firstDayOfWeek) = calendar(Self.now())
+        return now
     }
 
     func comeToFront() {
         let now = Self.now()
         whenOpen { engine in
             engine.stay.end()
+            engine.lookNow()
             // The system says so at launch too.
             guard !engine.decisions.inForeground else { return }
             engine.message(OuroAppMessage(now: now, .life(.foreground)))
@@ -254,7 +287,7 @@ extension OuroAppEngine {
     }
 
     private func start() -> OuroAppMessage.Start {
-        OuroAppMessage.Start(capabilities: runner.jobs.capabilities, seed: OuroAppJobRunner.randomBytes(32), device: device)
+        OuroAppMessage.Start(capabilities: runner.jobs.capabilities, seed: OuroAppJobRunner.randomBytes(32), device: deviceNow())
     }
 
     /// Every job has a limit of its own, so a host never leaves one behind.
@@ -287,7 +320,16 @@ extension OuroAppEngine {
 extension OuroAppEngine {
     private func step(_ input: OuroAppDecisions.Input) {
         guard isOpen else { return }
+        keepCalendar()
+        take(input)
+        settle()
+    }
+
+    private func take(_ input: OuroAppDecisions.Input) {
         for effect in decisions.step(input) { perform(effect) }
+    }
+
+    private func settle() {
         if !lock.isHeld { writeAgain() }
         if decisions.lock == .released { stay.end() }
         keepTime()
@@ -453,6 +495,7 @@ extension OuroAppEngine {
             early.formIntersection(read.inbox.filter { $0.tries == 0 }.map(\.id))
             read.inbox.removeAll { early.contains($0.id) }
             isOpen = true
+            device = deviceNow()
             self.opening = nil
             step(.open(now: Self.now(), start: started(link), store: read, keepAs: link.map { _ in OuroAppInbox.newID() }, inBack: opening.inBack))
             opening.early.forEach { $0(self) }
@@ -475,6 +518,7 @@ extension OuroAppEngine {
     private func openBusy() {
         guard let opening else { return }
         isOpen = true
+        device = deviceNow()
         self.opening = nil
         let errand = opening.link.map { OuroAppErrand(id: OuroAppInbox.newID(), value: ["link": .string($0)]) }
         step(.openBusy(now: Self.now(), start: started(opening.link), errand: errand, inBack: opening.inBack))

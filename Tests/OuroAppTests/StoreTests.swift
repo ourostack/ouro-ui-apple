@@ -13,6 +13,8 @@ import Testing
         #expect(throws: OuroAppFailure.cancelled) { try storage.writeFile("a/list.json", Data("new".utf8), permit) }
         #expect(throws: OuroAppFailure.cancelled) { try storage.deleteFile("a/list.json", permit) }
         #expect(throws: OuroAppFailure.cancelled) { try storage.writeKey("token", Data([1]), permit) }
+        #expect(throws: OuroAppFailure.cancelled) { try storage.deleteKey("token", permit) }
+        #expect(throws: OuroAppFailure.cancelled) { try storage.deleteSetting("name", permit) }
         #expect(try storage.fileData("/a/list.json") == Data("old".utf8))
         #expect(throws: OuroAppFailure.missing) { try storage.key("token") }
         #expect(try storage.read().revision == 1)
@@ -56,6 +58,74 @@ import Testing
         let storage = OuroAppStorage(try TestPlace().store)
         #expect(throws: OuroAppFailure.refused) { try storage.writeFile(path, Data(), OuroAppSavePermit()) }
         #expect(throws: OuroAppFailure.refused) { try storage.fileData(path) }
+    }
+
+    /// What one job answers, asked for right after the ones in `before`.
+    private func answer(_ work: OuroAppJob.Work, after before: [OuroAppJob.Work] = [], in store: OuroAppStore) async -> OuroAppAnswer {
+        let runner = OuroAppJobRunner(jobs: OuroAppJobs(), storage: OuroAppStorage(store)) { _ in }
+        before.forEach { _ = runner.start($0) { _ in } }
+        let answer = await withCheckedContinuation { done in _ = runner.start(work) { done.resume(returning: $0) } }
+        #expect(work.problem(with: answer) == nil)
+        return answer
+    }
+
+    private func names(_ answer: OuroAppAnswer) -> [String]? { answer.value?.array?.compactMap(\.string).sorted() }
+
+    @Test func aListHasWhatWasSavedJustBeforeItAndNotWhatWasDeleted() async throws {
+        let place = try TestPlace()
+        let list = OuroAppJob.Work.fileList(folder: "logs")
+        let saves: [OuroAppJob.Work] = ["logs/may.json", "/logs/june.json", "logs/.hidden", "logs/2026/old.json", "top.json"].map { .fileWrite(path: $0, Data([1])) }
+        #expect(names(await answer(list, after: saves + [.fileDelete(path: "logs/june.json")], in: place.store)) == [".hidden", "may.json"])
+        #expect(names(await answer(.fileList(folder: "/logs/"), in: place.store)) == [".hidden", "may.json"])
+        for top in ["", "/"] { #expect(names(await answer(.fileList(folder: top), in: place.store)) == ["top.json"]) }
+        #expect(try OuroAppStorage(place.store).read().revision == 6, "listing changed the store")
+    }
+
+    @Test func aFolderThatWasNeverThereHasNoFiles() async throws {
+        let place = try TestPlace()
+        for folder in ["", "logs", "logs/2026"] { #expect(await answer(.fileList(folder: folder), in: place.store) == .ok([])) }
+        #expect(await answer(.fileList(folder: "logs"), after: [.fileWrite(path: "logs/2026/a", Data())], in: place.store) == .ok([]))
+    }
+
+    @Test func aFolderThatCannotBeReadIsNeverAnEmptyOne() async throws {
+        let place = try TestPlace()
+        let folder = place.store.files.appending(path: "logs")
+        #expect(names(await answer(.fileList(folder: "logs"), after: [.fileWrite(path: "logs/a", Data())], in: place.store)) == ["a"])
+        defer { chmod(folder.path, 0o700) }
+        // Without the first it can't be listed. Without the second its names can be, but not what each of them is.
+        for mode: mode_t in [0o300, 0o400] {
+            chmod(folder.path, mode)
+            #expect(await answer(.fileList(folder: "logs"), in: place.store) == .failed(.refused))
+        }
+    }
+
+    @Test(arguments: ["..", "logs/..", "./logs", "a\0b", "../\u{301}out"]) func aListStaysInside(folder: String) async throws {
+        #expect(await answer(.fileList(folder: folder), in: try TestPlace().store) == .failed(.refused))
+    }
+
+    @Test func aSaveStillBeingWrittenIsNotListed() async throws {
+        let place = try TestPlace()
+        let files = place.store.folder
+        let store = OuroAppStore(folder: files, files: files, keys: TestKeys())
+        let half = try OuroAppFiles.prepare(Data([1]), in: store.hostFolder.appending(path: "partial"))
+        #expect(names(await answer(.fileList(folder: ""), after: [.fileWrite(path: "a", Data())], in: store)) == ["a"])
+        #expect(FileManager.default.fileExists(atPath: half.path))
+    }
+
+    @Test func aDeletedSettingOrKeyIsMissingAlsoWhenTheAppOpensAgain() async throws {
+        let place = try TestPlace()
+        let kinds: [(save: OuroAppJob.Work, read: OuroAppJob.Work, delete: OuroAppJob.Work)] = [
+            (.settingWrite(key: "name", "Sam"), .settingRead(key: "name"), .settingDelete(key: "name")),
+            (.keyWrite(key: "token", Data([1])), .keyRead(key: "token"), .keyDelete(key: "token")),
+        ]
+        for (save, read, delete) in kinds {
+            #expect(await answer(delete, after: [save], in: place.store) == .ok(.null))
+            let revision = try OuroAppStorage(place.store).read().revision
+            // Each answer is from a store that was just opened.
+            for work in [read, delete, read] { #expect(await answer(work, in: place.store) == .failed(.missing)) }
+            #expect(try OuroAppStorage(place.store).read().revision == revision, "deleting nothing changed the store")
+        }
+        #expect(try OuroAppStorage(place.store).read().revision == 4)
     }
 
     @Test func settingsAndKeysComeBackAsTheyWere() throws {
@@ -122,6 +192,9 @@ import Testing
         try keys.write("token", Data([1]))
         try keys.write("token", Data([2, 0, 255]))
         #expect(try keys.read("token") == Data([2, 0, 255]))
+        try keys.delete("token")
+        #expect(throws: OuroAppFailure.missing) { try keys.read("token") }
+        #expect(throws: OuroAppFailure.missing) { try keys.delete("token") }
     }
     #endif
 

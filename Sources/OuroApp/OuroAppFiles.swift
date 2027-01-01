@@ -31,6 +31,35 @@ enum OuroAppFiles {
         }
     }
 
+    /// The files right in a folder, by name: all of them, or the failure. A folder that isn't there has none.
+    static func names(in folder: URL) throws(OuroAppFailure) -> [String] {
+        guard let open = opendir(folder.path) else {
+            let failure = failure()
+            if failure == .missing { return [] }
+            throw failure
+        }
+        defer { closedir(open) }
+        var names: [String] = []
+        while true {
+            // Nil is also how it says that it couldn't read on.
+            errno = 0
+            guard let entry = readdir(open) else {
+                if errno == 0 { return names }
+                let failure = failure()
+                throw failure == .missing ? .refused : failure
+            }
+            let name = withUnsafeBytes(of: &entry.pointee.d_name) { String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self) }
+            // Followed, as reading the file does.
+            var info = stat()
+            guard fstatat(dirfd(open), name, &info, 0) == 0 else {
+                let failure = failure()
+                if failure == .missing { continue }
+                throw failure
+            }
+            if info.st_mode & S_IFMT == S_IFREG { names.append(name) }
+        }
+    }
+
     static func makeFolder(_ url: URL) throws(OuroAppFailure) {
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: protection)
@@ -159,6 +188,7 @@ final class OuroAppLock {
 protocol OuroAppKeys: Sendable {
     func read(_ name: String) throws(OuroAppFailure) -> Data
     func write(_ name: String, _ data: Data) throws(OuroAppFailure)
+    func delete(_ name: String) throws(OuroAppFailure)
 }
 
 /// Keychain items that can be read from the first unlock on. They stay on this device unless they are `synced`.
@@ -194,6 +224,11 @@ struct OuroAppKeychain: OuroAppKeys {
         let whole = new.merging(access) { $1 }
         var status = SecItemUpdate(query(name) as CFDictionary, (keepsAccess ? new : whole) as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(query(name).merging(whole) { $1 } as CFDictionary, nil) }
+        guard status == errSecSuccess else { throw Self.failure(status) }
+    }
+
+    func delete(_ name: String) throws(OuroAppFailure) {
+        let status = SecItemDelete(query(name) as CFDictionary)
         guard status == errSecSuccess else { throw Self.failure(status) }
     }
 

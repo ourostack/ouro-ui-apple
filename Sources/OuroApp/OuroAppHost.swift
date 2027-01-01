@@ -38,6 +38,9 @@ public final class OuroAppHost {
     private(set) var focus: OuroAppFocus?
     private(set) var refusals: [String: Int] = [:]
 
+    /// What people typed that the shared code doesn't have yet. It goes first, before anything else the kit tells it.
+    let words: OuroScreenWords
+
     private let engine: OuroAppEngine
     private let watching: OuroAppWatching
     private var isOpen = false
@@ -57,7 +60,9 @@ public final class OuroAppHost {
             logger.error("\(words, privacy: .private)")
             report(words)
         }, brain: brain)
-        watching = OuroAppWatching(engine)
+        let words = OuroScreenWords()
+        self.words = words
+        watching = OuroAppWatching(engine, words)
         relay.host = self
     }
 
@@ -80,6 +85,7 @@ public final class OuroAppHost {
     /// Gives the shared code a link. ``OuroApp`` passes on the ones SwiftUI hands it.
     public func open(_ link: URL) {
         guard isOpen else { return start(link: link, inBackground: false) }
+        words.tellBeforeOthers()
         engine.tell(.link(link.absoluteString))
     }
 
@@ -91,6 +97,7 @@ public final class OuroAppHost {
     /// until the shared code says it's done.
     public func push(_ payload: OuroAppValue) {
         open(inBackground: true)
+        words.tellBeforeOthers()
         engine.push(payload)
     }
 
@@ -171,7 +178,9 @@ final class OuroAppWatching: Sendable {
     /// Apple counts from Sunday, which is 1. Core counts from Monday.
     static func firstDayOfWeek(of calendar: Calendar) -> Int { (calendar.firstWeekday + 5) % 7 + 1 }
 
-    init(_ engine: OuroAppEngine) {
+    init(_ engine: OuroAppEngine, _ words: OuroScreenWords) {
+        // The system says both on the main thread, and waits until this returns.
+        @Sendable func wordsFirst() { if Thread.isMainThread { MainActor.assumeIsolated { words.tellBeforeOthers() } } }
         func on(_ name: Notification.Name, _ work: @escaping @Sendable (OuroAppEngine) -> Void) {
             let token = NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { [weak engine] _ in
                 if let engine { work(engine) }
@@ -186,12 +195,21 @@ final class OuroAppWatching: Sendable {
             $0.update { $0.language = OuroAppWatching.language }
         }
         #if canImport(UIKit)
-        on(UIApplication.didEnterBackgroundNotification) { $0.goToBack() }
+        on(UIApplication.didEnterBackgroundNotification) {
+            wordsFirst()
+            $0.goToBack()
+        }
         on(UIApplication.willEnterForegroundNotification) { $0.comeToFront() }
-        on(UIApplication.willTerminateNotification, Self.lastWord)
+        on(UIApplication.willTerminateNotification) {
+            wordsFirst()
+            Self.lastWord($0)
+        }
         #elseif canImport(AppKit)
         on(NSApplication.didBecomeActiveNotification) { $0.comeToFront() }
-        on(NSApplication.willTerminateNotification, Self.lastWord)
+        on(NSApplication.willTerminateNotification) {
+            wordsFirst()
+            Self.lastWord($0)
+        }
         #endif
         network.pathUpdateHandler = { [weak engine] path in
             let isOnline = path.status == .satisfied

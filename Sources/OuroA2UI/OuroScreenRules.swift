@@ -60,6 +60,9 @@ extension OuroScreenCatalog {
                     fail("\(at)/props/\(key)", "\(name) needs \(key) or an @label: a screen reader speaks it.")
                 }
             }
+            if part?.isTyping("change") == true, let edit = props["edit"]?.string, !Self.isEdit(edit) {
+                fail("\(at)/props/edit", "edit is \(A2UIJSON.string(edit).serialized), which isn't the number of an edit. Fix: send back the one its last change had, in digits such as 4, or leave it out.")
+            }
             // A child is in one place: a slot that names it, or the part's content.
             var placed = Set<[UInt8]>()
             for slot in part?.slots ?? [] {
@@ -90,6 +93,12 @@ extension OuroScreenCatalog {
         }
         visit(tree, "")
         return problems
+    }
+
+    /// Whether a tree's `edit` is the number of an edit: 0, or up to 15 digits that don't start with 0. Core's `EDIT`.
+    private static func isEdit(_ text: String) -> Bool {
+        let digits = bytes(text)
+        return text == "0" || (1...15).contains(digits.count) && digits[0] != UInt8(ascii: "0") && digits.allSatisfy { (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }
     }
 
     /// The id of the first node from here down that has events, or nil. Core's `firstUsable`.
@@ -150,6 +159,9 @@ extension OuroScreenCatalog {
         if let stray = value.keys.first(where: { key in !fields.contains { bytes($0.name) == bytes(key) } }) { return no("/value/\(stray)", "\(event) has no \(stray).") }
         for field in fields {
             if let fault = fault(field, node, value[field.name]) { return no("/value/\(field.name)", "\(field.name) \(fault)") }
+        }
+        if part.isTyping(event), let edit = value["edit"]?.number, edit.rounded() != edit || !(0...999_999_999_999_999).contains(edit) {
+            return no("/value/edit", "edit is a whole number from 0, of up to 15 digits.")
         }
         return []
     }
@@ -226,4 +238,7 @@ extension A2UINode {
         }
         return []
     }
+
+    /// The node with this id, or nil.
+    func part(_ id: String) -> A2UINode? { path(to: id).last }
 }

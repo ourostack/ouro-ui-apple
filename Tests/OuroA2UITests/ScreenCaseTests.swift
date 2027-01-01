@@ -68,8 +68,8 @@ import Testing
 
     /// How many this kit ran when it last gained a part. A newer core can only add to them.
     @Test func noCaseIsLost() {
-        #expect(Self.trees.count >= 28)
-        #expect(Self.events.count >= 66)
+        #expect(Self.trees.count >= 33)
+        #expect(Self.events.count >= 72)
         #expect(Self.cases("catalogs").count >= 4)
     }
 
@@ -102,6 +102,45 @@ import Testing
         let agents = try Self.agents()
         #expect(!ComposedTree.validate(button, catalog: agents).isEmpty)
         #expect(OuroScreenCatalog().treeProblems(button).isEmpty)
+    }
+
+    @Test func typingPartsOnlyAcceptEditNumbers() throws {
+        let catalog = try Self.catalog()
+        func problems(_ component: String, _ edit: String?) -> [ComposedTreeProblem] {
+            var props: A2UIObject = ["label": .string("Note")]
+            if let edit { props["edit"] = .string(edit) }
+            return catalog.treeProblems(.object(["id": .string("note"), "component": .string(component), "props": .object(props), "children": .array([])]))
+        }
+        for edit in [nil, "0", "4", "999999999999999"] {
+            #expect(problems("App.Note", edit).isEmpty)
+        }
+        for edit in ["", "01", "-1", "5.0", "1000000000000000", "٤", "1\n"] {
+            let found = problems("App.Note", edit)
+            #expect(found.count == 1)
+            #expect(found.first?.path == "/props/edit")
+            #expect(found.first?.message == "edit is \(A2UIJSON.string(edit).serialized), which isn't the number of an edit. Fix: send back the one its last change had, in digits such as 4, or leave it out.")
+        }
+        #expect(problems("App.Switch", "not a number").isEmpty)
+    }
+
+    @Test func typingEventsOnlyAcceptEditNumbersThatTreesCanReturn() throws {
+        let catalog = try Self.catalog()
+        let node = ComposedNode(id: "note", component: "App.Note", props: ["label": .string("Note")])
+        func problems(_ edit: Double) -> [ComposedTreeProblem] {
+            let event = OuroScreenEvent(id: "note", event: "change", value: ["text": .string("Hello"), "edit": .number(edit)])
+            return catalog.eventProblems(event, on: node, drawn: node)
+        }
+        for edit in [0.0, 4, 999_999_999_999_999] {
+            #expect(problems(edit).isEmpty)
+        }
+        for edit in [-1.0, 1.5, 1_000_000_000_000_000] {
+            let found = problems(edit)
+            #expect(found.count == 1)
+            #expect(found.first?.path == "/value/edit")
+            #expect(found.first?.message == "edit is a whole number from 0, of up to 15 digits.")
+        }
+        let submit = OuroScreenEvent(id: "note", event: "submit", value: ["text": .string("Hello"), "edit": .number(1.5)])
+        #expect(catalog.eventProblems(submit, on: node, drawn: node).isEmpty)
     }
 
     /// A card is drawn even when nobody checked it, so the drawing leaves a screen's button out too.

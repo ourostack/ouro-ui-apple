@@ -57,7 +57,7 @@ public struct OuroScreenCatalogError: Error, Sendable, Equatable, CustomStringCo
 }
 
 /// Preview: what an app's own screen may hold. That is Ouro HX's components that only show things, Ouro's screen parts
-/// (`Screen.Button` and `Screen.Item`) and the app's own parts, named `App.` and then a capital letter.
+/// (`Screen.Button`, `Screen.TextField` and `Screen.Item`) and the app's own parts, named `App.` and then a capital letter.
 ///
 /// It isn't an ``A2UICatalog``, so nothing that takes an agent's catalog takes it: a card could otherwise pretend to be
 /// the app. Core's `screenCatalog`.
@@ -106,6 +106,21 @@ public struct OuroScreenCatalog: Sendable, Equatable {
             A2UIProp(name: "busy", description: "What it started is still running: it keeps its width and can't be pressed again.", required: false, kind: .boolean(default: false)),
             A2UIProp(name: "exact", description: "A press counts only if the button hasn't changed since the person pressed it, such as Delete 3 photos.", required: false, kind: .boolean(default: false)),
         ]), events: [("press", [])], namedBy: "label")),
+        ("Screen.TextField", OuroScreenPart(A2UIComponentSpec(description: "A labelled field for a line of text a person types, such as an email address. The kit shows what they type at once and numbers each edit, so typing never waits for a tree and nothing typed is lost.", props: [
+            A2UIProp(name: "label", description: "What the field is for, shown above it and its spoken name. A placeholder is never the name.", required: true, kind: .string),
+            A2UIProp(name: "text", description: "The text in the field. A field that has just appeared takes it. After that, it takes it only when edit is the number of the person's latest edit, and never while a word is half composed, so an answer to older typing never overwrites newer.", required: false, kind: .string),
+            A2UIProp(name: "edit", description: "The number of the edit that text answers, as text, such as 4: the one its last change sent. A field that has just appeared counts on from it, so its next edit is 5. Left out, it is 0, before anything was typed.", required: false, kind: .string),
+            A2UIProp(name: "placeholder", description: "An example of what to type, shown while the field is empty.", required: false, kind: .string),
+            A2UIProp(name: "description", description: "Supporting words under the label, read after the name.", required: false, kind: .string),
+            A2UIProp(name: "error", description: "What is wrong. The field is invalid while it has one, and its edge turns destructive.", required: false, kind: .string),
+            A2UIProp(name: "type", description: "What kind of text it holds; each sets the keyboard and autofill. It never refuses what a person types, so an email field can take a phone number: only error marks it wrong. password adds a show button.", required: false, kind: .enumeration(values: ["text", "email", "password", "tel", "url", "search"], default: "text")),
+            A2UIProp(name: "variant", description: "outline draws the box; plain draws none, for a field in a frame the app draws.", required: false, kind: .enumeration(values: ["outline", "plain"], default: "outline")),
+            A2UIProp(name: "size", description: "md is 44 points tall; lg is 56 with larger text, for a page's main search.", required: false, kind: .enumeration(values: ["md", "lg"], default: "md")),
+            A2UIProp(name: "required", description: "The field must be filled; the label gets a marker and the name says required.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "hideLabel", description: "Hides the label's words; the field keeps it as its name.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "clearable", description: "Adds a Clear button while there is text.", required: false, kind: .boolean(default: false)),
+            A2UIProp(name: "disabled", description: "The field and its buttons can't be used.", required: false, kind: .boolean(default: false)),
+        ]), events: [("change", [OuroScreenField(name: "text", type: "string", names: nil, all: false), OuroScreenField(name: "edit", type: "number", names: nil, all: false)]), ("submit", [])], namedBy: "label")),
         ("Screen.Item", OuroScreenPart(A2UIComponentSpec(description: "A row in a list: a title, a line under it, and what goes before, after and under the words.", props: [
             A2UIProp(name: "title", description: "What the row is, such as a recipe's name.", required: true, kind: .string),
             A2UIProp(name: "description", description: "A short line under the title.", required: false, kind: .string),

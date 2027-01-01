@@ -123,6 +123,8 @@ public enum OuroTextContentType: String, Sendable { case emailAddress, password,
 /// is an example of what to type, never its name.
 public struct OuroTextField: View {
     let label: String
+    /// What it is called instead of its label.
+    let name: String?
     @Binding var text: String
     let placeholder: String?
     let description: String?
@@ -141,6 +143,8 @@ public struct OuroTextField: View {
     var number = false
     /// Large, spaced digits with the number pad and one-time-code autofill, for ``OuroOtpField``.
     var code = false
+    /// The screen that shares its focus with this field.
+    var host: OuroFieldHost?
     @State private var revealed = false
     @FocusState private var focused: Bool
     #if os(iOS)
@@ -192,6 +196,7 @@ public struct OuroTextField: View {
     ) {
         OuroAccessibleName.check(name ?? label, visible: name == nil ? nil : label, as: name == nil ? "OuroTextField's label" : "OuroTextField's name")
         self.label = label
+        self.name = name
         self._text = text
         self.placeholder = placeholder
         self.description = description
@@ -337,10 +342,11 @@ public struct OuroTextField: View {
         .foregroundStyle(Color(palette.text))
         .focused($focused)
         .ouroKeepsFocus($focused, "OuroTextField.\(label)")
+        .modifier(OuroHostedField(host: host))
         .literalInput(type, number: number, code: code)
         .submitLabel(type == .search ? .search : .done)
         .onSubmit { onSubmit?() }
-        .accessibilityLabel(Text(required ? "\(label), required" : label))
+        .accessibilityLabel(Text(required ? "\(name ?? label), required" : name ?? label))
         .accessibilityHint(OuroTextFieldMetrics.hint(description: description, error: error).map { Text($0) } ?? Text(""))
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -356,10 +362,42 @@ extension OuroTextField {
         return field
     }
 
+    /// The field as a part of a screen that knows which of its parts has focus.
+    package func hosted(_ host: OuroFieldHost) -> OuroTextField {
+        var field = self
+        field.host = host
+        return field
+    }
+
     func oneTimeCode() -> OuroTextField {
         var field = self
         field.code = true
         return field
+    }
+}
+
+/// The focus of the screen a field is in. Only the field itself takes it, not its buttons.
+package struct OuroFieldHost {
+    let id: [UInt8]
+    let focus: FocusState<[UInt8]?>.Binding
+    let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+
+    package init(id: [UInt8], focus: FocusState<[UInt8]?>.Binding, spoken: AccessibilityFocusState<[UInt8]?>.Binding) {
+        self.id = id
+        self.focus = focus
+        self.spoken = spoken
+    }
+}
+
+private struct OuroHostedField: ViewModifier {
+    let host: OuroFieldHost?
+
+    func body(content: Content) -> some View {
+        if let host {
+            content.focused(host.focus, equals: host.id).accessibilityFocused(host.spoken, equals: host.id)
+        } else {
+            content
+        }
     }
 }
 

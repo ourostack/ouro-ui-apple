@@ -15,24 +15,42 @@ package struct OuroScreenFocus: Equatable {
 /// Draws a screen's tree and knows nothing of what answers it: ``OuroScreen`` and OuroApp's host both do. It draws what it
 /// is given, so check the tree first.
 package struct OuroScreenDrawing: View {
-    let pen: OuroScreenPen
     let tree: ComposedNode
+    let components: [String: OuroScreenComponent]
     let wanted: OuroScreenFocus?
+    let words: OuroScreenWords
+    let send: @MainActor (OuroScreenEvent) -> Void
+    @State private var typing = OuroScreenTyping()
     @FocusState private var focus: [UInt8]?
     @AccessibilityFocusState private var spoken: [UInt8]?
     @State private var focusMemory = OuroScreenFocusMemory()
     @State private var spokenMemory = OuroScreenFocusMemory()
 
-    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil,
+    /// What a person typed goes to `send` before anything else does. Whoever tells the app something another way asks `words` first.
+    package init(tree: ComposedNode, components: [String: OuroScreenComponent], focus wanted: OuroScreenFocus? = nil, words: OuroScreenWords,
                  send: @escaping @MainActor (OuroScreenEvent) -> Void) {
         self.tree = tree
+        self.components = components
         self.wanted = wanted
-        pen = OuroScreenPen(components: components, send: send)
+        self.words = words
+        self.send = send
     }
 
     package var body: some View {
+        let pen = OuroScreenPen(components: components, typing: typing) { [typing, send] event in
+            typing.tellBeforeOthers()
+            send(event)
+        }
         OuroScreenNodeView(node: tree, pen: pen, focus: $focus, spoken: $spoken)
-            .onChange(of: focus) { _, now in focusMemory.moved(to: now) }
+            .onChange(of: tree, initial: true) { _, now in
+                words.add(typing)
+                typing.redrawn(now, send)
+            }
+            .onDisappear { typing.tellLast() }
+            .onChange(of: focus) { _, now in
+                focusMemory.moved(to: now)
+                typing.focusMoved(to: now)
+            }
             .onChange(of: spoken) { _, now in spokenMemory.moved(to: now) }
             .onChange(of: tree) { before, now in
                 focusMemory.redrawn(from: before, to: now) { if focus == nil { focus = $0 } }
@@ -52,6 +70,7 @@ package struct OuroScreenDrawing: View {
 
 struct OuroScreenPen {
     let components: [String: OuroScreenComponent]
+    let typing: OuroScreenTyping
     let send: @MainActor (OuroScreenEvent) -> Void
 }
 
@@ -131,6 +150,9 @@ struct OuroScreenNodeView: View {
         if node.component == "Screen.Item" {
             // It gives its `@label` to its words, which are its one element.
             OuroScreenItem(node: node, pen: pen, focus: focus, spoken: spoken)
+        } else if node.component == "Screen.TextField" {
+            // So does this, or its Clear button would have the field's name.
+            OuroScreenTextField(node: node, field: pen.typing.field(node), send: pen.send, focus: focus, spoken: spoken)
         } else {
             shown
                 .modifier(A2UILabel(label: node.props["@label"]?.string))
@@ -161,7 +183,7 @@ extension A2UINode {
     /// Whether it, or something in it, may be there to be pressed. Only the app knows what a part of its own does.
     fileprivate var canTakeTaps: Bool {
         switch component {
-        case "Screen.Button": true
+        case "Screen.Button", "Screen.TextField": true
         case "Screen.Item": props["pressable"] == .bool(true) || children.contains(where: \.canTakeTaps)
         default: component.hasPrefix("App.") || children.contains(where: \.canTakeTaps)
         }
@@ -231,4 +253,27 @@ private struct OuroScreenButton: View {
     }
 
     private func pressed(_ origin: A2UIPressOrigin) { send(OuroScreenEvent(id: node.id, event: "press", origin: origin)) }
+}
+
+/// `Screen.TextField` as Ouro HX's ``OuroTextField``. What a person types shows from ``OuroTypedField``, and never waits for a tree.
+private struct OuroScreenTextField: View {
+    let node: ComposedNode
+    let field: OuroTypedField
+    let send: @MainActor (OuroScreenEvent) -> Void
+    let focus: FocusState<[UInt8]?>.Binding
+    let spoken: AccessibilityFocusState<[UInt8]?>.Binding
+
+    var body: some View {
+        OuroTextField(node.text("label"), named: node.props["@label"]?.string, text: Binding { field.text } set: { field.typed($0) },
+                      placeholder: node.props["placeholder"]?.string, description: node.props["description"]?.string, error: node.props["error"]?.string,
+                      type: OuroTextFieldType(rawValue: node.text("type")) ?? .text, variant: OuroTextFieldVariant(rawValue: node.text("variant")) ?? .outline,
+                      size: OuroTextFieldSize(rawValue: node.text("size")) ?? .md, required: node.props["required"] == .bool(true),
+                      hideLabel: node.props["hideLabel"] == .bool(true), clearable: node.props["clearable"] == .bool(true)) {
+            send(OuroScreenEvent(id: node.id, event: "submit"))
+        }
+        .hosted(OuroFieldHost(id: bytes(node.id), focus: focus, spoken: spoken))
+        // Return is for this field, not for a form around the screen.
+        .submitScope()
+        .disabled(node.props["disabled"] == .bool(true))
+    }
 }

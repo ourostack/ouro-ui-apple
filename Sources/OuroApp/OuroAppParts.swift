@@ -22,7 +22,7 @@ public import SwiftUI
 ///
 /// `components` says how your own parts draw, by name, such as `App.Wheel`. One that isn't there stops a debug build and
 /// draws nothing in a release. A part with words to put back after a refusal reads `screen.refusals` in its component. When
-/// the shared code asks for focus on a `Screen.Button`, it gets it; a part of your own reads `screen.focus`.
+/// the shared code asks for focus on a `Screen.Button` or a `Screen.TextField`, it gets it; a part of your own reads `screen.focus`.
 public struct OuroAppParts: View {
     private let screen: OuroAppScreen
     private let components: [String: OuroScreenComponent]
@@ -35,7 +35,7 @@ public struct OuroAppParts: View {
     }
 
     public var body: some View {
-        OuroScreenDrawing(tree: screen.tree, components: components, focus: screen.focus.map { OuroScreenFocus(id: $0.id, turn: $0.turn) }) { [send = screen.send] event in
+        OuroScreenDrawing(tree: screen.tree, components: components, focus: screen.focus.map { OuroScreenFocus(id: $0.id, turn: $0.turn) }, words: screen.words) { [send = screen.send] event in
             send(OuroAppEvent(event))
         }
     }

@@ -744,7 +744,7 @@ page) covers any of the content, and none sits under the status bar. The content
 by default, every static text and image on screen that is not chrome or inside it. Frames that overlap by a point or
 less do not count. Content may scroll under the status bar; only chrome must keep clear of it. Content outside the
 window is left to `insideWindow`, since a paginated book keeps its next column past the side on purpose. The status
-bar is read from the system only when it lies along the top of the app's window; when it is hidden (a reader with its
+bar is read from the system only when it lies along the top of the app's window or over an iPad's floating one; when it is hidden (a reader with its
 controls away) or reported in another orientation's coordinates, the report notes that chrome under it was not
 checked, and the rest is still judged. A chrome element not on screen could not be checked, so name only what shows
 in the poses you pass. A named piece of content or the `within` element is waited for, and fails as "never became
@@ -942,7 +942,8 @@ keep clear of the tabs while its colour runs under them, which no frame shows, s
 picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
 With the keyboard up it reads that column only above the keyboard, whose keys would look like rows ending.
 A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
-hidden, it is a note.
+hidden, it is a note. An iPad app in a floating window is judged against the part of the status area that reaches over
+its window, and a window clear of it is a note (#891).
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides

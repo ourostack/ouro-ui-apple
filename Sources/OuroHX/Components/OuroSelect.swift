@@ -283,7 +283,8 @@ struct OuroSelectKeys: ViewModifier {
     /// the menu is drawn, and can clear the first highlight as it finishes drawing, so this looks again every 30 milliseconds
     /// until a highlight has stayed for half a second, or the menu closes. It counts looks and not time, for a Mac slow to draw.
     /// While nothing is highlighted it holds the keys the person typed: the menu can leave such an Enter unread, and an Enter right
-    /// behind the first Down would choose the first option. They go back once the chosen option is highlighted.
+    /// behind the first Down would choose the first option. Any typed after them wait too, so none overtakes another. They go back once
+    /// the highlight has stayed and the menu has read every Down, or when the looks run out or the menu closes.
     private static func moveDown(_ chosen: Int, in menu: NSMenu, from window: NSWindow) {
         nonisolated(unsafe) let menu = menu
         var looks = 0, kept = 0
@@ -301,12 +302,10 @@ struct OuroSelectKeys: ViewModifier {
                 if menu.highlightedItem != nil {
                     if kept == 0 { for _ in 0..<chosen { post(125, "\u{F701}", to: window, first: true) } }
                     kept += 1
-                    if kept > 2, !isSent(NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false)) { giveBack() }
+                    if !held.isEmpty, !hold(), kept > 2 { giveBack() }
                 } else {
                     kept = 0
-                    held += takeOut([.keyDown, .keyUp], inMode: .eventTracking)
-                    // Escape closes the menu at once, whatever is highlighted.
-                    if held.contains(where: { $0.keyCode == 53 }) { giveBack() }
+                    hold(droppingSent: true)
                     post(125, "\u{F701}", to: window, first: true)
                 }
             }
@@ -327,26 +326,35 @@ struct OuroSelectKeys: ViewModifier {
     /// When each key sent to the open menu was made, which tells it from one the person typed.
     private static var sent: [TimeInterval] = []
 
-    private static func isSent(_ event: NSEvent?) -> Bool {
-        guard let event, event.type == .keyDown || event.type == .keyUp else { return false }
+    private static func isSent(_ event: NSEvent) -> Bool {
+        guard event.type == .keyDown || event.type == .keyUp else { return false }
         return sent.contains { abs($0 - event.timestamp) < 1e-6 }
     }
 
-    /// What the person typed while nothing was highlighted, in order.
+    /// What the person typed and the menu hasn't been given yet, in order.
     private static var held: [NSEvent] = []
+
+    /// Holds the keys the person typed since the last look. Answers whether a Down the select sent still waits to be read.
+    @discardableResult static func hold(droppingSent: Bool = false) -> Bool {
+        let waiting = takeOut([.keyDown, .keyUp], inMode: .eventTracking)
+        held += waiting.persons
+        if droppingSent { return false }
+        for event in waiting.sent.reversed() { NSApp.postEvent(event, atStart: true) }
+        return waiting.sent.contains { $0.type == .keyDown }
+    }
 
     private static func giveBack() {
         for event in held.reversed() { NSApp.postEvent(event, atStart: true) }
         held = []
     }
 
-    /// Takes every waiting event of these types, and returns the person's in the order they came. The select's own are dropped.
-    private static func takeOut(_ types: NSEvent.EventTypeMask, inMode mode: RunLoop.Mode) -> [NSEvent] {
-        var persons: [NSEvent] = []
+    /// Takes every waiting event of these types, the person's and the select's own each in the order they came.
+    private static func takeOut(_ types: NSEvent.EventTypeMask, inMode mode: RunLoop.Mode) -> (persons: [NSEvent], sent: [NSEvent]) {
+        var persons: [NSEvent] = [], own: [NSEvent] = []
         while let event = NSApp.nextEvent(matching: types, until: .distantPast, inMode: mode, dequeue: true) {
-            if !isSent(event) { persons.append(event) }
+            if isSent(event) { own.append(event) } else { persons.append(event) }
         }
-        return persons
+        return (persons, own)
     }
 
     /// Takes back the keys sent to a menu that closed before it read them. The select would open again on one, and whatever has
@@ -356,7 +364,7 @@ struct OuroSelectKeys: ViewModifier {
         held += takeOut([
             .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
             .otherMouseDown, .otherMouseUp, .otherMouseDragged,
-        ], inMode: .default)
+        ], inMode: .default).persons
         giveBack()
         sent = []
     }

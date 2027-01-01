@@ -1,7 +1,7 @@
 import Foundation
 @testable import OuroDeviceHub
 import OuroHX
-import OuroHXTesting
+@testable import OuroHXTesting
 import SwiftUI
 import Testing
 
@@ -126,6 +126,20 @@ private func scratch() throws -> URL {
         #expect(try hinge.appHasKeys("app.example"))
         #expect(try !hinge.appHasKeys("app.example"))
         #expect(throws: (any Error).self) { try hinge.appHasKeys("app.example") }
+    }
+
+    /// iOS turns the app at every press but the ones in `lost`.
+    @MainActor @Test("A turn iOS lost is made once more, from where it began (#924)",
+                     arguments: [([], [0], true), ([1], [0, 4], true), ([1, 5], [0, 4], false)] as [(Set<Int>, [Int], Bool)])
+    func lostTurn(_ lost: Set<Int>, _ tries: [Int], _ turned: Bool) {
+        var presses = 0, wide = true, began: [Int] = []
+        let answer = OuroDuoHinge.turn(wide: { wide }, within: 0, beforeEachTry: { began.append(presses) }) {
+            presses += 1
+            if !lost.contains(presses) { wide = presses.isMultiple(of: 2) }
+        }
+        #expect(answer == turned)
+        #expect(began == tries)
+        #expect(presses % 4 == 1, "the Duo ends one quarter turn on")
     }
 
     @Test("The log's last route says whether the app gets the keys after a fold (#460)")

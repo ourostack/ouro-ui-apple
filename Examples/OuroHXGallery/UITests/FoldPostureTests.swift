@@ -59,6 +59,9 @@ final class FoldPostureTests: XCTestCase {
         }
 
         func rotateRight(file: StaticString = #filePath, line: UInt = #line) throws { try duo.rotateRight(file: file, line: line) }
+        func rotateRight(turning app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line, beforeEachTry: () -> Void = {}) throws {
+            try duo.rotateRight(turning: app, file: file, line: line, beforeEachTry: beforeEachTry)
+        }
         func shot(_ name: String, file: StaticString = #filePath, line: UInt = #line) throws { try duo.shot(name, file: file, line: line) }
         func appHasKeys(_ bundleID: String, file: StaticString = #filePath, line: UInt = #line) throws -> Bool {
             try duo.appHasKeys(bundleID, file: file, line: line)
@@ -121,7 +124,7 @@ final class FoldPostureTests: XCTestCase {
             }
             check("book", hinge: "fullyOpen")
             try hinge.shot("web-fold-\(fit)-book")
-            try hinge.rotateRight()
+            try hinge.rotateRight(turning: app)
             try hinge.set(.partiallyOpen)
             check("tabletop", hinge: "partiallyOpen")
             try hinge.shot("web-fold-\(fit)-tabletop")
@@ -169,7 +172,7 @@ final class FoldPostureTests: XCTestCase {
         try hinge.set(.partiallyOpen)
         check("bent wide", "book rail first")
         try hinge.set(.open)
-        try hinge.rotateRight()
+        try hinge.rotateRight(turning: app)
         check("open tall", "single rail")
         try hinge.set(.partiallyOpen)
         check("bent tall", "tabletop rail second")
@@ -225,10 +228,13 @@ final class FoldPostureTests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         XCTAssertTrue(box.waitForExistence(timeout: 10), "no box to type in")
         var turns = 0
-        func turn() throws {
-            try hinge.rotateRight()
+        /// Turns the Duo, and returns what the reader had given right before.
+        func turn() throws -> String {
+            var all = ""
             turns += 1
+            try hinge.rotateRight(turning: app) { all = given() }
             sleep(2)
+            return all
         }
         defer {
             try? hinge.set(.open)
@@ -244,8 +250,7 @@ final class FoldPostureTests: XCTestCase {
         /// Turns the Duo with no keyboard, and remembers what the reader gives on the way: iOS lays a turn out in
         /// steps, and says where the fold is only after the first.
         func turnsBare(to name: String) throws {
-            let all = given()
-            try turn()
+            let all = try turn()
             onTheWay[name] = names(since: all)
             XCTAssertEqual(onTheWay[name]?.last, name, "turning with no keyboard")
             print("[fold-typing] to \(name), no keyboard: \(onTheWay[name] ?? [])")
@@ -294,8 +299,7 @@ final class FoldPostureTests: XCTestCase {
         /// by way of nothing the same turn doesn't show without one, and the box still takes what is typed.
         func turnsWhileTyping(to name: String, _ letter: String, _ when: String) throws {
             bringUp(when)
-            let all = given()
-            try turn()
+            let all = try turn()
             XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "\(when): the keyboard should stay up through the turn")
             try hinge.shot("typing-\(when)")
             let up = reader.label
@@ -410,7 +414,7 @@ final class FoldPostureTests: XCTestCase {
         try hinge.set(.open)
         let app = launch("buttons"), feel = OuroFeel(app)
         for held in ["wide", "tall"] {
-            if held == "tall" { try hinge.rotateRight() }
+            if held == "tall" { try hinge.rotateRight(turning: app) }
             let window = app.windows.firstMatch.frame
             let words = app.staticTexts.allElementsBoundByIndex.filter { $0.identifier != "fold.posture" && $0.isHittable }.map(\.frame)
                 .filter { !$0.isEmpty && window.contains($0) }

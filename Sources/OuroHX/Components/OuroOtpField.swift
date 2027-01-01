@@ -30,6 +30,9 @@ public struct OuroOtpField: View {
     /// What the box shows. A binding that filtered on its way in would leave a seventh digit on screen: the filtered
     /// code hasn't changed, so SwiftUI wouldn't redraw the field.
     @State private var typed: String
+    /// What `OuroCodeCleaner` last left in the box, which `onChange` has nothing to add to: a binding that hasn't kept the code
+    /// yet would complete it twice.
+    @State private var cleaned: String?
 
     public init(
         _ label: String,
@@ -61,6 +64,7 @@ public struct OuroOtpField: View {
             .oneTimeCode()
             // Both read what is there now: a key typed since the change that started them has already changed it.
             .onChange(of: typed) {
+                guard typed != cleaned else { return }
                 let code = take(typed)
                 if code != typed { typed = code }
             }
@@ -69,7 +73,11 @@ public struct OuroOtpField: View {
                 if code != typed { typed = code }
             }
             #if os(iOS) || os(visionOS)
-            .background(OuroCodeCleaner(take: take))
+            .background(OuroCodeCleaner { now in
+                let shown = take(now)
+                cleaned = shown
+                return shown
+            })
             #endif
     }
 
@@ -124,8 +132,7 @@ private struct OuroCodeCleaner: UIViewRepresentable {
         required init?(coder: NSCoder) { nil }
 
         @objc private func changed(_ note: Notification) {
-            guard let field = note.object as? UITextField, let window, field.window === window,
-                  bounds.contains(convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), from: field)) else { return }
+            guard let field = note.object as? UITextField, field === own else { return }
             let now = field.text ?? "", shown = take(now)
             guard shown != now else { return }
             // The digits after the caret stay after it.
@@ -137,6 +144,20 @@ private struct OuroCodeCleaner: UIViewRepresentable {
                 field.selectedTextRange = field.textRange(from: place, to: place)
             }
             field.sendActions(for: .editingChanged)
+        }
+
+        /// The code field this was drawn behind: the one in the nearest view that has one here. Looked for from the window down, a
+        /// sheet's field over this one would do too.
+        private var own: UITextField? {
+            sequence(first: self as UIView, next: \.superview).lazy.compactMap(code).first
+        }
+
+        private func code(in view: UIView) -> UITextField? {
+            if let field = view as? UITextField {
+                let middle = convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), from: field)
+                return field.textContentType == .oneTimeCode && bounds.contains(middle) ? field : nil
+            }
+            return view.subviews.lazy.compactMap(code).first
         }
     }
 }

@@ -69,9 +69,9 @@ final class OtpFieldTests: XCTestCase {
     }
 
     /// Letters typed between the digits, and a code the app clears as it completes while the next one is being typed, 60 times
-    /// each. Before #977 was fixed, a digit was lost in some of them.
+    /// each: before #977 was fixed, a digit was lost in some of them. Then a code the app keeps a moment late, which completes once.
     func testNoDigitIsLostWhileTheFieldIsCleaned() {
-        for name in ["Type letters between the digits", "Type two wrong codes"] {
+        for name in ["Type letters between the digits", "Type two wrong codes", "Type a code kept late"] {
             let app = XCUIApplication()
             app.launchArguments = ["-theme", "pearl", "-page", "otpfields", "-scheme", "light", "-typist", "1"]
             app.launch()
@@ -80,8 +80,26 @@ final class OtpFieldTests: XCTestCase {
             button.tap()
             let result = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Wrong ' AND label CONTAINS ' of '")).firstMatch
             XCTAssertTrue(result.waitForExistence(timeout: 180), "\(name): it never finished")
-            XCTAssertTrue(result.label.hasPrefix("Wrong 0 of 60."), "\(name): \(result.label)")
+            XCTAssertTrue(result.label.hasPrefix("Wrong 0 of "), "\(name): \(result.label)")
         }
+    }
+
+    /// The code fields behind a sheet are still in its window, and leave what is typed in the sheet alone.
+    func testACodeFieldBehindASheetLeavesItsFieldsAlone() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-theme", "pearl", "-page", "otpfields", "-scheme", "light", "-covered", "1"]
+        app.launch()
+        let open = app.buttons["Pair a speaker"]
+        XCTAssertTrue(open.waitForExistence(timeout: 20))
+        open.tap()
+        for (label, keys) in [("Name", "Ann 12"), ("Pairing code", "3a4")] {
+            let field = app.textFields.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText(keys)
+            expect(field, label == "Name" ? "Ann 12" : "34")
+        }
+        XCTAssertTrue(app.staticTexts["Behind: nothing"].exists, "a code field behind the sheet took what was typed in the sheet")
     }
 
     /// An iPad's number pad is a popover, so the first tap beside it only closes it, in any app.

@@ -32,7 +32,9 @@ The jobs, for people first:
 
 The protection tests record what the store asks the system for, and when.
 
-**Not proved,** because a simulator neither locks files nor says how they're protected, and it takes a real phone: that a protected file can't be read while the phone is locked, and that the shared code doesn't start, and so can't take a setting for missing, between a restart and the first unlock, and then reads the real settings.
+`Tests/OuroAppTests/RealPhoneTests.swift` asks iOS how each file is protected. A simulator can't say, so the tests skip themselves there. They passed on an iPhone SE with iOS 26.3 on 1 January 2027 ([the run](https://github.com/ourostack/poopalz/actions/runs/53164785038)): a file in a protected folder has complete protection, also after it's written over and when it got there without the store, and a file outside the folder is as before. Nothing runs them on a phone by itself, so run them on one again after changing how files are saved.
+
+**Not proved,** because that phone has no passcode, and a phone without one never shuts its files: that a protected file can't be read while the phone is locked, and that the shared code doesn't start, and so can't take a setting for missing, between a restart and the first unlock, and then reads the real settings. [poopalz#753](https://github.com/ourostack/poopalz/issues/753) tries both on a tester's phone before Poopalz's switched app goes to the App Store.
 
 ## Prior art
 

@@ -28,7 +28,7 @@ extension ComponentClaimTests {
     /// A pull asks for what's new once, and somebody at the top sees it.
     func testPullingAPageDownRefreshesItOnce() {
         let app = launch("page")
-        XCTAssertTrue(app.staticTexts["Visit 20"].exists, "the page didn't open")
+        XCTAssertTrue(visit(20, in: app).exists, "the page didn't open")
         let from = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
         from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: 400)), withVelocity: .default, thenHoldForDuration: 0.3)
         expectOneRefresh(app, after: "a pull")
@@ -38,7 +38,7 @@ extension ComponentClaimTests {
     func testCommandRRefreshesAPageOnce() {
         let app = launchForKeys("page")
         app.buttons["Open a page"].tap()
-        XCTAssertTrue(app.staticTexts["Visit 20"].waitForExistence(timeout: 5), "the page didn't open")
+        XCTAssertTrue(visit(20, in: app).waitForExistence(timeout: 5), "the page didn't open")
         app.typeKey("r", modifierFlags: .command)
         expectOneRefresh(app, after: "Command-R")
     }
@@ -55,16 +55,21 @@ extension ComponentClaimTests {
         let before = row.frame
         XCTAssertTrue(row.isHittable, "the row never came into view: \(before)")
         row.tap()
-        XCTAssertTrue(app.staticTexts["Visit 22"].waitForExistence(timeout: 5), "no rows came in")
+        XCTAssertTrue(visit(22, in: app).waitForExistence(timeout: 5), "no rows came in")
         waitForTheScreenToHoldStill(app)
         XCTAssertEqual(row.frame.minY, before.minY, accuracy: 1, "two rows came in above, and the one being read moved")
     }
 
+    /// A row nobody can press is one element, and its label can go on with its description.
+    private func visit(_ number: Int, in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@", "Visit \(number)", "Visit \(number), ")).firstMatch
+    }
+
     /// Each refresh brings two visits.
     private func expectOneRefresh(_ app: XCUIApplication, after what: String) {
-        let newest = app.staticTexts["Visit 22"]
+        let newest = visit(22, in: app)
         XCTAssertTrue(newest.waitForExistence(timeout: 10), "\(what) didn't refresh the page")
-        XCTAssertFalse(app.staticTexts["Visit 24"].waitForExistence(timeout: 3), "\(what) refreshed the page more than once")
+        XCTAssertFalse(visit(24, in: app).waitForExistence(timeout: 3), "\(what) refreshed the page more than once")
         XCTAssertTrue(newest.isHittable, "somebody at the top doesn't see what's new after \(what)")
     }
 }

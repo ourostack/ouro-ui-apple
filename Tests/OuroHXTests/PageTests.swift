@@ -82,7 +82,7 @@ import Testing
         #expect(place.follow() == nil)
         _ = place.laid(rows(["new": 50, "a": 100, "b": 100]), width: 300)
         _ = place.laid(rows(["newer": 30, "new": 50, "a": 100, "b": 100]), width: 300)
-        #expect(place.follow() == 220)
+        #expect(place.follow() == 230, "counted from under the bar")
         #expect(place.follow() == nil)
         _ = place.laid(rows(["newer": 90, "new": 150, "a": 300, "b": 300]), width: 100)
         #expect(place.follow() == nil, "a new width isn't news")

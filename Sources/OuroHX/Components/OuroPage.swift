@@ -503,13 +503,14 @@ final class OuroPagePlace: Sendable {
         }
     }
 
-    /// Where the page has to scroll to, if it has to.
+    /// Where the page has to scroll to, if it has to. `scrollTo(y:)` counts from the content's top, which shows under the bar, and
+    /// a scroll view's offset from behind it.
     func follow() -> CGFloat? {
         state.withLock { state in
             defer { state.owed = 0 }
             guard state.owed != 0 else { return nil }
             state.view.top += state.owed
-            return state.view.top
+            return state.view.top + state.view.inset
         }
     }
 

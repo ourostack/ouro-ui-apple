@@ -50,7 +50,7 @@ private struct VisitsPage: View {
     }
 
     private var tree: ComposedNode {
-        var page: A2UIObject = ["title": .string("Visits"), "layout": .string("edge"), "refresh": .bool(true)]
+        var page: A2UIObject = ["title": .string("Visits"), "layout": .string("edge"), "refreshable": .bool(true)]
         if let fill { page["fill"] = .string(fill) }
         let rows = stride(from: visits, to: 0, by: -1).map { visit in
             ComposedNode(id: "visit-\(visit)", component: "Screen.Item", props: [

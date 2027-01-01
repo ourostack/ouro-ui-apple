@@ -105,21 +105,25 @@ import Testing
                 ended.append(name)
             }
         }
+        // A busy Mac can take far longer than the app's answer did.
+        func ends(_ names: [String]) async throws {
+            for _ in 0..<1000 where ended.count < names.count { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(ended == names)
+        }
         refresh("failed")
         try await app.hears(["page"])
         #expect(ended == [])
         try await app.answer(.failure(Broken()))
-        #expect(ended == ["failed"])
+        try await ends(["failed"])
 
         refresh("answered")
         try await app.hears(["page", "page"])
         #expect(ended == ["failed"])
         try await app.answer(.success(busy))
-        #expect(ended == ["failed", "answered"])
+        try await ends(["failed", "answered"])
 
         refresh("refused")
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(ended == ["failed", "answered", "refused"])
+        try await ends(["failed", "answered", "refused"])
         #expect(app.heard == ["page", "page"])
     }
 

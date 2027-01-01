@@ -6,6 +6,7 @@
 # (a merge takes its pull request's title); before 0.9.0 it is reported only. A new token in one of core's OuroExtra… lists
 # (OuroTokens.swift) isn't a break, though Swift's tool counts any new enum case as one; a token taken away is.
 # OuroApp is a preview, which the README leaves out of source stability, so its breaks are printed and pass.
+# So are those in a type the release declares `package`: no app can use it, though Swift's tool compares it too.
 # Exit 0 when nothing public changed that a caller would notice.
 set -uo pipefail
 base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1)
@@ -36,6 +37,14 @@ covered=$(printf '%s\n' "$out" | awk -v preview=OuroApp '
     lines[++count] = $0; named[count] = listed
   }
   END { for (i = 1; i <= count; i++) if (named[i] || !(said(lines[i]) in previews)) print lines[i] }')
+# A break names its type but not always its module, so a name on any public, open or extension line stays covered.
+words() { grep -oE '[A-Za-z0-9_]+' | sort -u; }
+shown=$(git grep -hE '(^|[^A-Za-z0-9_])(public|open|extension) ' "$base" -- '*.swift' | words)
+inside=$(git grep -hE '^package ' "$base" -- '*.swift' |
+  sed -nE 's/^package ((final|indirect) )?(enum|struct|class|actor|protocol) ([A-Za-z0-9_]+).*/\4/p' | words | comm -23 - <(printf '%s\n' "$shown") | tr '\n' ' ')
+covered=$(printf '%s\n' "$covered" | awk -v inside="$inside" '
+  BEGIN { split(inside, names, " "); for (i in names) hidden[names[i]] = 1 }
+  { type = $0; sub(/.*API breakage: [a-z]+ /, "", type); sub(/[^A-Za-z0-9_].*/, "", type); if (!(type in hidden)) print }')
 breaks=$(printf '%s\n' "$covered" | grep -vE 'enumelement OuroExtra[A-Za-z]+\.[A-Za-z0-9]+ has been added as a new enum case( \[#[a-z-]+\])?$' || true)
 summary=${GITHUB_STEP_SUMMARY:-/dev/null}
 if [ -z "$breaks" ] && { [ $status -eq 0 ] || [ -n "$found" ]; }; then

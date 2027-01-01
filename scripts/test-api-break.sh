@@ -13,6 +13,8 @@ check() { # what, wanted exit, swift's exit, swift's words
   [ "$got" = "$2" ] || { echo "FAIL: $1: exit $got, wanted $2"; failures=$((failures + 1)); }
 }
 broke="  API breakage: func gone() has been removed"
+printf '%s\n' 'package enum Inside { // not a struct View' 'package struct Both {' 'package struct Style {' > Inside.swift
+printf '%s\n' 'public indirect enum Both { // a class above' 'extension Style {' > Both.swift; git add .
 commit "Breaking: an old one"; git tag v1.2.0; commit "Not Breaking: words (#1)"
 check "no break" 0 0 ""
 check "a break nobody meant, though one before the release was" 1 1 "$broke"
@@ -50,10 +52,20 @@ check "a break that names no module beside OuroApp's" 1 1 "$preview
 <unknown>:0: warning: API breakage: func other() has been removed"
 check "a tool failure beside OuroApp's" 1 1 "$preview
 $unread"
+changed="has return type change from Swift.Int to Swift.String"
+inside="  💔 API breakage: func Inside.read(_:) $changed"
+check "a break in a type only the package can use" 0 1 "$inside"
+check "that type taken away" 0 1 "  💔 API breakage: enum Inside has been removed"
+check "a break beside one only the package can use" 1 1 "$inside
+$broke"
+check "a break in a type whose name starts the same" 1 1 "  💔 API breakage: func InsideOut.read(_:) $changed"
+check "a break in a public type with a package one's name" 1 1 "  💔 API breakage: func Both.read(_:) $changed"
+check "a break in an extension of Apple's type with a package one's name" 1 1 "  💔 API breakage: func Style.read() has been removed"
+check "a break in a type a package one's comment names" 1 1 "  💔 API breakage: func View.read() has been removed"
 commit "Breaking: drop gone() (#2)"; commit "Fix a button (#3)"
 check "a break an earlier merge since the release meant" 0 1 "$broke"
 check "a tool failure cannot be approved by a Breaking commit" 1 1 "$broke
 $diagnostic"
 check "nor can a module left unread" 1 1 "$broke
 $unread"
-[ "$failures" = 0 ] && echo "api-break.sh: 18 cases pass"
+[ "$failures" = 0 ] && echo "api-break.sh: 25 cases pass"

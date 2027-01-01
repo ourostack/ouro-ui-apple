@@ -31,7 +31,7 @@ on:
 # pull request that changes what they read, so a break is caught before merge rather than on main. The gallery's fold tests on
 # an iPhone Duo (gallery-duo) also run on xcode-27, never on pull requests. The simulator suites skip a run when exactly what
 # they read passed in the last 24 hours (the `paths` job, scripts/ci-proof.py). A red main is fixed by whoever merged the change that turned it red (AGENTS.md).
-# GitHub hands out Macs per repository and label, oldest first, so main has macos-26 to itself and every other run asks for
+# GitHub hands out Macs per repository and label, roughly oldest first, so main has macos-26 to itself and every other run asks for
 # macos-latest, the same image: main then doesn't wait behind runs by hand. When GitHub moves macos-latest to a newer macOS, move macos-26 too.
 # Drop the xcode-27 lanes once macos-26 or macos-latest ships Xcode 27: move those steps onto that image and delete the
 # `if:` gates below. No self-hosted runners.

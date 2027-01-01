@@ -68,6 +68,22 @@ final class OtpFieldTests: XCTestCase {
         XCTAssertFalse((pairing.value as? String ?? "").contains("5"), "the field kept a code the app cleared as it completed")
     }
 
+    /// Letters typed between the digits, and a code the app clears as it completes while the next one is being typed, 60 times
+    /// each. Before #977 was fixed, a digit was lost in some of them.
+    func testNoDigitIsLostWhileTheFieldIsCleaned() {
+        for name in ["Type letters between the digits", "Type two wrong codes"] {
+            let app = XCUIApplication()
+            app.launchArguments = ["-theme", "pearl", "-page", "otpfields", "-scheme", "light", "-typist", "1"]
+            app.launch()
+            let button = app.buttons[name]
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            button.tap()
+            let result = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Wrong ' AND label CONTAINS ' of '")).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 180), "\(name): it never finished")
+            XCTAssertTrue(result.label.hasPrefix("Wrong 0 of 60."), "\(name): \(result.label)")
+        }
+    }
+
     /// An iPad's number pad is a popover, so the first tap beside it only closes it, in any app.
     private func closePad(_ app: XCUIApplication) {
         let pad = app.popovers.firstMatch

@@ -1,4 +1,7 @@
 public import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// A one-time code from a text or an email, web's `OtpField`: iOS offers the code above the keyboard as it arrives, and
 /// the last digit can send it.
@@ -56,24 +59,29 @@ public struct OuroOtpField: View {
     public var body: some View {
         OuroTextField(label, text: $typed, placeholder: placeholder, description: description, error: error, size: .lg, required: required, hideLabel: hideLabel)
             .oneTimeCode()
-            .onChange(of: typed) { _, now in take(now) }
-            .onChange(of: text) { _, now in show(now) }
+            // Both read what is there now: a key typed since the change that started them has already changed it.
+            .onChange(of: typed) {
+                let code = take(typed)
+                if code != typed { typed = code }
+            }
+            .onChange(of: text) {
+                let code = Self.digits(in: text, length: length)
+                if code != typed { typed = code }
+            }
+            #if os(iOS) || os(visionOS)
+            .background(OuroCodeCleaner(take: take))
+            #endif
     }
 
-    private func take(_ now: String) {
+    /// Tells the app the code in `now`, and answers what the box should show for it.
+    private func take(_ now: String) -> String {
         let before = Self.digits(in: text, length: length)
         let code = Self.code(typed: now, before: before, length: length)
-        if code != now { typed = code }
         if code != text { text = code }
-        guard code != before, code.count == length else { return }
+        guard code != before, code.count == length else { return code }
         onValueComplete?(code)
         // An app that clears a wrong code right here can leave `text` as it was before, which `onChange` never sees.
-        show(text)
-    }
-
-    private func show(_ now: String) {
-        let code = Self.digits(in: now, length: length)
-        if code != typed { typed = code }
+        return Self.digits(in: text, length: length)
     }
 
     /// The code once the box holds `typed`. One digit more than a complete code changes nothing, wherever it was typed: cutting
@@ -92,3 +100,44 @@ public struct OuroOtpField: View {
             .joined()
     }
 }
+
+#if os(iOS) || os(visionOS)
+/// Cleans the text field in front of it during the key press that changed it. SwiftUI writes a changed `text` to the field a
+/// moment later, over any key typed in between, so a letter taken out that way could take the next digit with it (#977).
+private struct OuroCodeCleaner: UIViewRepresentable {
+    /// Given what the field holds, answers what it should show.
+    let take: (String) -> String
+
+    func makeUIView(context: Context) -> Cleaner { Cleaner() }
+    func updateUIView(_ view: Cleaner, context: Context) { view.take = take }
+
+    final class Cleaner: UIView {
+        var take: (String) -> String = { $0 }
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            isAccessibilityElement = false
+            NotificationCenter.default.addObserver(self, selector: #selector(changed), name: UITextField.textDidChangeNotification, object: nil)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        @objc private func changed(_ note: Notification) {
+            guard let field = note.object as? UITextField, let window, field.window === window,
+                  bounds.contains(convert(CGPoint(x: field.bounds.midX, y: field.bounds.midY), from: field)) else { return }
+            let now = field.text ?? "", shown = take(now)
+            guard shown != now else { return }
+            // The digits after the caret stay after it.
+            let caret = field.selectedTextRange?.end ?? field.endOfDocument
+            let rest = field.textRange(from: caret, to: field.endOfDocument).flatMap(field.text(in:)) ?? ""
+            let after = OuroOtpField.digits(in: rest, length: shown.count).count
+            field.text = shown
+            if let place = field.position(from: field.endOfDocument, offset: -after) {
+                field.selectedTextRange = field.textRange(from: place, to: place)
+            }
+            field.sendActions(for: .editingChanged)
+        }
+    }
+}
+#endif

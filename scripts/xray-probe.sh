@@ -80,9 +80,14 @@ if [ "$platform" = "ios" ]; then
   trap 'exit 130' INT TERM
   # simctl can wait forever on a starved simulator (run 51133312522: silent for 34 minutes): `limit 60 <command>` can't.
   limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-  # On a hosted runner the push daemon retries without a pause and overloads the Mac, and Spotlight then had none of the
-  # notes it had taken (#165). Only that daemon goes: the probe needs Spotlight's jobs and Siri's. A reboot brings it back.
-  quiet_simulator() { python3 -I "$here/scripts/ci-simulator.py" quiet "$udid" || echo "xray-probe: the push daemon may still be running" >&2; }
+  # On a hosted runner a new iPhone's first-day jobs and its push daemon overload the Mac: load reached 780 on 3 cores, and the
+  # probe's one Spotlight query took 4 to 9 minutes (run 53065036641, #1008). So they never start, except the two that hold
+  # Spotlight's index, which the probe reads (#165). Keeping Siri's and Spotlight's other seven too gave the same verdicts
+  # and made that query twice as slow (run 53132181445). OURO_KEEP_JOBS names more to keep.
+  OURO_KEEP_JOBS="com.apple.searchd com.apple.corespotlightservice ${OURO_KEEP_JOBS:-}"
+  export OURO_KEEP_JOBS
+  python3 -I "$here/scripts/ci-simulator.py" before-boot "$udid" --no-first-boot-jobs || echo "xray-probe: the simulator boots with its first-day jobs" >&2
+  quiet_simulator() { python3 -I "$here/scripts/ci-simulator.py" quiet "$udid" --no-first-boot-jobs || echo "xray-probe: first-day jobs may still be running" >&2; }
   xcrun simctl boot "$udid"
   xcrun simctl bootstatus "$udid" -b >/dev/null
   quiet_simulator

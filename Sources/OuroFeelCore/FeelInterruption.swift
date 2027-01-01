@@ -46,8 +46,9 @@ extension FeelFilm {
     }
 
     /// From one place to the next. SwiftUI can draw one place for a few frames, then where the movement has got to, so a step
-    /// lasts from when its place was first drawn. With `stopsApart`, a place drawn for longer than 0.075 s, every frame of it,
-    /// is where it stood still: that is a step of its own, of no length, and the next one lasts only from the last frame there.
+    /// lasts from when its place was first drawn. With `stopsApart`, a place drawn for longer than 0.075 s, in five frames or
+    /// more and none of them late, is where it stood still: that is a step of its own, of no length, and the next one lasts only
+    /// from the last frame there.
     private static func steps(_ track: ArraySlice<(t: Double, frame: CGRect)>, stopsApart: Bool = false) -> [Step] {
         var steps: [Step] = [], since = track.startIndex
         for i in track.indices.dropFirst() where distance(track[since].frame, track[i].frame) > 0.1 {
@@ -173,8 +174,9 @@ extension FeelFilm {
         for i in first..<steps.count {
             let step = steps[i]
             // A slow frame can draw the time the one before it missed, unless that was spent standing still. What was held any
-            // longer proves nothing.
-            let held = step.time + (steps[i - 1].length > 0 ? max(0, steps[i - 1].time - 1.0 / 60) : 0)
+            // longer proves nothing, and nor does a late frame after it stood still: it can have set off meanwhile.
+            let stood = steps[i - 1].length == 0
+            let held = step.time + (stood ? 0 : max(0, steps[i - 1].time - 1.0 / 60))
             let speed = [i - 1, i + 1].filter { $0 < steps.count && steps[$0].along(step) > 0 }.map { steps[$0].speed }.max() ?? 0
             func isTooFar(at speed: Double) -> Bool { step.length > speed * 1.5 * (min(held, 0.1) + 1.0 / 60) + limit }
             guard isTooFar(at: speed) else { continue }
@@ -184,7 +186,7 @@ extension FeelFilm {
                 fastest = (steps[i - 2].length + steps[i - 1].length) / (steps[i - 1].end - steps[i - 2].start)
             }
             let at = "\(FeelResult.number(round3(step.end - cut))) s after it was interrupted"
-            findings.append(held < 0.075 && isTooFar(at: fastest)
+            findings.append(held < (stood ? Self.drawnWithin : 0.075) && isTooFar(at: fastest)
                 ? FeelFinding(what: "\"\(key)\" jumped \(FeelResult.number(round3(step.length))) pt \(at)")
                 : .couldNotCheck("\"\(key)\" was drawn in one place for \(FeelResult.number(round3(held))) s, \(at), too long to tell a jump from a busy machine"))
         }

@@ -334,6 +334,9 @@ struct FeelInterruptionTests {
         // The same place and the same time with nothing drawn is no fault.
         let frozen = after([(took: Double(frames + 1) * frame, by: 60)] + on)
         #expect(frozen.detections.isEmpty, "\(frozen.text)")
+        // Nor is turning back while a late frame after the stop drew nothing, but it can't pass either.
+        let turned = after(Array(repeating: (took: frame, by: 0.0), count: frames) + [(took: 0.06, by: -20)])
+        #expect(!turned.passed && turned.detections.isEmpty, "\(turned.text)")
     }
 
     /// Read off Drift with the Mac at a load of 780: the app draws nothing for a while, once more where it was, then where

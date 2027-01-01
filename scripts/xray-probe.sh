@@ -81,9 +81,10 @@ if [ "$platform" = "ios" ]; then
   # simctl can wait forever on a starved simulator (run 51133312522: silent for 34 minutes): `limit 60 <command>` can't.
   limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
   # On a hosted runner a new iPhone's first-day jobs and its push daemon overload the Mac: load reached 780 on 3 cores, and the
-  # probe's one Spotlight query took 4 to 9 minutes (run 53065036641, #1008). So they never start, except Spotlight's and
-  # Siri's, which the probe asks (#165). OURO_KEEP_JOBS names more to keep.
-  OURO_KEEP_JOBS="${XRAY_JOBS:-$(printf 'com.apple.%s ' searchd corespotlightservice spotlightknowledged spotlightknowledged.updater hybridsearchd suggestd siriactionsd siriknowledged siriinferenced)} ${OURO_KEEP_JOBS:-}"
+  # probe's one Spotlight query took 4 to 9 minutes (run 53065036641, #1008). So they never start, except the two that hold
+  # Spotlight's index, which the probe reads (#165). Keeping Siri's and Spotlight's other seven too gave the same verdicts
+  # and made that query twice as slow (run 53132181445). OURO_KEEP_JOBS names more to keep.
+  OURO_KEEP_JOBS="com.apple.searchd com.apple.corespotlightservice ${OURO_KEEP_JOBS:-}"
   export OURO_KEEP_JOBS
   python3 -I "$here/scripts/ci-simulator.py" before-boot "$udid" --no-first-boot-jobs || echo "xray-probe: the simulator boots with its first-day jobs" >&2
   quiet_simulator() { python3 -I "$here/scripts/ci-simulator.py" quiet "$udid" --no-first-boot-jobs || echo "xray-probe: first-day jobs may still be running" >&2; }

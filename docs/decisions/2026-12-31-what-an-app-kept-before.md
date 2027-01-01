@@ -30,7 +30,9 @@ The jobs, for people first:
 
 `Tests/OuroAppTests/KeptBeforeTests.swift` writes with plain `UserDefaults` and plain Keychain calls, reads through the store, changes it there, and reads it back with the plain calls. The Keychain tests need an iPhone simulator, which `.github/workflows/app-host.yml` runs on every pull request that touches them.
 
-**Not proved,** because a simulator doesn't lock files and it takes a real phone: that a protected file can't be read while the phone is locked, and that the shared code doesn't start, and so can't take a setting for missing, between a restart and the first unlock, and then reads the real settings.
+The protection tests record what the store asks the system for, and when.
+
+**Not proved,** because a simulator neither locks files nor says how they're protected, and it takes a real phone: that a protected file can't be read while the phone is locked, and that the shared code doesn't start, and so can't take a setting for missing, between a restart and the first unlock, and then reads the real settings.
 
 ## Prior art
 

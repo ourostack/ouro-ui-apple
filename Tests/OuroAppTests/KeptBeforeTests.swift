@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Synchronization
 import Testing
 @testable import OuroApp
 
@@ -283,41 +284,75 @@ import Testing
         for path in ["pictures", "pictures2/a.jpg", "my/pictures/a.jpg", "a/c", "log.json"] { #expect(!store.isProtected(path), "\(path)") }
     }
 
-    @Test func aProtectedFileIsSavedReadAndReplacedLikeAnyOther() throws {
+    /// What the host asks the system for. Only a real iPhone also says that it has it.
+    private final class Asked: Sendable {
+        struct Request: Equatable {
+            var protection: FileProtectionType
+            /// How much was in the file by then.
+            var size: Int?
+        }
+
+        private let requests = Mutex<[String: Request]>([:])
+
+        func record<Result>(_ work: () throws -> Result) rethrows -> Result {
+            try OuroAppFiles.$setProtection.withValue({ url, protection in
+                let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
+                self.requests.withLock { $0[url.lastPathComponent] = Request(protection: protection, size: size) }
+            }, operation: work)
+        }
+
+        /// By file name, and nothing is left for the next time.
+        func take() -> [String: Request] {
+            requests.withLock { requests in
+                defer { requests = [:] }
+                return requests
+            }
+        }
+    }
+
+    @Test func aProtectedFileIsShutBeforeAnythingIsInIt() throws {
         let place = try TestPlace()
         var store = place.store
         store.protectFiles(in: "pictures")
         let storage = OuroAppStorage(store)
+        let asked = Asked()
         for text in ["first", "second"] {
-            for path in ["pictures/a.jpg", "log.json"] {
-                try storage.writeFile(path, Data(text.utf8), OuroAppSavePermit())
-                #expect(try storage.fileData(path) == Data(text.utf8))
-            }
-            #if os(iOS)
-            #expect(try protection(store, "pictures/a.jpg") == .complete)
-            #expect(try protection(store, "log.json") == .completeUntilFirstUserAuthentication)
-            #endif
+            try asked.record { try storage.writeFile("pictures/a.jpg", Data(text.utf8), OuroAppSavePermit()) }
+            #expect(asked.take().values.contains(.init(protection: .complete, size: 0)))
+            #expect(try storage.fileData("pictures/a.jpg") == Data(text.utf8))
+            try asked.record { try storage.writeFile("log.json", Data(text.utf8), OuroAppSavePermit()) }
+            let open = asked.take().values
+            #expect(open.contains(.init(protection: .completeUntilFirstUserAuthentication, size: text.utf8.count)))
+            #expect(!open.contains { $0.protection == .complete })
+            #expect(try storage.fileData("log.json") == Data(text.utf8))
         }
     }
 
-    #if os(iOS)
-    private func protection(_ store: OuroAppStore, _ path: String) throws -> FileProtectionType? {
-        try FileManager.default.attributesOfItem(atPath: store.files.appending(path: path).path)[.protectionKey] as? FileProtectionType
-    }
-
-    @Test func aFileThatGotThereAnotherWayIsProtectedWhenTheStoreOpens() throws {
+    @Test(arguments: [(CocoaError.Code.fileWriteNoPermission, OuroAppFailure.locked), (.fileWriteUnknown, .refused)])
+    func aFileThatCantBeShutIsNotSaved(code: CocoaError.Code, failure: OuroAppFailure) throws {
         let place = try TestPlace()
         var store = place.store
         store.protectFiles(in: "pictures")
-        let paths = ["pictures/a.jpg", "pictures/small/a.jpg", "log.json"]
-        for path in paths {
+        let storage = OuroAppStorage(store)
+        try storage.writeFile("pictures/a.jpg", Data("first".utf8), OuroAppSavePermit())
+        OuroAppFiles.$setProtection.withValue({ _, _ in throw CocoaError(code) }) {
+            #expect(throws: failure) { try storage.writeFile("pictures/a.jpg", Data("second".utf8), OuroAppSavePermit()) }
+        }
+        #expect(try storage.fileData("pictures/a.jpg") == Data("first".utf8))
+    }
+
+    @Test func aFileThatGotThereAnotherWayIsShutWhenTheStoreOpens() throws {
+        let place = try TestPlace()
+        var store = place.store
+        store.protectFiles(in: "pictures")
+        for path in ["pictures/a.jpg", "pictures/small/b.jpg", "log.json"] {
             let url = store.files.appending(path: path)
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data("photo".utf8).write(to: url, options: .completeFileProtectionUntilFirstUserAuthentication)
+            try Data("photo".utf8).write(to: url)
         }
-        _ = try OuroAppStorage(store).read()
-        #expect(try paths.map { try protection(store, $0) } == [.complete, .complete, .completeUntilFirstUserAuthentication])
+        let asked = Asked()
+        _ = try asked.record { try OuroAppStorage(store).read() }
+        #expect(asked.take().filter { $0.value.protection == .complete }.keys.sorted() == ["a.jpg", "b.jpg", "pictures", "small"])
         #expect(try OuroAppStorage(store).fileData("pictures/a.jpg") == Data("photo".utf8))
     }
-    #endif
 }

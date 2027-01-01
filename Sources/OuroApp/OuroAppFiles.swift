@@ -59,36 +59,37 @@ enum OuroAppFiles {
             unlink(url.path)
             throw problem
         }
-        #if !os(macOS)
-        if !isProtected { try? FileManager.default.setAttributes(protection, ofItemAtPath: url.path) }
-        #endif
+        if !isProtected { try? setProtection?(url, .completeUntilFirstUserAuthentication) }
         return url
     }
 
+    #if os(macOS)
+    @TaskLocal static var setProtection: (@Sendable (URL, FileProtectionType) throws -> Void)?
+    #else
+    /// The tests put their own here: a simulator takes the request, and then says the file has no protection.
+    @TaskLocal static var setProtection: (@Sendable (URL, FileProtectionType) throws -> Void)? = { url, protection in
+        try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: url.path)
+    }
+    #endif
+
     /// It comes before the bytes, so they are never on disk without it, and a save that can't have it fails.
     private static func protect(_ url: URL) -> OuroAppFailure? {
-        #if os(macOS)
-        return nil
-        #else
         do {
-            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+            try setProtection?(url, .complete)
             return nil
         } catch CocoaError.fileWriteNoPermission {
             return .locked
         } catch {
             return .refused
         }
-        #endif
     }
 
     /// Protects what is in this folder already, however it got there. One that can't be changed now is tried again next time.
     static func protectAll(in folder: URL) {
-        #if !os(macOS)
-        guard let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileProtectionKey]) else { return }
+        guard setProtection != nil, let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileProtectionKey]) else { return }
         // The folder too: what is made in it takes its protection.
         _ = protect(folder)
         for case let url as URL in found where (try? url.resourceValues(forKeys: [.fileProtectionKey]))?.fileProtection != .complete { _ = protect(url) }
-        #endif
     }
 
     static func move(_ url: URL, to place: URL) throws(OuroAppFailure) {

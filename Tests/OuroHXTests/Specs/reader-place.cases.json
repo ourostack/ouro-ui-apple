@@ -1,0 +1,138 @@
+{
+  "version": "1.0.1",
+  "cases": [
+    {
+      "id": "split",
+      "why": "each pane gets its own place",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "layout", "target": "split", "expect": { "text": "middle", "rows": "row-1" } },
+        { "do": "scroll-rows", "target": "row-20", "expect": { "rows": "row-20" } },
+        { "do": "layout", "target": "single", "expect": { "single": "row-20" } },
+        { "do": "layout", "target": "split", "expect": { "text": "middle", "rows": "row-20" } }
+      ]
+    },
+    {
+      "id": "pause-on-way",
+      "why": "a later pause becomes the line kept when scrolling on to the rows",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "scroll-text", "target": "late", "expect": { "text": "late" } },
+        { "do": "scroll-rows", "target": "row-20", "expect": { "single": "row-20" } },
+        { "do": "layout", "target": "split", "expect": { "text": "late", "rows": "row-20" } }
+      ]
+    },
+    {
+      "id": "last-lines-visible",
+      "why": "the top visible line is kept while the end of the text is still visible",
+      "steps": [
+        { "do": "scroll-text", "target": "near-end", "expect": { "text": "near-end" } },
+        { "do": "layout", "target": "split", "expect": { "text": "near-end" } }
+      ]
+    },
+    {
+      "id": "last-pane-wins",
+      "why": "the last scrolled pane chooses the single page's place",
+      "steps": [
+        { "do": "layout", "target": "split", "expect": { "text": "top", "rows": "row-1" } },
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "scroll-rows", "target": "row-30", "expect": { "rows": "row-30" } },
+        { "do": "layout", "target": "single", "expect": { "single": "row-30" } }
+      ]
+    },
+    {
+      "id": "text-pane-wins",
+      "why": "the text wins when it was scrolled after the rows",
+      "steps": [
+        { "do": "layout", "target": "split", "expect": { "text": "top", "rows": "row-1" } },
+        { "do": "scroll-rows", "target": "row-30", "expect": { "rows": "row-30" } },
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "layout", "target": "single", "expect": { "text": "middle" } }
+      ]
+    },
+    {
+      "id": "restoration-keeps-last-pane",
+      "why": "restoring either pane during a layout change does not replace the last pane the person scrolled",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "scroll-rows", "target": "row-20", "expect": { "single": "row-20" } },
+        { "do": "layout", "target": "split", "expect": { "text": "middle", "rows": "row-20" } },
+        { "do": "layout", "target": "fit", "expect": { "text": "all", "rows": "row-20" } },
+        { "do": "layout", "target": "single", "expect": { "single": "row-20" } },
+        { "do": "scroll-text", "target": "late", "expect": { "text": "late" } },
+        { "do": "layout", "target": "split", "expect": { "text": "late", "rows": "row-20" } },
+        { "do": "layout", "target": "single", "expect": { "text": "late" } }
+      ]
+    },
+    {
+      "id": "fitting-text",
+      "why": "a pane that cannot scroll does not erase the line",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "layout", "target": "fit", "expect": { "text": "all" } },
+        { "do": "layout", "target": "split", "expect": { "text": "middle" } }
+      ]
+    },
+    {
+      "id": "past-text",
+      "why": "scrolling past all of the text keeps the last line read",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "scroll-rows", "target": "row-20", "expect": { "single": "row-20" } },
+        { "do": "layout", "target": "split", "expect": { "text": "middle", "rows": "row-20" } }
+      ]
+    },
+    {
+      "id": "bounce",
+      "why": "a pull that springs back does not make that pane the last scrolled",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "layout", "target": "fit", "expect": { "text": "all", "rows": "row-1" } },
+        { "do": "scroll-rows", "target": "row-20", "expect": { "rows": "row-20" } },
+        { "do": "bounce", "target": "text", "expect": { "text": "all" } },
+        { "do": "layout", "target": "single", "expect": { "single": "row-20" } },
+        { "do": "layout", "target": "split", "expect": { "text": "middle" } }
+      ]
+    },
+    {
+      "id": "top",
+      "why": "scrolling back to the top replaces the saved line",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "scroll-text", "target": "top", "expect": { "text": "top" } },
+        { "do": "layout", "target": "split", "expect": { "text": "top" } }
+      ]
+    },
+    {
+      "id": "next-step",
+      "why": "a new step starts at the top in both layouts",
+      "steps": [
+        { "do": "layout", "target": "split", "expect": { "text": "top", "rows": "row-1" } },
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "scroll-rows", "target": "row-20", "expect": { "rows": "row-20" } },
+        { "do": "next", "expect": { "layout": "split", "text": "top", "rows": "row-1" } },
+        { "do": "layout", "target": "single", "expect": { "text": "top" } }
+      ]
+    },
+    {
+      "id": "reopen",
+      "why": "leaving a page forgets its place",
+      "steps": [
+        { "do": "layout", "target": "split", "expect": { "text": "top", "rows": "row-1" } },
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "scroll-rows", "target": "row-20", "expect": { "rows": "row-20" } },
+        { "do": "leave", "expect": { "page": "closed" } },
+        { "do": "open", "expect": { "layout": "split", "text": "top", "rows": "row-1" } }
+      ]
+    },
+    {
+      "id": "next-step-single",
+      "why": "a new step opened on one page also starts at the top after splitting",
+      "steps": [
+        { "do": "scroll-text", "target": "middle", "expect": { "text": "middle" } },
+        { "do": "next", "expect": { "layout": "single", "text": "top" } },
+        { "do": "layout", "target": "split", "expect": { "text": "top", "rows": "row-1" } }
+      ]
+    }
+  ]
+}

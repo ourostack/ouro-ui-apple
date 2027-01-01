@@ -35,7 +35,7 @@ on:
       phones: { description: "JSON list of the phones, each a simulator's name or several to try in order, separated by |.", type: string, default: '["iPhone 18 Pro Max|iPhone 17 Pro Max", "iPhone Air", "iPhone 17", "iPhone 17e|iPhone 16e", "iPhone 13 mini", "iPhone SE (3rd generation)"]' }
       before-tests: { description: "Shell, run in the app's checkout on each phone before its tests, with UDID (the booted simulator) and PRODUCTS (the built products' folder) set: install the app and write the content its screens need. A line TEST_RUNNER_NAME=value it adds to $GITHUB_ENV reaches the tests as NAME.", type: string, default: "" }
       keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.chronod for its widgets. The rest are removed, and the push daemon with them: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
-      runner: { description: "The runner's label.", type: string, default: "macos-26" }
+      runner: { description: "The runner's label. Empty: macos-26 for the calling repository's main and merge queue, and macos-latest, the same image in a line of its own, for everything else.", type: string, default: "" }
       at-once: { description: "How many phones run at the same time. Lower it where the account's Macs are few: a waiting phone holds none.", type: number, default: 6 }
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
       app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
@@ -68,7 +68,7 @@ jobs:
     name: Build ${{ inputs.name }} for the phones
     continue-on-error: ${{ inputs.pages-only }}
     if: fromJSON(inputs.phones)[1] != null
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 40
     env:
       BUILD_HERE: "1"
@@ -175,7 +175,7 @@ jobs:
     name: ${{ inputs.name }} ${{ inputs.pages-only && 'from' || 'on' }} ${{ matrix.phone }}${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: build
     if: ${{ !cancelled() && (needs.build.result == 'success' || fromJSON(inputs.phones)[1] == null) }}
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'macos-26' || 'macos-latest' }}
     timeout-minutes: &phone-minutes ${{ fromJSON(inputs.phones)[1] == null && 100 || 60 }}
     continue-on-error: ${{ inputs.pages-only }}
     strategy:
@@ -473,7 +473,7 @@ jobs:
     name: ${{ inputs.name }} ${{ inputs.pages-only && 'from' || 'on' }} ${{ matrix.phone }}, on a fresh runner${{ inputs.app-ref && format(' at {0}', inputs.app-ref) || '' }}
     needs: broken
     if: ${{ !cancelled() && needs.broken.result == 'success' && needs.broken.outputs.phones != '' && needs.broken.outputs.phones != '[]' }}
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'macos-26' || 'macos-latest' }}
     timeout-minutes: *phone-minutes
     continue-on-error: ${{ inputs.pages-only }}
     strategy:

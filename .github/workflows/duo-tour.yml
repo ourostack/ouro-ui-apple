@@ -19,7 +19,7 @@ name: Duo tour (reusable)
 #
 #   let hinge = try OuroDuoHinge()          // reads TEST_RUNNER_OURO_DUO_POSTURE_DIR, which this workflow sets
 #   try hinge.set(.partiallyOpen)           // a tabletop or a book, by how the Duo is turned
-#   try hinge.rotateRight()
+#   try hinge.rotateRight(turning: app)     // once more when iOS lost the turn
 #   try hinge.shot("cook-mode-tabletop")    // shots/cook-mode-tabletop.png, in the run's artifact
 #
 # A test that is skipped fails the run: a skip means the hinge never reached it, so nothing was folded.

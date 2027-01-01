@@ -32,16 +32,19 @@ import Testing
     static let unread = Set(file["parts"]!.object!.pairs.filter { $1 != parts[$0] }.map(\.0))
 
     /// Whether this kit has every part and prop in a tree. `whole` leaves out the app's parts it can't read all of too.
-    static func has(_ node: A2UIJSON, whole: Bool) -> Bool {
-        if let name = node["component"]?.string {
+    /// It keeps its own list: one tree is 301 deep, and a call for each level fills a test thread's 512 KB stack.
+    static func has(_ tree: A2UIJSON, whole: Bool) -> Bool {
+        var left = [tree]
+        while let node = left.popLast() {
+            left += node["children"]?.array ?? []
+            guard let name = node["component"]?.string else { continue }
             if whole, unread.contains(name) { return false }
-            if name.hasPrefix("Screen.") {
-                guard let part = OuroScreenCatalog.screenParts.first(where: { $0.0 == name })?.1 else { return false }
-                let known = part.spec.props.map(\.name)
-                guard (node["props"]?.object?.keys ?? []).allSatisfy({ $0.hasPrefix("@") || known.contains($0) }) else { return false }
-            }
+            guard name.hasPrefix("Screen.") else { continue }
+            guard let part = OuroScreenCatalog.screenParts.first(where: { $0.0 == name })?.1 else { return false }
+            let known = part.spec.props.map(\.name)
+            guard (node["props"]?.object?.keys ?? []).allSatisfy({ $0.hasPrefix("@") || known.contains($0) }) else { return false }
         }
-        return (node["children"]?.array ?? []).allSatisfy { has($0, whole: whole) }
+        return true
     }
     static let trees = cases("trees").filter { has($0.json["tree"]!, whole: true) }
     static let events = cases("events").filter { c in
@@ -65,8 +68,8 @@ import Testing
 
     /// How many this kit ran when it last gained a part. A newer core can only add to them.
     @Test func noCaseIsLost() {
-        #expect(Self.trees.count >= 20)
-        #expect(Self.events.count >= 63)
+        #expect(Self.trees.count >= 28)
+        #expect(Self.events.count >= 66)
         #expect(Self.cases("catalogs").count >= 4)
     }
 

@@ -52,6 +52,26 @@ import Testing
         #expect(same(try edge(.pressed, pressable: false), page), "a row with nothing to press")
     }
 
+    private struct FillReader: View {
+        @Environment(\.ouroRowFill) private var fill
+        let read: (Color.Resolved?) -> Void
+        var body: some View {
+            let _ = read(fill)
+            Color.clear.frame(width: 1, height: 1)
+        }
+    }
+
+    /// A row nobody presses draws no fill, so what is in it still sits on the fill of the held row around it.
+    @Test func whatIsInARowInAHeldRowSitsOnTheHeldRowsFill() throws {
+        var seen: [Color.Resolved?] = []
+        lay(OuroItem("Maya", onPress: {}) { EmptyView() } content: {
+            OuroItem("Lemon orzo") { FillReader { seen.append($0) } }
+        } actions: { EmptyView() }
+            .environment(\.ouroItemHeldState, .pressed).environment(\.colorScheme, .light))
+        let fill = try #require(seen.last ?? nil)
+        #expect(same(fill, OuroItemPalette(style: style).pressedFill))
+    }
+
     @Test func aPressableRowsContentStarts12PointsIn() throws {
         let seen = Seen()
         lay(VStack {

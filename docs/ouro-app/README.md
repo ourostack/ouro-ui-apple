@@ -115,7 +115,7 @@ default: break
 }
 ```
 
-An answer is an `OuroAppAnswer`. A setting's holds what you saved, read with the same accessor, such as `value.integer` for an integer. A setting can't hold bytes: save those as a file. The link in a `start` is yours once you've answered it. Keep it while you read what you saved. In rare cases it comes again as an errand, so opening it twice should do no harm.
+An answer is an `OuroAppAnswer`. A setting's holds what you saved, read with the same accessor, such as `value.integer` for an integer. A setting can't hold bytes: save those as a file, unless your app [already keeps them in `UserDefaults`](#an-app-people-already-use). The link in a `start` is yours once you've answered it. Keep it while you read what you saved. In rare cases it comes again as an errand, so opening it twice should do no harm.
 
 A reply holds only what changed: a new screen, jobs, a part to focus, words for a screen reader. Three things to know:
 
@@ -133,9 +133,9 @@ Shared code in another language gets `try message.packed()` and answers with `Ou
 |---|---|---|
 | `.request` | Calls a server | 30 seconds |
 | `.fileRead(path:)`, `.fileWrite(path:, data)`, `.fileDelete(path:)` | A file in the store, as `Data` | 10 seconds |
-| `.settingRead`, `.settingWrite` | A small value | 5 seconds |
-| `.keyRead`, `.keyWrite` | A secret in the Keychain | 5 seconds |
-| `.random` | Random bytes, up to 65,536 | 1 second |
+| `.settingRead(key:)`, `.settingWrite(key:, value)` | A small value, as an `OuroAppValue` | 5 seconds |
+| `.keyRead(key:)`, `.keyWrite(key:, data)` | A secret in the Keychain, as `Data` | 5 seconds |
+| `.random(count:)` | Random bytes, up to 65,536, as `Data` | 1 second |
 | `.action` | Something your app does for people on every platform, by the same name | 30 seconds, or what you say |
 | `.app` | A kind of your own, named `App.` and a word, such as a camera | 30 seconds, or what you say |
 
@@ -146,12 +146,50 @@ Every job is answered once, except one that uses an id again, one from before a 
 - **A request answers with `status`, `headers` and `body`, whatever the status.** The names in `headers` are lowercase. A 500 is `.ok` with `status` 500. `.failed` means there's no whole answer, or the address can't be used.
 - **The host sends a request once.** To try again, your shared code asks again with the same `retryableAs:` id, so that the server can drop a repeat.
 
-You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on. They take and answer with plain values, never bytes. For something large, such as a photo, save a file under a name nobody has used, in the folder you gave the store as `files:`, and answer with its path there. Your shared code reads it with `.fileRead`.
+You add actions and kinds of your own, and give them to the host as `jobs:`. When the time is up the task is cancelled, so work that ignores cancelling runs on. They take and answer with plain values, never bytes. For something large, such as a photo, save a file under a name nobody has used, in the folder you gave the store as `files:`, and answer with its path there. Your shared code reads it with `.fileRead`. If the folder is one [you protect](#an-app-people-already-use), save the file with `.completeFileProtection`.
 
 ```swift
 var jobs = OuroAppJobs()
 jobs.kind("App.Photo", limit: .seconds(60)) { _ in .string(try await camera.savePhoto(in: files)) }   // "photos/7F3A.jpg"
 ```
+
+## An app people already use
+
+By default, `OuroAppStore` keeps settings in files of its own, every key as an item on this phone only under one Keychain service, and files that open from the first unlock on. If your app kept things another way before it had shared code, say so, and the shared code reads and writes what is already on the phone:
+
+```swift
+static let store = makeStore()
+
+private static func makeStore() -> OuroAppStore {
+    var store = OuroAppStore(folder: .applicationSupportDirectory.appending(path: "List/host"), files: .applicationSupportDirectory.appending(path: "List"),
+                             keychainService: "com.example.list")
+    store.keepSettingsInUserDefaults()
+    store.keepKeys(startingWith: "list-key/", inService: "com.example.list.keys", synced: true)
+    store.protectFiles(in: "pictures")
+    return store
+}
+```
+
+Say only what your app needs. What you leave out stays as it is by default.
+
+**`keepSettingsInUserDefaults()`** keeps each setting in `UserDefaults.standard` under the name the shared code gives it, or in a suite you name, such as an app group's. The old app's code still reads what the shared code saves.
+
+| In `UserDefaults` | In the shared code |
+|---|---|
+| Text, a number, yes or no, a list, a dictionary with text keys | The same |
+| A `Date`, also inside a list or a dictionary | `{"$date": 1798741871123}`: whole milliseconds since 1970 |
+| `Data`, also inside a list or a dictionary | `{"$bytes": "AP8="}`: base64. JSON that was kept as `Data` is the bytes of its text. |
+
+- **Save a date or bytes in the same shape.** A number or text on its own is kept as a number or text, which the old app's code won't read as a date or `Data`.
+- **Saving `.null` removes the setting,** and reading it then fails with `missing`, unless your app gave it a default with `register(defaults:)`: then you read that. A `null` inside a list or a dictionary is `refused`, because `UserDefaults` can't hold one.
+- **To add to a dictionary, save all of it:** read it, change `value.object`, and save `.object(changed)`.
+- **A date you don't change stays exact,** even if it was finer than a millisecond, also when you move it to another setting. That holds until the app closes, so read a date again before you save it in a later run. Two dates in the same millisecond count as one.
+
+**`keepKeys(startingWith:inService:)`** sends the keys whose names start that way to another Keychain service. The rest of the name is the item's account: `list-key/sam` above is the account `sam` in `com.example.list.keys`. With `synced: true` they are items iCloud Keychain takes to the person's other devices. It must match how the items are kept now, because a synced item and one that isn't are two different items. Call it once for each service.
+
+**`protectFiles(in:)`** shuts the files in that folder of `files:` whenever the phone is locked. While it's locked, reading or saving one fails with `locked`, so ask again once the app is in front. A file that was there before, or that a job of your own saves there, is shut from the next time the host opens the store. To shut your own job's file at once, write it with `.completeFileProtection`.
+
+The shared code doesn't start while the host can't open its store. iOS should keep the store shut until the first unlock after a restart, so that a setting nobody can read yet isn't taken for `missing`. Nobody has tried that on a real phone yet.
 
 ## The screen
 
@@ -181,7 +219,7 @@ ComposedNode(id: "home", component: "Stack", props: [:], children: [
 ])
 ```
 
-`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` is the only part of Ouro's a person can press so far.
+`exact` means a press counts only while the button still says what the person pressed. `Screen.Button` and `Screen.Item`, a row, are the parts of Ouro's a person can press so far. A row's `media` and `actions` name the children that go before and after its words, and the rest go under them.
 
 For a part of your own, tell the catalog what it holds and sends, and tell `OuroAppParts` how it draws:
 

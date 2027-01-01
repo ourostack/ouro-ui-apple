@@ -38,6 +38,9 @@ extension OuroFeel {
     /// ], in: "search.field", appHasKeys: { try? hinge.appHasKeys("com.example.app") }))
     /// ```
     ///
+    /// A field that neither a tap nor scrolling can reach ends the check there. The answer is "could not check", or what the
+    /// app had already lost.
+    ///
     /// It puts the caret mid-word with arrow keys. Where they do nothing (an iPhone Duo's simulator) the caret stays at the
     /// end, and the report notes that a caret put back at the end would not show.
     public func typingSurvives(_ changes: [FeelPlaceStep] = FeelPlaceStep.turns, in field: String? = nil, typing: String = "2468",
@@ -61,9 +64,9 @@ extension OuroFeel {
             if typed, let last = reads.last, last.typed != nil, last.after == last.before { break }
             for (i, change) in changes.enumerated() {
                 // The caret a change lost is taken back, so that the changes after it are still tried.
-                guard takeCaret(field) else {
+                if let instead = takeCaret(field) {
                     if !quit(on: reads.last?.after ?? reads.last?.before) {
-                        problems.append("\(field.map { "\"\($0)\"" } ?? "the field") never took the caret, before \(change.name)")
+                        problems.append("\(field.map { "\"\($0)\"" } ?? "the field") \(instead), before \(change.name)")
                     }
                     break rounds
                 }
@@ -213,17 +216,47 @@ extension OuroFeel {
         return caretField(name).flatMap { FeelTyping.caret(before: typed.words, after: $0.words, typed: next) }.map { $0 + 1 }
     }
 
-    /// Taps the field unless one has the caret already.
-    private func takeCaret(_ name: String?) -> Bool {
-        guard !gone() else { return false }
-        if caretField(name) != nil { return true }
+    /// Taps the field unless one has the caret already. XCTest stops a test that taps what it can't reach, as a field was once
+    /// iOS had kept the keys (#860), so this looks first. Nil once it has the caret, else what the field did instead.
+    private func takeCaret(_ name: String?) -> String? {
+        let never = "never took the caret"
+        guard !gone() else { return never }
+        if caretField(name) != nil { return nil }
         let field = matching(name, "").firstMatch
-        guard field.waitForExistence(timeout: timeout) else { return false }
+        guard field.waitForExistence(timeout: timeout) else { return never }
         for _ in 0..<3 {
+            wait(5) { gone() || caretField(name) != nil || (field.exists && field.isHittable) }
+            guard !gone() else { return never }
+            if caretField(name) != nil { return nil }
+            guard field.exists else { return never }
+            if !field.isHittable {
+                guard let screen = try? app.snapshot() else { return "couldn't be tapped, and the screen couldn't be read to say why" }
+                guard scrollReaches(name, in: screen) == true else {
+                    return "couldn't be tapped: something covers it, or it's off the screen where no scrolling brings it back"
+                }
+            }
             tap(field)
-            if wait(5, until: { gone() || caretField(name) != nil }) { return !gone() }
+            if wait(5, until: { gone() || caretField(name) != nil }) { return gone() ? never : nil }
         }
-        return false
+        return never
+    }
+
+    /// Whether a tap would scroll to the first field of that name: it's outside what its window and scroll areas show, every one
+    /// of those areas has room, and the outermost is on the screen, since nothing scrolls that one in.
+    /// One in plain sight that can't be tapped is covered. Nil where there is no such field.
+    private func scrollReaches(_ name: String?, in element: XCUIElementSnapshot, shown: CGRect = .infinite, room: Bool? = nil) -> Bool? {
+        let frame = element.frame
+        if Self.fieldTypes.contains(element.elementType), name == nil || element.identifier == name || element.label == name {
+            return room == true && !shown.contains(CGPoint(x: frame.midX, y: frame.midY))
+        }
+        var shown = shown, room = room
+        let scrolls = [.scrollView, .table, .collectionView, .webView].contains(element.elementType)
+        if scrolls { room = (room ?? shown.intersects(frame)) && frame.width >= 1 && frame.height >= 1 }
+        if scrolls || element.elementType == .window { shown = shown.intersection(frame) }
+        for child in element.children {
+            if let reaches = scrollReaches(name, in: child, shown: shown, room: room) { return reaches }
+        }
+        return nil
     }
 
     /// The field with the caret: the one named, or any.
@@ -240,9 +273,10 @@ extension OuroFeel {
         return (field, value == seen.placeholderValue ? "" : value, seen.identifier.isEmpty ? seen.label : seen.identifier)
     }
 
+    private static let fieldTypes: [XCUIElement.ElementType] = [.textField, .secureTextField, .searchField, .textView]
+
     private func matching(_ name: String?, _ more: String) -> XCUIElementQuery {
-        let types: [XCUIElement.ElementType] = [.textField, .secureTextField, .searchField, .textView]
-        let kinds = "elementType IN {\(types.map { String($0.rawValue) }.joined(separator: ", "))}" + more
+        let kinds = "elementType IN {\(Self.fieldTypes.map { String($0.rawValue) }.joined(separator: ", "))}" + more
         let fields = app.descendants(matching: .any)
         guard let name else { return fields.matching(NSPredicate(format: kinds)) }
         return fields.matching(NSPredicate(format: kinds + " AND (identifier == %@ OR label == %@)", name, name))

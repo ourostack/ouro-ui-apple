@@ -53,9 +53,8 @@ extension OuroFeel {
     /// whether it is where it was.
     private func pullUp(_ page: FeelOpenPage, at index: Int, to words: FeelElement, on panel: String?,
                         window: CGRect) -> (page: FeelOpenPage?, isBack: Bool) {
-        // Along the side, where a drag lands on nothing it could turn or slide.
         func drag(from y: CGFloat, by distance: CGFloat) {
-            let x = page.scroll.minX + page.scroll.width * 0.03
+            let x = FeelPageScroll.side(of: page.scroll, in: window)
             point(x, y).press(forDuration: 0.05, thenDragTo: point(x, min(y + distance, window.maxY - 20)),
                               withVelocity: .slow, thenHoldForDuration: 0.2)
         }

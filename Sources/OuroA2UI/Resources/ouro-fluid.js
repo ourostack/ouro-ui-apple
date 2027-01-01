@@ -1,4 +1,4 @@
-// Ouro UI core v1.18.7: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
+// Ouro UI core v1.18.26: src/composed.mts, src/mcp-app.mts, src/a2ui.mts, src/fluid.mts as one plain script, built by scripts/fluid-conformance.mts. It sets
 // globalThis.OuroFluid to every export. Never edit it: vendor it from a release by its hash.
 (function (root) {
 "use strict";
@@ -59,11 +59,11 @@ const TONES = ["neutral", "info", "success", "warning", "danger"]         ;
  */
 const COMPONENTS                                          = Object.freeze({
   Card: {
-    description: "A raised surface that groups one thing's content; its children stack vertically.",
+    description: "A raised surface that groups one thing's content; its children stack vertically, as in a vertical Stack.",
     props: { children: { description: "What the card holds, top to bottom.", required: true, type: { kind: "children" } } },
   },
   Stack: {
-    description: "Lays children out in a column or a row with HX spacing.",
+    description: "Lays children out in a column or a row with HX spacing. In a column, children keep their own width from the leading edge, and cards, images, alerts, fields and separators fill it. In a row, children keep their own size, centred on their line.",
     props: {
       children: { description: "What the stack holds, in order.", required: true, type: { kind: "children" } },
       direction: { description: "vertical stacks top to bottom; horizontal lays out a row that wraps.", type: { kind: "enum", values: ["vertical", "horizontal"], default: "vertical" } },
@@ -287,7 +287,7 @@ function agentPressProblem(cat         , name         )                         
 // ---------------------------------------------------------------------------------------------------------------
 
 // ---- Ouro HX's accessible-name rule (standard/hx/accessible-names.md). src/accessible-name.mts is its source, and
-// ---- pnpm hx:names copies it into src/actions.mts, src/composed.mts and src/chat-choice.mts byte for byte. Begin.
+// ---- pnpm hx:names copies it into src/actions.mts, src/composed.mts, src/chat-choice.mts and src/ideas.mts byte for byte. Begin.
 
 /** What can be wrong with an accessible name, in the order the rule checks it. */
                                                                                                                     

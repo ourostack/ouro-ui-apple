@@ -101,8 +101,10 @@ extension OuroFeel {
 
     /// Along the side, a drag scrolls the page and lands on nothing it could turn or slide.
     func dragAlongTheSide(from: CGFloat, to: CGFloat) {
-        let window = app.windows.firstMatch, start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: from))
-        start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
+        let window = app.windows.firstMatch, frame = window.frame
+        let across = (FeelPageScroll.side(of: frame, in: frame) - frame.minX) / max(frame.width, 1)
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: across, dy: from))
+        start.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: across, dy: to)), withVelocity: .default, thenHoldForDuration: 0.1)
     }
 
     /// How far down `window` a drag up can start: above the keyboard and a search field standing on it, neither of which

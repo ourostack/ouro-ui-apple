@@ -526,7 +526,8 @@ public struct OuroMessageList<Content: View>: View {
     @State private var short = false
     @State private var top: CGFloat = 0
     @State private var way = OuroWayToEnd()
-    @State private var before: CGFloat?
+    @State private var before: [CGFloat] = []
+    @State private var looks = 0
     private enum Stop { case jump, end }
     @FocusState private var focus: Stop?
     /// The end of the messages can take the keyboard focus. Only once "Jump to latest" had it and goes, so it's no Tab stop.
@@ -588,7 +589,7 @@ public struct OuroMessageList<Content: View>: View {
                 top = now.top
                 if atEnd, still, now.room < was.room { roomShrank(from: was.top) }
                 // The keyboard took the room or a message grew, not a finger or a jump, which move it: stay at the end.
-                if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || now.top == before) {
+                if atEnd, !now.atEnd, arriving || still && (now.room != was.room || now.top == was.top || before.contains(now.top)) {
                     if still { spot.scrollTo(edge: .bottom) }
                 } else {
                     reachEnd(now.atEnd)
@@ -665,13 +666,19 @@ public struct OuroMessageList<Content: View>: View {
     /// list had before (iOS 27.1, an open iPhone Duo). On the Mac it can stop short and still say it is at the end. So know
     /// that place when it comes back, and go to the end once more, unless a finger or a jump has moved the list since.
     private func roomShrank(from top: CGFloat) {
-        guard before == nil else { return }
-        before = top
+        let first = before.isEmpty
+        if !before.contains(top) { before.append(top) }
+        looks = 0
+        guard first else { return }
         Task {
-            try? await Task.sleep(for: .seconds(0.05))
-            if atEnd, still { spot.scrollTo(edge: .bottom) }
-            try? await Task.sleep(for: .seconds(0.45))
-            before = nil
+            // Half a second in ten waits, from the last time it shrank: a main thread that was held up uses up one (#843).
+            while looks < 10 {
+                try? await Task.sleep(for: .seconds(0.05))
+                looks += 1
+                // While the room still shrinks, wait until it has stopped.
+                if looks == (before.count == 1 ? 1 : 2), atEnd, still { spot.scrollTo(edge: .bottom) }
+            }
+            before = []
         }
     }
 

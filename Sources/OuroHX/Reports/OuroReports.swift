@@ -49,8 +49,9 @@ public enum OuroReports {
 
     /// Runs an action and reports it. It returns your function's result and throws its error.
     ///
-    /// It worked when your function returns. It failed when that throws, or returns `false`. When your result says it
-    /// another way, pass `worked`. A cancelled task, a cancelled request and Cocoa's "user cancelled" are `cancelled`.
+    /// It worked when your function returns. It failed when that throws, or returns `false`, a `Result` that failed or a
+    /// web response outside 200 to 299. When your result says it another way, pass `worked`. A cancelled task or request,
+    /// and somebody backing out of a sign-in or Face ID, are `cancelled`.
     /// Put a time limit inside your function, so that running out of time throws its own error and is `failed`.
     ///
     /// Call it once the action really starts, after any check that turns a second press away. Use
@@ -58,14 +59,14 @@ public enum OuroReports {
     public static func reportAction<Result>(
         _ name: StaticString,
         saw: OuroActionTry? = nil,
-        worked: (Result) -> Bool = { OuroReports.isNotFalse($0) },
+        worked: (Result) -> Bool = { OuroReports.saysItWorked($0) },
         isolation: isolated (any Actor)? = #isolation,
         _ run: () async throws -> Result
     ) async rethrows -> Result {
         let finish = startActionReport(name, saw: saw)
         do {
             let result = try await run()
-            finish(worked(result) ? .worked : .failed)
+            finish(worked(result) ? .worked : refusal(in: result))
             return result
         } catch {
             finish(outcome(of: error))
@@ -77,13 +78,13 @@ public enum OuroReports {
     public static func reportAction<Result>(
         _ name: StaticString,
         saw: OuroActionTry? = nil,
-        worked: (Result) -> Bool = { OuroReports.isNotFalse($0) },
+        worked: (Result) -> Bool = { OuroReports.saysItWorked($0) },
         _ run: () throws -> Result
     ) rethrows -> Result {
         let finish = startActionReport(name, saw: saw)
         do {
             let result = try run()
-            finish(worked(result) ? .worked : .failed)
+            finish(worked(result) ? .worked : refusal(in: result))
             return result
         } catch {
             finish(outcome(of: error))
@@ -112,7 +113,16 @@ public enum OuroReports {
 
     /// What `reportAction` takes as worked unless you say otherwise.
     @usableFromInline
-    static func isNotFalse<Result>(_ result: Result) -> Bool { (result as? Bool) != false }
+    static func saysItWorked<Result>(_ result: Result) -> Bool {
+        if let failable = result as? any Failable { return failable.error == nil }
+        let response = (result as? (Data, URLResponse))?.1 ?? (result as? URLResponse)
+        if let http = response as? HTTPURLResponse { return (200..<300).contains(http.statusCode) }
+        return (result as? Bool) != false
+    }
+
+    private static func refusal<Result>(in result: Result) -> OuroActionReport.Outcome {
+        (result as? any Failable)?.error.map(outcome(of:)) ?? .failed
+    }
 
     private static func send(_ report: OuroActionReport) {
         // Called outside the lock, so a function that unplugs itself or reports again can't stop the app.
@@ -128,12 +138,21 @@ public enum OuroReports {
     }
 
     private static func outcome(of error: any Error) -> OuroActionReport.Outcome {
-        let cocoa = error as NSError
-        let stopped = error is CancellationError || Task.isCancelled
-            || (cocoa.domain == NSURLErrorDomain && cocoa.code == NSURLErrorCancelled)
-            || (cocoa.domain == NSCocoaErrorDomain && cocoa.code == NSUserCancelledError)
+        let error = error as NSError
+        let stopped = error is CancellationError || Task.isCancelled || stops[error.domain]?.contains(error.code) == true
         return stopped ? .cancelled : .failed
     }
+
+    /// Apple's errors for somebody backing out. They're written out so that Ouro UI doesn't load sign-in, Face ID or
+    /// the store into every app.
+    private static let stops: [String: Set<Int>] = [
+        NSURLErrorDomain: [NSURLErrorCancelled, NSURLErrorUserCancelledAuthentication],
+        NSCocoaErrorDomain: [NSUserCancelledError],
+        "com.apple.AuthenticationServices.AuthorizationError": [1001],
+        "com.apple.AuthenticationServices.WebAuthenticationSession": [1],
+        "com.apple.LocalAuthentication": [-2],
+        "SKErrorDomain": [2],
+    ]
 
     /// `value` if it's a short name from code, or else `other`, so nothing a person typed gets into a report.
     private static func checked(_ value: String, _ what: String) -> String {
@@ -184,5 +203,16 @@ private final class Once: Sendable {
             defer { done = true }
             return !done
         }
+    }
+}
+
+/// A `Result`, whatever it holds.
+private protocol Failable {
+    var error: (any Error)? { get }
+}
+
+extension Result: Failable {
+    fileprivate var error: (any Error)? {
+        if case .failure(let error) = self { error } else { nil }
     }
 }

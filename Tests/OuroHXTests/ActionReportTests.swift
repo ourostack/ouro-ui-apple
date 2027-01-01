@@ -1,3 +1,7 @@
+#if canImport(AuthenticationServices) && canImport(LocalAuthentication)
+import AuthenticationServices
+import LocalAuthentication
+#endif
 import Foundation
 import OuroHX
 import Synchronization
@@ -66,6 +70,37 @@ private struct Broke: Error, Equatable {}
         await hearing { heard in
             _ = try? await OuroReports.reportAction("recipe-save") { await Task.yield(); throw error }
             #expect(heard.reports.map(\.outcome) == [.cancelled])
+        }
+    }
+
+    #if canImport(AuthenticationServices) && canImport(LocalAuthentication) && !os(tvOS) && !os(watchOS)
+    @Test(arguments: [
+        ASAuthorizationError(.canceled), ASWebAuthenticationSessionError(.canceledLogin), LAError(.userCancel),
+        URLError(.userCancelledAuthentication),
+    ] as [any Error])
+    func backingOutOfASignInIsCancelled(error: any Error) async {
+        await hearing { heard in
+            _ = try? await OuroReports.reportAction("sign-in") { await Task.yield(); throw error }
+            #expect(heard.reports.map(\.outcome) == [.cancelled])
+        }
+    }
+    #endif
+
+    @Test func aReturnedRefusalIsNotWorked() async throws {
+        func answer(_ status: Int) throws -> URLResponse {
+            let url = try #require(URL(string: "https://example.com"))
+            return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+        }
+        let (fine, refused) = (try answer(201), try answer(403))
+        await hearing { heard in
+            OuroReports.reportAction("save") { (Data(), fine) }
+            OuroReports.reportAction("save") { (Data(), refused) }
+            OuroReports.reportAction("save") { refused }
+            OuroReports.reportAction("save") { Result<Int, any Error>.success(1) }
+            OuroReports.reportAction("save") { Result<Int, any Error>.failure(Broke()) }
+            OuroReports.reportAction("save") { Result<Int, any Error>.failure(CancellationError()) }
+            OuroReports.reportAction("save", worked: { _ in true }) { refused }
+            #expect(heard.reports.map(\.outcome) == [.worked, .failed, .failed, .worked, .failed, .cancelled, .worked])
         }
     }
 

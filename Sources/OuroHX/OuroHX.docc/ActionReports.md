@@ -28,7 +28,7 @@ Each report has web's shape:
 
 ### Say it worked only when you know it did
 
-A press or a closed screen isn't enough. `reportAction` says `worked` when your function returns anything but `false`. If its answer can mean no, say which:
+A press or a closed screen isn't enough. `reportAction` says `worked` when your function returns, unless it returns `false`, a `Result` that failed or a web response outside 200 to 299. If its answer can mean no in another way, say which:
 
 ```swift
 try await OuroReports.reportAction("recipe-save", worked: { $0.saved }) { try await api.save(recipe) }
@@ -43,6 +43,8 @@ let finish = OuroReports.startActionReport("recipe-save")
 // later, where the answer arrives
 finish(answer.saved ? .worked : .failed)
 ```
+
+Use this also when your function returns normally although somebody backed out, as the App Store's purchase sheet does: finish with `.cancelled`.
 
 ## Topics
 

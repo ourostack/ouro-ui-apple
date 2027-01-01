@@ -144,8 +144,9 @@ public enum OuroItemMetrics {
 /// least 44 points tall; controls in its content and its actions stay their own, and it reads the row, then its content, then
 /// its actions. The media is decorative when it is an icon.
 /// A tap on the media presses the row too, and so does one in the content or the actions on an ``OuroBadge``, or on an
-/// ``OuroCard`` or a row that has no press of its own. So a pressable row's media can't hold a control. That holds for a badge
-/// inside a control of yours too, such as a `Button` with a badge as its label: use an ``OuroButton`` at size `.sm` there. Give
+/// ``OuroCard`` or a row that has no press of its own. So a pressable row's media can't hold a control. That holds for one
+/// inside a control of yours too, such as a `Button` or a `NavigationLink` with a badge or a card as its label, which then gets
+/// no taps: use an ``OuroButton`` at size `.sm` there, or give the card an `onPress`. Give
 /// other words or pictures in the content or the actions `.allowsHitTesting(false)`, or they keep the tap from the row.
 /// It fills under a pointer and, a step stronger, while it is held down, and its content starts 12 points in, so the
 /// words stay clear of the fill's edge.
@@ -170,6 +171,7 @@ public struct OuroItem<Media: View, Actions: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ouroItemHeldState) private var heldState
     @Environment(\.ouroLetsTapsThrough) private var isInPressableRow
+    @Environment(\.ouroRowFill) private var fillAround
     @State private var hovering = false
     /// The words' button, and the press area behind the rest of the row, each say when they are held.
     @State private var wordsHeld = false
@@ -388,11 +390,11 @@ public struct OuroItem<Media: View, Actions: View>: View {
         }
     }
 
-    /// The fill behind the content and the actions, or nil at rest, where they are on the page.
+    /// The fill behind the content and the actions. At rest it is the one this row is on, or nil on the page.
     private var rowFill: Color.Resolved? {
         let palette = OuroItemPalette(style: OuroHXStyle(theme: theme, scheme: scheme, contrast: contrast))
         return switch state {
-        case .rest: nil
+        case .rest: fillAround
         case .hover: palette.hoverFill
         case .pressed: palette.pressedFill
         }

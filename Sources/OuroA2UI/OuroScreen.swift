@@ -46,7 +46,7 @@ public struct OuroScreenComponent {
 ///
 /// Parts are told apart by id. Inside the same parent a part keeps its state wherever the tree moves it, and a
 /// `Screen.Button` or a `Screen.Item` keeps focus wherever it goes. SwiftUI starts an app's own part afresh when it moves to another parent,
-/// so keep what has to outlast that in the tree.
+/// or between a `Screen.Item`'s media, content and actions, so keep what has to outlast that in the tree.
 public struct OuroScreen: View {
     let input: OuroScreenInput
     let components: [String: OuroScreenComponent]

@@ -147,7 +147,9 @@ struct OuroScreenNodeView: View {
                     .focused(focus, equals: bytes(node.id))
                     .accessibilityFocused(spoken, equals: bytes(node.id))
             } else if let part = pen.components[node.component] {
+                // Only the app knows what its part does with a tap, so a card or a badge in it keeps one.
                 part.draw(OuroScreenPartContent(node: node, children: children, send: pen.send))
+                    .environment(\.ouroLetsTapsThrough, false)
             } else {
                 A2UIShownView(node: node) { children }
             }

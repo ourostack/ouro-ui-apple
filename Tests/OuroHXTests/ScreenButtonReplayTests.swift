@@ -285,5 +285,27 @@ extension ReplayKitTests {
         #expect(app.heard == ["row", "card", "card"])
         await window.close()
     }
+
+    /// Only the app knows whether its own part is pressed, so a card that is a control's label in one keeps the tap.
+    @Test func aCardInAnAppsOwnPartKeepsItsTapFromTheRow() async throws {
+        let tree = Self.screen(ComposedNode(id: "row", component: "Screen.Item", props: ["title": .string("Maya"), "pressable": .bool(true)],
+                                            children: [ComposedNode(id: "quote", component: "App.Quote", props: ["words": .string("A quiet one today.")])]))
+        let parts = try A2UIJSON.parse(Data(#"{"App.Quote":{"description":"A quote.","props":{"words":{"description":"What it says.","type":{"kind":"string"},"required":true}},"namedBy":"words","events":{"open":{"description":"It was tapped."}}}}"#.utf8))
+        let quote = OuroScreenComponent { part in
+            Button { part.emit("open") } label: { OuroCard("A quiet one today.") { EmptyView() } }.buttonStyle(.plain)
+        }
+        try await ReplayWindow.runEvents()
+        let app = App(), size = CGSize(width: 480, height: 360)
+        let view = OuroScreen(tree, catalog: try OuroScreenCatalog(parts: parts), components: ["App.Quote": quote]) { event in
+            app.heard.append("\(event.event) \(event.id)")
+            return tree
+        } onProblems: { app.problems += $0 }
+        let window = ReplayWindow(view.padding(20).frame(width: size.width, height: size.height).ouroTheme(.pearl), size: size)
+        let at = try await words("A quiet one today.", in: window)
+        window.click(at: CGPoint(x: at.minX + 24, y: at.midY))
+        try await until("a tap on the quote told the app nothing: \(app.problems)") { app.heard.count == 1 }
+        #expect(app.heard == ["open quote"])
+        await window.close()
+    }
 }
 #endif

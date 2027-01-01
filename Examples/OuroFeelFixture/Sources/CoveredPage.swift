@@ -6,8 +6,8 @@ import SwiftUI
 /// `clearOfChrome` asks of such a field. The fixed build is Ouro HX's field, which scrolls its whole box clear (#765).
 ///
 /// `-kind` picks another field: `fixed` and `search`, low on a page that doesn't make room for the keyboard; `composer`,
-/// which is pinned over the keys; `button`, the bug's with a button in its box; `notes`, a page of text that runs on under
-/// the keys; and `drawn`, which takes the keyboard and tells a test nothing.
+/// which is pinned over the keys; `button`, the bug's with a button in its box; and `drawn`, a field the app draws
+/// itself that runs on under the keys and doesn't say which line you're on.
 struct CoveredPage: View {
     @State private var words = ""
     @FocusState private var typing: Bool
@@ -24,7 +24,6 @@ struct CoveredPage: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .ignoresSafeArea(.keyboard)
-        case "notes": NotesPage().ignoresSafeArea()
         case "drawn":
             VStack(alignment: .leading) {
                 Text("Add a dish").font(.headline).accessibilityIdentifier("covered.heading")
@@ -84,7 +83,7 @@ private struct DrawnField: UIViewRepresentable {
         override init(frame: CGRect) {
             super.init(frame: frame)
             backgroundColor = .secondarySystemBackground
-            // A view that takes keys is a text view to a test, unless it is out of the tree.
+            // A test still sees a text view here, framed on under the keys: it takes keys.
             accessibilityElementsHidden = true
             addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(pressed)))
         }
@@ -95,48 +94,6 @@ private struct DrawnField: UIViewRepresentable {
         @objc private func pressed() { becomeFirstResponder() }
         func insertText(_ text: String) { hasText = true }
         func deleteBackward() { hasText = false }
-    }
-}
-
-/// UIKit's own page, over the whole screen: in a SwiftUI page the text always ended at the keys (iOS 26.5), whether it was a
-/// `TextEditor` or a `UITextView`, and whether or not the page ignored the keyboard.
-private struct NotesPage: UIViewControllerRepresentable {
-    func makeUIViewController(context: Context) -> Opener { Opener() }
-    func updateUIViewController(_ controller: Opener, context: Context) {}
-
-    final class Opener: UIViewController {
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard presentedViewController == nil else { return }
-            let notes = Notes()
-            notes.modalPresentationStyle = .fullScreen
-            present(notes, animated: false)
-        }
-    }
-
-    final class Notes: UIViewController {
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            view.backgroundColor = .systemBackground
-            let heading = UILabel(), text = UITextView()
-            heading.text = "Add a dish"
-            heading.font = .preferredFont(forTextStyle: .headline)
-            heading.accessibilityIdentifier = "covered.heading"
-            text.accessibilityIdentifier = "covered.notes"
-            for part in [heading, text] {
-                part.translatesAutoresizingMaskIntoConstraints = false
-                view.addSubview(part)
-            }
-            let page = view.safeAreaLayoutGuide
-            NSLayoutConstraint.activate([
-                heading.topAnchor.constraint(equalTo: page.topAnchor, constant: 24),
-                heading.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 24),
-                text.topAnchor.constraint(equalTo: heading.bottomAnchor, constant: 8),
-                text.leadingAnchor.constraint(equalTo: page.leadingAnchor, constant: 24),
-                text.trailingAnchor.constraint(equalTo: page.trailingAnchor, constant: -24),
-                text.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            ])
-        }
     }
 }
 

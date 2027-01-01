@@ -72,6 +72,10 @@ import OuroHX
                         if Task.isCancelled { return }
                     }
                     takeNewest()
+                    // A Mac's field passes over the first new text after a word was given up, and shows it when drawn again.
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if Task.isCancelled { return }
+                    withMutation(keyPath: \.text) {}
                 }
                 try? await Task.sleep(for: Self.pause)
                 if Task.isCancelled { return }

@@ -264,6 +264,8 @@ private struct OuroScreenTextField: View {
     let spoken: AccessibilityFocusState<[UInt8]?>.Binding
 
     var body: some View {
+        // SwiftUI doesn't watch what a binding reads, and the text can change with no new tree.
+        let _ = field.text
         OuroTextField(node.text("label"), named: node.props["@label"]?.string, text: Binding { field.text } set: { field.typed($0) },
                       placeholder: node.props["placeholder"]?.string, description: node.props["description"]?.string, error: node.props["error"]?.string,
                       type: OuroTextFieldType(rawValue: node.text("type")) ?? .text, variant: OuroTextFieldVariant(rawValue: node.text("variant")) ?? .outline,

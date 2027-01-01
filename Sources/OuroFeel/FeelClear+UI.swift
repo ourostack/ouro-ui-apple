@@ -83,6 +83,7 @@ extension OuroFeel {
                 }
             }
         case .hidden: note = .note("no status area was on screen in \(pose)")
+        case .outside: note = .note("the app was in a floating window clear of the status area in \(pose)")
         // A reader hides its clock, and SpringBoard still holds the bars of the other displays.
         case .unread where readLines(window: window).contains { $0.frame.midY < window.minY + window.height * 0.4 && FeelClear.holdsTime($0.text) }: statusRead = false
         case .unread: note = .note("no clock was on screen in \(pose)")
@@ -300,13 +301,31 @@ extension OuroFeel {
     #endif
 
     #if os(iOS)
-    enum StatusArea { case at(CGRect), hidden, unread }
+    /// `outside`: it shows, and the app's floating window doesn't reach it.
+    enum StatusArea { case at(CGRect), outside, hidden, unread }
+
+    /// Where the app's window is on the screen, on an iPad that shows it in a floating window; nil when it fills the screen.
+    /// A snapshot of the app doesn't say: its frames are the same wherever the window is. A live element's frame does.
+    func floatingFrame() -> CGRect? {
+        let screen = Self.front
+        // No phone's front is 600 points across, and no phone floats a window.
+        guard min(screen.width, screen.height) >= 600 else { return nil }
+        let windows = app.windows.allElementsBoundByIndex.filter(\.exists).map(\.frame)
+        guard let shown = windows.max(by: { $0.width * $0.height < $1.width * $1.height }), !shown.isEmpty else { return nil }
+        let fills = abs(shown.minX) <= 1 && abs(shown.minY) <= 1
+            && abs(min(shown.width, shown.height) - min(screen.width, screen.height)) <= 1
+            && abs(max(shown.width, shown.height) - max(screen.width, screen.height)) <= 1
+        return fills ? nil : shown
+    }
 
     /// Where the clock and battery are drawn. SpringBoard holds a status bar for every display, and on the iPhone Duo's
     /// cover the one in use claims the whole screen, so it is matched by the window's width and measured by its parts. The open Duo's is given upright while the
     /// screen is held wide, so it is turned first, and so is an iPad's on its side or upside down.
-    func clockArea(window: CGRect) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
+    /// Over an iPad's floating window it is given in the window's own coordinates, and only as much of it as covers the window;
+    /// with `onScreen`, where it is on the screen, for reading a picture of the whole screen.
+    func clockArea(window: CGRect, onScreen: Bool = false) -> (area: StatusArea, parts: [(name: String, frame: CGRect)]) {
         var others = false
+        let shown = onScreen ? nil : floatingFrame()
         for owner in [app, XCUIApplication(bundleIdentifier: "com.apple.springboard")] {
             guard let root = try? owner.snapshot() else { continue }
             var bars: [any XCUIElementSnapshot] = []
@@ -319,6 +338,12 @@ extension OuroFeel {
                 var frame = bar.frame
                 var each = Self.eachPart(bar, window: window)
                 guard !each.isEmpty else { continue }
+                if let shown {
+                    guard let over = FeelClear.overFloatingWindow(frame, parts: each.map(\.frame), screen: Self.front, shown: shown, window: window)
+                    else { others = true; continue }
+                    guard FeelCover.visible(over.bar, in: window) else { return (.outside, []) }
+                    return (.at(over.bar.intersection(window)), zip(each, over.parts).map { ($0.name, $1) }.filter { $0.1.intersects(window) })
+                }
                 if FeelClear.isOnItsSide(frame, in: window) {
                     each = zip(each, FeelClear.turned(each.map(\.frame), into: window)).map { ($0.name, $1) }
                     frame = window

@@ -31,6 +31,35 @@ enum OuroAppFiles {
         }
     }
 
+    /// The files right in a folder, by name: all of them, or the failure. A folder that isn't there has none.
+    static func names(in folder: URL) throws(OuroAppFailure) -> [String] {
+        guard let open = opendir(folder.path) else {
+            let failure = failure()
+            if failure == .missing { return [] }
+            throw failure
+        }
+        defer { closedir(open) }
+        var names: [String] = []
+        while true {
+            // Nil is also how it says that it couldn't read on.
+            errno = 0
+            guard let entry = readdir(open) else {
+                if errno == 0 { return names }
+                let failure = failure()
+                throw failure == .missing ? .refused : failure
+            }
+            let name = withUnsafeBytes(of: &entry.pointee.d_name) { String(decoding: $0.prefix(Int(entry.pointee.d_namlen)), as: UTF8.self) }
+            // Followed, as reading the file does.
+            var info = stat()
+            guard fstatat(dirfd(open), name, &info, 0) == 0 else {
+                let failure = failure()
+                if failure == .missing { continue }
+                throw failure
+            }
+            if info.st_mode & S_IFMT == S_IFREG { names.append(name) }
+        }
+    }
+
     static func makeFolder(_ url: URL) throws(OuroAppFailure) {
         do {
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: protection)
@@ -39,13 +68,13 @@ enum OuroAppFiles {
         }
     }
 
-    /// A finished file with this in it, not yet where it belongs.
-    static func prepare(_ data: Data, in folder: URL) throws(OuroAppFailure) -> URL {
+    /// A finished file with this in it, not yet where it belongs. A protected one is shut whenever the device is locked.
+    static func prepare(_ data: Data, in folder: URL, isProtected: Bool = false) throws(OuroAppFailure) -> URL {
         try makeFolder(folder)
         let url = folder.appending(path: UUID().uuidString, directoryHint: .notDirectory)
         let file = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard file >= 0 else { throw failure() }
-        var problem: OuroAppFailure?
+        var problem = isProtected ? protect(url) : nil
         data.withUnsafeBytes { bytes in
             var rest = bytes[...]
             while !rest.isEmpty, problem == nil {
@@ -59,10 +88,37 @@ enum OuroAppFiles {
             unlink(url.path)
             throw problem
         }
-        #if !os(macOS)
-        try? FileManager.default.setAttributes(protection, ofItemAtPath: url.path)
-        #endif
+        if !isProtected { try? setProtection?(url, .completeUntilFirstUserAuthentication) }
         return url
+    }
+
+    #if os(macOS)
+    @TaskLocal static var setProtection: (@Sendable (URL, FileProtectionType) throws -> Void)?
+    #else
+    /// The tests put their own here: a simulator takes the request, and then says the file has no protection.
+    @TaskLocal static var setProtection: (@Sendable (URL, FileProtectionType) throws -> Void)? = { url, protection in
+        try FileManager.default.setAttributes([.protectionKey: protection], ofItemAtPath: url.path)
+    }
+    #endif
+
+    /// It comes before the bytes, so they are never on disk without it, and a save that can't have it fails.
+    private static func protect(_ url: URL) -> OuroAppFailure? {
+        do {
+            try setProtection?(url, .complete)
+            return nil
+        } catch CocoaError.fileWriteNoPermission {
+            return .locked
+        } catch {
+            return .refused
+        }
+    }
+
+    /// Protects what is in this folder already, however it got there. One that can't be changed now is tried again next time.
+    static func protectAll(in folder: URL) {
+        guard setProtection != nil, let found = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileProtectionKey]) else { return }
+        // The folder too: what is made in it takes its protection.
+        _ = protect(folder)
+        for case let url as URL in found where (try? url.resourceValues(forKeys: [.fileProtectionKey]))?.fileProtection != .complete { _ = protect(url) }
     }
 
     static func move(_ url: URL, to place: URL) throws(OuroAppFailure) {
@@ -132,16 +188,21 @@ final class OuroAppLock {
 protocol OuroAppKeys: Sendable {
     func read(_ name: String) throws(OuroAppFailure) -> Data
     func write(_ name: String, _ data: Data) throws(OuroAppFailure)
+    func delete(_ name: String) throws(OuroAppFailure)
 }
 
-/// Keychain items that stay on this device and can be read from the first unlock on.
+/// Keychain items that can be read from the first unlock on. They stay on this device unless they are `synced`.
 struct OuroAppKeychain: OuroAppKeys {
     let service: String
     let group: String?
+    var synced = false
+    /// Whether writing over an item leaves when it can be read as it was.
+    var keepsAccess = false
 
     private func query(_ name: String) -> [CFString: Any] {
         var query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: name,
                                       kSecUseDataProtectionKeychain: true]
+        if synced { query[kSecAttrSynchronizable] = true }
         if let group { query[kSecAttrAccessGroup] = group }
         return query
     }
@@ -157,9 +218,17 @@ struct OuroAppKeychain: OuroAppKeys {
     }
 
     func write(_ name: String, _ data: Data) throws(OuroAppFailure) {
-        let change: [CFString: Any] = [kSecValueData: data, kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        var status = SecItemUpdate(query(name) as CFDictionary, change as CFDictionary)
-        if status == errSecItemNotFound { status = SecItemAdd(query(name).merging(change) { $1 } as CFDictionary, nil) }
+        // An item that only this device may have can't be synced.
+        let access: [CFString: Any] = [kSecAttrAccessible: synced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        let new: [CFString: Any] = [kSecValueData: data]
+        let whole = new.merging(access) { $1 }
+        var status = SecItemUpdate(query(name) as CFDictionary, (keepsAccess ? new : whole) as CFDictionary)
+        if status == errSecItemNotFound { status = SecItemAdd(query(name).merging(whole) { $1 } as CFDictionary, nil) }
+        guard status == errSecSuccess else { throw Self.failure(status) }
+    }
+
+    func delete(_ name: String) throws(OuroAppFailure) {
+        let status = SecItemDelete(query(name) as CFDictionary)
         guard status == errSecSuccess else { throw Self.failure(status) }
     }
 

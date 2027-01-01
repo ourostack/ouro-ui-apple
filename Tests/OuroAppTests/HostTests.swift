@@ -360,6 +360,7 @@ final class TestKeys: OuroAppKeys {
         return data
     }
     func write(_ name: String, _ data: Data) throws(OuroAppFailure) { kept.withLock { $0[name] = data } }
+    func delete(_ name: String) throws(OuroAppFailure) { guard kept.withLock({ $0.removeValue(forKey: name) }) != nil else { throw .missing } }
 }
 
 struct AnyScreen: OuroAppScreenRules {
@@ -384,7 +385,8 @@ final class TestHost: Sendable {
     let engine: OuroAppEngine
     private let box = Box()
 
-    init(_ place: TestPlace, hang: DispatchSemaphore? = nil, hangAtPush: DispatchSemaphore? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace()) {
+    init(_ place: TestPlace, hang: DispatchSemaphore? = nil, hangAtPush: DispatchSemaphore? = nil,
+         calendar: (@Sendable (Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int))? = nil, pace: OuroAppEngine.Pace = OuroAppEngine.Pace()) {
         let box = box
         var jobs = OuroAppJobs()
         jobs.kind("App.Slow") { _ in
@@ -404,7 +406,9 @@ final class TestHost: Sendable {
         }
         let brain = TestBrain()
         engine = OuroAppEngine(store: place.store, jobs: jobs, rules: AnyScreen(),
-                               device: OuroAppMessage.Device(timeZone: "Europe/Oslo", language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false), pace: pace,
+                               device: OuroAppMessage.Device(timeZone: OuroAppTimeZone(name: "Europe/Oslo", from: 0, until: 1, offsetSeconds: 3600, transitions: []), firstDayOfWeek: 1,
+                                                             language: "nb-NO", isOnline: true, textSize: 1, reducedMotion: false),
+                               calendar: calendar, pace: pace,
                                show: { shown in box.seen.withLock { $0.shown.append(shown) } },
                                report: { words in box.seen.withLock { $0.reports.append(words) } }) { message in
             box.seen.withLock { $0.messages.append(message) }

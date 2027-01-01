@@ -302,7 +302,7 @@ ComposedSurface(shown.tree, data: shown.data, onPress: callTool, onHandoff: open
 
 ### An app's own screen (preview)
 
-`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The only part of Ouro's a person can press so far is `Screen.Button`; parts of your own have names that start with `App.`.
+`OuroScreen` draws a screen of your app from a tree your own code made, so one description of it draws here, on Android and on the web. It can change without notice until an app has shipped with it on all three. The parts of Ouro's a person can press so far are `Screen.Button` and `Screen.Item`, a row; parts of your own have names that start with `App.`.
 
 ```swift
 OuroScreen(tree) { event in
@@ -412,7 +412,7 @@ components look like, which follow the design and may change in any release.
 `main` runs `scripts/api-break.sh` before any release, and so does the full CI on a branch. It compares the API with the
 last release tag through
 [`swift package diagnose-api-breaking-changes`](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/PackageManagerDocs/Documentation.docc/Package/PackageDiagnoseAPIBreakingChange.md).
-A break fails it, unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
+A break fails it, except one in the preview `OuroApp`, and unless a commit since that release starts `Breaking:`, as a merged pull request titled that way does.
 
 ## CI
 

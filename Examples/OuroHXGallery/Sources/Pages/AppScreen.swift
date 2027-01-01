@@ -12,6 +12,8 @@ final class AppScreenGalleryPage: GalleryComponentPage {
 struct AppScreenPage: View {
     @State private var photos = 3
     @State private var isSent = false
+    @State private var isOpen = false
+    @State private var likes = 2
     @State private var problems: [String] = []
 
     var body: some View {
@@ -21,6 +23,8 @@ struct AppScreenPage: View {
                 case "send": isSent = true
                 case "more": photos += 2
                 case "delete": photos = 0
+                case "maya": isOpen.toggle()
+                case "like": likes += 1
                 default: break
                 }
                 return tree
@@ -39,6 +43,14 @@ struct AppScreenPage: View {
             button("later", "Remind me later", ["tone": .string("secondary"), "variant": .string("soft"), "size": .string("sm")]),
             button("skip", "Skip", ["variant": .string("plain"), "size": .string("lg")]),
             button("saving", "Saving", ["busy": .bool(true)]),
+            // The row says where each child goes, by id. The rest go under its words.
+            part("maya", "Screen.Item", ["title": .string("Maya"), "description": .string(isOpen ? "Open" : "6 minutes ago"), "variant": .string("outline"), "mediaSize": .string("icon"),
+                                         "pressable": .bool(true), "media": .string("face"), "actions": .array([.string("react")])], [
+                part("face", "Text", ["text": .string("🐸")]),
+                part("likes", "Badge", ["text": .string("\(likes) likes")]),
+                button("like", "Like", ["variant": .string("soft"), "size": .string("sm")]),
+                button("react", "React", ["variant": .string("outline"), "size": .string("sm")]),
+            ]),
         ])
     }
 

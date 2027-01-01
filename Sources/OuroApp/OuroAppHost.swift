@@ -50,7 +50,7 @@ public final class OuroAppHost {
                 report: @escaping @Sendable (String) -> Void = { _ in }, brain: @escaping @Sendable (OuroAppMessage) async -> OuroAppReply) {
         let relay = OuroAppRelay()
         let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "OuroApp", category: "OuroApp")
-        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), show: { shown in
+        engine = OuroAppEngine(store: store, jobs: jobs, rules: rules, device: Self.deviceNow(), calendar: OuroAppWatching.calendar, show: { shown in
             // The main queue keeps their order.
             DispatchQueue.main.async { MainActor.assumeIsolated { relay.host?.take(shown) } }
         }, report: { words in
@@ -140,7 +140,9 @@ public final class OuroAppHost {
     }
 
     private static func deviceNow() -> OuroAppMessage.Device {
-        OuroAppMessage.Device(timeZone: TimeZone.current.identifier, language: OuroAppWatching.language, isOnline: true, textSize: 1, reducedMotion: false)
+        let (zone, firstDayOfWeek) = OuroAppWatching.calendar(around: Int64(Date().timeIntervalSince1970 * 1000))
+        return OuroAppMessage.Device(timeZone: zone, firstDayOfWeek: firstDayOfWeek, language: OuroAppWatching.language, isOnline: true,
+                                     textSize: 1, reducedMotion: false)
     }
 }
 
@@ -156,11 +158,18 @@ private final class OuroAppRelay {
 }
 
 /// Tells the engine what the system says about the app and the device. It stops when the host goes.
-private final class OuroAppWatching: Sendable {
+final class OuroAppWatching: Sendable {
     private let tokens = Mutex<[OuroAppToken]>([])
     private let network = NWPathMonitor()
 
     static var language: String { Locale.preferredLanguages.first ?? "en" }
+
+    @Sendable static func calendar(around now: Int64) -> (zone: OuroAppTimeZone, firstDayOfWeek: Int) {
+        (OuroAppTimeZone(.current, around: now), firstDayOfWeek(of: .current))
+    }
+
+    /// Apple counts from Sunday, which is 1. Core counts from Monday.
+    static func firstDayOfWeek(of calendar: Calendar) -> Int { (calendar.firstWeekday + 5) % 7 + 1 }
 
     init(_ engine: OuroAppEngine) {
         func on(_ name: Notification.Name, _ work: @escaping @Sendable (OuroAppEngine) -> Void) {
@@ -170,8 +179,12 @@ private final class OuroAppWatching: Sendable {
             let kept = OuroAppToken(token)
             tokens.withLock { $0.append(kept) }
         }
-        on(.NSSystemTimeZoneDidChange) { $0.update { $0.timeZone = TimeZone.current.identifier } }
-        on(NSLocale.currentLocaleDidChangeNotification) { $0.update { $0.language = OuroAppWatching.language } }
+        on(.NSSystemTimeZoneDidChange) { $0.lookAtCalendar() }
+        on(.NSSystemClockDidChange) { $0.lookAtCalendar() }
+        on(NSLocale.currentLocaleDidChangeNotification) {
+            $0.lookAtCalendar()
+            $0.update { $0.language = OuroAppWatching.language }
+        }
         #if canImport(UIKit)
         on(UIApplication.didEnterBackgroundNotification) { $0.goToBack() }
         on(UIApplication.willEnterForegroundNotification) { $0.comeToFront() }

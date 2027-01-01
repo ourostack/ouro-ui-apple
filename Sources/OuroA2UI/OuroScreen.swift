@@ -3,6 +3,8 @@ public import SwiftUI
 import OuroHX
 
 /// Preview: one of an app's own parts on a screen, and everything it needs to draw itself.
+///
+/// One in a pressable `Screen.Item` keeps a tap from the row. Give it `.allowsHitTesting(false)` when it only shows something.
 public struct OuroScreenPartContent {
     /// The part's id, its props just as the app sent them, and its children.
     public let node: ComposedNode
@@ -43,8 +45,8 @@ public struct OuroScreenComponent {
 /// a second tap on a button the first one turned off doesn't, nor does a tap on an `exact` button that has changed since.
 ///
 /// Parts are told apart by id. Inside the same parent a part keeps its state wherever the tree moves it, and a
-/// `Screen.Button` keeps focus wherever it goes. SwiftUI starts an app's own part afresh when it moves to another parent,
-/// so keep what has to outlast that in the tree.
+/// `Screen.Button` or a `Screen.Item` keeps focus wherever it goes. SwiftUI starts an app's own part afresh when it moves to another parent,
+/// or between a `Screen.Item`'s media, content and actions, so keep what has to outlast that in the tree.
 public struct OuroScreen: View {
     let input: OuroScreenInput
     let components: [String: OuroScreenComponent]

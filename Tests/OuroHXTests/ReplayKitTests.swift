@@ -57,7 +57,7 @@ import Testing
     /// the select's go, and the person's stay in order.
     @Test func aClosedMenuLeavesOnlyWhatThePersonDid() throws {
         let app = NSApplication.shared, window = NSWindow()
-        let all: NSEvent.EventTypeMask = [.keyDown, .keyUp, .leftMouseDown, .leftMouseUp]
+        let all: NSEvent.EventTypeMask = [.keyDown, .keyUp, .leftMouseDown, .leftMouseDragged, .leftMouseUp]
         func next() -> NSEvent? { app.nextEvent(matching: all, until: .distantPast, inMode: .default, dequeue: true) }
         while next() != nil {}
         func key(_ type: NSEvent.EventType, _ code: UInt16) throws -> NSEvent {
@@ -74,6 +74,7 @@ import Testing
         app.postEvent(try key(.keyDown, 125), atStart: true)
         OuroSelectKeys.post(125, "\u{F701}", to: window, first: true)
         app.postEvent(try click(.leftMouseUp), atStart: true)
+        app.postEvent(try click(.leftMouseDragged), atStart: true)
         app.postEvent(try click(.leftMouseDown), atStart: true)
         OuroSelectKeys.post(125, "\u{F701}", to: window, first: true)
         app.postEvent(try key(.keyUp, 36), atStart: true)
@@ -84,8 +85,8 @@ import Testing
         while let event = next() {
             left.append(event.type == .keyDown || event.type == .keyUp ? "\(event.type.rawValue) \(event.keyCode)" : "\(event.type.rawValue)")
         }
-        // Enter let go, the click, then the person's own Down.
-        #expect(left == ["11 36", "1", "2", "10 125"])
+        // Enter let go, the drag, then the person's own Down.
+        #expect(left == ["11 36", "1", "6", "2", "10 125"])
     }
 
     /// Core's button case adds an assistive press of its own, as core's action button does, and no core case has a checkbox.

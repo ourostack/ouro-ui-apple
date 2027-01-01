@@ -282,22 +282,31 @@ struct OuroSelectKeys: ViewModifier {
     /// Sends Down until the menu highlights its first option, then on to the chosen one. macOS 26 drops a key that comes before
     /// the menu is drawn, and can clear the first highlight as it finishes drawing, so this looks again every 30 milliseconds
     /// until a highlight has stayed for half a second, or the menu closes. It counts looks and not time, for a Mac slow to draw.
+    /// While nothing is highlighted it holds the keys the person typed: the menu can leave such an Enter unread, and an Enter right
+    /// behind the first Down would choose the first option. They go back once the chosen option is highlighted.
     private static func moveDown(_ chosen: Int, in menu: NSMenu, from window: NSWindow) {
         nonisolated(unsafe) let menu = menu
         var looks = 0, kept = 0
         mover?.invalidate()
         sent = []
+        held = []
         let timer = Timer(timeInterval: 0.03, repeats: true) { timer in
             nonisolated(unsafe) let timer = timer
             MainActor.assumeIsolated {
                 looks += 1
-                guard kept < 16, looks < 50 else { return timer.invalidate() }
+                guard kept < 16, looks < 50 else {
+                    giveBack()
+                    return timer.invalidate()
+                }
                 if menu.highlightedItem != nil {
                     if kept == 0 { for _ in 0..<chosen { post(125, "\u{F701}", to: window, first: true) } }
                     kept += 1
-                } else if !isSent(NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false)) {
-                    // A key the person typed is no reason to wait: the menu can leave it unread until another key comes.
+                    if kept > 2, !isSent(NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false)) { giveBack() }
+                } else {
                     kept = 0
+                    held += takeOut([.keyDown, .keyUp], inMode: .eventTracking)
+                    // Escape closes the menu at once, whatever is highlighted.
+                    if held.contains(where: { $0.keyCode == 53 }) { giveBack() }
                     post(125, "\u{F701}", to: window, first: true)
                 }
             }
@@ -323,19 +332,32 @@ struct OuroSelectKeys: ViewModifier {
         return sent.contains { abs($0 - event.timestamp) < 1e-6 }
     }
 
-    /// Takes back the keys sent to a menu that closed before it read them. The select would open again on one, and whatever has
-    /// focus by then would take the others. A closing menu can put them behind what the person did, such as letting go of Enter,
-    /// so this looks through every key and click that waits, and puts the person's back in the order they came.
-    static func takeBack() {
-        guard !sent.isEmpty else { return }
-        let keysAndClicks: NSEvent.EventTypeMask = [
-            .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
-        ]
+    /// What the person typed while nothing was highlighted, in order.
+    private static var held: [NSEvent] = []
+
+    private static func giveBack() {
+        for event in held.reversed() { NSApp.postEvent(event, atStart: true) }
+        held = []
+    }
+
+    /// Takes every waiting event of these types, and returns the person's in the order they came. The select's own are dropped.
+    private static func takeOut(_ types: NSEvent.EventTypeMask, inMode mode: RunLoop.Mode) -> [NSEvent] {
         var persons: [NSEvent] = []
-        while let event = NSApp.nextEvent(matching: keysAndClicks, until: .distantPast, inMode: .default, dequeue: true) {
+        while let event = NSApp.nextEvent(matching: types, until: .distantPast, inMode: mode, dequeue: true) {
             if !isSent(event) { persons.append(event) }
         }
-        for event in persons.reversed() { NSApp.postEvent(event, atStart: true) }
+        return persons
+    }
+
+    /// Takes back the keys sent to a menu that closed before it read them. The select would open again on one, and whatever has
+    /// focus by then would take the others. A closing menu can put them behind what the person did, such as letting go of Enter,
+    /// so this looks through every key, click and drag that waits, and puts the person's back in the order they came.
+    static func takeBack() {
+        held += takeOut([
+            .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .rightMouseDragged,
+            .otherMouseDown, .otherMouseUp, .otherMouseDragged,
+        ], inMode: .default)
+        giveBack()
         sent = []
     }
 

@@ -744,7 +744,7 @@ page) covers any of the content, and none sits under the status bar. The content
 by default, every static text and image on screen that is not chrome or inside it. Frames that overlap by a point or
 less do not count. Content may scroll under the status bar; only chrome must keep clear of it. Content outside the
 window is left to `insideWindow`, since a paginated book keeps its next column past the side on purpose. The status
-bar is read from the system only when it lies along the top of the app's window; when it is hidden (a reader with its
+bar is read from the system only when it lies along the top of the app's window or over an iPad's floating one; when it is hidden (a reader with its
 controls away) or reported in another orientation's coordinates, the report notes that chrome under it was not
 checked, and the rest is still judged. A chrome element not on screen could not be checked, so name only what shows
 in the poses you pass. A named piece of content or the `within` element is waited for, and fails as "never became
@@ -942,7 +942,8 @@ keep clear of the tabs while its colour runs under them, which no frame shows, s
 picture between the chrome and the screen's side: a flat colour that stops and another that starts is marked inference.
 With the keyboard up it reads that column only above the keyboard, whose keys would look like rows ending.
 A photo or a gradient there passes. A status area that is there but can't be placed is "could not check", which fails;
-hidden, it is a note.
+hidden, it is a note. An iPad app in a floating window is judged against the part of the status area that reaches over
+its window, and a window clear of it is a note (#891).
 
 On a Mac the system's own part is the window's close, minimize and zoom buttons. Nothing of the app's sits under them,
 in its toolbar or out of it, and a page may scroll under them only behind a toolbar. In a full-screen window, which hides
@@ -951,6 +952,26 @@ The Mac gallery runs it (`testContentKeepsClearOfTheWindowControls`).
 
 Name in `ignoring:` a control meant to float over what scrolls, such as a reader's glass buttons, and give it to
 `chromeFloats` instead.
+
+With the keyboard up, the whole of the Ouro HX text field you are typing in is above it: its box and its error or
+description, which the field's accessible frame leaves out. A field of your own is judged the same way once, while it has
+the focus, it draws an accessibility element the size of what it paints, identified `ouro.painted.field`. That form can't say that you
+scrolled the field away since you typed, so type before you look, or use the next one. If that element
+would get in the way of a press, make it one point and give it the value `ouro.painted.field x y width height`, in screen
+points. After them it can say where iOS told the app the keyboard starts, which can be above the keys a test can see (`-` when
+it doesn't know), then the top and height of the line with the caret and of the box, then where the room it can be shown in
+starts (a short scroll view may not come up to the bars), then `scrolled` once the person has scrolled since they typed.
+A field too tall for the room is judged by that line and as much under it as fits, and is "could
+not check" when it doesn't give one. So is a field that says nothing and ends just above the keyboard in a page that scrolls:
+an app's own, or an Ouro HX one in an app started with `activate()`, by a link or by a notification, which `launch()` alone
+tells to speak. A field that says nothing and is under the keys in a page that scrolls is "could not check" too, because you may
+have scrolled it there. On a page that doesn't scroll it is judged by its frame: covered, it fails, and just above the keys it
+passes, as a composer does. A search field or a web page's field just above the keys passes on any page. A floating keyboard
+over the field is "could not check": move the keyboard off it. Text of several lines that starts above the keys
+and runs on under them is "could not check", because nothing says which line you're on, and so is anything else that has the
+keyboard and isn't a field to a test. Name a field in `ignoring:` to leave it out. The fixture's
+`covered` page holds the bug (`testTheFieldYouTypeInIsAboveTheKeyboard`, from
+[#765](https://github.com/ourostack/ouro-ui-apple/issues/765)).
 
 While a panel that is meant to cover the page is up, name it in `on:`, here and in `wordsAreWhole`. What is on the panel is
 judged and the page behind it is not. A panel that isn't on screen is "could not check". Without `on:`, every control on

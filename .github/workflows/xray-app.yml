@@ -33,6 +33,7 @@ on:
       xcode: { description: "Xcode version whose AppIntentsTesting matches the runner's OS and simulator (see docs/decisions/2026-11-03-ax-xray.md).", type: string, default: "27.1" }
       runtime: { description: "iOS simulator runtime (ios only).", type: string, default: "27.1" }
       device: { description: "iOS simulator device type (ios only).", type: string, default: "iPhone Duo" }
+      keep-jobs: { description: "Jobs of a new iPhone the app needs, one launchd name to a line, such as com.apple.siriactionsd for its shortcuts (ios only). The rest never start, except Spotlight's index, and the push daemon is removed: see FIRST_BOOT_JOBS in scripts/ci-simulator.py.", type: string, default: "" }
       seed: { description: "Shell, run before the probe with SEED_DIR set, that writes synthetic files into it; on macOS the app opens them first, so a document app has content to find.", type: string, default: "" }
     secrets:
       apple-development-certificate-base64: { required: false }
@@ -98,6 +99,7 @@ jobs:
           SIGN_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
           RUNTIME: ${{ inputs.runtime }}
           DEVICE: ${{ inputs.device }}
+          OURO_KEEP_JOBS: ${{ inputs.keep-jobs }}
         working-directory: tooling
         run: |
           set -eu

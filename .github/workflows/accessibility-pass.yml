@@ -59,7 +59,7 @@ jobs:
     name: Gallery build for the audit (macos-26)
     needs: plan
     if: needs.plan.outputs.ios == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -84,7 +84,7 @@ jobs:
   ios-audit:
     name: Audit at ${{ matrix.size }}, ${{ matrix.contrast }} contrast (macos-26)
     needs: [plan, ios-build]
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -163,7 +163,7 @@ jobs:
   mac-build:
     name: Gallery for macOS (macos-26)
     if: inputs.voiceover
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

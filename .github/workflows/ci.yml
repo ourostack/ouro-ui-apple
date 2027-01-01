@@ -31,6 +31,8 @@ on:
 # pull request that changes what they read, so a break is caught before merge rather than on main. The gallery's fold tests on
 # an iPhone Duo (gallery-duo) also run on xcode-27, never on pull requests. The simulator suites skip a run when exactly what
 # they read passed in the last 24 hours (the `paths` job, scripts/ci-proof.py). A red main is fixed by whoever merged the change that turned it red (AGENTS.md).
+# GitHub hands out Macs per repository and label, roughly oldest first, so main has macos-26 to itself and every other run asks for
+# macos-latest, the same image: main then doesn't wait behind runs by hand. When GitHub moves macos-latest to a newer macOS, move macos-26 too.
 # Drop the xcode-27 lanes once macos-26 or macos-latest ships Xcode 27: move those steps onto that image and delete the
 # `if:` gates below. No self-hosted runners.
 
@@ -381,7 +383,7 @@ jobs:
     # iOS Simulator against this checkout. Runs when the README, OuroHX or the workflow changes, and on every push.
     needs: paths
     if: needs.paths.outputs.readme == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -400,7 +402,7 @@ jobs:
     # (release-gate.yml). It ran on pull requests, and 52 of 55 merged before it finished (2026-12-25).
     needs: paths
     if: github.event_name != 'pull_request' && needs.paths.outputs.api == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -421,7 +423,7 @@ jobs:
     # It runs on main, and a red run on main is the red-main alarm.
     needs: paths
     if: needs.paths.outputs.swift == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -458,7 +460,8 @@ jobs:
           [ "$lines" = "$cases" ] || { echo "::error::$lines of $cases behaviour cases printed a line, so the rest never ran."; exit 1; }
           for test in 'selectDoes(_:) with 4 test cases' 'takesAnAssistivePress(_:_:) with 2 test cases' 'tabNeverReachesAFieldBehindTheDialog()' \
             'typingGoesOnWhereItWas(_:_:) with 12 test cases' 'typingGoesOnAfterTextTheDialogChanged()' 'escapeClosesOnlyTheDialogOnTop(_:) with 4 test cases' \
-            'aScreensButtonTellsTheAppEachPressAndHowItArrived()' 'aSecondTapOnAButtonTheFirstTurnedOffIsRefused()' 'aTapOnDeleteThreePhotosNeverDeletesFive()'; do
+            'aScreensButtonTellsTheAppEachPressAndHowItArrived()' 'aSecondTapOnAButtonTheFirstTurnedOffIsRefused()' 'aTapOnDeleteThreePhotosNeverDeletesFive()' \
+            'aScreensRowDoesWhatItsSpecSays()' 'aTapOnWhatOnlyShowsOpensTheRow()'; do
             grep -qF "$test passed" "$RUNNER_TEMP/behaviour.txt" || { echo "::error::The kit's own $test never ran."; exit 1; }
           done
           # A Mac comes with keyboard navigation off, where only text fields take focus: Tab must stay inside a dialog there too.
@@ -562,7 +565,7 @@ jobs:
     # requests never run it, and other runs only when these inputs haven't passed yet (the `paths` job).
     needs: paths
     if: needs.paths.outputs.gallery == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     outputs:
       stopped: ${{ steps.halt.outputs.stopped }}
@@ -623,7 +626,7 @@ jobs:
     # The build does gate: only it compiles the gallery and Ouro Feel for Release, and #270's first fix compiled in every job but this one.
     needs: paths
     if: needs.paths.outputs.motion == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 65
     permissions:
       contents: read
@@ -714,7 +717,7 @@ jobs:
     # takes about a minute. They run on an iPhone and on a 13-inch iPad, where a layout that doesn't fill the screen shows.
     needs: [paths, gallery-build]
     if: needs.paths.outputs.gallery == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     # Room for setup and one run, which scripts/ci-quiet-watch.sh stops after 45 minutes. A second run never fits, so
     # it gets a fresh runner (#299).
     timeout-minutes: 75
@@ -869,7 +872,7 @@ jobs:
     # runner fails here, and ci-rerun-broken-runner.py reruns it once the run ends.
     needs: [paths, gallery-build, gallery-requeue-plan]
     if: ${{ !cancelled() && needs.gallery-requeue-plan.result == 'success' && needs.gallery-requeue-plan.outputs.shards != '[]' }}
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 75
     outputs:
       stopped: ${{ steps.halt.outputs.stopped }}
@@ -1060,7 +1063,8 @@ jobs:
         run: |
           xcodebuild -version
           scripts/install-xcodegen.sh
-          swift build -c release --product ouro-ax-xray
+          # A debug build: it compiles faster, and reading one small app needs no optimising (#1008).
+          swift build --product ouro-ax-xray
       - id: signing
         if: matrix.platform == 'macos'
         uses: ./.github/actions/import-apple-development-cert
@@ -1075,7 +1079,7 @@ jobs:
             -destination '${{ matrix.destination }}' -derivedDataPath .build/fixture CODE_SIGN_IDENTITY=- 2>&1 | tail -20
           find .build/fixture/Build/Products -maxdepth 2 -name XrayFixture.app
       - name: X-ray it, metadata and behaviour
-        # A passing probe takes 9 to 21 minutes. Its own limit, inside the job's, fails a hang here with the log kept
+        # A passing probe takes 3 to 7 minutes on iOS (#1008). Its own limit, inside the job's, fails a hang here with the log kept
         # and the report still uploaded; at the job's limit GitHub cancels the job and keeps no log (#46). A probe that
         # goes quiet for 10 minutes is stopped and tried once more on a rebooted simulator (#207), so this leaves room
         # for that.
@@ -1084,6 +1088,7 @@ jobs:
           SIGN_IDENTITY: ${{ steps.signing.outputs.identity }}
           SIGN_TEAM: ${{ steps.signing.outputs.team }}
           SIGN_KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          XRAY: .build/debug/ouro-ax-xray
         run: |
           set -eu
           app="$(find .build/fixture/Build/Products -maxdepth 2 -name XrayFixture.app | head -1)"
@@ -1178,7 +1183,7 @@ jobs:
     # (the `paths` job).
     needs: paths
     if: needs.paths.outputs.feel == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     outputs:
       stopped: ${{ steps.halt.outputs.stopped }}
@@ -1236,7 +1241,7 @@ jobs:
     # iPhone build in compatibility mode to prove a screen film still blanks the clock (#73, item 2).
     needs: [paths, feel-build]
     if: needs.paths.outputs.feel == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 75
     outputs:
       stopped: ${{ steps.halt.outputs.stopped }}
@@ -1421,7 +1426,7 @@ jobs:
     # The same steps as feel-shard, on a fresh runner, for each shard a broken runner stopped (#74).
     needs: [paths, feel-build, feel-requeue-plan]
     if: ${{ !cancelled() && needs.feel-requeue-plan.result == 'success' && needs.feel-requeue-plan.outputs.shards != '[]' }}
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 75
     outputs:
       stopped: ${{ steps.halt.outputs.stopped }}

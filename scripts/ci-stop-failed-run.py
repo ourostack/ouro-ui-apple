@@ -169,7 +169,7 @@ def mac_jobs_that_dont_ask(name, text):
     """(how many Mac jobs of a workflow ask, those that don't)."""
     asks, silent = 0, []
     for part in re.split(r"\n(?=  [A-Za-z0-9_-]+:\n)", text.split("\njobs:\n", 1)[1]):
-        if not re.search(r"^    runs-on: (macos|xcode|\$\{\{ inputs\.runner)", part, re.M):
+        if not re.search(r"^    runs-on: (macos|xcode|\$\{\{ .*(inputs\.runner|'macos-))", part, re.M):
             continue
         shared = re.search(r"^    steps: \*([\w-]+)$", part, re.M)
         if shared and f"steps: &{shared.group(1)}\n" in text:

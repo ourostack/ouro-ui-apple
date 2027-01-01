@@ -46,7 +46,7 @@ on:
       app-repo: { description: "owner/name of the app's repository; default is the calling repository.", type: string, default: "" }
       app-ref: { description: "Ref of the app to test; default is the calling workflow's commit.", type: string, default: "" }
       tooling-ref: { description: "Ref of ouro-ui-apple whose scripts run.", type: string, default: "main" }
-      runner: { description: "The runner's label.", type: string, default: "macos-26" }
+      runner: { description: "The runner's label. Empty: macos-26 for the calling repository's main and merge queue, and macos-latest, the same image in a line of its own, for everything else.", type: string, default: "" }
       xcode: { description: "The oldest Xcode to use; the newest on the runner is picked.", type: string, default: "26.0" }
       xcode-exact: { description: "Use exactly that major.minor of Xcode, not the newest from it on.", type: boolean, default: false }
       min-ios: { description: "The oldest iOS the phones may run, such as 27.0. An older one fails the walk. Default: any.", type: string, default: "" }
@@ -60,7 +60,7 @@ permissions:
 jobs:
   two-phones:
     name: ${{ inputs.name }} on two phones
-    runs-on: ${{ inputs.runner }}
+    runs-on: ${{ inputs.runner || (github.ref == 'refs/heads/main' || github.event_name == 'merge_group') && 'macos-26' || 'macos-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     steps:
       - uses: actions/checkout@v4

@@ -78,7 +78,7 @@ public struct OuroBadge: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.ouroBadgeLetsTapsThrough) private var letsTapsThrough
+    @Environment(\.ouroLetsTapsThrough) private var letsTapsThrough
     @Environment(\.ouroRowFill) private var rowFill
 
     public init(_ text: String, systemImage: String? = nil, tone: OuroTone = OuroBadgeMetrics.defaultTone, variant: OuroBadgeVariant = OuroBadgeMetrics.defaultVariant) {
@@ -121,6 +121,7 @@ public struct OuroBadge: View {
 }
 
 extension EnvironmentValues {
-    /// Whether a badge lets a tap through to what is behind it: in a pressable ``OuroItem``, whose press area is there.
-    @Entry var ouroBadgeLetsTapsThrough = false
+    /// Whether what only shows something lets a tap through to what is behind it: in a pressable ``OuroItem``, whose press
+    /// area is there.
+    @Entry package var ouroLetsTapsThrough = false
 }

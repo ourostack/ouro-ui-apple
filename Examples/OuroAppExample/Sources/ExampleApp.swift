@@ -9,12 +9,14 @@ struct ExampleApp: App {
 
     var body: some Scene {
         WindowGroup {
+            if ProcessInfo.processInfo.environment["EXAMPLE_PROBE"] != nil { HingeProbe() } else {
             OuroApp(Self.host) { screen in
                 ListScreen(screen: screen)
             } fallback: { page in
                 FallbackPage(page: page)
             }
             .ouroTheme(.pearl)
+            }
         }
     }
 

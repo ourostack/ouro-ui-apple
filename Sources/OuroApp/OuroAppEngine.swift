@@ -171,6 +171,7 @@ extension OuroAppEngine {
         if new.isOnline != old.isOnline { changes.append(.online(new.isOnline)) }
         if new.textSize != old.textSize { changes.append(.textSize(new.textSize)) }
         if new.reducedMotion != old.reducedMotion { changes.append(.reducedMotion(new.reducedMotion)) }
+        if new.foldedShut != old.foldedShut { changes.append(.foldedShut(new.foldedShut)) }
         return changes
     }
 

@@ -88,3 +88,36 @@ jobs:
             .build/app-host.xcresult
             .build/app-host-test.log
           retention-days: 7
+
+  duo:
+    # Only an iPhone Duo folds, and only the xcode-27 runners have one. They are few, so this runs on main and by hand, never on a
+    # pull request.
+    if: github.event_name != 'pull_request'
+    uses: ./.github/workflows/duo-tour.yml
+    with:
+      name: App host
+      project: Examples/OuroAppExample/OuroAppExample.xcodeproj
+      scheme: OuroAppExample
+      only-testing: OuroAppExampleUITests/HingeProbeTests
+      prepare: |
+        scripts/install-xcodegen.sh
+        # The script puts XcodeGen on the path of later steps; this is the same step.
+        PATH="$(tail -1 "$GITHUB_PATH"):$PATH"
+        (cd Examples/OuroAppExample && xcodegen generate)
+      build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
+      tooling-ref: ${{ github.sha }}
+      after: |
+        grep -h 'PROBE' "$RUNNER_TEMP/duo-out/test.log" || true
+        xcrun simctl shutdown "$UDID" || true
+        runtime="$(xcrun simctl list runtimes | sed -n 's/.*\(com.apple.CoreSimulator.SimRuntime.iOS-27-[1-9]\).*/\1/p' | tail -1)"
+        type="$(xcrun simctl list devicetypes | grep -v Duo | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*\))/\1/p' | tail -1)"
+        echo "$runtime $type"
+        phone="$(xcrun simctl create probe-phone "$type" "$runtime")"
+        xcrun simctl bootstatus "$phone" -b
+        xcrun simctl install "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/OuroAppExample.app"
+        for go in 1 2 3; do
+          SIMCTL_CHILD_EXAMPLE_PROBE=1 xcrun simctl launch --console-pty --terminate-running-process "$phone" bot.ouro.app-example > "$RUNNER_TEMP/duo-out/phone-$go.log" 2>&1 &
+          sleep 8; kill $! || true
+          echo "PHONE $go"; cat "$RUNNER_TEMP/duo-out/phone-$go.log"
+        done
+        xcrun simctl delete "$phone"

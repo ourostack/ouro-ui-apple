@@ -67,14 +67,18 @@ public struct OuroAppMessage: Sendable, Equatable {
         /// 1 is the system's standard size.
         public var textSize: Double
         public var reducedMotion: Bool
+        /// A foldable's hinge is shut, so only its outer screen shows. False on a device that doesn't fold, and where the system can't say.
+        public var foldedShut: Bool
 
-        public init(timeZone: OuroAppTimeZone, firstDayOfWeek: Int, language: String, isOnline: Bool, textSize: Double, reducedMotion: Bool) {
+        public init(timeZone: OuroAppTimeZone, firstDayOfWeek: Int, language: String, isOnline: Bool, textSize: Double, reducedMotion: Bool,
+                    foldedShut: Bool = false) {
             self.timeZone = timeZone
             self.firstDayOfWeek = firstDayOfWeek
             self.language = language
             self.isOnline = isOnline
             self.textSize = textSize
             self.reducedMotion = reducedMotion
+            self.foldedShut = foldedShut
         }
     }
 
@@ -91,6 +95,8 @@ public struct OuroAppMessage: Sendable, Equatable {
         case online(Bool)
         case textSize(Double)
         case reducedMotion(Bool)
+        /// A foldable was shut, or opened again.
+        case foldedShut(Bool)
     }
 }
 
@@ -242,7 +248,7 @@ extension OuroAppMessage {
 extension OuroAppMessage.Device {
     var value: OuroAppValue {
         ["timeZone": timeZone.value, "firstDayOfWeek": .integer(Int64(firstDayOfWeek)), "language": .string(language), "network": .string(isOnline ? "online" : "offline"), "textSize": .plain(textSize),
-         "reducedMotion": .bool(reducedMotion)]
+         "reducedMotion": .bool(reducedMotion), "foldedShut": .bool(foldedShut)]
     }
 }
 
@@ -258,6 +264,7 @@ extension OuroAppMessage.DeviceChange {
         case .online: "network"
         case .textSize: "textSize"
         case .reducedMotion: "reducedMotion"
+        case .foldedShut: "foldedShut"
         }
     }
 
@@ -270,7 +277,7 @@ extension OuroAppMessage.DeviceChange {
         case .back: nil
         case .online(let value): .string(value ? "online" : "offline")
         case .textSize(let value): .plain(value)
-        case .reducedMotion(let value): .bool(value)
+        case .reducedMotion(let value), .foldedShut(let value): .bool(value)
         }
     }
 }

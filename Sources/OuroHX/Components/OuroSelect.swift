@@ -249,7 +249,7 @@ private struct OuroSelectPress: ViewModifier {
 /// Opens a select's menu from the keyboard as a Mac's pop-up button does: with Return and the arrows too, and on the chosen option, or the
 /// first. SwiftUI's `Menu` ignores Return, and the arrows on macOS 26, opens with nothing highlighted, and has no way to do either from code, so this sends
 /// it the keys that do.
-private struct OuroSelectKeys: ViewModifier {
+struct OuroSelectKeys: ViewModifier {
     /// Where the chosen option is among those that can be chosen, or nil when none can.
     let chosen: Int?
 
@@ -295,7 +295,8 @@ private struct OuroSelectKeys: ViewModifier {
                 if menu.highlightedItem != nil {
                     if kept == 0 { for _ in 0..<chosen { post(125, "\u{F701}", to: window, first: true) } }
                     kept += 1
-                } else if NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false) == nil {
+                } else if !isSent(NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .eventTracking, dequeue: false)) {
+                    // A key the person typed is no reason to wait: the menu can leave it unread until another key comes.
                     kept = 0
                     post(125, "\u{F701}", to: window, first: true)
                 }
@@ -317,16 +318,28 @@ private struct OuroSelectKeys: ViewModifier {
     /// When each key sent to the open menu was made, which tells it from one the person typed.
     private static var sent: [TimeInterval] = []
 
+    private static func isSent(_ event: NSEvent?) -> Bool {
+        guard let event, event.type == .keyDown || event.type == .keyUp else { return false }
+        return sent.contains { abs($0 - event.timestamp) < 1e-6 }
+    }
+
     /// Takes back the keys sent to a menu that closed before it read them. The select would open again on one, and whatever has
-    /// focus by then would take the others. They were sent to the front, so the first key that isn't one of them ends it, and
-    /// what the person typed or clicked is never touched.
-    private static func takeBack() {
-        func next(_ dequeue: Bool) -> NSEvent? { NSApp.nextEvent(matching: [.keyDown, .keyUp], until: .distantPast, inMode: .default, dequeue: dequeue) }
-        while let event = next(false), sent.contains(where: { abs($0 - event.timestamp) < 1e-6 }) { _ = next(true) }
+    /// focus by then would take the others. A closing menu can put them behind what the person did, such as letting go of Enter,
+    /// so this looks through every key and click that waits, and puts the person's back in the order they came.
+    static func takeBack() {
+        guard !sent.isEmpty else { return }
+        let keysAndClicks: NSEvent.EventTypeMask = [
+            .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp, .otherMouseDown, .otherMouseUp,
+        ]
+        var persons: [NSEvent] = []
+        while let event = NSApp.nextEvent(matching: keysAndClicks, until: .distantPast, inMode: .default, dequeue: true) {
+            if !isSent(event) { persons.append(event) }
+        }
+        for event in persons.reversed() { NSApp.postEvent(event, atStart: true) }
         sent = []
     }
 
-    private static func post(_ code: UInt16, _ characters: String, to window: NSWindow, first: Bool = false) {
+    static func post(_ code: UInt16, _ characters: String, to window: NSWindow, first: Bool = false) {
         let types: [NSEvent.EventType] = [.keyDown, .keyUp]
         for type in first ? types.reversed() : types {
             guard let event = NSEvent.keyEvent(

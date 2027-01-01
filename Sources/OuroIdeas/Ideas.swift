@@ -41,9 +41,28 @@ public final class Ideas {
     public let words: IdeasWords
     public let parts: IdeasParts
     /// The page as last loaded. Nil until then.
-    public private(set) var page: IdeasPage?
+    public private(set) var page: IdeasPage? { didSet { revision += 1 } }
+    /// Goes up whenever the page changes, so a board can say which one it has drawn.
+    private(set) var revision = 0
     public private(set) var screen: Screen = .board
     public private(set) var landing: Landing?
+    /// The idea with the news that opened the board, so the board starts where it's on screen.
+    private(set) var opensAt: String?
+    /// How often the board was opened, so opening it again at the same news goes back there.
+    private var openings = 0
+    struct Start: Equatable {
+        var id: String?
+        var opening: Int
+    }
+    var start: Start { Start(id: opensAt, opening: openings) }
+    /// The ideas whose news was read on this visit, so none leaves the board while somebody looks at it.
+    private var read: Set<String> = []
+    /// Goes up each time the person is taken somewhere, so leaving one frame never takes down the next.
+    private(set) var visit = 0
+    /// The visit whose drawing has coloured in. Folding puts up a new copy of the thing, which must not start again.
+    @ObservationIgnored private var colouredVisit: Int?
+    var hasColouredIn: Bool { colouredVisit == visit }
+    func colouredIn(on visit: Int) { colouredVisit = visit }
     public private(set) var failure: Failure? { didSet { if failure == nil { refusal = nil } } }
     /// Why the service said no, when it did.
     private var refusal: String?
@@ -62,7 +81,7 @@ public final class Ideas {
     private(set) var sentHere: Set<String> = []
     /// The page is only what was sent from here, because the real one hasn't loaded.
     private var isPartial = false
-    private var isTakingBack = false
+    private(set) var isTakingBack = false
     /// A picture is still being added to the paper, and Send waits for it.
     var isAddingPicture = false
     /// Goes up with every change made here, so a page loaded before one isn't shown.
@@ -74,8 +93,51 @@ public final class Ideas {
     /// About how long the service takes to read an idea.
     @ObservationIgnored var readTime: Duration = .seconds(12)
     @ObservationIgnored private var reload: Task<Void, Never>?
+    /// Goes up as each drawing comes, or doesn't.
+    var picturesDone = 0
+    /// The copies of each caption on a page that's on screen now, those of them that aren't scrolled out of view, and
+    /// the captions that stayed long enough to be read.
+    @ObservationIgnored private var onScreen: [Caption: Set<UUID>] = [:]
+    @ObservationIgnored private var inView: [Caption: Set<UUID>] = [:]
+    @ObservationIgnored private(set) var readCaptions: Set<Caption> = []
+    /// How long a caption is up before it counts as read, and how long it's gone before the person has left it.
+    @ObservationIgnored var captionTimes: (read: Duration, left: Duration) = (.milliseconds(500), .seconds(1))
     /// Whether "Tell me on my phone" can be offered.
     private(set) var canAskPhone = false
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    /// How many loads have begun.
+    @ObservationIgnored private var loads = 0
+
+    /// The boards on screen, and the page each has drawn. There's one for each window that shows it.
+    @ObservationIgnored private(set) var boards: [UUID: Int] = [:]
+    /// When somebody tapped a notification, until the board they asked for is on screen.
+    @ObservationIgnored private var tapped: ContinuousClock.Instant?
+    /// The places on screen where an idea's news is read.
+    @ObservationIgnored private(set) var places: [UUID: String] = [:]
+    /// How many "seen"s are on their way, and the ones that never arrived.
+    @ObservationIgnored private var seeing = 0
+    @ObservationIgnored private var unheard: [IdeasSeen] = []
+    /// How often in a row what's on screen couldn't be marked as seen.
+    @ObservationIgnored private var misses = 0
+    /// Telling the service where this person's notifications go, whether to look again after, and the next try when it failed.
+    @ObservationIgnored private(set) var telling: Task<Void, Never>?
+    @ObservationIgnored private var tellsAgain = false
+    @ObservationIgnored private var isGivingAddress = false
+    @ObservationIgnored private(set) var retell: Task<Void, Never>?
+    @ObservationIgnored private var retells = 0
+    /// How long to wait before each new try. The last one repeats.
+    @ObservationIgnored var retellsAfter: [Duration] = [.seconds(5), .seconds(15), .seconds(60), .seconds(300)]
+    /// The longest to wait for the board to be drawn and what's on it to be marked.
+    @ObservationIgnored var patience: Duration = .seconds(10)
+    /// The longest somebody who tapped a notification waits for the board.
+    @ObservationIgnored var longestTap: Duration = .seconds(5)
+    /// What the service last said it heard since the app opened: an address, or nil inside for nowhere. Nil when we
+    /// can't be sure, such as after a call with no answer.
+    @ObservationIgnored private var told: String??
+    /// An address was sent since the app opened, and the service may still have it.
+    @ObservationIgnored private var mayHaveAddress = false
+    /// "Take back my ideas" failed, and may have arrived all the same.
+    @ObservationIgnored private var mayBeTakenBack = false
 
     private let store: IdeasStore
     private let phone: IdeasPhone?
@@ -108,7 +170,7 @@ public final class Ideas {
     public var isOpen: Bool { page?.open ?? true }
 
     /// Whether Send works: there are words, and nothing is on its way.
-    public var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isAddingPicture && (isRewording || isOpen) }
+    public var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isTakingBack && !isAddingPicture && (isRewording || isOpen) }
 
     /// Whether the board is still waiting for its page.
     var needsLoad: Bool { page == nil || isPartial }
@@ -126,7 +188,8 @@ public final class Ideas {
     var isRewording: Bool { if case .rewording = screen { true } else { false } }
     private var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private func mine(_ id: String) -> IdeasMine? { yours.first { $0.id == id } }
-    private var asked: IdeasMine? { yours.first { $0.state == .asked } }
+    /// The question the row opens. One they've already read waits until they've met everything that's new.
+    private var asked: IdeasMine? { yours.first { $0.state == .asked && $0.unseen } ?? (hasUnseen ? nil : yours.first { $0.state == .asked }) }
     private var arrived: (id: String, words: String?)? {
         if let mine = yours.first(where: { $0.state == .in && $0.unseen }) { return (mine.id, mine.words) }
         if let other = others.first(where: { $0.place == .in && $0.wanted && $0.unseen }) { return (other.id, other.words) }
@@ -144,7 +207,8 @@ public final class Ideas {
 
     /// The page in the order it reads, with what the paper's words find.
     var sections: IdeasSections {
-        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [])
+        IdeasSections(yours: yours, others: others).showing(draft, found: found?.words == trimmedDraft ? found?.ids ?? [] : [],
+                                                          keeping: read.union(others.filter { $0.wanted && $0.unseen }.map(\.id)))
     }
 
     /// Whether the row shows its "New" dot.
@@ -168,11 +232,28 @@ public final class Ideas {
 
     // MARK: Opening
 
-    /// Loads the page. Call it when the app opens and when it comes back, so the row can say there's news.
+    /// Loads the page. Call it when the app opens and when it comes back, so the row can say there's news. It returns
+    /// once a page asked for after the call is here, or didn't come.
+    ///
+    /// The page that asked can close while it loads, as Settings does when somebody opens the board from it. The load
+    /// carries on for whoever else asked.
     public func refresh() async {
-        guard !isLoading else { return }
+        // One that's already on its way may be older than what this call is about. Everybody who's waiting shares the next.
+        let next = loads + 1
+        while let loading { await loading.value }
+        guard loads < next else { return }
+        loads = next
         isLoading = true
-        defer { isLoading = false }
+        let load = Task {
+            await self.load()
+            isLoading = false
+            loading = nil
+        }
+        loading = load
+        await load.value
+    }
+
+    private func load() async {
         do {
             // A page asked for before a change landed would undo it on screen, so it's asked for again.
             for _ in 0..<3 {
@@ -183,13 +264,16 @@ public final class Ideas {
                 guard before == changes, isQuiet else { continue }
                 show(looked, on: loaded)
                 isPartial = false
+                mayBeTakenBack = false
                 break
             }
             didNotLoad = needsLoad
         } catch {
             didNotLoad = true
         }
-        canAskPhone = await phone?.canAsk() ?? false
+        // Without a page too, so turning them off doesn't wait for one, nor for whether the button can be offered.
+        tellPhone()
+        canAskPhone = await canAsk()
     }
 
     /// Looks through the whole board for what's on the paper, when the page doesn't hold all of it.
@@ -229,6 +313,8 @@ public final class Ideas {
         }
         let held = Set(page.others.map(\.id))
         page.others += others.filter { !held.contains($0.id) }
+        // The service stops sending what's new once it has been read, and somebody may still be looking at it.
+        if page.new == nil, let new = self.page?.new, isUp(.new(id: new.id)) || readCaptions.contains(.new(id: new.id)) { page.new = new }
         self.page = page
     }
 
@@ -242,6 +328,7 @@ public final class Ideas {
     /// The row was pressed. A finished idea opens where it is, and this returns false. Otherwise the app opens its
     /// ``IdeasBoard``, which starts on the question when one is waiting.
     public func open() async -> Bool {
+        leftBoard()
         // Half-changed words are still where they were left.
         if isRewording { return true }
         if let asked {
@@ -253,12 +340,58 @@ public final class Ideas {
             await show(arrived.id)
             return false
         }
+        opensAt = nextNews()
+        openings += 1
         return true
     }
+
+    /// Call this when somebody taps a notification about ideas, whether the app was closed or open. It looks for what's
+    /// new, then does what pressing ``IdeasRow`` does: show the ``IdeasBoard`` if it returns true. When the page takes
+    /// long to come, the board opens without it.
+    public func openFromNotification() async -> Bool {
+        let next = loads + 1
+        let start = ContinuousClock.now
+        tapped = start
+        Task { await refresh() }
+        while loads < next || isLoading, ContinuousClock.now - start < longestTap {
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { break }
+        }
+        let opens = await open()
+        tapped = opens ? .now : nil
+        return opens
+    }
+
+    /// The news the board starts at, which is never what the person has just come from.
+    private func nextNews(after id: String? = nil) -> String? {
+        let others = others.filter { $0.wanted && $0.unseen }
+        let yours = yours.filter { $0.unseen && $0.id != id }
+        return yours.first { $0.state == .in }?.id ?? others.first { $0.place == .in }?.id ?? yours.first?.id ?? others.first?.id
+    }
+
+    /// The board closed, so it starts at the top until there's news again.
+    func leftBoard() {
+        opensAt = nil
+        read = []
+    }
+
+    /// A board is on screen, with the page as it is now.
+    func drew(_ board: UUID) {
+        boards[board] = revision
+        tapped = nil
+    }
+
+    func closed(_ board: UUID) {
+        boards[board] = nil
+        if boards.isEmpty { leftBoard() }
+    }
+
+    /// The place where `idea`'s news is read came on screen, or left it when `idea` is nil.
+    func place(_ place: UUID, shows idea: String?) { places[place] = idea }
 
     /// Takes the person to a finished idea.
     public func show(_ id: String) async {
         guard let spot = spot(of: id), let show else { return }
+        visit += 1
         if let mine = mine(id) {
             landing = Landing(id: id, spot: spot, words: mine.words, isYours: true, drawing: drawing(mine.drawing))
         } else if let other = others.first(where: { $0.id == id }) {
@@ -274,10 +407,42 @@ public final class Ideas {
         if landing?.spot == spot { landing = nil }
     }
 
+    /// What ``IdeasSpotCaption`` says: that this was your idea, on one visit to it, or that a thing is new.
+    enum Caption: Hashable { case landing(visit: Int), new(id: String) }
+
+    /// One copy of a caption came on screen or went, or was scrolled in or out of view. It's taken down once it has been
+    /// read and the person has left its page.
+    ///
+    /// A tab that isn't in front can put a caption up and take it away before anybody is there. Folding puts up a copy in
+    /// the new layout and takes the old one away. Neither is leaving, and nor is scrolling past it.
+    func caption(_ caption: Caption, _ copy: UUID, isOnScreen: Bool, isInView: Bool = true) {
+        if isOnScreen, isInView { inView[caption, default: []].insert(copy) } else { inView[caption]?.remove(copy) }
+        if isOnScreen {
+            onScreen[caption, default: []].insert(copy)
+            guard isInView else { return }
+            Task {
+                try? await Task.sleep(for: captionTimes.read)
+                guard inView[caption]?.isEmpty == false, readCaptions.insert(caption).inserted else { return }
+                if case .new(let id) = caption, let new = page?.new, new.id == id { await met(new) }
+            }
+        } else {
+            onScreen[caption]?.remove(copy)
+            Task {
+                try? await Task.sleep(for: captionTimes.left)
+                guard !isUp(caption), readCaptions.remove(caption) != nil else { return }
+                switch caption {
+                case .landing(let visit): if visit == self.visit { landing = nil }
+                case .new(let id): if let new = page?.new, new.id == id { left(new) }
+                }
+            }
+        }
+    }
+
+    private func isUp(_ caption: Caption) -> Bool { onScreen[caption]?.isEmpty == false }
+
     /// The person has met the newest thing in the app. Its line stays until they leave it, and never comes back.
     func met(_ new: IdeasNew) async {
-        // Lost, it only shows the line once more.
-        try? await store.saw([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
+        await saySeen([IdeasSeen(id: new.id, state: IdeasOther.Place.in.rawValue)])
     }
 
     func left(_ new: IdeasNew) {
@@ -293,8 +458,8 @@ public final class Ideas {
         for index in page!.yours.indices where ids.contains(page!.yours[index].id) { page!.yours[index].unseen = false }
         for index in page!.others.indices where ids.contains(page!.others[index].id) { page!.others[index].unseen = false }
         changes += 1
-        // Lost, it only lights the row once more.
-        try? await store.saw(fresh)
+        read.formUnion(fresh.map(\.id).filter { id in mine(id) != nil || others.contains { $0.id == id && $0.wanted } })
+        await saySeen(fresh)
     }
 
     var unseen: [IdeasSeen] {
@@ -302,9 +467,36 @@ public final class Ideas {
             + others.filter(\.unseen).map { IdeasSeen(id: $0.id, state: $0.place.rawValue) }
     }
 
-    /// The board is on screen, so everything on it has been seen.
-    func sawBoard() async {
-        await saw(unseen.map(\.id))
+    /// Whether an idea they wanted has news on this visit, read by now or not. Its answer is on the row, because news
+    /// behind a tap would be missed. It stays there when they stop wanting the idea, until they leave.
+    func isNews(_ other: IdeasOther) -> Bool { read.contains(other.id) || (other.wanted && other.unseen) }
+
+    /// Tells the service what the person has seen. Lost, it lights the row once more. It's said again when the service
+    /// notifies people, or their phone would buzz about something they've read.
+    private func saySeen(_ ideas: [IdeasSeen]) async {
+        if await !hear(ideas) { tellPhone() }
+    }
+
+    /// False when it never arrived.
+    private func hear(_ ideas: [IdeasSeen]) async -> Bool {
+        seeing += 1
+        defer { seeing -= 1 }
+        do {
+            try await store.saw(ideas)
+        } catch is IdeasRefusal {
+        } catch {
+            unheard += ideas.filter { !unheard.contains($0) }
+            return false
+        }
+        return true
+    }
+
+    /// Says once more what never arrived. False when it still didn't.
+    private func hearAgain() async -> Bool {
+        guard !unheard.isEmpty else { return true }
+        let again = unheard
+        unheard = []
+        return await hear(again)
     }
 
     // MARK: Writing
@@ -323,7 +515,7 @@ public final class Ideas {
                 keep(try await store.changeWords(changing, text))
                 draft = keptDraft
                 keptDraft = ""
-                screen = .board
+                toBoard(from: changing)
                 justSent = changing
             } else {
                 let sent = try await deliver(IdeasDraft(id: draftID, words: text, photo: photo))
@@ -333,6 +525,8 @@ public final class Ideas {
                 draftID = UUID().uuidString
                 tried = nil
                 justSent = sent.id
+                mayBeTakenBack = false
+                tellPhone()
             }
             isSending = false
             reloadOnceRead()
@@ -397,6 +591,8 @@ public final class Ideas {
     func sendApart(_ text: String) async throws {
         let id = UUID().uuidString
         try await apart(id) { self.keepNew(try await self.store.send(IdeasDraft(id: id, words: text))) }
+        mayBeTakenBack = false
+        tellPhone()
         if isPartial { await refresh() }
     }
 
@@ -406,6 +602,7 @@ public final class Ideas {
     }
 
     private func apart(_ id: String, _ work: () async throws -> Void) async throws {
+        guard !isTakingBack else { throw IdeasReinsError.isTakingBack }
         busy.insert(id)
         defer { busy.remove(id) }
         do {
@@ -418,10 +615,17 @@ public final class Ideas {
 
     /// "Yes, that!"
     public func yes(_ id: String) async {
+        let answer = mine(id)?.answer
+        var isOwn = false
         await change(id) {
-            self.keep(try await self.store.yes(id))
-            if self.screen == .question(id) { self.screen = .board }
+            var mine = try await self.store.yes(id)
+            // Their own yes is no news to them. Anything that came back with it is.
+            isOwn = mine.unseen && mine.state == .yes && (mine.answer == nil || mine.answer == answer)
+            if isOwn { mine.unseen = false }
+            self.keep(mine)
+            if self.screen == .question(id) { self.toBoard(from: id) }
         }
+        if isOwn, let mine = mine(id) { await saySeen([IdeasSeen(id: id, state: mine.stateAsSent)]) }
     }
 
     /// Hands the person's paper back to them, with their words on it.
@@ -430,6 +634,7 @@ public final class Ideas {
         keptDraft = draft
         draft = mine.words
         failure = nil
+        opensAt = nil
         screen = .rewording(id)
     }
 
@@ -441,13 +646,23 @@ public final class Ideas {
             keptDraft = ""
         }
         failure = nil
+        switch screen {
+        case .question(let id), .rewording(let id): toBoard(from: id)
+        case .board: break
+        }
+    }
+
+    /// The board, where it says the news that was waiting behind another page.
+    private func toBoard(from id: String) {
         screen = .board
+        opensAt = nextNews(after: id)
     }
 
     /// Opens the question about one of the person's ideas.
     public func ask(_ id: String) {
         guard mine(id)?.state == .asked, !isRewording else { return }
         failure = nil
+        opensAt = nil
         screen = .question(id)
     }
 
@@ -459,15 +674,24 @@ public final class Ideas {
         }
     }
 
-    /// Deletes everything the person sent and wanted.
+    /// Deletes everything the person sent and wanted. Asked for again while it's going through, it waits for the first.
     public func takeAllBack() async {
-        guard !isTakingBack else { return }
-        // Something still going through would arrive after everything was deleted.
-        await quiet()
+        guard !isTakingBack else {
+            while isTakingBack, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
+            return
+        }
+        // From here nothing new goes out, or it would be deleted with the rest.
         isTakingBack = true
+        if failure == .takeAllBack { failure = nil }
+        // Something still going through would arrive after everything was deleted.
+        while !busy.isEmpty || isSending || isGivingAddress, (try? await Task.sleep(for: .milliseconds(50))) != nil {}
         do {
             try await store.takeAllBack()
             failure = nil
+            // The service forgot the phone too.
+            told = nil
+            mayHaveAddress = false
+            mayBeTakenBack = false
             changes += 1
             if var left = page {
                 left.yours = []
@@ -476,6 +700,11 @@ public final class Ideas {
             }
         } catch {
             failed(.takeAllBack, error)
+            // Whether it arrived shows on the next page.
+            if refusal == nil {
+                told = nil
+                mayBeTakenBack = true
+            }
         }
         isTakingBack = false
         await refresh()
@@ -486,15 +715,28 @@ public final class Ideas {
     /// "I want this", or not any more.
     public func want(_ id: String, _ wanted: Bool) async {
         guard let other = others.first(where: { $0.id == id }), other.wanted != wanted, other.canWant else { return }
+        var isOwn = false
+        if isNews(other) { read.insert(id) }
+        let wasUnsure = mayBeTakenBack
         await change(id) {
-            self.replace(other.wanting(wanted))
+            // What they were looking at when they pressed isn't news to them. An answer that comes after it is.
+            var pressed = other.wanting(wanted)
+            pressed.unseen = false
+            self.replace(pressed)
             do {
-                self.replace(try await self.store.want(id, wanted))
+                var now = try await self.store.want(id, wanted)
+                isOwn = wanted && now.unseen && now.place == other.place && now.answer == other.answer
+                if isOwn { now.unseen = false }
+                self.replace(now)
+                if wanted { self.mayBeTakenBack = false }
             } catch {
                 self.replace(other)
                 throw error
             }
         }
+        if isOwn { await saySeen([IdeasSeen(id: id, state: other.place.rawValue)]) }
+        // What was deleted without an answer is still on the page until it loads again.
+        if wasUnsure, !mayBeTakenBack { await refresh() } else { tellPhone() }
     }
 
     /// Reports an idea, and hides it from this person at once.
@@ -521,7 +763,120 @@ public final class Ideas {
     public func askPhone() async {
         guard let phone else { return }
         _ = await phone.ask()
-        canAskPhone = await phone.canAsk()
+        canAskPhone = await canAsk()
+        tellPhone()
+    }
+
+    private func canAsk() async -> Bool {
+        // A service that needs an address could never tell a phone that gives none.
+        guard let phone, store.news == nil || phone.address != nil else { return false }
+        return await phone.canAsk()
+    }
+
+    /// Whether there's something on the board for this person to be told about, as far as we know.
+    private var hasSomethingToHear: Bool {
+        !mayBeTakenBack && (!yours.isEmpty || others.contains(where: \.wanted))
+    }
+
+    /// Whether this copy of the app gave the service an address that it may still have.
+    private var gaveAddress: Bool {
+        store.gaveAddress?() ?? mayHaveAddress
+    }
+
+    /// Tells the service where this person's notifications go, when that isn't what it last heard. Nobody waits for it,
+    /// and it's tried again by itself.
+    private func tellPhone() {
+        guard let news = store.news, let address = phone?.address else { return }
+        guard telling == nil else {
+            tellsAgain = true
+            return
+        }
+        retell?.cancel()
+        retell = nil
+        telling = Task {
+            var isDone: Bool
+            repeat {
+                tellsAgain = false
+                isDone = await tell(news, address)
+            } while tellsAgain
+            telling = nil
+            if isDone { retells = 0 } else { tellLater() }
+        }
+    }
+
+    private func tellLater() {
+        guard let last = retellsAfter.last else { return }
+        let wait = retells < retellsAfter.count ? retellsAfter[retells] : last
+        retells += 1
+        retell = Task { [weak self] in
+            guard (try? await Task.sleep(for: wait)) != nil, !Task.isCancelled, let self else { return }
+            // From here a new one mustn't stop it.
+            retell = nil
+            if needsLoad || mayBeTakenBack { await refresh() } else { tellPhone() }
+        }
+    }
+
+    /// False when it has to be tried again.
+    private func tell(_ news: @Sendable (String?) async throws -> Void, _ find: @Sendable () async throws -> String?) async -> Bool {
+        // Without the page we can't know whether there's anything to be told about.
+        let isKnown = page != nil && !mayBeTakenBack
+        guard hasSomethingToHear || gaveAddress else { return isKnown }
+        let address: String?
+        do { address = try await find() } catch { return false }
+        guard told != .some(address) else { return await hearAgain() }
+        if address == nil {
+            // Another phone with the same id may have given its own, so only what this copy gave is taken away.
+            guard gaveAddress else { return true }
+        } else {
+            guard hasSomethingToHear else { return page != nil && !mayBeTakenBack }
+            // The service sends what they haven't seen, so what's in front of them now is marked first.
+            guard await hasSeenWhatIsOnScreen() else { return false }
+        }
+        // Something changed while this waited, so it looks again. Taking everything back ends with a look of its own.
+        guard !tellsAgain, !isTakingBack, address == nil || hasSomethingToHear else { return true }
+        isGivingAddress = true
+        defer { isGivingAddress = false }
+        let had = mayHaveAddress
+        if address != nil { mayHaveAddress = true }
+        // It can arrive with no answer back, so what the service knows isn't sure until it answers.
+        told = nil
+        do {
+            try await news(address)
+            told = .some(address)
+            mayHaveAddress = address != nil
+        } catch is IdeasRefusal {
+            // The app's server doesn't take news yet, so there's nothing to try again until the app next opens.
+            told = .some(address)
+            mayHaveAddress = had
+        } catch {
+            return false
+        }
+        return true
+    }
+
+    /// Waits until each open board has drawn the page and the service knows what the person has read there. False when
+    /// it couldn't, except the third time in a row, because then they'd never be told anything.
+    private func hasSeenWhatIsOnScreen() async -> Bool {
+        let start = ContinuousClock.now
+        // A place says it's on screen just after its board is drawn, so nothing may be waiting three times in a row.
+        var calm = 0
+        while calm < 3, ContinuousClock.now - start < patience {
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return false }
+            calm = isReading || seeing > 0 ? 0 : calm + 1
+        }
+        var isSeen = calm == 3
+        if isSeen { isSeen = await hearAgain() }
+        misses = isSeen ? 0 : misses + 1
+        guard isSeen || misses >= 3 else { return false }
+        misses = 0
+        return true
+    }
+
+    /// Whether something on screen is about to be marked as seen.
+    private var isReading: Bool {
+        if boards.isEmpty, let tapped, ContinuousClock.now - tapped < patience { return true }
+        let news = Set(unseen.map(\.id))
+        return boards.values.contains { $0 < revision } || places.values.contains(where: news.contains)
     }
 
     /// A drawing's picture, fetched once.
@@ -600,7 +955,8 @@ struct IdeasSections: Equatable {
     /// What shows while `draft` is being written. A short board never changes under somebody writing; a cut one shows
     /// what their words find, once they find something.
     /// `ids` are the ones the service found for the same words, by its own search.
-    func showing(_ draft: String, found ids: Set<String> = []) -> IdeasSections {
+    /// `news` are the ones with something to tell the person, which stay whatever is on the paper.
+    func showing(_ draft: String, found ids: Set<String> = [], keeping news: Set<String> = []) -> IdeasSections {
         guard [new, building, ideas].contains(where: { $0.count > Self.limit }) else { return self }
         var shown = self
         let all = new + building + ideas
@@ -608,7 +964,7 @@ struct IdeasSections: Equatable {
         let found = here.union(ids.intersection(all.map(\.id)))
         shown.isCut = found.isEmpty
         func cut(_ section: [IdeasOther]) -> [IdeasOther] {
-            guard found.isEmpty else { return section.filter { found.contains($0.id) } }
+            guard found.isEmpty else { return section.filter { found.contains($0.id) || news.contains($0.id) } }
             // One they wanted is never held back.
             var room = Self.limit
             return section.filter { idea in
@@ -631,6 +987,7 @@ enum IdeasText {
     }
 
     static let didNotLoad = "This didn't load. Check your connection."
+    static let no = "We're not doing this one."
     static let newer = "It's in the newest version. Update the app to get it."
 
     static func problem(_ failure: Ideas.Failure?) -> String? {
@@ -647,7 +1004,7 @@ enum IdeasText {
         switch mine.state {
         case .sent: mine.answer ?? sent ?? "No answer yet."
         case .yes: mine.answer ?? "Yes! We'll tell you when it's in the app."
-        case .no: mine.answer ?? "We're not doing this one."
+        case .no: mine.answer ?? no
         case .in: mine.update ? newer : mine.answer
         case .asked: mine.answer
         }
@@ -658,7 +1015,7 @@ enum IdeasText {
         switch other.place {
         case .idea, .building: wanted(other)
         case .in: other.update ? newer : other.wanted ? "You wanted this too" : nil
-        case .no: other.answer
+        case .no: other.answer ?? no
         }
     }
 

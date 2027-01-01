@@ -61,6 +61,13 @@ public struct IdeasStore: Sendable {
     /// Searches the whole board for what the person is writing, and gives back a page with only what it finds. It's
     /// called only when ``IdeasPage/more`` says some weren't sent. Without it, writing finds only the ones that were.
     public var find: (@Sendable (_ words: String) async throws -> IdeasPage)?
+    /// Says where this person's notifications go: an address from ``IdeasPhone/address``, or nil for nowhere. Leave it
+    /// out when your service finds the phone some other way. Set it on the store once it's made.
+    public var news: (@Sendable (_ address: String?) async throws -> Void)?
+    /// Whether this copy of the app gave ``news`` an address that the service may still have, even before the app was
+    /// last closed. Only then is nil sent, so a phone that never turned these on can't turn off another one's. Without
+    /// it, only what was given since the app opened counts.
+    public var gaveAddress: (@Sendable () -> Bool)?
 
     public init(
         load: @escaping @Sendable () async throws -> IdeasPage,
@@ -192,14 +199,38 @@ public struct IdeasParts: OptionSet, Sendable {
 }
 
 /// The app's own notifications, for "Tell me on my phone". The iPhone's question comes only from a tap on it.
+///
+/// With Ouro's service, your own server sends them, and `address` says where. <doc:Notifications> has the steps. Without
+/// an `address`, that service can't tell anybody anything, so the button isn't offered. A service of your own that
+/// already knows the phone needs none.
 public struct IdeasPhone: Sendable {
     /// Whether the app could still ask: its notifications are off, and the iPhone would show its question.
     public var canAsk: @Sendable () async -> Bool
     /// Asks. True when the app can now tell the person.
     public var ask: @Sendable () async -> Bool
+    /// Where to send this person's notifications about ideas, or nil when they don't get them: the app's are off, or they
+    /// turned these off. Throw when you can't find out just now, and nothing changes until you can.
+    ///
+    /// Nil stops them for every phone that shares the board's id. So when that id is an account's, give the account's
+    /// address for as long as any of its phones gets these, and nil only when none does.
+    ///
+    /// It's 32 to 200 letters, digits, `-` or `_`, made up by your server, which has to know the phone by the time it
+    /// answers. This is called straight after ``ask``, so wait here for the phone's token to reach your server, and
+    /// throw if that takes more than half a minute, because a later choice isn't heard until this ends. It's
+    /// called only for somebody with something on the board, or whose address this copy gave before, and never shows the
+    /// iPhone's question. Anybody who has the address can make the phone buzz, so keep it out of logs.
+    public var address: (@Sendable () async throws -> String?)?
 
+    /// For a service that already knows the phone.
     public init(canAsk: @escaping @Sendable () async -> Bool, ask: @escaping @Sendable () async -> Bool) {
         self.canAsk = canAsk
         self.ask = ask
+    }
+
+    public init(canAsk: @escaping @Sendable () async -> Bool, ask: @escaping @Sendable () async -> Bool,
+                address: @escaping @Sendable () async throws -> String?) {
+        self.canAsk = canAsk
+        self.ask = ask
+        self.address = address
     }
 }

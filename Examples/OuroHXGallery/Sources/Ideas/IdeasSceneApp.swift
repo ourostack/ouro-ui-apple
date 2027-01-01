@@ -9,28 +9,79 @@ struct IdeasSceneApp: View {
     let scene: IdeasScene
     @State private var ideas: Ideas?
     @State private var path: [String] = []
+    @State private var tab = "Cook"
 
     /// The scene `-ideas <side>` asks for.
     static func named(_ defaults: UserDefaults) -> IdeasScene? {
         guard let side = IdeasScene.Side(rawValue: defaults.string(forKey: "ideas") ?? "") else { return nil }
         return IdeasScene(side: side, crowd: IdeasScene.Crowd(rawValue: defaults.string(forKey: "crowd") ?? "") ?? .three,
-                          signal: IdeasScene.Signal(rawValue: defaults.string(forKey: "signal") ?? "") ?? .on)
+                          signal: IdeasScene.Signal(rawValue: defaults.string(forKey: "signal") ?? "") ?? .on,
+                          isInTabs: defaults.bool(forKey: "tabs"), isLong: defaults.bool(forKey: "long"), wait: .seconds(defaults.double(forKey: "wait")))
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            IdeasSceneHome(scene: scene, ideas: ideas) { path = ["ideas"] }
-                .navigationDestination(for: String.self) { _ in if let ideas { IdeasBoard(ideas) } }
+        Group {
+            if scene.isInTabs {
+                TabView(selection: $tab) {
+                    Tab("Cook", systemImage: "frying.pan", value: "Cook") { IdeasSceneCook(ideas: ideas) }
+                    Tab("You", systemImage: "person", value: "You") {
+                        stack { ScrollView { IdeasRow(ideas) { path = ["ideas"] }.padding(20) }.navigationTitle("You") }
+                    }
+                }
+            } else {
+                stack { IdeasSceneHome(scene: scene, ideas: ideas) { path = ["ideas"] } }
+            }
         }
         .task {
             guard ideas == nil else { return }
             let made = Ideas(
                 words: IdeasWords(app: "Weeknights", questions: ["what do you keep having to look up?", "what bugs you every single time?", "what's missing when your hands are full?"], readBy: ["Cloudflare"]),
                 store: IdeasSceneService(scene).store
-            ) { _ in path = [] }
+            ) { _ in
+                path = []
+                tab = "Cook"
+            }
             ideas = made
             await made.refresh()
         }
+    }
+
+    private func stack(_ home: () -> some View) -> some View {
+        NavigationStack(path: $path) {
+            home().navigationDestination(for: String.self) { _ in if let ideas { IdeasBoard(ideas) } }
+        }
+    }
+}
+
+/// The finished thing on a page that doesn't scroll. On its side the page is another layout, as when a phone unfolds,
+/// with little room under the thing.
+private struct IdeasSceneCook: View {
+    let ideas: Ideas?
+    @Environment(\.verticalSizeClass) private var height
+    @Environment(\.ouroColors) private var colors
+
+    var body: some View {
+        Group {
+            if height == .compact {
+                VStack(spacing: 8) {
+                    timer
+                    IdeasSpotCaption("recipe.timer", ideas).frame(maxHeight: 60)
+                }
+            } else {
+                VStack(spacing: 24) {
+                    IdeasSceneRecipe()
+                    IdeasSpot("recipe.timer", ideas) { timer }
+                }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .foregroundStyle(colors.foreground)
+        .background(colors.background)
+    }
+
+    private var timer: some View {
+        IdeasSceneTimer().accessibilityLabel("Kitchen timer, 2 minutes").frame(maxWidth: 150, maxHeight: 150)
     }
 }
 
@@ -113,6 +164,7 @@ struct IdeasSceneTimer: View {
     static func png(_ name: String) throws -> Data {
         switch name {
         case "timer.alone": try png(IdeasSceneTimer(inPencil: true).frame(width: 300, height: 300))
+        case "timer.wide": try png(IdeasSceneTimer(inPencil: true).frame(width: 80, height: 80).frame(width: 600, height: 80))
         case "timer.screen": try png(screen)
         default: throw NoPicture()
         }

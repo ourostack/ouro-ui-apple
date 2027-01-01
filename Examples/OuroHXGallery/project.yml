@@ -78,7 +78,7 @@ targets:
     type: bundle.ui-testing
     platform: macOS
     deploymentTarget: "15.0"
-    sources: [UITests/ActionPressTests.swift, UITests/JumpFocusTests.swift, UITests/RingKeyboardTests.swift]
+    sources: [UITests/ActionPressTests.swift, UITests/JumpFocusTests.swift, UITests/RingKeyboardTests.swift, UITests/ProgressRoleTests.swift]
     dependencies:
       - target: OuroHXGalleryMac
       - package: OuroUIApple

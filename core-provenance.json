@@ -136,6 +136,11 @@
         "from": "standard/hx/accessible-names.cases.json",
         "sha256": "29373254818962a897d739ee494d6c22a84f69bbf815c1fad4af385f7bc03d3d"
       },
+      "Tests/OuroHXTests/Specs/action-reports.cases.json": {
+        "from": "standard/hx/action-reports.cases.json",
+        "coreTag": "v1.18.38",
+        "sha256": "fff703367e57c55c4ac6814f1970c0d19629ed40dec57ca95941a2bfbdb59568"
+      },
       "Tests/OuroHXTests/Specs/avatar.spec.json": {
         "from": "standard/hx/components/avatar.spec.json",
         "sha256": "a827c1aa235cc8f8087cb78787a9a3395e24bceec9a5f7fc141b0d6eba114c9a"

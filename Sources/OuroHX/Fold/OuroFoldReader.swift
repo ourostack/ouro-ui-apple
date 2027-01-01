@@ -111,13 +111,24 @@ private struct OuroFoldLayout<Content: View>: View {
     var body: some View { content().modifier(OuroNotesLayout(layout: name, places: states?.places)) }
 }
 
-/// Whether `.ouroHinge` hears from the system here at all.
+/// Whether this is a phone with a hinge that `.ouroHinge` will hear. The system says so only some time after a view appears, so this goes
+/// by the model. Add each new one that folds.
 package enum OuroHingeReading {
-    package static var isPossible: Bool {
+    package static let isExpected: Bool = {
         #if os(iOS) && canImport(SwiftUICore, _version: 8.0.85)
-        if #available(iOS 27.1, *) { return true }
+        if #available(iOS 27.1, *) { return folds(model) }
         #endif
         return false
+    }()
+
+    /// The iPhone Duo is iPhone19,4.
+    package static func folds(_ model: String) -> Bool { ["iPhone19,4"].contains(model) }
+
+    private static var model: String {
+        if let simulated = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return simulated }
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
     }
 }
 

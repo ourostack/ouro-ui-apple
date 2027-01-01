@@ -71,7 +71,7 @@ public struct OuroAppMessage: Sendable, Equatable {
         public var foldedShut: Bool
 
         public init(timeZone: OuroAppTimeZone, firstDayOfWeek: Int, language: String, isOnline: Bool, textSize: Double, reducedMotion: Bool,
-                    foldedShut: Bool = false) {
+                    foldedShut: Bool) {
             self.timeZone = timeZone
             self.firstDayOfWeek = firstDayOfWeek
             self.language = language
@@ -79,6 +79,12 @@ public struct OuroAppMessage: Sendable, Equatable {
             self.textSize = textSize
             self.reducedMotion = reducedMotion
             self.foldedShut = foldedShut
+        }
+
+        /// A device that isn't folded shut.
+        public init(timeZone: OuroAppTimeZone, firstDayOfWeek: Int, language: String, isOnline: Bool, textSize: Double, reducedMotion: Bool) {
+            self.init(timeZone: timeZone, firstDayOfWeek: firstDayOfWeek, language: language, isOnline: isOnline, textSize: textSize,
+                      reducedMotion: reducedMotion, foldedShut: false)
         }
     }
 

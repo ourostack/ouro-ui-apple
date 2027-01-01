@@ -43,7 +43,7 @@ public final class OuroAppHost {
     private let watching: OuroAppWatching
     private var isOpen = false
     /// Whether a view can still say how the hinge is. Until it has, a start would say that a shut foldable is open.
-    @ObservationIgnored var awaitsHinge = OuroHingeReading.isPossible
+    @ObservationIgnored var awaitsHinge = OuroHingeReading.isExpected
     @ObservationIgnored private var waitingForHinge: [@MainActor (OuroAppHost) -> Void] = []
 
     /// - Parameters:
@@ -109,26 +109,32 @@ public final class OuroAppHost {
     }
 
     func appeared() {
-        // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
-        #if canImport(UIKit)
-        let inBackground = UIApplication.shared.applicationState == .background
-        #else
-        let inBackground = false
-        #endif
         // In the back the system must be asked for time at once, and a shut foldable can be told of later.
-        guard !inBackground else { return open(inBackground: true) }
+        guard !Self.isInBackground else { return open(inBackground: true) }
         onceHingeIsKnown { host in
+            // The app may have left the front since.
+            guard !Self.isInBackground else { return host.open(inBackground: true) }
             host.open()
             host.engine.comeToFront()
         }
     }
 
-    /// Does this when a view has said how the hinge is. That comes about when the view appears, so this waits a tenth of a second at most.
+    // SwiftUI's scene phase says "background" in a window that isn't a SwiftUI scene's.
+    private static var isInBackground: Bool {
+        #if canImport(UIKit)
+        UIApplication.shared.applicationState == .background
+        #else
+        false
+        #endif
+    }
+
+    /// Does this when a view has said how the hinge is, and at once on a phone that doesn't fold. On an iPhone Duo simulator a view heard it
+    /// 0.25 to 0.55 s after it appeared (9 launches, #1039), so this waits 2 s at most.
     func onceHingeIsKnown(_ work: @escaping @MainActor (OuroAppHost) -> Void) {
         guard awaitsHinge, !isOpen else { return work(self) }
         waitingForHinge.append(work)
         guard waitingForHinge.count == 1 else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(2)) { [weak self] in
             MainActor.assumeIsolated { self?.stopAwaitingHinge() }
         }
     }

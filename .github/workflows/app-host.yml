@@ -7,6 +7,7 @@ on:
     paths: &inputs
       - "Sources/OuroApp/**"
       - "Sources/OuroA2UI/**"
+      - "Sources/OuroHX/Fold/**"
       - "Tests/OuroAppTests/**"
       - "Examples/OuroAppExample/**"
       - "Package.swift"
@@ -99,7 +100,6 @@ jobs:
       project: Examples/OuroAppExample/OuroAppExample.xcodeproj
       scheme: OuroAppExample
       only-testing: |
-        OuroAppExampleUITests/HingeProbeTests
         OuroAppExampleUITests/DuoTests
       prepare: |
         scripts/install-xcodegen.sh
@@ -108,18 +108,3 @@ jobs:
         (cd Examples/OuroAppExample && xcodegen generate)
       build-arguments: OTHER_SWIFT_FLAGS=$(inherited) -DOURO_REQUIRE_HINGE
       tooling-ref: ${{ github.sha }}
-      after: |
-        grep -h 'PROBE' "$RUNNER_TEMP/duo-out/test.log" || true
-        xcrun simctl shutdown "$UDID" || true
-        runtime="$(xcrun simctl list runtimes | sed -n 's/.*\(com.apple.CoreSimulator.SimRuntime.iOS-27-[1-9]\).*/\1/p' | tail -1)"
-        type="$(xcrun simctl list devicetypes | grep -v Duo | sed -n 's/.*(\(com.apple.CoreSimulator.SimDeviceType.iPhone-[0-9]*\))/\1/p' | tail -1)"
-        echo "$runtime $type"
-        phone="$(xcrun simctl create probe-phone "$type" "$runtime")"
-        xcrun simctl bootstatus "$phone" -b
-        xcrun simctl install "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/OuroAppExample.app"
-        for go in 1 2 3; do
-          SIMCTL_CHILD_EXAMPLE_PAGE=probe xcrun simctl launch --console-pty --terminate-running-process "$phone" bot.ouro.app-example > "$RUNNER_TEMP/duo-out/phone-$go.log" 2>&1 &
-          sleep 8; kill $! || true
-          echo "PHONE $go"; cat "$RUNNER_TEMP/duo-out/phone-$go.log"
-        done
-        xcrun simctl delete "$phone"

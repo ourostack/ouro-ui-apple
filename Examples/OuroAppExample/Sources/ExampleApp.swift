@@ -10,7 +10,6 @@ struct ExampleApp: App {
     var body: some Scene {
         WindowGroup {
             switch ProcessInfo.processInfo.environment["EXAMPLE_PAGE"] {
-            case "probe": HingeProbe()
             case "device": DevicePage(host: Self.host)
             case "device-narrow": InNarrowWindow(host: Self.host)
             default:

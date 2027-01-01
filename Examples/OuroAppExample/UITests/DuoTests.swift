@@ -18,6 +18,8 @@ import XCTest
         try hinge.set(.closed)
         // The hinge and the start come from different places, so once isn't enough.
         for _ in 1...5 {
+            // Starts that are cut short count as bad ones, and after two of them the app's own page shows. So each has its own store.
+            app.launchEnvironment["EXAMPLE_LIST"] = "List-\(UUID().uuidString)"
             app.launch()
             hears("start true")
             app.terminate()

@@ -312,6 +312,18 @@ struct FeelInterruptionTests {
         #expect(!long.passed && long.detections.isEmpty, "\(long.text)")
     }
 
+    /// Read off Poopalz on CI: a loo going up on one spring, on a machine that drew late, then on time, in turn. What a late
+    /// frame drew was some time old, so the movement seemed to slow down, and the next frame seemed too far.
+    @Test func catchingUpAfterALateFrameIsNotAJump() {
+        let places = [1694, 1662.9, 1482.2, 1196.3, 891.2, 861.8, 796.6, 782.8, 754.1, 742.5, 735.8, 727.8, 724.6, 723.3, 720.5, 719.8, 719]
+        let times = [1.867, 1.915, 1.982, 2.100, 2.117, 2.183, 2.200, 2.260, 2.300, 2.336, 2.400, 2.442, 2.467, 2.572, 2.633, 2.650, 2.833]
+        let late = film(places, interruptedAt: 2, times: times).keepsMoving("card")
+        #expect(!late.passed && late.detections.isEmpty, "\(late.text)")
+        // Further than even its speed before the late frame explains is a jump.
+        let jumped = places.enumerated().map { $0.offset < 6 ? $0.element : $0.element - 596.6 }
+        #expect(film(jumped, interruptedAt: 2, times: times).keepsMoving("card").detections.count == 1)
+    }
+
     @Test func whatWasNotSeenNeverPasses() {
         let rested = going + Array(repeating: 83, count: 20)
         for unseen in [film(rested + ease(from: 83, to: 20, frames: 20), interruptedAt: rested.count - 1), film(going, interruptedAt: nil), film([], interruptedAt: nil), film(Array(repeating: 20, count: 20)), film(going)] {
@@ -350,5 +362,45 @@ struct FeelInterruptionTests {
             #expect(!film.indices.contains { FeelFilm.isUnderWay(Array(film[...$0])) })
         }
         #expect(!FeelFilm.isUnderWay([0, 10, 20].enumerated().map { (t: Double($0.offset) / 60, frame: at($0.element)) }))
+    }
+
+    /// Two drawer films read off CI's simulators as they settle, up to the frame that read a place the movement had skipped.
+    private static let settling: [(way: [Double], late: Double)] = [
+        ([32.86, 30.08, 25.44, 23.52, 21.82, 20.05, 19.01, 17.86, 16.84, 15.96, 15.19, 14.51, 13.81, 13.41, 12.96, 12.57, 12.17, 11.93, 11.68,
+          11.45, 11.22, 11.09, 10.94, 10.82, 10.69, 10.61, 10.53, 10.45, 10.4, 10.34, 10.3, 10.25, 10.22], 27.16),
+        ([22.24, 20.36, 19.0, 18.04, 15.9, 15.26, 14.57, 13.96, 13.34, 12.98, 12.58, 12.17, 11.88, 11.67, 11.45, 11.22, 11.09, 10.94,
+          10.81, 10.68, 10.61, 10.53, 10.45, 10.38, 10.34, 10.29, 10.25, 10.22], 16.99),
+    ]
+    private static let atRest = [10.19] + Array(repeating: 10.0, count: 20)
+
+    @Test(arguments: 0..<2) func aPlaceReadLateAtRestIsNoJumpFlickerOrMotion(_ n: Int) {
+        let (way, late) = Self.settling[n]
+        let read = film(way + [late] + Self.atRest, interruptedAt: nil)
+        #expect(read.jumps(of: "card").passed, "\(read.jumps(of: "card").text)")
+        #expect(read.flickers(of: ["card"]).passed, "\(read.flickers(of: ["card"]).text)")
+        #expect(read.settleTime(of: "card") == film(way + [way.last!] + Self.atRest, interruptedAt: nil).settleTime(of: "card"))
+    }
+
+    /// In order: a place it drew, one it passed at its usual pace, one it skipped but stayed at, one it skipped but went to twice,
+    /// one it skipped more than a second ago.
+    @Test(arguments: [[15.9], [14.2], [16.99, 16.99], [16.99, 10.2, 16.99], Array(repeating: 10.19, count: 70) + [16.99]] as [[Double]])
+    func aRealMoveAtRestIsAJumpAndAFlicker(_ moved: [Double]) {
+        let real = film(Self.settling[1].way + moved + Self.atRest, interruptedAt: nil)
+        #expect(!real.jumps(of: "card").detections.isEmpty, "\(real.jumps(of: "card").text)")
+        #expect(!real.flickers(of: ["card"]).detections.isEmpty, "\(real.flickers(of: ["card"]).text)")
+    }
+
+    @Test(arguments: [([50, 48, 46, 44], 20), ([20, 19, 18, 17, 16.5], 14)] as [([Double], Double)])
+    func aPlaceAHardCutWentPastIsStillAJump(_ way: [Double], _ back: Double) {
+        let settled = (0..<20).map { 10.6 - 0.02 * Double($0) }
+        let real = film(way + settled + [back] + Self.atRest, interruptedAt: nil)
+        #expect(!real.jumps(of: "card").detections.isEmpty, "\(real.jumps(of: "card").text)")
+        #expect(!real.flickers(of: ["card"]).detections.isEmpty, "\(real.flickers(of: ["card"]).text)")
+    }
+
+    @Test func aFilmThatEndsJustAfterALateFrameCouldNotBeChecked() {
+        let short = film(Self.settling[1].way + [16.99, 10.2], interruptedAt: nil)
+        #expect(!short.flickers(of: ["card"]).passed && short.flickers(of: ["card"]).detections.isEmpty, "\(short.flickers(of: ["card"]).text)")
+        #expect(!short.settles("card", within: 2).passed && short.settles("card", within: 2).detections.isEmpty, "\(short.settles("card", within: 2).text)")
     }
 }

@@ -60,7 +60,7 @@ jobs:
     name: Presses and focus on the Mac gallery (free macos-26)
     needs: paths
     if: needs.paths.outputs.changed == 'true'
-    runs-on: macos-26
+    runs-on: ${{ github.ref == 'refs/heads/main' && 'macos-26' || 'macos-latest' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

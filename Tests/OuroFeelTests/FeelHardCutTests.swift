@@ -102,6 +102,28 @@ import Testing
         #expect(twice.picturesMoveOn().detections.count == 1, "\(twice.picturesMoveOn().text)")
     }
 
+    /// The film began while the keyboard was still leaving, so all that's on the page was read somewhere else (#905).
+    @Test func aCutOnAPageThatMovedIsNeverSilent() {
+        func page(up: Double) -> [FeelPictures.Thing] {
+            [("Words", 180, 30), ("wheel.poo", 240, 200), ("Kind", 460, 20), ("Next", 500, 40)].map { .init(FeelSeen(key: $0.0, frame: CGRect(x: 100, y: $0.1 - up, width: 200, height: $0.2))) }
+        }
+        var film = film { $0.show($1 < 1 ? Self.green : Self.blue, at: $1) }
+        for (up, says) in [(100.0, "could not tell for 1 change"), (0, "hard cut to another picture")] {
+            film.moments = [.init(t: 0, things: page(up: up)), .init(t: 2, things: page(up: 0))]
+            #expect(film.picturesMoveOn().text.contains(says), "\(up): \(film.picturesMoveOn().text)")
+        }
+    }
+
+    /// The last picture before a wait has the page elsewhere, and the change comes just after the wait.
+    @Test func aCutJustAfterAMoveAndAWaitIsNeverSilent() {
+        let result = film(skip: { (0.8..<0.95).contains($0) }) { page, t in
+            let up = t < 0.8 ? 40 : 0
+            page.fill(25..<75, (60 - up)..<(110 - up), t < 1 ? Self.green : Self.blue)
+            page.fill(40..<60, (75 - up)..<(100 - up), (113, 66, 29))
+        }.picturesMoveOn()
+        #expect(result.passed && result.text.contains("could not tell"), "\(result.text)")
+    }
+
     /// A photo was still fading in as the film began, and nothing shows it had.
     @Test func aFilmThatStartsHalfwayThroughAFadeIsNeverACut() {
         let result = film(15) { $0.show(mix(0.7 + $1 / 0.2), at: $1) }.picturesMoveOn()

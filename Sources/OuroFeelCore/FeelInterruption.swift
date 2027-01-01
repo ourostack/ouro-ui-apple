@@ -65,6 +65,45 @@ extension FeelFilm {
         }
     }
 
+    /// Whether frame `i` is out of place, by up to three times `limit`, between two at `rest` that are a frame or so apart.
+    private static func isOdd(_ i: Int, in track: [(t: Double, frame: CGRect)], at rest: CGRect, limit: Double) -> Bool {
+        let away = distance(track[i].frame, rest)
+        return distance(track[i - 1].frame, rest) < 1 && distance(track[i + 1].frame, rest) < 1
+            && away > 1 && away <= 3 * limit && track[i + 1].t - track[i - 1].t < 0.1
+    }
+
+    /// The step that skipped `place` as the movement last went by it, and how far it usually went in a frame around then.
+    private static func skipped(_ place: CGRect, on way: [Step], after cut: Double) -> (step: Step, usual: Double)? {
+        guard let j = way.lastIndex(where: { passes(place, from: $0.from, to: $0.to) }), j > 0, j + 1 < way.count else { return nil }
+        let step = way[j], next = way[j + 1].pace
+        let usual = step.pace < step.length ? next : max(way[j - 1].pace, next)
+        guard step.start > cut, step.end - step.left < 0.03, step.length >= 1.5 * usual,
+              distance(place, step.from) > 0.1, distance(place, step.to) > 0.1 else { return nil }
+        return (step, usual)
+    }
+
+    /// The track with each place the simulator reported late put back where the frame before it was, for the checks that ask
+    /// whether something at rest moved. The rule is ``keepsMoving(_:limit:)``'s: one frame, once each time it comes to rest,
+    /// at a place it skipped on its way there. Here it must also be seen to stay for 0.1 s after, and the skip must be within the
+    /// last second and at most four times the usual step, as nothing else in these checks would catch a hard cut.
+    static func withoutLateFrames(_ track: [(t: Double, frame: CGRect)], limit: Double = 8) -> [(t: Double, frame: CGRect)] {
+        var track = track
+        for i in track.indices.dropFirst().dropLast() where distance(track[i - 1].frame, track[i + 1].frame) < 2 {
+            guard let still = track.indices[(i + 1)...].first(where: { j in
+                track[track.count - 1].t - track[j].t > 0.09 && track[j...].prefix { $0.t - track[j].t <= 0.1 }.allSatisfy { distance($0.frame, track[j].frame) <= 0.1 }
+            }) else { continue }
+            let rest = track[still].frame
+            func isNear(_ place: CGRect) -> Bool { distance(place, rest) <= 3 * limit }
+            guard isOdd(i, in: track, at: rest, limit: limit), track[(i + 1)...still].allSatisfy({ distance($0.frame, rest) < 1 }) else { continue }
+            let came = track[..<i].lastIndex { !isNear($0.frame) } ?? 0, left = track[i...].firstIndex { !isNear($0.frame) } ?? track.count - 1
+            guard (came + 1..<left).filter({ isOdd($0, in: track, at: rest, limit: limit) }).count == 1,
+                  let (step, usual) = skipped(track[i].frame, on: steps(track[..<i]), after: -.infinity),
+                  track[i].t - step.end <= 1, step.length <= 4 * usual else { continue }
+            track[i].frame = track[i - 1].frame
+        }
+        return track
+    }
+
     /// Judges a film the app recorded while something interrupted `key` (``interruptedAt``). A frame may move it half as
     /// far again as its speed that way just before or after explains, over a frame more than it took, and `limit` points
     /// besides: further is a jump. Going on the same way, it never falls below a third of its speed only to pick it up again.
@@ -109,19 +148,8 @@ extension FeelFilm {
         // only between two places a frame apart, in a step half as long again as the pace around it, or as the pace after it where
         // the place it left was drawn for a frame too many, as the step before can have skipped a place too. Anywhere else is a jump.
         if let end = track.last?.frame {
-            let strays = track.indices.dropFirst().dropLast().filter { i in
-                let away = Self.distance(track[i].frame, end)
-                return track[i].t > cut && Self.distance(track[i - 1].frame, end) < 1 && Self.distance(track[i + 1].frame, end) < 1
-                    && away > 1 && away <= 3 * limit && track[i + 1].t - track[i - 1].t < 0.1
-            }
-            func skipped(_ place: CGRect, on way: [Step]) -> Bool {
-                guard let j = way.lastIndex(where: { Self.passes(place, from: $0.from, to: $0.to) }), j > 0, j + 1 < way.count else { return false }
-                let skipping = way[j], next = way[j + 1].pace
-                let usual = skipping.pace < skipping.length ? next : max(way[j - 1].pace, next)
-                return skipping.start > cut && skipping.end - skipping.left < 0.03 && skipping.length >= 1.5 * usual
-                    && Self.distance(place, skipping.from) > 0.1 && Self.distance(place, skipping.to) > 0.1
-            }
-            if strays.count == 1, skipped(track[strays[0]].frame, on: Self.steps(track[..<strays[0]])) { track.remove(at: strays[0]) }
+            let strays = track.indices.dropFirst().dropLast().filter { track[$0].t > cut && Self.isOdd($0, in: track, at: end, limit: limit) }
+            if strays.count == 1, Self.skipped(track[strays[0]].frame, on: Self.steps(track[..<strays[0]]), after: cut) != nil { track.remove(at: strays[0]) }
         }
 
         let steps = Self.steps(track[...])
@@ -135,9 +163,15 @@ extension FeelFilm {
             // A slow frame can draw the time the one before it missed. What was held any longer proves nothing.
             let held = step.time + max(0, steps[i - 1].time - 1.0 / 60)
             let speed = [i - 1, i + 1].filter { $0 < steps.count && steps[$0].along(step) > 0 }.map { steps[$0].speed }.max() ?? 0
-            guard step.length > speed * 1.5 * (min(held, 0.1) + 1.0 / 60) + limit else { continue }
+            func isTooFar(at speed: Double) -> Bool { step.length > speed * 1.5 * (min(held, 0.1) + 1.0 / 60) + limit }
+            guard isTooFar(at: speed) else { continue }
+            // What a late frame drew can be old, so it seems slower than it was: its speed is also measured with the step before it.
+            var fastest = speed
+            if i > 1, steps[i - 1].time > 1.5 / 60, steps[i - 2].along(steps[i - 1]) > 0, steps[i - 1].along(step) > 0 {
+                fastest = (steps[i - 2].length + steps[i - 1].length) / (steps[i - 1].end - steps[i - 2].start)
+            }
             let at = "\(FeelResult.number(round3(step.end - cut))) s after it was interrupted"
-            findings.append(held < 0.075
+            findings.append(held < 0.075 && isTooFar(at: fastest)
                 ? FeelFinding(what: "\"\(key)\" jumped \(FeelResult.number(round3(step.length))) pt \(at)")
                 : .couldNotCheck("\"\(key)\" was drawn in one place for \(FeelResult.number(round3(held))) s, \(at), too long to tell a jump from a busy machine"))
         }

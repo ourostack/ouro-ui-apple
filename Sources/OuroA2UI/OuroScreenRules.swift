@@ -60,6 +60,13 @@ extension OuroScreenCatalog {
                     fail("\(at)/props/\(key)", "\(name) needs \(key) or an @label: a screen reader speaks it.")
                 }
             }
+            if part?.isTyping("change") == true, let edit = props["edit"]?.string {
+                let digits = Array(edit.utf8)
+                let valid = edit == "0" || (digits.count <= 15 && digits.first.map { (49...57).contains($0) } == true && digits.dropFirst().allSatisfy { (48...57).contains($0) })
+                if !valid {
+                    fail("\(at)/props/edit", "edit is \(A2UIJSON.string(edit).serialized), which isn't the number of an edit. Fix: send back the one its last change had, in digits such as 4, or leave it out.")
+                }
+            }
             // An event names one of these, so each is there once, as a child's id is.
             for field in part?.events.flatMap(\.fields) ?? [] {
                 guard let key = field.names, key != "children", let list = props[key]?.array else { continue }
@@ -124,6 +131,10 @@ extension OuroScreenCatalog {
         if let stray = value.keys.first(where: { key in !fields.contains { bytes($0.name) == bytes(key) } }) { return no("/value/\(stray)", "\(event) has no \(stray).") }
         for field in fields {
             if let fault = fault(field, node, value[field.name]) { return no("/value/\(field.name)", "\(field.name) \(fault)") }
+        }
+        if part.isTyping(event), let edit = value["edit"]?.number,
+           edit < 0 || edit > 999_999_999_999_999 || edit.rounded(.towardZero) != edit {
+            return no("/value/edit", "edit is a whole number from 0, of up to 15 digits.")
         }
         return []
     }

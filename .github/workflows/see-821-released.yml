@@ -20,7 +20,7 @@ jobs:
           cp project.yml project.in
           for v in 1.28.0 fix; do
             [ $v = fix ] && from="branch: card-f91a12617d4d-escape" || from="exactVersion: $v"
-            sed "s/VERSION/$from/" project.in > project.yml; xcodegen generate -q
+            sed "s/, VERSION }/, $from }/" project.in > project.yml; xcodegen generate -q
             xcodebuild build-for-testing -project Shelf.xcodeproj -scheme Pocket -destination "generic/platform=iOS Simulator" ARCHS=arm64 -derivedDataPath dd-$v > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
             grep 'OuroUIApple: ' build.log | tail -1
           done

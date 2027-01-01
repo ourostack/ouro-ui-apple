@@ -178,27 +178,24 @@ struct ReportCase: Decodable, Sendable, CustomTestStringConvertible {
                     Step.plug("a", fails: false), .start("save", name: "recipe-save", Tried(experiment: "words", version: name)),
                     .finish("save", .worked),
                 ]
-                let got = try await Replay(waits: waits).run(steps).seen.heard["a"]?.compactMap { $0["version"] }
+                let got = try await Replay(waits: waits).run(steps).heard["a"]?.compactMap { $0["version"] }
                 if got != [.text(expect)] { problems.append("\(form): \(got ?? []) where the case says \(expect)") }
             case .state(let state, let expect):
                 let steps = [Step.plug("a", fails: false), .run(name: "recipe-save", nil, takes: 0, .state(state))]
-                let got = try await Replay(waits: waits).run(steps).seen.heard["a"]?.compactMap { $0["outcome"] }
+                let got = try await Replay(waits: waits).run(steps).heard["a"]?.compactMap { $0["outcome"] }
                 if got != expect.map({ [.text($0)] }) ?? [] {
                     problems.append("\(form): \(got ?? []) where the case says \(expect ?? "no report")")
                 }
             case .replay(let steps, let expect):
-                var (seen, late) = try await Replay(waits: waits).run(steps)
-                // A wider allowance would hide a wrong time, so a replay a busy Mac held up runs again.
-                for _ in 0..<50 where late >= 10 { (seen, late) = try await Replay(waits: waits).run(steps) }
-                if late >= 10 { problems.append("\(form): this Mac is too busy to time it") }
-                problems += Self.differences(seen, expect, late: late.rounded(.up)).map { "\(form): \($0)" }
+                let seen = try await Replay(waits: waits).run(steps)
+                problems += Self.differences(seen, expect).map { "\(form): \($0)" }
             }
         }
         return problems
     }
 
-    /// Core's `actionReportsCaseDifferences`: a report may be `late` milliseconds over the case's `ms`, never under.
-    static func differences(_ got: Seen, _ want: Seen, late: Double) -> [String] {
+    /// Core's `actionReportsCaseDifferences`. The replay holds the clock, so a report's `ms` is exactly the case's.
+    static func differences(_ got: Seen, _ want: Seen) -> [String] {
         var found: [String] = []
         if got.gaveBack != want.gaveBack { found.append("gaveBack: \(got.gaveBack) where the case says \(want.gaveBack)") }
         for name in Set(got.heard.keys).union(want.heard.keys).sorted() {
@@ -208,12 +205,7 @@ struct ReportCase: Decodable, Sendable, CustomTestStringConvertible {
             }
             for (index, (report, expected)) in zip(reports, wanted).enumerated() {
                 for field in Set(report.keys).union(expected.keys).sorted() {
-                    let same = if field == "ms", case .number(let a)? = report[field], case .number(let b)? = expected[field] {
-                        a >= b && a <= b + late
-                    } else {
-                        report[field] == expected[field]
-                    }
-                    if !same {
+                    if report[field] != expected[field] {
                         found.append("heard.\(name)[\(index)].\(field): \(report[field]?.description ?? "nothing") where the case says \(expected[field]?.description ?? "nothing")")
                     }
                 }
@@ -223,21 +215,34 @@ struct ReportCase: Decodable, Sendable, CustomTestStringConvertible {
     }
 }
 
+/// A clock that moves only when a step says so, because a busy Mac can hold a test up for seconds.
+private final class HeldClock: Sendable {
+    private let time = Mutex(ContinuousClock.now)
+    var now: ContinuousClock.Instant { time.withLock { $0 } }
+    func pass(_ ms: Double) { time.withLock { $0 += .milliseconds(ms) } }
+}
+
 /// One replay on the real `OuroReports`, starting with nothing plugged in.
 private struct Replay {
     /// Whether it uses the form for work that waits.
     var waits: Bool
 
+    private let clock = HeldClock()
+
     private struct Broke: Error {}
 
-    func run(_ steps: [ReportCase.Step]) async throws -> (seen: ReportCase.Seen, late: Double) {
+    init(waits: Bool) { self.waits = waits }
+
+    func run(_ steps: [ReportCase.Step]) async throws -> ReportCase.Seen {
+        try await OuroReports.$now.withValue({ [clock] in clock.now }) { try await replay(steps) }
+    }
+
+    private func replay(_ steps: [ReportCase.Step]) async throws -> ReportCase.Seen {
         let heard = Mutex<[String: [OuroActionReport]]>([:])
         var unplugs: [String: @Sendable () -> Void] = [:]
         defer { for unplug in unplugs.values { unplug() } }
         var finishes: [String: @Sendable (OuroActionReport.Outcome) -> Void] = [:]
         var gaveBack: [String] = []
-        var planned = 0.0
-        let from = ContinuousClock.now
         for step in steps {
             switch step {
             case .plug(let name, let fails):
@@ -249,21 +254,18 @@ private struct Replay {
             case .unplug(let name):
                 unplugs.removeValue(forKey: name)?()
             case .wait(let ms):
-                planned += ms
-                pause(ms)
+                clock.pass(ms)
             case .start(let key, let name, let tried):
                 finishes[key] = OuroReports.startActionReport(try written(name), saw: saw(tried))
             case .finish(let key, let outcome):
                 guard let finish = finishes[key] else { throw ReportCase.Unknown(what: "start \(key)") }
                 finish(outcome)
             case .run(let name, let tried, let takes, let ending):
-                planned += takes
                 gaveBack.append(try await wrap(try written(name), saw(tried), takes, ending))
             }
         }
-        let late = (ContinuousClock.now - from) / .milliseconds(1) - planned
         let reports = try heard.withLock { try JSONEncoder().encode($0) }
-        return (.init(heard: try JSONDecoder().decode([String: [[String: ReportCase.Field]]].self, from: reports), gaveBack: gaveBack), late)
+        return .init(heard: try JSONDecoder().decode([String: [[String: ReportCase.Field]]].self, from: reports), gaveBack: gaveBack)
     }
 
     private func wrap(_ name: StaticString, _ saw: OuroActionTry?, _ takes: Double, _ ending: ReportCase.Ending) async throws -> String {
@@ -282,9 +284,9 @@ private struct Replay {
 
     private func returning<Value: Equatable>(_ value: Value, _ name: StaticString, _ saw: OuroActionTry?, _ takes: Double) async -> String {
         let got = if waits {
-            await OuroReports.reportAction(name, saw: saw) { await Task.yield(); pause(takes); return value }
+            await OuroReports.reportAction(name, saw: saw) { await Task.yield(); clock.pass(takes); return value }
         } else {
-            OuroReports.reportAction(name, saw: saw) { pause(takes); return value }
+            OuroReports.reportAction(name, saw: saw) { clock.pass(takes); return value }
         }
         return got == value ? "result" : "changed"
     }
@@ -292,9 +294,9 @@ private struct Replay {
     private func throwing<Failure: Error>(_ error: Failure, _ name: StaticString, _ saw: OuroActionTry?, _ takes: Double) async -> String {
         do {
             if waits {
-                try await OuroReports.reportAction(name, saw: saw) { await Task.yield(); pause(takes); throw error }
+                try await OuroReports.reportAction(name, saw: saw) { await Task.yield(); clock.pass(takes); throw error }
             } else {
-                try OuroReports.reportAction(name, saw: saw) { pause(takes); throw error }
+                try OuroReports.reportAction(name, saw: saw) { clock.pass(takes); throw error }
             }
             return "result"
         } catch {
@@ -313,10 +315,5 @@ private struct Replay {
         case "recipe-share": "recipe-share"
         default: throw ReportCase.Unknown(what: "action \(name)")
         }
-    }
-
-    /// Holds this thread, because giving it up in a busy test run can take far longer to come back than the case allows.
-    private func pause(_ ms: Double) {
-        if ms > 0 { Thread.sleep(forTimeInterval: ms / 1000) }
     }
 }

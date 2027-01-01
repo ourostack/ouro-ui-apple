@@ -37,6 +37,9 @@ public enum OuroReports {
 
     private static let sinks = Mutex<[UUID: Sink]>([:])
 
+    /// The clock an action is timed by. Only this package's tests set it, so that a busy Mac can't change a report's time.
+    @TaskLocal package static var now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
+
     /// Plugs in the one place your app sends its reports, and returns a function that unplugs it. Until you call it,
     /// no report goes anywhere: Ouro UI has no collector and names no service.
     ///
@@ -143,11 +146,12 @@ public enum OuroReports {
         let action = checked("\(name)", "action")
         let experiment = saw.map { checked($0.experiment, "experiment") }
         let version = saw.map { checked($0.version, "version") }
-        let from = ContinuousClock.now
+        let now = now
+        let from = now()
         let once = Once()
         return { outcome in
             guard once.isFirst() else { return }
-            let ms = Int(((ContinuousClock.now - from) / .milliseconds(1)).rounded())
+            let ms = Int(((now() - from) / .milliseconds(1)).rounded())
             send(OuroActionReport(action: action, outcome: outcome, ms: ms, experiment: experiment, version: version))
         }
     }

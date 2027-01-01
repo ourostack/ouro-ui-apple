@@ -1,19 +1,7 @@
 name: App host
-# OuroApp on the real thing (#788): core's host cases, a process killed in the middle of a save, two processes on one
-# store, 50 hosts and 200 screens with nothing left in memory, and the example app on an iPhone simulator. It isn't a
-# required check, so it runs only when something it reads changes.
+# A check by hand for #788, only on this branch: OuroApp as an app gets it. The example app and the host's tests are copied out of
+# the repository, and their package is the published release. It always ends green; its verdict is in the summary and the artifact.
 on:
-  pull_request:
-    paths: &inputs
-      - "Sources/OuroApp/**"
-      - "Sources/OuroA2UI/**"
-      - "Tests/OuroAppTests/**"
-      - "Examples/OuroAppExample/**"
-      - "Package.swift"
-      - ".github/workflows/app-host.yml"
-  push:
-    branches: [main]
-    paths: *inputs
   workflow_dispatch:
 
 permissions:
@@ -21,70 +9,55 @@ permissions:
 
 concurrency:
   group: app-host-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  VERSION: "1.28.0"
 
 jobs:
-  mac:
-    name: OuroApp's tests on a Mac (free macos-26)
+  released:
+    name: The released OuroApp in a new app on an iPhone (free macos-26)
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
-      - name: Build
-        run: swift build --build-tests
-      - name: Test
+      - name: Install, build and test
+        id: check
+        continue-on-error: true
         run: |
           set -euo pipefail
-          swift test --skip-build --filter OuroAppTests 2>&1 | tee "$RUNNER_TEMP/tests.txt"
-          # A test process that never runs its tests can still exit 0.
-          grep -qE 'Test run with [1-9][0-9]* tests' "$RUNNER_TEMP/tests.txt"
-
-  iphone:
-    name: OuroApp's tests and its example app on an iPhone (free macos-26)
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: scripts/install-xcodegen.sh
-      - name: Start a simulator
-        run: python3 -I scripts/ci-simulator.py start app-host --no-first-boot-jobs
-      - name: Build
-        run: |
-          set -o pipefail
-          (cd Examples/OuroAppExample && xcodegen generate)
-          mkdir -p .build
-          xcodebuild build-for-testing -project Examples/OuroAppExample/OuroAppExample.xcodeproj -scheme OuroAppExample \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/app-host > .build/app-host-build.log 2>&1 \
-            || { grep -E "error:" .build/app-host-build.log | sort -u | head -40; exit 1; }
-      - name: Wait for the simulator
-        timeout-minutes: 24
-        run: python3 -I scripts/ci-simulator.py wait app-host 240 --no-first-boot-jobs
-      - name: Test
-        run: |
-          set -u
+          out="$RUNNER_TEMP/verdict"; mkdir -p "$out"
+          echo "stopped before the tests" > "$out/verdict.txt"
+          scripts/install-xcodegen.sh
+          export PATH="$PWD/.build/tools/xcodegen-2.49.0/bin:$PATH"
+          python3 -I scripts/ci-simulator.py start app-host --no-first-boot-jobs
+          udid="$(sed -n 's/^UDID=//p' "$GITHUB_ENV" | tail -1)"
+          new="$RUNNER_TEMP/new"
+          scripts/released-app.sh "$VERSION" "$new"
+          project="$new/Examples/OuroAppExample/OuroAppExample.xcodeproj"
+          xcodebuild build-for-testing -project "$project" -scheme OuroAppExample -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$new/build" > "$out/build.log" 2>&1 || { echo "the build failed" > "$out/verdict.txt"; grep -E "error:" "$out/build.log" | sort -u | head -40; exit 1; }
+          resolved="$project/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          cp "$resolved" "$out/"
+          jq -e --arg v "$VERSION" '.pins[] | select(.identity == "ouro-ui-apple") | select(.state.version == $v and .kind == "remoteSourceControl")' "$resolved"
+          UDID="$udid" python3 -I scripts/ci-simulator.py wait app-host 240 --no-first-boot-jobs
+          udid="$(sed -n 's/^UDID=//p' "$GITHUB_ENV" | tail -1)" # a slow one is replaced while this waits
           status=0
-          xcodebuild test-without-building -project Examples/OuroAppExample/OuroAppExample.xcodeproj -scheme OuroAppExample \
-            -destination "id=$UDID" -derivedDataPath .build/app-host -parallel-testing-enabled NO \
-            -resultBundlePath .build/app-host.xcresult > .build/app-host-test.log 2>&1 || status=$?
-          grep -E "error:|failed|passed|Expectation|saved [0-9]|TEST (EXECUTE )?(SUCCEEDED|FAILED)" .build/app-host-test.log | tail -60
+          xcodebuild test-without-building -project "$project" -scheme OuroAppExample -destination "id=$udid" \
+            -derivedDataPath "$new/build" -parallel-testing-enabled NO -resultBundlePath "$new/result.xcresult" > "$out/test.log" 2>&1 || status=$?
+          grep -E "error:|failed|passed|saved [0-9]|TEST (EXECUTE )?(SUCCEEDED|FAILED)" "$out/test.log" | tail -80
+          if [ "$status" = 0 ]; then echo "passed" > "$out/verdict.txt"; else echo "the tests failed" > "$out/verdict.txt"; fi
+          xcrun xcresulttool export attachments --path "$new/result.xcresult" --output-path "$out/pictures" || true
           exit "$status"
-      - name: The example's pictures
+      - name: The verdict
         if: always()
-        run: xcrun xcresulttool export attachments --path .build/app-host.xcresult --output-path .build/app-host-pictures || true
+        run: |
+          {
+            echo "OuroApp $VERSION from its release: $(cat "$RUNNER_TEMP/verdict/verdict.txt")"; echo
+            jq -r '.pins[] | "- \(.identity) \(.state.version) \(.state.revision)"' "$RUNNER_TEMP/verdict/Package.resolved" || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
-        continue-on-error: true
         with:
-          name: app-host-pictures
-          path: .build/app-host-pictures
-          retention-days: 7
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        continue-on-error: true
-        with:
-          name: app-host-failed
-          path: |
-            .build/app-host.xcresult
-            .build/app-host-test.log
-          retention-days: 7
+          name: released-app
+          path: ${{ runner.temp }}/verdict
+          retention-days: 30

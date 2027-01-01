@@ -249,9 +249,18 @@ public enum A2UIMetrics {
     public static func headingFont(level: Int, in theme: OuroTheme) -> Font {
         switch level {
         case 1: .ouroHeading(.title2, weight: 600, in: theme)
-        case 3: .ouroHeading(.headline, weight: 600, in: theme)
+        case 3: .ouroHeading(.headline, weight: headlineWeight, in: theme)
         default: .ouroHeading(.title3, weight: 600, in: theme)
         }
+    }
+
+    /// The system's own weight for `.headline`: bold on a Mac, semibold elsewhere.
+    private static var headlineWeight: Int {
+        #if os(macOS)
+        700
+        #else
+        600
+        #endif
     }
 
     /// An `Alert`'s or a `Badge`'s tone as Ouro HX's.

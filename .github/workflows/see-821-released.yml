@@ -1,0 +1,61 @@
+name: "Probe 821 and 822: dialogs over typing and over each other, in the released packages (throwaway)"
+on:
+  push: { branches: ["card-f91a12617d4d"] }
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/ouro-ui-apple, ref: main, path: tooling }
+      - run: cd tooling && sh scripts/select-xcode.sh 26.0 && scripts/install-xcodegen.sh
+      - name: Both releases
+        run: |
+          set -o pipefail
+          defaults write -g AppleKeyboardUIMode -int 2
+          swiftc -O -swift-version 5 drive.swift -o drive
+          sw_vers; cp project.yml project.in
+          for v in 1.26.0 1.28.0; do
+            sed "s/exactVersion: VERSION/exactVersion: $v/" project.in > project.yml; xcodegen generate -q; mkdir -p out/$v
+            xcodebuild build -project Shelf.xcodeproj -scheme Shelf -destination "platform=macOS" -derivedDataPath dd-$v > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
+            echo "RAN ON $(grep 'OuroUIApple: ' build.log | tail -1)" | tee -a out/seen.txt
+            ./drive dd-$v/Build/Products/Debug/Shelf.app/Contents/MacOS/Shelf $v out/$v 2>&1 | tee -a out/seen.txt
+          done
+          { echo '```'; grep -E "RAN ON|CHECK" out/seen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: out }
+  ios:
+    strategy: { fail-fast: false, matrix: { family: [iPad, iPhone] } }
+    runs-on: macos-26
+    timeout-minutes: 75
+    env: { OURO_SIM_FAMILY: "${{ matrix.family }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { repository: ourostack/ouro-ui-apple, ref: main, path: tooling }
+      - run: cd tooling && sh scripts/select-xcode.sh 26.0 && scripts/install-xcodegen.sh
+      - run: cd tooling && python3 -I scripts/ci-simulator.py start probe-821 --no-first-boot-jobs
+      - name: Build both releases
+        run: |
+          cp project.yml project.in
+          for v in 1.26.0 1.28.0; do
+            sed "s/exactVersion: VERSION/exactVersion: $v/" project.in > project.yml; xcodegen generate -q
+            xcodebuild build-for-testing -project Shelf.xcodeproj -scheme Pocket -destination "generic/platform=iOS Simulator" ARCHS=arm64 -derivedDataPath dd-$v > build.log 2>&1 || { grep -E "error:" build.log | sort -u | head -40; exit 1; }
+            grep 'OuroUIApple: ' build.log | tail -1
+          done
+      - run: cd tooling && python3 -I scripts/ci-simulator.py wait probe-821 240 --no-first-boot-jobs
+      - name: Press Escape in both
+        run: |
+          mkdir -p out
+          for v in 1.26.0 1.28.0; do
+            xcodebuild test-without-building -xctestrun dd-$v/Build/Products/*.xctestrun -destination "id=$UDID" -resultBundlePath out/$v.xcresult > out/$v.log 2>&1 || true
+            { echo "RAN ON $v, $OURO_SIM_FAMILY"; grep -E "CHECK|error:|TEST .*(SUCCEEDED|FAILED)" out/$v.log; } | tee -a out/seen.txt
+          done
+          { echo '```'; cat out/seen.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$(grep -c CHECK out/seen.txt)" = 24 ]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.family }}", path: out }

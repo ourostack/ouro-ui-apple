@@ -47,7 +47,8 @@ extension OuroFeel {
     /// The app's window as it is drawn now, top up. A phone on its side hands over its pixels still in portrait, with a
     /// note of which way is up that `cgImage` drops: unturned, no word on a wide phone could be read and every crop
     /// missed. Give the app's `frame` when it's known, and an app that fills the screen isn't asked for anything.
-    func picture(frame known: CGRect? = nil) -> CGImage? {
+    /// `inner` takes an open Duo's, for a check that takes many.
+    func picture(frame known: CGRect? = nil, inner: (() -> CGImage?)? = nil) -> CGImage? {
         #if os(macOS)
         app.windows.firstMatch.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
         #else
@@ -59,7 +60,11 @@ extension OuroFeel {
         if frame.origin == .zero, abs(screen.size.width - frame.width) < 2, abs(screen.size.height - frame.height) < 2 {
             return Self.upright(screen)
         }
-        do { return Self.upright(try openDuo() ? camera(open: true)() : app.screenshot().image) } catch {
+        do {
+            guard try openDuo() else { return Self.upright(app.screenshot().image) }
+            if let inner { return inner() }
+            return Self.upright(camera(open: true)())
+        } catch {
             // Guessing would hand the check a black picture of an open Duo.
             Self.screenRead.losePicture("\(error)")
             return nil
@@ -108,14 +113,25 @@ extension OuroFeel {
 
     /// Takes the picture of the screen in use, over and over. An open Duo held tall can hand it over upside down with a
     /// note that it isn't, so its words say which way is up, and a page with none stays as it came. Reading
-    /// them is slow: one camera reads them until it has an answer, and keeps it. Make a new one after the phone is turned.
-    func camera(open: Bool? = nil) -> () -> UIImage {
-        var upsideDown: Bool?
+    /// them is slow: one camera reads them until it has an answer, or `readings` times, and keeps it. Make a new one after the
+    /// phone is turned.
+    ///
+    /// Its first picture of an open Duo is of the app's window. When the inner screen's own is the same size, the rest are of
+    /// that screen and ask the app nothing (#799); an app that shares the screen stays with its window.
+    func camera(open: Bool? = nil, readings: Int = .max) -> () -> UIImage {
+        var upsideDown: Bool?, left = readings, first = true, screen: XCUIScreen?
         return { [self] in
             guard open ?? isOpenDuo else { return XCUIScreen.main.screenshot().image }
-            let inner = app.windows.firstMatch.screenshot().image
+            let inner = screen?.screenshot().image ?? app.windows.firstMatch.screenshot().image
+            if first {
+                first = false
+                screen = XCUIScreen.screens.first { $0.screenshot().image.size == inner.size }
+            }
             guard inner.imageOrientation == .up, let picture = inner.cgImage else { return inner }
-            if upsideDown == nil { upsideDown = Self.isUpsideDown(picture) }
+            if upsideDown == nil, left > 0 {
+                upsideDown = Self.isUpsideDown(picture)
+                left -= 1
+            }
             return upsideDown == true ? UIImage(cgImage: picture, scale: inner.scale, orientation: .down) : inner
         }
     }

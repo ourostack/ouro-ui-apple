@@ -33,8 +33,9 @@ as OURO_BACKEND_PORT and OURO_BACKEND_PORT_2 (OuroPhone.backendPort and backendP
 'http://127.0.0.1:$OURO_BACKEND_PORT/health', in single quotes so the shell leaves it alone. A fixed port works too; the
 walk then stops if something already answers there.
 
-On a GitHub-hosted runner it removes the jobs a new iPhone runs on its first day (indexing, photo analysis, widgets, Siri and
-the like: FIRST_BOOT_JOBS) once each simulator is up, since two of them overload its 3 cores for longer than the tests take. The push daemon, com.apple.apsd, goes too: no push
+On a GitHub-hosted runner the jobs a new iPhone runs on its first day (indexing, photo analysis, widgets and the like:
+FIRST_BOOT_JOBS) never start, since two simulators' worth overload its 3 cores for longer than the tests take. Any that still run once a
+simulator is up are removed. The push daemon, com.apple.apsd, goes too: no push
 can arrive on a virtual machine, and there it retries without a pause. --keep-job com.apple.chronod keeps one the app needs,
 here for its widgets. Anywhere else every job stays. --min-ios 27.0 stops the walk when a simulator runs an older iOS. If the tests still
 start on an overloaded Mac, the result says so.
@@ -284,9 +285,11 @@ def overloaded(now, cores=None):
     return f"the tests started on an overloaded Mac: {now:.0f} threads were waiting for its {cores} cores"
 
 
-def boot(udid, command, log):
-    """Boots one simulator and waits for it: the exit code, or None when it wasn't ready in time, and what the command said."""
+def boot(udid, command, log, unwanted=()):
+    """Boots one simulator and waits for it: the exit code, or None when it wasn't ready in time, and what the command said.
+    On a hosted runner the `unwanted` jobs never start: removed only once they ran, they slowed the boot itself."""
     if not command:
+        sim.never_start(udid, unwanted)
         sim.boot(udid)
         return sim.wait_boot(udid, BOOT_LIMIT, nap=pause), ""
     process, end = launch([command, udid], log), time.monotonic() + BOOT_LIMIT
@@ -297,19 +300,19 @@ def boot(udid, command, log):
     return code, " ".join(log.read_text(errors="replace").split())[-600:]
 
 
-def boot_phone(phone, name, udids, command, log, patience, clock=time.monotonic, nap=pause):
+def boot_phone(phone, name, udids, command, log, patience, unwanted=(), clock=time.monotonic, nap=pause):
     """One phone, ready to use. One that failed or hung is replaced once, as ci-simulator does (spoonjoy-apple#218). A boot
     command that says "not now" is asked again for `patience` seconds. Fills `udids` first, so whatever exists gets deleted."""
     for last in (False, True):
         udids[phone] = sim.create(name)
         end = clock() + patience
-        code, said = boot(udids[phone], command, log)
+        code, said = boot(udids[phone], command, log, unwanted)
         while command and code == NOT_NOW:
             if clock() + NOT_NOW_PAUSE > end:
                 raise Problem(f"the boot command would not boot phone {phone} now: {said} No test ran. Try again later")
             nap(NOT_NOW_PAUSE)
             settle(f"to try phone {phone} again", limit=max(0, end - clock()))
-            code, said = boot(udids[phone], command, log)
+            code, said = boot(udids[phone], command, log, unwanted)
         if code == 0:
             return
         why = f"no boot within {BOOT_LIMIT} s" if code is None else f"its boot exited {code}"
@@ -328,13 +331,14 @@ def boot_one_by_one(names, udids, command=None, out=None, clock=time.monotonic, 
     alone = sim.alone_on_this_mac() if alone is None else alone
     now = 0 if alone else settle("to boot a simulator")
     patience = 0
+    unwanted = [job for job in [sim.PUSH_DAEMON, *sim.FIRST_BOOT_JOBS] if job not in keep]
     for phone in names:
         began = clock()
-        boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience)
+        boot_phone(phone, names[phone], udids, command, out and out / f"boot-{phone}.log", patience, unwanted)
         ready = clock()
         print(f"Phone {phone}: booted in {ready - began:.0f} s", flush=True)
         if alone:
-            sim.quiet(f"Phone {phone}", udids[phone], [job for job in [sim.PUSH_DAEMON, *sim.FIRST_BOOT_JOBS] if job not in keep])
+            sim.quiet(f"Phone {phone}", udids[phone], unwanted)
         if not alone or phone == list(names)[-1]:
             now = settle(f"after booting phone {phone}")
         patience = max(0, SETTLE_LIMIT - (clock() - ready))
@@ -1171,6 +1175,28 @@ def check_quiet():
         sim.quiet = real_quiet
 
 
+def check_jobs_are_off_before_the_first_boot():
+    """Each new simulator, a replacement too, has its jobs turned off before it boots. A boot command's simulator is left whole."""
+    did, real, codes = [], (sim.create, sim.never_start, sim.boot, sim.wait_boot, sim.quietly, sim.quiet, settle, boot), [1, 0, 0]
+    made = iter("123")
+    sim.create, sim.quietly, sim.quiet = (lambda name: name + next(made)), lambda *a: None, lambda label, udid, wanted: did.append(("quiet", udid, wanted))
+    sim.never_start, sim.boot = (lambda udid, jobs: did.append(("never", udid, jobs))), lambda udid: did.append(("boot", udid))
+    sim.wait_boot = lambda *a, **k: codes.pop(0)
+    globals().update(settle=lambda when: 0.0)
+    jobs = [job for job in [sim.PUSH_DAEMON, *sim.FIRST_BOOT_JOBS] if job != "com.apple.chronod"]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            boot_one_by_one({"A": "a", "B": "b"}, {}, keep=["com.apple.chronod"], alone=True)
+        assert did == [("never", "a1", jobs), ("boot", "a1"), ("never", "a2", jobs), ("boot", "a2"), ("quiet", "a2", jobs),
+                       ("never", "b3", jobs), ("boot", "b3"), ("quiet", "b3", jobs)], did
+        did.clear()
+        with tempfile.TemporaryDirectory() as folder:
+            assert real[-1]("c", "true", Path(folder, "log"), jobs)[0] == 0 and not did, did
+    finally:
+        sim.create, sim.never_start, sim.boot, sim.wait_boot, sim.quietly, sim.quiet = real[:6]
+        globals().update(settle=real[6])
+
+
 def check_a_second_go(folder):
     """Whole walks with made-up logs. The machine's failure earns one more go, on new phones, and nothing else does."""
     ok, bad = {"passedTests": 1, "failedTests": 0, "skippedTests": 0}, {"passedTests": 0, "failedTests": 1, "skippedTests": 0}
@@ -1245,6 +1271,7 @@ def selftest():
     with tempfile.TemporaryDirectory() as folder:
         check_the_ios(Path(folder) / "ios")
     check_quiet()
+    check_jobs_are_off_before_the_first_boot()
     globals()["check_ios"] = lambda *a: None  # the simulators below are made up
     globals()["quiet"] = lambda *a: None  # the walks below are made up, and CI runs this on a hosted runner
     quiet = contextlib.redirect_stdout(io.StringIO())

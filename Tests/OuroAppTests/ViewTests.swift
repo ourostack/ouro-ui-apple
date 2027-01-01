@@ -1,4 +1,4 @@
-import OuroA2UI
+@testable import OuroA2UI
 import SwiftUI
 import Synchronization
 import Testing
@@ -37,10 +37,45 @@ import Testing
         try await until("the host to go") { kept.host == nil }
     }
 
+    @Test func whatWasTypedReachesTheSharedCodeBeforeALink() async throws {
+        let place = try TestPlace(), heard = Heard()
+        let field = ComposedNode(id: "name", component: "Screen.TextField", props: ["label": .string("Name")])
+        let host = OuroAppHost(store: place.store, rules: OuroScreenCatalog()) { message in
+            switch message.content {
+            case .start: return OuroAppReply(tree: field)
+            case .event(let event): heard.add("\(event.name) \(event.value?["text"]?.string ?? "")")
+            case .errand(let id, let value):
+                heard.add("link \(value["link"]?.string ?? "")")
+                var reply = OuroAppReply()
+                reply.errandsDone = [id]
+                return reply
+            case .device(.link(let link)): heard.add("link \(link)")
+            default: break
+            }
+            return OuroAppReply()
+        }
+        host.open()
+        try await until("the field") { host.tree != nil }
+        let typing = OuroScreenTyping()
+        typing.redrawn(field) { host.send(OuroAppEvent($0), drawn: field) }
+        host.words.add(typing)
+        typing.field(field).typed("Ada")
+        host.open(URL(string: "app://note")!)
+        try await until("both") { heard.all.count == 2 }
+        #expect(heard.all == ["change Ada", "link app://note"])
+        await host.close()
+    }
+
     /// Each has another id, so SwiftUI makes a new view for it.
     nonisolated private static func screen(_ number: Int64) -> ComposedNode {
         ComposedNode(id: "screen-\(number)", component: "Text", props: [:])
     }
+}
+
+private final class Heard: Sendable {
+    private let words = Mutex<[String]>([])
+    func add(_ one: String) { words.withLock { $0.append(one) } }
+    var all: [String] { words.withLock { $0 } }
 }
 
 private struct WeakHost { weak var host: OuroAppHost? }

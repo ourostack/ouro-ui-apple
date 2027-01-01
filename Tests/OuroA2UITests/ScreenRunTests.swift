@@ -93,6 +93,48 @@ import Testing
         #expect(app.problems.count == 2)
     }
 
+    private func field(_ text: String, _ edit: Int) -> ComposedNode {
+        ComposedNode(id: "name", component: "Screen.TextField", props: ["label": .string("Name"), "text": .string(text), "edit": .string(String(edit))])
+    }
+    private func change(_ text: String, _ edit: Int) -> OuroScreenEvent {
+        OuroScreenEvent(id: "name", event: "change", value: ["text": .string(text), "edit": .number(Double(edit))])
+    }
+
+    /// The field tells the same edit again before a press while the app is still busy with it.
+    @Test func wordsTheAppHasAnsweredDontGoTwice() async throws {
+        let before = screen(field("", 0), button("a", "A"))
+        let app = App(before)
+        for event in [change("Ada", 1), change("Ada", 1), OuroScreenEvent(id: "a", event: "press")] { app.run.send(event, drawn: before) }
+        try await app.hears(["name"])
+        try await app.answer(.success(screen(field("Ada", 1), button("a", "A"))))
+        try await app.hears(["name", "a"])
+        try await app.answer(.success(screen(field("Ada", 1), button("a", "A"))))
+    }
+
+    @Test func wordsTheAppLostGoAgain() async throws {
+        let before = screen(field("", 0), button("a", "A"))
+        let app = App(before)
+        for event in [change("Ada", 1), change("Ada", 1)] { app.run.send(event, drawn: before) }
+        try await app.hears(["name"])
+        try await app.answer(.success(before))
+        try await app.hears(["name", "name"])
+        try await app.answer(.success(before))
+    }
+
+    @Test func theLastWordsOfAFieldThatHasGoneStillCountButAPressThereDoesnt() async throws {
+        let before = screen(field("", 0), button("gone", "Gone"), button("a", "A"))
+        let app = App(before)
+        app.press("a")
+        try await app.hears(["a"])
+        app.press("gone")
+        app.run.send(change("Ada", 1), drawn: before)
+        // The id is now another kind of part.
+        let after = screen(button("name", "Name"), button("a", "A"))
+        try await app.answer(.success(after))
+        try await app.hears(["a", "name"])
+        try await app.answer(.success(after))
+    }
+
     @Test func whatTheAppThrowsStopsNothing() async throws {
         let tree = screen(button("a", "A"), button("b", "B"))
         let app = App(tree)

@@ -14,12 +14,19 @@ struct AppScreenPage: View {
     @State private var isSent = false
     @State private var isOpen = false
     @State private var likes = 2
+    @State private var name = ""
+    @State private var edit = 0
+    @State private var greeting = "Nobody to greet yet"
     @State private var problems: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             OuroScreen(tree) { event in
                 switch event.id {
+                case "name" where event.event == "change":
+                    name = event.value?["text"]?.string ?? ""
+                    edit = Int(event.value?["edit"]?.number ?? 0)
+                case "name", "hello": greeting = name.isEmpty ? "Hello" : "Hello, \(name)"
                 case "send": isSent = true
                 case "more": photos += 2
                 case "delete": photos = 0
@@ -36,6 +43,10 @@ struct AppScreenPage: View {
     private var tree: ComposedNode {
         let photosLeft = photos == 0 ? "No photos" : "\(photos) photos"
         return part("screen", "Stack", [:], [
+            part("name", "Screen.TextField", ["label": .string("Your name"), "text": .string(name), "edit": .string(String(edit)), "placeholder": .string("Ada"),
+                                              "description": .string("Friends see this."), "clearable": .bool(true)]),
+            button("hello", "Say hello", [:]),
+            part("greeting", "Text", ["text": .string(greeting)]),
             part("photos", "Text", ["text": .string(photosLeft)]),
             button("more", "Add 2 photos", ["variant": .string("outline")]),
             button("delete", photos == 0 ? "Delete photos" : "Delete \(photos) photos", ["tone": .string("destructive"), "exact": .bool(true), "disabled": .bool(photos == 0)]),
